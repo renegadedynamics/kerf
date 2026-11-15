@@ -18050,3 +18050,36 @@ Bytes are exact to the run and fewer on all 18, by 1% (K6) to 68%; the times are
        59 improve, among them filleting every edge 78 to 53 ms and chamfering it 71 to 46 ms with 37% fewer bytes,
        complex Booleans 2,163 to 1,993 ms and 10% fewer bytes, ShapeFixer 16% fewer bytes. Against the PR chain's
        tip of 13 November (99995ecd4, before #52) none is flagged, so 15E15's checked measures cost nothing the rig sees.
+30601. **`MakeFace` fails when a curve it was given isn't part of its face, where build123d drops it** (unit 16F; Swarf's
+       request 8; decisions 1742, 1743). `MakeFace` made `Face.Make(Wire.Combine(edges)[0])`, build123d's `make_face`
+       copied faithfully: the first wire `Wire.Combine` returned was the face and the rest went silently. Measured on
+       0.6.0: a 40 × 20 frame and a line across it gave the frame (800 mm², 4 edges); the frame and a tail from (40, 10)
+       gave the frame; two overlapping circles of radius 10 gave the first (314.159); the frame and a square apart gave
+       the frame or the square by the order given, and a tail given before the frame threw "Face can only be created with
+       closed wires". Now every edge given must be on the face's boundary, else `ModelingException` with
+       `modeling.curves-left-out` (`ModelingDiagnostics.CurvesLeftOut`), its message the count and the first edge's ends,
+       that `MakeFace` makes one face from one closed loop, and `MakeRegions` (unit 16G) for faces from any set of curves;
+       the edges left out are the error's shapes. `MakeFace` returns a `Sketch`, so it throws, as the constructors do
+       (decision 2008). **Which loop:** one closed wire of all the edges is the face, as before, results unchanged;
+       otherwise the edges are taken without those given twice (the same edge, or the same ends and lying along an
+       earlier one) and, again and again, without those with an end no other edge meets, and the first closed wire they
+       make is the face, so the error doesn't depend on the order, and a tail starting on a corner, which joins the
+       frame's edges into one open wire, is found (it threw the closed-wire error). Input with no loop at all keeps
+       "Face can only be created with closed wires" (an `ArgumentException`). **Matching:** an edge given is on the
+       boundary if it's one of the face's edges (`IsSame`), or has the ends of one and lies along it, or lies along the
+       outer wire (nine points within 1e-6); measured, the face's edges are the edges given where the curves share
+       vertices, and new ones where they don't (build123d's introductory examples 12 and 23 and the revolve test's
+       profile, whose lines start at another curve's `PositionAt`), so matching by identity alone would fail those. So an
+       edge given twice, or one along part of the loop, isn't left out: the face is the loop (the frame given twice,
+       which failed as an invalid face, is now its one face). The path for one closed wire costs a set of the face's
+       edges; the rest runs only where 0.6.0 dropped edges or threw. **Other callers of the first wire:** a 1D `Fillet`
+       or `Chamfer` of a curve of several pieces edited the first and dropped the others (measured: two L-shaped
+       polylines, 40 long, filleted at a corner of the first gave 3 edges, 19.14 long; a corner of the second threw
+       "Could not find fillet vertex on wire"); each piece is now edited with its own corners and all are kept, as a
+       sketch's faces already were. `Polyline` and a single-stroke `Text`'s outline take `Wire.Combine(…)[0]` where one
+       wire is all there can be (consecutive segments; one edge's offset): each now fails if there's ever more than one
+       (`modeling.object-failed`, `modeling.text-failed`), never seen. `Wire.Close`, `Slot`'s centre line and
+       `Solid`'s straight spine combine a wire and a line, two collinear lines and one edge, so one wire; `FullRound`,
+       `Trace` and `Wires()` use every wire; the offset's side selection picks a wire deliberately; the kernel has no
+       such pattern. A wire whose loops touch at a vertex (two triangles sharing a corner) is one closed wire of all its
+       edges and makes one face of two lobes, as before: no edge is left out, so it isn't this decision's business.

@@ -155,6 +155,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { TightCorners = TightCorners.Collapse })`: a chamfer past corners tighter than its length, collapsing them to points (the kernel's `docs/chamfer-corners.md`) |
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(2) })`: the time Kerf's own construction may take where OCCT's chamfer fails (20 s by default; `Timeout.InfiniteTimeSpan` for none; the guide's section 5) |
 | `project(points, workplane)` | `ProjectPoints(points, workplane)`, returning the points |
+| `make_face(edges)` | `MakeFace(edges)`: one face from one closed loop; a curve given that isn't part of the face (a line across it, a tail, a second loop) throws `ModelingException` with `modeling.curves-left-out`, where build123d keeps the first wire and drops the rest silently (decision 30601). Faces from any set of curves: `MakeRegions` |
 | `full_round` (scipy's Voronoi) | `FullRound`, over a small Delaunay triangulation of its own |
 | `insert`, `add`, `make_brake_formed`, sheet-metal `thicken` | Not yet ported (builder mode; sheet metal in phase 7) |
 
@@ -234,5 +235,10 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
   (kernel decision 1994).
 - `Wire.MakeConvexHull` samples curves to a deflection, not 2 / tolerance points an edge, and makes each joining line
   touch its curves, so its hull is exact where build123d's is within half a sample's spacing (kernel decision 1997).
+- `MakeFace` fails, with `modeling.curves-left-out`, when an edge it was given isn't part of the face it makes;
+  build123d's `make_face` takes the first wire the edges join into and drops the rest without a word, so which face
+  comes out depends on the order. An edge given twice, or lying along the loop, isn't left out (decision 30601).
+- A 1D `fillet` or `chamfer` of a curve of several separate pieces edits each piece at its own vertices; build123d
+  edits the first wire and drops the others (decision 30601).
 - A `Vertex` given as a constrained-arc target or centre is its point. build123d adds the vertex's
   position to its point, which counts the position twice for a moved vertex.

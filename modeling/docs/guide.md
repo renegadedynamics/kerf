@@ -88,6 +88,17 @@ Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
 
+**`MakeFace` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
+the loop, a tail or a second loop throws `ModelingException` with `modeling.curves-left-out`, saying how many edges
+were left out and where the first is, the edges as the error's shapes; build123d's `make_face` drops them silently. An
+edge given twice, or lying along the loop, isn't left out. For faces from any set of curves, use `MakeRegions`.
+
+```csharp
+Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
+Sketch panel = MakeFace(frame);   // 800 mm²
+MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
+```
+
 **An object that can't be made from its values throws `ModelingException`,** carrying the error a `Result` would
 (`Error`, with its `Code`, and `Diagnostics`): no triangle has sides 1, 1 and 3, no arc of radius 1 joins points 4
 apart, no spline passes through points closer than 1e-6. It's an `InvalidOperationException`. **Each object has a twin
