@@ -73,7 +73,11 @@ my @dirs = (map({ "$root/$_" } qw(docs src tests tools samples benchmarks change
             map({ "$root/../sketching/$_" } qw(docs src tests changelog.d)));
 find(sub { push @files, $File::Find::name if -f && /\.(md|cs|csproj|props|targets|ps1|py|cpp|sh|sed)$/ && $File::Find::name !~ m{/(bin|obj|node_modules)/} },
      grep { -d } @dirs);
-push @files, grep { -f } map { "$root/../$_" } qw(README.md kernel/README.md modeling/README.md sketching/README.md);
+# The READMEs, and the files at each package's top level (Directory.Build.props, notices)
+push @files, grep { -f } "$root/../README.md";
+for my $package (qw(kernel modeling sketching)) {
+    push @files, grep { -f && /\.(md|props|targets)$/ } glob("$root/../$package/*");
+}
 for my $f (@files) {
     local $/;
     open my $h, '<', $f or next;
