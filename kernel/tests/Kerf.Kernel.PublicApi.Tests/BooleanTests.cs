@@ -63,7 +63,30 @@ public class BooleanTests
         Face cutter = Face.FromWire(Wire.Polygon([new(-1, -1, 1), new(3, -1, 1), new(3, 3, 1), new(-1, 3, 1)], closed: true).Value).Value;
         Assert.Equal(2, BooleanOperations.Split([Box(0)], [cutter]).Value.Shape.AllSolids().Length);
         Assert.Equal(3, BooleanOperations.Partition([Box(0), Box(1)], new BooleanOptions { Simplify = false }).Value.Shape.AllSolids().Length);
+        Assert.Equal(3, BooleanOperations.Partition([Box(0), Box(1)]).Value.Shape.AllSolids().Length);
         KernelAssert.Throws<ArgumentException>(() => BooleanOperations.Partition([]));
+    }
+
+    [Fact]
+    public void A_split_and_a_partition_keep_their_pieces_whatever_Simplify_says()
+    {
+        // A plane face split by a frame of 40 by 20 and a line across it at x = 25: unifying joined the three pieces into the
+        // face again, a success, before decision 30702 (native OCCT's splitter does the same after SimplifyResult)
+        Face sheet = Face.FromWire(Wire.Polygon([new(-60, -60, 0), new(100, -60, 0), new(100, 80, 0), new(-60, 80, 0)], closed: true).Value).Value;
+        Shape[] cuts = [.. Wire.Polygon([new(0, 0, 0), new(40, 0, 0), new(40, 20, 0), new(0, 20, 0)], closed: true).Value.AllEdges().Select(e => (Shape)e),
+                        Edge.Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0)).Value];
+        foreach (BooleanOptions? options in new BooleanOptions?[] { null, new() { Simplify = true }, new() { Simplify = false } })
+        {
+            Shape split = BooleanOperations.Split([sheet], cuts, options).Value.Shape;
+            double[] areas = [.. split.AllFaces().Select(f => Math.Round(Kerf.Measurement.MeasureOperations.IntegrateArea(f), 6)).Order()];
+            Assert.Equal([300, 500, 22400 - 800], areas);
+        }
+
+        // two overlapping squares: three pieces, not their union
+        Face a = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 10, 0), new(0, 10, 0)], closed: true).Value).Value;
+        Face b = Face.FromWire(Wire.Polygon([new(5, 5, 0), new(15, 5, 0), new(15, 15, 0), new(5, 15, 0)], closed: true).Value).Value;
+        Assert.Equal(3, BooleanOperations.Partition([a, b]).Value.Shape.AllFaces().Length);
+        Assert.Equal(3, BooleanOperations.Partition([a, b], new BooleanOptions { Simplify = true }).Value.Shape.AllFaces().Length);
     }
 
     [Fact]

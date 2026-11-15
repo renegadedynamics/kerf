@@ -37,7 +37,7 @@ public sealed record BooleanOptions
     public bool UseObb { get; init; }
 
     /// <summary>Unify the result's coplanar faces and collinear edges (OCCT's <c>SimplifyResult</c>), its history composed
-    /// into the operation's.</summary>
+    /// into the operation's. Not for <c>Split</c>, <c>Partition</c> or <c>Section</c>, whose pieces it would join again.</summary>
     public bool Simplify { get; init; } = true;
 
     /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid or if its volume breaks a rule
@@ -207,21 +207,30 @@ public static class BooleanOperations
                 + " If ApproximateSection is off, a section made with it on may be whole.");
     }
 
-    /// <summary><paramref name="arguments"/> split by <paramref name="tools"/>: the arguments' pieces, without the tools'.</summary>
+    /// <summary><paramref name="arguments"/> split by <paramref name="tools"/>: the arguments' pieces, without the tools'. Never
+    /// simplified, whatever <see cref="BooleanOptions.Simplify"/> says: unifying would join the pieces again.</summary>
     public static Result<Built<Shape>> Split(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(tools);
         var splitter = new SplitterOperation();
         splitter.SetTools(List(tools, nameof(tools)));
-        return Run(splitter, arguments, options, progress, cancellationToken);
+        return Run(splitter, arguments, Unsimplified(options), progress, cancellationToken);
     }
 
+    // Split and Partition keep their pieces apart: OCCT's SimplifyResult unifies same-domain faces and edges, which joins the
+    // pieces of a face split by edges lying in it into the face again, and a partition of overlapping faces into one (a plane
+    // face split by a frame and a line across it came back whole, a success; native OCCT does the same after SimplifyResult;
+    // decision 30702)
+    private static BooleanOptions Unsimplified(BooleanOptions? options) =>
+        options is { Simplify: false } ? options : (options ?? BooleanOptions.Default) with { Simplify = false };
+
     /// <summary>All of <paramref name="shapes"/> split by each other (OCCT's General Fuse): every piece, shared where
-    /// they meet.</summary>
+    /// they meet. Never simplified, whatever <see cref="BooleanOptions.Simplify"/> says: unifying would join the pieces again.</summary>
     public static Result<Built<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = null,
                                                  IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
+        options = Unsimplified(options);
         Result<Built<Shape>> result = Run(new BuilderAlgo(), shapes, options, progress, cancellationToken);
         if (options is { CheckResult: false } || !result.TryGetValue(out Built<Shape>? built))
         {

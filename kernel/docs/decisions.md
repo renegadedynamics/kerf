@@ -18050,3 +18050,15 @@ Bytes are exact to the run and fewer on all 18, by 1% (K6) to 68%; the times are
        59 improve, among them filleting every edge 78 to 53 ms and chamfering it 71 to 46 ms with 37% fewer bytes,
        complex Booleans 2,163 to 1,993 ms and 10% fewer bytes, ShapeFixer 16% fewer bytes. Against the PR chain's
        tip of 13 November (99995ecd4, before #52) none is flagged, so 15E15's checked measures cost nothing the rig sees.
+
+30702. **`BooleanOperations.Split` and `Partition` never simplify, whatever `BooleanOptions.Simplify` says,** as `Section`
+       already didn't (unit 16G). `Simplify`, true by default, runs OCCT's `SimplifyResult`, which unifies same-domain faces
+       and edges, and so joins the pieces a split or partition made: a plane face split by a 40 by 20 frame and a line
+       across it came back as the one face (23,800 mm², 5 edges) with no diagnostic, where it should be three pieces (500,
+       300 and the 23,000 outside them); two overlapping squares partitioned came back as their union, one face of 175.
+       Native OCCT 7.9 (OCP, build123d 0.13) does exactly the same after `SimplifyResult`, and gives the pieces without
+       it; OCCT's own `BRepAlgoAPI_Splitter` doesn't simplify unless asked, and nor does build123d's `split`. So Kerf's
+       splitter is right and its default was wrong for these two: a success that's wrong (decision 1742). Kerf.Modeling
+       always passed `Simplify = false`, so nothing it does changes; a kernel caller of `Split` or `Partition` now gets
+       the pieces, where a solid's faces that `Simplify` merged before may stay apart. The corpus runs the engine's
+       splitter, not this wrapper, so it can't change.

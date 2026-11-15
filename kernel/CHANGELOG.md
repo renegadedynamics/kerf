@@ -5,6 +5,10 @@ version may break the API.
 
 ## Unreleased
 
+- **Fixed:** `BooleanOperations.Split` and `Partition` returned their pieces joined again by default (a face split by
+  edges in it came back whole, a success), as `BooleanOptions.Simplify` unified them; they now never simplify (decision
+  30702).
+
 ## 0.6.0
 
 - **A correctness release: no silent wrong result Kerf knows of.** Every result OCCT's issue list, its test corpus and
