@@ -13,6 +13,7 @@ version may break the API.
   `win-x64`. A host that copies the assemblies out of the packages itself, rather than through NuGet's restore, gets
   `lib`'s IL unless it takes the `runtimes/win-x64` copy on Windows x64: Kerf runs either way, more slowly at first on
   IL (decision 2466).
+- **A chamfer that runs on to where its faces meet smoothly fails saying so, and no longer throws** (decision 2467; Swarf's requests 4 and 5): a chamfer carried along edges tangent to its own to a vertex whose other edges are all between faces tangent to each other, as a box's vertical edges after its top was filleted, fails with the new `FilletOperations.TangentEnd` (`fillet.tangent-end`), naming the vertex and how many more, saying another length is unlikely to help and that chamfering before filleting does, with the edges as its `Shapes` and ChFi3d's failure after it, where it said only that the chamfer couldn't be built. At some lengths (0.2 on a box of 30 by 20 by 10 with fillets of 2) Kerf's own construction set aside every stripe and threw `InvalidOperationException` from an empty `Max`; it now gives up on any stripe it sets aside and can't build its own way, so the chamfer fails. Where it builds (0.5 and 0.6 there) it's unchanged.
 
 ## 0.6.0
 
