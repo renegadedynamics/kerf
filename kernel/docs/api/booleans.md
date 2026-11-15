@@ -31,7 +31,7 @@ public sealed record BooleanOptions
     public bool UseObb { get; init; }
     public bool Simplify { get; init; } = true;              // unify same-domain faces and edges after (SimplifyResult);
                                                              // its history is composed into the result's; not for Split,
-                                                             // Partition or Section, whose pieces it would join (decision 30702)
+                                                             // Partition or Section, whose pieces it would join (decision 2473)
     public bool ApproximateSection { get; init; } = true;    // Section only (decision 1836)
     public bool? ParallelVolumes { get; init; }              // the volume check's integration on several threads; null: the scope's
 }

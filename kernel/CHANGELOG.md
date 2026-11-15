@@ -15,7 +15,7 @@ version may break the API.
   IL (decision 2466).
 - **Fixed:** `BooleanOperations.Split` and `Partition` returned their pieces joined again by default (a face split by
   edges in it came back whole, a success), as `BooleanOptions.Simplify` unified them; they now never simplify (decision
-  30702).
+  2473).
 
 ## 0.6.0
 

@@ -24,7 +24,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   faces and holes; the faces in a stable order (by area, largest first, then position). Curves that enclose nothing are
   left out with the warning `modeling.curves-enclose-nothing`; curves off the plane fail with
   `modeling.regions-not-planar`, and curves that enclose nothing at all with `modeling.no-regions` (the guide's section 3;
-  decision 30701).
+  decision 2472).
 
 ## 0.6.0
 

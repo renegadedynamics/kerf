@@ -71,7 +71,7 @@ public class BooleanTests
     public void A_split_and_a_partition_keep_their_pieces_whatever_Simplify_says()
     {
         // A plane face split by a frame of 40 by 20 and a line across it at x = 25: unifying joined the three pieces into the
-        // face again, a success, before decision 30702 (native OCCT's splitter does the same after SimplifyResult)
+        // face again, a success, before decision 2473 (native OCCT's splitter does the same after SimplifyResult)
         Face sheet = Face.FromWire(Wire.Polygon([new(-60, -60, 0), new(100, -60, 0), new(100, 80, 0), new(-60, 80, 0)], closed: true).Value).Value;
         Shape[] cuts = [.. Wire.Polygon([new(0, 0, 0), new(40, 0, 0), new(40, 20, 0), new(0, 20, 0)], closed: true).Value.AllEdges().Select(e => (Shape)e),
                         Edge.Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0)).Value];

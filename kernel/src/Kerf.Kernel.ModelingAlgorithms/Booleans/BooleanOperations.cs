@@ -221,7 +221,7 @@ public static class BooleanOperations
     // Split and Partition keep their pieces apart: OCCT's SimplifyResult unifies same-domain faces and edges, which joins the
     // pieces of a face split by edges lying in it into the face again, and a partition of overlapping faces into one (a plane
     // face split by a frame and a line across it came back whole, a success; native OCCT does the same after SimplifyResult;
-    // decision 30702)
+    // decision 2473)
     private static BooleanOptions Unsimplified(BooleanOptions? options) =>
         options is { Simplify: false } ? options : (options ?? BooleanOptions.Default) with { Simplify = false };
 
