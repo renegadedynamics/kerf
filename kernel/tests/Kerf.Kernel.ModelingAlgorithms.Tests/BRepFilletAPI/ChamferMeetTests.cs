@@ -589,6 +589,84 @@ public class ChamferMeetTests
         return loft.Shape();
     }
 
+    // A box of 30 by 20 by 10 with its top edges filleted by 2, and its four vertical edges (Swarf's requests 4 and 5): each
+    // runs on, tangent at its top, up the mitre between two fillets to where it meets the top, and there the vertex's other
+    // edges are the fillets' tangent seams. ChFi3d's corner degenerates there, and so does native OCCT's at every length
+    // tried but 0.5 and 0.6 (unit 16D)
+    private static (Shape Box, ChamferSpec[] Vertical) FilletedBox(double length)
+    {
+        Shape box = new MakeBox(30, 20, 10).Shape();
+        Shape filleted = box.Fillet(box.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9)), 2).Value.Shape;
+        ChamferSpec[] vertical = [.. filleted.AllEdges().Where(e => e.AllVertices() is [var a, var b] && Math.Abs(a.Point.X - b.Point.X) < 1e-9
+                                                                    && Math.Abs(a.Point.Y - b.Point.Y) < 1e-9)
+                                                       .Select(e => new ChamferSpec(e, length))];
+        Assert.Equal(4, vertical.Length);
+        return (filleted, vertical);
+    }
+
+    // At 0.2 every stripe was set aside, as off its distance where it grazes the fillet, and none was in a chain, as no face
+    // holds both the edge and the mitre: no bands were left, and an empty Max threw. Now the attempt refuses, and the chamfer
+    // fails, saying why, as at the lengths that failed before
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.2)]
+    [InlineData(0.3)]
+    [InlineData(0.8)]
+    [InlineData(1.0)]
+    public void A_chamfer_that_runs_on_to_a_vertex_where_its_faces_meet_smoothly_fails_saying_so(double length)
+    {
+        (Shape box, ChamferSpec[] vertical) = FilletedBox(length);
+        Result<Built<Shape>> made = box.Chamfer(vertical, NoLimit);
+        Assert.False(made.IsSuccess);
+        Assert.False(made.TryGetInvalid(out _));
+        Assert.Equal(FilletOperations.TangentEnd, made.Error!.Code);
+        Assert.Equal("The chamfer on 4 edge(s) runs on, along the edges tangent to them, to where the faces beside it meet smoothly at (2, 2, 10) and 3 more; "
+                     + "a chamfer can't be ended at such a vertex, so another length is unlikely to help (one may build by chance). "
+                     + "Chamfer those edges before filleting the edges they run into, or fillet them instead.", made.Error.Message);
+        Assert.Equal(4, made.Error.Shapes.Length);
+        Assert.All(made.Error.Shapes, s => Assert.Contains(vertical, v => v.Edge.IsSame(s)));
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletOperations.Failed); // ChFi3d's own failure after it
+
+        // Kerf's construction itself gives up rather than throwing
+        MakeChamfer native = Native(box, vertical);
+        native.Build();
+        Assert.False(native.IsDone);
+        Assert.Null(ChamferMeet.Build(box, native, vertical, [.. vertical.Select(s => box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(s.Edge))))], NoLimit,
+                                      out bool late, out _));
+        Assert.False(late);
+    }
+
+    // At 0.5 and 0.6 the contacts happen to end clear of the seams, and Kerf builds what native OCCT does: unchanged
+    [Theory]
+    [InlineData(0.5, 5.377)]
+    [InlineData(0.6, 7.7565)]
+    public void The_same_chamfer_at_the_lengths_that_build_is_unchanged(double length, double removed)
+    {
+        (Shape box, ChamferSpec[] vertical) = FilletedBox(length);
+        Shape made = box.Chamfer(vertical, NoLimit).Value.Shape;
+        Assert.True(made.Validate().IsValid);
+        Assert.Equal(22, made.AllFaces().Length);
+        var exact = new MassOptions { Tolerance = 1e-8 };
+        Assert.Equal(removed, MeasureOperations.IntegrateVolume(box, exact) - MeasureOperations.IntegrateVolume(made, exact), 1e-3);
+    }
+
+    // No stripe set aside is dropped: with the bottom edges asked too, their stripes are ChFi3d's and the vertical ones are set
+    // aside and in no chain. The attempt went on without them and only the proof, after the fuse, refused a box chamfered at
+    // its bottom alone; now it refuses as soon as a stripe set aside isn't in a chain
+    [Fact]
+    public void A_stripe_set_aside_and_in_no_chain_refuses_the_attempt()
+    {
+        (Shape box, ChamferSpec[] vertical) = FilletedBox(0.2);
+        ChamferSpec[] bottom = [.. box.AllEdges().Where(e => e.AllVertices() is [_, _] && e.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9))
+                                      .Select(e => new ChamferSpec(e, 0.2))];
+        Assert.Equal(4, bottom.Length);
+        long refused = ChamferMeet.s_unchainedRefused;
+        Result<Built<Shape>> made = box.Chamfer([.. vertical, .. bottom], NoLimit);
+        Assert.True(ChamferMeet.s_unchainedRefused > refused);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletOperations.TangentEnd, made.Error!.Code);
+    }
+
     private static ChamferSpec Spec(Edge edge, double distance, double? second, double? degrees, Face reference) =>
         new(edge, distance, second, degrees is { } a ? a * Math.PI / 180 : null, second is null && degrees is null ? null : reference);
 
