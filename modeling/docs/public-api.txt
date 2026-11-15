@@ -775,6 +775,7 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T op_Multiply<T>(Plane plane, T s)
 public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ChamferFailed { get; }
+  public static DiagnosticCode CurvesLeftOut { get; }
   public static DiagnosticCode DraftFailed { get; }
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }

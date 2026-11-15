@@ -55,6 +55,13 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode NoSolution { get; } = new("modeling.no-solution");
 
+    /// <summary>
+    /// Curves given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> aren't part of the one closed loop it makes a
+    /// face of (a line across it, a tail, a second closed curve), where build123d drops them silently; the edges left out
+    /// are the diagnostic's shapes: <c>modeling.curves-left-out</c>.
+    /// </summary>
+    public static DiagnosticCode CurvesLeftOut { get; } = new("modeling.curves-left-out");
+
     /// <summary>An arc or line meant to end at a limit, or at another curve, never meets it: <c>modeling.limit-not-reached</c>.</summary>
     public static DiagnosticCode LimitNotReached { get; } = new("modeling.limit-not-reached");
 
