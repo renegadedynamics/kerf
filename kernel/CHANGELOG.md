@@ -12,7 +12,7 @@ version may break the API.
   on Windows x64 with nothing to set, in an app built for no runtime (`dotnet run app.cs` included) as in one built for
   `win-x64`. A host that copies the assemblies out of the packages itself, rather than through NuGet's restore, gets
   `lib`'s IL unless it takes the `runtimes/win-x64` copy on Windows x64: Kerf runs either way, more slowly at first on
-  IL (decision 30101).
+  IL (decision 2466).
 
 ## 0.6.0
 

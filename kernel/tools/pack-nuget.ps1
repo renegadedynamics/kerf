@@ -13,7 +13,7 @@
   as in one built for win-x64. It cut the opening of Bento's example workbook by about a third (unit 9E,
   docs/performance.md); Directory.Build.props says what else it compiles in (unit 11C). A ReadyToRun image is tied to
   its platform, and .NET elsewhere refuses it rather than ignoring its code: 0.3.0 to 0.6.0 put the win-x64 build in lib
-  alone, and Linux and macOS threw BadImageFormatException (decision 30101). Each project is built, then published with
+  alone, and Linux and macOS threw BadImageFormatException (decision 2466). Each project is built, then published with
   PublishReadyToRun from the same IL (for any CPU, so the two builds are one compilation and share a symbol file), and
   packed without building again, the ReadyToRun assembly added under runtimes.
 
@@ -316,7 +316,7 @@ sealed class SecondCopy() : AssemblyLoadContext("second copy", isCollectible: tr
   'A project built for win-x64:'
   dotnet run --project (Join-Path $smoke 'smoke.csproj') -c Release -nologo -r win-x64 --no-self-contained
   if ($LASTEXITCODE) { throw "the smoke test for win-x64 failed" }
-  # Built for Linux and macOS, NuGet gives the app lib's IL, which loads there (decision 30101): it can't run here, so
+  # Built for Linux and macOS, NuGet gives the app lib's IL, which loads there (decision 2466): it can't run here, so
   # the assemblies it would load are read
   foreach ($rid in 'linux-x64', 'osx-arm64') {
     $bin = Join-Path $smoke "bin-$rid"

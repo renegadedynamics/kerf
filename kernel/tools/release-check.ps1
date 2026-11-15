@@ -14,7 +14,7 @@
   checkout's tree as it stands. Each package side restores into a package folder of its own, so no cached copy stands
   in, and the packages' SHA-512 hashes are printed. Both are published ReadyToRun for win-x64, so a package side runs
   the win-x64 build its packages carry (since 0.7.0 in runtimes/win-x64/lib/net10.0, before that in lib/net10.0,
-  decision 30101), checked byte for byte; the tree is compiled as the packages are.
+  decision 2466), checked byte for byte; the tree is compiled as the packages are.
 
   Both programs stay running for the whole check, so every run is warm. Each case is run -WarmUp times on each side, then
   -Runs times, the two sides alternating case by case and taking turns to go first, so a machine's load falls on both
