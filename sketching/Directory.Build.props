@@ -1,0 +1,47 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- .NET naming (IDE1006, the root .editorconfig), as in kernel/ and modeling/ -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+  </PropertyGroup>
+
+  <!--
+    Kerf.Sketching builds on Kerf.Modeling's project in the repository's modeling folder, which builds on the kernel's
+    (KerfKernelRoot, ../kernel/ by default, for the analyzers); they pack as the Kerf.Modeling package dependency.
+  -->
+  <PropertyGroup>
+    <KerfKernelRoot Condition="'$(KerfKernelRoot)' == ''">$([System.IO.Path]::GetFullPath('$(RepoRoot)../kernel/'))</KerfKernelRoot>
+    <KerfKernelRoot>$([MSBuild]::EnsureTrailingSlash('$(KerfKernelRoot)'))</KerfKernelRoot>
+    <KerfModelingRoot Condition="'$(KerfModelingRoot)' == ''">$([System.IO.Path]::GetFullPath('$(RepoRoot)../modeling/'))</KerfModelingRoot>
+    <KerfModelingRoot>$([MSBuild]::EnsureTrailingSlash('$(KerfModelingRoot)'))</KerfModelingRoot>
+  </PropertyGroup>
+
+  <!-- As modeling/: what ReadyToRun compiles, used only when publishing ReadyToRun -->
+  <PropertyGroup>
+    <PublishReadyToRunCrossgen2ExtraArgs>--opt-cross-module:*;--Ot</PublishReadyToRunCrossgen2ExtraArgs>
+  </PropertyGroup>
+
+  <!-- Packages: SemVer, a version line of its own (decision 31001), with the changes in changelog.d until 17D's CHANGELOG.md -->
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>Kerf contributors</Authors>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 The Kerf contributors</Copyright>
+    <PackageProjectUrl>https://github.com/renegadedynamics/kerf</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/renegadedynamics/kerf</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(RepoRoot)README.md;$(RepoRoot)LICENSE;$(RepoRoot)NOTICE;$(RepoRoot)THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="$(RepoRoot)CHANGELOG.md" Condition="Exists('$(RepoRoot)CHANGELOG.md')" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+</Project>

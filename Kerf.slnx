@@ -34,4 +34,11 @@
   <Folder Name="/modeling/tests/">
     <Project Path="modeling/tests/Kerf.Modeling.Tests/Kerf.Modeling.Tests.csproj" />
   </Folder>
+  <Folder Name="/sketching/" />
+  <Folder Name="/sketching/src/">
+    <Project Path="sketching/src/Kerf.Sketching/Kerf.Sketching.csproj" />
+  </Folder>
+  <Folder Name="/sketching/tests/">
+    <Project Path="sketching/tests/Kerf.Sketching.Tests/Kerf.Sketching.Tests.csproj" />
+  </Folder>
 </Solution>

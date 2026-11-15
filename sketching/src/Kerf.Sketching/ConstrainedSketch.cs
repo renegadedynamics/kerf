@@ -1,0 +1,677 @@
+using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+using Kerf.Modeling;
+
+namespace Kerf.Sketching;
+
+/// <summary>
+/// A sketch in a plane: points, lines, circles and arcs, drawn roughly, and the constraints and dimensions they must
+/// meet, each with an id the caller chooses. <see cref="Solve"/> moves the entities from where they are drawn to the
+/// nearest positions that meet every constraint.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A sketch is a value (decision 2039): each method returns a new sketch and leaves this one as it was, so a sketch can be
+/// kept, shared between threads and built on. Entities come before the constraints that name them.
+/// </para>
+/// <para>
+/// Ids are unique among a sketch's entities and constraints together, non-empty, and have no '.': an entity's points are
+/// addressed as <c>id.start</c>, <c>id.end</c> and <c>id.center</c> (a line has a start and an end; a circle a centre;
+/// an arc a centre, a start and an end), and a point entity by its id. Coordinates are the plane's, in millimetres;
+/// angles are in degrees, counter-clockwise seen from the plane's normal.
+/// </para>
+/// <para>
+/// Misuse throws an <see cref="ArgumentException"/>: a null, an id that is empty, has a '.' or is taken, a reference to no
+/// entity or point, an entity of the wrong kind, a value that isn't finite, a negative length, distance or radius. What a
+/// maker's sketch can do (constraints that conflict, that can't all hold, geometry that collapses) is reported by the
+/// <see cref="Result{T}"/> of <see cref="Solve"/>, never thrown.
+/// </para>
+/// </remarks>
+/// <example>
+/// A 40 × 20 rectangle, fully constrained:
+/// <code>
+/// var sketch = new ConstrainedSketch(Plane.XY)
+///     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))
+///     .Line("top", new(39, 19), new(1, 21)).Line("left", new(1, 21), new(0, 0))
+///     .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
+///     .Coincident("c3", "top.end", "left.start").Coincident("c4", "left.end", "bottom.start")
+///     .Horizontal("h1", "bottom").Horizontal("h2", "top").Vertical("v1", "left").Vertical("v2", "right")
+///     .Length("width", "bottom", 40).Length("height", "left", 20).Fix("origin", "bottom.start");
+/// Result&lt;SketchSolution&gt; solved = sketch.Solve();
+/// Sketch face = Operations.MakeFace(solved.Value.Edges().Select(e => e.Edge));   // 800 mm²
+/// </code>
+/// </example>
+public sealed class ConstrainedSketch
+{
+    /// <summary>
+    /// The solve's tolerance, in millimetres: a constraint holds when each of its residuals (sketching/docs/equations.md,
+    /// all lengths) is no more than this. It is Kerf's confusion tolerance (two points closer than this are the same
+    /// point), and it is the one tolerance for whether a sketch is satisfied, and (from 17B) for which constraints are
+    /// redundant or conflict.
+    /// </summary>
+    public const double Tolerance = 1e-7;
+
+    private readonly ImmutableDictionary<string, SketchEntity> _entityById;
+    private readonly ImmutableDictionary<string, SketchConstraint> _constraintById;
+
+    /// <summary>An empty sketch in <paramref name="plane"/> (<see cref="Plane.XY"/> if null).</summary>
+    public ConstrainedSketch(Plane? plane = null)
+        : this(plane ?? Plane.XY, [], [], ImmutableDictionary.Create<string, SketchEntity>(StringComparer.Ordinal),
+               ImmutableDictionary.Create<string, SketchConstraint>(StringComparer.Ordinal))
+    {
+    }
+
+    private ConstrainedSketch(Plane plane, ImmutableArray<SketchEntity> entities, ImmutableArray<SketchConstraint> constraints,
+                              ImmutableDictionary<string, SketchEntity> entityById, ImmutableDictionary<string, SketchConstraint> constraintById)
+    {
+        Plane = plane;
+        Entities = entities;
+        Constraints = constraints;
+        _entityById = entityById;
+        _constraintById = constraintById;
+    }
+
+    /// <summary>The plane the sketch is in; its coordinates are this plane's local x and y.</summary>
+    public Plane Plane { get; }
+
+    /// <summary>The entities, in the order they were added.</summary>
+    public ImmutableArray<SketchEntity> Entities { get; }
+
+    /// <summary>The constraints and dimensions, in the order they were added.</summary>
+    public ImmutableArray<SketchConstraint> Constraints { get; }
+
+    // ---- Reading ----
+
+    /// <summary>Whether an entity or constraint has the id <paramref name="id"/>.</summary>
+    public bool Contains(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return _entityById.ContainsKey(id) || _constraintById.ContainsKey(id);
+    }
+
+    /// <summary>The entity with the id <paramref name="id"/>.</summary>
+    /// <exception cref="ArgumentException">No entity has that id.</exception>
+    public SketchEntity Entity(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return _entityById.TryGetValue(id, out var entity) ? entity : throw new ArgumentException($"The sketch has no entity '{id}'.", nameof(id));
+    }
+
+    /// <summary>The constraint with the id <paramref name="id"/>.</summary>
+    /// <exception cref="ArgumentException">No constraint has that id.</exception>
+    public SketchConstraint Constraint(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return _constraintById.TryGetValue(id, out var constraint) ? constraint : throw new ArgumentException($"The sketch has no constraint '{id}'.", nameof(id));
+    }
+
+    /// <summary>The position of a point: a point entity's id, or an entity's point (<c>"bottom.start"</c>, <c>"arc1.center"</c>).</summary>
+    /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
+    public Point2D Position(string point)
+    {
+        var (entity, index) = ResolvePoint(point, nameof(point));
+        return entity.PointAt(index);
+    }
+
+    // ---- Entities ----
+
+    /// <summary>A sketch with a point added at <paramref name="position"/>.</summary>
+    public ConstrainedSketch Point(string id, Point2D position)
+    {
+        CheckFinite(position, nameof(position));
+        return WithEntity(new SketchPoint(CheckNewId(id), position));
+    }
+
+    /// <summary>A sketch with a line segment added from <paramref name="start"/> to <paramref name="end"/> (its points <c>id.start</c>, <c>id.end</c>).</summary>
+    public ConstrainedSketch Line(string id, Point2D start, Point2D end)
+    {
+        CheckFinite(start, nameof(start));
+        CheckFinite(end, nameof(end));
+        return WithEntity(new SketchLine(CheckNewId(id), start, end));
+    }
+
+    /// <summary>A sketch with a circle added (its centre <c>id.center</c>).</summary>
+    /// <exception cref="ArgumentException"><paramref name="radius"/> isn't finite and more than zero.</exception>
+    public ConstrainedSketch Circle(string id, Point2D center, double radius)
+    {
+        CheckFinite(center, nameof(center));
+        if (!double.IsFinite(radius) || radius <= 0)
+            throw new ArgumentOutOfRangeException(nameof(radius), radius, "A circle's radius must be finite and more than zero.");
+        return WithEntity(new SketchCircle(CheckNewId(id), center, radius));
+    }
+
+    /// <summary>
+    /// A sketch with an arc added, of centre <paramref name="center"/>, counter-clockwise from <paramref name="start"/> to
+    /// <paramref name="end"/> (its points <c>id.center</c>, <c>id.start</c>, <c>id.end</c>). The solve makes the end as far
+    /// from the centre as the start; drawn, they may differ.
+    /// </summary>
+    public ConstrainedSketch Arc(string id, Point2D center, Point2D start, Point2D end)
+    {
+        CheckFinite(center, nameof(center));
+        CheckFinite(start, nameof(start));
+        CheckFinite(end, nameof(end));
+        return WithEntity(new SketchArc(CheckNewId(id), center, start, end));
+    }
+
+    // ---- Constraints ----
+
+    /// <summary>A sketch where two points must be at the same place.</summary>
+    public ConstrainedSketch Coincident(string id, string first, string second)
+    {
+        ResolvePoint(first, nameof(first));
+        ResolvePoint(second, nameof(second));
+        if (first == second)
+            throw new ArgumentException($"A point can't be made coincident with itself ('{first}').", nameof(second));
+        return WithConstraint(id, SketchConstraintKind.Coincident, [first, second]);
+    }
+
+    /// <summary>
+    /// A sketch where a point must lie on a line's infinite line, a circle, or an arc's circle; with
+    /// <paramref name="withinEnds"/>, also between the line's or arc's ends, which the solve checks once it has converged
+    /// (it isn't an equation): if the point ends outside, the solve fails with <see cref="SketchCodes.Unsatisfied"/>.
+    /// </summary>
+    public ConstrainedSketch On(string id, string point, string curve, bool withinEnds = false)
+    {
+        ResolvePoint(point, nameof(point));
+        var entity = ResolveEntity(curve, nameof(curve));
+        if (entity is SketchPoint)
+            throw new ArgumentException($"'{curve}' is a point; a point is put on another with Coincident.", nameof(curve));
+        if (withinEnds && entity is SketchCircle)
+            throw new ArgumentException($"'{curve}' is a circle, which has no ends.", nameof(withinEnds));
+        return WithConstraint(id, SketchConstraintKind.On, [point, curve], withinEnds: withinEnds);
+    }
+
+    /// <summary>A sketch where a line must be horizontal (along the plane's x axis).</summary>
+    public ConstrainedSketch Horizontal(string id, string line)
+    {
+        ResolveEntity<SketchLine>(line, nameof(line), "a line");
+        return WithConstraint(id, SketchConstraintKind.Horizontal, [line]);
+    }
+
+    /// <summary>A sketch where two points must be at the same y.</summary>
+    public ConstrainedSketch Horizontal(string id, string first, string second) => TwoPoints(id, SketchConstraintKind.Horizontal, first, second);
+
+    /// <summary>A sketch where a line must be vertical (along the plane's y axis).</summary>
+    public ConstrainedSketch Vertical(string id, string line)
+    {
+        ResolveEntity<SketchLine>(line, nameof(line), "a line");
+        return WithConstraint(id, SketchConstraintKind.Vertical, [line]);
+    }
+
+    /// <summary>A sketch where two points must be at the same x.</summary>
+    public ConstrainedSketch Vertical(string id, string first, string second) => TwoPoints(id, SketchConstraintKind.Vertical, first, second);
+
+    /// <summary>A sketch where two lines must be parallel, pointing the same way or opposite ways.</summary>
+    public ConstrainedSketch Parallel(string id, string first, string second) => TwoLines(id, SketchConstraintKind.Parallel, first, second);
+
+    /// <summary>A sketch where two lines must be perpendicular.</summary>
+    public ConstrainedSketch Perpendicular(string id, string first, string second) => TwoLines(id, SketchConstraintKind.Perpendicular, first, second);
+
+    /// <summary>A sketch where two lines must lie on one infinite line.</summary>
+    public ConstrainedSketch Collinear(string id, string first, string second) => TwoLines(id, SketchConstraintKind.Collinear, first, second);
+
+    /// <summary>
+    /// A sketch where two curves must be tangent. Given two entities, a line and a circle or arc, or two circles or arcs,
+    /// they touch on the side they are drawn on (the line on the side of the centre it is drawn; two circles outside each
+    /// other or one inside the other, as drawn). Given two end points (<c>"top.end"</c>, <c>"arc1.start"</c>) of a line
+    /// and an arc, or of two arcs, the curves are tangent there: the line along the arc's tangent at the arc's end point,
+    /// or the two arcs' radii through their end points in line. Join the end points with <see cref="Coincident"/> too.
+    /// </summary>
+    public ConstrainedSketch Tangent(string id, string first, string second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        if (first.Contains('.') || second.Contains('.'))
+        {
+            var (a, ai) = ResolvePoint(first, nameof(first));
+            var (b, bi) = ResolvePoint(second, nameof(second));
+            CheckEnd(first, a, ai, nameof(first));
+            CheckEnd(second, b, bi, nameof(second));
+            if (a is SketchLine && b is SketchLine)
+                throw new ArgumentException($"'{first}' and '{second}' are both lines' ends; two lines tangent at an end are Parallel (or Collinear).", nameof(second));
+            if (ReferenceEquals(a, b))
+                throw new ArgumentException($"'{first}' and '{second}' are ends of the same curve.", nameof(second));
+        }
+        else
+        {
+            var a = ResolveEntity(first, nameof(first));
+            var b = ResolveEntity(second, nameof(second));
+            if (a is SketchPoint || b is SketchPoint || (a is SketchLine && b is SketchLine))
+                throw new ArgumentException($"Tangent takes a line and a circle or arc, or two circles or arcs, or two curves' end points; not '{first}' ({KindName(a)}) and '{second}' ({KindName(b)}).", nameof(second));
+            if (first == second)
+                throw new ArgumentException($"A curve can't be made tangent to itself ('{first}').", nameof(second));
+        }
+
+        return WithConstraint(id, SketchConstraintKind.Tangent, [first, second]);
+    }
+
+    /// <summary>A sketch where two lines must be of equal length, or two circles or arcs of equal radius.</summary>
+    public ConstrainedSketch Equal(string id, string first, string second)
+    {
+        var a = ResolveEntity(first, nameof(first));
+        var b = ResolveEntity(second, nameof(second));
+        bool lines = a is SketchLine && b is SketchLine;
+        bool round = a is SketchCircle or SketchArc && b is SketchCircle or SketchArc;
+        if (!lines && !round)
+            throw new ArgumentException($"Equal takes two lines or two circles or arcs, not '{first}' ({KindName(a)}) and '{second}' ({KindName(b)}).", nameof(second));
+        if (first == second)
+            throw new ArgumentException($"An entity can't be made equal to itself ('{first}').", nameof(second));
+        return WithConstraint(id, SketchConstraintKind.Equal, [first, second]);
+    }
+
+    /// <summary>A sketch where two circles or arcs must have the same centre.</summary>
+    public ConstrainedSketch Concentric(string id, string first, string second)
+    {
+        ResolveRound(first, nameof(first));
+        ResolveRound(second, nameof(second));
+        if (first == second)
+            throw new ArgumentException($"A curve can't be made concentric with itself ('{first}').", nameof(second));
+        return WithConstraint(id, SketchConstraintKind.Concentric, [first, second]);
+    }
+
+    /// <summary>
+    /// A sketch where a point must be at the middle of a line, or of an arc (on it, halfway round from its start to its
+    /// end; the solve checks it is that middle and not the opposite point).
+    /// </summary>
+    public ConstrainedSketch Midpoint(string id, string point, string curve)
+    {
+        ResolvePoint(point, nameof(point));
+        var entity = ResolveEntity(curve, nameof(curve));
+        if (entity is not (SketchLine or SketchArc))
+            throw new ArgumentException($"Midpoint takes a line or an arc, not '{curve}' ({KindName(entity)}).", nameof(curve));
+        return WithConstraint(id, SketchConstraintKind.Midpoint, [point, curve]);
+    }
+
+    /// <summary>A sketch where two points must be symmetric about a line (its infinite line) or about a point.</summary>
+    public ConstrainedSketch Symmetric(string id, string first, string second, string about)
+    {
+        ResolvePoint(first, nameof(first));
+        ResolvePoint(second, nameof(second));
+        ArgumentNullException.ThrowIfNull(about);
+        if (about.Contains('.') || _entityById.TryGetValue(about, out var e) && e is SketchPoint)
+            ResolvePoint(about, nameof(about));
+        else
+            ResolveEntity<SketchLine>(about, nameof(about), "a line or a point");
+        if (first == second)
+            throw new ArgumentException($"A point can't be made symmetric with itself ('{first}').", nameof(second));
+        return WithConstraint(id, SketchConstraintKind.Symmetric, [first, second, about]);
+    }
+
+    /// <summary>
+    /// A sketch where a point (<c>"bottom.start"</c>, or a point entity's id) or a whole entity must stay where it is now
+    /// (its position is kept in the constraint's <see cref="SketchConstraint.Anchor"/>, so moving it later doesn't move the
+    /// fix).
+    /// </summary>
+    public ConstrainedSketch Fix(string id, string target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        SketchEntity anchor;
+        if (target.Contains('.'))
+        {
+            var (entity, index) = ResolvePoint(target, nameof(target));
+            anchor = new SketchPoint(target, entity.PointAt(index));
+        }
+        else
+        {
+            anchor = ResolveEntity(target, nameof(target));
+        }
+
+        return WithConstraint(id, SketchConstraintKind.Fix, [target], anchor: anchor);
+    }
+
+    /// <summary>A sketch where a point must be at <paramref name="at"/>.</summary>
+    public ConstrainedSketch Fix(string id, string point, Point2D at)
+    {
+        ResolvePoint(point, nameof(point));
+        CheckFinite(at, nameof(at));
+        return WithConstraint(id, SketchConstraintKind.Fix, [point], anchor: new SketchPoint(point, at));
+    }
+
+    // ---- Dimensions: with a value they drive; without one they are driven and only measure ----
+
+    /// <summary>
+    /// A sketch with a driving distance of <paramref name="value"/> mm: between two points; from a point to a line's
+    /// infinite line, on the side the point is drawn; or between two lines, from the first's start to the second's
+    /// infinite line, on the side drawn (make the lines <see cref="Parallel"/> too).
+    /// </summary>
+    public ConstrainedSketch Distance(string id, string first, string second, double value) =>
+        DistanceCore(id, first, second, CheckLength(value, nameof(value)));
+
+    /// <summary>A sketch with a driven distance, as <see cref="Distance(string, string, string, double)"/> measures it.</summary>
+    public ConstrainedSketch Distance(string id, string first, string second) => DistanceCore(id, first, second, null);
+
+    /// <summary>A sketch with a driving distance along the plane's x axis between two points, the second on the side of the first it is drawn.</summary>
+    public ConstrainedSketch HorizontalDistance(string id, string first, string second, double value) =>
+        TwoPoints(id, SketchConstraintKind.HorizontalDistance, first, second, CheckLength(value, nameof(value)), false);
+
+    /// <summary>A sketch with a driven distance along the plane's x axis between two points.</summary>
+    public ConstrainedSketch HorizontalDistance(string id, string first, string second) =>
+        TwoPoints(id, SketchConstraintKind.HorizontalDistance, first, second, null, true);
+
+    /// <summary>A sketch with a driving distance along the plane's y axis between two points, the second on the side of the first it is drawn.</summary>
+    public ConstrainedSketch VerticalDistance(string id, string first, string second, double value) =>
+        TwoPoints(id, SketchConstraintKind.VerticalDistance, first, second, CheckLength(value, nameof(value)), false);
+
+    /// <summary>A sketch with a driven distance along the plane's y axis between two points.</summary>
+    public ConstrainedSketch VerticalDistance(string id, string first, string second) =>
+        TwoPoints(id, SketchConstraintKind.VerticalDistance, first, second, null, true);
+
+    /// <summary>A sketch where a line must be <paramref name="value"/> mm long.</summary>
+    public ConstrainedSketch Length(string id, string line, double value) => LineDimension(id, line, CheckLength(value, nameof(value)));
+
+    /// <summary>A sketch with a driven length of a line.</summary>
+    public ConstrainedSketch Length(string id, string line) => LineDimension(id, line, null);
+
+    /// <summary>A sketch where a circle's or arc's radius must be <paramref name="value"/> mm.</summary>
+    public ConstrainedSketch Radius(string id, string curve, double value) => RoundDimension(id, SketchConstraintKind.Radius, curve, CheckLength(value, nameof(value)));
+
+    /// <summary>A sketch with a driven radius of a circle or arc.</summary>
+    public ConstrainedSketch Radius(string id, string curve) => RoundDimension(id, SketchConstraintKind.Radius, curve, null);
+
+    /// <summary>A sketch where a circle's or arc's diameter must be <paramref name="value"/> mm.</summary>
+    public ConstrainedSketch Diameter(string id, string curve, double value) => RoundDimension(id, SketchConstraintKind.Diameter, curve, CheckLength(value, nameof(value)));
+
+    /// <summary>A sketch with a driven diameter of a circle or arc.</summary>
+    public ConstrainedSketch Diameter(string id, string curve) => RoundDimension(id, SketchConstraintKind.Diameter, curve, null);
+
+    /// <summary>
+    /// A sketch where the angle from the first line's direction (start to end) to the second's, counter-clockwise, must
+    /// be <paramref name="degrees"/>, any finite number, taken modulo 360°: the sense is kept, so 30° and -30° differ, and
+    /// so do 30° and 210° (the second line reversed).
+    /// </summary>
+    public ConstrainedSketch Angle(string id, string first, string second, double degrees)
+    {
+        if (!double.IsFinite(degrees))
+            throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "An angle must be finite.");
+        return AngleCore(id, first, second, degrees);
+    }
+
+    /// <summary>A sketch with a driven angle between two lines, measured as <see cref="Angle(string, string, string, double)"/> sets it, in (-180°, 180°].</summary>
+    public ConstrainedSketch Angle(string id, string first, string second) => AngleCore(id, first, second, null);
+
+    /// <summary>A sketch where an arc must sweep <paramref name="degrees"/> counter-clockwise from its start to its end, more than 0° and less than 360°.</summary>
+    public ConstrainedSketch Sweep(string id, string arc, double degrees)
+    {
+        if (!double.IsFinite(degrees) || degrees <= 0 || degrees >= 360)
+            throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "An arc's sweep must be more than 0° and less than 360°.");
+        return SweepCore(id, arc, degrees);
+    }
+
+    /// <summary>A sketch with a driven sweep of an arc, in [0°, 360°).</summary>
+    public ConstrainedSketch Sweep(string id, string arc) => SweepCore(id, arc, null);
+
+    // ---- Changes ----
+
+    /// <summary>A sketch with a point drawn at <paramref name="position"/> instead (<c>"bottom.start"</c>, or a point entity's id).</summary>
+    public ConstrainedSketch WithPoint(string point, Point2D position)
+    {
+        var (entity, index) = ResolvePoint(point, nameof(point));
+        CheckFinite(position, nameof(position));
+        Span<double> c = stackalloc double[7];
+        int count = Coordinates(entity, c);
+        c[2 * index] = position.X;
+        c[2 * index + 1] = position.Y;
+        return Replace(entity, entity.With(c[..count]));
+    }
+
+    /// <summary>A sketch with a circle drawn with radius <paramref name="radius"/> instead.</summary>
+    public ConstrainedSketch WithRadius(string circle, double radius)
+    {
+        var entity = ResolveEntity<SketchCircle>(circle, nameof(circle), "a circle");
+        if (!double.IsFinite(radius) || radius <= 0)
+            throw new ArgumentOutOfRangeException(nameof(radius), radius, "A circle's radius must be finite and more than zero.");
+        return Replace(entity, new SketchCircle(entity.Id, entity.Center, radius));
+    }
+
+    /// <summary>A sketch where the dimension <paramref name="id"/> drives, with the value <paramref name="value"/>.</summary>
+    public ConstrainedSketch WithValue(string id, double value)
+    {
+        var constraint = Constraint(id);
+        if (!constraint.IsDimension)
+            throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
+        switch (constraint.Kind)
+        {
+            case SketchConstraintKind.Angle:
+                if (!double.IsFinite(value))
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "An angle must be finite.");
+                break;
+            case SketchConstraintKind.Sweep:
+                if (!double.IsFinite(value) || value <= 0 || value >= 360)
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "An arc's sweep must be more than 0° and less than 360°.");
+                break;
+            default:
+                CheckLength(value, nameof(value));
+                break;
+        }
+
+        return ReplaceConstraint(constraint, constraint.WithValue(value, isDriven: false));
+    }
+
+    /// <summary>A sketch where the dimension <paramref name="id"/> is driven: it measures, and no longer constrains.</summary>
+    public ConstrainedSketch WithDriven(string id)
+    {
+        var constraint = Constraint(id);
+        if (!constraint.IsDimension)
+            throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
+        return ReplaceConstraint(constraint, constraint.WithValue(null, isDriven: true));
+    }
+
+    /// <summary>A sketch without the entity or constraint <paramref name="id"/>.</summary>
+    /// <exception cref="ArgumentException">Nothing has that id, or constraints still name the entity (remove them first).</exception>
+    public ConstrainedSketch Remove(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (_constraintById.TryGetValue(id, out var constraint))
+            return new(Plane, Entities, Constraints.Remove(constraint), _entityById, _constraintById.Remove(id));
+        var entity = Entity(id);
+        string[] users = [.. Constraints.Where(c => c.References.Any(r => r == id || r.StartsWith(id + ".", StringComparison.Ordinal))).Select(c => c.Id)];
+        if (users.Length > 0)
+            throw new ArgumentException($"'{id}' is named by {string.Join(", ", users.Select(u => $"'{u}'"))}; remove those first.", nameof(id));
+        return new(Plane, Entities.Remove(entity), Constraints, _entityById.Remove(id), _constraintById);
+    }
+
+    // ---- Solving ----
+
+    /// <summary>
+    /// Solves the sketch from where it is drawn: Newton's method with Levenberg–Marquardt damping, to the nearest
+    /// positions where every constraint holds within <see cref="Tolerance"/>, deterministically (the same numbers, bit for
+    /// bit, on every platform and runtime Kerf runs on; decision 31003). A success carries the solved geometry and the
+    /// driven dimensions; a failure says why (<see cref="SketchCodes"/>) and carries the last positions reached
+    /// (<see cref="Result{T}.TryGetInvalid"/>).
+    /// </summary>
+    public Result<SketchSolution> Solve() => Solving.SketchSolver.Solve(this);
+
+    // ---- The solver's view ----
+
+    internal bool TryGetEntity(string id, out SketchEntity entity) => _entityById.TryGetValue(id, out entity!);
+
+    // The sketch with these entities, by id, in place of its own (the solved positions)
+    internal ConstrainedSketch WithEntities(ImmutableArray<SketchEntity> entities)
+    {
+        var byId = _entityById.ToBuilder();
+        foreach (var e in entities)
+            byId[e.Id] = e;
+        return new(Plane, entities, Constraints, byId.ToImmutable(), _constraintById);
+    }
+
+    // An entity's coordinates, in PointNames' order, then a circle's radius; their count
+    internal static int Coordinates(SketchEntity entity, Span<double> c)
+    {
+        int count = 0;
+        for (int i = 0; i < entity.PointNames.Length; i++)
+        {
+            var p = entity.PointAt(i);
+            c[count++] = p.X;
+            c[count++] = p.Y;
+        }
+
+        if (entity is SketchCircle circle)
+            c[count++] = circle.Radius;
+        return count;
+    }
+
+    // A point reference: a point entity's id, or "id.name" with name one of the entity's points
+    internal (SketchEntity Entity, int Index) ResolvePoint(string reference, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(reference, parameter);
+        int dot = reference.IndexOf('.');
+        if (dot < 0)
+        {
+            if (!_entityById.TryGetValue(reference, out var e))
+                throw new ArgumentException($"The sketch has no point '{reference}'.", parameter);
+            if (e is not SketchPoint)
+                throw new ArgumentException($"'{reference}' is {KindName(e)}, not a point; name one of its points ({string.Join(", ", PointIds(e))}).", parameter);
+            return (e, 0);
+        }
+
+        string id = reference[..dot], name = reference[(dot + 1)..];
+        if (!_entityById.TryGetValue(id, out var entity))
+            throw new ArgumentException($"The sketch has no entity '{id}' (in '{reference}').", parameter);
+        var names = entity.PointNames;
+        for (int i = 0; i < names.Length; i++)
+        {
+            if (names[i].Length > 0 && names[i] == name)
+                return (entity, i);
+        }
+
+        throw new ArgumentException($"'{reference}' isn't a point: {KindName(entity)} '{id}' has {(entity is SketchPoint ? "no points of its own (name it by its id)" : string.Join(", ", PointIds(entity)))}.", parameter);
+    }
+
+    internal static string KindName(SketchEntity entity) => entity switch
+    {
+        SketchPoint => "a point",
+        SketchLine => "a line",
+        SketchCircle => "a circle",
+        _ => "an arc",
+    };
+
+    // ---- Helpers ----
+
+    private static IEnumerable<string> PointIds(SketchEntity e)
+    {
+        foreach (string name in e.PointNames.ToArray())
+            yield return name.Length == 0 ? e.Id : e.Id + "." + name;
+    }
+
+    private SketchEntity ResolveEntity(string id, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(id, parameter);
+        if (_entityById.TryGetValue(id, out var entity))
+            return entity;
+        throw new ArgumentException(id.Contains('.') ? $"'{id}' is a point; this takes an entity's id." : $"The sketch has no entity '{id}'.", parameter);
+    }
+
+    private T ResolveEntity<T>(string id, string parameter, string what) where T : SketchEntity
+    {
+        var entity = ResolveEntity(id, parameter);
+        return entity as T ?? throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes {what}.", parameter);
+    }
+
+    private SketchEntity ResolveRound(string id, string parameter)
+    {
+        var entity = ResolveEntity(id, parameter);
+        return entity is SketchCircle or SketchArc ? entity : throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes a circle or an arc.", parameter);
+    }
+
+    private static void CheckEnd(string reference, SketchEntity entity, int index, string parameter)
+    {
+        bool isEnd = entity is SketchLine || entity is SketchArc && index > 0;
+        if (!isEnd)
+            throw new ArgumentException($"'{reference}' isn't a line's or arc's start or end.", parameter);
+    }
+
+    private string CheckNewId(string id, [CallerArgumentExpression(nameof(id))] string? parameter = null)
+    {
+        ArgumentNullException.ThrowIfNull(id, parameter);
+        if (id.Length == 0 || string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException("An id can't be empty.", parameter);
+        if (id.Contains('.'))
+            throw new ArgumentException($"An id can't have a '.' ('{id}'): the '.' names an entity's points, as 'line.start'.", parameter);
+        if (Contains(id))
+            throw new ArgumentException($"The sketch already has an entity or constraint '{id}'.", parameter);
+        return id;
+    }
+
+    private static void CheckFinite(Point2D point, string parameter)
+    {
+        if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
+            throw new ArgumentException($"A position must be finite, not ({point.X}, {point.Y}).", parameter);
+    }
+
+    private static double CheckLength(double value, string parameter)
+    {
+        if (!double.IsFinite(value) || value < 0)
+            throw new ArgumentOutOfRangeException(parameter, value, "A length, distance or radius must be finite and not negative.");
+        return value;
+    }
+
+    private ConstrainedSketch WithEntity(SketchEntity entity) =>
+        new(Plane, Entities.Add(entity), Constraints, _entityById.Add(entity.Id, entity), _constraintById);
+
+    private ConstrainedSketch WithConstraint(string id, SketchConstraintKind kind, ImmutableArray<string> references, double? value = null,
+                                             bool isDriven = false, bool withinEnds = false, SketchEntity? anchor = null)
+    {
+        var constraint = new SketchConstraint(CheckNewId(id), kind, references, value, isDriven, withinEnds, anchor);
+        return new(Plane, Entities, Constraints.Add(constraint), _entityById, _constraintById.Add(id, constraint));
+    }
+
+    private ConstrainedSketch Replace(SketchEntity old, SketchEntity replacement) =>
+        new(Plane, Entities.Replace(old, replacement), Constraints, _entityById.SetItem(old.Id, replacement), _constraintById);
+
+    private ConstrainedSketch ReplaceConstraint(SketchConstraint old, SketchConstraint replacement) =>
+        new(Plane, Entities, Constraints.Replace(old, replacement), _entityById, _constraintById.SetItem(old.Id, replacement));
+
+    private ConstrainedSketch TwoPoints(string id, SketchConstraintKind kind, string first, string second, double? value = null, bool isDriven = false)
+    {
+        ResolvePoint(first, nameof(first));
+        ResolvePoint(second, nameof(second));
+        if (first == second)
+            throw new ArgumentException($"This takes two different points, not '{first}' twice.", nameof(second));
+        return WithConstraint(id, kind, [first, second], value, isDriven);
+    }
+
+    private ConstrainedSketch TwoLines(string id, SketchConstraintKind kind, string first, string second, double? value = null, bool isDriven = false)
+    {
+        ResolveEntity<SketchLine>(first, nameof(first), "a line");
+        ResolveEntity<SketchLine>(second, nameof(second), "a line");
+        if (first == second)
+            throw new ArgumentException($"This takes two different lines, not '{first}' twice.", nameof(second));
+        return WithConstraint(id, kind, [first, second], value, isDriven);
+    }
+
+    private ConstrainedSketch DistanceCore(string id, string first, string second, double? value)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        bool firstLine = !first.Contains('.') && _entityById.TryGetValue(first, out var a) && a is SketchLine;
+        bool secondLine = !second.Contains('.') && _entityById.TryGetValue(second, out var b) && b is SketchLine;
+        if (!firstLine)
+            ResolvePoint(first, nameof(first));
+        if (!secondLine)
+            ResolvePoint(second, nameof(second));
+        if (first == second)
+            throw new ArgumentException($"A distance takes two different points or lines, not '{first}' twice.", nameof(second));
+        return WithConstraint(id, SketchConstraintKind.Distance, [first, second], value, value is null);
+    }
+
+    private ConstrainedSketch LineDimension(string id, string line, double? value)
+    {
+        ResolveEntity<SketchLine>(line, nameof(line), "a line");
+        return WithConstraint(id, SketchConstraintKind.Length, [line], value, value is null);
+    }
+
+    private ConstrainedSketch RoundDimension(string id, SketchConstraintKind kind, string curve, double? value)
+    {
+        ResolveRound(curve, nameof(curve));
+        return WithConstraint(id, kind, [curve], value, value is null);
+    }
+
+    private ConstrainedSketch AngleCore(string id, string first, string second, double? degrees) =>
+        TwoLines(id, SketchConstraintKind.Angle, first, second, degrees, degrees is null);
+
+    private ConstrainedSketch SweepCore(string id, string arc, double? degrees)
+    {
+        ResolveEntity<SketchArc>(arc, nameof(arc), "an arc");
+        return WithConstraint(id, SketchConstraintKind.Sweep, [arc], degrees, degrees is null);
+    }
+}
