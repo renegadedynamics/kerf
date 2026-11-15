@@ -101,6 +101,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | `sort_by_distance(other)` | `OrderByDistanceTo(other)`, `OrderByDescendingDistanceTo(other)` |
 | `group_by(Axis.Z)`, `group_by(SortBy.LENGTH)`, `group_by(lambda)` | `GroupBy(Axis.Z)`, `GroupBy(ShapeKey.Length)`, `GroupByValue(e => …)`: a `ShapeGroups<T, TKey>`; `GroupByConvexity()` for the enum |
 | `list > Axis.Z`, `list < Axis.Z`, `list | GeomType.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis.Z)`, `OrderByDescending(Axis.Z)`, `Where(GeomType.Line)`, `GroupBy(Axis.Z).Last()`, `GroupBy(Axis.Z).First()` |
+| (none: a Kerf addition) | `Selector`, a selection as a value (`Edges().GroupBy(Axis.Z).Last()`) that applies to a changed model; `Selector.For(shape, picked)` finds selectors for a picked face, edge or vertex, or a set of them (the guide's section 4) |
 | `list + list`, `list - list`, `list & list` | `AddRange`, `Except`, `Intersect` (a `ShapeList`) |
 | `compound.get_type(Solid)` | `ElementsOfType<Solid>()` |
 | `Compound(children=[…])` | `new Assembly([…])`; children hold no parent link |

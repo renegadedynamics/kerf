@@ -5,6 +5,14 @@ version may break the API.
 
 ## Unreleased
 
+- **The packages load on Linux and macOS.** From 0.3.0 to 0.6.0 each package's only assembly was compiled ahead of
+  time (ReadyToRun) for Windows x64, and .NET refuses such an image anywhere else: on Linux and macOS, and by the same
+  checks on Windows on Arm, the first use of Kerf threw `BadImageFormatException`. Each package now carries plain IL,
+  for every platform, in `lib/net10.0`, and the Windows x64 build in `runtimes/win-x64/lib/net10.0`, which .NET picks
+  on Windows x64 with nothing to set, in an app built for no runtime (`dotnet run app.cs` included) as in one built for
+  `win-x64`. A host that copies the assemblies out of the packages itself, rather than through NuGet's restore, gets
+  `lib`'s IL unless it takes the `runtimes/win-x64` copy on Windows x64: Kerf runs either way, more slowly at first on
+  IL (decision 2466).
 - **Fixed:** `BooleanOperations.Split` and `Partition` returned their pieces joined again by default (a face split by
   edges in it came back whole, a success), as `BooleanOptions.Simplify` unified them; they now never simplify (decision
   30702).

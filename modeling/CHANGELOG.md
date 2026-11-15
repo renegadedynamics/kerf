@@ -5,6 +5,20 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+- **Selectors for several picks:** `Selector.For(shape, picked)` takes a set of faces, edges or vertices, all of one
+  kind, and finds selectors that select exactly that set, such as a box's four top edges giving
+  `Edges().GroupBy(Axis.Z).Last()` (Swarf's request 7). Each is applied to the shape before it is returned.
+- **`Selector.For` orders its suggestions differently:** by total cost rather than fewest steps first, each step costing
+  4 plus its move's (0 for a group at an end of an axis, 1 for a filter, 2 for the smallest or largest of a measure, 5
+  and more for a group further in, 12 for the distance from the origin; the API docs give the rule). So two end groups
+  come before one inner group: a circle on a boss's top gives `Edges().GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`
+  where it gave `Edges().GroupBy(Axis.X)[5]`, and the circle at a boss's foot
+  `Edges().Where(GeomType.Circle).GroupBy(Axis.Z).First()` where it gave `Edges().GroupBy(ShapeKey.Distance).First()`.
+  A `count` below 1 or a negative `maxSteps` now throws `ArgumentOutOfRangeException`, where a `count` of 0 returned
+  every selector found.
+- **The package loads on Linux and macOS:** from 0.3.0 to 0.6.0 its assembly, like the kernel's, was precompiled for
+  Windows x64 alone and threw `BadImageFormatException` elsewhere. It now carries IL in `lib/net10.0` and the Windows
+  x64 build in `runtimes/win-x64/lib/net10.0`; the kernel's CHANGELOG says more.
 - **New: `MakeRegions(curves, plane)`,** a face for every bounded region of curves in one plane, as Fusion's profiles:
   curves open or closed, crossing, overlapping, dividing one another or with tails; closed curves inside a region as
   faces and holes; the faces in a stable order (by area, largest first, then position). Curves that enclose nothing are

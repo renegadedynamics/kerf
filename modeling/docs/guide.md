@@ -200,6 +200,28 @@ var near = part.Faces().Between(Axis.Z, 0, 5);
 their `Not…`/`…Descending` forms cover build123d's `filter_by`, `sort_by`, `group_by` and `filter_by_position`.
 Ordinary LINQ (`Where(e => e.Length > 5)`, `First()`, `Last()`) works too; `ToShapeList()` makes a list again.
 
+### Selectors from a pick
+
+A `Selector` is a selection written as a value, which can be kept and applied again to a changed model.
+`Selector.For` finds selectors for what was picked in a viewer: one face, edge or vertex, or a set of them, all of one
+kind.
+
+```csharp
+Part box = new Box(30, 30, 10);
+IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);       // up to three, cheapest first
+var forTop = Selector.For(box, box.Edges().GroupBy(Axis.Z).Last().Upcast());
+Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis.Z).Last()
+ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12));            // the top edges of a bigger box
+```
+
+Every selector returned has been applied to the shape and selects exactly the picks; the list is empty if nothing of up
+to `maxSteps` steps (3 by default) does. They come cheapest first: each step costs 4, plus 0 for a group at an end of
+the X, Y or Z axis, 1 for a filter by type or direction, 2 for the smallest or largest area, length, radius or volume,
+5 and more for a group further in, and 12 for the nearest or furthest from the origin. So two end groups
+(`GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`) come before an inner group (`GroupBy(Axis.X)[5]`), which a new
+feature can move, and anything of end groups and filters before the distance from the origin, which moving the part
+changes.
+
 ## 5. Fillets, chamfers and shells
 
 ```csharp
