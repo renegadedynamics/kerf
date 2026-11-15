@@ -127,7 +127,7 @@ if ($withSketching) {
       [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
       @((Invoke-RestMethod 'https://api.nuget.org/v3-flatcontainer/kerf.modeling/index.json').versions) -contains $dependsOn.ToLowerInvariant()
     }
-    if (-not $found) { throw "Kerf.Modeling $dependsOn is in neither $(if ($DependencySource) { $DependencySource } else { 'nuget.org' }): Kerf.Sketching may only depend on a version that exists" }
+    if (-not $found) { throw "Kerf.Modeling $dependsOn isn't in $(if ($DependencySource) { $DependencySource } else { 'nuget.org' }): Kerf.Sketching may only depend on a version that exists" }
   }
   "Kerf.Sketching $sketchingVersion, depending on Kerf.Modeling $dependsOn"
 }
