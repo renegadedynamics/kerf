@@ -192,6 +192,11 @@ plainest cases as the code compiles.
 - **Small fixed-size scratch** (a few vectors, a 3×3 matrix) is `stackalloc` into a `Span<double>`, or an
   `[InlineArray]` struct when the size is a small constant; larger or variable buffers come from `ArrayPool<T>.Shared`
   and are returned in a `finally`.
+- **A fixed-size buffer inside a value that is passed or returned by value** (a vector, a box, a result struct, an
+  element of a collection) is a `Std.ArrayN<T>`, whose elements are plain fields, not an `[InlineArray]`: Mono's
+  WebAssembly AOT compiler describes an `[InlineArray]` by its one declared field in its interpreter and
+  shared-generic wrappers, and a call passing one fails (decision 30201). `[InlineArray]` stays for locals and for
+  buffers reached only by reference (a class's field, a struct passed by `ref`).
 - **`ref struct` views** over spans for matrices and grids (`MatrixView` over a `Span<double>` with a stride), with
   `scoped` where a span mustn't escape.
 - **No allocation in inner loops:** no LINQ, no lambdas capturing locals, no boxing, no `params T[]`.
@@ -220,7 +225,7 @@ Use them where they make the code simpler or faster; don't convert working code 
 | `params ReadOnlySpan<T>` | Variable arguments without an array |
 | `Lock` | The rare lock left (one-time initialisation, section 10); never `lock (object)` |
 | `FrozenDictionary`, `FrozenSet` | Tables built once and read many times (STEP's type tables, the message table) |
-| `[InlineArray(n)]` | Fixed small buffers (a curve's poles up to degree 3, a 4×4 matrix) |
+| `[InlineArray(n)]` | Fixed small buffers in locals, or reached only by reference (section 7); `Std.ArrayN<T>` in a value passed by value |
 | `ref readonly` parameters | Large structs where `in` would let a caller pass a temporary unintentionally |
 | `allows ref struct` | Generic helpers over span views |
 | Primary constructors | Small classes whose parameters are only stored; not for public types with validation |

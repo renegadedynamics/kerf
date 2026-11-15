@@ -5,6 +5,10 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+- **Kerf.Modeling runs under WebAssembly AOT** (`RunAOTCompilation=true` on browser-wasm), with the desktop's results,
+  about 4 to 7 times quicker than under the interpreter; 0.6.0 failed there at the first Boolean or fillet. See the
+  kernel's CHANGELOG.
+
 ## 0.6.0
 
 - **No silent wrong result Kerf knows of:** a Boolean proved wrong is made again before it fails, and one whose faces
