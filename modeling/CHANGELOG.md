@@ -5,6 +5,13 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+- **New: `MakeRegions(curves, plane)`,** a face for every bounded region of curves in one plane, as Fusion's profiles:
+  curves open or closed, crossing, overlapping, dividing one another or with tails; closed curves inside a region as
+  faces and holes; the faces in a stable order (by area, largest first, then position). Curves that enclose nothing are
+  left out with the warning `modeling.curves-enclose-nothing`; curves off the plane fail with
+  `modeling.regions-not-planar`, and curves that enclose nothing at all with `modeling.no-regions` (the guide's section 3;
+  decision 30701).
+
 ## 0.6.0
 
 - **No silent wrong result Kerf knows of:** a Boolean proved wrong is made again before it fails, and one whose faces
