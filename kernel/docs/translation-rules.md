@@ -202,7 +202,7 @@ oracle tests can show what changes.
 - `TCollection_AsciiString`, `TCollection_ExtendedString` → `string`. `Standard_OStream`/`Standard_SStream` → `TextWriter`/`StringBuilder`.
 - `OSD_Parallel::For` → `OsdParallel.For` (and keep any `theIsSequential` flag). Mutexes (`Standard_Mutex`) → a plain
   `object` with `lock` or `Monitor`, not `System.Threading.Lock`, which .NET 10's multithreaded WebAssembly runtime breaks
-  (decision 30303).
+  (decision 2476).
 - **Progress**: `Message_ProgressRange` and `Message_ProgressScope` keep OCCT's API (More, Next, UserBreak).
   A C# caller makes a `Message_ProgressIndicator` from a `CancellationToken` and an `IProgress<double>`.
   Where the C++ relies on a scope's destructor, use `using var aPS = new Message_ProgressScope(...)`.

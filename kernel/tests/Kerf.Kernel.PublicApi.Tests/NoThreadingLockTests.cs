@@ -5,7 +5,7 @@ using System.Reflection;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The kernel takes its locks on plain objects, never on <see cref="Lock"/> (decision 30303): in .NET 10's multithreaded
+/// The kernel takes its locks on plain objects, never on <see cref="Lock"/> (decision 2476): in .NET 10's multithreaded
 /// WebAssembly runtime a contended <see cref="Lock"/> throws <see cref="SynchronizationLockException"/> on leaving and
 /// stops excluding, so a parallel loop there failed or hung. Every field, property and local of every type is looked at.
 /// </summary>

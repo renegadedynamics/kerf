@@ -19,7 +19,7 @@ namespace Kerf.Engine.Foundation;
 /// A loop runs as a plain loop, on the calling thread and in order, when the flag is set, when there is one item, when
 /// the runtime has no threads (<see cref="HasThreads"/>: single-threaded browser WebAssembly, which Bento.Web is, and
 /// WASI), or when the calling thread may not block (a browser's thread serving a synchronous call from JavaScript,
-/// decision 30302). Every loop body of the port writes only its own item, so the plain loop gives the parallel loop's
+/// decision 2475). Every loop body of the port writes only its own item, so the plain loop gives the parallel loop's
 /// result (decision 490).
 /// </para>
 /// <para>
@@ -42,7 +42,7 @@ namespace Kerf.Engine.Foundation;
 internal static class OsdParallel
 {
     /// <summary>
-    /// True if the runtime can run threads (decision 30301): always on a desktop or server; in a browser or under WASI,
+    /// True if the runtime can run threads (decision 2474): always on a desktop or server; in a browser or under WASI,
     /// only in a runtime built with threads (<c>WasmEnableThreads</c>), not in the single-threaded one (Bento.Web's
     /// build). Found once, by <see cref="ThreadSupport"/>.
     /// </summary>
@@ -52,7 +52,7 @@ internal static class OsdParallel
 
     // True in a browser or WASI runtime with threads, where a thread serving JavaScript may be forbidden to block (decision
     // 30302): a loop started there asks first whether its thread may wait for the helpers, and runs on at most
-    // ThreadSupport.BrowserMaxDegree threads (decision 30305).
+    // ThreadSupport.BrowserMaxDegree threads (decision 2478).
     private static readonly bool WaitsMayBeForbidden = HasThreads && (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi());
 
     private static readonly AsyncLocal<bool> ForceSerial = new();
@@ -95,7 +95,7 @@ internal static class OsdParallel
 
     /// <summary>
     /// True if loops started from this execution flow run as plain loops: no threads, a test scope, or a thread that may
-    /// not block (a browser's thread serving a synchronous call from JavaScript, decision 30302).
+    /// not block (a browser's thread serving a synchronous call from JavaScript, decision 2475).
     /// </summary>
     internal static bool IsSerial => ThreadSupport.IsSerial(HasThreads, ForceSerial.Value, WaitsMayBeForbidden,
                                                             ThreadSupport.CurrentThreadMayBlock);
@@ -390,7 +390,7 @@ internal static class OsdParallel
 
 /// <summary>
 /// How <see cref="OsdParallel"/> finds whether the runtime has threads, and whether the calling thread may block
-/// (decisions 30301, 30302). Each answer comes from a function the tests can replace.
+/// (decisions 2474, 2475). Each answer comes from a function the tests can replace.
 /// </summary>
 internal static class ThreadSupport
 {

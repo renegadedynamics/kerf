@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// How OsdParallel finds threads and whether a thread may block (decisions 30301, 30302), each answer from a function
+// How OsdParallel finds threads and whether a thread may block (decisions 2474, 2475), each answer from a function
 // the test gives. The browser runs themselves are in the decisions: they need a browser.
 
 using Kerf.Engine.Foundation;

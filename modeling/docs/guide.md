@@ -685,7 +685,7 @@ keeps its state in an `AsyncLocal`):
   open, if any. So await what you start inside a scope before it ends, if it's to apply to them; `using` does the
   rest.
 
-**In a browser** (a `browser-wasm` application; decisions 30301 to 30305). A single-threaded build, the default, runs
+**In a browser** (a `browser-wasm` application; decisions 2474 to 2478). A single-threaded build, the default, runs
 every operation on the calling thread, as on one processor. For threads:
 
 - Build with `<WasmEnableThreads>true</WasmEnableThreads>` and serve the page cross-origin isolated

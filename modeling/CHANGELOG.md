@@ -33,7 +33,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   decision 2472).
 - **Threads in the browser:** meshing and the Booleans use threads in a WebAssembly application built with
   `WasmEnableThreads`, found at run time, with the same results; a synchronous `[JSExport]` call runs them on its own
-  thread. The guide's section 9 says what the page needs (decisions 30301 to 30305).
+  thread. The guide's section 9 says what the page needs (decisions 2474 to 2478).
 
 ## 0.6.0
 

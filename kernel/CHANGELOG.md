@@ -31,7 +31,7 @@ version may break the API.
   Chrome, interpreted: a mesh about twice as quick on threads; a Boolean level after its first run. In a browser the
   loops run on at most four threads for now, where a thread for each processor slowed the Boolean; the cap is to be tuned
   once AOT with threads is measured. The kernel's locks are plain objects again, as `System.Threading.Lock` fails under
-  contention in .NET 10's multithreaded browser runtime (decisions 30301 to 30305).
+  contention in .NET 10's multithreaded browser runtime (decisions 2474 to 2478).
 
 ## 0.6.0
 
