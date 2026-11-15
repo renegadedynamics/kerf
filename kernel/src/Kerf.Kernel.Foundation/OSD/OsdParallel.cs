@@ -3,6 +3,9 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 2014-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 namespace Kerf.Engine.Foundation;
@@ -13,10 +16,11 @@ namespace Kerf.Engine.Foundation;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A loop runs as a plain loop, on the calling thread and in order, when the flag is set, when there is one item, or
-/// when the runtime has no threads (<see cref="HasThreads"/>: browser WebAssembly and WASI, which Bento.Web is, where
-/// a thread can't block on others). Every loop body of the port writes only its own item, so the plain loop gives the
-/// parallel loop's result (decision 490).
+/// A loop runs as a plain loop, on the calling thread and in order, when the flag is set, when there is one item, when
+/// the runtime has no threads (<see cref="HasThreads"/>: single-threaded browser WebAssembly, which Bento.Web is, and
+/// WASI), or when the calling thread may not block (a browser's thread serving a synchronous call from JavaScript,
+/// decision 30302). Every loop body of the port writes only its own item, so the plain loop gives the parallel loop's
+/// result (decision 490).
 /// </para>
 /// <para>
 /// A parallel loop never waits for the thread pool (decisions 2201, 2202). The calling thread takes items itself until none
@@ -38,10 +42,17 @@ namespace Kerf.Engine.Foundation;
 internal static class OsdParallel
 {
     /// <summary>
-    /// True if the runtime can run threads: false in a browser and under WASI, where .NET's WebAssembly runtime is
-    /// single-threaded (Bento.Web's build). Computed once.
+    /// True if the runtime can run threads (decision 30301): always on a desktop or server; in a browser or under WASI,
+    /// only in a runtime built with threads (<c>WasmEnableThreads</c>), not in the single-threaded one (Bento.Web's
+    /// build). Found once, by <see cref="ThreadSupport"/>.
     /// </summary>
-    internal static readonly bool HasThreads = !OperatingSystem.IsBrowser() && !OperatingSystem.IsWasi();
+    internal static readonly bool HasThreads = ThreadSupport.Decide(OperatingSystem.IsBrowser() || OperatingSystem.IsWasi(),
+                                                                     ThreadSupport.ReadIsMultithreadingSupported,
+                                                                     ThreadSupport.ThreadStarts);
+
+    // True in a browser or WASI runtime with threads, where a thread serving JavaScript may be forbidden to block (decision
+    // 30302): a loop started there asks first whether its thread may wait for the helpers.
+    private static readonly bool WaitsMayBeForbidden = HasThreads && (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi());
 
     private static readonly AsyncLocal<bool> ForceSerial = new();
 
@@ -85,8 +96,12 @@ internal static class OsdParallel
         return maxDegree > 0 ? maxDegree : Environment.ProcessorCount;
     }
 
-    /// <summary>True if loops started from this execution flow run as plain loops (no threads, or a test scope).</summary>
-    internal static bool IsSerial => !HasThreads || ForceSerial.Value;
+    /// <summary>
+    /// True if loops started from this execution flow run as plain loops: no threads, a test scope, or a thread that may
+    /// not block (a browser's thread serving a synchronous call from JavaScript, decision 30302).
+    /// </summary>
+    internal static bool IsSerial => ThreadSupport.IsSerial(HasThreads, ForceSerial.Value, WaitsMayBeForbidden,
+                                                            ThreadSupport.CurrentThreadMayBlock);
 
     /// <summary>
     /// The number of logical processors (<see cref="Environment.ProcessorCount"/>), which OSD_ThreadPool's default pool
@@ -372,6 +387,79 @@ internal static class OsdParallel
                 MaxDegree.Value = thePrevious;
                 _isDisposed = true;
             }
+        }
+    }
+}
+
+/// <summary>
+/// How <see cref="OsdParallel"/> finds whether the runtime has threads, and whether the calling thread may block
+/// (decisions 30301, 30302). Each answer comes from a function the tests can replace.
+/// </summary>
+internal static class ThreadSupport
+{
+    // .NET 11's RuntimeFeature.IsMultithreadingSupported: public static bool, a feature switch of this name
+    private const string MultithreadingProperty = "IsMultithreadingSupported";
+
+    // the lock a thread's probe waits on, its own so that no other thread contends for it
+    [ThreadStatic]
+    private static object? s_tProbe;
+
+    /// <summary>
+    /// True if the runtime has threads: always outside a browser and WASI (neither function is called); there,
+    /// <paramref name="isMultithreadingSupported"/>'s answer if it has one (.NET 11), or else whether a thread starts.
+    /// </summary>
+    internal static bool Decide(bool isBrowserOrWasi, Func<bool?> isMultithreadingSupported, Func<bool> threadStarts) =>
+        !isBrowserOrWasi || (isMultithreadingSupported() ?? threadStarts());
+
+    /// <summary>
+    /// True if a loop runs as a plain loop: no threads, a test's scope, or (only where waits may be forbidden: a browser
+    /// or WASI runtime with threads) a thread that may not block, as <paramref name="currentThreadMayBlock"/> answers.
+    /// </summary>
+    internal static bool IsSerial(bool hasThreads, bool forceSerial, bool waitsMayBeForbidden, Func<bool> currentThreadMayBlock) =>
+        !hasThreads || forceSerial || (waitsMayBeForbidden && !currentThreadMayBlock());
+
+    /// <summary>
+    /// The running runtime's <c>RuntimeFeature.IsMultithreadingSupported</c> (.NET 11 and later), or null where it has
+    /// none (.NET 10). Kerf builds for .NET 10, so the property is found at run time. A trimmed application keeps it: the
+    /// trimmer sees <see cref="Type.GetProperty(string, BindingFlags)"/> with a constant name on a known type and keeps
+    /// what it names, and <see cref="DynamicDependencyAttribute"/> keeps the type's public properties as well.
+    /// </summary>
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(RuntimeFeature))]
+    internal static bool? ReadIsMultithreadingSupported() =>
+        typeof(RuntimeFeature).GetProperty(MultithreadingProperty, BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as bool?;
+
+    /// <summary>
+    /// True if a thread starts: false where starting one throws <see cref="PlatformNotSupportedException"/>, as in .NET
+    /// 10's single-threaded WebAssembly runtime. The thread does nothing and isn't waited for.
+    /// </summary>
+    internal static bool ThreadStarts() => Succeeds(static () => new Thread(static () => { }) { IsBackground = true }.Start());
+
+    /// <summary>
+    /// True if the calling thread may block. A browser's thread serving JavaScript may be forbidden to: in a synchronous
+    /// call from JavaScript with <c>jsThreadBlockingMode</c> <c>ThrowWhenBlockingWait</c>, every blocking wait throws
+    /// <see cref="PlatformNotSupportedException"/>, even one that can't wait. So a wait of no time on a lock of the thread's
+    /// own answers, without waiting.
+    /// </summary>
+    internal static bool CurrentThreadMayBlock() => Succeeds(static () =>
+    {
+        object probe = s_tProbe ??= new object();
+        lock (probe)
+        {
+            Monitor.Wait(probe, 0);
+        }
+    });
+
+    /// <summary>True if <paramref name="action"/> runs without throwing <see cref="PlatformNotSupportedException"/>.</summary>
+    internal static bool Succeeds(Action action)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return false;
         }
     }
 }
