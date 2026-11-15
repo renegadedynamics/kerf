@@ -10,7 +10,7 @@ namespace Kerf.Engine.Foundation.Std;
 //
 // They keep their elements in plain fields, not in an [InlineArray]: Mono's WebAssembly AOT compiler describes a value
 // type to its interpreter and shared-generic wrappers by its declared fields, so an [InlineArray] of doubles shrinks to
-// its first element there and a call passing one fails with "function signature mismatch" (decision 30201). The fields
+// its first element there and a call passing one fails with "function signature mismatch" (decision 2468). The fields
 // are laid out in order with no gap, being of one type, so a span over the first covers them all (std_arrayTests checks
 // the layout).
 //

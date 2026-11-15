@@ -195,7 +195,7 @@ plainest cases as the code compiles.
 - **A fixed-size buffer inside a value that is passed or returned by value** (a vector, a box, a result struct, an
   element of a collection) is a `Std.ArrayN<T>`, whose elements are plain fields, not an `[InlineArray]`: Mono's
   WebAssembly AOT compiler describes an `[InlineArray]` by its one declared field in its interpreter and
-  shared-generic wrappers, and a call passing one fails (decision 30201). `[InlineArray]` stays for locals and for
+  shared-generic wrappers, and a call passing one fails (decision 2468). `[InlineArray]` stays for locals and for
   buffers reached only by reference (a class's field, a struct passed by `ref`).
 - **`ref struct` views** over spans for matrices and grids (`MatrixView` over a `Span<double>` with a stride), with
   `scoped` where a span mustn't escape.

@@ -10,7 +10,7 @@ version may break the API.
   STEP and hidden-line drawings run, with the desktop's results, about 4 to 7 times quicker than under the interpreter
   (measured in node). The vectors, matrices, boxes and small fixed arrays inside the engine keep their numbers in plain
   fields rather than `[InlineArray]`, which Mono's AOT compiler mishandles ([dotnet/runtime#137577](https://github.com/dotnet/runtime/issues/137577)); results and
-  desktop speed are unchanged (decisions 30201 to 30203).
+  desktop speed are unchanged (decisions 2468 to 2470).
 
 ## 0.6.0
 
