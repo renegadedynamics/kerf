@@ -11,7 +11,7 @@ internal sealed class BuildQueue
     private readonly NCollection_Sequence<int> _queue = new();
 
     /// <summary>Serializes queue operations (the queue builder takes it too, as OCCT's friend does).</summary>
-    internal readonly Lock _mutex = new();
+    internal readonly object _mutex = new();
 
     /// <summary>Number of active build threads.</summary>
     private int _nbThreads;

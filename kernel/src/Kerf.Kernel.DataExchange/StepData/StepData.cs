@@ -17,7 +17,7 @@ internal static class StepData
 {
     private static readonly Lazy<StepProtocol> Proto = new(() => new StepProtocol());
     private static volatile StepProtocol? s_theheader;
-    private static readonly Lock TheheaderLock = new();
+    private static readonly object TheheaderLock = new();
 
     /// <summary>Returns the recorded HeaderProtocol, which can be: a null handle if no Header Protocol was yet defined; a simple Protocol if only one was defined; a FileProtocol if more than one Protocol was defined.</summary>
     public static StepProtocol? HeaderProtocol()
