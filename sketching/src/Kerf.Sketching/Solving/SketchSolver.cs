@@ -15,18 +15,14 @@ internal static class SketchSolver
     /// <summary>The most steps, accepted or not, before the solve gives up.</summary>
     internal const int MaxSteps = 100;
 
-    /// <summary>
-    /// Where the solve stops improving a solution that already meets <see cref="ConstrainedSketch.Tolerance"/>: only at
-    /// zero, or when a step no longer halves the largest residual (or no step lowers the residuals), so solved values are
-    /// as clean as double precision allows.
-    /// </summary>
-    internal const double PolishTolerance = 0;
-
     private const double InitialDamping = 1e-3;   // τ: λ starts at τ·max (JᵀJ)ᵢᵢ (Madsen, Nielsen and Tingleff, 2004)
     private const double MaxDamping = 1e20;       // past this, no step lowers the residuals: a local minimum
 
     /// <summary>The most steps of the nearest-point phase, after the equations hold.</summary>
     internal const int MaxNearestSteps = 20;
+
+    /// <summary>How far, relative to the sketch's size, a nearest-point step may leave the residuals for the next to correct.</summary>
+    internal const double NearestSlack = 1e-4;
 
     /// <summary>
     /// Where R's diagonal, relative to its first element, counts as zero in the nearest-point phase's minimum-norm solve:
@@ -43,7 +39,10 @@ internal static class SketchSolver
 
     internal readonly record struct Outcome(double[] X, double[] Residuals, int Steps);
 
-    /// <summary>The Levenberg–Marquardt iteration from <paramref name="start"/> (sketching/docs/solver.md gives the rules).</summary>
+    /// <summary>
+    /// The solve from <paramref name="start"/> (sketching/docs/solver.md gives the rules): the damped phase until the
+    /// equations hold, then the nearest-point phase.
+    /// </summary>
     internal static Outcome Run(SketchSystem system, double[] start)
     {
         int m = system.Rows.Length, n = system.VariableCount;
@@ -51,9 +50,21 @@ internal static class SketchSolver
         var r = new double[m];
         var jacobian = new double[m * n];
         Evaluate(system, x, r, jacobian);
-        if (m == 0 || MaxAbs(r) <= PolishTolerance)
+        if (m == 0 || MaxAbs(r) == 0)
             return new(x, r, 0);
+        int steps = MaxAbs(r) <= ConstrainedSketch.Tolerance ? 0 : Damped(system, ref x, ref r, ref jacobian);
+        if (MaxAbs(r) <= ConstrainedSketch.Tolerance)
+            steps += Nearest(system, start, ref x, ref r, ref jacobian);
+        return new(x, r, steps);
+    }
 
+    /// <summary>
+    /// The damped phase: Levenberg–Marquardt steps until every residual is within <see cref="ConstrainedSketch.Tolerance"/>,
+    /// or no step lowers them, or <see cref="MaxSteps"/>. Its count of steps.
+    /// </summary>
+    internal static int Damped(SketchSystem system, ref double[] x, ref double[] r, ref double[] jacobian)
+    {
+        int m = system.Rows.Length, n = system.VariableCount;
         double cost = SumOfSquares(r);
         double damping = 0;
         for (int j = 0; j < n; j++)
@@ -92,7 +103,6 @@ internal static class SketchSolver
             Evaluate(system, xNew, rNew, jNew);
             double costNew = SumOfSquares(rNew);
             double gain = predicted > 0 ? (cost - costNew) / predicted : -1;
-            double before = MaxAbs(r);
             if (gain > 0)
             {
                 x = xNew;
@@ -103,14 +113,11 @@ internal static class SketchSolver
                 double shrink = 1 - t * t * t;
                 damping *= shrink > 1.0 / 3.0 ? shrink : 1.0 / 3.0;
                 growth = 2;
-                double after = MaxAbs(r);
-                if (after <= PolishTolerance || after <= ConstrainedSketch.Tolerance && after > 0.5 * before)
-                    break;   // clean, or within tolerance and no longer improving much
+                if (MaxAbs(r) <= ConstrainedSketch.Tolerance)
+                    break;   // the equations hold: the nearest-point phase takes it from here
             }
             else
             {
-                if (before <= ConstrainedSketch.Tolerance)
-                    break;   // within tolerance, and rounding stops any further gain
                 damping *= growth;
                 growth *= 2;
                 if (damping > MaxDamping)
@@ -118,18 +125,17 @@ internal static class SketchSolver
             }
         }
 
-        if (MaxAbs(r) <= ConstrainedSketch.Tolerance)
-            steps += Nearest(system, start, ref x, ref r, ref jacobian);
-        return new(x, r, steps);
+        return steps;
     }
 
     /// <summary>
     /// The nearest-point phase: once the equations hold, steps to the solution nearest the drawing (sketching/docs/solver.md).
     /// Each step is the minimum-norm move from the drawn positions x₀ onto the equations linearised at x,
     /// x' = x₀ + J⁺·(J·(x − x₀) − r), whose fixed points are where r = 0 and x − x₀ is normal to the solutions (the
-    /// first-order conditions for the nearest). A step is taken only if the equations still hold within the tolerance;
-    /// the phase stops when a step moves nothing by more than 10⁻¹² of the sketch's size, or after
-    /// <see cref="MaxNearestSteps"/>. Its count of steps.
+    /// first-order conditions for the nearest). A step may leave the residuals off by up to <see cref="NearestSlack"/> of
+    /// the sketch's size, for the next to correct; the phase stops when a step moves nothing by more than 10⁻¹² of the
+    /// sketch's size and the equations hold, or after <see cref="MaxNearestSteps"/>, or if a step goes past the slack.
+    /// It ends at the last iterate where the equations held within the tolerance. Its count of steps.
     /// </summary>
     internal static int Nearest(SketchSystem system, double[] start, ref double[] x, ref double[] r, ref double[] jacobian)
     {
@@ -145,6 +151,7 @@ internal static class SketchSolver
         var c = new double[m];
         var rNew = new double[m];
         var jNew = new double[m * n];
+        double[] heldX = x, heldR = (double[])r.Clone(), heldJ = (double[])jacobian.Clone();   // the last iterate that held
         int steps = 0;
         while (steps < MaxNearestSteps)
         {
@@ -171,15 +178,25 @@ internal static class SketchSolver
             }
 
             Evaluate(system, xNew, rNew, jNew);
-            if (!(MaxAbs(rNew) <= ConstrainedSketch.Tolerance))
+            double off = MaxAbs(rNew);
+            if (!(off <= NearestSlack * size))
                 break;
             x = xNew;
             (r, rNew) = (rNew, r);
             (jacobian, jNew) = (jNew, jacobian);
-            if (moved <= 1e-12 * size)
-                break;
+            if (off <= ConstrainedSketch.Tolerance)
+            {
+                heldX = x;
+                heldR = (double[])r.Clone();
+                heldJ = (double[])jacobian.Clone();
+                if (moved <= 1e-12 * size)
+                    break;
+            }
         }
 
+        x = heldX;
+        r = heldR;
+        jacobian = heldJ;
         return steps;
     }
 

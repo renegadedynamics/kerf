@@ -134,11 +134,19 @@ public class MisuseAndFailureTests
     }
 
     [Fact]
-    public void An_arc_drawn_with_unequal_radii_is_evened_out()
+    public void An_arc_drawn_with_unequal_radii_is_evened_out_to_the_nearest_arc()
     {
         var s = Solved(new ConstrainedSketch().Arc("a", new(0, 0), new(4, 0), new(0, 6)));
         var arc = (SketchArc)s.Entity("a");
-        Near(arc.Radius, Math.Sqrt((arc.End.X - arc.Center.X) * (arc.End.X - arc.Center.X) + (arc.End.Y - arc.Center.Y) * (arc.End.Y - arc.Center.Y)), 1e-9);
+        double ux = arc.Start.X - arc.Center.X, uy = arc.Start.Y - arc.Center.Y, vx = arc.End.X - arc.Center.X, vy = arc.End.Y - arc.Center.Y;
+        double ru = Math.Sqrt(ux * ux + uy * uy), rv = Math.Sqrt(vx * vx + vy * vy);
+        Near(ru, rv, 1e-12);
+
+        // The nearest: the move from the drawing is along the gradient of |start − centre| − |end − centre| (centre, start, end)
+        double[] g = [-ux / ru + vx / rv, -uy / ru + vy / rv, ux / ru, uy / ru, -vx / rv, -vy / rv];
+        double[] d = [arc.Center.X, arc.Center.Y, arc.Start.X - 4, arc.Start.Y, arc.End.X, arc.End.Y - 6];
+        double along = d.Zip(g, (a, b) => a * b).Sum() / g.Sum(v => v * v);
+        Assert.True(d.Zip(g, (a, b) => Math.Abs(a - along * b)).Max() <= 1e-9, "the move isn't normal to the solutions");
     }
 
     [Fact]

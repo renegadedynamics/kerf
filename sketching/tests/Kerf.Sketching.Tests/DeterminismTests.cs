@@ -74,11 +74,11 @@ public class DeterminismTests
     /// results, to be meant and recorded (the browser check prints the same hashes).
     /// </summary>
     [Theory]
-    [InlineData("rectangle", "b1a7818841c79585")]
-    [InlineData("slot", "9f6a1f848ffcfdef")]
-    [InlineData("L bracket", "9e7ff30ab7f444a6")]
-    [InlineData("hexagon", "4a757983c0c577c6")]
-    [InlineData("rounded rectangle", "9766caf1c37aac00")]
+    [InlineData("rectangle", "c6399ac89099ab29")]
+    [InlineData("slot", "f27ecef80d844105")]
+    [InlineData("L bracket", "073fa00853682d99")]
+    [InlineData("hexagon", "1c2b253347b1c97a")]
+    [InlineData("rounded rectangle", "3233313307ee0b3c")]
     public void The_solved_bits_are_those_recorded(string name, string hash)
     {
         Assert.Equal(hash, Hash(Bits(Solved(Sketch(name)))));
