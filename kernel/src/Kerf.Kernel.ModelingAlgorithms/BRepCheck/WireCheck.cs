@@ -56,7 +56,7 @@ internal class WireCheck : ResultCheck
         bool locked = _isParallel;
         if (locked)
         {
-            _mutex.Enter();
+            Monitor.Enter(_mutex);
         }
 
         try
@@ -67,7 +67,7 @@ internal class WireCheck : ResultCheck
         {
             if (locked)
             {
-                _mutex.Exit();
+                Monitor.Exit(_mutex);
             }
         }
     }
@@ -155,7 +155,7 @@ internal class WireCheck : ResultCheck
             bool locked = _isParallel;
             if (locked)
             {
-                _mutex.Enter();
+                Monitor.Enter(_mutex);
             }
 
             try
@@ -172,7 +172,7 @@ internal class WireCheck : ResultCheck
             {
                 if (locked)
                 {
-                    _mutex.Exit();
+                    Monitor.Exit(_mutex);
                 }
             }
         }

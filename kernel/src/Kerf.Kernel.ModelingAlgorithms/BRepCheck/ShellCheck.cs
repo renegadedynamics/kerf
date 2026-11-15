@@ -84,7 +84,7 @@ internal class ShellCheck : ResultCheck
         bool locked = _isParallel;
         if (locked)
         {
-            _mutex.Enter();
+            Monitor.Enter(_mutex);
         }
 
         try
@@ -95,7 +95,7 @@ internal class ShellCheck : ResultCheck
         {
             if (locked)
             {
-                _mutex.Exit();
+                Monitor.Exit(_mutex);
             }
         }
     }
@@ -177,7 +177,7 @@ internal class ShellCheck : ResultCheck
             bool locked = _isParallel;
             if (locked)
             {
-                _mutex.Enter();
+                Monitor.Enter(_mutex);
             }
 
             try
@@ -194,7 +194,7 @@ internal class ShellCheck : ResultCheck
             {
                 if (locked)
                 {
-                    _mutex.Exit();
+                    Monitor.Exit(_mutex);
                 }
             }
         }
@@ -812,7 +812,7 @@ internal class ShellCheck : ResultCheck
         bool locked = _isParallel;
         if (locked)
         {
-            _mutex.Enter();
+            Monitor.Enter(_mutex);
         }
 
         try
@@ -823,7 +823,7 @@ internal class ShellCheck : ResultCheck
         {
             if (locked)
             {
-                _mutex.Exit();
+                Monitor.Exit(_mutex);
             }
         }
     }

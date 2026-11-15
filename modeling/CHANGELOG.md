@@ -31,6 +31,9 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   left out with the warning `modeling.curves-enclose-nothing`; curves off the plane fail with
   `modeling.regions-not-planar`, and curves that enclose nothing at all with `modeling.no-regions` (the guide's section 3;
   decision 2472).
+- **Threads in the browser:** meshing and the Booleans use threads in a WebAssembly application built with
+  `WasmEnableThreads`, found at run time, with the same results; a synchronous `[JSExport]` call runs them on its own
+  thread. The guide's section 9 says what the page needs (decisions 2474 to 2478).
 
 ## 0.6.0
 

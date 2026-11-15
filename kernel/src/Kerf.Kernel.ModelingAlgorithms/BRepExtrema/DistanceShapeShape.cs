@@ -659,7 +659,7 @@ internal sealed class DistanceShapeShape
         public double DistRef;
         public volatile bool InnerSol;
         public volatile bool IsDone;
-        public Lock? Mutex;
+        public object? Mutex;
 
         public TreatmentFunctor(NCollection_Array1<NCollection_Array1<Shape>> arrayOfArrays,
                                 ProgressRange range)
@@ -773,7 +773,7 @@ internal sealed class DistanceShapeShape
         functor.IsDone = _isDone;
         if (_isMultiThread && functor.Mutex is null)
         {
-            functor.Mutex = new Lock();
+            functor.Mutex = new object();
         }
 
         OsdParallel.For(0, nbTasks, functor.Invoke, !_isMultiThread);

@@ -447,7 +447,7 @@ internal class Analyzer
             bool locked = result.IsParallel;
             if (locked)
             {
-                result._mutex.Enter();
+                Monitor.Enter(result._mutex);
             }
 
             try
@@ -470,7 +470,7 @@ internal class Analyzer
             {
                 if (locked)
                 {
-                    result._mutex.Exit();
+                    Monitor.Exit(result._mutex);
                 }
             }
         }

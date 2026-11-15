@@ -18,7 +18,7 @@ internal sealed class ProgressIndicator
 {
     private readonly CancellationToken _token;
     private readonly IProgress<double>? _progress;
-    private readonly Lock _lock = new();
+    private readonly object _lock = new();
     private double _position;
 
     public ProgressIndicator(CancellationToken token = default, IProgress<double>? progress = null)

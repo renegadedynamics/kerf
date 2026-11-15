@@ -26,7 +26,7 @@ namespace Kerf.Engine.Foundation;
 /// </remarks>
 internal class Report : Transient
 {
-    protected readonly Lock _mutex = new();
+    protected readonly object _mutex = new();
     protected CompositeAlerts? _compositAlerts; //!< container of alerts
     protected readonly NCollection_Sequence<Level> _alertLevels = new(); //!< container of active levels, new alerts are added below the latest level
     protected readonly IndexedSet<MetricType> _activeMetrics = new(); //!< metrics to compute on alerts

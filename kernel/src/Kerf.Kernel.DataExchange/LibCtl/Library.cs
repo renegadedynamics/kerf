@@ -41,7 +41,7 @@ internal class Library<TModule, TProtocol>
     //  parallel work. Writers serialize against each other; readers traverse
     //  without locking and rely on this register-before-parallel-use contract.
     private static volatile GlobalNode<TModule, TProtocol>? s_theGlobal;
-    private static readonly Lock LibCtl_TheWriterLock = new();
+    private static readonly object LibCtl_TheWriterLock = new();
 
     private Node<TModule, TProtocol>? _thelist;
     private Node<TModule, TProtocol>? _thecurr;

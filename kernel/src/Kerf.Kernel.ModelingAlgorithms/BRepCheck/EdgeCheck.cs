@@ -249,7 +249,7 @@ internal class EdgeCheck : ResultCheck
             bool locked = _isParallel;
             if (locked)
             {
-                _mutex.Enter();
+                Monitor.Enter(_mutex);
             }
 
             try
@@ -266,7 +266,7 @@ internal class EdgeCheck : ResultCheck
             {
                 if (locked)
                 {
-                    _mutex.Exit();
+                    Monitor.Exit(_mutex);
                 }
             }
         }
@@ -669,7 +669,7 @@ internal class EdgeCheck : ResultCheck
         bool locked = _isParallel;
         if (locked)
         {
-            _mutex.Enter();
+            Monitor.Enter(_mutex);
         }
 
         try
@@ -680,7 +680,7 @@ internal class EdgeCheck : ResultCheck
         {
             if (locked)
             {
-                _mutex.Exit();
+                Monitor.Exit(_mutex);
             }
         }
     }
