@@ -90,6 +90,21 @@ public class ThreadSupportTests
         Assert.False(ThreadSupport.MayBlock(null, () => false));
     }
 
+    [Theory]
+    [InlineData(24, 0, false, 24)]   // a desktop: a thread for each processor, no cap
+    [InlineData(64, 0, false, 64)]
+    [InlineData(24, 8, false, 8)]    // a test's scope on a desktop
+    [InlineData(24, 0, true, 4)]     // a browser with threads: at most four
+    [InlineData(2, 0, true, 2)]
+    [InlineData(24, 8, true, 4)]
+    [InlineData(24, 1, true, 1)]
+    public void A_loop_in_a_browser_with_threads_runs_on_at_most_four_threads_and_a_desktops_degree_is_unchanged(
+        int theProcessors, int theScopeDegree, bool theIsBrowserWithThreads, int theExpected)
+    {
+        Assert.Equal(4, ThreadSupport.BrowserMaxDegree);
+        Assert.Equal(theExpected, ThreadSupport.LoopDegree(theScopeDegree, theProcessors, theIsBrowserWithThreads));
+    }
+
     [Fact]
     public void The_probe_does_not_wait_and_leaves_the_thread_able_to_lock_again()
     {

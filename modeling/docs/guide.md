@@ -602,14 +602,14 @@ keeps its state in an `AsyncLocal`):
   open, if any. So await what you start inside a scope before it ends, if it's to apply to them; `using` does the
   rest.
 
-**In a browser** (a `browser-wasm` application; decisions 30301 to 30304). A single-threaded build, the default, runs
+**In a browser** (a `browser-wasm` application; decisions 30301 to 30305). A single-threaded build, the default, runs
 every operation on the calling thread, as on one processor. For threads:
 
 - Build with `<WasmEnableThreads>true</WasmEnableThreads>` and serve the page cross-origin isolated
   (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`), which threads in a
   browser need. Kerf finds the threads itself when the application starts; meshing and the Booleans then use them,
-  with the same results to the bit. Measured interpreted in Chrome, a mesh took half the time; a Boolean took no less,
-  and its first run on threads took over twice as long.
+  with the same results to the bit, on at most four threads for now. Measured interpreted in Chrome, a mesh took about
+  half the time and a Boolean about as long as on one thread.
 - Call Kerf from `Main`, an `async` `[JSExport]` method or a task, not from a synchronous `[JSExport]` call: with
   `jsThreadBlockingMode` set to `ThrowWhenBlockingWait` or `WarnWhenBlockingWait`, the thread serving a synchronous call
   may not wait for others, so Kerf runs its loops on that thread alone, as a single-threaded build does.

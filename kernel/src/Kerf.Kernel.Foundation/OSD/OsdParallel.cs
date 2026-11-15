@@ -51,7 +51,8 @@ internal static class OsdParallel
                                                                      ThreadSupport.ThreadStarts);
 
     // True in a browser or WASI runtime with threads, where a thread serving JavaScript may be forbidden to block (decision
-    // 30302): a loop started there asks first whether its thread may wait for the helpers.
+    // 30302): a loop started there asks first whether its thread may wait for the helpers, and runs on at most
+    // ThreadSupport.BrowserMaxDegree threads (decision 30305).
     private static readonly bool WaitsMayBeForbidden = HasThreads && (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi());
 
     private static readonly AsyncLocal<bool> ForceSerial = new();
@@ -89,12 +90,8 @@ internal static class OsdParallel
     }
 
     // The threads a parallel loop may run on at once, the caller among them: the test scope's degree of parallelism, if
-    // any, or a thread for each processor.
-    private static int LoopDegree()
-    {
-        int maxDegree = MaxDegree.Value;
-        return maxDegree > 0 ? maxDegree : Environment.ProcessorCount;
-    }
+    // any, or a thread for each processor; in a browser or WASI runtime with threads, at most BrowserMaxDegree.
+    private static int LoopDegree() => ThreadSupport.LoopDegree(MaxDegree.Value, Environment.ProcessorCount, WaitsMayBeForbidden);
 
     /// <summary>
     /// True if loops started from this execution flow run as plain loops: no threads, a test scope, or a thread that may
@@ -410,6 +407,25 @@ internal static class ThreadSupport
     /// </summary>
     internal static bool Decide(bool isBrowserOrWasi, Func<bool?> isMultithreadingSupported, Func<bool> threadStarts) =>
         !isBrowserOrWasi || (isMultithreadingSupported() ?? threadStarts());
+
+    /// <summary>
+    /// The most threads a parallel loop runs on in a browser or WASI runtime with threads, the caller among them (decision
+    /// 30305). Provisional: measured interpreted in Chrome, four kept most of the mesh's gain and left the Boolean level with
+    /// a serial run after its first, where a thread for each processor (24) slowed the Boolean; to be tuned once AOT with
+    /// threads is measured.
+    /// </summary>
+    internal const int BrowserMaxDegree = 4;
+
+    /// <summary>
+    /// The threads a parallel loop may run on: <paramref name="scopeDegree"/> if a test set one (above 0), or else
+    /// <paramref name="processorCount"/>; capped at <see cref="BrowserMaxDegree"/> only in a browser or WASI runtime with
+    /// threads (<paramref name="isBrowserWithThreads"/>), so a desktop's degree is as it was.
+    /// </summary>
+    internal static int LoopDegree(int scopeDegree, int processorCount, bool isBrowserWithThreads)
+    {
+        int degree = scopeDegree > 0 ? scopeDegree : processorCount;
+        return isBrowserWithThreads ? Math.Min(degree, BrowserMaxDegree) : degree;
+    }
 
     /// <summary>
     /// True if a loop runs as a plain loop: no threads, a test's scope, or (only where waits may be forbidden: a browser
