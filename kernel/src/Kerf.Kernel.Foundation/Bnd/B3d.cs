@@ -5,8 +5,8 @@
 // OCCT's template Bnd_B3<RealType> is ported once per instantiation (Bnd_B3d, Bnd_B3f) from the same text, with
 // RealType a file-level alias, so C++'s float/double promotions are kept exactly (see docs/decisions.md).
 
+using Kerf.Engine.Foundation.Std;
 using Kerf.Geometry;
-using System.Runtime.CompilerServices;
 using static Kerf.Geometry.TransformForm;
 using RealType = double;
 
@@ -22,40 +22,26 @@ namespace Kerf.Engine.Geometry.Bounds;
 /// </remarks>
 internal partial struct B3d : IEquatable<B3d>
 {
-    /// <summary>Three reals, as OCCT's <c>std::array&lt;RealType, 3&gt;</c>.</summary>
-    [InlineArray(3)]
-    public struct Array3
-    {
-        private RealType _element0;
-
-        public Array3(RealType the0, RealType the1, RealType the2)
-        {
-            this[0] = the0;
-            this[1] = the1;
-            this[2] = the2;
-        }
-    }
-
     // Constant representing a very large value for void box initialization
     private const RealType THE_RealLast = (RealType)1e30;
 
-    private Array3 _center;
-    private Array3 _hSize;
+    private Array3<RealType> _center;
+    private Array3<RealType> _hSize;
 
     /// <summary>Creates a void box.</summary>
     public B3d()
     {
-        _center = new Array3(THE_RealLast, THE_RealLast, THE_RealLast);
-        _hSize = new Array3(-THE_RealLast, -THE_RealLast, -THE_RealLast);
+        _center = new Array3<RealType>(THE_RealLast, THE_RealLast, THE_RealLast);
+        _hSize = new Array3<RealType>(-THE_RealLast, -THE_RealLast, -THE_RealLast);
     }
 
     public B3d(in Xyz center, in Xyz hSize)
     {
-        _center = new Array3((RealType)center.X(), (RealType)center.Y(), (RealType)center.Z());
-        _hSize = new Array3((RealType)hSize.X(), (RealType)hSize.Y(), (RealType)hSize.Z());
+        _center = new Array3<RealType>((RealType)center.X(), (RealType)center.Y(), (RealType)center.Z());
+        _hSize = new Array3<RealType>((RealType)hSize.X(), (RealType)hSize.Y(), (RealType)hSize.Z());
     }
 
-    public B3d(in Array3 center, in Array3 hSize)
+    public B3d(in Array3<RealType> center, in Array3<RealType> hSize)
     {
         _center = center;
         _hSize = hSize;
@@ -229,7 +215,7 @@ internal partial struct B3d : IEquatable<B3d>
         _center[2] = (RealType)center.Z();
     }
 
-    internal void SetCenter(in Array3 center) => _center = center;
+    internal void SetCenter(in Array3<RealType> center) => _center = center;
 
     internal void SetHSize(in Xyz hSize)
     {
@@ -238,7 +224,7 @@ internal partial struct B3d : IEquatable<B3d>
         _hSize[2] = (RealType)hSize.Z();
     }
 
-    internal void SetHSize(in Array3 hSize) => _hSize = hSize;
+    internal void SetHSize(in Array3<RealType> hSize) => _hSize = hSize;
 
     // Copies with a mutator applied (the public way to "set")
 
@@ -287,7 +273,7 @@ internal partial struct B3d : IEquatable<B3d>
         return copy;
     }
 
-    public readonly B3d WithCenter(in Array3 center)
+    public readonly B3d WithCenter(in Array3<RealType> center)
     {
         B3d copy = this;
         copy.SetCenter(center);
@@ -301,7 +287,7 @@ internal partial struct B3d : IEquatable<B3d>
         return copy;
     }
 
-    public readonly B3d WithHSize(in Array3 hSize)
+    public readonly B3d WithHSize(in Array3<RealType> hSize)
     {
         B3d copy = this;
         copy.SetHSize(hSize);
@@ -325,9 +311,9 @@ internal partial struct B3d : IEquatable<B3d>
     public readonly double SquareExtent()
         => 4 * (_hSize[0] * _hSize[0] + _hSize[1] * _hSize[1] + _hSize[2] * _hSize[2]);
 
-    public readonly Array3 Center() => _center;
+    public readonly Array3<RealType> Center() => _center;
 
-    public readonly Array3 HSize() => _hSize;
+    public readonly Array3<RealType> HSize() => _hSize;
 
     /// <summary>The box bounding this box transformed by <paramref name="trsf"/> (larger if it rotates).</summary>
     public readonly B3d Transformed(in Transform3D trsf)

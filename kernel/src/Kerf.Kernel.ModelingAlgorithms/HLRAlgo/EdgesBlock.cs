@@ -4,8 +4,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using Kerf.Topology;
-using System.Runtime.CompilerServices;
 
 namespace Kerf.Engine.HiddenLines.Algorithm;
 
@@ -16,13 +16,6 @@ namespace Kerf.Engine.HiddenLines.Algorithm;
 /// <remarks>A working object (a transient), as OCCT's: its setters are public.</remarks>
 internal class EdgesBlock : Transient
 {
-    /// <summary>Eight integers, as OCCT's <c>int[8]</c>.</summary>
-    [InlineArray(8)]
-    public struct Int8
-    {
-        private int _element0;
-    }
-
     /// <summary>
     /// The sixteen integer bounds of a min-max box (OCCT's <c>int Min[8], Max[8]</c>): raw indices, or two 15-bit
     /// indices packed per integer (<see cref="HlrAlgo.EncodeMinMax"/>).
@@ -33,8 +26,8 @@ internal class EdgesBlock : Transient
     /// </remarks>
     public struct MinMaxIndices : IEquatable<MinMaxIndices>
     {
-        public Int8 Min;
-        public Int8 Max;
+        public Array8<int> Min;
+        public Array8<int> Max;
 
         /// <summary>Takes, index by index, the smaller of this and <paramref name="minMaxIndices"/>.</summary>
         [System.Diagnostics.CodeAnalysis.UnscopedRef]
@@ -73,7 +66,7 @@ internal class EdgesBlock : Transient
         }
 
         public readonly bool Equals(MinMaxIndices other)
-            => ((ReadOnlySpan<int>)Min).SequenceEqual(other.Min) && ((ReadOnlySpan<int>)Max).SequenceEqual(other.Max);
+            => Min.AsReadOnlySpan().SequenceEqual(other.Min.AsReadOnlySpan()) && Max.AsReadOnlySpan().SequenceEqual(other.Max.AsReadOnlySpan());
 
         public override readonly bool Equals(object? obj) => obj is MinMaxIndices other && Equals(other);
 
@@ -84,7 +77,7 @@ internal class EdgesBlock : Transient
         public static bool operator !=(in MinMaxIndices left, in MinMaxIndices right) => !left.Equals(right);
 
         public override readonly string ToString()
-            => $"MinMaxIndices([{string.Join(", ", ((ReadOnlySpan<int>)Min).ToArray())}], [{string.Join(", ", ((ReadOnlySpan<int>)Max).ToArray())}])";
+            => $"MinMaxIndices([{string.Join(", ", Min.AsReadOnlySpan().ToArray())}], [{string.Join(", ", Max.AsReadOnlySpan().ToArray())}])";
     }
 
     private const int EMaskOrient = 15;

@@ -4,6 +4,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using System.Globalization;
 
 namespace Kerf.Engine.Meshing;
@@ -19,10 +20,10 @@ namespace Kerf.Engine.Meshing;
 internal class CoherentTriangle
 {
     internal int _nConnections;
-    internal NCollection_Buffer3<int> _nodes;
-    internal NCollection_Buffer3<int> _nodesOnConnected;
-    internal NCollection_Buffer3<CoherentTriangle?> _mypConnected;
-    internal NCollection_Buffer3<CoherentLink?> _mypLink;
+    internal Array3<int> _nodes;
+    internal Array3<int> _nodesOnConnected;
+    internal Array3<CoherentTriangle?> _mypConnected;
+    internal Array3<CoherentLink?> _mypLink;
 
     /// <summary>An empty (invalid) triangle.</summary>
     public CoherentTriangle()

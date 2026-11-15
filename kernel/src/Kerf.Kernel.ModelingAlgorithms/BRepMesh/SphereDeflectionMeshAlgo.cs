@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
 using Kerf.Geometry;
 
@@ -85,7 +86,7 @@ internal sealed class SphereDeflectionMeshAlgo : DelaunayNodeInsertionMeshAlgo<S
                     points[i] = GetNodesMap()[vertex.Location3d()];
                 }
 
-                Triangle.Int3 edges = triangle._edges;
+                Array3<int> edges = triangle._edges;
                 for (int i = 0; i < 3; i++)
                 {
                     frontier[i] = GetStructure().GetLink(edges[i]).Movability() == DegreeOfFreedom.Frontier;

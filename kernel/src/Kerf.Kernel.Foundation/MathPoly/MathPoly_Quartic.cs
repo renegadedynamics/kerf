@@ -92,8 +92,8 @@ internal static partial class MathPoly
             {
                 result.Roots[i] = global::Kerf.Engine.Numerics.Utilities.MathUtils.RefinePolyRoot(coeffs, 4, result.Roots[i]);
             }
-            global::Kerf.Engine.Numerics.Utilities.MathUtils.SortRoots(result.Roots, result.NbRoots);
-            result.NbRoots = global::Kerf.Engine.Numerics.Utilities.MathUtils.RemoveDuplicateRoots(result.Roots, result.NbRoots);
+            global::Kerf.Engine.Numerics.Utilities.MathUtils.SortRoots(result.Roots.AsSpan(), result.NbRoots);
+            result.NbRoots = global::Kerf.Engine.Numerics.Utilities.MathUtils.RemoveDuplicateRoots(result.Roots.AsSpan(), result.NbRoots);
 
             return result;
         }
@@ -213,8 +213,8 @@ internal static partial class MathPoly
         }
 
         // Sort roots and remove duplicates
-        global::Kerf.Engine.Numerics.Utilities.MathUtils.SortRoots(result.Roots, result.NbRoots);
-        result.NbRoots = global::Kerf.Engine.Numerics.Utilities.MathUtils.RemoveDuplicateRoots(result.Roots, result.NbRoots);
+        global::Kerf.Engine.Numerics.Utilities.MathUtils.SortRoots(result.Roots.AsSpan(), result.NbRoots);
+        result.NbRoots = global::Kerf.Engine.Numerics.Utilities.MathUtils.RemoveDuplicateRoots(result.Roots.AsSpan(), result.NbRoots);
 
         return result;
     }
