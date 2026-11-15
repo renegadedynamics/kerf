@@ -4,7 +4,7 @@ using static Kerf.Sketching.Tests.TestSupport;
 namespace Kerf.Sketching.Tests;
 
 /// <summary>
-/// A solve gives the same numbers bit for bit (decision 31003): solved twice, built in another order, on other threads;
+/// A solve gives the same numbers bit for bit (decision 2482): solved twice, built in another order, on other threads;
 /// and the numbers recorded here, which the browser check (interpreted and AOT) compares with too.
 /// </summary>
 public class DeterminismTests

@@ -59,6 +59,6 @@ Its public API is recorded in [docs/public-api.txt](docs/public-api.txt), checke
 
 ## Package and licence
 
-`Kerf.Sketching` has a version line of its own (0.1.0, with `-preview.N` builds along the way; decision 31001), so a
+`Kerf.Sketching` has a version line of its own (0.1.0, with `-preview.N` builds along the way; decision 2480), so a
 solver preview needs no Kerf release. It is under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)); see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

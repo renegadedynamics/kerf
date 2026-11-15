@@ -57,7 +57,7 @@ internal readonly record struct Row(int Owner, Term T1, Term T2, Term T3, double
 }
 
 /// <summary>
-/// The residuals and their analytic derivatives (decision 31003: only + − × ÷ and √, each sum in the order written).
+/// The residuals and their analytic derivatives (decision 2482: only + − × ÷ and √, each sum in the order written).
 /// </summary>
 internal static class Equations
 {

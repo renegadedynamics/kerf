@@ -3,7 +3,7 @@ namespace Kerf.Sketching.Numerics;
 /// <summary>
 /// A dense QR factorisation with column pivoting, A·P = Q·R, by Householder reflections (Golub and Van Loan, Matrix
 /// Computations, section 5.4.1): the solver's linear algebra, written here so that every operation and its order is
-/// Kerf's (decision 31003). The column of largest remaining norm is taken next, the first in index order on a tie, and
+/// Kerf's (decision 2482). The column of largest remaining norm is taken next, the first in index order on a tie, and
 /// the norms are summed afresh at each step rather than downdated, so the pivots don't depend on rounding carried from
 /// earlier steps. The diagonal of R then falls in magnitude, which is what a rank decision reads (17B).
 /// </summary>
