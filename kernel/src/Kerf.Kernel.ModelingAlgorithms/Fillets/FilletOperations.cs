@@ -157,7 +157,7 @@ public static class FilletOperations
     /// <summary>
     /// The chamfer failed where it runs on, along edges tangent to those asked, to a vertex where the faces beside it meet
     /// smoothly, every other edge there between faces tangent to each other, as where vertical edges run up into the mitre
-    /// between two fillets (unit 16D; decision 30401): <c>fillet.tangent-end</c>. Such a chamfer can't be ended there, so
+    /// between two fillets (unit 16D; decision 2467): <c>fillet.tangent-end</c>. Such a chamfer can't be ended there, so
     /// another length is unlikely to help; chamfering before filleting can. The message names the first vertex and how many
     /// more; the diagnostic's shapes are the edges asked whose chamfer runs on. ChFi3d's own failure follows it.
     /// </summary>
