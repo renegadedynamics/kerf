@@ -127,6 +127,39 @@ Extrude(face, Until.Next, target);
 Sweep([section], path, new SweepOptions { IsFrenet = true });
 ```
 
+### Regions: faces from any curves
+
+`MakeFace` makes one face from curves that join into one closed loop. `MakeRegions` takes any curves in one plane,
+open or closed, crossing, overlapping, dividing one another or with tails, and gives a `Result<Sketch>` with a face for
+every bounded region they enclose, as Fusion's profiles: a line across a frame makes two faces, two crossing circles
+three, and a closed curve inside a region a face of its own and a hole in the one round it.
+
+```csharp
+Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
+Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
+Curve tail = new Line(new Point3D(40, 10, 0), new Point3D(50, 10, 0));
+Result<Sketch> regions = MakeRegions([frame, divider, tail]);   // 2 faces: 500 and 300
+// warning modeling.curves-enclose-nothing: 1 curve encloses nothing and was left out: curve 3, from (40, 10, 0) to (50, 10, 0).
+Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis.X).First(), 5);   // 2500
+
+Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360),
+                                   new CenterArc(new Point3D(12, 0, 0), 10, 0, 360)]);   // 224.700, 224.700, 89.459
+```
+
+- **The order is stable:** by area, largest first, then by the centre's x and then y in the plane (areas equal to a
+  billionth of the largest, positions to 1e-6, count as equal), so `Faces()[i]` or a selector picks the same region
+  every time.
+- **A face keeps only the edges that bound it.** Curves that bound no region (tails, stray lines, a line from an outline
+  to a hole in it) are left out with the warning `modeling.curves-enclose-nothing`, whose `Shapes` they are and whose
+  message gives their ends; a curve part of which bounds a region (a line running on past a frame) isn't named. Edges
+  on one line, circle or spline that meet where no other edge does are joined into one.
+- **The plane** is found from the curves, facing up (towards +y in a vertical plane, then +x), or given:
+  `MakeRegions(curves, Plane.XZ)` gives faces whose normal is the plane's. Curves not in it fail with
+  `modeling.regions-not-planar`, naming them; curves that enclose nothing fail with `modeling.no-regions`.
+- **Ends meet within the curves' own tolerances** (1e-7 for curves Kerf makes), so a gap of 1e-8 closes and one of
+  1e-5 doesn't: the curve that falls short is a tail, and the warning names it.
+- A spline that crosses itself makes a region each side of the crossing.
+
 ### Text: embossing and engraving
 
 `Text` is a sketch of a string's faces, the holes in letters as holes, as build123d's is. Extrude it up from a face to

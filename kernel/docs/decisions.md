@@ -18097,3 +18097,43 @@ Bytes are exact to the run and fewer on all 18, by 1% (K6) to 68%; the times are
        `Trace` and `Wires()` use every wire; the offset's side selection picks a wire deliberately; the kernel has no
        such pattern. A wire whose loops touch at a vertex (two triangles sharing a corner) is one closed wire of all its
        edges and makes one face of two lobes, as before: no edge is left out, so it isn't this decision's business.
+2472. **`Operations.MakeRegions(curves, plane)`: every bounded region of curves in one plane, a face each, built on the public `Split` alone** (unit 16G; Swarf's request 9, Fusion's profiles).
+       A `Result<Sketch>`, with the `IShape` and single-shape overloads `MakeFace` has, in a file of its own
+       (`OperationsRegions.cs`). *How:* a plane face larger than the curves by their size on each side is split by their
+       edges with `BooleanOperations.Split` (OCCT's general fuse, then `BOPAlgo_BuilderFace`, holes included), unsimplified;
+       the faces that don't reach its border are the regions. An edge of the split is a boundary if two different faces
+       have it; a curve none of whose pieces is one encloses nothing, and is named in the warning
+       `modeling.curves-enclose-nothing` (its shapes the curves, its message their ends). Where a region holds an edge
+       that isn't a boundary (a tail inside it, a line joining its outline to a hole, which BuilderFace keeps as internal
+       or twice-used edges), the sheet is split again by the boundaries alone, which leaves every face as it was without
+       them; then `Unify`, edges only, joins edges on one line, circle or spline that meet where no other edge does (a
+       tail's end on a frame's side; two collinear lines a user drew end to end become one edge too). The faces are checked valid at the end, once. *Why not the engine's `BuilderFace`
+       directly:* Kerf.Modeling uses the public API alone (unit 10M1), so widening `InternalsVisibleTo` was out, and a
+       new kernel operation would have wrapped the same general fuse and BuilderFace that `Split` already runs; the
+       public route needed no kernel API, only decision 2473's fix (which Kerf.Modeling's explicit `Simplify = false`
+       didn't depend on). *The plane:* given (its normal the faces'), or found by `TryFindSurface` from the curves and
+       faced up (towards +y in a vertical plane, then +x); a curve is in it within its own tolerance and the face's,
+       checked at 33 points, as the splitter decides an edge lies in a face; failing that, the plane of the first curves
+       that make one names the curves off it (`modeling.regions-not-planar`), and curves on one line fail as
+       `modeling.no-regions`. *Gaps:* ends meet within their vertices' tolerances, as the general fuse has it (no fuzzy
+       value): 1e-8 closes, 1e-5 doesn't, and the curve that falls short is named as a tail. *Curves that cross
+       themselves:* the general fuse doesn't split an edge at its own crossing, so a free-form curve (B-spline, Bézier,
+       offset, other) is cut wherever its tangent has turned through a right angle, as a plane curve turning through less
+       than half a turn can't cross itself; lines and conics are left whole. *Order:* by area, largest first, then the
+       centre's x and y in the plane, each rounded (areas to a billionth of the largest, positions to 1e-6) so equal
+       areas computed a little differently don't swap, then the split's order. Measured on a loaded machine, two
+       processors, medians of 9 after a warm-up: a 200 by 100 plate with 20 holes and 5 dividers between them, 26 faces,
+       18.6 ms and 4.2 MB; the same with the dividers through the holes, 46 faces, 53.6 ms and 12.6 MB; 50 crossing
+       circles, 491 faces, 380 ms and 129 MB.
+
+2473. **`BooleanOperations.Split` and `Partition` never simplify, whatever `BooleanOptions.Simplify` says,** as `Section`
+       already didn't (unit 16G). `Simplify`, true by default, runs OCCT's `SimplifyResult`, which unifies same-domain faces
+       and edges, and so joins the pieces a split or partition made: a plane face split by a 40 by 20 frame and a line
+       across it came back as the one face (23,800 mm², 5 edges) with no diagnostic, where it should be three pieces (500,
+       300 and the 23,000 outside them); two overlapping squares partitioned came back as their union, one face of 175.
+       Native OCCT 7.9 (OCP, build123d 0.13) does exactly the same after `SimplifyResult`, and gives the pieces without
+       it; OCCT's own `BRepAlgoAPI_Splitter` doesn't simplify unless asked, and nor does build123d's `split`. So Kerf's
+       splitter is right and its default was wrong for these two: a success that's wrong (decision 1742). Kerf.Modeling
+       always passed `Simplify = false`, so nothing it does changes; a kernel caller of `Split` or `Partition` now gets
+       the pieces, where a solid's faces that `Simplify` merged before may stay apart. The corpus runs the engine's
+       splitter, not this wrapper, so it can't change.
