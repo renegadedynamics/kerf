@@ -339,7 +339,7 @@ internal static partial class MathRoot
             }
 
             // Sort roots
-            ((Span<double>)zer)[..nZer].Sort();
+            zer.AsSpan()[..nZer].Sort();
         }
 
         // Newton refinement with Halley's method fallback for double roots (a C++ lambda)

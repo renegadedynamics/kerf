@@ -198,10 +198,10 @@ public class MathNumericsHelpersTests
         {
             theF[0] = 2 * (theU - 1);
             theF[1] = 4 * (theV + 3);
-            theJ[0][0] = theSingular ? 0 : 2;
-            theJ[0][1] = 0;
-            theJ[1][0] = 0;
-            theJ[1][1] = theSingular ? 0 : 4;
+            theJ.At(0)[0] = theSingular ? 0 : 2;
+            theJ.At(0)[1] = 0;
+            theJ.At(1)[0] = 0;
+            theJ.At(1)[1] = theSingular ? 0 : 4;
             return !theFails;
         }
     }
@@ -252,7 +252,7 @@ public class MathNumericsHelpersTests
             {
                 for (int j = 0; j < 3; j++)
                 {
-                    theJ[i][j] = i == j ? 1 : 0;
+                    theJ.At(i)[j] = i == j ? 1 : 0;
                 }
             }
             return true;
@@ -271,7 +271,7 @@ public class MathNumericsHelpersTests
             {
                 for (int j = 0; j < 4; j++)
                 {
-                    theJ[i][j] = i == j ? 1 : 0;
+                    theJ.At(i)[j] = i == j ? 1 : 0;
                 }
             }
             return true;

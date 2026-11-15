@@ -67,6 +67,18 @@ public class DefensiveCopyAnalyzerTests
     }
 
     [Fact]
+    public void Reports_a_writable_element_reference_taken_from_a_read_only_std_array()
+    {
+        // Shaped like Std.Array2<T>: a readonly getter, a setter, and At for a writable reference
+        const string Two = "public struct Two { private P e0, e1; public readonly P First() => e1; "
+                           + "[System.Diagnostics.CodeAnalysis.UnscopedRef] public ref P At(int i) => ref e0; "
+                           + "public P this[int i] { readonly get => e0; set => e0 = value; } }";
+        Assert.Single(Analyze("void M(in Two t) { t.At(0).Move(1); }", extraStruct: Two));
+        Assert.Empty(Analyze("void M(ref Two t) { t.At(0).Move(1); }", extraStruct: Two));
+        Assert.Single(Analyze("void M(ref Two t) { t[0].Move(1); }", extraStruct: Two));
+    }
+
+    [Fact]
     public void Allows_a_readonly_field_in_its_own_constructor()
         => Assert.Empty(Analyze("", extraStruct: "public sealed class C { private readonly P p; public C() { p.Move(1); } }"));
 

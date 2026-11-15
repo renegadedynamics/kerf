@@ -5,8 +5,8 @@
 // OCCT's template Bnd_B2<RealType> is ported once per instantiation (Bnd_B2d, Bnd_B2f) from the same text, with
 // RealType a file-level alias, so C++'s float/double promotions are kept exactly (see docs/decisions.md).
 
+using Kerf.Engine.Foundation.Std;
 using Kerf.Geometry;
-using System.Runtime.CompilerServices;
 using static Kerf.Geometry.TransformForm;
 using RealType = double;
 
@@ -22,39 +22,26 @@ namespace Kerf.Engine.Geometry.Bounds;
 /// </remarks>
 internal partial struct B2d : IEquatable<B2d>
 {
-    /// <summary>Two reals, as OCCT's <c>std::array&lt;RealType, 2&gt;</c>.</summary>
-    [InlineArray(2)]
-    public struct Array2
-    {
-        private RealType _element0;
-
-        public Array2(RealType the0, RealType the1)
-        {
-            this[0] = the0;
-            this[1] = the1;
-        }
-    }
-
     // Constant representing a very large value for void box initialization
     private const RealType THE_RealLast = (RealType)1e30;
 
-    private Array2 _center;
-    private Array2 _hSize;
+    private Array2<RealType> _center;
+    private Array2<RealType> _hSize;
 
     /// <summary>Creates a void box.</summary>
     public B2d()
     {
-        _center = new Array2(THE_RealLast, THE_RealLast);
-        _hSize = new Array2(-THE_RealLast, -THE_RealLast);
+        _center = new Array2<RealType>(THE_RealLast, THE_RealLast);
+        _hSize = new Array2<RealType>(-THE_RealLast, -THE_RealLast);
     }
 
     public B2d(in Xy center, in Xy hSize)
     {
-        _center = new Array2((RealType)center.X(), (RealType)center.Y());
-        _hSize = new Array2((RealType)hSize.X(), (RealType)hSize.Y());
+        _center = new Array2<RealType>((RealType)center.X(), (RealType)center.Y());
+        _hSize = new Array2<RealType>((RealType)hSize.X(), (RealType)hSize.Y());
     }
 
-    public B2d(in Array2 center, in Array2 hSize)
+    public B2d(in Array2<RealType> center, in Array2<RealType> hSize)
     {
         _center = center;
         _hSize = hSize;
@@ -176,7 +163,7 @@ internal partial struct B2d : IEquatable<B2d>
         _center[1] = (RealType)center.Y();
     }
 
-    internal void SetCenter(in Array2 center) => _center = center;
+    internal void SetCenter(in Array2<RealType> center) => _center = center;
 
     internal void SetHSize(in Xy hSize)
     {
@@ -184,7 +171,7 @@ internal partial struct B2d : IEquatable<B2d>
         _hSize[1] = (RealType)hSize.Y();
     }
 
-    internal void SetHSize(in Array2 hSize) => _hSize = hSize;
+    internal void SetHSize(in Array2<RealType> hSize) => _hSize = hSize;
 
     // Copies with a mutator applied (the public way to "set")
 
@@ -233,7 +220,7 @@ internal partial struct B2d : IEquatable<B2d>
         return copy;
     }
 
-    public readonly B2d WithCenter(in Array2 center)
+    public readonly B2d WithCenter(in Array2<RealType> center)
     {
         B2d copy = this;
         copy.SetCenter(center);
@@ -247,7 +234,7 @@ internal partial struct B2d : IEquatable<B2d>
         return copy;
     }
 
-    public readonly B2d WithHSize(in Array2 hSize)
+    public readonly B2d WithHSize(in Array2<RealType> hSize)
     {
         B2d copy = this;
         copy.SetHSize(hSize);
@@ -268,9 +255,9 @@ internal partial struct B2d : IEquatable<B2d>
     /// <summary>The square diagonal; very big for a void box.</summary>
     public readonly double SquareExtent() => 4 * (_hSize[0] * _hSize[0] + _hSize[1] * _hSize[1]);
 
-    public readonly Array2 Center() => _center;
+    public readonly Array2<RealType> Center() => _center;
 
-    public readonly Array2 HSize() => _hSize;
+    public readonly Array2<RealType> HSize() => _hSize;
 
     /// <summary>The box bounding this box transformed by <paramref name="trsf"/> (larger if it rotates).</summary>
     public readonly B2d Transformed(in Transform2D trsf)

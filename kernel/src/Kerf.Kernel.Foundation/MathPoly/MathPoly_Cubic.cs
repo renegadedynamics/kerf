@@ -90,7 +90,7 @@ internal static partial class MathPoly
             }
 
             // Sort roots
-            global::Kerf.Engine.Numerics.Utilities.MathUtils.SortRoots(result.Roots, 3);
+            global::Kerf.Engine.Numerics.Utilities.MathUtils.SortRoots(result.Roots.AsSpan(), 3);
         }
         else
         {

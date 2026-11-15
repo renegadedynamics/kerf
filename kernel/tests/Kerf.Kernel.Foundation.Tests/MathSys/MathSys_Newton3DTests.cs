@@ -22,15 +22,15 @@ public class MathSys_Newton3DTest
             theF[1] = theX1 + 3.0 * theX2 + theX3 - 5.0;
             theF[2] = theX1 + theX2 + 4.0 * theX3 - 6.0;
 
-            theJ[0][0] = 2.0;
-            theJ[0][1] = 1.0;
-            theJ[0][2] = 1.0;
-            theJ[1][0] = 1.0;
-            theJ[1][1] = 3.0;
-            theJ[1][2] = 1.0;
-            theJ[2][0] = 1.0;
-            theJ[2][1] = 1.0;
-            theJ[2][2] = 4.0;
+            theJ.At(0)[0] = 2.0;
+            theJ.At(0)[1] = 1.0;
+            theJ.At(0)[2] = 1.0;
+            theJ.At(1)[0] = 1.0;
+            theJ.At(1)[1] = 3.0;
+            theJ.At(1)[2] = 1.0;
+            theJ.At(2)[0] = 1.0;
+            theJ.At(2)[1] = 1.0;
+            theJ.At(2)[2] = 4.0;
             return true;
         }
     }
@@ -44,15 +44,15 @@ public class MathSys_Newton3DTest
             theF[1] = theX1 + theX2 + theX3 - 3.0;
             theF[2] = theX1 - theX2;
 
-            theJ[0][0] = 2.0 * theX1;
-            theJ[0][1] = 2.0 * theX2;
-            theJ[0][2] = 2.0 * theX3;
-            theJ[1][0] = 1.0;
-            theJ[1][1] = 1.0;
-            theJ[1][2] = 1.0;
-            theJ[2][0] = 1.0;
-            theJ[2][1] = -1.0;
-            theJ[2][2] = 0.0;
+            theJ.At(0)[0] = 2.0 * theX1;
+            theJ.At(0)[1] = 2.0 * theX2;
+            theJ.At(0)[2] = 2.0 * theX3;
+            theJ.At(1)[0] = 1.0;
+            theJ.At(1)[1] = 1.0;
+            theJ.At(1)[2] = 1.0;
+            theJ.At(2)[0] = 1.0;
+            theJ.At(2)[1] = -1.0;
+            theJ.At(2)[2] = 0.0;
             return true;
         }
     }
@@ -66,15 +66,15 @@ public class MathSys_Newton3DTest
             theF[1] = theX2 - 2.0;
             theF[2] = theX3 - 3.0;
 
-            theJ[0][0] = 1.0;
-            theJ[0][1] = 0.0;
-            theJ[0][2] = 0.0;
-            theJ[1][0] = 0.0;
-            theJ[1][1] = 1.0;
-            theJ[1][2] = 0.0;
-            theJ[2][0] = 0.0;
-            theJ[2][1] = 0.0;
-            theJ[2][2] = 1.0;
+            theJ.At(0)[0] = 1.0;
+            theJ.At(0)[1] = 0.0;
+            theJ.At(0)[2] = 0.0;
+            theJ.At(1)[0] = 0.0;
+            theJ.At(1)[1] = 1.0;
+            theJ.At(1)[2] = 0.0;
+            theJ.At(2)[0] = 0.0;
+            theJ.At(2)[1] = 0.0;
+            theJ.At(2)[2] = 1.0;
             return true;
         }
     }
@@ -87,15 +87,15 @@ public class MathSys_Newton3DTest
             theF[0] = 1.0;
             theF[1] = 1.0;
             theF[2] = 1.0;
-            theJ[0][0] = 1.0e20;
-            theJ[0][1] = 0.0;
-            theJ[0][2] = 0.0;
-            theJ[1][0] = 0.0;
-            theJ[1][1] = 1.0e20;
-            theJ[1][2] = 0.0;
-            theJ[2][0] = 0.0;
-            theJ[2][1] = 0.0;
-            theJ[2][2] = 1.0e20;
+            theJ.At(0)[0] = 1.0e20;
+            theJ.At(0)[1] = 0.0;
+            theJ.At(0)[2] = 0.0;
+            theJ.At(1)[0] = 0.0;
+            theJ.At(1)[1] = 1.0e20;
+            theJ.At(1)[2] = 0.0;
+            theJ.At(2)[0] = 0.0;
+            theJ.At(2)[1] = 0.0;
+            theJ.At(2)[2] = 1.0e20;
             return true;
         }
     }
@@ -108,15 +108,15 @@ public class MathSys_Newton3DTest
             theF[0] = 0.0;
             theF[1] = 0.0;
             theF[2] = 0.0;
-            theJ[0][0] = 1.0;
-            theJ[0][1] = 0.0;
-            theJ[0][2] = 0.0;
-            theJ[1][0] = 0.0;
-            theJ[1][1] = 1.0;
-            theJ[1][2] = 0.0;
-            theJ[2][0] = 0.0;
-            theJ[2][1] = 0.0;
-            theJ[2][2] = 1.0;
+            theJ.At(0)[0] = 1.0;
+            theJ.At(0)[1] = 0.0;
+            theJ.At(0)[2] = 0.0;
+            theJ.At(1)[0] = 0.0;
+            theJ.At(1)[1] = 1.0;
+            theJ.At(1)[2] = 0.0;
+            theJ.At(2)[0] = 0.0;
+            theJ.At(2)[1] = 0.0;
+            theJ.At(2)[2] = 1.0;
             return true;
         }
     }

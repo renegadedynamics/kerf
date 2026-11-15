@@ -4,6 +4,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 
 namespace Kerf.Engine.Meshing;
 
@@ -75,7 +76,7 @@ internal sealed class SelectorOfDataStructureOfDelaun : Transient
     /// <summary>Selects the triangles sharing a link with the triangle.</summary>
     public void NeighboursByEdgeOf(in Triangle element)
     {
-        Triangle.Int3 e = element._edges;
+        Array3<int> e = element._edges;
         for (int i = 0; i < 3; ++i)
         {
             ElementsOfLink(e[i]);

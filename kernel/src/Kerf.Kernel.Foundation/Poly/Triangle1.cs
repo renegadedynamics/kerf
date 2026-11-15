@@ -3,6 +3,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
@@ -18,7 +19,9 @@ namespace Kerf.Engine.Meshing;
 /// </remarks>
 internal partial struct Triangle1 : IEquatable<Triangle1>
 {
-    private NCollection_Buffer3<int> _nodes;
+#pragma warning disable CS0649 // written through its indexer and At
+    private Array3<int> _nodes;
+#pragma warning restore CS0649
 
     /// <summary>A triangle with the three node indices.</summary>
     public Triangle1(int n1, int n2, int n3)
@@ -50,7 +53,7 @@ internal partial struct Triangle1 : IEquatable<Triangle1>
     internal ref int ChangeValue(int index)
     {
         Standard_OutOfRange_Raise_if(index < 1 || index > 3, "Poly_Triangle::ChangeValue(), invalid index");
-        return ref _nodes[index - 1];
+        return ref _nodes.At(index - 1);
     }
 
     // Non-mutating twins
