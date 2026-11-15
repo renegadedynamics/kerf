@@ -5,6 +5,10 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+- **The package loads on Linux and macOS:** from 0.3.0 to 0.6.0 its assembly, like the kernel's, was precompiled for
+  Windows x64 alone and threw `BadImageFormatException` elsewhere. It now carries IL in `lib/net10.0` and the Windows
+  x64 build in `runtimes/win-x64/lib/net10.0`; the kernel's CHANGELOG says more.
+
 ## 0.6.0
 
 - **No silent wrong result Kerf knows of:** a Boolean proved wrong is made again before it fails, and one whose faces
