@@ -5,6 +5,24 @@ version may break the API.
 
 ## Unreleased
 
+- **The packages load on Linux and macOS.** From 0.3.0 to 0.6.0 each package's only assembly was compiled ahead of
+  time (ReadyToRun) for Windows x64, and .NET refuses such an image anywhere else: on Linux and macOS, and by the same
+  checks on Windows on Arm, the first use of Kerf threw `BadImageFormatException`. Each package now carries plain IL,
+  for every platform, in `lib/net10.0`, and the Windows x64 build in `runtimes/win-x64/lib/net10.0`, which .NET picks
+  on Windows x64 with nothing to set, in an app built for no runtime (`dotnet run app.cs` included) as in one built for
+  `win-x64`. A host that copies the assemblies out of the packages itself, rather than through NuGet's restore, gets
+  `lib`'s IL unless it takes the `runtimes/win-x64` copy on Windows x64: Kerf runs either way, more slowly at first on
+  IL (decision 2466).
+- **A chamfer that runs on to where its faces meet smoothly fails saying so, and no longer throws** (decision 2467; Swarf's requests 4 and 5): a chamfer carried along edges tangent to its own to a vertex whose other edges are all between faces tangent to each other, as a box's vertical edges after its top was filleted, fails with the new `FilletOperations.TangentEnd` (`fillet.tangent-end`), naming the vertex and how many more, saying another length is unlikely to help and that chamfering before filleting does, with the edges as its `Shapes` and ChFi3d's failure after it, where it said only that the chamfer couldn't be built. At some lengths (0.2 on a box of 30 by 20 by 10 with fillets of 2) Kerf's own construction set aside every stripe and threw `InvalidOperationException` from an empty `Max`; it now gives up on any stripe it sets aside and can't build its own way, so the chamfer fails. Where it builds (0.5 and 0.6 there) it's unchanged.
+- **Kerf runs under WebAssembly AOT** (`RunAOTCompilation=true` on browser-wasm): 0.6.0 failed there at the first
+  Boolean or fillet with "function signature mismatch". Fillets, chamfers, Booleans, lofts, sweeps, shells, meshing,
+  STEP and hidden-line drawings run, with the desktop's results, about 4 to 7 times quicker than under the interpreter
+  (measured in node). The vectors, matrices, boxes and small fixed arrays inside the engine keep their numbers in plain
+  fields rather than `[InlineArray]`, which Mono's AOT compiler mishandles ([dotnet/runtime#137577](https://github.com/dotnet/runtime/issues/137577)); results and
+  desktop speed are unchanged (decisions 2468 to 2470).
+- **Fixed:** `BooleanOperations.Split` and `Partition` returned their pieces joined again by default (a face split by
+  edges in it came back whole, a success), as `BooleanOptions.Simplify` unified them; they now never simplify (decision
+  2473).
 - **Threads in the browser:** Kerf's parallel loops (meshing, the Booleans' intersections) use threads in a WebAssembly
   application built with `WasmEnableThreads`, found at run time (.NET 11's `RuntimeFeature.IsMultithreadingSupported`,
   or a thread started once on .NET 10), and stay serial in a single-threaded build, as before. A thread that may not

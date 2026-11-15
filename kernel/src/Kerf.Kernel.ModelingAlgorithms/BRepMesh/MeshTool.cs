@@ -5,6 +5,7 @@
 
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
@@ -222,8 +223,8 @@ internal sealed class MeshTool : Transient
             {
                 int priorElemId = pair.Index(elemIt);
                 Triangle element = _structure.GetElement(priorElemId);
-                Triangle.Int3 e = element._edges;
-                Triangle.Bool3 o = element._orientations;
+                Array3<int> e = element._edges;
+                Array3<bool> o = element._orientations;
 
                 for (int n = 0; n < 3 && !isTriangleFound; ++n)
                 {
@@ -261,8 +262,8 @@ internal sealed class MeshTool : Transient
     public void EraseTriangle(int triangleIndex, NCollection_IntDataMap<bool> loopEdges)
     {
         Triangle element = _structure.GetElement(triangleIndex);
-        Triangle.Int3 e = element._edges;
-        Triangle.Bool3 o = element._orientations;
+        Array3<int> e = element._edges;
+        Array3<bool> o = element._orientations;
 
         _structure.RemoveElement(triangleIndex);
 
@@ -408,7 +409,7 @@ internal sealed class MeshTool : Transient
                     triangles.Add(index);
 
                     Triangle element = _structure.GetElement(index);
-                    Triangle.Int3 edges = element._edges;
+                    Array3<int> edges = element._edges;
 
                     for (int i = 0; i < 3; ++i)
                     {

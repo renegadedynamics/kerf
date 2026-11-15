@@ -55,6 +55,13 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode NoSolution { get; } = new("modeling.no-solution");
 
+    /// <summary>
+    /// Curves given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> aren't part of the one closed loop it makes a
+    /// face of (a line across it, a tail, a second closed curve), where build123d drops them silently; the edges left out
+    /// are the diagnostic's shapes: <c>modeling.curves-left-out</c>.
+    /// </summary>
+    public static DiagnosticCode CurvesLeftOut { get; } = new("modeling.curves-left-out");
+
     /// <summary>An arc or line meant to end at a limit, or at another curve, never meets it: <c>modeling.limit-not-reached</c>.</summary>
     public static DiagnosticCode LimitNotReached { get; } = new("modeling.limit-not-reached");
 
@@ -75,6 +82,19 @@ public static class ModelingDiagnostics
     /// <summary>A warning from <see cref="ExportDxf"/>: notes to be written as text were written as outlines, as an R12
     /// file's text is ASCII and theirs isn't: <c>modeling.dxf-text-as-outlines</c>.</summary>
     public static DiagnosticCode DxfTextAsOutlines { get; } = new("modeling.dxf-text-as-outlines");
+
+    /// <summary><see cref="Operations.MakeRegions(IEnumerable{Shape}, Plane?)"/> was given curves that don't lie in one plane,
+    /// or not in the plane it was given; the message names them: <c>modeling.regions-not-planar</c>.</summary>
+    public static DiagnosticCode RegionsNotPlanar { get; } = new("modeling.regions-not-planar");
+
+    /// <summary><see cref="Operations.MakeRegions(IEnumerable{Shape}, Plane?)"/>'s curves enclose no region:
+    /// <c>modeling.no-regions</c>.</summary>
+    public static DiagnosticCode NoRegions { get; } = new("modeling.no-regions");
+
+    /// <summary>A warning from <see cref="Operations.MakeRegions(IEnumerable{Shape}, Plane?)"/>: curves that bound no region
+    /// (tails, stray lines) were left out; they are the diagnostic's shapes, and the message gives their ends:
+    /// <c>modeling.curves-enclose-nothing</c>.</summary>
+    public static DiagnosticCode CurvesEncloseNothing { get; } = new("modeling.curves-enclose-nothing");
 
     /// <summary>
     /// What an operation made that isn't valid, from the exception a shorthand threw for it (<c>result.invalid</c>): the

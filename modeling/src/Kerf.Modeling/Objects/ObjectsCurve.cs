@@ -1114,7 +1114,9 @@ public class Polyline : BaseLineObject
         var edges = Enumerable.Range(0, points.Count - 1).Select(i => Edge.MakeLine(points[i], points[i + 1])).ToList();
         if (close && (edges[0].PositionAt(0) - edges[^1].PositionAt(1)).Magnitude > 1e-5)
             edges.Add(Edge.MakeLine(edges[^1].PositionAt(1), edges[0].PositionAt(0)));
-        return Wire.Combine(edges)[0];
+        // The segments run end to end, so they make one wire; were that ever not so, the rest would be lost (unit 16F)
+        var wires = Wire.Combine(edges);
+        return wires.Count == 1 ? wires[0] : throw new InvalidOperationException($"The polyline's segments made {wires.Count} wires, not one.");
     }
 }
 

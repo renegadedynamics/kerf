@@ -284,25 +284,25 @@ internal static partial class MathSys
 
             // Jacobian: Hessian of ||C - S||^2 (without factor 2)
             // J[0][0] = dF1/dt = dC/dt . dC/dt + D . d2C/dt2
-            j[0][0] = d1C.Dot(d1C) + d.Dot(d2C);
+            j.At(0)[0] = d1C.Dot(d1C) + d.Dot(d2C);
             // J[0][1] = dF1/du = -dS/du . dC/dt
-            j[0][1] = -d1U.Dot(d1C);
+            j.At(0)[1] = -d1U.Dot(d1C);
             // J[0][2] = dF1/dv = -dS/dv . dC/dt
-            j[0][2] = -d1V.Dot(d1C);
+            j.At(0)[2] = -d1V.Dot(d1C);
 
             // J[1][0] = dF2/dt (symmetric to J[0][1])
-            j[1][0] = j[0][1];
+            j.At(1)[0] = j[0][1];
             // J[1][1] = dF2/du = dS/du . dS/du - D . d2S/du2
-            j[1][1] = d1U.Dot(d1U) - d.Dot(d2UU);
+            j.At(1)[1] = d1U.Dot(d1U) - d.Dot(d2UU);
             // J[1][2] = dF2/dv = dS/dv . dS/du - D . d2S/dudv
-            j[1][2] = d1V.Dot(d1U) - d.Dot(d2UV);
+            j.At(1)[2] = d1V.Dot(d1U) - d.Dot(d2UV);
 
             // J[2][0] = dF3/dt (symmetric to J[0][2])
-            j[2][0] = j[0][2];
+            j.At(2)[0] = j[0][2];
             // J[2][1] = dF3/du (symmetric to J[1][2])
-            j[2][1] = j[1][2];
+            j.At(2)[1] = j[1][2];
             // J[2][2] = dF3/dv = dS/dv . dS/dv - D . d2S/dv2
-            j[2][2] = d1V.Dot(d1V) - d.Dot(d2VV);
+            j.At(2)[2] = d1V.Dot(d1V) - d.Dot(d2VV);
             return true;
         }
     }

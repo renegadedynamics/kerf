@@ -1,0 +1,333 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Healing;
+using Kerf.Measurement;
+
+namespace Kerf.Modeling;
+
+public static partial class Operations
+{
+    // ---- make_regions (Kerf's own: Fusion's profiles; build123d has none) ----
+
+    /// <summary>
+    /// Every bounded region that curves in one plane enclose, each a face of the Sketch: the curves may be open or closed,
+    /// cross, overlap, divide one another and have tails (Fusion's "profiles"). A curve that divides a region makes two
+    /// faces, and two crossing circles three; a closed curve inside a region makes a face of its own and a hole in the
+    /// region round it. The faces are in a stable order: by area, largest first, then by their centres' x and then y in the
+    /// plane, each rounded (areas to a billionth of the largest, positions to <see cref="Constants.Tolerance"/>), so a
+    /// selector over them gives the same answer every time. Each face's normal is the plane's: up for curves in XY. A face
+    /// has only the edges that divide it from another face or the outside: pieces of curves that bound nothing are left out,
+    /// and edges on one line, circle or spline that meet where no other edge does are joined into one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Curves that bound no region at all (tails, stray lines, a line from an outline to a hole inside it) are left out with
+    /// the warning <see cref="ModelingDiagnostics.CurvesEncloseNothing"/>, whose shapes they are and whose message gives their
+    /// ends. A curve part of which bounds a region (a line that runs on past a frame) isn't named.
+    /// </para>
+    /// <para>
+    /// It fails with <see cref="ModelingDiagnostics.RegionsNotPlanar"/> for curves that aren't in one plane, or not in
+    /// <paramref name="plane"/>, naming them, and with <see cref="ModelingDiagnostics.NoRegions"/> where they enclose nothing.
+    /// A curve is in the plane within its own tolerance and the face's (about 2e-7 for curves Kerf makes); ends meet within
+    /// their vertices' tolerances (1e-7 each for curves Kerf makes), so a gap of 1e-8 closes and one of 1e-5 doesn't: the
+    /// curve that doesn't reach is a tail, and named as one.
+    /// </para>
+    /// <para>
+    /// The regions are found by splitting a plane face larger than the curves by them (the kernel's <c>Split</c>, OCCT's
+    /// general fuse and <c>BOPAlgo_BuilderFace</c>) and keeping the faces it doesn't reach the edge of. A free-form curve
+    /// (a spline, a Bézier curve, an offset) is first cut where it turns through a right angle, so one that crosses itself is
+    /// split where it does, which the general fuse alone doesn't do.
+    /// </para>
+    /// </remarks>
+    /// <param name="curves">Edges, wires or curves (a compound of them too).</param>
+    /// <param name="plane">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="curves"/> or one of them is null.</exception>
+    /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
+    public static Result<Sketch> MakeRegions(IEnumerable<Shape> curves, Plane? plane = null)
+    {
+        ArgumentNullException.ThrowIfNull(curves);
+        var inputs = new List<(Shape Curve, Edge[] Edges)>();
+        foreach (var item in curves)
+        {
+            if (item.IsNull)
+                throw new ArgumentNullException(nameof(curves), "A curve is null.");
+            if (item.IsEdge())
+                inputs.Add((item, [(Edge)item]));
+            else if ((item.IsWire() || item.IsCompound()) && item.AllFaces().Length == 0)
+                inputs.Add((item, [.. item.AllEdges()]));
+            else
+                throw new ArgumentException($"Unable to make regions from a {TopoUtil.KindName(item)}", nameof(curves));
+        }
+        if (inputs.All(i => i.Edges.Length == 0))
+            return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions, "There are no curves to make regions from."));
+
+        var found = RegionPlane(inputs, plane);
+        if (!found.TryGetValue(out var surface))
+            return Result<Sketch>.Failure(found.Diagnostics);
+
+        // Each curve's edges, free-form ones cut where they turn through a right angle, with the curve each piece is of
+        var pieces = new List<(Edge Edge, int Curve)>();
+        for (int i = 0; i < inputs.Count; i++)
+            foreach (var edge in inputs[i].Edges)
+                foreach (var piece in UnlooppedPieces(edge))
+                    pieces.Add((piece, i));
+
+        var (sheet, border) = RegionSheet(surface, pieces.Select(p => p.Edge));
+        var first = SplitSheet(sheet, [.. pieces.Select(p => (Shape)p.Edge)]);
+        if (!first.TryGetValue(out var split))
+            return Result<Sketch>.Failure(first.Diagnostics);
+
+        var graph = ShapeGraph.Build(split.Shape);
+        var dividing = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (var edge in graph.All(ShapeType.Edge))
+            if (graph.Ancestors(edge, ShapeType.Face).Distinct(ShapeComparer.Same).Count() == 2)
+                dividing.Add(edge);
+        var regions = Regions(split.Shape, border);
+
+        // A curve none of whose pieces divides two faces bounds nothing
+        var bounding = new bool[inputs.Count];
+        foreach (var (piece, curve) in pieces)
+        {
+            var images = split.History.Modified(piece);
+            if (images.Count == 0 ? dividing.Contains(piece) : images.Any(dividing.Contains))
+                bounding[curve] = true;
+        }
+        var warnings = ImmutableArray<Diagnostic>.Empty;
+        var stray = Enumerable.Range(0, inputs.Count).Where(i => !bounding[i] && inputs[i].Edges.Length > 0).ToList();
+        if (stray.Count > 0)
+            warnings = [Diagnostic.Warning(ModelingDiagnostics.CurvesEncloseNothing,
+                $"{Counted(stray.Count, "curve")} {(stray.Count == 1 ? "encloses" : "enclose")} nothing and {(stray.Count == 1 ? "was" : "were")} left out: "
+                + string.Join("; ", stray.Select(i => DescribeCurve(i, inputs[i].Edges))) + ".")
+                .WithShapes(stray.Select(i => inputs[i].Curve))];
+
+        if (regions.Count == 0)
+            return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions,
+                $"The {Counted(inputs.Count, "curve")} enclose no region: no closed loop is made of them."), warnings);
+
+        // A region holding edges that divide nothing from it (a tail inside it, a line joining its outline to a hole) is
+        // made again from the edges that do, which keeps every face as it was without them
+        if (regions.Any(f => f.AllEdges().Any(e => !dividing.Contains(e))))
+        {
+            var again = SplitSheet(sheet, [.. dividing.Where(e => !border.Contains(e))]);
+            if (!again.TryGetValue(out var clean))
+                return Result<Sketch>.Failure(again.Diagnostics);
+            regions = Regions(clean.Shape, border);
+        }
+
+        // Edges on one line, circle or spline that meet where no other edge does are joined: a tail's end on a frame's side,
+        // the pieces a free-form curve was cut into
+        var joined = Compound.Create(regions.Select(f => (Shape)f)).Unify(RegionEdgesJoined);
+        if (!joined.TryGetValue(out var unified))
+            return Result<Sketch>.Failure(joined.Diagnostics);
+
+        var faces = Ordered(unified.Shape.AllFaces(), surface);
+        var sketch = new Sketch(faces);
+        var report = Compound.Create(faces.Select(f => (Shape)f)).Validate();
+        return report.IsValid
+            ? Result<Sketch>.Success(sketch, warnings)
+            : Result<Sketch>.Invalid(sketch, report.ToDiagnostic("The regions"), warnings);
+    }
+
+    /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Plane?)"/>
+    public static Result<Sketch> MakeRegions(Shape curves, Plane? plane = null) => MakeRegions([curves], plane);
+
+    /// <inheritdoc cref="MakeRegions(IEnumerable{Shape}, Plane?)"/>
+    public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Plane? plane = null) where T : IShape => MakeRegions(Shapes(curves), plane);
+
+    private static readonly UnifyOptions RegionEdgesJoined = new() { Edges = true, Faces = false, ConcatBSplines = true, CheckResult = false };
+
+    // The split keeps every piece apart (no unifying, which would join them again) and is checked at the end, once
+    private static readonly BooleanOptions RegionSplit = new() { Simplify = false, CheckResult = false };
+
+    private static Result<Built<Shape>> SplitSheet(Face sheet, IReadOnlyList<Shape> edges) =>
+        BooleanOperations.Split([sheet], edges, RegionSplit);
+
+    // The faces of a split that don't reach the sheet's border
+    private static List<Face> Regions(Shape split, HashSet<Shape> border) =>
+        [.. split.AllFaces().Where(f => !f.AllEdges().Any(e => border.Contains(e)))];
+
+    // ---- the plane ----
+
+    // The plane the curves lie in, its normal the faces': the given one, or the one found from them, facing up (or, in a
+    // vertical plane, towards +y, then +x)
+    private static Result<Plane3D> RegionPlane(List<(Shape Curve, Edge[] Edges)> inputs, Plane? given)
+    {
+        Plane3D plane;
+        string whose;
+        if (given is not null)
+        {
+            plane = given.ToPlane3D();
+            whose = "the plane given";
+        }
+        else if (Compound.Create(inputs.SelectMany(i => i.Edges).Select(e => (Shape)e)).TryFindSurface(-1, out var surface, onlyPlane: true)
+                 && surface is PlaneSurface found)
+        {
+            plane = Upward(found.Plane);
+            whose = "the plane found from the curves";
+        }
+        else
+        {
+            // No plane holds them all: they lie on one line, or some are off the plane the first ones make
+            if (FirstPlane(inputs) is not { } first)
+                return Result<Plane3D>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions,
+                    "The curves lie on one line, so they enclose no region."));
+            plane = first;
+            whose = "the plane of the first curves";
+        }
+
+        var off = Enumerable.Range(0, inputs.Count).Where(i => inputs[i].Edges.Any(e => !InPlane(e, plane))).ToList();
+        if (off.Count == 0)
+            return Result<Plane3D>.Success(plane);
+        return Result<Plane3D>.Failure(Diagnostic.Error(ModelingDiagnostics.RegionsNotPlanar,
+            $"{Counted(off.Count, "curve")} {(off.Count == 1 ? "isn't" : "aren't")} in {whose}: "
+            + string.Join("; ", off.Select(i => DescribeCurve(i, inputs[i].Edges))) + ".")
+            .WithShapes(off.Select(i => inputs[i].Curve)));
+    }
+
+    private static Plane3D Upward(Plane3D plane)
+    {
+        var n = plane.Axis.Direction;
+        double t = Constants.Tolerance;
+        bool flip = Math.Abs(n.Z) > t ? n.Z < 0 : Math.Abs(n.Y) > t ? n.Y < 0 : n.X < 0;
+        return flip ? new Plane3D(plane.Location, -n) : plane;
+    }
+
+    // The plane of the first curve that has one of its own, or of the first two lines that aren't on one line, facing up
+    private static Plane3D? FirstPlane(List<(Shape Curve, Edge[] Edges)> inputs)
+    {
+        var edges = inputs.SelectMany(i => i.Edges).ToList();
+        for (int n = 1; n <= edges.Count; n++)
+        {
+            if (Compound.Create(edges.Take(n).Select(e => (Shape)e)).TryFindSurface(-1, out var surface, onlyPlane: true)
+                && surface is PlaneSurface found)
+                return Upward(found.Plane);
+        }
+        return null;
+    }
+
+    // Whether an edge lies in the plane within its tolerance and a face's, at points along it
+    private static bool InPlane(Edge edge, Plane3D plane)
+    {
+        double tolerance = Math.Max(edge.Tolerance, Tolerances.Confusion) + Tolerances.Confusion;
+        if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
+            return false;
+        const int samples = 32;
+        for (int k = 0; k <= samples; k++)
+            if (plane.DistanceTo(curve.Evaluate(range.Min + (range.Max - range.Min) * k / samples)) > tolerance)
+                return false;
+        return true;
+    }
+
+    // ---- the sheet the curves split ----
+
+    // A rectangle on the plane, wider than the curves by their size on every side, and its edges
+    private static (Face Sheet, HashSet<Shape> Border) RegionSheet(Plane3D plane, IEnumerable<Edge> edges)
+    {
+        var box = Compound.Create(edges.Select(e => (Shape)e)).BoundingBox();
+        var origin = plane.Location;
+        Direction3D x = plane.XAxis.Direction, y = plane.YAxis.Direction;
+        double uMin = double.MaxValue, uMax = double.MinValue, vMin = double.MaxValue, vMax = double.MinValue;
+        foreach (var corner in Corners(box.Min, box.Max))
+        {
+            var d = corner - origin;
+            double u = d.Dot(x), v = d.Dot(y);
+            (uMin, uMax, vMin, vMax) = (Math.Min(uMin, u), Math.Max(uMax, u), Math.Min(vMin, v), Math.Max(vMax, v));
+        }
+        double pad = Math.Max(Math.Max(uMax - uMin, vMax - vMin), 1);
+        (uMin, uMax, vMin, vMax) = (uMin - pad, uMax + pad, vMin - pad, vMax + pad);
+        Point3D At(double u, double v) => origin + u * x.ToVector() + v * y.ToVector();
+        var wire = Wire.Polygon([At(uMin, vMin), At(uMax, vMin), At(uMax, vMax), At(uMin, vMax)], closed: true).Value;
+        var sheet = Face.FromPlane(plane, wire).Value;
+        return (sheet, new HashSet<Shape>(sheet.AllEdges().Select(e => (Shape)e), ShapeComparer.Same));
+    }
+
+    private static IEnumerable<Point3D> Corners(Point3D min, Point3D max)
+    {
+        foreach (double cx in (double[])[min.X, max.X])
+            foreach (double cy in (double[])[min.Y, max.Y])
+                foreach (double cz in (double[])[min.Z, max.Z])
+                    yield return new Point3D(cx, cy, cz);
+    }
+
+    // ---- curves that cross themselves ----
+
+    // A plane curve that turns through less than half a turn can't cross itself (the loop between the two passes through
+    // a crossing turns through more), so a free-form one is cut where it has turned through a right angle. Lines and
+    // conics are left whole: they can't cross themselves, and the general fuse splits them where others cross them
+    private static IEnumerable<Edge> UnlooppedPieces(Edge edge)
+    {
+        if (!edge.TryGetCurve(out var curve, out var range) || curve is null
+            || curve.Kind is CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse or CurveKind.Hyperbola or CurveKind.Parabola)
+            return [edge];
+
+        const int samples = 256;
+        var cuts = new List<double>();
+        double turned = 0;
+        Vector3D? before = null;
+        for (int k = 0; k <= samples; k++)
+        {
+            double t = range.Min + (range.Max - range.Min) * k / samples;
+            var tangent = curve.DerivativeN(t, 1);
+            if (tangent.Magnitude < Tolerances.Confusion)
+                continue;
+            if (before is { } b)
+            {
+                turned += b.AngleTo(tangent);
+                if (turned >= Math.PI / 2 && k < samples)
+                {
+                    cuts.Add(t);
+                    turned = 0;
+                }
+            }
+            before = tangent;
+        }
+        if (cuts.Count == 0)
+            return [edge];
+
+        double[] ends = [range.Min, .. cuts, range.Max];
+        var pieces = new List<Edge>(ends.Length - 1);
+        for (int k = 0; k + 1 < ends.Length; k++)
+            if (Edge.FromCurve(curve, new Interval(ends[k], ends[k + 1])).TryGetValue(out var piece))
+                pieces.Add(piece);
+            else
+                return [edge];
+        return pieces;
+    }
+
+    // ---- order and messages ----
+
+    // By area, largest first, then by the centre's x and y in the plane, each rounded so the order doesn't hang on the last
+    // digits of equal areas; the order they came in breaks a tie
+    private static List<Face> Ordered(IEnumerable<Face> faces, Plane3D plane)
+    {
+        var measured = faces.Select(f => (Face: f, Area: f.Area, Centre: f.Center())).ToList();
+        double step = Math.Max(measured.Max(m => m.Area), double.Epsilon) * 1e-9;
+        var origin = plane.Location;
+        Direction3D x = plane.XAxis.Direction, y = plane.YAxis.Direction;
+        return [.. measured
+            .OrderByDescending(m => Math.Round(m.Area / step))
+            .ThenBy(m => Math.Round((m.Centre - origin).Dot(x) / Constants.Tolerance))
+            .ThenBy(m => Math.Round((m.Centre - origin).Dot(y) / Constants.Tolerance))
+            .Select(m => m.Face)];
+    }
+
+    private static string Counted(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
+
+    // "curve 3, from (40, 10, 0) to (50, 10, 0)", or "closed, through (…)"
+    private static string DescribeCurve(int index, Edge[] edges)
+    {
+        if (edges.Length == 0)
+            return $"curve {index + 1}, with no edges";
+        Point3D start = edges[0].StartPoint(), end = edges[^1].EndPoint();
+        return start.DistanceTo(end) <= Constants.Tolerance
+            ? $"curve {index + 1}, closed, through {Format(start)}"
+            : $"curve {index + 1}, from {Format(start)} to {Format(end)}";
+    }
+
+    private static string Format(Point3D p) =>
+        string.Create(CultureInfo.InvariantCulture, $"({Rounded(p.X)}, {Rounded(p.Y)}, {Rounded(p.Z)})");
+
+    private static double Rounded(double value) => Math.Round(value, Constants.ToleranceDigits) is var r && r == 0 ? 0 : r;
+}

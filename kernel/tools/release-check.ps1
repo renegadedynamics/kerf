@@ -12,7 +12,9 @@
   the last release's packages from nuget.org (-Last), and the candidate: its packages from a folder (-CandidatePackages,
   what tools/pack-nuget.ps1 wrote, which is what would ship), a version on nuget.org (-Candidate), or else this
   checkout's tree as it stands. Each package side restores into a package folder of its own, so no cached copy stands
-  in, and the packages' SHA-512 hashes are printed. Both are published ReadyToRun for win-x64, as the packages are built.
+  in, and the packages' SHA-512 hashes are printed. Both are published ReadyToRun for win-x64, so a package side runs
+  the win-x64 build its packages carry (since 0.7.0 in runtimes/win-x64/lib/net10.0, before that in lib/net10.0,
+  decision 2466), checked byte for byte; the tree is compiled as the packages are.
 
   Both programs stay running for the whole check, so every run is warm. Each case is run -WarmUp times on each side, then
   -Runs times, the two sides alternating case by case and taking turns to go first, so a machine's load falls on both
@@ -194,6 +196,12 @@ function New-Side([string] $name, [string] $version, [string] $localPackages) {
   if ($LASTEXITCODE) { Get-Content $log | Select-Object -Last 30; throw "building the cases for $name failed: $log" }
   foreach ($a in 'Kerf.Kernel.Foundation', 'Kerf.Kernel.ModelingData', 'Kerf.Kernel.ModelingAlgorithms', 'Kerf.Kernel.DataExchange', 'Kerf.Modeling') {
     if (-not (Test-ReadyToRun (Join-Path $bin "$a.dll"))) { throw "$a for $name isn't ReadyToRun" }
+    if ($version) {
+      # The package's own win-x64 build, not one the SDK compiled from its IL
+      $folder = Join-Path $packages "$($a.ToLowerInvariant())/$($version.ToLowerInvariant())"
+      $shipped = @("runtimes/win-x64/lib/net10.0/$a.dll", "lib/net10.0/$a.dll") | ForEach-Object { Join-Path $folder $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+      if (-not $shipped -or (Get-FileHash (Join-Path $bin "$a.dll")).Hash -ne (Get-FileHash $shipped).Hash) { throw "$a for $name isn't the win-x64 build in its package" }
+    }
   }
   $hashes = @()
   if ($version) {

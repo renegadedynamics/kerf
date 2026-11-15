@@ -3,6 +3,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
 using Kerf.Geometry;
 
@@ -415,7 +416,7 @@ internal class DelaunayDeflectionControlMeshAlgo<RangeSplitter> : DelaunayNodeIn
     }
 
     // Computes deflection of midpoints of triangles links.
-    private void SplitLinks(ReadOnlySpan<TriangleNodeInfo> nodesInfo, ReadOnlySpan<int> nodesIndices, Triangle.Int3 triangleEdges)
+    private void SplitLinks(ReadOnlySpan<TriangleNodeInfo> nodesInfo, ReadOnlySpan<int> nodesIndices, Array3<int> triangleEdges)
     {
         // Check deflection at triangle links
         for (int i = 0; i < 3; ++i)

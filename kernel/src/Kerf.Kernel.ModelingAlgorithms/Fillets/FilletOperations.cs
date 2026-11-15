@@ -6,6 +6,7 @@ using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Fillets.Planar;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -149,9 +150,18 @@ public static class FilletOperations
     /// <summary>
     /// ChFi3d couldn't build the chamfer, and Kerf's own construction, which carries the chamfer faces on until they meet,
     /// didn't finish within its limit, <see cref="ChamferOptions.TimeLimit"/> (20 s by default; the owner, decisions 2179 and
-    /// 30401): <c>fillet.time-limit</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
+    /// 2185): <c>fillet.time-limit</c>. The message names the limit. ChFi3d's own failure follows it among the diagnostics.
     /// </summary>
     public static DiagnosticCode TimeLimit { get; } = new("fillet.time-limit");
+
+    /// <summary>
+    /// The chamfer failed where it runs on, along edges tangent to those asked, to a vertex where the faces beside it meet
+    /// smoothly, every other edge there between faces tangent to each other, as where vertical edges run up into the mitre
+    /// between two fillets (unit 16D; decision 2467): <c>fillet.tangent-end</c>. Such a chamfer can't be ended there, so
+    /// another length is unlikely to help; chamfering before filleting can. The message names the first vertex and how many
+    /// more; the diagnostic's shapes are the edges asked whose chamfer runs on. ChFi3d's own failure follows it.
+    /// </summary>
+    public static DiagnosticCode TangentEnd { get; } = new("fillet.tangent-end");
 
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The fillet couldn't be built.");
 
@@ -173,6 +183,33 @@ public static class FilletOperations
                                  + unproved.Allowed.ToString("G3", CultureInfo.InvariantCulture) + ", more than a twentieth of the "
                                  + unproved.Removed.ToString("G3", CultureInfo.InvariantCulture) + " the chamfer takes off. A larger distance may build.")
                   .WithShapes(specs.Select(static s => (Shape)s.Edge));
+
+    // A chamfer that failed where it runs on to a vertex whose faces meet smoothly (unit 16D): that, with the vertices, in
+    // place of "try a smaller length"; null where it doesn't
+    private static Diagnostic? TangentEndFailure(Shape solid, MakeChamfer chamfer, ChamferSpec[] specs)
+    {
+        Point3D[] vertices;
+        Edge[] edges;
+        try
+        {
+            (vertices, edges) = ChamferMeet.SmoothEnds(solid, chamfer, specs);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return null; // it only words the failure, which stands as it was
+        }
+        if (vertices.Length == 0)
+        {
+            return null;
+        }
+        Point3D p = vertices[0];
+        string more = vertices.Length > 1 ? FormattableString.Invariant($" and {vertices.Length - 1} more") : "";
+        return Diagnostic.Error(TangentEnd, FormattableString.Invariant(
+                                    $"The chamfer on {edges.Length} edge(s) runs on, along the edges tangent to them, to where the faces beside it meet smoothly at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}){more}; ")
+                                + "a chamfer can't be ended at such a vertex, so another length is unlikely to help (one may build by chance). "
+                                + "Chamfer those edges before filleting the edges they run into, or fillet them instead.")
+                         .WithShapes(edges.Select(static e => (Shape)e));
+    }
 
     internal static Diagnostic LateFailure(TimeSpan limit) =>
         Diagnostic.Error(TimeLimit, "The chamfer couldn't be built: ChFi3d failed, and building its faces until they meet took longer than its limit of "
@@ -497,6 +534,7 @@ public static class FilletOperations
                 }
                 return late ? new EngineOutcome(false, static () => default, Failure: LateFailure(options.TimeLimit), MoreFailures: Failures(outcome))
                     : unproved is { } tooLittle ? new EngineOutcome(false, static () => default, Failure: UnprovedFailure(tooLittle, specs), MoreFailures: Failures(outcome))
+                    : TangentEndFailure(solid, chamfer, specs) is { } tangentEnd ? new EngineOutcome(false, static () => default, Failure: tangentEnd, MoreFailures: Failures(outcome))
                     : outcome;
             }, Failure, progress, cancellationToken, options.CheckResult ? "The chamfer's result" : null, Check);
 

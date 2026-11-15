@@ -3,8 +3,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 namespace Kerf.Engine.Geometry.Bvh;
 
@@ -51,26 +51,14 @@ internal abstract class QueueBuilder<T, TVec> : Builder<T, TVec>
         public readonly bool IsValid => Start != -1;
     }
 
-    [InlineArray(2)]
-    protected struct BVH_BoxPair
-    {
-        private Box<T, TVec> _element0;
-    }
-
-    [InlineArray(2)]
-    protected struct BVH_RangePair
-    {
-        private BVH_PrimitiveRange _element0;
-    }
-
     /// <summary>The parameters of the constructed child nodes.</summary>
     protected struct BVH_ChildNodes
     {
         /// <summary>Bounding boxes of child nodes.</summary>
-        public BVH_BoxPair Boxes;
+        public Array2<Box<T, TVec>> Boxes;
 
         /// <summary>Primitive ranges of child nodes.</summary>
-        public BVH_RangePair Ranges;
+        public Array2<BVH_PrimitiveRange> Ranges;
 
         /// <summary>Uninitialized child nodes (invalid boxes and ranges).</summary>
         public BVH_ChildNodes()

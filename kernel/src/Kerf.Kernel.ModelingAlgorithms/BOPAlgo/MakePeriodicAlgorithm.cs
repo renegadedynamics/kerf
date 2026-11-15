@@ -6,6 +6,7 @@
 using Kerf.Engine.Booleans.Api;
 using Kerf.Engine.Collections;
 using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Measurement;
@@ -14,7 +15,6 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
-using System.Runtime.CompilerServices;
 
 namespace Kerf.Engine.Booleans;
 
@@ -41,20 +41,6 @@ namespace Kerf.Engine.Booleans;
 /// </remarks>
 internal class MakePeriodicAlgorithm : Options
 {
-    /// <summary>Three flags (OCCT's <c>bool[3]</c>), a value.</summary>
-    [InlineArray(3)]
-    public struct Flags3
-    {
-        private bool _element0;
-    }
-
-    /// <summary>Three reals (OCCT's <c>double[3]</c>), a value.</summary>
-    [InlineArray(3)]
-    public struct Reals3
-    {
-        private double _element0;
-    }
-
     /// <summary>All periodicity parameters: for X, Y and Z, whether periodic, the period, and the trimming.</summary>
     /// <remarks>
     /// A value with OCCT's public fields: <c>new PeriodicityParams()</c> has OCCT's defaults (not periodic, trimmed);
@@ -63,16 +49,16 @@ internal class MakePeriodicAlgorithm : Options
     public struct PeriodicityParams : IEquatable<PeriodicityParams>
     {
         /// <summary>Whether the shape should be periodic in X, Y and Z.</summary>
-        public Flags3 myPeriodic;
+        public Array3<bool> myPeriodic;
 
         /// <summary>The X, Y and Z periods (meaningful for the periodic directions only).</summary>
-        public Reals3 myPeriod;
+        public Array3<double> myPeriod;
 
         /// <summary>Whether the input is already trimmed in X, Y and Z (else it is trimmed to the period).</summary>
-        public Flags3 myIsTrimmed;
+        public Array3<bool> myIsTrimmed;
 
         /// <summary>The start of the X, Y and Z periods, for trimming.</summary>
-        public Reals3 myPeriodFirst;
+        public Array3<double> myPeriodFirst;
 
         public PeriodicityParams()
         {

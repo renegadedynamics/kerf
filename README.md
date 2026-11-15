@@ -26,7 +26,9 @@ Exporters3D.ExportStep(part, "part.step");
 ```
 
 Operations that can fail for an expected reason return a `Result`, whose diagnostics say why; operators throw. Shapes
-are the kernel's structs (`Kerf.Topology`), every value is immutable, and nothing native is loaded.
+are the kernel's structs (`Kerf.Topology`), every value is immutable, and nothing native is loaded. The packages carry
+IL for every platform .NET 10 runs on, and a build compiled ahead of time (ReadyToRun) for Windows x64, which .NET uses
+there without being asked; before 0.7.0 they carried only that build, and didn't load elsewhere.
 
 ## Status
 

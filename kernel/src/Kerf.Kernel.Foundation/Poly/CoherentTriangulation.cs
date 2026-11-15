@@ -5,6 +5,7 @@
 
 using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
 using Kerf.Geometry;
 using System.Globalization;
@@ -323,7 +324,7 @@ internal class CoherentTriangulation : Transient
         for (; iterT.More(); iterT.Next())
         {
             CoherentTriangle tri = iterT.ChangeValue();
-            NCollection_Buffer3<CoherentNode> pNode = default;
+            Array3<CoherentNode> pNode = default;
             pNode[0] = ChangeNode(tri.Node(0));
             pNode[1] = ChangeNode(tri.Node(1));
             pNode[2] = ChangeNode(tri.Node(2));

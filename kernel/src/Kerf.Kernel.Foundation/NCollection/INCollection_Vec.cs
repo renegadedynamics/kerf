@@ -82,6 +82,23 @@ internal static class NCollection_VecTools
         return ref Unsafe.Add(ref Unsafe.As<TVec, T>(ref vec), index);
     }
 
+    /// <summary>
+    /// A component of a vector of any dimension, read in place: for a variable index in a loop, where the vectors'
+    /// indexers branch on it (they switch over their fields, so that a constant index costs nothing).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static T Get<T, TVec>(in TVec vec, int index)
+        where T : unmanaged, INumber<T>
+        where TVec : unmanaged, INCollection_Vec<T, TVec>
+    {
+        if ((uint)index >= (uint)TVec.Length())
+        {
+            throw new OutOfRangeException("NCollection_Vec: index out of range");
+        }
+
+        return Unsafe.Add(ref Unsafe.As<TVec, T>(ref Unsafe.AsRef(in vec)), index);
+    }
+
     /// <summary>The components of a vector of any dimension, for writing (OCCT's <c>ChangeData()</c>).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Span<T> ChangeData<T, TVec>(ref TVec vec)
@@ -120,34 +137,4 @@ internal static class NCollection_VecTools
 
         return builder.Append(')').ToString();
     }
-}
-
-[InlineArray(2)]
-internal struct NCollection_Buffer2<T>
-{
-    private T _element0;
-}
-
-[InlineArray(3)]
-internal struct NCollection_Buffer3<T>
-{
-    private T _element0;
-}
-
-[InlineArray(4)]
-internal struct NCollection_Buffer4<T>
-{
-    private T _element0;
-}
-
-[InlineArray(9)]
-internal struct NCollection_Buffer9<T>
-{
-    private T _element0;
-}
-
-[InlineArray(16)]
-internal struct NCollection_Buffer16<T>
-{
-    private T _element0;
 }

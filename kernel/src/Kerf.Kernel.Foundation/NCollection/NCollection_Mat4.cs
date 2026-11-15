@@ -3,6 +3,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
@@ -16,7 +17,9 @@ namespace Kerf.Engine;
 internal partial struct NCollection_Mat4<T> : IEquatable<NCollection_Mat4<T>>
     where T : unmanaged, INumber<T>
 {
-    private NCollection_Buffer16<T> _mat;
+#pragma warning disable CS0649 // written through its indexer and At
+    private Array16<T> _mat;
+#pragma warning restore CS0649
 
     public static int Rows() => 4;
 
@@ -75,7 +78,7 @@ internal partial struct NCollection_Mat4<T> : IEquatable<NCollection_Mat4<T>>
     // Mutators (internal: see docs/translation-rules.md)
 
     [UnscopedRef]
-    internal ref T ChangeValue(int row, int col) => ref _mat[col * 4 + row];
+    internal ref T ChangeValue(int row, int col) => ref _mat.At(col * 4 + row);
 
     internal void SetValue(int row, int col, T value) => _mat[col * 4 + row] = value;
 
@@ -375,10 +378,10 @@ internal partial struct NCollection_Mat4<T> : IEquatable<NCollection_Mat4<T>>
     public readonly bool Inverted(out NCollection_Mat4<T> outMx, out T det)
     {
         // use short-cut for better readability (a copy, read before theOutMx is written in case they alias)
-        NCollection_Buffer16<T> m = _mat;
+        Array16<T> m = _mat;
 
         outMx = new();
-        ref NCollection_Buffer16<T> inv = ref outMx._mat;
+        ref Array16<T> inv = ref outMx._mat;
 
         inv[0] = m[5] * (m[10] * m[15] - m[11] * m[14]) - m[9] * (m[6] * m[15] - m[7] * m[14])
                  - m[13] * (m[7] * m[10] - m[6] * m[11]);
@@ -496,7 +499,7 @@ internal partial struct NCollection_Mat4<T> : IEquatable<NCollection_Mat4<T>>
     }
 
     /// <summary>Copies the 16 elements, column by column, into a span (OCCT's <c>GetData()</c>).</summary>
-    public readonly void CopyTo(Span<T> destination) => ((ReadOnlySpan<T>)_mat).CopyTo(destination);
+    public readonly void CopyTo(Span<T> destination) => _mat.AsReadOnlySpan().CopyTo(destination);
 
     public static NCollection_Vec4<T> operator *(in NCollection_Mat4<T> mat, in NCollection_Vec4<T> vec)
         => new(mat.GetValue(0, 0) * vec.X() + mat.GetValue(0, 1) * vec.Y() + mat.GetValue(0, 2) * vec.Z()

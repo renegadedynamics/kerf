@@ -88,6 +88,17 @@ Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
 
+**`MakeFace` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
+the loop, a tail or a second loop throws `ModelingException` with `modeling.curves-left-out`, saying how many edges
+were left out and where the first is, the edges as the error's shapes; build123d's `make_face` drops them silently. An
+edge given twice, or lying along the loop, isn't left out. For faces from any set of curves, use `MakeRegions`.
+
+```csharp
+Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
+Sketch panel = MakeFace(frame);   // 800 mm²
+MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
+```
+
 **An object that can't be made from its values throws `ModelingException`,** carrying the error a `Result` would
 (`Error`, with its `Code`, and `Diagnostics`): no triangle has sides 1, 1 and 3, no arc of radius 1 joins points 4
 apart, no spline passes through points closer than 1e-6. It's an `InvalidOperationException`. **Each object has a twin
@@ -115,6 +126,39 @@ Extrude(face, 10, new ExtrudeOptions { Both = true, Taper = 5 });
 Extrude(face, Until.Next, target);
 Sweep([section], path, new SweepOptions { IsFrenet = true });
 ```
+
+### Regions: faces from any curves
+
+`MakeFace` makes one face from curves that join into one closed loop. `MakeRegions` takes any curves in one plane,
+open or closed, crossing, overlapping, dividing one another or with tails, and gives a `Result<Sketch>` with a face for
+every bounded region they enclose, as Fusion's profiles: a line across a frame makes two faces, two crossing circles
+three, and a closed curve inside a region a face of its own and a hole in the one round it.
+
+```csharp
+Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
+Curve divider = new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0));
+Curve tail = new Line(new Point3D(40, 10, 0), new Point3D(50, 10, 0));
+Result<Sketch> regions = MakeRegions([frame, divider, tail]);   // 2 faces: 500 and 300
+// warning modeling.curves-enclose-nothing: 1 curve encloses nothing and was left out: curve 3, from (40, 10, 0) to (50, 10, 0).
+Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis.X).First(), 5);   // 2500
+
+Result<Sketch> lens = MakeRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360),
+                                   new CenterArc(new Point3D(12, 0, 0), 10, 0, 360)]);   // 224.700, 224.700, 89.459
+```
+
+- **The order is stable:** by area, largest first, then by the centre's x and then y in the plane (areas equal to a
+  billionth of the largest, positions to 1e-6, count as equal), so `Faces()[i]` or a selector picks the same region
+  every time.
+- **A face keeps only the edges that bound it.** Curves that bound no region (tails, stray lines, a line from an outline
+  to a hole in it) are left out with the warning `modeling.curves-enclose-nothing`, whose `Shapes` they are and whose
+  message gives their ends; a curve part of which bounds a region (a line running on past a frame) isn't named. Edges
+  on one line, circle or spline that meet where no other edge does are joined into one.
+- **The plane** is found from the curves, facing up (towards +y in a vertical plane, then +x), or given:
+  `MakeRegions(curves, Plane.XZ)` gives faces whose normal is the plane's. Curves not in it fail with
+  `modeling.regions-not-planar`, naming them; curves that enclose nothing fail with `modeling.no-regions`.
+- **Ends meet within the curves' own tolerances** (1e-7 for curves Kerf makes), so a gap of 1e-8 closes and one of
+  1e-5 doesn't: the curve that falls short is a tail, and the warning names it.
+- A spline that crosses itself makes a region each side of the crossing.
 
 ### Text: embossing and engraving
 
@@ -166,6 +210,28 @@ var near = part.Faces().Between(Axis.Z, 0, 5);
 `Where(GeomType.…)`, `ParallelTo(…)`, `OrderBy(Axis…)` and `OrderBy(ShapeKey…)`, `GroupBy(…)`, `Between(…)` and
 their `Not…`/`…Descending` forms cover build123d's `filter_by`, `sort_by`, `group_by` and `filter_by_position`.
 Ordinary LINQ (`Where(e => e.Length > 5)`, `First()`, `Last()`) works too; `ToShapeList()` makes a list again.
+
+### Selectors from a pick
+
+A `Selector` is a selection written as a value, which can be kept and applied again to a changed model.
+`Selector.For` finds selectors for what was picked in a viewer: one face, edge or vertex, or a set of them, all of one
+kind.
+
+```csharp
+Part box = new Box(30, 30, 10);
+IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);       // up to three, cheapest first
+var forTop = Selector.For(box, box.Edges().GroupBy(Axis.Z).Last().Upcast());
+Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis.Z).Last()
+ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12));            // the top edges of a bigger box
+```
+
+Every selector returned has been applied to the shape and selects exactly the picks; the list is empty if nothing of up
+to `maxSteps` steps (3 by default) does. They come cheapest first: each step costs 4, plus 0 for a group at an end of
+the X, Y or Z axis, 1 for a filter by type or direction, 2 for the smallest or largest area, length, radius or volume,
+5 and more for a group further in, and 12 for the nearest or furthest from the origin. So two end groups
+(`GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`) come before an inner group (`GroupBy(Axis.X)[5]`), which a new
+feature can move, and anything of end groups and filters before the distance from the origin, which moving the part
+changes.
 
 ## 5. Fillets, chamfers and shells
 
@@ -237,6 +303,23 @@ Sketch circle = new Location(new Vector3D(0, 0, 10)) * new Circle(4);
 Part loft = Loft([square, circle]).Value;
 var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(2) });
 var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = Timeout.InfiniteTimeSpan });
+```
+
+**Chamfer edges before filleting what they run into.** A chamfer runs on along the edges tangent to its own, as a
+fillet does. A box's vertical edges, after its top edges were filleted, are tangent at the top to the mitre between two
+fillets, so each chamfer runs on up the mitre to where it meets the top, and there the faces beside it meet smoothly:
+the vertex's other edges are the fillets' tangent seams. Neither OCCT nor Kerf can end a chamfer at such a vertex, so it
+fails with `modeling.chamfer-failed`, naming the vertex and how many more there are and saying another length is
+unlikely to help, with the kernel's `fillet.tangent-end` among the diagnostics. A length or two may build by chance
+(0.5 and 0.6 on this box, as in OCCT). Chamfer the vertical edges first and fillet the top after, or round them with a
+fillet instead.
+
+```csharp
+Part block = new Box(30, 20, 10);
+Part rounded = Fillet(block, block.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+Result<Part> runsOn = Chamfer(rounded, rounded.Edges().ParallelTo(Axis.Z), 1);       // fails: fillet.tangent-end
+Part first = Chamfer(block, block.Edges().ParallelTo(Axis.Z), 1).Value;
+Part then = Fillet(first, first.Edges().GroupBy(Axis.Z).Last(), 2).Value;          // builds
 ```
 
 ## 6. Results, failures and warnings

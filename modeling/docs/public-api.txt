@@ -775,6 +775,8 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T op_Multiply<T>(Plane plane, T s)
 public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ChamferFailed { get; }
+  public static DiagnosticCode CurvesEncloseNothing { get; }
+  public static DiagnosticCode CurvesLeftOut { get; }
   public static DiagnosticCode DraftFailed { get; }
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }
@@ -783,9 +785,11 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode KernelInvalidArgument { get; }
   public static DiagnosticCode LimitNotReached { get; }
   public static DiagnosticCode LoftFailed { get; }
+  public static DiagnosticCode NoRegions { get; }
   public static DiagnosticCode NoSolution { get; }
   public static DiagnosticCode ObjectFailed { get; }
   public static DiagnosticCode OffsetFailed { get; }
+  public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SweepWarning { get; }
   public static DiagnosticCode TextFailed { get; }
@@ -937,6 +941,9 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> MakePolygon(params Point3D[] points)
   public static Result<Sketch> MakeRectangle(double width, double height, double rotation = 0, Alignment? align = default)
   public static Result<Sketch> MakeRectangleRounded(double width, double height, double radius, double rotation = 0, Alignment? align = default)
+  public static Result<Sketch> MakeRegions(IEnumerable<Shape> curves, Plane? plane = default)
+  public static Result<Sketch> MakeRegions(Shape curves, Plane? plane = default)
+  public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Plane? plane = default)
   public static Result<Sketch> MakeRegularPolygon(double radius, int sideCount, bool majorRadius = true, double rotation = 0, Alignment? align = default)
   public static Result<Sketch> MakeSlotCenterPoint(Point3D center, Point3D point, double height, double rotation = 0)
   public static Result<Sketch> MakeSlotCenterToCenter(double centerSeparation, double height, double rotation = 0)
@@ -1233,6 +1240,7 @@ public sealed class Kerf.Modeling.Selector : IEquatable<Selector>
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
+  public static IReadOnlyList<Selector> For(Shape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
   public static IReadOnlyList<Selector> For(Shape shape, Shape picked, int count = 3, int maxSteps = 3)
 public sealed record Kerf.Modeling.Selector.GroupByAxis : Selector.Step, IEquatable<Selector.GroupByAxis>, IEquatable<Selector.Step>
   public GroupByAxis(Axis Axis, int Index)
