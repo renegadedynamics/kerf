@@ -7,8 +7,9 @@ namespace Kerf.Modeling;
 /// applied again to a changed model, where a picked face itself would be lost.
 /// </summary>
 /// <remarks>
-/// <see cref="For"/> finds selectors for a face, edge or vertex picked in a viewer, simplest first. Each is checked
-/// against the shape it was found for: applied to it, it gives exactly the picked sub-shape.
+/// <see cref="For(Shape, IEnumerable{Shape}, int, int)"/> finds selectors for faces, edges or vertices picked in a
+/// viewer, one or several, cheapest first. Each is checked against the shape it was found for: applied to it, it gives
+/// exactly the picked sub-shapes.
 /// </remarks>
 public sealed class Selector : IEquatable<Selector>
 {
@@ -129,31 +130,80 @@ public sealed class Selector : IEquatable<Selector>
 
     /// <summary>
     /// Selectors that pick exactly <paramref name="picked"/>, a face, edge or vertex of <paramref name="shape"/>: up to
-    /// <paramref name="count"/>, simplest and most robust first. Fewer steps come first; then groups at the ends of
-    /// the model's axes, filters by type and direction, the smallest or largest of a measure, and groups further in.
-    /// Empty if nothing of up to <paramref name="maxSteps"/> steps picks it alone.
+    /// <paramref name="count"/>, cheapest first, as <see cref="For(Shape, IEnumerable{Shape}, int, int)"/> ranks them
+    /// for a set of one. Empty if nothing of up to <paramref name="maxSteps"/> steps picks it alone.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="picked"/> isn't a face, edge or vertex of the shape.</exception>
-    public static IReadOnlyList<Selector> For(Shape shape, Shape picked, int count = 3, int maxSteps = 3)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1, or <paramref name="maxSteps"/> is negative.</exception>
+    public static IReadOnlyList<Selector> For(Shape shape, Shape picked, int count = 3, int maxSteps = 3) =>
+        Find(shape, [picked], count, maxSteps);
+
+    /// <summary>
+    /// Selectors that pick exactly the set <paramref name="picked"/>, faces, edges or vertices of
+    /// <paramref name="shape"/> (all of one kind), such as a box's four top edges giving
+    /// <c>Edges().GroupBy(Axis.Z).Last()</c>: up to <paramref name="count"/>, cheapest first. Empty if nothing of up to
+    /// <paramref name="maxSteps"/> steps picks the set alone. A pick given twice counts once.
+    /// </summary>
+    /// <remarks>
+    /// <para>A selector's cost is the sum of its steps' costs, each step 4 plus its move's:</para>
+    /// <list type="bullet">
+    /// <item>a group at either end of the model's X, Y or Z axis, 0;</item>
+    /// <item>a filter by geometry type or by being parallel to an axis, 1;</item>
+    /// <item>the smallest or largest area, length, radius or volume, 2;</item>
+    /// <item>a group further in along an axis, 5 plus its place from the nearer end (6 for the second group);</item>
+    /// <item>the nearest or furthest from the origin (<see cref="ShapeKey.Distance"/>), 12.</item>
+    /// </list>
+    /// <para>So two end groups (8) come before one inner group (10 at least), and a selector of end groups and filters
+    /// within three steps before one by distance (16), which moving the part changes. A selector holding a simpler one
+    /// already given (a filter that changes nothing for the pick's sake) is left out. Each selector is applied to the
+    /// shape before it is returned, and gives exactly the picks.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="picked"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="picked"/> is empty, mixes faces, edges and vertices, or holds
+    /// something that isn't a face, edge or vertex of the shape.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1, or <paramref name="maxSteps"/> is negative.</exception>
+    public static IReadOnlyList<Selector> For(Shape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
     {
-        var of = !picked.IsNull && picked.Type is ShapeType.Face or ShapeType.Edge or ShapeType.Vertex
-            ? picked.Type
-            : throw new ArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(picked)}", nameof(picked));
+        ArgumentNullException.ThrowIfNull(picked);
+        return Find(shape, [.. picked], count, maxSteps);
+    }
+
+    private static List<Selector> Find(Shape shape, List<Shape> picked, int count, int maxSteps)
+    {
+        if (picked.Count == 0)
+            throw new ArgumentException("Nothing was picked", nameof(picked));
+        foreach (var pick in picked)
+            if (pick.IsNull || pick.Type is not (ShapeType.Face or ShapeType.Edge or ShapeType.Vertex))
+                throw new ArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(pick)}", nameof(picked));
+        var of = picked[0].Type;
+        int mixed = picked.FindIndex(p => p.Type != of);
+        if (mixed >= 0)
+            throw new ArgumentException(
+                $"The picks must be all faces, all edges or all vertices, not both a {of.ToString().ToLowerInvariant()} and a {picked[mixed].Type.ToString().ToLowerInvariant()}",
+                nameof(picked));
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxSteps);
+
         var all = new Selector(of, []).Apply(shape);
-        int target = -1;
-        for (int i = 0; i < all.Count && target < 0; i++)
-            if (all[i].IsSame(picked))
-                target = i;
-        if (target < 0)
-            throw new ArgumentException($"The {of.ToString().ToLowerInvariant()} isn't one of the shape's", nameof(picked));
+        var index = new Dictionary<Shape, int>(all.Count, ShapeComparer.Same);
+        for (int i = 0; i < all.Count; i++)
+            index.TryAdd(all[i], i);
+        var wanted = picked.ToHashSet(ShapeComparer.Same);
+        var targets = new int[wanted.Count];
+        int t = 0;
+        foreach (var pick in wanted)
+            targets[t++] = index.TryGetValue(pick, out int at)
+                ? at
+                : throw new ArgumentException($"The {of.ToString().ToLowerInvariant()} isn't one of the shape's", nameof(picked));
+        Array.Sort(targets);
 
         var found = new List<Selector>();
-        foreach (var steps in new Search(all, target).Run(maxSteps))
+        foreach (var steps in new Search(all, targets).Run(maxSteps))
         {
             var selector = new Selector(of, steps);
             // The search models the selectors; applying one is the proof
             var result = selector.Apply(shape);
-            if (result.Count == 1 && result[0].IsSame(picked))
+            if (result.Count == wanted.Count && wanted.SetEquals(result))
                 found.Add(selector);
             if (found.Count == count)
                 break;
@@ -162,128 +212,171 @@ public sealed class Selector : IEquatable<Selector>
     }
 
     /// <summary>
-    /// A breadth-first search over sets of the candidates holding the target. Each step's effect is worked out from
-    /// keys measured once, rather than by running the selectors themselves.
+    /// A cheapest-first search over sets of the candidates holding every target, to a number of steps. Each step's effect
+    /// is worked out from keys measured once, rather than by running the selectors themselves.
     /// </summary>
     private sealed class Search
     {
         private static readonly Axis[] Axes = [Axis.Z, Axis.X, Axis.Y];
         private static readonly ShapeKey[] MeasureOrder = [ShapeKey.Area, ShapeKey.Length, ShapeKey.Radius, ShapeKey.Volume, ShapeKey.Distance];
+        // The costs For's remarks give: a step, then each move on top of it
+        private const int StepCost = 4, EndGroupCost = 0, FilterCost = 1, MeasureCost = 2, InnerGroupCost = 5, DistanceCost = 12;
 
         private readonly int _n;
-        private readonly int _target;
-        // Each move narrows a set to the part holding the target, at a cost, or doesn't apply
+        private readonly int _targets;
+        // Each move narrows a set to the part holding the targets, at a cost, or doesn't apply
         private readonly List<Func<int[], (Step Step, int Cost, int[] Set)?>> _moves = [];
 
-        internal Search(ShapeList<Shape> all, int target)
+        internal Search(ShapeList<Shape> all, int[] targets)
         {
             _n = all.Count;
-            _target = target;
+            _targets = targets.Length;
             // Groups along the model's axes: the most robust as a model changes, the outermost most of all
             foreach (var axis in Axes)
             {
                 var axisAsLocation = axis.Location.Inverse();
                 var key = all.Select(o => (double?)Math.Round((axisAsLocation * new Location(o.Center())).Position.Z, 6)).ToArray();
-                _moves.Add(set => Group(set, key, index => new GroupByAxis(axis, index), extremeCost: 0, innerCost: 3, inner: true));
+                if (Shared(key, targets) is { } want)
+                    _moves.Add(set => Group(set, key, want, index => new GroupByAxis(axis, index), EndGroupCost, inner: true));
             }
-            // Filters by type and direction
+            // Filters by type and direction, which every target passes
             var types = all.Select(o => Try(() => o.GeomType)).ToArray();
-            if (types[target] is { } type)
-                _moves.Add(set => Filter(set, i => types[i] == type, new OfGeomType(type), 1));
+            if (types[targets[0]] is { } type && targets.All(i => types[i] == type))
+                _moves.Add(set => Filter(set, i => types[i] == type, new OfGeomType(type)));
             foreach (var axis in Axes)
             {
                 var parallel = all.ParallelTo(axis).ToHashSet(ShapeComparer.Same);
-                if (parallel.Contains(all[target]))
+                if (targets.All(i => parallel.Contains(all[i])))
                 {
                     var flags = all.Select(o => parallel.Contains(o)).ToArray();
-                    _moves.Add(set => Filter(set, i => flags[i], new ParallelTo(axis), 1));
+                    _moves.Add(set => Filter(set, i => flags[i], new ParallelTo(axis)));
                 }
             }
             // The smallest or largest of a measure, where every candidate has it
             foreach (var measure in MeasureOrder)
             {
                 var key = all.Select(o => Try(() => Math.Round(Measures.Of(o, measure), 6))).ToArray();
-                if (key[target] is null)
+                if (Shared(key, targets) is not { } want)
                     continue;
-                int cost = measure == ShapeKey.Distance ? 5 : 2;
-                _moves.Add(set => Group(set, key, index => new GroupByKey(measure, index), extremeCost: cost, innerCost: 0, inner: false));
+                int cost = measure == ShapeKey.Distance ? DistanceCost : MeasureCost;
+                _moves.Add(set => Group(set, key, want, index => new GroupByKey(measure, index), cost, inner: false));
             }
         }
 
         /// <summary>
-        /// The step lists that leave only the target: fewest steps first, then cheapest, leaving out any that holds a
-        /// simpler one (a filter that changes nothing for the target's sake).
+        /// The step lists that leave exactly the targets, cheapest first (a tie in the order the moves are tried), leaving
+        /// out any that holds a simpler one already given.
         /// </summary>
         internal IEnumerable<IReadOnlyList<Step>> Run(int maxSteps)
         {
             var start = Enumerable.Range(0, _n).ToArray();
-            if (start.Length == 1)
+            if (start.Length == _targets)
             {
                 yield return [];
                 yield break;
             }
-            var seen = new HashSet<string> { Signature(start) };
-            var level = new List<(int[] Set, List<Step> Steps, int Cost)> { (start, [], 0) };
-            var given = new List<List<Step>>();
-            for (int depth = 1; depth <= maxSteps && level.Count > 0; depth++)
+            // Each set is widened once from its cheapest path, and again only from a path of fewer steps, which may
+            // reach what the cheaper one can't within maxSteps
+            var widened = new Dictionary<int[], int>(SetComparer.Instance);
+            var queue = new PriorityQueue<(int[] Set, Path? Path), (int Cost, int Order)>();
+            int order = 0;
+            queue.Enqueue((start, null), (0, order++));
+            var given = new List<Step[]>();
+            while (queue.TryDequeue(out var node, out var priority))
             {
-                var next = new List<(int[] Set, List<Step> Steps, int Cost)>();
-                var solved = new List<(List<Step> Steps, int Cost)>();
-                foreach (var (set, steps, cost) in level)
-                    foreach (var move in _moves)
-                    {
-                        if (move(set) is not { } narrowed || narrowed.Set.Length == set.Length)
-                            continue;
-                        List<Step> path = [.. steps, narrowed.Step];
-                        if (narrowed.Set.Length == 1)
-                            solved.Add((path, cost + narrowed.Cost));
-                        else if (seen.Add(Signature(narrowed.Set)))
-                            next.Add((narrowed.Set, path, cost + narrowed.Cost));
-                    }
-                foreach (var (steps, _) in solved.OrderBy(s => s.Cost))
+                if (node.Set.Length == _targets)
+                {
+                    // Every set holds the targets, so one of their size is them
+                    var steps = node.Path!.Steps();
                     if (!given.Any(simpler => IsSubsequence(simpler, steps)))
                     {
                         given.Add(steps);
                         yield return steps;
                     }
-                // Cheapest first, so a set reached two ways keeps its cheaper path
-                level = [.. next.OrderBy(n => n.Cost)];
+                    continue;
+                }
+                int depth = node.Path?.Depth ?? 0;
+                if (depth == maxSteps || (widened.TryGetValue(node.Set, out int was) && was <= depth))
+                    continue;
+                widened[node.Set] = depth;
+                foreach (var move in _moves)
+                {
+                    if (move(node.Set) is not { } narrowed || narrowed.Set.Length == node.Set.Length)
+                        continue;
+                    if (narrowed.Set.Length != _targets && widened.TryGetValue(narrowed.Set, out int at) && at <= depth + 1)
+                        continue;
+                    queue.Enqueue((narrowed.Set, new Path(narrowed.Step, node.Path)), (priority.Cost + StepCost + narrowed.Cost, order++));
+                }
             }
         }
 
-        private static (Step, int, int[])? Filter(int[] set, Func<int, bool> keep, Step step, int cost) =>
-            (step, cost, [.. set.Where(keep)]);
+        private static (Step, int, int[])? Filter(int[] set, Func<int, bool> keep, Step step) =>
+            (step, FilterCost, [.. set.Where(keep)]);
 
         /// <summary>
-        /// The target's group, by its index from the nearer end: an end group at <paramref name="extremeCost"/>, an
-        /// inner one (if <paramref name="inner"/>) dearer the further in. Not applicable if any candidate lacks a key,
-        /// as grouping it would throw.
+        /// The targets' group <paramref name="want"/>, by its index from the nearer end: an end group at
+        /// <paramref name="endCost"/>, an inner one (if <paramref name="inner"/>) dearer the further in. Not applicable if
+        /// any candidate lacks a key, as grouping it would throw.
         /// </summary>
-        private (Step, int, int[])? Group(int[] set, double?[] key, Func<int, Step> step, int extremeCost, int innerCost, bool inner)
+        private static (Step, int, int[])? Group(int[] set, double?[] key, double want, Func<int, Step> step, int endCost, bool inner)
         {
             if (set.Any(i => key[i] is null))
                 return null;
             var keys = set.Select(i => key[i]!.Value).Distinct().Order().ToList();
-            var target = key[_target]!.Value;
-            int at = keys.BinarySearch(target), fromEnd = keys.Count - 1 - at;
-            bool extreme = at == 0 || fromEnd == 0;
-            if (!extreme && !inner)
+            int at = keys.BinarySearch(want), fromEnd = keys.Count - 1 - at;
+            bool end = at == 0 || fromEnd == 0;
+            if (!end && !inner)
                 return null;
             int index = at <= fromEnd ? at : -(fromEnd + 1);
-            int cost = extreme ? extremeCost : innerCost + Math.Min(at, fromEnd);
-            return (step(index), cost, [.. set.Where(i => key[i] == target)]);
+            int cost = end ? endCost : InnerGroupCost + Math.Min(at, fromEnd);
+            return (step(index), cost, [.. set.Where(i => key[i] == want)]);
         }
 
-        private static bool IsSubsequence(List<Step> small, List<Step> large)
+        /// <summary>The key every target shares, or null if they differ or one lacks it (a move by it can't apply).</summary>
+        private static double? Shared(double?[] key, int[] targets) =>
+            key[targets[0]] is { } want && targets.All(i => key[i] == want) ? want : null;
+
+        private static bool IsSubsequence(Step[] small, Step[] large)
         {
             int k = 0;
             foreach (var step in large)
-                if (k < small.Count && small[k].Equals(step))
+                if (k < small.Length && small[k].Equals(step))
                     k++;
-            return k == small.Count;
+            return k == small.Length;
         }
 
-        private static string Signature(int[] set) => string.Join(",", set);
+        /// <summary>A path of steps, shared by the paths that go on from it.</summary>
+        private sealed class Path(Step step, Path? previous)
+        {
+            private readonly Step _step = step;
+            private readonly Path? _previous = previous;
+
+            internal int Depth { get; } = (previous?.Depth ?? 0) + 1;
+
+            internal Step[] Steps()
+            {
+                var steps = new Step[Depth];
+                for (var p = this; p is not null; p = p._previous)
+                    steps[p.Depth - 1] = p._step;
+                return steps;
+            }
+        }
+
+        /// <summary>Sets of candidates, in ascending order, compared by their members.</summary>
+        private sealed class SetComparer : IEqualityComparer<int[]>
+        {
+            internal static SetComparer Instance { get; } = new();
+
+            public bool Equals(int[]? x, int[]? y) => x.AsSpan().SequenceEqual(y);
+
+            public int GetHashCode(int[] set)
+            {
+                var hash = new HashCode();
+                foreach (int i in set)
+                    hash.Add(i);
+                return hash.ToHashCode();
+            }
+        }
 
         private static TValue? Try<TValue>(Func<TValue> get) where TValue : struct
         {

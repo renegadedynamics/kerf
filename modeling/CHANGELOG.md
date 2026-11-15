@@ -5,6 +5,20 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+- **Selectors for several picks:** `Selector.For(shape, picked)` takes a set of faces, edges or vertices, all of one
+  kind, and finds selectors that select exactly that set, such as a box's four top edges giving
+  `Edges().GroupBy(Axis.Z).Last()` (Swarf's request 7). Each is applied to the shape before it is returned.
+- **`Selector.For` orders its suggestions differently:** by total cost rather than fewest steps first, each step costing
+  4 plus its move's (0 for a group at an end of an axis, 1 for a filter, 2 for the smallest or largest of a measure, 5
+  and more for a group further in, 12 for the distance from the origin; the API docs give the rule). So two end groups
+  come before one inner group: a circle on a boss's top gives `Edges().GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`
+  where it gave `Edges().GroupBy(Axis.X)[5]`, and the circle at a boss's foot
+  `Edges().Where(GeomType.Circle).GroupBy(Axis.Z).First()` where it gave `Edges().GroupBy(ShapeKey.Distance).First()`.
+  A `count` below 1 or a negative `maxSteps` now throws `ArgumentOutOfRangeException`, where a `count` of 0 returned
+  every selector found.
+- **The package loads on Linux and macOS:** from 0.3.0 to 0.6.0 its assembly, like the kernel's, was precompiled for
+  Windows x64 alone and threw `BadImageFormatException` elsewhere. It now carries IL in `lib/net10.0` and the Windows
+  x64 build in `runtimes/win-x64/lib/net10.0`; the kernel's CHANGELOG says more.
 - **A chamfer of edges that run into fillets fails saying why, and no longer throws** (kernel decision 2467; Swarf's requests 4 and 5): `Chamfer` of a box's vertical edges after its top edges were filleted, where each chamfer runs on up the mitre between two fillets to where the faces meet smoothly, fails with `modeling.chamfer-failed`, naming the vertex and how many more, saying another length is unlikely to help and to chamfer before filleting, and the kernel's `fillet.tangent-end` among the diagnostics, where it said "try a smaller length"; at 0.2 it threw `InvalidOperationException: Sequence contains no elements`. The lengths that built (0.5 and 0.6 there) are unchanged.
 
 ## 0.6.0
