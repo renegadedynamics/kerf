@@ -5,6 +5,15 @@ version may break the API.
 
 ## Unreleased
 
+- **Threads in the browser:** Kerf's parallel loops (meshing, the Booleans' intersections) use threads in a WebAssembly
+  application built with `WasmEnableThreads`, found at run time (.NET 11's `RuntimeFeature.IsMultithreadingSupported`,
+  or a thread started once on .NET 10), and stay serial in a single-threaded build, as before. A thread that may not
+  block (one serving a synchronous `[JSExport]` call with `jsThreadBlockingMode` `ThrowWhenBlockingWait` or
+  `WarnWhenBlockingWait`) runs the loop itself. The results are the same to the bit either way. Measured in headless
+  Chrome, interpreted: a mesh about twice as quick on threads; a Boolean no quicker, and its first run slower. The kernel's
+  locks are plain objects again, as `System.Threading.Lock` fails under contention in .NET 10's multithreaded browser
+  runtime (decisions 30301 to 30304).
+
 ## 0.6.0
 
 - **A correctness release: no silent wrong result Kerf knows of.** Every result OCCT's issue list, its test corpus and
