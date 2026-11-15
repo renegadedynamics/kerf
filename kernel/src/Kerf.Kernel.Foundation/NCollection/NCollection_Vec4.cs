@@ -2,6 +2,7 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 2013-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation.Std;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
@@ -13,7 +14,7 @@ namespace Kerf.Engine;
 internal partial struct NCollection_Vec4<T> : INCollection_Vec<T, NCollection_Vec4<T>>
     where T : unmanaged, INumber<T>
 {
-    private NCollection_Buffer4<T> _v;
+    private Array4<T> _v;
 
     /// <summary>The number of components.</summary>
     public static int Length() => 4;
@@ -82,7 +83,7 @@ internal partial struct NCollection_Vec4<T> : INCollection_Vec<T, NCollection_Ve
 
     /// <summary>The components, for writing (OCCT's <c>ChangeData()</c> and non-const <c>x()</c>, <c>y()</c>, ...).</summary>
     [UnscopedRef]
-    internal Span<T> ChangeData() => _v;
+    internal Span<T> ChangeData() => _v.AsSpan();
 
     internal void Add(in NCollection_Vec4<T> add)
     {
@@ -377,5 +378,5 @@ internal partial struct NCollection_Vec4<T> : INCollection_Vec<T, NCollection_Ve
 
     public static bool operator !=(in NCollection_Vec4<T> left, in NCollection_Vec4<T> right) => !left.Equals(right);
 
-    public override readonly string ToString() => NCollection_VecTools.Format<T>("NCollection_Vec4", _v);
+    public override readonly string ToString() => NCollection_VecTools.Format<T>("NCollection_Vec4", _v.AsReadOnlySpan());
 }

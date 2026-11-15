@@ -227,11 +227,9 @@ public static partial class Operations
             }
             case 1:
             {
-                var wire = WireTargetOf(target);
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
-                var made = wire.Chamfer2D(length, distance2, InnerVertices(wire, objectList), referenceEdge);
-                return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]));
+                return EditCurve(target, objectList, (wire, inWire) => wire.Chamfer2D(length, distance2, inWire, referenceEdge));
             }
             default:
                 throw new ArgumentException("Invalid object dimension");
@@ -309,11 +307,9 @@ public static partial class Operations
             }
             case 1:
             {
-                var wire = WireTargetOf(target);
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
-                var made = wire.Fillet2D(radius, InnerVertices(wire, objectList));
-                return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]));
+                return EditCurve(target, objectList, (wire, inWire) => wire.Fillet2D(radius, inWire));
             }
             default:
                 throw new ArgumentException("Invalid object dimension");
@@ -357,8 +353,31 @@ public static partial class Operations
         return newFaces;
     }
 
-    /// <summary>The wire a 1D chamfer or fillet rebuilds: a line object as a plain wire, or the first wire of a curve.</summary>
-    private static Wire WireTargetOf(Shape target) => target.IsWire() ? (Wire)target : target.Wires()[0];
+    /// <summary>
+    /// A 1D object with the corners at the vertices chamfered or filleted (<paramref name="edit"/>, given each wire and its
+    /// inner vertices): a line object as a plain wire, and each separate piece of a curve, those without a vertex given
+    /// kept as they are. 0.6.0 edited the curve's first piece and dropped the rest (unit 16F).
+    /// </summary>
+    private static ModelShape EditCurve(Shape target, List<Shape> vertices, Func<Wire, List<Vertex>, Wire> edit)
+    {
+        List<Wire> wires = target.IsWire() ? [(Wire)target] : [.. target.Wires()];
+        if (wires.Count <= 1)
+        {
+            var made = edit(wires[0], InnerVertices(wires[0], vertices));
+            return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]));
+        }
+        // Each vertex goes to the piece it's a corner of (the wire edits find their corners by position, too); one on none
+        // goes to the first, whose edit says it isn't on the wire
+        var pieces = wires.Select(_ => new List<Shape>()).ToList();
+        foreach (var vertex in vertices)
+        {
+            var point = ((Vertex)vertex).Point;
+            var index = wires.FindIndex(w => w.Vertices().Any(v => v.Point.IsNear(point)));
+            pieces[index < 0 ? 0 : index].Add(vertex);
+        }
+        var newWires = wires.Select((wire, i) => pieces[i].Count > 0 ? edit(wire, InnerVertices(wire, pieces[i])) : wire).ToList();
+        return new Curve(newWires).MadeBy(ModelHistory.Of(newWires));
+    }
 
     /// <summary>The vertices without those at the ends of an open wire, which can't be chamfered or filleted.</summary>
     private static List<Vertex> InnerVertices(Wire wire, List<Shape> vertices)

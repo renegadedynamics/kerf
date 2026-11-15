@@ -88,6 +88,17 @@ Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
 
+**`MakeFace` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
+the loop, a tail or a second loop throws `ModelingException` with `modeling.curves-left-out`, saying how many edges
+were left out and where the first is, the edges as the error's shapes; build123d's `make_face` drops them silently. An
+edge given twice, or lying along the loop, isn't left out. For faces from any set of curves, use `MakeRegions`.
+
+```csharp
+Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
+Sketch panel = MakeFace(frame);   // 800 mm²
+MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
+```
+
 **An object that can't be made from its values throws `ModelingException`,** carrying the error a `Result` would
 (`Error`, with its `Code`, and `Diagnostics`): no triangle has sides 1, 1 and 3, no arc of radius 1 joins points 4
 apart, no spline passes through points closer than 1e-6. It's an `InvalidOperationException`. **Each object has a twin
@@ -292,6 +303,23 @@ Sketch circle = new Location(new Vector3D(0, 0, 10)) * new Circle(4);
 Part loft = Loft([square, circle]).Value;
 var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = TimeSpan.FromMinutes(2) });
 var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = Timeout.InfiniteTimeSpan });
+```
+
+**Chamfer edges before filleting what they run into.** A chamfer runs on along the edges tangent to its own, as a
+fillet does. A box's vertical edges, after its top edges were filleted, are tangent at the top to the mitre between two
+fillets, so each chamfer runs on up the mitre to where it meets the top, and there the faces beside it meet smoothly:
+the vertex's other edges are the fillets' tangent seams. Neither OCCT nor Kerf can end a chamfer at such a vertex, so it
+fails with `modeling.chamfer-failed`, naming the vertex and how many more there are and saying another length is
+unlikely to help, with the kernel's `fillet.tangent-end` among the diagnostics. A length or two may build by chance
+(0.5 and 0.6 on this box, as in OCCT). Chamfer the vertical edges first and fillet the top after, or round them with a
+fillet instead.
+
+```csharp
+Part block = new Box(30, 20, 10);
+Part rounded = Fillet(block, block.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+Result<Part> runsOn = Chamfer(rounded, rounded.Edges().ParallelTo(Axis.Z), 1);       // fails: fillet.tangent-end
+Part first = Chamfer(block, block.Edges().ParallelTo(Axis.Z), 1).Value;
+Part then = Fillet(first, first.Edges().GroupBy(Axis.Z).Last(), 2).Value;          // builds
 ```
 
 ## 6. Results, failures and warnings

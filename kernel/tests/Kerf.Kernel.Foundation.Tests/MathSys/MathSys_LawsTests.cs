@@ -121,10 +121,10 @@ public class MathSys_LawsTests
         {
             theF[0] = theU + theV - 1;
             theF[1] = theU + theV - 3;
-            theJ[0][0] = 1;
-            theJ[0][1] = 1;
-            theJ[1][0] = 1;
-            theJ[1][1] = 1;
+            theJ.At(0)[0] = 1;
+            theJ.At(0)[1] = 1;
+            theJ.At(1)[0] = 1;
+            theJ.At(1)[1] = 1;
             return true;
         }
     }

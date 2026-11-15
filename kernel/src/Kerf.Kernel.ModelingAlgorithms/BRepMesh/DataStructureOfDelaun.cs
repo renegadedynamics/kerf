@@ -6,6 +6,7 @@
 using Kerf.Engine.Collections;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
@@ -270,7 +271,7 @@ internal sealed class DataStructureOfDelaun : Transient
         int elementIndex = _elements.Count;
         _elementsOfDomain.Add(elementIndex);
 
-        Triangle.Int3 e = element._edges;
+        Array3<int> e = element._edges;
         for (int i = 0; i < 3; ++i)
         {
             _links.FindFromIndex(e[i]).Append(elementIndex);
@@ -304,7 +305,7 @@ internal sealed class DataStructureOfDelaun : Transient
         // Warning: here new element and old element should have different Hash code
         SetElementAt0(index, newElement); // OCCT: the same off-by-one write as above
 
-        Triangle.Int3 e = newElement._edges;
+        Array3<int> e = newElement._edges;
         for (int i = 0; i < 3; ++i)
         {
             _links.FindFromIndex(e[i]).Append(index);
@@ -330,8 +331,8 @@ internal sealed class DataStructureOfDelaun : Transient
     /// <summary>The indices of the three nodes of the triangle, in its orientation, into a span of three.</summary>
     public void ElementNodes(in Triangle element, Span<int> nodes)
     {
-        Triangle.Int3 e = element._edges;
-        Triangle.Bool3 o = element._orientations;
+        Array3<int> e = element._edges;
+        Array3<bool> o = element._orientations;
 
         MeshEdge link1 = GetLink(e[0]);
         if (o[0])
@@ -377,7 +378,7 @@ internal sealed class DataStructureOfDelaun : Transient
             int elementId = elementIt.Key();
             ref Triangle element = ref _elements[elementId - 1];
 
-            Triangle.Int3 e = element._edges;
+            Array3<int> e = element._edges;
 
             for (int i = 0; i < 3; ++i)
             {
@@ -580,7 +581,7 @@ internal sealed class DataStructureOfDelaun : Transient
             return;
         }
 
-        Triangle.Int3 e = element._edges;
+        Array3<int> e = element._edges;
         for (int i = 0; i < 3; ++i)
         {
             RemoveElementIndex(index, ref _links.FindFromIndex(e[i]));

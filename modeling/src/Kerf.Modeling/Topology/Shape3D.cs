@@ -77,6 +77,8 @@ public static partial class Shape3DExtensions
             if (!chamfered.TryGetValue(out var built))
                 throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
                                         Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
+                                        // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
+                                        ?? chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletOperations.TangentEnd)?.Message
                                         ?? (chamfered.Diagnostics.Any(d => d.Code == FilletOperations.TimeLimit)
                                             ? $"The chamfer with a length of {Formatting.Number(length)} couldn't be built within its time limit of {Formatting.Number((options ?? Operations.ChamferOptions.Default).TimeLimit.TotalSeconds)} s; try another length, or a longer limit (ChamferOptions.TimeLimit; Timeout.InfiniteTimeSpan for none)."
                                             : chamfered.TryGetInvalid(out _) ? "" : $"The chamfer with a length of {Formatting.Number(length)} failed; try a smaller length."),

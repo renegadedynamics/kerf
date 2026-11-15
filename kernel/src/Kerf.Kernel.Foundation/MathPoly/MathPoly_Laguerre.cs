@@ -2,13 +2,13 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1991-1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation.Std;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 namespace Kerf.Engine.Numerics.Polynomials;
 
 // std::complex<double> is System.Numerics.Complex (same principal branch for Sqrt; Abs is the magnitude). Coefficient
-// pointers are spans. The 20-element std::arrays of GeneralPolyResult are the inline array MathPoly.RootArray<T>.
+// pointers are spans. The 20-element std::arrays of GeneralPolyResult are Std.Array20<T> (THE_MAX_POLY_DEGREE is 20).
 
 /// <summary>Polynomial root finding algorithms using Laguerre's method.</summary>
 internal static partial class MathPoly
@@ -16,19 +16,12 @@ internal static partial class MathPoly
     /// <summary>Maximum polynomial degree supported by Laguerre solver.</summary>
     public const int THE_MAX_POLY_DEGREE = 20;
 
-    /// <summary>C++'s <c>std::array&lt;T, THE_MAX_POLY_DEGREE&gt;</c>: 20 values held inline, indexed from 0.</summary>
-    [InlineArray(THE_MAX_POLY_DEGREE)]
-    public struct RootArray<T>
-    {
-        private T _element0;
-    }
-
     /// <summary>Result for general polynomial solver: real roots (sorted) and complex roots (conjugate pairs).</summary>
     public struct GeneralPolyResult
     {
         public global::Kerf.Engine.Numerics.Utilities.MathUtils.Status Status = global::Kerf.Engine.Numerics.Utilities.MathUtils.Status.NotConverged;
-        public RootArray<double> Roots;
-        public RootArray<Complex> ComplexRoots;
+        public Array20<double> Roots;
+        public Array20<Complex> ComplexRoots;
         public int NbRoots = 0;
         public int NbComplexRoots = 0;
 
@@ -296,7 +289,7 @@ internal static partial class MathPoly
         }
 
         // Sort real roots
-        Span<double> roots = result.Roots;
+        Span<double> roots = result.Roots.AsSpan();
         roots[..result.NbRoots].Sort();
 
         // Remove duplicate real roots

@@ -218,8 +218,16 @@ public static partial class Operations
 
     // ---- make_face ----
 
-    /// <summary>A face (in a Sketch) from perimeter edges, wires or curves, which must join into one closed wire.</summary>
-    /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
+    /// <summary>
+    /// A face (in a Sketch) from perimeter edges, wires or curves, which must join into one closed wire: one face from one
+    /// closed loop. Every edge given must be part of the face's boundary; an edge the loop leaves out (a line across it, a
+    /// tail, a second closed curve) is an error, where build123d's <c>make_face</c> drops it silently. An edge given twice,
+    /// or one lying along another, isn't left out. For faces from any set of curves, use <c>MakeRegions</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">An object isn't an edge, wire or curve, or the edges don't close into a loop
+    /// ("Face can only be created with closed wires").</exception>
+    /// <exception cref="ModelingException">Edges given aren't part of the closed loop, <c>modeling.curves-left-out</c>: the
+    /// message says how many and where the first is, and the error's shapes are those edges.</exception>
     public static Sketch MakeFace(IEnumerable<Shape> edges)
     {
         // Phase 5: in builder mode the edges default to the pending edges, and the face is combined with mode
@@ -236,10 +244,103 @@ public static partial class Operations
         if (outerEdges.Count == 0)
             return new Sketch();   // a face of no edges is nothing
 
-        var pendingFace = Face.Make(Wire.Combine(outerEdges)[0]);
+        var wires = Wire.Combine(outerEdges);
+        // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
+        // that what's left out is said whatever the order (unit 16F)
+        var loop = wires.Count == 1 && wires[0].IsClosed ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
+        var pendingFace = Face.Make(loop);
+        var leftOut = EdgesLeftOut(outerEdges, pendingFace);
+        if (leftOut.Count > 0)
+            throw CurvesLeftOut(leftOut, outerEdges.Count);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
         return new Sketch([pendingFace]);
+    }
+
+    // The first closed wire the edges make once those given twice (or lying along an earlier one) and those with a free
+    // end are set aside, or null if there's none
+    private static Wire? LoopAmong(List<Edge> edges)
+    {
+        var kept = new List<Edge>();
+        foreach (var edge in edges)
+            if (!kept.Any(k => k.IsSame(edge) || Coincident(k, edge)))
+                kept.Add(edge);
+
+        // A tail, and a tail of a tail: drop edges with an end no other edge meets until none is left
+        var ends = kept.Select(e => (Edge: e, Start: e.PositionAt(0), End: e.PositionAt(1), e.IsClosed)).ToList();
+        bool pruned;
+        do
+        {
+            pruned = false;
+            for (int i = ends.Count - 1; i >= 0; i--)
+            {
+                var (_, start, end, isClosed) = ends[i];
+                if (!isClosed && (!Met(i, start) || !Met(i, end)))
+                {
+                    ends.RemoveAt(i);
+                    pruned = true;
+                }
+            }
+        }
+        while (pruned);
+
+        var closed = ends.Count == 0 ? [] : Wire.Combine(ends.Select(e => e.Edge)).Where(w => w.IsClosed).ToList();
+        return closed.Count > 0 ? closed[0] : null;
+
+        bool Met(int index, Point3D point) =>
+            ends.Where((_, j) => j != index).Any(o => o.Start.IsNear(point) || o.End.IsNear(point));
+    }
+
+    // Whether two edges run between the same ends (either way) through the same middle
+    private static bool Coincident(Edge a, Edge b)
+    {
+        Point3D a0 = a.PositionAt(0), a1 = a.PositionAt(1), b0 = b.PositionAt(0), b1 = b.PositionAt(1);
+        return ((a0.IsNear(b0) && a1.IsNear(b1)) || (a0.IsNear(b1) && a1.IsNear(b0)))
+               && EdgeLiesOn(b, a);
+    }
+
+    // The edges given that aren't part of the face's boundary: neither one of its edges nor lying along them (a copy the
+    // face was built with, an edge given twice)
+    private static List<Edge> EdgesLeftOut(List<Edge> given, Face face)
+    {
+        var boundary = face.Edges();
+        var own = new HashSet<Edge>(boundary, ShapeComparer<Edge>.Same);
+        var leftOut = new List<Edge>();
+        foreach (var edge in given)
+        {
+            if (own.Contains(edge))
+                continue;
+            // A copy of one of the face's edges, else lying along its boundary (along part of an edge, or across several)
+            if (!boundary.Any(b => Coincident(b, edge)) && !EdgeLiesOn(edge, face.OuterWire))
+                leftOut.Add(edge);
+        }
+        return leftOut;
+    }
+
+    // Whether an edge lies along a curve: points along it all within tolerance of the curve
+    private static bool EdgeLiesOn(Edge edge, Shape curve)
+    {
+        const int samples = 8;
+        for (int i = 0; i <= samples; i++)
+            if (curve.DistanceTo(edge.PositionAt(i / (double)samples)) > Constants.Tolerance)
+                return false;
+        return true;
+    }
+
+    private static ModelingException CurvesLeftOut(List<Edge> leftOut, int given)
+    {
+        var first = leftOut[0];
+        var where = first.IsClosed
+            ? $"the first a closed curve through {Point(first.PositionAt(0))}"
+            : $"the first from {Point(first.PositionAt(0))} to {Point(first.PositionAt(1))}";
+        var count = leftOut.Count == 1 ? $"1 of the {given} edges given isn't" : $"{leftOut.Count} of the {given} edges given aren't";
+        return Failures.Expected(ModelingDiagnostics.CurvesLeftOut,
+            $"MakeFace makes one face from one closed loop, and {count} part of it ({where}). "
+            + "Leave out what isn't the loop, or use MakeRegions for faces from any set of curves.",
+            shapes: [.. leftOut.Select(e => (Shape)e)]);
+
+        static string Point(Point3D p) =>
+            $"({Formatting.Component(p.X, null)}, {Formatting.Component(p.Y, null)}, {Formatting.Component(p.Z, null)})";
     }
 
     /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>

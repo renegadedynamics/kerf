@@ -314,7 +314,7 @@ internal sealed class Delaun
         Span<int> p = stackalloc int[3];
 
         Triangle element = GetTriangle(triangleId);
-        Triangle.Int3 e = element._edges;
+        Array3<int> e = element._edges;
 
         Span<MeshEdge> edges = [GetEdge(e[0]), GetEdge(e[1]), GetEdge(e[2])];
 
@@ -599,8 +599,8 @@ internal sealed class Delaun
         }
 
         Triangle element = GetTriangle(index);
-        Triangle.Int3 e = element._edges;
-        Triangle.Bool3 o = element._orientations;
+        Array3<int> e = element._edges;
+        Array3<bool> o = element._orientations;
 
         _meshData!.RemoveElement(index);
 
@@ -618,7 +618,7 @@ internal sealed class Delaun
     {
         // Insertion of edges of super triangles in the list of free edges:
         NCollection_IntDataMap<bool> loopEdges = new(10);
-        Triangle.Int3 e = _supTrian._edges;
+        Array3<int> e = _supTrian._edges;
 
         loopEdges.Bind(e[0], true);
         loopEdges.Bind(e[1], true);
@@ -856,7 +856,7 @@ internal sealed class Delaun
                         continue;
                     }
 
-                    Triangle.Int3 e = GetTriangle(circle)._edges;
+                    Array3<int> e = GetTriangle(circle)._edges;
                     if (!loopEdges.IsBound(e[0]) && !loopEdges.IsBound(e[1]) && !loopEdges.IsBound(e[2]))
                     {
                         cursor++;
@@ -915,8 +915,8 @@ internal sealed class Delaun
             for (int triangleIt = 1; triangleIt <= pair.Extent(); ++triangleIt)
             {
                 Triangle element = GetTriangle(pair.Index(triangleIt));
-                Triangle.Int3 e = element._edges;
-                Triangle.Bool3 o = element._orientations;
+                Array3<int> e = element._edges;
+                Array3<bool> o = element._orientations;
 
                 for (int i = 0; i < 3; ++i)
                 {
@@ -969,7 +969,7 @@ internal sealed class Delaun
                 }
 
                 Triangle element = GetTriangle(triId);
-                Triangle.Int3 edges = element._edges;
+                Array3<int> edges = element._edges;
 
                 for (int edgeIt = 0; edgeIt < 3; ++edgeIt)
                 {
@@ -1031,7 +1031,7 @@ internal sealed class Delaun
 
                 // Check that the connected triangle is not surrounded by another triangles
                 Triangle element = GetTriangle(triId);
-                Triangle.Int3 edges = element._edges;
+                Array3<int> edges = element._edges;
 
                 bool isCanNotBeRemoved = true;
                 for (int curEdgeIdx = 0; curEdgeIdx < 3; ++curEdgeIdx)
@@ -1154,8 +1154,8 @@ internal sealed class Delaun
                     }
 
                     Triangle element = GetTriangle(priorElemId);
-                    Triangle.Int3 e = element._edges;
-                    Triangle.Bool3 o = element._orientations;
+                    Array3<int> e = element._edges;
+                    Array3<bool> o = element._orientations;
 
                     bool isTriangleFound = false;
                     for (int n = 0; n < 3; ++n)
@@ -1592,8 +1592,8 @@ internal sealed class Delaun
                 }
 
                 Triangle element = GetTriangle(elemId);
-                Triangle.Int3 edges = element._edges;
-                Triangle.Bool3 edgesOri = element._orientations;
+                Array3<int> edges = element._edges;
+                Array3<bool> edgesOri = element._orientations;
 
                 bool isTriangleFound = false;
                 for (int edgeIt = 0; edgeIt < 3; ++edgeIt)

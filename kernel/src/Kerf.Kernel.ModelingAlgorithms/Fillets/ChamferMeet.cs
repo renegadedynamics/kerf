@@ -88,6 +88,9 @@ internal static partial class ChamferMeet
     // Points along each contact of a plane's stripe, of which the other chamfers have to leave one
     private const int ContactSamples = 33;
 
+    // Counted for the tests: attempts refused because a stripe set aside wasn't in a chain (unit 16D)
+    internal static long s_unchainedRefused;
+
     private sealed class Band
     {
         public required BSplineSurface Original { get; init; }
@@ -459,7 +462,15 @@ internal static partial class ChamferMeet
             }
         }
 
-        chains.AddRange(Chains(faces, [.. off], corners, alone: true));
+        // Each stripe set aside has to be in a chain of its own: one left out would be a chamfer asked and not built, left to the
+        // proof to find after the fuse, and with every stripe left out there was nothing to build at all (unit 16D)
+        List<Chain> alone = Chains(faces, [.. off], corners, alone: true);
+        if (off.Any(s => !alone.Any(c => c.Stripes.Contains(s))))
+        {
+            Interlocked.Increment(ref s_unchainedRefused);
+            return null;
+        }
+        chains.AddRange(alone);
         foreach (Chain chain in chains)
         {
             if (EqualDistance(specs, referenceFaces, [.. chain.Edges.Select(static x => x.Edge)]) is not { } distance
@@ -470,6 +481,11 @@ internal static partial class ChamferMeet
             }
             bands.AddRange(chainBands);
             chamfered.AddRange(chain.Edges.Select(static x => x.Edge));
+        }
+
+        if (bands.Count == 0)
+        {
+            return null;
         }
 
         // How far the surfaces are carried, in the widest chamfer's widths, and where the corner's rule holds: three times as far

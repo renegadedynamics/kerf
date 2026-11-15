@@ -14,10 +14,10 @@ public class MathSys_Newton2DTest
         {
             theF[0] = 2.0 * theU;
             theF[1] = 2.0 * theV;
-            theJ[0][0] = 2.0;
-            theJ[0][1] = 0.0;
-            theJ[1][0] = 0.0;
-            theJ[1][1] = 2.0;
+            theJ.At(0)[0] = 2.0;
+            theJ.At(0)[1] = 0.0;
+            theJ.At(1)[0] = 0.0;
+            theJ.At(1)[1] = 2.0;
             return true;
         }
     }
@@ -28,10 +28,10 @@ public class MathSys_Newton2DTest
         {
             theF[0] = theU - 1.0;
             theF[1] = theV - 2.0;
-            theJ[0][0] = 1.0;
-            theJ[0][1] = 0.0;
-            theJ[1][0] = 0.0;
-            theJ[1][1] = 1.0;
+            theJ.At(0)[0] = 1.0;
+            theJ.At(0)[1] = 0.0;
+            theJ.At(1)[0] = 0.0;
+            theJ.At(1)[1] = 1.0;
             return true;
         }
     }
@@ -42,10 +42,10 @@ public class MathSys_Newton2DTest
         {
             theF[0] = 1.0;
             theF[1] = 1.0;
-            theJ[0][0] = 1.0e20;
-            theJ[0][1] = 0.0;
-            theJ[1][0] = 0.0;
-            theJ[1][1] = 1.0e20;
+            theJ.At(0)[0] = 1.0e20;
+            theJ.At(0)[1] = 0.0;
+            theJ.At(1)[0] = 0.0;
+            theJ.At(1)[1] = 1.0e20;
             return true;
         }
     }
