@@ -80,6 +80,17 @@ public class ThreadSupportTests
     }
 
     [Fact]
+    public void A_thread_the_runtime_marks_may_not_block_and_an_unmarked_one_may_and_the_wait_of_no_time_answers_only_without_marks()
+    {
+        bool notAsked() => throw new InvalidOperationException("the wait of no time was tried");
+
+        Assert.False(ThreadSupport.MayBlock(true, notAsked));
+        Assert.True(ThreadSupport.MayBlock(false, notAsked));
+        Assert.True(ThreadSupport.MayBlock(null, () => true));
+        Assert.False(ThreadSupport.MayBlock(null, () => false));
+    }
+
+    [Fact]
     public void The_probe_does_not_wait_and_leaves_the_thread_able_to_lock_again()
     {
         System.Diagnostics.Stopwatch aWatch = System.Diagnostics.Stopwatch.StartNew();

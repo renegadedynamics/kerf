@@ -400,7 +400,7 @@ internal static class ThreadSupport
     // .NET 11's RuntimeFeature.IsMultithreadingSupported: public static bool, a feature switch of this name
     private const string MultithreadingProperty = "IsMultithreadingSupported";
 
-    // the lock a thread's probe waits on, its own so that no other thread contends for it
+    // the lock a thread's wait of no time is on, its own so that no other thread contends for it
     [ThreadStatic]
     private static object? s_tProbe;
 
@@ -435,12 +435,23 @@ internal static class ThreadSupport
     internal static bool ThreadStarts() => Succeeds(static () => new Thread(static () => { }) { IsBackground = true }.Start());
 
     /// <summary>
-    /// True if the calling thread may block. A browser's thread serving JavaScript may be forbidden to: in a synchronous
-    /// call from JavaScript with <c>jsThreadBlockingMode</c> <c>ThrowWhenBlockingWait</c>, every blocking wait throws
-    /// <see cref="PlatformNotSupportedException"/>, even one that can't wait. So a wait of no time on a lock of the thread's
-    /// own answers, without waiting.
+    /// True if the calling thread may block. In a browser runtime with threads, the runtime marks a thread on which a
+    /// blocking wait throws <see cref="PlatformNotSupportedException"/> (<c>jsThreadBlockingMode</c>
+    /// <c>ThrowWhenBlockingWait</c>) or warns (<c>WarnWhenBlockingWait</c>): the thread serving a synchronous call from
+    /// JavaScript, for the length of the call. The marks are two <see cref="ThreadStaticAttribute"/> fields of
+    /// <see cref="Thread"/>, internal to the runtime, the same in .NET 10 and 11. A runtime without them is asked with a
+    /// wait of no time on a lock of the thread's own, which throws on a marked thread in .NET 10 but not in .NET 11
+    /// (where a wait that can last, a contended lock and <see cref="Thread.Join()"/> throw), hence the marks first.
     /// </summary>
-    internal static bool CurrentThreadMayBlock() => Succeeds(static () =>
+    internal static bool CurrentThreadMayBlock() => MayBlock(JSInteropMarks.Read(), ZeroWaitSucceeds);
+
+    /// <summary>
+    /// True if the thread may block: not if it is marked (<paramref name="isMarked"/> true); if the runtime's marks weren't
+    /// found (null), as <paramref name="zeroWaitSucceeds"/> answers.
+    /// </summary>
+    internal static bool MayBlock(bool? isMarked, Func<bool> zeroWaitSucceeds) => isMarked is { } marked ? !marked : zeroWaitSucceeds();
+
+    private static bool ZeroWaitSucceeds() => Succeeds(static () =>
     {
         object probe = s_tProbe ??= new object();
         lock (probe)
@@ -448,6 +459,24 @@ internal static class ThreadSupport
             Monitor.Wait(probe, 0);
         }
     });
+
+    /// <summary>
+    /// The runtime's marks on a thread that may not block, found on first use (only in a browser runtime with threads). A
+    /// trimmed application keeps them: the trimmer sees <see cref="Type.GetField(string, BindingFlags)"/> with a constant
+    /// name on a known type and keeps the field it names, where the runtime has it.
+    /// </summary>
+    private static class JSInteropMarks
+    {
+        private const BindingFlags AnyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+        private static readonly FieldInfo? Throws = typeof(Thread).GetField("ThrowOnBlockingWaitOnJSInteropThread", AnyStatic);
+
+        private static readonly FieldInfo? Warns = typeof(Thread).GetField("WarnOnBlockingWaitOnJSInteropThread", AnyStatic);
+
+        /// <summary>True if the calling thread is marked, false if not, null if the runtime has neither mark.</summary>
+        internal static bool? Read() =>
+            Throws is null && Warns is null ? null : Throws?.GetValue(null) is true || Warns?.GetValue(null) is true;
+    }
 
     /// <summary>True if <paramref name="action"/> runs without throwing <see cref="PlatformNotSupportedException"/>.</summary>
     internal static bool Succeeds(Action action)
