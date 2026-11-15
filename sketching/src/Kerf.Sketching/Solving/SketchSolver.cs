@@ -25,6 +25,15 @@ internal static class SketchSolver
     private const double InitialDamping = 1e-3;   // τ: λ starts at τ·max (JᵀJ)ᵢᵢ (Madsen, Nielsen and Tingleff, 2004)
     private const double MaxDamping = 1e20;       // past this, no step lowers the residuals: a local minimum
 
+    /// <summary>The most steps of the nearest-point phase, after the equations hold.</summary>
+    internal const int MaxNearestSteps = 20;
+
+    /// <summary>
+    /// Where R's diagonal, relative to its first element, counts as zero in the nearest-point phase's minimum-norm solve:
+    /// a row of J that is (to this) a combination of the rows before it in pivot order is left to follow from them.
+    /// </summary>
+    internal const double RankTolerance = 1e-10;
+
     public static Result<SketchSolution> Solve(ConstrainedSketch sketch)
     {
         var system = new SketchSystem(sketch);
@@ -109,7 +118,69 @@ internal static class SketchSolver
             }
         }
 
+        if (MaxAbs(r) <= ConstrainedSketch.Tolerance)
+            steps += Nearest(system, start, ref x, ref r, ref jacobian);
         return new(x, r, steps);
+    }
+
+    /// <summary>
+    /// The nearest-point phase: once the equations hold, steps to the solution nearest the drawing (sketching/docs/solver.md).
+    /// Each step is the minimum-norm move from the drawn positions x₀ onto the equations linearised at x,
+    /// x' = x₀ + J⁺·(J·(x − x₀) − r), whose fixed points are where r = 0 and x − x₀ is normal to the solutions (the
+    /// first-order conditions for the nearest). A step is taken only if the equations still hold within the tolerance;
+    /// the phase stops when a step moves nothing by more than 10⁻¹² of the sketch's size, or after
+    /// <see cref="MaxNearestSteps"/>. Its count of steps.
+    /// </summary>
+    internal static int Nearest(SketchSystem system, double[] start, ref double[] x, ref double[] r, ref double[] jacobian)
+    {
+        int m = system.Rows.Length, n = system.VariableCount;
+        double size = 1;
+        for (int j = 0; j < n; j++)
+        {
+            double a = Math.Abs(start[j]);
+            if (a > size)
+                size = a;
+        }
+
+        var c = new double[m];
+        var rNew = new double[m];
+        var jNew = new double[m * n];
+        int steps = 0;
+        while (steps < MaxNearestSteps)
+        {
+            steps++;
+            for (int i = 0; i < m; i++)
+            {
+                double sum = 0;
+                for (int j = 0; j < n; j++)
+                    sum += jacobian[i * n + j] * (x[j] - start[j]);
+                c[i] = sum - r[i];
+            }
+
+            // Jᵀ by columns is J by rows: the factorisation of Jᵀ, pivoting over the equations
+            var qr = new DenseQr((double[])jacobian.Clone(), n, m);
+            double[] w = qr.MinimumNormTransposedSolve(c, qr.Rank(RankTolerance));
+            var xNew = new double[n];
+            double moved = 0;
+            for (int j = 0; j < n; j++)
+            {
+                xNew[j] = start[j] + w[j];
+                double d = Math.Abs(xNew[j] - x[j]);
+                if (d > moved)
+                    moved = d;
+            }
+
+            Evaluate(system, xNew, rNew, jNew);
+            if (!(MaxAbs(rNew) <= ConstrainedSketch.Tolerance))
+                break;
+            x = xNew;
+            (r, rNew) = (rNew, r);
+            (jacobian, jNew) = (jNew, jacobian);
+            if (moved <= 1e-12 * size)
+                break;
+        }
+
+        return steps;
     }
 
     /// <summary>δ minimising ‖J·δ + r‖² + λ‖δ‖², as the least-squares solution of the augmented system.</summary>

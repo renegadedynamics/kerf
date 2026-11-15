@@ -104,6 +104,48 @@ internal sealed class DenseQr
             Reflect(k, b, 0);
     }
 
+    /// <summary>Overwrites <paramref name="v"/> (one value for each row) with Q·v.</summary>
+    public void ApplyQ(double[] v)
+    {
+        for (int k = Steps - 1; k >= 0; k--)
+            Reflect(k, v, 0);
+    }
+
+    /// <summary>
+    /// The numerical rank: how many of R's diagonal elements exceed <paramref name="relativeTolerance"/> times the first
+    /// in magnitude (they fall in magnitude, so they are the leading ones).
+    /// </summary>
+    public int Rank(double relativeTolerance)
+    {
+        if (Steps == 0)
+            return 0;
+        double threshold = relativeTolerance * Math.Abs(_diagonal[0]);
+        int k = 0;
+        while (k < Steps && Math.Abs(_diagonal[k]) > threshold)
+            k++;
+        return k;
+    }
+
+    /// <summary>
+    /// For this factorisation of Aᵀ (so A·w = c has a row for each column factored): the minimum-norm w with the leading
+    /// <paramref name="rank"/> rows in pivot order met exactly, the rest, dependent on them, left to follow. With Aᵀ·P = Q·R,
+    /// the rows of A in pivot order are Rᵀ·Qᵀ, so w = Q₁·y with R₁₁ᵀ·y = (Pᵀc) taken to <paramref name="rank"/>.
+    /// </summary>
+    public double[] MinimumNormTransposedSolve(double[] c, int rank)
+    {
+        var w = new double[Rows];
+        for (int k = 0; k < rank; k++)
+        {
+            double sum = c[_permutation[k]];
+            for (int i = 0; i < k; i++)
+                sum -= _a[k * Rows + i] * w[i];
+            w[k] = sum / _diagonal[k];
+        }
+
+        ApplyQ(w);
+        return w;
+    }
+
     /// <summary>
     /// The least-squares solution x of A·x ≈ b, for a matrix of full column rank (every diagonal element of R non-zero):
     /// Qᵀb, then R's triangle solved upwards, then unpermuted. <paramref name="b"/> is overwritten.
