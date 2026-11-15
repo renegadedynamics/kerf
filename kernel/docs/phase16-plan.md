@@ -1,0 +1,30 @@
+# Phase 16 plan: towards 0.7.0
+
+> **Agreed, 15 November 2026** (the owner). After 0.6.0 the focus moved to Swarf, the desktop and browser app on top of
+> Kerf; Kerf changes when Swarf or real use needs it, and goes to 1.0 once Swarf and Bento both work well. Swarf's first
+> requests (`swarf/docs/kerf-requests.md`, 15 November 2026) were reviewed and these units agreed for 0.7.0. The owner
+> chose to detect browser threads at run time rather than ship a second target framework.
+
+## The goal
+
+Kerf runs everywhere Swarf does: Windows, Linux and macOS desktops, and the browser, precompiled (AOT) and with threads
+where the browser has them. Two of Swarf's bugs are fixed, and a pick of several edges or faces gets one selector.
+
+## Units
+
+| Unit | What | Swarf request |
+|---|---|---|
+| **16A** | Packages that load on every platform: IL in `lib/net10.0`, the win-x64 ReadyToRun build in `runtimes/win-x64/lib/net10.0`; `global.json` pins the .NET 10 SDK | 1 |
+| **16B** | Vectors and matrices stored in plain fields rather than `[InlineArray]`, which Mono's WebAssembly AOT compiler mishandles in shared generic code; a minimal repro for dotnet/runtime | 2 |
+| **16C** | Kerf's parallel loops use threads in a browser that has them (`RuntimeFeature.IsMultithreadingSupported` on .NET 11, found at run time; a one-off check on .NET 10), and the calling thread does the work where it may not block | 3 |
+| **16D** | A chamfer whose stripes are all set aside fails instead of throwing; no stripe is dropped silently; a chamfer that runs on to a vertex where its faces meet tangentially fails saying so | 4, 5 |
+| **16E** | `Selector.For` for a set of picks, and its ranking by total cost, so an inner group costs more than an extra step | 6, 7 |
+
+Request 6 needed nothing: `Selector.For` is public in 0.6.0. Request 5's 1 mm chamfer, which needs a new construction
+where the faces meet tangentially, waits until a user needs it.
+
+## Release
+
+0.7.0, as 0.6.0 (decision 2462): a quiet window for the corpus and bench (`kerf-tools/scripts/quiet-release.sh`), the
+release check against 0.6.0's packages, the guide's examples on the packages; and, new with 16A, a check that the
+packages load on Linux.
