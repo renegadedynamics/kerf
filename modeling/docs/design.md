@@ -183,11 +183,15 @@ change every shape sharing it, and race between threads. So:
   `GroupByAxis(axis, index)`, `GroupByKey(key, index)`, a negative index counting from the end).
   - It applies to any shape, prints as C# (`Faces().Where(GeomType.Plane).GroupBy(Axis.Z).Last()`) and compares by
     value. Python's text (`ToPython`) went.
-- **`Selector.For(shape, picked)`** finds selectors for a face, edge or vertex picked in a viewer.
-  - It does a breadth-first search over sets holding the pick, at most three steps deep. Each step's
-    effect comes from keys measured once per candidate, and only steps that keep the pick are tried.
-  - Fewest steps come first, then the most robust: end groups along the model's axes, then filters,
-    then the smallest or largest of a measure, then inner groups.
+- **`Selector.For(shape, picked)`** finds selectors for a face, edge or vertex picked in a viewer, or a set of them
+  of one kind (unit 16E).
+  - It does a cheapest-first search over sets holding every pick, at most three steps deep. Each step's
+    effect comes from keys measured once per candidate, and only steps that keep every pick are tried: a group
+    applies only if all the picks are in it.
+  - Cheapest comes first, each step costing 4 plus its move's: 0 for an end group along the model's axes, 1 for a
+    filter, 2 for the smallest or largest of a measure, 5 and more for an inner group, 12 for the distance from the
+    origin. Two end groups beat one inner group; 0.6.0 put fewer steps first.
+  - A set reached again is widened again only by a path of fewer steps.
   - A selector that holds a shorter one is dropped.
   - Every result is applied to the shape before it is returned, so the search's model of the
     selectors can't give a wrong answer. It takes milliseconds for a part of a few hundred faces.

@@ -1234,6 +1234,7 @@ public sealed class Kerf.Modeling.Selector : IEquatable<Selector>
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
+  public static IReadOnlyList<Selector> For(Shape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
   public static IReadOnlyList<Selector> For(Shape shape, Shape picked, int count = 3, int maxSteps = 3)
 public sealed record Kerf.Modeling.Selector.GroupByAxis : Selector.Step, IEquatable<Selector.GroupByAxis>, IEquatable<Selector.Step>
   public GroupByAxis(Axis Axis, int Index)

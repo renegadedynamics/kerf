@@ -142,4 +142,136 @@ public class SelectorTests
         var twins = Compound.Make([box, box.Moved(new Location(new Point3D(0.0, 0.0, 0.0)))]);
         Assert.Empty(Selector.For(twins, twins.Faces().GroupBy(Axis.Z).Last()[0]));
     }
+
+    // ---- Ranking by total cost ----
+
+    // Swarf's bracket: a plate with rounded corners, a bored boss with its top edges rounded, and a slot
+    private static readonly Shape Bracket = MakeBracket();
+
+    private static Shape MakeBracket()
+    {
+        Part plate = new Box(80, 50, 8);
+        plate = Ops.Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 6).Value;
+        Part body = plate + new Pos(0, 0, 7) * new Cylinder(13, 14) - new Cylinder(7, 60);
+        body = Ops.Fillet(body, body.Edges().GroupBy(Axis.Z).Last(), 1.5).Value;
+        return (body - new Pos(0, -18, 0) * new Box(40, 6, 20)).AsShape();
+    }
+
+    // A 40 x 30 x 10 plate with a boss of diameter 10 and height 10 on top
+    private static readonly Shape BossPlate = (new Box(40, 30, 10) + new Pos(0, 0, 10) * new Cylinder(5, 10)).AsShape();
+
+    private static void AllPickExactly(Shape shape, IEnumerable<Shape> picked, IReadOnlyList<Selector> found)
+    {
+        var wanted = picked.ToHashSet(ShapeComparer.Same);
+        foreach (var selector in found)
+        {
+            var result = selector.Apply(shape);
+            Assert.True(result.Count == wanted.Count && wanted.SetEquals(result), $"{selector} picks something else");
+        }
+    }
+
+    [Fact]
+    public void TwoEndGroupsComeBeforeAnInnerGroup()
+    {
+        // The outer circle where the boss's rounded top meets its top face: 0.6.0 offered GroupBy(Axis.X)[5] first
+        var circle = Bracket.Edges().GroupBy(Axis.Z).Last().GroupBy(Axis.X).First().Single();
+        var found = Selector.For(Bracket, circle);
+        Assert.Equal("Edges().GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()", found[0].ToString());
+        Assert.DoesNotContain(found, s => s.ToString() == "Edges().GroupBy(Axis.X)[5]");
+        AllPickExactly(Bracket, [circle], found);
+    }
+
+    [Fact]
+    public void DistanceFromTheOriginComesAfterTheAxes()
+    {
+        // The circle at the boss's foot: 0.6.0 offered Edges().GroupBy(ShapeKey.Distance).First() first
+        var foot = BossPlate.Edges().Where(GeomType.Circle).GroupBy(Axis.Z).First().Single();
+        var found = Selector.For(BossPlate, foot);
+        Assert.Equal(
+            ["Edges().Where(GeomType.Circle).GroupBy(Axis.Z).First()", "Edges().GroupBy(ShapeKey.Distance).First()", "Edges().GroupBy(Axis.Z)[2].Where(GeomType.Circle)"],
+            found.Select(s => s.ToString()));
+        AllPickExactly(BossPlate, [foot], found);
+    }
+
+    [Fact]
+    public void SinglePicksOfEveryKindArePickedExactly()
+    {
+        foreach (var picks in new[] { Bracket.Faces().Upcast(), Bracket.Edges().Upcast(), Bracket.Vertices().Upcast() })
+            foreach (var pick in picks)
+            {
+                var found = Selector.For(Bracket, pick);
+                Assert.True(found.Count > 0, $"No selector for the {pick.Type} at {pick.Center()}");
+                AllPickExactly(Bracket, [pick], found);
+                Assert.All(found, s => Assert.InRange(s.Steps.Count, 0, 3));
+                // A set of one is the same search
+                Assert.Equal(found, Selector.For(Bracket, [pick]));
+            }
+    }
+
+    // ---- Sets of picks ----
+
+    [Fact]
+    public void ABoxsTopEdgesAreItsTopGroup()
+    {
+        var box = new Box(20, 10, 5);
+        var top = box.Edges().GroupBy(Axis.Z).Last().Upcast();
+        var found = Selector.For(box.AsShape(), top);
+        Assert.Equal("Edges().GroupBy(Axis.Z).Last()", found[0].ToString());
+        AllPickExactly(box, top, found);
+    }
+
+    [Fact]
+    public void ABoxsVerticalEdgesAreTheOnesParallelToZ()
+    {
+        var box = new Box(20, 10, 5);
+        var vertical = box.Edges().ParallelTo(Axis.Z).Upcast();
+        Assert.Equal(4, vertical.Count);
+        var found = Selector.For(box, vertical);
+        Assert.Equal("Edges().ParallelTo(Axis.Z)", found[0].ToString());
+        AllPickExactly(box, vertical, found);
+        // Every edge, in any order and with one given twice: no steps at all
+        Assert.Equal("Edges()", Selector.For(box, box.Edges().Reverse().Append(box.Edges()[0]).Select(e => (Shape)e))[0].ToString());
+    }
+
+    [Fact]
+    public void ASetMayNeedAFilter()
+    {
+        // The four holes' walls, not the boss's: cylinders, and the lower ones
+        Part plate = new Box(40, 30, 10) + new Pos(0, 0, 10) * new Cylinder(5, 10);
+        foreach (var (x, y) in new[] { (-15.0, -10.0), (15.0, -10.0), (-15.0, 10.0), (15.0, 10.0) })
+            plate -= new Pos(x, y, 0) * new Cylinder(2, 20);
+        var holes = plate.Faces().Where(GeomType.Cylinder).WithValue(ShapeKey.Radius, 2).Upcast();
+        Assert.Equal(4, holes.Count);
+        var found = Selector.For(plate, holes);
+        Assert.NotEmpty(found);
+        Assert.All(found, s => Assert.Contains(s.Steps, step => step is Selector.OfGeomType or Selector.GroupByKey));
+        AllPickExactly(plate, holes, found);
+    }
+
+    [Fact]
+    public void ASetNothingTellsApartHasNoSelector()
+    {
+        // Two opposite edges along X, top front and bottom back: whatever holds both holds the other two as well
+        var box = new Box(20, 10, 5);
+        var alongX = box.Edges().ParallelTo(Axis.X);
+        Shape[] opposite = [alongX.GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First().Single(), alongX.GroupBy(Axis.Z).First().GroupBy(Axis.Y).Last().Single()];
+        Assert.Empty(Selector.For(box, opposite));
+        Assert.Empty(Selector.For(box, opposite, maxSteps: 5));
+        // Within one step, a box's top edge along X has none either
+        Assert.Empty(Selector.For(box, [opposite[0]], maxSteps: 1));
+    }
+
+    [Fact]
+    public void ASetMustBeOfOneKindAndOfTheShape()
+    {
+        var box = new Box(20, 10, 5);
+        Assert.Throws<ArgumentNullException>(() => Selector.For(box, (IEnumerable<Shape>)null!));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, Array.Empty<Shape>()));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [box.Edges()[0], box.Faces()[0]]));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [box.Edges()[0], new Box(1, 1, 1).Edges()[0]]));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [box.AsShape()]));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [default(Shape)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Selector.For(box, box.Edges()[0], count: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Selector.For(box, [box.Edges()[0]], maxSteps: -1));
+    }
 }

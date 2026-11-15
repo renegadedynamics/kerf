@@ -49,6 +49,8 @@ Measured on 24 logical processors, a round of 24 copies of Bento's examples take
 
 No tiering setting beyond these helps opening (unit 11C tried quick JIT, quick JIT for loops, on-stack replacement and the background worker's timeout). An application that ships its own runtime can go further by publishing self-contained with `PublishReadyToRunComposite`: opening 419 ms against 509 on Bento's examples, at 169 MB for the whole application, measured on assemblies built from source rather than from the packages. If it publishes ReadyToRun at all, setting `PublishReadyToRunCrossgen2ExtraArgs` to `--opt-cross-module:*;--Ot`, as Kerf's packages do, should help its own generics over Kerf's types (not measured).
 
+**Which build a host gets.** Each package carries IL for every platform in `lib/net10.0` and the same IL compiled ahead of time (ReadyToRun) for Windows x64 in `runtimes/win-x64/lib/net10.0`. NuGet and .NET pick the ReadyToRun build on Windows x64 with nothing to set, in an app built for no runtime (`dotnet run app.cs` included) as in one published for `win-x64`, and the IL elsewhere. A host that copies the assemblies out of the packages itself, as a plug-in's package does, should take the `runtimes/win-x64` copy for Windows x64: from `lib` it gets the IL, which runs, without the ReadyToRun build's saving of about a third of opening (unit 9E, [docs/performance.md](docs/performance.md)). .NET uses ReadyToRun code only from an assembly loaded from a file into a context that isn't collectible. Before 0.7.0 the packages carried only the ReadyToRun build, in `lib`, which .NET refuses on any other platform (decision 2466).
+
 ## Building
 
 Requirements: the .NET 10 SDK and git.
