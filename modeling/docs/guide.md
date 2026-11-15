@@ -239,6 +239,23 @@ var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeL
 var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { TimeLimit = Timeout.InfiniteTimeSpan });
 ```
 
+**Chamfer edges before filleting what they run into.** A chamfer runs on along the edges tangent to its own, as a
+fillet does. A box's vertical edges, after its top edges were filleted, are tangent at the top to the mitre between two
+fillets, so each chamfer runs on up the mitre to where it meets the top, and there the faces beside it meet smoothly:
+the vertex's other edges are the fillets' tangent seams. Neither OCCT nor Kerf can end a chamfer at such a vertex, so it
+fails with `modeling.chamfer-failed`, naming the vertex and how many more there are and saying another length is
+unlikely to help, with the kernel's `fillet.tangent-end` among the diagnostics. A length or two may build by chance
+(0.5 and 0.6 on this box, as in OCCT). Chamfer the vertical edges first and fillet the top after, or round them with a
+fillet instead.
+
+```csharp
+Part block = new Box(30, 20, 10);
+Part rounded = Fillet(block, block.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+Result<Part> runsOn = Chamfer(rounded, rounded.Edges().ParallelTo(Axis.Z), 1);       // fails: fillet.tangent-end
+Part first = Chamfer(block, block.Edges().ParallelTo(Axis.Z), 1).Value;
+Part then = Fillet(first, first.Edges().GroupBy(Axis.Z).Last(), 2).Value;          // builds
+```
+
 ## 6. Results, failures and warnings
 
 An operation that can fail gives a `Result<T>`:
