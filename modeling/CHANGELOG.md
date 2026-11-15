@@ -23,6 +23,8 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 - **Kerf.Modeling runs under WebAssembly AOT** (`RunAOTCompilation=true` on browser-wasm), with the desktop's results,
   about 4 to 7 times quicker than under the interpreter; 0.6.0 failed there at the first Boolean or fillet. See the
   kernel's CHANGELOG.
+- **Breaking: `MakeFace` fails when a curve it was given isn't part of its face** (decision 2471; Swarf's request 8): a line across the loop, a tail, a second closed curve or a second loop were dropped silently, as build123d's `make_face` does; `MakeFace` now throws `ModelingException` with `modeling.curves-left-out` (`ModelingDiagnostics.CurvesLeftOut`), saying how many edges were left out and where the first is, the edges as the error's shapes. It makes one face from one closed loop: for faces from any set of curves use `MakeRegions`. The result no longer depends on the order the curves come in (a tail before the loop threw "Face can only be created with closed wires"), an edge given twice or lying along the loop isn't left out, and input with no closed loop still throws that `ArgumentException`. Where every edge is used, the face is as before.
+- **A 1D fillet or chamfer of a curve of several pieces keeps them all** (decision 2471): `Fillet` and `Chamfer` of vertices of a `Curve` whose edges make more than one wire edited the first wire and dropped the rest, and failed for a vertex on another; each piece is now edited at its own vertices.
 
 ## 0.6.0
 
