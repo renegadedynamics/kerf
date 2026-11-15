@@ -16,6 +16,9 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   `Edges().Where(GeomType.Circle).GroupBy(Axis.Z).First()` where it gave `Edges().GroupBy(ShapeKey.Distance).First()`.
   A `count` below 1 or a negative `maxSteps` now throws `ArgumentOutOfRangeException`, where a `count` of 0 returned
   every selector found.
+- **The package loads on Linux and macOS:** from 0.3.0 to 0.6.0 its assembly, like the kernel's, was precompiled for
+  Windows x64 alone and threw `BadImageFormatException` elsewhere. It now carries IL in `lib/net10.0` and the Windows
+  x64 build in `runtimes/win-x64/lib/net10.0`; the kernel's CHANGELOG says more.
 
 ## 0.6.0
 
