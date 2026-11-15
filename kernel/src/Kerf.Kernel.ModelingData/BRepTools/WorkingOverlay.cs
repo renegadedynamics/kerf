@@ -97,7 +97,7 @@ internal sealed partial class WorkingOverlay : IDisposable
     // the working copies, and a bit per hash of their originals (most reads miss); both made at the first write, so an
     // overlay nothing writes into costs little (unit 10H3: the makers open one per change)
     private volatile ConcurrentDictionary<TShape, TShape>? _working;
-    private readonly Lock _lock = new();
+    private readonly object _lock = new();
     private volatile int _workingCount;
     private long[]? _filter;
     private volatile bool _isAssembling; // Finish reads the state before this overlay's writes

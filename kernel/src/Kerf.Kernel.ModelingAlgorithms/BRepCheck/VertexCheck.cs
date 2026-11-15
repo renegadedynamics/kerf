@@ -48,7 +48,7 @@ internal class VertexCheck : ResultCheck
             bool locked = _isParallel;
             if (locked)
             {
-                _mutex.Enter();
+                Monitor.Enter(_mutex);
             }
 
             try
@@ -65,7 +65,7 @@ internal class VertexCheck : ResultCheck
             {
                 if (locked)
                 {
-                    _mutex.Exit();
+                    Monitor.Exit(_mutex);
                 }
             }
         }

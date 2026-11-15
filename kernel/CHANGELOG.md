@@ -23,6 +23,15 @@ version may break the API.
 - **Fixed:** `BooleanOperations.Split` and `Partition` returned their pieces joined again by default (a face split by
   edges in it came back whole, a success), as `BooleanOptions.Simplify` unified them; they now never simplify (decision
   2473).
+- **Threads in the browser:** Kerf's parallel loops (meshing, the Booleans' intersections) use threads in a WebAssembly
+  application built with `WasmEnableThreads`, found at run time (.NET 11's `RuntimeFeature.IsMultithreadingSupported`,
+  or a thread started once on .NET 10), and stay serial in a single-threaded build, as before. A thread that may not
+  block (one serving a synchronous `[JSExport]` call with `jsThreadBlockingMode` `ThrowWhenBlockingWait` or
+  `WarnWhenBlockingWait`) runs the loop itself. The results are the same to the bit either way. Measured in headless
+  Chrome, interpreted: a mesh about twice as quick on threads; a Boolean level after its first run. In a browser the
+  loops run on at most four threads for now, where a thread for each processor slowed the Boolean; the cap is to be tuned
+  once AOT with threads is measured. The kernel's locks are plain objects again, as `System.Threading.Lock` fails under
+  contention in .NET 10's multithreaded browser runtime (decisions 2474 to 2478).
 
 ## 0.6.0
 

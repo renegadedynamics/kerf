@@ -109,10 +109,10 @@ internal sealed class MPC : ParallelAlgo, BooleanParallel.IContextSolver<Interse
     //
     private IntersectionContext? _context;
 
-    private readonly Lock _verticesLock;
+    private readonly object _verticesLock;
 
     // verticesLock: the filler's, guarding the tolerances of the vertices its solvers share
-    public MPC(Lock verticesLock)
+    public MPC(object verticesLock)
     {
         _flag = false;
         _verticesLock = verticesLock;
@@ -701,13 +701,13 @@ internal partial class PaveFiller
     }
 
     // This filler's solvers share vertices (decision 789); another operation's have their own working copies.
-    private readonly Lock _verticesLock = new();
+    private readonly object _verticesLock = new();
 
     /// <summary>
     /// Updates the tolerances of the edge's vertices comparing the extremities of its 3D curve and of its p-curve on
     /// the face (OCCT's file-static <c>UpdateVertices</c>; writes into the vertices in place).
     /// </summary>
-    internal static void UpdateVertices(in Edge aE, in Face aF, Lock verticesLock)
+    internal static void UpdateVertices(in Edge aE, in Face aF, object verticesLock)
     {
         // Kerf: the solvers of MakePCurves run this in parallel on section edges that share vertices. OCCT's
         // tolerance update (a read-compare-write in BRep_TVertex::UpdateTolerance) can lose a larger value to a

@@ -33,7 +33,7 @@ internal abstract class ResultCheck : Transient
     /// <summary>OCCT's <c>std::mutex myMutex</c>, taken when <see cref="IsParallel"/>.</summary>
     /// <remarks>Internal as well: OCCT makes BRepCheck_ParallelAnalyzer a friend.</remarks>
     /// <remarks>Only made for a result that runs in parallel: most checks are of small shapes, and take none.</remarks>
-    protected internal Lock _mutex = null!;
+    protected internal object _mutex = null!;
 
     // OCCT's map iterator. Nothing is taken out of the map, and what's added goes at the end
     private int _iterIndex;
@@ -73,7 +73,7 @@ internal abstract class ResultCheck : Transient
         bool locked = _isParallel;
         if (locked)
         {
-            _mutex.Enter();
+            Monitor.Enter(_mutex);
         }
 
         try
@@ -90,7 +90,7 @@ internal abstract class ResultCheck : Transient
         {
             if (locked)
             {
-                _mutex.Exit();
+                Monitor.Exit(_mutex);
             }
         }
     }
@@ -158,7 +158,7 @@ internal abstract class ResultCheck : Transient
     {
         if (isParallel)
         {
-            _mutex ??= new Lock();
+            _mutex ??= new object();
         }
 
         _isParallel = isParallel;

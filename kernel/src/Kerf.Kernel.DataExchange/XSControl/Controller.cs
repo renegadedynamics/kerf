@@ -35,7 +35,7 @@ internal abstract class Controller : Transient
     /// process-wide mutex of XSControl_WorkSession): sessions sharing a recorded controller take turns, and those
     /// with controllers of their own (every STEP reader and writer, decision 1264) never wait for each other.
     /// </summary>
-    internal Lock SessionLock { get; } = new();
+    internal object SessionLock { get; } = new();
 
     private static ReturnStatus TransferFinder(ActorOfFinderProcess? actor, Finder mapper,
                                                         FinderProcess fp, InterfaceModel? model,
