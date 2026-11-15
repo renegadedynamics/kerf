@@ -31,7 +31,8 @@ runs on, including the browser interpreted and AOT, and is fast enough to drag a
   fresh, not taken from sketch-solver's corpus.
 - **Changes and decisions as fragments** (the owner's item 2, 15 November): a unit writes its decisions in
   `kernel/docs/decisions.d/<unit>.md` and its CHANGELOG lines in `<package>/changelog.d/<unit>.md`, not in the shared
-  files, so branches don't conflict; numbers are still given at each PR; a release gathers the fragments.
+  files, so branches don't conflict; numbers are still given at each PR; a release gathers the fragments (decision 2479,
+  0.7.0's release).
 
 ## Units
 
