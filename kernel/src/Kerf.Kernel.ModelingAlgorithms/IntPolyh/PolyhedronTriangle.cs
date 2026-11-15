@@ -3,11 +3,11 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Geometry;
-using System.Runtime.CompilerServices;
 
 namespace Kerf.Engine.Intersection.Polyhedra;
 
@@ -30,16 +30,9 @@ internal partial struct PolyhedronTriangle : IEquatable<PolyhedronTriangle>
 {
     private const double SquareMyConfusionPrecision = 10.0e-24;
 
-    /// <summary>Three indices (C++'s <c>int[3]</c>).</summary>
-    [InlineArray(3)]
-    internal struct Int3
-    {
-        private int _element0;
-    }
-
-    private Int3 _points;
-    private Int3 _edges;
-    private Int3 _edgesOrientations;
+    private Array3<int> _points;
+    private Array3<int> _edges;
+    private Array3<int> _edgesOrientations;
     private bool _hasIntersection;
     private bool _isIntersectionPossible;
     private bool _isDegenerated;

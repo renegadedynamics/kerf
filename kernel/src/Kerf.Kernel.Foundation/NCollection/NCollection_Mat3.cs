@@ -3,6 +3,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Foundation.Std;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
@@ -16,7 +17,9 @@ namespace Kerf.Engine;
 internal partial struct NCollection_Mat3<T> : IEquatable<NCollection_Mat3<T>>
     where T : unmanaged, INumber<T>
 {
-    private NCollection_Buffer9<T> _mat;
+#pragma warning disable CS0649 // written through its indexer and At
+    private Array9<T> _mat;
+#pragma warning restore CS0649
 
     /// <summary>The identity matrix.</summary>
     public static NCollection_Mat3<T> Identity() => new();
@@ -61,7 +64,7 @@ internal partial struct NCollection_Mat3<T> : IEquatable<NCollection_Mat3<T>>
     // Mutators (internal: see docs/translation-rules.md)
 
     [UnscopedRef]
-    internal ref T ChangeValue(int row, int col) => ref _mat[col * 3 + row];
+    internal ref T ChangeValue(int row, int col) => ref _mat.At(col * 3 + row);
 
     internal void SetValue(int row, int col, T value) => _mat[col * 3 + row] = value;
 
@@ -343,7 +346,7 @@ internal partial struct NCollection_Mat3<T> : IEquatable<NCollection_Mat3<T>>
     }
 
     /// <summary>Copies the 9 elements, column by column, into a span (OCCT's <c>GetData()</c>).</summary>
-    public readonly void CopyTo(Span<T> destination) => ((ReadOnlySpan<T>)_mat).CopyTo(destination);
+    public readonly void CopyTo(Span<T> destination) => _mat.AsReadOnlySpan().CopyTo(destination);
 
     public static NCollection_Vec3<T> operator *(in NCollection_Mat3<T> mat, in NCollection_Vec3<T> vec)
         => new(mat.GetValue(0, 0) * vec.X() + mat.GetValue(0, 1) * vec.Y() + mat.GetValue(0, 2) * vec.Z(),

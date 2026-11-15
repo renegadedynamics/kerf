@@ -23,22 +23,22 @@ public class MathSys_Newton4DTest
             theF[2] = theX3 - 3.0;
             theF[3] = theX4 - 4.0;
 
-            theJ[0][0] = 1.0;
-            theJ[0][1] = 0.0;
-            theJ[0][2] = 0.0;
-            theJ[0][3] = 0.0;
-            theJ[1][0] = 0.0;
-            theJ[1][1] = 1.0;
-            theJ[1][2] = 0.0;
-            theJ[1][3] = 0.0;
-            theJ[2][0] = 0.0;
-            theJ[2][1] = 0.0;
-            theJ[2][2] = 1.0;
-            theJ[2][3] = 0.0;
-            theJ[3][0] = 0.0;
-            theJ[3][1] = 0.0;
-            theJ[3][2] = 0.0;
-            theJ[3][3] = 1.0;
+            theJ.At(0)[0] = 1.0;
+            theJ.At(0)[1] = 0.0;
+            theJ.At(0)[2] = 0.0;
+            theJ.At(0)[3] = 0.0;
+            theJ.At(1)[0] = 0.0;
+            theJ.At(1)[1] = 1.0;
+            theJ.At(1)[2] = 0.0;
+            theJ.At(1)[3] = 0.0;
+            theJ.At(2)[0] = 0.0;
+            theJ.At(2)[1] = 0.0;
+            theJ.At(2)[2] = 1.0;
+            theJ.At(2)[3] = 0.0;
+            theJ.At(3)[0] = 0.0;
+            theJ.At(3)[1] = 0.0;
+            theJ.At(3)[2] = 0.0;
+            theJ.At(3)[3] = 1.0;
             return true;
         }
     }
@@ -57,7 +57,7 @@ public class MathSys_Newton4DTest
             {
                 for (int c = 0; c < 4; ++c)
                 {
-                    theJ[r][c] = (r == c) ? 1.0 : 0.0;
+                    theJ.At(r)[c] = (r == c) ? 1.0 : 0.0;
                 }
             }
             return true;
@@ -78,7 +78,7 @@ public class MathSys_Newton4DTest
             {
                 for (int c = 0; c < 4; ++c)
                 {
-                    theJ[r][c] = (r == c) ? 1.0e20 : 0.0;
+                    theJ.At(r)[c] = (r == c) ? 1.0e20 : 0.0;
                 }
             }
             return true;
@@ -95,7 +95,7 @@ public class MathSys_Newton4DTest
                 theF[i] = 0.0;
                 for (int j = 0; j < 4; ++j)
                 {
-                    theJ[i][j] = (i == j) ? 1.0 : 0.0;
+                    theJ.At(i)[j] = (i == j) ? 1.0 : 0.0;
                 }
             }
             return true;

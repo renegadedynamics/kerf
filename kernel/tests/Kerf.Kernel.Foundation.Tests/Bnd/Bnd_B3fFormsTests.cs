@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Geometry;
@@ -45,9 +46,9 @@ public class Bnd_B3fFormsTests
         Corners(aBox.Enlarged(0.5), new Xyz(-1.5, -1.5, -1.5), new Xyz(1.5, 1.5, 1.5));
         Corners(aBox.Limited(Cube(1, 1)), new Xyz(0, -1, -1), new Xyz(1, 1, 1));
         Corners(aBox.WithCenter(new Xyz(1, 1, 1)), new Xyz(0, 0, 0), new Xyz(2, 2, 2));
-        Corners(aBox.WithCenter(new B3f.Array3(1, 1, 1)), new Xyz(0, 0, 0), new Xyz(2, 2, 2));
+        Corners(aBox.WithCenter(new Array3<float>(1, 1, 1)), new Xyz(0, 0, 0), new Xyz(2, 2, 2));
         Corners(aBox.WithHSize(new Xyz(2, 2, 2)), new Xyz(-2, -2, -2), new Xyz(2, 2, 2));
-        Corners(aBox.WithHSize(new B3f.Array3(2, 2, 2)), new Xyz(-2, -2, -2), new Xyz(2, 2, 2));
+        Corners(aBox.WithHSize(new Array3<float>(2, 2, 2)), new Xyz(-2, -2, -2), new Xyz(2, 2, 2));
 
         // and the original is as it was
         Corners(aBox, new Xyz(-1, -1, -1), new Xyz(1, 1, 1));

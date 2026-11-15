@@ -3,9 +3,9 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 2017-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation.Std;
 using Kerf.Engine.Geometry.Bvh;
 using Kerf.Geometry;
-using System.Runtime.CompilerServices;
 
 namespace Kerf.Engine.Geometry.Bounds;
 
@@ -22,24 +22,14 @@ internal partial struct Obb : IEquatable<Obb>
     /// <summary>The half-size dimensions, for deconstruction: <c>var (aHX, aHY, aHZ) = anOBB.GetHalfSizes();</c></summary>
     public readonly record struct HalfSizes(double X, double Y, double Z);
 
-    [InlineArray(3)]
-    private struct Axes3
-    {
-        private Xyz _element0;
-    }
-
-    [InlineArray(3)]
-    private struct Dims3
-    {
-        private double _element0;
-    }
-
     // Precomputed sqrt(3)
     private const double SQRT_3 = 1.7320508075688772935;
 
     private Xyz _center;   //!< Center of the OBB
-    private Axes3 _axes;      //!< Directions of the box's axes (all vectors are already normalized)
-    private Dims3 _hDims;     //!< Half-size dimensions of the OBB
+#pragma warning disable CS0649 // written through their indexers
+    private Array3<Xyz> _axes;     //!< Directions of the box's axes (all vectors are already normalized)
+    private Array3<double> _hDims; //!< Half-size dimensions of the OBB
+#pragma warning restore CS0649
     private bool _isAABox;    //!< To be set if the OBB is axis aligned box
 
     /// <summary>A void box.</summary>

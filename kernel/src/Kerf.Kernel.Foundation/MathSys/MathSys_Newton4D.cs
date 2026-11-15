@@ -4,7 +4,6 @@
 
 using Kerf.Engine.Foundation.Std;
 using Kerf.Geometry;
-using System.Runtime.CompilerServices;
 
 namespace Kerf.Engine.Numerics.Systems;
 
@@ -25,13 +24,6 @@ internal static partial class MathSys
 
     internal static partial class detail
     {
-        /// <summary>A row of Solve4x4's augmented matrix: C++'s <c>double[5]</c>, held inline.</summary>
-        [InlineArray(5)]
-        internal struct Array5
-        {
-            private double _element0;
-        }
-
         /// <summary>Check that the bounds have valid (min &lt;= max) ranges.</summary>
         internal static bool IsBoundsValid4D(in NewtonBoundsN4 bounds)
         {
@@ -92,14 +84,14 @@ internal static partial class MathSys
         internal static bool Solve4x4(in Array4<Array4<double>> theJ, in Array4<double> f, ref Array4<double> delta)
         {
             // Augmented matrix [J | -F]
-            Array4<Array5> a = default;
+            Array4<Array5<double>> a = default;
             for (int i = 0; i < 4; ++i)
             {
                 for (int j = 0; j < 4; ++j)
                 {
-                    a[i][j] = theJ[i][j];
+                    a.At(i)[j] = theJ[i][j];
                 }
-                a[i][4] = -f[i];
+                a.At(i)[4] = -f[i];
             }
 
             // Forward elimination with partial pivoting
@@ -129,7 +121,7 @@ internal static partial class MathSys
                 {
                     for (int j = k; j <= 4; ++j)
                     {
-                        (a[k][j], a[maxRow][j]) = (a[maxRow][j], a[k][j]);
+                        (a.At(k)[j], a.At(maxRow)[j]) = (a[maxRow][j], a[k][j]);
                     }
                 }
 
@@ -140,9 +132,9 @@ internal static partial class MathSys
                     double factor = a[i][k] * invPivot;
                     for (int j = k + 1; j <= 4; ++j)
                     {
-                        a[i][j] -= factor * a[k][j];
+                        a.At(i)[j] -= factor * a[k][j];
                     }
-                    a[i][k] = 0.0;
+                    a.At(i)[k] = 0.0;
                 }
             }
 
@@ -327,28 +319,28 @@ internal static partial class MathSys
 
             // Jacobian: Hessian of ||S1 - S2||^2
             // Block [0:2, 0:2]: derivatives w.r.t. (u1, v1)
-            j[0][0] = d1U1.Dot(d1U1) + d.Dot(d2UU1);
-            j[0][1] = d1V1.Dot(d1U1) + d.Dot(d2UV1);
-            j[1][0] = j[0][1]; // Symmetric
-            j[1][1] = d1V1.Dot(d1V1) + d.Dot(d2VV1);
+            j.At(0)[0] = d1U1.Dot(d1U1) + d.Dot(d2UU1);
+            j.At(0)[1] = d1V1.Dot(d1U1) + d.Dot(d2UV1);
+            j.At(1)[0] = j[0][1]; // Symmetric
+            j.At(1)[1] = d1V1.Dot(d1V1) + d.Dot(d2VV1);
 
             // Block [0:2, 2:4]: cross derivatives
-            j[0][2] = -d1U2.Dot(d1U1);
-            j[0][3] = -d1V2.Dot(d1U1);
-            j[1][2] = -d1U2.Dot(d1V1);
-            j[1][3] = -d1V2.Dot(d1V1);
+            j.At(0)[2] = -d1U2.Dot(d1U1);
+            j.At(0)[3] = -d1V2.Dot(d1U1);
+            j.At(1)[2] = -d1U2.Dot(d1V1);
+            j.At(1)[3] = -d1V2.Dot(d1V1);
 
             // Block [2:4, 0:2]: cross derivatives (symmetric to above)
-            j[2][0] = j[0][2];
-            j[2][1] = j[1][2];
-            j[3][0] = j[0][3];
-            j[3][1] = j[1][3];
+            j.At(2)[0] = j[0][2];
+            j.At(2)[1] = j[1][2];
+            j.At(3)[0] = j[0][3];
+            j.At(3)[1] = j[1][3];
 
             // Block [2:4, 2:4]: derivatives w.r.t. (u2, v2)
-            j[2][2] = d1U2.Dot(d1U2) - d.Dot(d2UU2);
-            j[2][3] = d1V2.Dot(d1U2) - d.Dot(d2UV2);
-            j[3][2] = j[2][3]; // Symmetric
-            j[3][3] = d1V2.Dot(d1V2) - d.Dot(d2VV2);
+            j.At(2)[2] = d1U2.Dot(d1U2) - d.Dot(d2UU2);
+            j.At(2)[3] = d1V2.Dot(d1U2) - d.Dot(d2UV2);
+            j.At(3)[2] = j[2][3]; // Symmetric
+            j.At(3)[3] = d1V2.Dot(d1V2) - d.Dot(d2VV2);
             return true;
         }
     }

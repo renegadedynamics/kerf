@@ -346,7 +346,7 @@ internal static partial class BvhTools
         for (int i = 0; i < TVec.Length(); ++i)
         {
             ref T comp = ref NCollection_VecTools.Change<T, TVec>(ref vec1, i);
-            comp = Min(comp, vec2[i]);
+            comp = Min(comp, NCollection_VecTools.Get<T, TVec>(vec2, i));
         }
     }
 
@@ -359,7 +359,7 @@ internal static partial class BvhTools
         for (int i = 0; i < TVec.Length(); ++i)
         {
             ref T comp = ref NCollection_VecTools.Change<T, TVec>(ref vec1, i);
-            comp = Max(comp, vec2[i]);
+            comp = Max(comp, NCollection_VecTools.Get<T, TVec>(vec2, i));
         }
     }
 }

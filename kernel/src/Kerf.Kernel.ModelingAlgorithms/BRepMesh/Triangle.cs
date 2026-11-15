@@ -2,7 +2,7 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1993-1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using System.Runtime.CompilerServices;
+using Kerf.Engine.Foundation.Std;
 
 namespace Kerf.Engine.Meshing;
 
@@ -17,22 +17,8 @@ namespace Kerf.Engine.Meshing;
 /// </remarks>
 internal partial struct Triangle : IEquatable<Triangle>
 {
-    /// <summary>Three link indices (C++'s <c>int[3]</c>).</summary>
-    [InlineArray(3)]
-    internal struct Int3
-    {
-        private int _element0;
-    }
-
-    /// <summary>Three orientations (C++'s <c>bool[3]</c>).</summary>
-    [InlineArray(3)]
-    internal struct Bool3
-    {
-        private bool _element0;
-    }
-
-    internal Int3 _edges;
-    internal Bool3 _orientations;
+    internal Array3<int> _edges;
+    internal Array3<bool> _orientations;
     internal DegreeOfFreedom _movability;
 
     /// <summary>A triangle of the given three links (by index) and orientations.</summary>
@@ -44,16 +30,16 @@ internal partial struct Triangle : IEquatable<Triangle>
     /// <summary>Sets the links, the orientations and the movability.</summary>
     internal void Initialize(ReadOnlySpan<int> edges, ReadOnlySpan<bool> orientations, DegreeOfFreedom movability)
     {
-        edges[..3].CopyTo(_edges);
-        orientations[..3].CopyTo(_orientations);
+        edges[..3].CopyTo(_edges.AsSpan());
+        orientations[..3].CopyTo(_orientations.AsSpan());
         _movability = movability;
     }
 
     /// <summary>The links and their orientations, each into a span of three.</summary>
     public readonly void Edges(Span<int> edges, Span<bool> orientations)
     {
-        ((ReadOnlySpan<int>)_edges).CopyTo(edges);
-        ((ReadOnlySpan<bool>)_orientations).CopyTo(orientations);
+        _edges.AsReadOnlySpan().CopyTo(edges);
+        _orientations.AsReadOnlySpan().CopyTo(orientations);
     }
 
     /// <summary>The index of the link at position 0, 1 or 2.</summary>

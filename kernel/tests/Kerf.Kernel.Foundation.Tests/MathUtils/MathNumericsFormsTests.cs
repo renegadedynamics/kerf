@@ -261,10 +261,10 @@ public class MathNumericsFormsTests
         {
             theF[0] = theU * theU + theV * theV - 25;
             theF[1] = theV - theU - 1;
-            theJ[0][0] = 2 * theU;
-            theJ[0][1] = 2 * theV;
-            theJ[1][0] = -1;
-            theJ[1][1] = 1;
+            theJ.At(0)[0] = 2 * theU;
+            theJ.At(0)[1] = 2 * theV;
+            theJ.At(1)[0] = -1;
+            theJ.At(1)[1] = 1;
             return true;
         }
     }

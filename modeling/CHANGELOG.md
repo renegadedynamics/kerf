@@ -20,6 +20,9 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   Windows x64 alone and threw `BadImageFormatException` elsewhere. It now carries IL in `lib/net10.0` and the Windows
   x64 build in `runtimes/win-x64/lib/net10.0`; the kernel's CHANGELOG says more.
 - **A chamfer of edges that run into fillets fails saying why, and no longer throws** (kernel decision 2467; Swarf's requests 4 and 5): `Chamfer` of a box's vertical edges after its top edges were filleted, where each chamfer runs on up the mitre between two fillets to where the faces meet smoothly, fails with `modeling.chamfer-failed`, naming the vertex and how many more, saying another length is unlikely to help and to chamfer before filleting, and the kernel's `fillet.tangent-end` among the diagnostics, where it said "try a smaller length"; at 0.2 it threw `InvalidOperationException: Sequence contains no elements`. The lengths that built (0.5 and 0.6 there) are unchanged.
+- **Kerf.Modeling runs under WebAssembly AOT** (`RunAOTCompilation=true` on browser-wasm), with the desktop's results,
+  about 4 to 7 times quicker than under the interpreter; 0.6.0 failed there at the first Boolean or fillet. See the
+  kernel's CHANGELOG.
 
 ## 0.6.0
 
