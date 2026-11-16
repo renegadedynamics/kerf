@@ -23,31 +23,6 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
 
 jobs:
-  # OCCT's source (the tag occt-version.json names, its commit checked) and test data (its SHA-256 checked), fetched by
-  # the repository's own scripts from OCCT's GitHub and cached per platform under occt-version.json's hash
-  occt-data:
-    name: OCCT data (${{ matrix.os }})
-    strategy:
-      matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - id: cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            kernel/.deps/occt-src
-            kernel/.deps/occt-testdata
-          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kernel/occt-version.json') }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          ./kernel/tools/get-occt.ps1
-          ./kernel/tools/get-occt-testdata.ps1
-          Remove-Item kernel/.deps/*.tar.xz
-
   build:
     name: Build (${{ matrix.os }})
     strategy:
@@ -57,15 +32,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - run: dotnet build Kerf.slnx -c Release
 
   test:
     name: ${{ matrix.suite.name }} (${{ matrix.os }})
-    needs: occt-data
     strategy:
       fail-fast: false
       matrix:
@@ -84,22 +58,30 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      # OCCT's source (the tag occt-version.json names, its commit checked) and test data (its SHA-256 checked), fetched
+      # by the repository's own scripts from OCCT's GitHub on a miss, and cached per platform under occt-version.json's hash
       - if: matrix.suite.data
-        uses: actions/cache/restore@v4
+        id: occt
+        uses: actions/cache@v6
         with:
           path: |
             kernel/.deps/occt-src
             kernel/.deps/occt-testdata
           key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kernel/occt-version.json') }}
-          fail-on-cache-miss: true
+      - if: matrix.suite.data && steps.occt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          ./kernel/tools/get-occt.ps1
+          ./kernel/tools/get-occt-testdata.ps1
+          Remove-Item kernel/.deps/*.tar.xz
       # Never DOTNET_PROCESSOR_COUNT: the oracle's distance tests split their work by processor count (decision 447)
       - run: dotnet test ${{ matrix.suite.project }} -c Release --logger trx --results-directory test-results --blame-hang-timeout 20m
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.suite.name }}-${{ matrix.os }}
           path: test-results
@@ -112,8 +94,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - shell: pwsh
@@ -124,9 +106,10 @@ jobs:
           $line = @($log | Where-Object { $_ -match '^Kerf\.Sketching solved the same numbers, to the bit, in all \d+ runs: ([0-9A-F]{64})$' })
           if ($line.Count -ne 1) { throw "pack-nuget.ps1 printed no solved bits" }
           Copy-Item (Join-Path $work 'smoke/Program.cs'), (Join-Path $work 'smoke/smoke.csproj') $out
-          Set-Content -NoNewline (Join-Path $out 'windows-bits.txt') ($line[0] -replace '^.*: ', '')
-          "Windows x64's solved bits: $(Get-Content (Join-Path $out 'windows-bits.txt'))"
-      - uses: actions/upload-artifact@v4
+          $bits = $line[0].Substring($line[0].Length - 64)
+          [IO.File]::WriteAllText((Join-Path $out 'windows-bits.txt'), $bits)
+          "Windows x64's solved bits: $bits"
+      - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: ${{ runner.temp }}/packages
@@ -142,11 +125,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: packages
           path: ${{ runner.temp }}/packages
