@@ -120,7 +120,9 @@ A success carries a `SketchSolution`:
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
   `Iterations`;
-- `Issues`: what the solve reports about particular constraints or entities, with their ids.
+- `Issues`: what the solve reports about particular constraints or entities, with their ids;
+- `DegreesOfFreedom`, `IsFullyConstrained`, `FreeEntities`: how many ways the sketch can still move, and which entities
+  and coordinates can ([diagnostics.md](diagnostics.md)). Rigid motions count: with nothing fixed, at least 3.
 
 The edges are made through the kernel, whose arithmetic uses `Math` and may differ in its last bits between platforms;
 the solved numbers don't ([determinism.md](determinism.md)).
@@ -128,17 +130,18 @@ the solved numbers don't ([determinism.md](determinism.md)).
 ## What a solve reports: the `sketching.*` codes
 
 A failure's `Error` has one of these codes, a message naming the constraints or entities, and carries the last
-positions reached (`Result.TryGetInvalid`), whose `Issues` repeat the diagnostic with the ids. No solve reports success
-for a sketch whose constraints don't hold (decision 1742).
+positions reached (`Result.TryGetInvalid`), whose `Issues` repeat the diagnostic with the ids. A success may carry
+warnings, in `Result.Diagnostics` and in `Issues`. No solve reports success for a sketch whose constraints don't hold
+(decision 1742). [diagnostics.md](diagnostics.md) gives the rules for each.
 
 | Code | What | From |
 |---|---|---|
-| `sketching.not-converged` | The constraints don't all hold within the tolerance: the furthest are named, with how far. Constraints that conflict end here until 17B names the conflict | 17A |
+| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far, and the fewest the solver can't meet together | 17A, 17B |
 | `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them | 17A |
 | `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet | 17A |
-| `sketching.conflicting` | The smallest set of constraints that can't all hold, named (an error) | 17B, planned |
-| `sketching.redundant` | A constraint that follows from others, named (a warning) | 17B, planned |
-| `sketching.flipped` | The solution reached a configuration other than the one drawn (a warning) | 17B, planned |
+| `sketching.conflicting` | The smallest set of constraints found that can't all hold, named, the one that can't be met given the others first (an error) | 17B |
+| `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
+| `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
 
-17B adds the degrees of freedom and which entities are free to the solution, from a rank-revealing factorisation of the
-Jacobian ([solver.md](solver.md), "For 17B and 17C").
+A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no
+length) is reported as `sketching.conflicting`, not `sketching.degenerate`.
