@@ -17,7 +17,7 @@
   KerfSketchingVersionSuffix, and sketching/Directory.Build.props refuses to pack a dependency other than
   KerfSketchingDependsOn's. Each package's dependencies are read back from its nuspec as well.
 
-  Each package carries IL only (decision 31702): its assembly in lib/net10.0, IL only and for any CPU, which .NET loads
+  Each package carries IL only (decision 2537): its assembly in lib/net10.0, IL only and for any CPU, which .NET loads
   on every platform, with the XML docs, and nothing for a platform of its own. 0.7.0's packages also carried a ReadyToRun
   build for win-x64 in runtimes/win-x64/lib/net10.0 (unit 16A, decision 2466), and 0.3.0 to 0.6.0 that build alone, in
   lib, which Linux and macOS refused. An application that wants the startup ReadyToRun gives compiles Kerf with itself
@@ -189,7 +189,7 @@ function Get-PeHeader([byte[]] $b) {
   }
 }
 
-# IL only, for any CPU: what .NET loads on every platform, and all a package carries (decision 31702)
+# IL only, for any CPU: what .NET loads on every platform, and all a package carries (decision 2537)
 function Test-IlOnly($h) { $h.Machine -eq 0x14C -and -not $h.Pe32Plus -and ($h.CorFlags -band 3) -eq 1 -and -not $h.ReadyToRun }
 # ReadyToRun for win-x64: what an application's PublishReadyToRun makes of that IL
 function Test-ReadyToRunX64($h) { $h.Machine -eq 0x8664 -and $h.Pe32Plus -and $h.ReadyToRun }
@@ -254,7 +254,7 @@ foreach ($p in $projects) {
     if ($wrong) { throw "$($p.Name)'s package depends on $($kerfDependencies -join ', '): $wrong" }
     "$($p.Name) $($p.Version): depends on $(if ($kerfDependencies) { $kerfDependencies -join ', ' } else { 'no Kerf package' })"
     # Exactly the files expected: the IL and its XML docs in lib, the documents, and NuGet's own; nothing in runtimes or
-    # any other folder for a platform (decision 31702)
+    # any other folder for a platform (decision 2537)
     $lib = "lib/net10.0/$($p.Name)"
     $expected = @("$lib.dll", "$lib.xml") + $p.Documents + @("$($p.Name).nuspec", '_rels/.rels', '[Content_Types].xml')
     $files = @($zip.Entries | ForEach-Object { $_.FullName } | Where-Object { $_ -notmatch '^package/services/metadata/core-properties/[^/]+\.psmdcp$' })

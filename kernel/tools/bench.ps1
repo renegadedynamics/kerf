@@ -7,8 +7,8 @@
   settings (kernel/Directory.Build.props), checks that the five assemblies hold ReadyToRun code, and runs the suites
   below, each in fresh processes; a row's value is the median across a suite's processes.
 
-  The packages carry IL only from 0.8.0 (decision 31702), so ReadyToRun is now an application's choice when it publishes,
-  not the packages'. The rig still publishes ReadyToRun by default (decision 31803): it is what an application wanting
+  The packages carry IL only from 0.8.0 (decision 2537), so ReadyToRun is now an application's choice when it publishes,
+  not the packages'. The rig still publishes ReadyToRun by default (decision 2541): it is what an application wanting
   the startup gets, it is how every earlier run was taken, so runs stay comparable, and it is what 0.7.0's packages
   shipped for Windows x64, compiled with the same settings. -NoReadyToRun measures what an application that doesn't
   publish ReadyToRun gets from the packages: every method compiled by the JIT.

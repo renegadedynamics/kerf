@@ -15,9 +15,9 @@
   in, and the packages' SHA-512 hashes are printed. Both are published for win-x64, and each package side runs the
   assemblies NuGet gives that app from its packages, checked byte for byte.
 
-  JIT against JIT, by default (decision 31802). The packages have had three layouts: 0.3.0 to 0.6.0 a win-x64
+  JIT against JIT, by default (decision 2540). The packages have had three layouts: 0.3.0 to 0.6.0 a win-x64
   ReadyToRun build alone, in lib/net10.0; 0.7.0 the IL in lib and that build in runtimes/win-x64/lib/net10.0 (decision
-  2466); from 0.8.0 the IL alone (decision 31702). So both programs run with DOTNET_ReadyToRun=0, and the JIT compiles
+  2466); from 0.8.0 the IL alone (decision 2537). So both programs run with DOTNET_ReadyToRun=0, and the JIT compiles
   every method on both sides, Kerf's and the framework's, whatever their packages carry: the same IL compiled the same
   way, so a change of time is the code's; every timed run follows the warm-ups, on both sides alike.
   -ReadyToRun compares what an application publishing ReadyToRun gets instead: both published with PublishReadyToRun and
