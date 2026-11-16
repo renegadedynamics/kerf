@@ -482,11 +482,12 @@ sealed class SecondCopy() : AssemblyLoadContext("second copy", isCollectible: tr
   Invoke-Smoke 'A project built for win-x64:' { dotnet run --project (Join-Path $smoke 'smoke.csproj') -c Release -nologo -r win-x64 --no-self-contained }
   Test-PackageIl (Join-Path $smoke 'bin/Release/net10.0/win-x64') 'built for win-x64'
   # Built for Linux and macOS: the same IL again, which loads there (decision 2466). This machine has neither, so each
-  # build's files are read, and run on Windows x64's runtime: the app is IL too, and its runtime identifier only chose
-  # which of a package's assets it was given
+  # build's files are read, and run on Windows x64's runtime: the runtime identifier chose which of a package's assets
+  # the app was given, and the app itself is built for any CPU, as the identifier would otherwise make osx-arm64's an
+  # arm64 assembly, which an x64 process refuses
   foreach ($rid in 'linux-x64', 'osx-arm64') {
     $bin = Join-Path $smoke "bin-$rid"
-    dotnet build (Join-Path $smoke 'smoke.csproj') -c Release -nologo -v q -r $rid --no-self-contained -p:UseAppHost=false -o $bin
+    dotnet build (Join-Path $smoke 'smoke.csproj') -c Release -nologo -v q -r $rid --no-self-contained -p:UseAppHost=false -p:PlatformTarget=AnyCPU -o $bin
     if ($LASTEXITCODE) { throw "building the smoke test for $rid failed" }
     Invoke-Smoke "Built for ${rid}, run here on Windows x64's runtime (dotnet smoke.dll):" { dotnet (Join-Path $bin 'smoke.dll') }
     Test-PackageIl $bin "built for $rid"

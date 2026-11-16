@@ -12,9 +12,18 @@
   the last release's packages from nuget.org (-Last), and the candidate: its packages from a folder (-CandidatePackages,
   what tools/pack-nuget.ps1 wrote, which is what would ship), a version on nuget.org (-Candidate), or else this
   checkout's tree as it stands. Each package side restores into a package folder of its own, so no cached copy stands
-  in, and the packages' SHA-512 hashes are printed. Both are published ReadyToRun for win-x64, so a package side runs
-  the win-x64 build its packages carry (since 0.7.0 in runtimes/win-x64/lib/net10.0, before that in lib/net10.0,
-  decision 2466), checked byte for byte; the tree is compiled as the packages are.
+  in, and the packages' SHA-512 hashes are printed. Both are published for win-x64, and each package side runs the
+  assemblies NuGet gives that app from its packages, checked byte for byte.
+
+  JIT against JIT, by default (decision 31802). The packages have had three layouts: 0.3.0 to 0.6.0 a win-x64
+  ReadyToRun build alone, in lib/net10.0; 0.7.0 the IL in lib and that build in runtimes/win-x64/lib/net10.0 (decision
+  2466); from 0.8.0 the IL alone (decision 31702). So both programs run with DOTNET_ReadyToRun=0, and the JIT compiles
+  every method on both sides, Kerf's and the framework's, whatever their packages carry: the same IL compiled the same
+  way, so a change of time is the code's. As every run is warm, this is close to what either side settles to anyway.
+  -ReadyToRun compares what an application publishing ReadyToRun gets instead: both published with PublishReadyToRun and
+  Kerf's crossgen settings (--opt-cross-module:* --Ot, kernel/Directory.Build.props); a side whose packages carry a
+  win-x64 build runs it as shipped, and an IL-only side, or the tree, is compiled by that publish with the settings
+  those builds were compiled with. The two then differ only in which crossgen2 compiled them.
 
   Both programs stay running for the whole check, so every run is warm. Each case is run -WarmUp times on each side, then
   -Runs times, the two sides alternating case by case and taking turns to go first, so a machine's load falls on both
@@ -48,6 +57,9 @@
   How far a volume may move, relative, and still be the same result. The cases' own test uses 1e-6 too.
 .PARAMETER Explained
   Cases whose stop is explained: reported, but not a reason to exit non-zero.
+.PARAMETER ReadyToRun
+  Compare both sides published ReadyToRun, as an application publishing ReadyToRun runs them, rather than JIT against
+  JIT (the default).
 .PARAMETER Only
   Run only these cases.
 .PARAMETER Work
@@ -71,6 +83,7 @@ param(
   [double] $VolumeTolerance = 1e-6,
   [string[]] $Explained = @(),
   [string[]] $Only = @(),
+  [switch] $ReadyToRun,
   [string] $Work = '',
   [string] $Out = '',
   [int] $RunTimeoutSeconds = 600
@@ -187,25 +200,40 @@ function New-Side([string] $name, [string] $version, [string] $localPackages) {
   $config = if ($version) { "  <config><add key=`"globalPackagesFolder`" value=`"$packages`" /></config>`n" } else { '' }
   "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<configuration>`n$config  <packageSources>`n    <clear />`n$local    <add key=`"nuget.org`" value=`"$nugetOrg`" />`n  </packageSources>`n$mapping</configuration>`n" |
     Set-Content -Encoding utf8 (Join-Path $dir 'nuget.config')
-  $properties = @(if ($version) { "-p:KerfPackageVersion=$version" }
-    else {
-      # This tree, with the packages' crossgen settings (modeling/Directory.Build.props)
-      "-p:KerfModelingRoot=$repo/modeling/"
-      '-p:PublishReadyToRunCrossgen2ExtraArgs=--opt-cross-module:*%3B--Ot'
-    })
+  $properties = @(if ($version) { "-p:KerfPackageVersion=$version" } else { "-p:KerfModelingRoot=$repo/modeling/" })
+  # Published ReadyToRun, with the crossgen settings Kerf's own win-x64 builds were compiled with (decision 1689), for
+  # whatever on the side isn't compiled already
+  if ($ReadyToRun) { $properties += '-p:PublishReadyToRun=true', '-p:PublishReadyToRunCrossgen2ExtraArgs=--opt-cross-module:*%3B--Ot' }
   $bin = Join-Path $dir 'bin-published'
   $log = Join-Path $dir 'publish.log'
   dotnet publish (Join-Path $dir 'Kerf.UserCases.csproj') -c Release -nologo -v q -r win-x64 --self-contained false `
-    -p:PublishReadyToRun=true @properties -o $bin *> $log
+    @properties -o $bin *> $log
   if ($LASTEXITCODE) { Get-Content $log | Select-Object -Last 30; throw "building the cases for $name failed: $log" }
+  $builds = @()
   foreach ($a in 'Kerf.Kernel.Foundation', 'Kerf.Kernel.ModelingData', 'Kerf.Kernel.ModelingAlgorithms', 'Kerf.Kernel.DataExchange', 'Kerf.Modeling') {
-    if (-not (Test-ReadyToRun (Join-Path $bin "$a.dll"))) { throw "$a for $name isn't ReadyToRun" }
+    $published = Join-Path $bin "$a.dll"
+    if ($ReadyToRun -and -not (Test-ReadyToRun $published)) { throw "$a for $name isn't ReadyToRun" }
+    $from = 'compiled from the tree'
     if ($version) {
-      # The package's own win-x64 build, not one the SDK compiled from its IL
+      # What NuGet gives a win-x64 app from the package: its runtimes/win-x64 build if it has one, else lib's
       $folder = Join-Path $packages "$($a.ToLowerInvariant())/$($version.ToLowerInvariant())"
       $shipped = @("runtimes/win-x64/lib/net10.0/$a.dll", "lib/net10.0/$a.dll") | ForEach-Object { Join-Path $folder $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
-      if (-not $shipped -or (Get-FileHash (Join-Path $bin "$a.dll")).Hash -ne (Get-FileHash $shipped).Hash) { throw "$a for $name isn't the win-x64 build in its package" }
+      if (-not $shipped) { throw "$a for ${name}: its package has no assembly for win-x64" }
+      $isShipped = (Get-FileHash $published).Hash -eq (Get-FileHash $shipped).Hash
+      $from = $shipped.Substring($folder.Length + 1).Replace('\', '/')
+      if (Test-ReadyToRun $shipped) {
+        # A package's own ReadyToRun build is used as it is, either way
+        if (-not $isShipped) { throw "$a for $name isn't the win-x64 build in its package" }
+        $from += ', ReadyToRun as shipped'
+      }
+      elseif ($ReadyToRun) {
+        if ($isShipped) { throw "$a for $name wasn't compiled by the publish" }
+        $from += ', its IL compiled by the publish'
+      }
+      elseif (-not $isShipped) { throw "$a for $name isn't the assembly in its package" }
+      else { $from += ', IL' }
     }
+    $builds += "${a}: $from"
   }
   $hashes = @()
   if ($version) {
@@ -213,7 +241,7 @@ function New-Side([string] $name, [string] $version, [string] $localPackages) {
       $hashes += "$($sha.Directory.Parent.Name) $($sha.Directory.Name): SHA-512 $((Get-Content $sha.FullName -Raw).Trim())"
     }
   }
-  @{ Name = $name; Exe = (Join-Path $bin 'Kerf.UserCases.exe'); Hashes = $hashes }
+  @{ Name = $name; Exe = (Join-Path $bin 'Kerf.UserCases.exe'); Hashes = $hashes; Builds = $builds }
 }
 
 # A running copy of a side's program, which answers "run <case>" with a line
@@ -226,6 +254,8 @@ function Start-Runner($side) {
   $info.RedirectStandardOutput = $true
   $info.StandardOutputEncoding = New-Object Text.UTF8Encoding($false)
   $info.WorkingDirectory = Split-Path $side.Exe
+  # JIT against JIT: no precompiled code used on either side, Kerf's or the framework's
+  if (-not $ReadyToRun) { $info.EnvironmentVariables['DOTNET_ReadyToRun'] = '0' }
   $process = [Diagnostics.Process]::Start($info)
   $side.Process = $process
   $ready = Read-Answer $side 120
@@ -307,6 +337,8 @@ $sides = @()
 try {
   $startLoad = [KerfReleaseCheckCpu]::Percent(5000)
   Say "Release check: users' cases, warm, interleaved, median of $Runs"
+  Say $(if ($ReadyToRun) { 'Compiled: both published ReadyToRun for win-x64, as an application publishing ReadyToRun runs them (-ReadyToRun)' }
+    else { 'Compiled: JIT against JIT, DOTNET_ReadyToRun=0 on both sides, whatever their packages carry' })
   Say "Last release: Kerf.Modeling $Last from nuget.org"
   Say "Candidate:    $candidateText"
   Say "Building both sides in $Work"
@@ -316,6 +348,7 @@ try {
   else { New-Side 'candidate' '' '' }
   $sides = @($lastSide, $candidateSide)
   foreach ($h in $lastSide.Hashes + $candidateSide.Hashes) { Say "  $h" }
+  foreach ($side in $sides) { foreach ($b in $side.Builds) { Say "  $($side.Name) $b" } }
   foreach ($side in $sides) { Start-Runner $side }
   Say "Loaded: last $($lastSide.Version), candidate $($candidateSide.Version), .NET $($candidateSide.Runtime)"
   Say ("Total CPU before starting: " + $startLoad.ToString('F1', $invariant) + "%, which falls on both sides alike")
