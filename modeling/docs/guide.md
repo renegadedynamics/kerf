@@ -879,7 +879,6 @@ SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;   /
   `GlobalPoint(point)` (a point in space), `DrivenValues` and `Measure(id)`, `Residuals`, `MaxResidual`,
   `Iterations` and `Issues`.
 
-
 ### Into faces: MakeFace and MakeRegions
 
 `solution.Edges()` gives the lines, circles and arcs as Kerf edges in the sketch's plane, in the order they were added,
