@@ -148,10 +148,12 @@ internal static class SketchDiagnostics
             RowVariables = rowVariables;
             RowStart = rowStart;
 
-            // The rows in an order that keeps a basis of them sparse, worked out from the pattern alone and kept with
-            // the sketch's structure (unit 17E)
-            SpreadOrder = system.Sketch.Structure.For(system.Rows, n, dragged: false).BasisOrder;
+            // The pattern, with the orders that keep a basis of the rows sparse, worked out from it alone and kept with the
+            // sketch's structure (units 17E and 17F)
+            _pattern = system.Sketch.Structure.For(system.Rows, n, dragged: false);
         }
+
+        private readonly Numerics.KktPattern _pattern;
 
         public SketchSystem System { get; }
 
@@ -185,7 +187,10 @@ internal static class SketchDiagnostics
         public int[][] RowVariables { get; }
 
         /// <summary>The rows in an order that keeps a basis sparse (<see cref="RowOrdering"/>): for a basis whose span alone matters.</summary>
-        public int[] SpreadOrder { get; }
+        public int[] SpreadOrder => _pattern.BasisOrder;
+
+        /// <summary>The rows as chains of differences where they share a first term, and their order (<see cref="SpreadRows"/>).</summary>
+        public SpreadRows Spread => _pattern.Spread(System.Rows);
 
         /// <summary>Row i's derivatives in a sparse Jacobian are at [RowStart[i], RowStart[i + 1]), by its variables.</summary>
         public int[] RowStart { get; }
@@ -231,6 +236,8 @@ internal static class SketchDiagnostics
         int n = system.VariableCount;
         int m = system.Rows.Length;
         var (_, jacobian) = context.Evaluate(x);
+        if (WhollyIndependent(context, jacobian) is { } independent)
+            return independent;
         var norms = new double[m];
         for (int i = 0; i < m; i++)
             norms[i] = Norm(context.Row(jacobian, i));
@@ -276,28 +283,7 @@ internal static class SketchDiagnostics
 
         int dof = n - (m - dependent.Count);
 
-        var free = ImmutableArray.CreateBuilder<SketchFreeEntity>();
-        if (dof > 0)
-        {
-            var complement = (whole ? basis : spread).ComplementNorms();
-            var moving = new List<string>();
-            int current = -1;
-            for (int j = 0; j <= n; j++)
-            {
-                if (j == n || context.EntityOf[j] != current)
-                {
-                    if (moving.Count > 0)
-                        free.Add(new SketchFreeEntity(system.Entities[current].Id, [.. moving]));
-                    moving.Clear();
-                    if (j == n)
-                        break;
-                    current = context.EntityOf[j];
-                }
-
-                if (complement[j] > context.RankTolerance)
-                    moving.Add(context.Labels[j]);
-            }
-        }
+        var free = dof > 0 ? FreeEntities(context, (whole ? basis : spread).ComplementNorms()) : [];
 
         // Redundancy: each constraint with a refused row, in id order (the rows were offered in that order), with the
         // owners its refused rows are combinations of
@@ -342,7 +328,77 @@ internal static class SketchDiagnostics
             redundant.Add(new SketchIssue(Severity.Warning, SketchCodes.Redundant, message, [id, .. sources]));
         }
 
-        return new FreedomResult(dof, free.ToImmutable(), redundant.ToImmutable());
+        return new FreedomResult(dof, free, redundant.ToImmutable());
+    }
+
+    // The entities, in id order, with a coordinate the complement moves by more than the rank tolerance, and those coordinates
+    private static ImmutableArray<SketchFreeEntity> FreeEntities(Context context, double[] complement)
+    {
+        var system = context.System;
+        int n = system.VariableCount;
+        var free = ImmutableArray.CreateBuilder<SketchFreeEntity>();
+        var moving = new List<string>();
+        int current = -1;
+        for (int j = 0; j <= n; j++)
+        {
+            if (j == n || context.EntityOf[j] != current)
+            {
+                if (moving.Count > 0)
+                    free.Add(new SketchFreeEntity(system.Entities[current].Id, [.. moving]));
+                moving.Clear();
+                if (j == n)
+                    break;
+                current = context.EntityOf[j];
+            }
+
+            if (complement[j] > context.RankTolerance)
+                moving.Add(context.Labels[j]);
+        }
+
+        return free.ToImmutable();
+    }
+
+    /// <summary>
+    /// The freedom when no row depends on the others, found from the rows as chains of differences where groups share a
+    /// first term (unit 17F; <see cref="SpreadRows"/>): they span what the rows span, and keep the basis sparse where a
+    /// group (every side equal to the first) spreads it over the whole group. Null if there are no such groups, or a
+    /// difference is refused, so that the rows themselves must be taken to find which depend on which.
+    /// </summary>
+    private static FreedomResult? WhollyIndependent(Context context, double[] jacobian)
+    {
+        var spread = context.Spread;
+        if (!spread.Any)
+            return null;
+        var system = context.System;
+        int n = system.VariableCount;
+        var basis = new RowBasis(n, context.RankTolerance);
+        var values = new double[48];
+        foreach (int i in spread.Order)
+        {
+            var vars = spread.Variables[i];
+            int before = spread.Previous[i];
+            if (before < 0)
+            {
+                if (!basis.Offer(vars, context.Row(jacobian, i)))
+                    return null;
+                continue;
+            }
+
+            // The row less the one before it, by the difference's variables: each a derivative of one, the other's, or both's
+            ReadOnlySpan<int> mine = context.RowVariables[i], theirs = context.RowVariables[before];
+            ReadOnlySpan<double> a = context.Row(jacobian, i), b = context.Row(jacobian, before);
+            for (int k = 0; k < vars.Length; k++)
+            {
+                int p = mine.IndexOf(vars[k]), q = theirs.IndexOf(vars[k]);
+                values[k] = p < 0 ? -b[q] : q < 0 ? a[p] : a[p] - b[q];
+            }
+
+            if (!basis.Offer(vars, values.AsSpan(0, vars.Length)))
+                return null;
+        }
+
+        int dof = n - basis.Rank;
+        return new FreedomResult(dof, dof > 0 ? FreeEntities(context, basis.ComplementNorms()) : [], []);
     }
 
     /// <summary>A coefficient this small, relative to the rank tolerance, puts a row in no dependency: rounding, not structure.</summary>
