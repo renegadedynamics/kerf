@@ -2553,3 +2553,45 @@ judges them in order: the enclosure 4,129 to 3,869 ms on 2 processors (loaded ma
 | Bento, 36 extrude until | 28.409 | 26.260 | 26.234 | 26.168 | -7.9% |
 | Bento, 2 plate with hole | 2.225 | 2.251 | 2.204 | 2.242 | +0.8% (collections) |
 | Bento, total (MiB) | 98.839 | 96.211 | 96.064 | 96.037 | -2.8% |
+
+## Wasteful cases, closed out (unit 19C)
+
+*16 November 2026, decisions 32501 to 32509. Two other helpers shared the machine: **times here are from a loaded machine**
+and decide nothing. Shares are EventPipe allocation ticks and CPU samples of each case run warm in one process on 4
+processors (`tools/alloc-report.cs`, and the samples' stacks); before and after are bytes on every thread, alternate
+processes of phase19/base (c0a5a08b9, 0.8.0's code) and the branch.*
+
+**The list** (decision 32501), by what a user would notice, from 0.8.0's bench and the users' cases:
+
+| Case | Where it goes | Done |
+|---|---|---|
+| The shaft gauge, 3.4 GB a build | ChFi3d's test of tangency 2.5% of the build, over half its chamfer's 143 MB; the progress lock 3.4% of the threads' time; `Tool.CurveOnPlane` 7.8% (its key 2.1%, copies 1.6%); the pave filler 58.5% | the test's samples (32502), the lock (32503) |
+| The enclosure, 2.8 GB a build | the pave filler 54%; the volume check 15% of bytes, 19% of time; placements 9% (2.7% in `CurveOnPlane`'s key); maps of ancestors 8% (`FillInternalShapes` 1.6%); 37% of the threads' time stopped for collections | the maps (32504) |
+| Ordinary chamfers, 2 to 5 MB | ChFi3d about half, the validity check 21%, the limit checks 3% to 8%, the contours 7.6%, the history 4.5%, the self-crossing check 4% | left (32506, 32507) |
+| Bento's examples | the test of tangency 1.5%, the progress lock 1.6% of time, the limit checks 0.3% | as above |
+
+**What changed** (decisions 32502 to 32505), every result the same to the last bit:
+
+| Bytes, MB | phase19/base | branch | |
+|---|---:|---:|---:|
+| The gauge's chamfer of 96 rims, alone | 51.3 | 23.7 | −54% |
+| `shaft-gauge`, a build | 3,381 | 3,245 | −4.0% |
+| `enclosure`, a build | 2,805 | 2,763 | −1.5% |
+| `enclosure-v0.16`, a build | 2,792 | 2,747 | −1.6% |
+| `fuse-boss` | 11.76 | 11.60 | −1.3% |
+| `fuse-detent` | 15.84 | 15.69 | −1.0% |
+| the four chamfer cases | 2.02 to 5.39 | the same, `collapse-housing` −1.1% | |
+| Bento's eleven, summed | 101.3 | 100.1 | −1.2% (ranges overlap) |
+| The Booleans suite, simple / complex | 1,609 / 1,068 | 1,595 / 1,065 | −0.9% / −0.3% |
+
+By change: the test of tangency's samples, the gauge's chamfer −40% with its local properties kept and −54% with the
+analysis too, the gauge −3.2%; the internal shapes' maps, the enclosures −1.6% and −1.7%, the fuses −1.3% and −1.5%, the
+gauge −1.0%; the classifier's copies, the gauge −0.5%; the progress lock, no bytes, 3.4% of the gauge's threads' time to
+0.0% (0.6% of the enclosure's).
+
+**Left** (decisions 32506, 32507): the limit checks build their own map of the faces round the edges, three on a chamfer of
+edges at corners, and read widths through small LINQ temporaries, 2% to 4% of operations of a few megabytes; the volume and
+validity checks, which are proofs; `CurveOnPlane`'s key, whose chain lets moved copies share projections; copies for
+callers that keep the curve; the validity analyzer's locks (0.8% of time); the collections' share, which follows the
+bytes. **15F is closed** (decision 32509). The times, and the release bench against 0.8.0's, are for a quiet window:
+`quiet-19c.sh` in kerf-tools `work/wt-19c-quiet`.
