@@ -1,0 +1,10 @@
+maxc.cs(13,98): warning CS8602: Dereference of a possibly null reference.
+1.5: ok 35774.894 valid True
+1.59: ok 35756.508 valid True
+1.6: ok 35754.401 valid True
+1.62: ok 35750.150 valid True
+1.65: ok 35743.678 valid True
+1.68: ok 35737.092 valid True
+1.69: ok 35734.872 valid True
+1.699: ok 35732.862 valid True
+exit 0
