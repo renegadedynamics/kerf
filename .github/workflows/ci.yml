@@ -9,7 +9,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, phase19/ci]
+    branches: [main]
 
 # A newer push to a pull request or branch cancels its older run; main's runs each finish
 concurrency:

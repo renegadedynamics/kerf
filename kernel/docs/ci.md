@@ -54,7 +54,8 @@ solve (decision 2482), and is the same on all three.
 So on Linux those four suites run as a report: each job's summary lists the tests that differed. On 16 November 2026
 they were 164 of the oracle's 383, 144 of ModelingAlgorithms' 6,529, 6 of DataExchange's 478 and 4 of DrawLite's
 16,191; DrawLite's come from two corpus cases, `lowalgos/intss/bug29910_2` and `bug567_1`, whose OCCT scripts have
-TODOs of their own for Linux and for Windows, as native OCCT's results differ between them too. On macOS they don't
+TODOs of their own for Linux and for Windows, as native OCCT's results differ between them too. (A second run had a
+fifth: `DrawCaseProcessTests.A_cycle_that_holds_on_to_what_it_made_fails`, a check of memory growth, once.) On macOS they don't
 run, for want of runners. The tests below are left out of the suites that otherwise pass off Windows, by name, in
 `ci.yml`'s `LINUX_FILTER` and `MACOS_FILTER`:
 
@@ -70,6 +71,17 @@ run, for want of runners. The tests below are left out of the suites that otherw
 
 The three macOS-only differences are real outcomes, not last bits: a triangle 50,000 km across and fillets
 exactly at their limit, so they matter little in practice, but they are recorded (decision 32405).
+
+## Seen to fail once on Windows
+
+`Kerf.Modeling: ReliabilityTests.A_lofts_chamfer_past_its_time_limit_fails_saying_so` failed on `windows-latest` in one
+of four runs (16 November 2026; the chamfer succeeded where a 1 s limit should have stopped it) and passed when the job
+was run again. Its sibling's comment gives the chamfer 11 to 14 s on Windows, built by Kerf's own construction after
+ChFi3d fails at the loft's top corners; the limit applies only to that construction, so a run in which ChFi3d builds the
+chamfer has no limit to pass. On Linux and macOS the chamfer is built in 141 ms with a volume of 740.85236, which
+suggests ChFi3d builds it there (inferred, not traced). Which way ChFi3d goes at those tangent corners depends on last bits, and on one Windows runner it went the other way: perhaps
+another processor, whose vector instructions the kernel's SIMD paths use differently (not verified). Rerun the job;
+if it recurs, the test wants a shape that ChFi3d fails on everywhere (decision 32405).
 
 ## Time and runners
 
