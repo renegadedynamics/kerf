@@ -4,7 +4,7 @@ Kerf.Modeling is a .NET 10 CAD modelling library: build123d's API, in C#, over K
 Open CASCADE). This guide gets you from nothing to a part, a mesh and a STEP file, and covers what most often
 trips people up. If you know build123d, [name-map.md](name-map.md) lists every name that changed.
 
-Every example here was compiled and run against Kerf 0.7.0, and its volumes checked by hand.
+Every example here was compiled and run against Kerf 0.8.0, and its volumes checked by hand.
 
 ## 1. Setting up
 
@@ -12,7 +12,7 @@ You need the .NET 10 SDK (`dotnet --version` shows 10.0 or later). The quickest 
 `dotnet run`: no project file needed.
 
 ```csharp
-#:package Kerf.Modeling@0.7.0
+#:package Kerf.Modeling@0.8.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -31,7 +31,7 @@ runs are quick.
 
 - `#:property PublishAot=false` stops a file-based app from pulling in the native-compilation package, which isn't
   needed and gives a NuGet warning.
-- In a project instead: `dotnet add package Kerf.Modeling --version 0.7.0`. It brings the four kernel packages with it.
+- In a project instead: `dotnet add package Kerf.Modeling --version 0.8.0`. It brings the four kernel packages with it.
 - The packages carry IL only (from 0.8.0), the same on every platform, so `dotnet run` compiles Kerf with the JIT as it
   goes. For a faster start, an application sets `PublishReadyToRun` when it publishes
   (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`), which compiles Kerf ahead of time with it.
@@ -755,17 +755,15 @@ by id and as Kerf edges, which `MakeFace` and `MakeRegions` take. build123d has 
 exact positions), so nothing here has a build123d counterpart. Its own documentation is in
 [sketching/docs](../../sketching/docs/model.md).
 
-The examples in this section were run against Kerf.Sketching 0.1.0's preview packages, and their numbers checked by
-hand.
+The examples in this section were run against Kerf.Sketching 0.8.0's packages, and their numbers checked by hand.
 
 ### The package
 
-Kerf.Sketching is a package of its own with **its own version line**: 0.1.0, with `0.1.0-preview.N` builds along the
-way, separate from Kerf's, so a solver preview needs no Kerf release. It depends on Kerf.Modeling, which it brings with
-it, with the kernel's packages.
+Kerf.Sketching is a package of its own, versioned with Kerf from 0.8.0, its first release. It depends on Kerf.Modeling,
+which it brings with it, with the kernel's packages.
 
 ```csharp
-#:package Kerf.Sketching@0.1.0-preview.1
+#:package Kerf.Sketching@0.8.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;     // Point2D
@@ -775,7 +773,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 ```
 
-In a project: `dotnet add package Kerf.Sketching --version 0.1.0-preview.1`. Each Kerf.Sketching names the Kerf.Modeling
+In a project: `dotnet add package Kerf.Sketching --version 0.8.0`. Each Kerf.Sketching names the Kerf.Modeling
 it was built and checked with as the least it takes; to use a later Kerf.Modeling, reference that too.
 
 ### The model
@@ -919,7 +917,7 @@ Point3D corner = upright.GlobalPoint("top.start");    // (40, 0, 20): the same n
 Result<Sketch> uprightRegions = MakeRegions(upright.Edges().Select(e => (Shape)e.Edge), Plane.XZ);
 ```
 
-**Kerf.Sketching 0.1.0 has no construction geometry:** every line, circle and arc is an edge. Leave guides out of what
+**Kerf.Sketching 0.8.0 has no construction geometry:** every line, circle and arc is an edge. Leave guides out of what
 you give `MakeFace`, by id (the hexagon below), or give everything to `MakeRegions` and choose the faces you want.
 
 ### The classic sketches

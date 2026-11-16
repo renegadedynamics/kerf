@@ -5,6 +5,100 @@ version may break the API.
 
 ## Unreleased
 
+- `tools/pack-nuget.ps1` packs Kerf.Sketching, on its own version line, with the five packages or alone
+  (`-Packages All`, `Kerf` or `Sketching`; `-SketchingSuffix`; `-SketchingDependsOn` and `-DependencySource` when it is
+  packed alone), always depending on a Kerf.Modeling that exists, and checks every package's Kerf dependencies in its
+  nuspec. Its smoke test also solves sketches with Kerf.Sketching, to the same bits in every build of the smoke test
+  (decision 2497).
+- **A chamfer's length within tolerance of its limit, either way, is the limit, as a fillet's radius is.** On a circular
+  rim a chamfer built at its limit and failed a hair past it: a cylinder of 5 by 10, its top rim chamfered 5, is a cone
+  on a cylinder, but 5 + 1e-9 failed. It now gives the same cone, and so do the cone's base, a truncated cone's rims, a
+  blind hole's floor and a boss's top. On straight edges, a hair short of a face's width now gives what the width does:
+  10 − 1e-9 on one edge of a 10 mm cube is half the cube, where it failed; where the width can't be built yet, a hair
+  short of it now says so too, where it built a sliver face 1e-9 wide. **Changes results that worked:** those slivers,
+  and a rounded outline's chamfer within 1e-7 short of its arcs' radius, now fail as at the limit (decision 2523).
+- **What a chamfer that doesn't fit says fits is the real limit.** Past both an arc's radius and a face's width, it said
+  the arc's: on a cylinder of 5 by 4, a chamfer of 20 on its top rim said 5, and at 5 it then said 4. It now says the
+  less, 4 for the top rim and 2 for both rims, as a fillet does; three such cases said a limit at which the result was
+  broken (decision 2524).
+- **Breaking: the packages carry IL only,** in `lib/net10.0`, the same files on every platform, and no longer the
+  ReadyToRun build for Windows x64 in `runtimes/win-x64/lib/net10.0` that 0.7.0 added. This is the third change to the
+  packages' layout in three releases: 0.3.0 to 0.6.0 carried only that build, in `lib`, which didn't load elsewhere;
+  0.7.0 carried it beside the IL; 0.8.0 carries the IL alone. No code changes. The packages are a quarter of their size
+  (the five 34.2 MB to 8.9 MB), but a fresh process now compiles Kerf with the JIT as it goes, so on Windows x64 the
+  first operations are slower, by about a third of the opening of Bento's examples. **An application that wants faster
+  startup sets `PublishReadyToRun` when it publishes** (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`, or
+  `<PublishReadyToRun>true</PublishReadyToRun>` with a `RuntimeIdentifier`), which compiles Kerf ahead of time with it,
+  for whichever platform it publishes for; adding `--opt-cross-module:*;--Ot` as `PublishReadyToRunCrossgen2ExtraArgs`
+  compiles Kerf as 0.7.0's build was. A host that copied `runtimes/win-x64` out of the packages itself takes `lib` now
+  (decisions 2537 and 2539).
+- `tools/pack-nuget.ps1` packs IL only, and `-NoReadyToRun` has gone. It checks each package holds exactly the files
+  expected, runs its smoke test's linux-x64 and osx-arm64 builds too (on Windows x64's runtime), and publishes the smoke
+  test with `PublishReadyToRun` to check an application still compiles Kerf ahead of time, solving Kerf.Sketching's
+  sketches to the same bits in every run. `tools/release-check.ps1` compares the last release and the candidate JIT
+  against JIT, as their packages' layouts differ, or with `-ReadyToRun` both published ReadyToRun (decisions 2539 and
+  2540).
+- **Chamfers at their limit where faces close to a point or a line are built,** on a convex solid of flat faces with
+  one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces' centres, its top
+  loop at 5 a pyramid on a 10 × 10 × 5 box, two or three edges at a corner at 10 what's left past those planes, a box's
+  top that isn't square a hip roof, a prism's or a pyramid's loop a pyramid. All failed, saying the chamfer couldn't be
+  built yet or wasn't valid. They're cut by the chamfers' planes in one Boolean and proved by the volume and area of the
+  planes' polytope, worked out apart from it; within the tolerance either way they give the same. A corner of three
+  chamfered edges that aren't square to each other, which ChFi3d fills another way, still fails at the limit, saying it
+  can't be built yet (decision 2554).
+- **A chamfer's limit on a flat face whose edges it steps in is where they close up,** not only a four-sided face's
+  width: a regular hexagon's top at its apothem, a triangle's at its inradius, a triangle's one edge at its height over
+  it. `ChamferLimit` and `ChamferSizeLimit` give it, and past it `Chamfer` refuses before ChFi3d, as past an arc, saying
+  "the most that fits is 4.330127019, where its edge on a face beside them closes to a point". A hexagonal prism's top
+  loop said 8, its sides' height, and every length past the apothem failed; eight of the limit sweep's were wrong. **Changes what
+  failures say:** past those limits the chamfer failed already, saying only that it failed (decision 2555).
+- **Fillets and chamfers at their limits on prisms whose faces don't meet at right angles.** A face that's a convex polygon
+  (a triangle's or a hexagon's top) now limits a fillet or chamfer where the contact lines of the edges on it leave nothing
+  of it: a hexagonal prism's top loop at its apothem, a triangle's at its inradius, one top edge at the top's furthest
+  corner from it. The limit said was the sides' height or another face's width, and wrong: a hexagon of radius 5, 8 high,
+  said 8 for its top, which is used up at 4.330127019. `FilletLimit`, `ChamferLimit` and the refusals say the real one.
+  **Changes a result that worked:** that top at 4.4, which ChFi3d built with no top face left for the fillet to be tangent
+  to, is refused, saying 4.330127019 fits (decision 2560; with units 18C and 18E, one rule: decision 2557).
+- **At those limits they're built**, each checked by its volume and area from the planes: a triangular prism's every edge
+  to a capsule, its top loop to a point, three edges at a corner, one top edge whose fillet runs out through two faces at
+  each end, and chamfers on straight edges apart on a convex solid, which are plane cuts (also below a limit, where ChFi3d
+  fails, as on an obtuse triangle's top edge from 3.99). A corner's ball now reaches a sharp corner, where it left the tip
+  as a separate solid. Only failures change; chamfers whose faces meet at a point are still refused at their limits
+  (decision 2561).
+- **Two fillets or chamfers that meet at a corner at different angles are checked, and a wrong result fails.** On a
+  hexagonal prism, an upright edge and a top edge at one corner, chamfered 4.4, gave a valid result with more left than a
+  chamfer of 4.3 (and a fillet the same). The chamfer is now built from its planes (unit 18C's construction), and the
+  fillet fails, saying the result is wrong there and giving both volumes. Where it's
+  right, nothing changes (decision 2562).
+- **A rim's chamfer at its limit is built, as its fillet is, by a turned tool checked by Pappus.** Where a chamfer uses up
+  the wall between two rims or a disc to its centre, ChFi3d can't build it: a cylinder of 5 by 4 with its top rim
+  chamfered 4, or both rims at 2, failed saying it couldn't be built yet. It now builds (a cone down to the bottom rim on
+  a disc of 1; two chamfers sharing the wall), as do both rims of a cylinder of 5 by 10 at 5 (two cones base to base, of
+  volume 2·π·25·5/3), of 8 by 10 at 5, a hole's two rims at half its wall and its top rim at the wall's height, a blind
+  hole's top rim at its depth, and a boss's root at its height (decision 2556).
+- **Convex and concave edges at a limit together are built,** the concave ones' tools added and then the convex ones'
+  cut, checked together: a blind hole's top rim and floor sharing its wall, a boss's top and root, fillets or chamfers,
+  and an L's or a T's upright edges where they use up its arms' ends. **Rims mixed with other edges,** where the fillet as
+  one fails, are rounded rims first, then the rest: every edge of a plate with a hole, at half its thickness (decision
+  2556).
+- **A flat face that turns back into itself limits a fillet or a chamfer by its arms,** between an edge and a parallel
+  edge facing it: an L's top loop, its arms 6 wide, fits 3, where it said 8, the height of its sides, and the fillet
+  builds at 3. With 18C's insets this is one rule: a four-sided face has its width, a convex face its inset (now for
+  fillets too: a hexagonal prism's top loop fillet fits its apothem, and builds there), and any other face of straight
+  edges its arms. At such a limit ChFi3d isn't asked for a fillet, only Kerf's own constructions; a chamfer at an arm
+  can't be built yet (decision 2557).
+- **A chamfer past a face's width that ChFi3d builds broken says what fits,** "the most that fits is 5, …", first, where
+  it said only that the result wasn't valid (decision 2558).
+- **Fixes a wrong result: round a re-entrant corner, as an L's top loop at its inner corner, a fillet was valid and wrong
+  in 0.7.0,** ChFi3d mitring the two fillets where the ball pivots: an L 20 by 20, arms 6 wide, 8 tall, its top loop at 1
+  was 1615.215334 and is now 1615.235908, the plan inset by the radius layer by layer, with a torus at the corner. Kerf's
+  construction is taken in ChFi3d's place there; it costs some twenty times the bytes on such a corner (2.56 MB to
+  53.3 MB on that L), the owner's choice, and is to be made cheaper. Fillets with no such corner don't pay it. Where it can't build every edge asked, the edges at
+  such corners are built by it and the rest then as usual, as an open box's rim, round its pocket and its outside. **Where
+  Kerf's construction can't build such a corner** (radii that differ there, or arcs beside it, as OCCT #1430's part), the
+  fillet now fails, naming the corner, where it returned ChFi3d's mitre: **changes results that worked, which were
+  wrong.** Every edge of an L or a T, whose concave upright edge rounds the corner, was right and is unchanged (decision
+  2559).
 ## 0.7.0
 
 - **Kerf runs wherever Swarf does:** the packages load on Linux, macOS and Windows on Arm (IL in `lib`, the Windows x64
