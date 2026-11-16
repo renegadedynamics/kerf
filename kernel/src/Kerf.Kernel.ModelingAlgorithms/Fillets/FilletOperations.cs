@@ -308,13 +308,6 @@ public static class FilletOperations
                     {
                         return proved;
                     }
-
-                    // Where two edges meet round a re-entrant corner, ChFi3d mitres them where the ball pivots: Kerf's construction,
-                    // which is proved, in its place where it builds them (unit 18E)
-                    if (options.CheckResult && FilletLimits.PivotsInstead(solid, specs, options) is { } pivoted)
-                    {
-                        return pivoted;
-                    }
                     built = outcome;
                     return outcome;
                 }

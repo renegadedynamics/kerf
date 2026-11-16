@@ -15,7 +15,8 @@ namespace Kerf.Fillets;
 /// radius has: a torus, as <see cref="BuildCorners"/> builds it (decision 1908) and as <c>FilletLimitSweepTests</c> proves layer by layer.
 /// ChFi3d instead carries the two cylinders on past the corner until they meet, which takes off more, so its result there, though valid,
 /// is wrong: an L of 20 with arms 6 wide and 8 tall, its top loop at 1, 1615.215 for 1615.236. Where Kerf's construction builds the edges
-/// asked, which its check against the planes proves, it's taken in ChFi3d's place.
+/// asked, which its check against the planes proves, it could be taken in ChFi3d's place; but it costs some twenty times ChFi3d's bytes
+/// (52.9 MB for 2.6 MB on that L), past what the owner allows without asking (decision 32104), so it isn't called yet: the tests ask it.
 /// </summary>
 internal static partial class FilletLimits
 {
