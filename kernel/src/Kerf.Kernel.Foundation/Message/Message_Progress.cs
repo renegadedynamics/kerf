@@ -51,6 +51,23 @@ internal sealed class ProgressIndicator
 
     internal void Increment(double step)
     {
+        // With nothing to report to, only the position moves: swapped in without the lock, which a parallel Boolean's jobs,
+        // each closing its range, otherwise queued on (unit 19C). The same sums, as each step is added to the position as
+        // it then stands, in whatever order the threads arrive, as under the lock
+        if (_progress is null)
+        {
+            double seen = Volatile.Read(ref _position);
+            while (true)
+            {
+                double was = Interlocked.CompareExchange(ref _position, Math.Min(1.0, seen + step), seen);
+                if (BitConverter.DoubleToInt64Bits(was) == BitConverter.DoubleToInt64Bits(seen))
+                {
+                    return;
+                }
+                seen = was;
+            }
+        }
+
         // Reported inside the lock, so that threads' reports arrive one at a time and in order (decision 1903)
         lock (_lock)
         {

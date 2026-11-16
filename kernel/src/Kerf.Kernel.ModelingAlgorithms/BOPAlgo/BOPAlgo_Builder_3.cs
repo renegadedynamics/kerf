@@ -645,6 +645,21 @@ internal partial class BooleanBuilder
         lSd.Clear();
         //
         nbS = _ds.SourceShapeCount;
+
+        // Kerf (unit 19C): the maps of the solids' vertices and edges below are read only for the internal shapes, of the
+        // arguments and the solids; with none, nothing reads them and step 4 returns. OCCT made them for every solid of every
+        // Boolean, nearly all of which have none
+        bool anyInternal = msi.Count > 0;
+        for (i = 0; i < nbS && !anyInternal; ++i)
+        {
+            ShapeInfo aSI = _ds.ShapeInfo(i);
+            if (aSI.ShapeType() == ShapeType.Solid)
+            {
+                mx.Clear();
+                OwnInternalShapes(aSI.Shape(), mx);
+                anyInternal = mx.Count > 0;
+            }
+        }
         for (i = 0; i < nbS; ++i)
         {
             ShapeInfo aSI = _ds.ShapeInfo(i);
@@ -693,9 +708,12 @@ internal partial class BooleanBuilder
                     Shape sp = it.Value();
                     if (mFence.Add(sp))
                     {
-                        Exploration.MapShapesAndAncestors(sp, ShapeType.Vertex, ShapeType.Edge, mSx);
-                        Exploration.MapShapesAndAncestors(sp, ShapeType.Vertex, ShapeType.Face, mSx);
-                        Exploration.MapShapesAndAncestors(sp, ShapeType.Edge, ShapeType.Face, mSx);
+                        if (anyInternal)
+                        {
+                            Exploration.MapShapesAndAncestors(sp, ShapeType.Vertex, ShapeType.Edge, mSx);
+                            Exploration.MapShapesAndAncestors(sp, ShapeType.Vertex, ShapeType.Face, mSx);
+                            Exploration.MapShapesAndAncestors(sp, ShapeType.Edge, ShapeType.Face, mSx);
+                        }
                         lSd.Append(sp);
                     }
                 }
@@ -704,9 +722,12 @@ internal partial class BooleanBuilder
             {
                 if (mFence.Add(s))
                 {
-                    Exploration.MapShapesAndAncestors(s, ShapeType.Vertex, ShapeType.Edge, mSx);
-                    Exploration.MapShapesAndAncestors(s, ShapeType.Vertex, ShapeType.Face, mSx);
-                    Exploration.MapShapesAndAncestors(s, ShapeType.Edge, ShapeType.Face, mSx);
+                    if (anyInternal)
+                    {
+                        Exploration.MapShapesAndAncestors(s, ShapeType.Vertex, ShapeType.Edge, mSx);
+                        Exploration.MapShapesAndAncestors(s, ShapeType.Vertex, ShapeType.Face, mSx);
+                        Exploration.MapShapesAndAncestors(s, ShapeType.Edge, ShapeType.Face, mSx);
+                    }
                     lSd.Append(s);
                     msOr.Add(s);
                 }

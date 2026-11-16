@@ -58,6 +58,8 @@ internal class SurfaceContinuity
     private double _gap;
     private bool _isDone;
     private StatusErrorType _errorStatus;
+    private readonly SLProps? _props1;
+    private readonly SLProps? _props2;
 
     private void SurfC0(SLProps surf1, SLProps surf2)
     {
@@ -373,10 +375,22 @@ internal class SurfaceContinuity
                                            Surface surf2, Continuity order, double epsNul = 0.001,
                                            double epsC0 = 0.001, double epsC1 = 0.001, double epsC2 = 0.001,
                                            double epsG1 = 0.001, double percent = 0.01, double maxlen = 10000)
+        : this(null, null, epsNul, epsC0, epsC1, epsC2, epsG1, percent, maxlen)
     {
-        double pard1, parf1, pard2, parf2;
+        AnalyseAt(curv1, curv2, u, surf1, surf2, order);
+    }
 
-        _typeCont = order;
+    /// <summary>
+    /// The tolerances only, for <see cref="AnalyseAt"/>, with the points' local properties worked out in
+    /// <paramref name="props1"/> and <paramref name="props2"/> (<see cref="SLProps.Reset"/>) where given, instead of in new
+    /// ones. Kerf (unit 19C), for a caller that samples an edge: ChFi3d's test of tangency made this object and two local
+    /// properties at every sample.
+    /// </summary>
+    internal SurfaceContinuity(SLProps? props1, SLProps? props2, double epsNul, double epsC0, double epsC1, double epsC2,
+                               double epsG1, double percent = 0.01, double maxlen = 10000)
+    {
+        _props1 = props1;
+        _props2 = props2;
         _myepsnul = epsNul;
         _myepsC0 = epsC0;
         _myepsC1 = epsC1;
@@ -384,6 +398,23 @@ internal class SurfaceContinuity
         _myepsG1 = epsG1;
         _myperce = percent;
         _mymaxlen = maxlen;
+        _isDone = true;
+    }
+
+    /// <summary>
+    /// What the constructor with curves analyses, in this object: every result as a new one from that constructor, with
+    /// these tolerances, would hold, whatever an earlier analysis here left.
+    /// </summary>
+    internal void AnalyseAt(Curve2D curv1, Curve2D curv2, double u, Surface surf1, Surface surf2, Continuity order)
+    {
+        double pard1, parf1, pard2, parf2;
+
+        _contC0 = _contC1U = _contC1V = _contC2U = _contC2V = _contG1 = 0;
+        _lambda1U = _lambda2U = _lambda1V = _lambda2V = 0;
+        _eta1 = _eta2 = _eta = _zeta1 = _zeta2 = _zeta = _alpha = 0;
+        _gap = 0;
+        _errorStatus = default;
+        _typeCont = order;
         _isDone = true;
 
         pard1 = curv1.FirstParameter;
@@ -406,30 +437,32 @@ internal class SurfaceContinuity
         }
     }
 
-    // The switch both constructors with surfaces repeat in OCCT (decision 742's pattern)
+    // The switch both constructors with surfaces repeat in OCCT (decision 742's pattern); the local properties in the
+    // caller's objects where it gave them
     private void Analyse(Surface surf1, double u1, double v1, Surface surf2, double u2, double v2, Continuity ordre)
     {
+        SLProps? props1 = _props1, props2 = _props2;
         switch (ordre)
         {
             case C0:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 0, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 0, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 0);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 0);
                 SurfC0(surfa1, surfa2);
                 break;
             }
             case C1:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 1, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 1, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 1);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 1);
                 SurfC0(surfa1, surfa2);
                 SurfC1(surfa1, surfa2);
                 break;
             }
             case C2:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 2, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 2, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 2);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 2);
                 SurfC0(surfa1, surfa2);
                 SurfC1(surfa1, surfa2);
                 SurfC2(surfa1, surfa2);
@@ -437,16 +470,16 @@ internal class SurfaceContinuity
             }
             case G1:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 1, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 1, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 1);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 1);
                 SurfC0(surfa1, surfa2);
                 SurfG1(surfa1, surfa2);
                 break;
             }
             case G2:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 2, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 2, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 2);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 2);
                 SurfC0(surfa1, surfa2);
                 SurfG1(surfa1, surfa2);
                 SurfG2(surfa1, surfa2);
@@ -455,6 +488,16 @@ internal class SurfaceContinuity
             default:
                 break;
         }
+    }
+
+    private SLProps Props(SLProps? kept, Surface surf, double u, double v, int order)
+    {
+        if (kept is null)
+        {
+            return new SLProps(surf, u, v, order, _myepsnul);
+        }
+        kept.Reset(surf, u, v, order, _myepsnul);
+        return kept;
     }
 
     private void CheckDone()
