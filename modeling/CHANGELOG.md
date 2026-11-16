@@ -5,6 +5,18 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+## 0.7.0
+
+- **New:** `MakeRegions`, a face for every bounded region of any curves in a plane, as Fusion's profiles;
+  `Selector.For` for a set of picks, its suggestions ranked by total cost.
+- **Wrong is loud:** `MakeFace` fails with `modeling.curves-left-out` where it kept the first loop and dropped the rest
+  of the curves, whatever their order; a 1D fillet or chamfer of a curve of several pieces keeps them all; a chamfer
+  that can't end where its faces meet smoothly says so (`fillet.tangent-end`).
+- **Everywhere:** the package loads on Linux and macOS, runs under WebAssembly AOT, and uses threads in a browser that
+  has them (see the kernel's CHANGELOG).
+- **Breaking:** `MakeFace` throws where it silently dropped curves; `Selector.For` orders its suggestions by cost and
+  refuses a `count` below 1.
+
 - **Selectors for several picks:** `Selector.For(shape, picked)` takes a set of faces, edges or vertices, all of one
   kind, and finds selectors that select exactly that set, such as a box's four top edges giving
   `Edges().GroupBy(Axis.Z).Last()` (Swarf's request 7). Each is applied to the shape before it is returned.

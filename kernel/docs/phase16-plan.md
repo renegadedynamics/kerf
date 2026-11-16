@@ -5,6 +5,9 @@
 > requests (`swarf/docs/kerf-requests.md`, 15 November 2026) were reviewed and these units agreed for 0.7.0. The owner
 > chose to detect browser threads at run time rather than ship a second target framework, added 16F and 16G for
 > Swarf's requests 8 and 9 the same day, and capped browser threads at 4 for now.
+>
+> **0.7.0 prepared, 16 November 2026** (decision 2521), for the owner to publish. What's left is in "After 0.7.0"
+> below; the constraint solver, Kerf.Sketching, is phase 17 (`phase17-plan.md`), on a version line of its own.
 
 ## The goal
 
@@ -30,7 +33,9 @@ where the faces meet tangentially, waits until a user needs it.
 
 0.7.0, as 0.6.0 (decision 2462): a quiet window for the corpus and bench (`kerf-tools/scripts/quiet-release.sh`), the
 release check against 0.6.0's packages, the guide's examples on the packages; and, new with 16A, a check that the
-packages load on Linux.
+packages load on Linux. Done on 16 November (decision 2521): the corpus identical to 0.6.0's, speed level, the
+release check passing; Linux by `pack-nuget.ps1`'s cross-platform checks, a real run waiting for Swarf's CI. The
+rig's baseline is now 0.7.0's run (decision 2522).
 
 ## After 0.7.0
 
