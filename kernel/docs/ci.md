@@ -1,6 +1,6 @@
 # Continuous integration
 
-`.github/workflows/ci.yml` (unit 19B, decisions 32401 to 32405) runs on every pull request to `main` and every push to
+`.github/workflows/ci.yml` (unit 19B, decisions 2587 to 2591) runs on every pull request to `main` and every push to
 `main`, on GitHub's hosted runners: Windows x64 (`windows-latest`), Linux x64 (`ubuntu-latest`) and macOS arm64
 (`macos-latest`). A newer push to a pull request cancels its older run; runs on `main` each finish.
 
@@ -34,7 +34,7 @@ keyed on `occt-version.json`'s hash, so a new OCCT version fetches them again. A
 **The oracle's processor count.** `DistShapeShape` splits its work by processor count, as OCCT does, and the split
 decides which solutions it finds first (decision 447); the oracle's recordings were made on 24 logical processors.
 The runners have 3 or 4, where `Distmini_matches_native_values_and_solutions` fails, so the oracle's jobs set
-`DOTNET_PROCESSOR_COUNT=24` (decision 32404). Locally the rule is unchanged: run the oracle without the variable, on a
+`DOTNET_PROCESSOR_COUNT=24` (decision 2590). Locally the rule is unchanged: run the oracle without the variable, on a
 machine with 24.
 
 ## Off Windows: the kernel's results aren't Windows' to the bit
@@ -48,7 +48,7 @@ the three (`Math.Tan(1e22)`, say, is `BFFA0F79C1B6B258` on Windows and `...B257`
 so its results off Windows can differ in the last bits from Windows', and where a result is near a threshold (a
 tolerance, a limit, whether a wire closes) the difference can change an outcome. The kernel's suites that compare
 with native OCCT's results bit for bit, as recorded on Windows x64 (the oracle, the `*NativeTests`, the corpus's
-recorded statuses), differ off Windows for that reason (decision 32402). Kerf.Sketching doesn't use `Math` in a
+recorded statuses), differ off Windows for that reason (decision 2588). Kerf.Sketching doesn't use `Math` in a
 solve (decision 2482), and is the same on all three.
 
 So on Linux those four suites run as a report: each job's summary lists the tests that differed. On 16 November 2026
@@ -70,7 +70,7 @@ run, for want of runners. The tests below are left out of the suites that otherw
 | `Kerf.Modeling: FilletRimSweepTests.A_fine_sweep_either_side_changes_outcome_once` | runs | out | the same limit |
 
 The three macOS-only differences are real outcomes, not last bits: a triangle 50,000 km across and fillets
-exactly at their limit, so they matter little in practice, but they are recorded (decision 32405).
+exactly at their limit, so they matter little in practice, but they are recorded (decision 2591).
 
 ## Seen to fail once on Windows
 
@@ -81,7 +81,7 @@ ChFi3d fails at the loft's top corners; the limit applies only to that construct
 chamfer has no limit to pass. On Linux and macOS the chamfer is built in 141 ms with a volume of 740.85236, which
 suggests ChFi3d builds it there (inferred, not traced). Which way ChFi3d goes at those tangent corners depends on last bits, and on one Windows runner it went the other way: perhaps
 another processor, whose vector instructions the kernel's SIMD paths use differently (not verified). Rerun the job;
-if it recurs, the test wants a shape that ChFi3d fails on everywhere (decision 32405).
+if it recurs, the test wants a shape that ChFi3d fails on everywhere (decision 2591).
 
 ## Time and runners
 
