@@ -309,7 +309,7 @@ public static partial class Shape3DExtensions
     private static Result<Built<Shape>> ThickSolid(Shape shape, List<Face> openings, double thickness, OffsetOptions options, string what)
     {
         // With no openings the kernel's thick solid is the offset turned inside out when outwards. One that kept a face moved past
-        // its centre is wrong however it's repaired (decision 32605)
+        // its centre is wrong however it's repaired (decision 2582)
         var thick = shape.ThickSolid(openings, thickness, options);
         if (PassedACentre(thick))
             return thick;

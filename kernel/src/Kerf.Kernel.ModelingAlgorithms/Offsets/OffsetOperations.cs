@@ -103,7 +103,7 @@ public static class OffsetOperations
                 throw new KernelArgumentException($"Only a face or a shell can be thickened, not a {s.Type}.", nameof(shape));
             }
             NonZero(thickness, nameof(thickness));
-            // One face is refused at or past a centre it curves about, before OCCT turns its offset inside out (decision 32601)
+            // One face is refused at or past a centre it curves about, before OCCT turns its offset inside out (decision 2578)
             var faces = s.AllFaces();
             if (options.CheckResult && faces.Length == 1 && OffsetLimits.Thickening(faces[0], thickness) is { } tooLarge)
             {

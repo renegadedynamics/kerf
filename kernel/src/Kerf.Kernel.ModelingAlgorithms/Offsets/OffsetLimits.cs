@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// How far a face can be offset towards the side it curves to before the offset passes a centre of curvature (decisions 32601 to 32604):
+/// How far a face can be offset towards the side it curves to before the offset passes a centre of curvature (decisions 2578 to 2581):
 /// a cylinder's axis, a sphere's centre, a torus's tube or axis, a cone's axis at its narrow end. Past that the offset surface
 /// turns inside out, and OCCT builds from it, without a word, a solid that every check calls valid: a cylinder of radius 5
 /// thickened inwards by 6 came out as the tube of an inward thickening by 4.

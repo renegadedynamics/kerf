@@ -7,7 +7,7 @@ using OffsetOperations = Kerf.Offsets.OffsetOperations;
 
 /// <summary>
 /// Thickening a curved face towards a centre it curves about by its radius or more is refused, saying the most that fits; an
-/// offset or wall that keeps a face moved past its centre fails (decisions 32601 to 32604; Swarf's request 11). Each case at, under and past
+/// offset or wall that keeps a face moved past its centre fails (decisions 2578 to 2581; Swarf's request 11). Each case at, under and past
 /// its limit; what builds under the limit builds as it did.
 /// </summary>
 public class ThickenLimitTests

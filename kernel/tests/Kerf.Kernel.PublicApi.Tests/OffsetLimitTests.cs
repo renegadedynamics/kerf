@@ -10,7 +10,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// A face offset past a centre it curves about turns inside out, and OCCT built a solid from it that every check called valid
-/// (decisions 32601 and 32604; Swarf's request 11): thickening refuses it, and an offset or wall that keeps such a face fails.
+/// (decisions 2578 and 2581; Swarf's request 11): thickening refuses it, and an offset or wall that keeps such a face fails.
 /// </summary>
 public class OffsetLimitTests
 {
