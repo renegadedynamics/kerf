@@ -1,0 +1,897 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Kerf.Sketching.Numerics;
+using Kerf.Sketching.Solving;
+
+namespace Kerf.Sketching.Diagnostics;
+
+/// <summary>How much a solve diagnoses (sketching/docs/diagnostics.md gives what each part costs).</summary>
+internal enum DiagnosticsDepth : byte
+{
+    /// <summary>Everything: the degrees of freedom and free coordinates, redundancy and flips on a success, the smallest conflicting set on a failure.</summary>
+    Full,
+
+    /// <summary>The degrees of freedom, redundancy and flips on a success; no free coordinates and no search for a conflict (for dragging).</summary>
+    Light,
+
+    /// <summary>Nothing beyond 17A's checks: the degrees of freedom are -1.</summary>
+    None,
+}
+
+/// <summary>What the diagnostics found: the error that fails the solve (if any), the warnings, and the freedom left.</summary>
+internal sealed record Diagnosis(SketchIssue? Error, ImmutableArray<SketchIssue> Warnings, int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> FreeEntities);
+
+/// <summary>
+/// The diagnostics of a solve (unit 17B; sketching/docs/diagnostics.md): the degrees of freedom and what is free, from the
+/// rank of the Jacobian at the solution; redundant constraints, by building a basis of its rows in id order; the
+/// smallest conflicting set, by a search over subsets re-solved from the drawing, certified by the Jacobian's structure;
+/// flips, by the signs of the drawing's configuration. Deterministic under decision 31003: only + − × ÷ and √ on the
+/// numbers, every sum in a fixed order, every list in the order of ids (ordinal), ties broken by id.
+/// </summary>
+internal static class SketchDiagnostics
+{
+    /// <summary>The 17A issue's codes after which the search for a conflict runs.</summary>
+    /// <summary>How many more rounds of the damped phase the second certificate may take to reach a stationary point.</summary>
+    private const int MoreRounds = 5;
+
+    private static bool Searches(SketchIssue issue) => issue.Code == SketchCodes.NotConverged || issue.Code == SketchCodes.Degenerate;
+
+    public static Diagnosis Analyse(SketchSystem system, SketchSolver.Outcome outcome, ConstrainedSketch solved, SketchIssue? issue, DiagnosticsDepth depth)
+    {
+        if (depth == DiagnosticsDepth.None)
+            return new Diagnosis(issue, [], -1, []);
+        var context = new Context(system);
+        var freedom = Freedom(context, outcome.X, depth == DiagnosticsDepth.Full);
+        if (issue is not null)
+        {
+            var error = issue;
+            if (depth == DiagnosticsDepth.Full && Searches(issue))
+                error = Conflict(context, issue) ?? issue;
+            return new Diagnosis(error, [], freedom.DegreesOfFreedom, freedom.Free);
+        }
+
+        var warnings = ImmutableArray.CreateBuilder<SketchIssue>();
+        warnings.AddRange(freedom.Redundant);
+        var flipped = Flips(system.Sketch, solved);
+        if (flipped is not null)
+            warnings.Add(flipped);
+        return new Diagnosis(null, warnings.ToImmutable(), freedom.DegreesOfFreedom, freedom.Free);
+    }
+
+    // ---- The system's view, shared by the parts ----
+
+    private sealed class Context
+    {
+        public Context(SketchSystem system)
+        {
+            System = system;
+            int n = system.VariableCount;
+            Labels = new string[n];
+            EntityOf = new int[n];
+            double minX = double.PositiveInfinity, maxX = double.NegativeInfinity, minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+            double radius = 0;
+            for (int e = 0; e < system.Entities.Length; e++)
+            {
+                var entity = system.Entities[e];
+                int o = system.Offset(entity.Id);
+                var names = entity.PointNames;
+                for (int p = 0; p < names.Length; p++)
+                {
+                    string point = names[p].Length == 0 ? entity.Id : entity.Id + "." + names[p];
+                    Labels[o + 2 * p] = point + ".x";
+                    Labels[o + 2 * p + 1] = point + ".y";
+                    EntityOf[o + 2 * p] = e;
+                    EntityOf[o + 2 * p + 1] = e;
+                    double x = system.Start[o + 2 * p], y = system.Start[o + 2 * p + 1];
+                    minX = Math.Min(minX, x);
+                    maxX = Math.Max(maxX, x);
+                    minY = Math.Min(minY, y);
+                    maxY = Math.Max(maxY, y);
+                }
+
+                if (entity is SketchCircle)
+                {
+                    int r = o + 2 * names.Length;
+                    Labels[r] = entity.Id + ".radius";
+                    EntityOf[r] = e;
+                    radius = Math.Max(radius, system.Start[r]);
+                }
+            }
+
+            // The sketch's extent, as drawn: the larger side of its points' bounding box, or its largest circle, at least 1 mm
+            double size = 1;
+            if (maxX >= minX)
+                size = Math.Max(size, Math.Max(maxX - minX, maxY - minY));
+            Size = Math.Max(size, 2 * radius);
+            RankTolerance = ConstrainedSketch.Tolerance / Size;
+
+            var isArc = new bool[system.Owners.Length];
+            var constraints = new List<int>();
+            for (int k = 0; k < system.Owners.Length; k++)
+            {
+                if (system.Sketch.TryGetEntity(system.Owners[k], out _))
+                    isArc[k] = true;
+                else
+                    constraints.Add(k);
+            }
+
+            IsArcOwner = isArc;
+            Constraints = [.. constraints];
+
+            // The rows in the order a basis takes them: arcs' own equations first (they belong to the entities, and are
+            // never named), then the constraints' rows in the order of their ids
+            var order = new List<int>();
+            for (int i = 0; i < system.Rows.Length; i++)
+            {
+                if (isArc[system.Rows[i].Owner])
+                    order.Add(i);
+            }
+
+            for (int i = 0; i < system.Rows.Length; i++)
+            {
+                if (!isArc[system.Rows[i].Owner])
+                    order.Add(i);
+            }
+
+            RowOrder = [.. order];
+        }
+
+        public SketchSystem System { get; }
+
+        /// <summary>Each variable's name, <c>"bottom.start.x"</c>, <c>"rim.radius"</c>.</summary>
+        public string[] Labels { get; }
+
+        /// <summary>Each variable's entity, as an index into the system's entities (id order).</summary>
+        public int[] EntityOf { get; }
+
+        /// <summary>The sketch's extent as drawn, in millimetres, at least 1.</summary>
+        public double Size { get; }
+
+        /// <summary>
+        /// The rank tolerance: a row of the Jacobian whose distance from the span of others, relative to its norm, is no
+        /// more than this counts as dependent on them, as does a coordinate the null space moves by no more than this.
+        /// <see cref="ConstrainedSketch.Tolerance"/> over the sketch's extent: an independent part that small can change
+        /// a residual by no more than the tolerance across the whole sketch.
+        /// </summary>
+        public double RankTolerance { get; }
+
+        /// <summary>Whether each owner is an arc (its own equation) rather than a constraint.</summary>
+        public bool[] IsArcOwner { get; }
+
+        /// <summary>The owners that are constraints, in the order of their ids.</summary>
+        public int[] Constraints { get; }
+
+        /// <summary>The rows, arcs' first, then constraints' in id order.</summary>
+        public int[] RowOrder { get; }
+
+        public (double[] R, double[] J) Evaluate(double[] x)
+        {
+            int m = System.Rows.Length, n = System.VariableCount;
+            var r = new double[m];
+            var j = new double[m * n];
+            SketchSolver.Evaluate(System, x, r, j);
+            return (r, j);
+        }
+    }
+
+    // ---- Degrees of freedom, free coordinates, redundancy ----
+
+    private sealed record FreedomResult(int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> Free, ImmutableArray<SketchIssue> Redundant);
+
+    private static FreedomResult Freedom(Context context, double[] x, bool coordinates)
+    {
+        var system = context.System;
+        int n = system.VariableCount;
+        var (_, jacobian) = context.Evaluate(x);
+        var basis = new RowBasis(n, context.RankTolerance);
+        var acceptedOwner = new List<int>();
+        var acceptedNorm = new List<double>();
+        var dependent = new List<int>();   // rows refused, in the order offered
+        foreach (int i in context.RowOrder)
+        {
+            if (basis.Offer(jacobian.AsSpan(i * n, n), out _))
+            {
+                acceptedOwner.Add(system.Rows[i].Owner);
+                acceptedNorm.Add(Norm(jacobian.AsSpan(i * n, n)));
+            }
+            else
+                dependent.Add(i);
+        }
+
+        int dof = n - basis.Rank;
+
+        var free = ImmutableArray.CreateBuilder<SketchFreeEntity>();
+        if (coordinates && dof > 0)
+        {
+            var moving = new List<string>();
+            int current = -1;
+            for (int j = 0; j <= n; j++)
+            {
+                if (j == n || context.EntityOf[j] != current)
+                {
+                    if (moving.Count > 0)
+                        free.Add(new SketchFreeEntity(system.Entities[current].Id, [.. moving]));
+                    moving.Clear();
+                    if (j == n)
+                        break;
+                    current = context.EntityOf[j];
+                }
+
+                if (basis.ComplementNorm(j) > context.RankTolerance)
+                    moving.Add(context.Labels[j]);
+            }
+        }
+
+        // Redundancy: each constraint with a refused row, in id order (the rows were offered in that order), with the
+        // owners its refused rows are combinations of
+        var redundant = ImmutableArray.CreateBuilder<SketchIssue>();
+        int d = 0;
+        while (d < dependent.Count)
+        {
+            int owner = system.Rows[dependent[d]].Owner;
+            var from = new SortedSet<int>();
+            int refused = 0;
+            for (; d < dependent.Count && system.Rows[dependent[d]].Owner == owner; d++)
+            {
+                refused++;
+                var g = jacobian.AsSpan(dependent[d] * n, n);
+                double norm = Norm(g);
+                if (norm == 0)
+                    continue;
+                double[] a = basis.Combination(g);
+                for (int k = 0; k < a.Length; k++)
+                {
+                    if (Math.Abs(a[k]) * acceptedNorm[k] > context.RankTolerance * norm)
+                        from.Add(acceptedOwner[k]);
+                }
+            }
+
+            if (context.IsArcOwner[owner])
+                continue;   // only if an arc has collapsed, which fails the solve anyway
+            int rows = 0;
+            foreach (var row in system.Rows)
+            {
+                if (row.Owner == owner)
+                    rows++;
+            }
+
+            from.Remove(owner);
+            string id = system.Owners[owner];
+            string[] sources = [.. from.Select(k => system.Owners[k]).Order(StringComparer.Ordinal)];
+            string how = refused == rows ? "is redundant" : $"is partly redundant ({refused} of its {rows} equations)";
+            string message = sources.Length == 0
+                ? $"'{id}' {how}: it holds whatever the other constraints do here."
+                : $"'{id}' {how}: it follows from {Names(sources)}. The sketch is solved; remove '{id}' or make it a driven dimension.";
+            redundant.Add(new SketchIssue(Severity.Warning, SketchCodes.Redundant, message, [id, .. sources]));
+        }
+
+        return new FreedomResult(dof, free.ToImmutable(), redundant.ToImmutable());
+    }
+
+    private static double Norm(ReadOnlySpan<double> g)
+    {
+        double s = 0;
+        for (int i = 0; i < g.Length; i++)
+            s += g[i] * g[i];
+        return Math.Sqrt(s);
+    }
+
+    // ---- Conflicts ----
+
+    /// <summary>
+    /// The smallest set of constraints that can't all hold, as an error replacing 17A's not-converged or degenerate one, or
+    /// null if none is certified (sketching/docs/diagnostics.md, "Conflicting constraints").
+    /// </summary>
+    private static SketchIssue? Conflict(Context context, SketchIssue issue)
+    {
+        var all = context.Constraints;
+        if (all.Length == 0)
+            return null;
+        var set = QuickXplain(context, [], all);
+        if (set.Count == 0)
+            return null;
+        set.Sort();
+        var system = context.System;
+        string[] ids = [.. set.Select(k => system.Owners[k])];
+
+        // First: a member that, where the others hold, can't come nearer to holding (its rows depend on theirs)
+        foreach (int c in set)
+        {
+            var others = set.Where(k => k != c).ToList();
+            if (Stationary(context, c, others, out double residual))
+            {
+                string cid = system.Owners[c];
+                string[] rest = [.. others.Select(k => system.Owners[k])];
+                string message = $"The constraints {Names(ids)} conflict: they can't all hold. Where {Names(rest)} {(rest.Length == 1 ? "holds" : "hold")}, "
+                                 + $"'{cid}' is {Mm(residual)} from holding and can't be brought nearer without breaking {(rest.Length == 1 ? "it" : "them")}; "
+                                 + "remove or change one of them.";
+                return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [cid, .. rest]);
+            }
+        }
+
+        // Then: the set's own least-squares end is a minimum of its residuals, not a saddle the solve stopped on
+        if (set.Count > 1 && Minimum(context, set, out var furthest, out double far))
+        {
+            string[] ordered = [system.Owners[furthest], .. ids.Where(id => id != system.Owners[furthest])];
+            string message = $"The constraints {Names(ids)} conflict: they can't all hold near the drawing. The nearest they come leaves "
+                             + $"'{system.Owners[furthest]}' {Mm(far)} from holding; remove or change one of them.";
+            return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [.. ordered]);
+        }
+
+        // Not certified: 17A's failure stands, naming the smallest set the solver can't meet together
+        if (issue.Code != SketchCodes.NotConverged)
+            return null;
+        string note = $" No conflict among them is certain: {Names(ids)} {(ids.Length == 1 ? "is the one constraint" : "are the fewest constraints")} "
+                      + "the solver can't meet together, though they may have a solution it didn't reach from the drawing.";
+        return issue with { Message = issue.Message + note, Ids = [.. issue.Ids, .. ids.Where(id => !issue.Ids.Contains(id))] };
+    }
+
+    /// <summary>
+    /// Junker's QuickXplain (2004): a minimal subset of <paramref name="candidates"/> that, with <paramref name="background"/>,
+    /// fails to solve, given that all of them together fail. Candidates are split in their order (ids'), so the set is
+    /// deterministic; it takes about 2k·log₂(n/k) + 2k solves for a set of k among n.
+    /// </summary>
+    private static List<int> QuickXplain(Context context, List<int> background, int[] candidates) =>
+        Explain(context, background, hasDelta: false, [.. candidates]);
+
+    private static List<int> Explain(Context context, List<int> background, bool hasDelta, List<int> candidates)
+    {
+        if (hasDelta && Fails(context, background, null, out _))
+            return [];
+        if (candidates.Count == 1)
+            return [.. candidates];
+        int half = candidates.Count / 2;
+        var first = candidates.GetRange(0, half);
+        var second = candidates.GetRange(half, candidates.Count - half);
+        var d2 = Explain(context, [.. background, .. first], first.Count > 0, second);
+        var d1 = Explain(context, [.. background, .. d2], d2.Count > 0, first);
+        return [.. d1, .. d2];
+    }
+
+    /// <summary>
+    /// Whether the sketch with only the constraints <paramref name="owners"/> (and the arcs' own equations) fails to solve
+    /// from <paramref name="start"/> (the drawing if null): its equations not converged, or its geometry collapsed. The
+    /// checks after the equations (an angle's sense, within ends) are not judged: a conflict is of equations.
+    /// <paramref name="x"/> is where it ended.
+    /// </summary>
+    private static bool Fails(Context context, List<int> owners, double[]? start, out double[] x)
+    {
+        var subsystem = Subsystem(context, owners);
+        var outcome = SketchSolver.Run(subsystem, start ?? subsystem.Start);
+        x = outcome.X;
+        return !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X);
+    }
+
+    // The sketch's system with only the constraints 'owners' (and every entity, so the variables are the same)
+    private static SketchSystem Subsystem(Context context, List<int> owners)
+    {
+        var system = context.System;
+        var keep = new HashSet<string>(owners.Select(k => system.Owners[k]), StringComparer.Ordinal);   // membership only
+        var sub = system.Sketch;
+        foreach (int k in context.Constraints)
+        {
+            if (!keep.Contains(system.Owners[k]))
+                sub = sub.Remove(system.Owners[k]);
+        }
+
+        return new SketchSystem(sub);
+    }
+
+    private static double MaxAbs(double[] r)
+    {
+        double max = 0;
+        foreach (double v in r)
+        {
+            if (!(Math.Abs(v) <= max))
+                max = Math.Abs(v);
+        }
+
+        return max;
+    }
+
+    private static bool Collapsed(SketchSystem system, double[] x)
+    {
+        foreach (var e in system.Entities)
+        {
+            int o = system.Offset(e.Id);
+            int count = e is SketchCircle ? 3 : 2 * e.PointNames.Length;
+            if (SketchSolver.IsDegenerate(e.With(x.AsSpan(o, count)), out _))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The first certificate of conflict: where <paramref name="others"/> hold (their solution nearest the drawing, and a
+    /// second found by moving along their free directions), a row of <paramref name="member"/> is unsatisfied and
+    /// depends on their rows, so no motion keeping them brings it nearer to holding. <paramref name="residual"/> is that
+    /// row's residual at the first point.
+    /// </summary>
+    private static bool Stationary(Context context, int member, List<int> others, out double residual)
+    {
+        residual = 0;
+        if (Fails(context, others, null, out var x1) || !DependentAndUnsatisfied(context, member, others, x1, out residual, out var basis))
+            return false;
+        var complement = basis.Complement();
+        if (complement.Length == 0)
+            return true;   // the others leave nothing free: the member's residual is what it is
+
+        // A generic direction among the free ones: fixed weights of alternating sign, never all alike
+        int n = context.System.VariableCount;
+        var z = new double[n];
+        for (int a = 0; a < complement.Length; a++)
+        {
+            double phase = (a + 1) * 0.6180339887498949;
+            double w = (1 + (phase - Math.Floor(phase))) * (a % 2 == 0 ? 1 : -1);
+            for (int j = 0; j < n; j++)
+                z[j] += w * complement[a][j];
+        }
+
+        double peak = 0;
+        for (int j = 0; j < n; j++)
+            peak = Math.Max(peak, Math.Abs(z[j]));
+        if (peak == 0)
+            return false;
+        double step = 1e-3 * context.Size / peak;
+        var start = new double[n];
+        for (int j = 0; j < n; j++)
+            start[j] = x1[j] + step * z[j];
+        return !Fails(context, others, start, out var x2) && DependentAndUnsatisfied(context, member, others, x2, out _, out _);
+    }
+
+    private static bool DependentAndUnsatisfied(Context context, int member, List<int> others, double[] x, out double residual, out RowBasis basis)
+    {
+        var system = context.System;
+        int n = system.VariableCount;
+        var (r, j) = context.Evaluate(x);
+        var inOthers = new bool[system.Owners.Length];
+        foreach (int k in others)
+            inOthers[k] = true;
+        basis = new RowBasis(n, context.RankTolerance);
+        foreach (int i in context.RowOrder)
+        {
+            int owner = system.Rows[i].Owner;
+            if (context.IsArcOwner[owner] || inOthers[owner])
+                basis.Offer(j.AsSpan(i * n, n), out _);
+        }
+
+        residual = 0;
+        bool found = false;
+        for (int i = 0; i < system.Rows.Length; i++)
+        {
+            if (system.Rows[i].Owner != member || !(Math.Abs(r[i]) > ConstrainedSketch.Tolerance))
+                continue;
+            double[] g = DirectionGradient(system.Rows[i], x, r[i], j.AsSpan(i * n, n));
+            var y = basis.Coordinates(g);
+            double norm = Norm(g), rest = 0;
+            for (int k = basis.Rank; k < n; k++)
+                rest += y[k] * y[k];
+            if (norm == 0 || !(Math.Sqrt(rest) > context.RankTolerance * norm))
+            {
+                if (!found || Math.Abs(r[i]) > residual)
+                    residual = Math.Abs(r[i]);
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// A row's gradient, judged for what its equation says rather than how its residual is scaled: a row that is one
+    /// Angle term, |u|·sin(φ − θ) (parallel, perpendicular, an angle, a sweep, tangency at end points), is divided by |u|,
+    /// leaving sin(φ − θ), a function of the directions alone, so that shrinking u towards nothing doesn't count as
+    /// bringing it nearer to holding. Its gradient is (∇row − (row/|u|)·∇|u|)/|u|. Other rows are lengths already.
+    /// </summary>
+    private static double[] DirectionGradient(in Row row, double[] x, double residual, ReadOnlySpan<double> gradient)
+    {
+        var g = gradient.ToArray();
+        if (row.T1.Kind != TermKind.Angle || row.T2.Kind != TermKind.None || row.Constant != 0)
+            return g;
+        int a = row.T1.I0, b = row.T1.I1;
+        double ux = x[b] - x[a], uy = x[b + 1] - x[a + 1];
+        double length = Math.Sqrt(ux * ux + uy * uy);
+        if (length == 0)
+            return g;
+        double f = residual / length;
+        g[b] -= f * ux / length;
+        g[b + 1] -= f * uy / length;
+        g[a] += f * ux / length;
+        g[a + 1] += f * uy / length;
+        for (int c = 0; c < g.Length; c++)
+            g[c] /= length;
+        return g;
+    }
+
+    /// <summary>
+    /// The second certificate: the set's own solve from the drawing stalls (no step lowers its residuals), uncollapsed and
+    /// near the drawing (nothing moved further than the sketch's extent), at a stationary point of its sum of squared
+    /// residuals that is a minimum, not a saddle: the Hessian, reduced to the directions the Jacobian leaves free, has no
+    /// negative eigenvalue. <paramref name="furthest"/> is the owner furthest from holding there.
+    /// </summary>
+    private static bool Minimum(Context context, List<int> set, out int furthest, out double far)
+    {
+        furthest = set[0];
+        far = 0;
+        var system = context.System;
+        int n = system.VariableCount;
+        if (!Fails(context, set, null, out var x) || Collapsed(system, x))
+            return false;
+
+        // The solve stops after its 100 steps however slowly it is still going: go on down to where no step lowers the
+        // residuals (a few more rounds at most), so that the point judged is one the damped phase stalls at
+        var subsystem = Subsystem(context, set);
+        int m = subsystem.Rows.Length;
+        var sr = new double[m];
+        var sj = new double[m * n];
+        SketchSolver.Evaluate(subsystem, x, sr, sj);
+        bool stalled = false;
+        for (int round = 0; round < MoreRounds && !stalled; round++)
+            stalled = SketchSolver.Damped(subsystem, ref x, ref sr, ref sj) < SketchSolver.MaxSteps;
+        if (!stalled || Collapsed(system, x))
+            return false;   // still going down after all the rounds, or collapsed
+
+        // Near the drawing: nothing moved further than the sketch's extent. A stall far away is the residuals levelling off
+        // towards infinity (an arc's centre run off until it is nearly a line), not a minimum among shapes like the one drawn
+        for (int c = 0; c < n; c++)
+        {
+            if (!(Math.Abs(x[c] - system.Start[c]) <= context.Size))
+                return false;
+        }
+        var rows = new List<int>();
+        var inSet = new bool[system.Owners.Length];
+        foreach (int k in set)
+            inSet[k] = true;
+        foreach (int i in context.RowOrder)
+        {
+            if (context.IsArcOwner[system.Rows[i].Owner] || inSet[system.Rows[i].Owner])
+                rows.Add(i);
+        }
+
+        var (r, j) = context.Evaluate(x);
+        double rNorm2 = 0, jNorm2 = 0;
+        foreach (int i in rows)
+        {
+            rNorm2 += r[i] * r[i];
+            for (int c = 0; c < n; c++)
+                jNorm2 += j[i * n + c] * j[i * n + c];
+            double a = Math.Abs(r[i]);
+            int owner = system.Rows[i].Owner;
+            if (!context.IsArcOwner[owner] && (a > far || (a == far && string.CompareOrdinal(system.Owners[owner], system.Owners[furthest]) < 0)))
+            {
+                far = a;
+                furthest = owner;
+            }
+        }
+
+        // Stationary: the gradient Jᵀr small beside |J|·|r|
+        double[] gradient = Gradient(context, rows, x);
+        if (!(Norm(gradient) <= 1e-8 * Math.Sqrt(jNorm2 * rNorm2)))
+            return false;
+
+        var basis = new RowBasis(n, context.RankTolerance);
+        foreach (int i in rows)
+            basis.Offer(j.AsSpan(i * n, n), out _);
+        var z = basis.Complement();
+        int f = z.Length;
+        if (f == 0)
+            return true;
+
+        // The reduced Hessian Zᵀ·H·Z, H·z by central differences of the gradient along z
+        double h = 1e-6 * context.Size;
+        var hz = new double[f][];
+        var plus = new double[n];
+        var minus = new double[n];
+        for (int a = 0; a < f; a++)
+        {
+            for (int c = 0; c < n; c++)
+            {
+                plus[c] = x[c] + h * z[a][c];
+                minus[c] = x[c] - h * z[a][c];
+            }
+
+            double[] gp = Gradient(context, rows, plus), gm = Gradient(context, rows, minus);
+            hz[a] = new double[n];
+            for (int c = 0; c < n; c++)
+                hz[a][c] = (gp[c] - gm[c]) / (2 * h);
+        }
+
+        var reduced = new double[f, f];
+        double scale = 0;
+        for (int a = 0; a < f; a++)
+        {
+            for (int b = 0; b < f; b++)
+            {
+                double s = 0;
+                for (int c = 0; c < n; c++)
+                    s += z[b][c] * hz[a][c];
+                reduced[a, b] = s;
+            }
+        }
+
+        for (int a = 0; a < f; a++)
+        {
+            for (int b = a + 1; b < f; b++)
+            {
+                double s = 0.5 * reduced[a, b] + 0.5 * reduced[b, a];
+                reduced[a, b] = s;
+                reduced[b, a] = s;
+            }
+
+            scale = Math.Max(scale, Math.Abs(reduced[a, a]));
+        }
+
+        // The Hessian of ½|r|² is JᵀJ + Σ rᵢ∇²rᵢ; a curvature this small beside |r|²/size² counts as none
+        double threshold = 1e-6 * Math.Max(scale, rNorm2 / (context.Size * context.Size));
+        return SmallestEigenvalue(reduced) >= -threshold;
+    }
+
+    // Jᵀr over the given rows at x
+    private static double[] Gradient(Context context, List<int> rows, double[] x)
+    {
+        int n = context.System.VariableCount;
+        var (r, j) = context.Evaluate(x);
+        var g = new double[n];
+        foreach (int i in rows)
+        {
+            for (int c = 0; c < n; c++)
+                g[c] += j[i * n + c] * r[i];
+        }
+
+        return g;
+    }
+
+    /// <summary>The smallest eigenvalue of a symmetric matrix, by cyclic Jacobi rotations (Golub and Van Loan, 8.5), in a fixed order.</summary>
+    internal static double SmallestEigenvalue(double[,] a)
+    {
+        int n = a.GetLength(0);
+        a = (double[,])a.Clone();
+        for (int sweep = 0; sweep < 50; sweep++)
+        {
+            double off = 0, all = 0;
+            for (int p = 0; p < n; p++)
+            {
+                for (int q = 0; q < n; q++)
+                {
+                    all += a[p, q] * a[p, q];
+                    if (p != q)
+                        off += a[p, q] * a[p, q];
+                }
+            }
+
+            if (!(off > 1e-30 * all))
+                break;
+            for (int p = 0; p < n - 1; p++)
+            {
+                for (int q = p + 1; q < n; q++)
+                {
+                    double apq = a[p, q];
+                    if (apq == 0)
+                        continue;
+                    double theta = (a[q, q] - a[p, p]) / (2 * apq);
+                    double t = (theta >= 0 ? 1 : -1) / (Math.Abs(theta) + Math.Sqrt(theta * theta + 1));
+                    double c = 1 / Math.Sqrt(t * t + 1), s = t * c;
+                    for (int k = 0; k < n; k++)
+                    {
+                        double akp = a[k, p], akq = a[k, q];
+                        a[k, p] = c * akp - s * akq;
+                        a[k, q] = s * akp + c * akq;
+                    }
+
+                    for (int k = 0; k < n; k++)
+                    {
+                        double apk = a[p, k], aqk = a[q, k];
+                        a[p, k] = c * apk - s * aqk;
+                        a[q, k] = s * apk + c * aqk;
+                    }
+                }
+            }
+        }
+
+        double min = double.PositiveInfinity;
+        for (int p = 0; p < n; p++)
+            min = Math.Min(min, a[p, p]);
+        return min;
+    }
+
+    // ---- Flips ----
+
+    /// <summary>
+    /// The configuration signs of the drawing that the solution changed, as one warning, or null (sketching/docs/diagnostics.md,
+    /// "Flips"). Each sign is compared only where it is clear, a length of more than the tolerance, both drawn and solved.
+    /// </summary>
+    private static SketchIssue? Flips(ConstrainedSketch drawn, ConstrainedSketch solved)
+    {
+        var what = new List<string>();
+        var entities = new List<string>();
+        var constraints = new List<string>();
+
+        void Flip(string text, string? constraint, params string[] ids)
+        {
+            what.Add(text);
+            foreach (string id in ids)
+            {
+                if (!entities.Contains(id))
+                    entities.Add(id);
+            }
+
+            if (constraint is not null && !constraints.Contains(constraint))
+                constraints.Add(constraint);
+        }
+
+        // Arcs: which side of the chord the centre is on, less or more than a half turn
+        foreach (var entity in drawn.Entities.OrderBy(e => e.Id, StringComparer.Ordinal))
+        {
+            if (entity is not SketchArc before)
+                continue;
+            var after = (SketchArc)solved.Entity(entity.Id);
+            if (Differ(Bulge(before), Bulge(after)))
+                Flip($"'{entity.Id}' bulges the other way (it sweeps {Deg(Sweep(after))}, drawn {Deg(Sweep(before))})", null, entity.Id);
+        }
+
+        foreach (var k in drawn.Constraints.OrderBy(c => c.Id, StringComparer.Ordinal))
+        {
+            if (k.IsDriven)
+                continue;
+            var refs = k.References;
+            switch (k.Kind)
+            {
+                case SketchConstraintKind.Coincident:
+                {
+                    // A corner of two lines: the turn from one line's far end, through the joint, to the other's far end
+                    if (Corner(drawn, refs[0], refs[1], out double b) && Corner(solved, refs[0], refs[1], out double a) && Differ(b, a))
+                        Flip($"the corner where '{k.Id}' joins '{EntityId(refs[0])}' and '{EntityId(refs[1])}' turns the other way", k.Id, EntityId(refs[0]), EntityId(refs[1]));
+                    break;
+                }
+
+                case SketchConstraintKind.Horizontal or SketchConstraintKind.Vertical when refs.Length == 1:
+                {
+                    int axis = k.Kind == SketchConstraintKind.Horizontal ? 0 : 1;
+                    var l0 = (SketchLine)drawn.Entity(refs[0]);
+                    var l1 = (SketchLine)solved.Entity(refs[0]);
+                    double b = axis == 0 ? l0.End.X - l0.Start.X : l0.End.Y - l0.Start.Y;
+                    double a = axis == 0 ? l1.End.X - l1.Start.X : l1.End.Y - l1.Start.Y;
+                    if (Differ(b, a))
+                        Flip($"'{refs[0]}' runs the other way ('{k.Id}')", k.Id, refs[0]);
+                    break;
+                }
+
+                case SketchConstraintKind.Parallel or SketchConstraintKind.Collinear:
+                {
+                    if (Differ(PairSign(drawn, refs, dot: true), PairSign(solved, refs, dot: true)))
+                        Flip($"'{refs[0]}' and '{refs[1]}' point {(PairSign(solved, refs, dot: true) < 0 ? "opposite ways, drawn the same way" : "the same way, drawn opposite ways")} ('{k.Id}')",
+                             k.Id, refs[0], refs[1]);
+                    break;
+                }
+
+                case SketchConstraintKind.Perpendicular:
+                {
+                    if (Differ(PairSign(drawn, refs, dot: false), PairSign(solved, refs, dot: false)))
+                        Flip($"'{refs[1]}' turns the other way from '{refs[0]}' ('{k.Id}')", k.Id, refs[0], refs[1]);
+                    break;
+                }
+
+                case SketchConstraintKind.Tangent when refs[0].Contains('.'):
+                {
+                    if (Differ(TangentSign(drawn, refs[0], refs[1]), TangentSign(solved, refs[0], refs[1])))
+                        Flip($"'{k.Id}' joins '{EntityId(refs[0])}' and '{EntityId(refs[1])}' on the other side (a cusp where the drawing was smooth, or the reverse)",
+                             k.Id, EntityId(refs[0]), EntityId(refs[1]));
+                    break;
+                }
+
+                case SketchConstraintKind.Symmetric when !refs[2].Contains('.') && drawn.Entity(refs[2]) is SketchLine:
+                {
+                    if (Differ(SideOf(drawn, refs[0], refs[2]), SideOf(solved, refs[0], refs[2])))
+                        Flip($"'{k.Id}' has '{refs[0]}' and '{refs[1]}' swapped across '{refs[2]}'", k.Id, EntityId(refs[0]), EntityId(refs[1]), refs[2]);
+                    break;
+                }
+            }
+        }
+
+        if (what.Count == 0)
+            return null;
+        string message = "The solution differs from the drawing: " + string.Join("; ", what) + ". Check it is the shape meant, or redraw it nearer.";
+        return new SketchIssue(Severity.Warning, SketchCodes.Flipped, message, [.. entities, .. constraints]);
+    }
+
+    // Both clearly signed (beyond the tolerance), and of opposite signs
+    private static bool Differ(double before, double after) =>
+        Math.Abs(before) > ConstrainedSketch.Tolerance && Math.Abs(after) > ConstrainedSketch.Tolerance && (before > 0) != (after > 0);
+
+    private static string EntityId(string reference)
+    {
+        int dot = reference.IndexOf('.');
+        return dot < 0 ? reference : reference[..dot];
+    }
+
+    // cross(S − c, E − c)/|E − c|: positive for less than a half turn
+    private static double Bulge(SketchArc arc)
+    {
+        double ux = arc.Start.X - arc.Center.X, uy = arc.Start.Y - arc.Center.Y;
+        double vx = arc.End.X - arc.Center.X, vy = arc.End.Y - arc.Center.Y;
+        double length = Math.Sqrt(vx * vx + vy * vy);
+        return length == 0 ? 0 : (ux * vy - uy * vx) / length;
+    }
+
+    private static double Sweep(SketchArc arc)
+    {
+        double ux = arc.Start.X - arc.Center.X, uy = arc.Start.Y - arc.Center.Y;
+        double vx = arc.End.X - arc.Center.X, vy = arc.End.Y - arc.Center.Y;
+        double angle = KerfAngles.Atan2Degrees(ux * vy - uy * vx, ux * vx + uy * vy);
+        return angle < 0 ? angle + 360 : angle;
+    }
+
+    // The turn at a joint of two lines' ends: cross(far₁ − joint₁, far₂ − joint₂)/max length; false if either isn't a line's end
+    private static bool Corner(ConstrainedSketch sketch, string p, string q, out double turn)
+    {
+        turn = 0;
+        var (e1, i1) = sketch.ResolvePoint(p, nameof(p));
+        var (e2, i2) = sketch.ResolvePoint(q, nameof(q));
+        if (e1 is not SketchLine l1 || e2 is not SketchLine l2 || e1.Id == e2.Id)
+            return false;
+        Point2D j1 = l1.PointAt(i1), f1 = l1.PointAt(1 - i1), j2 = l2.PointAt(i2), f2 = l2.PointAt(1 - i2);
+        double ux = f1.X - j1.X, uy = f1.Y - j1.Y, vx = f2.X - j2.X, vy = f2.Y - j2.Y;
+        double length = Math.Max(Math.Sqrt(ux * ux + uy * uy), Math.Sqrt(vx * vx + vy * vy));
+        if (length == 0)
+            return false;
+        turn = (ux * vy - uy * vx) / length;
+        return true;
+    }
+
+    // dot(d₁, d₂)/|d₂| or cross(d₁, d₂)/|d₂| of two lines
+    private static double PairSign(ConstrainedSketch sketch, ImmutableArray<string> refs, bool dot)
+    {
+        var l1 = (SketchLine)sketch.Entity(refs[0]);
+        var l2 = (SketchLine)sketch.Entity(refs[1]);
+        double ux = l1.End.X - l1.Start.X, uy = l1.End.Y - l1.Start.Y, vx = l2.End.X - l2.Start.X, vy = l2.End.Y - l2.Start.Y;
+        double length = Math.Sqrt(vx * vx + vy * vy);
+        if (length == 0)
+            return 0;
+        return (dot ? ux * vx + uy * vy : ux * vy - uy * vx) / length;
+    }
+
+    // At end points: a line and an arc, cross(P − c, d)/|d|; two arcs, dot(P₁ − c₁, P₂ − c₂)/|P₂ − c₂|
+    private static double TangentSign(ConstrainedSketch sketch, string first, string second)
+    {
+        var (ea, ia) = sketch.ResolvePoint(first, nameof(first));
+        var (eb, ib) = sketch.ResolvePoint(second, nameof(second));
+        if (ea is SketchLine || eb is SketchLine)
+        {
+            var (line, arc, index) = ea is SketchLine ? ((SketchLine)ea, eb, ib) : ((SketchLine)eb, ea, ia);
+            Point2D p = arc.PointAt(index), c = arc.PointAt(0);
+            double dx = line.End.X - line.Start.X, dy = line.End.Y - line.Start.Y;
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            return length == 0 ? 0 : ((p.X - c.X) * dy - (p.Y - c.Y) * dx) / length;
+        }
+
+        Point2D p1 = ea.PointAt(ia), c1 = ea.PointAt(0), p2 = eb.PointAt(ib), c2 = eb.PointAt(0);
+        double wx = p2.X - c2.X, wy = p2.Y - c2.Y;
+        double w = Math.Sqrt(wx * wx + wy * wy);
+        return w == 0 ? 0 : ((p1.X - c1.X) * wx + (p1.Y - c1.Y) * wy) / w;
+    }
+
+    // A point's signed distance from a line, left positive
+    private static double SideOf(ConstrainedSketch sketch, string point, string line)
+    {
+        var p = sketch.Position(point);
+        var l = (SketchLine)sketch.Entity(line);
+        double dx = l.End.X - l.Start.X, dy = l.End.Y - l.Start.Y;
+        double length = Math.Sqrt(dx * dx + dy * dy);
+        return length == 0 ? 0 : (dx * (p.Y - l.Start.Y) - dy * (p.X - l.Start.X)) / length;
+    }
+
+    // ---- Words ----
+
+    /// <summary>Ids in quotes, joined as a list is said: 'a', 'b' and 'c'.</summary>
+    internal static string Names(IReadOnlyList<string> ids) => ids.Count switch
+    {
+        0 => "",
+        1 => $"'{ids[0]}'",
+        _ => string.Join(", ", ids.Take(ids.Count - 1).Select(id => $"'{id}'")) + $" and '{ids[^1]}'",
+    };
+
+    private static string Mm(double value) => value.ToString("G4", CultureInfo.InvariantCulture) + " mm";
+
+    private static string Deg(double value) => value.ToString("G4", CultureInfo.InvariantCulture) + "°";
+}
