@@ -101,7 +101,7 @@ public sealed class SketchSolution
     /// <summary>The largest of <see cref="Residuals"/>, in millimetres: no more than <see cref="ConstrainedSketch.Tolerance"/> in a success.</summary>
     public double MaxResidual { get; }
 
-    /// <summary>How many Levenberg–Marquardt steps the solve took, accepted or not.</summary>
+    /// <summary>How many steps the solve took, accepted or not, in all its phases (sketching/docs/solver.md, dragging.md).</summary>
     public int Iterations { get; }
 
     /// <summary>What the solve reports about particular constraints or entities, as the result's diagnostics say it, with their ids.</summary>
