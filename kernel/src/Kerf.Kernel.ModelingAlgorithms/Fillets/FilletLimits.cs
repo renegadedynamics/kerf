@@ -160,7 +160,8 @@ internal static partial class FilletLimits
     /// the face isn't like that, as nothing is then known.</param>
     /// <param name="Opposite">That opposite edge, which a second fillet may share the width with.</param>
     /// <param name="Tolerance">How closely the shape knows that width: see <see cref="WidthTolerance"/>.</param>
-    private readonly record struct Side(Face Face, Direction3D Normal, Direction3D Inward, double? Width, Edge Opposite, double Tolerance);
+    /// <param name="Strip">The width is a strip's of a face that isn't four-sided, as an L's arm (unit 18E): at it, ChFi3d isn't trusted.</param>
+    private readonly record struct Side(Face Face, Direction3D Normal, Direction3D Inward, double? Width, Edge Opposite, double Tolerance, bool Strip = false);
 
     /// <summary>A straight edge between two planes.</summary>
     private readonly record struct Corner(Edge Edge, Point3D Start, Point3D End, Side One, Side Two)
@@ -186,29 +187,52 @@ internal static partial class FilletLimits
     /// <param name="Over">The edges that don't fit, when it's above.</param>
     /// <param name="Band">How near the limit a size is taken as the limit, in the size's own units: the tolerance of the face that
     /// sets it, over the contact's distance for each unit of size.</param>
-    public readonly record struct Fit(double Limit, bool Above, bool AtLimit, IReadOnlyList<Edge> Over, double Band);
+    /// <param name="Inset">The limit is where an edge's contact on a convex face closes to a point (unit 18C), not a face's width.</param>
+    /// <param name="Strip">The limit is an arm of a face that turns back into itself, a strip between parallel edges (unit 18E).</param>
+    public readonly record struct Fit(double Limit, bool Above, bool AtLimit, IReadOnlyList<Edge> Over, double Band, bool Inset = false, bool Strip = false);
 
     /// <summary>The upper limit on one radius for all these edges, from the straight ones between planes beside a rectangular
     /// face or a convex polygon: no tangent fillet fits above it. Null if none of the edges gives a limit.</summary>
     public static SizeLimit? LargestRadius(Shape shape, IEnumerable<Edge> edges) =>
-        Quietly(() => Judge(shape, edges, 0, static corner => corner.ContactPerRadius)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
+        Quietly(() => JudgeFillet(shape, [.. edges], 0)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
 
     /// <summary>As <see cref="LargestRadius"/>, for one chamfer length on both faces, which has the same limit as a contact's distance.</summary>
     public static SizeLimit? LargestChamfer(Shape shape, IEnumerable<Edge> edges) =>
-        Quietly(() => Judge(shape, edges, 0, static _ => 1)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
+        Quietly(() => JudgeChamfer(shape, [.. edges], 0)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
 
     /// <summary>How one radius on all these edges stands, or null if the specs don't give one radius or the edges give no limit.</summary>
     public static Fit? Judge(Shape shape, FilletSpec[] specs) =>
         specs.Any(s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius)
             ? null
-            : Quietly(() => Judge(shape, specs.Select(s => s.Edge), specs[0].Radius, static corner => corner.ContactPerRadius));
+            : Quietly(() => JudgeFillet(shape, [.. specs.Select(s => s.Edge)], specs[0].Radius));
 
     /// <summary>As for a fillet, for a chamfer of one length on both faces, measured from the edge: a chamfer's length has the same
     /// limit as a contact's distance.</summary>
     public static Fit? Judge(Shape shape, ChamferSpec[] specs, ChamferOptions options) =>
         options.Mode != ChamferMode.Classic || specs.Any(s => s.Angle is not null || (s.Distance2 is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance)
             ? null
-            : Quietly(() => Judge(shape, specs.Select(s => s.Edge), specs[0].Distance, static _ => 1));
+            : Quietly(() => JudgeChamfer(shape, [.. specs.Select(s => s.Edge)], specs[0].Distance));
+
+    // A chamfer's length against the widths of four-sided faces, the insets of planar ones (unit 18C) and, where an inset says nothing,
+    // what a convex polygon's contact lines leave of it (unit 18D), with one map of the shape
+    private static Fit? JudgeChamfer(Shape shape, Edge[] edges, double size)
+    {
+        var neighbours = new Neighbours(shape);
+        Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
+        return Merged(Merged(Judge(corners, size, static _ => 1), Insets(neighbours, edges, size)), Polygons(neighbours, corners, size, static _ => 1, null));
+    }
+
+    // A radius against the widths of four-sided faces, the arms of faces that turn back into themselves, and the insets of convex planar
+    // faces (unit 18E), and where an inset says nothing, what a convex polygon's contact lines leave of it (unit 18D), with one map of the
+    // shape: each edge's contact for each unit of radius is its corner's own
+    private static Fit? JudgeFillet(Shape shape, Edge[] edges, double size)
+    {
+        var neighbours = new Neighbours(shape);
+        Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
+        Func<Edge, double?> perSize = e => corners.TryGetValue(e, out Corner c) && c.Length > 0 ? c.ContactPerRadius : null; // a rim's isn't straight
+        return Merged(Merged(Judge(corners, size, static corner => corner.ContactPerRadius), Insets(neighbours, edges, size, perSize)),
+                      Polygons(neighbours, corners, size, static corner => corner.ContactPerRadius, perSize));
+    }
 
     // A shape this can't read has no limit it knows of: the algorithm's turn, which this mustn't stop
     private static Fit? Quietly(Func<Fit?> judge)
@@ -223,13 +247,11 @@ internal static partial class FilletLimits
         }
     }
 
-    private static Fit? Judge(Shape shape, IEnumerable<Edge> edges, double size, Func<Corner, double> contactPerSize)
+    private static Fit? Judge(Dictionary<Shape, Corner> corners, double size, Func<Corner, double> contactPerSize)
     {
-        var neighbours = new Neighbours(shape);
-        Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
         double? largest = null;
         double band = 0;
-        bool atLimit = false;
+        bool atLimit = false, strip = false;
         var over = new List<Edge>();
         foreach ((Corner corner, Side side) in Sides(corners.Values))
         {
@@ -246,25 +268,12 @@ internal static partial class FilletLimits
                 {
                     over.Add(corner.Edge);
                 }
-                atLimit |= Math.Abs(past) <= side.Tolerance;
+                bool here = Math.Abs(past) <= side.Tolerance;
+                atLimit |= here;
+                strip |= here && side.Strip;
             }
         }
 
-        // A face that's a convex polygon, not a strip with a far side: what the contact lines leave of it (unit 18D)
-        foreach (PolygonFit polygon in Polygons(neighbours, corners, contactPerSize))
-        {
-            // Only a limit less than a strip's says anything new: where they're the same but for halving's last bits, the strip's stands
-            if (polygon.Limit < (largest ?? double.MaxValue) * (1 - 1e-12))
-            {
-                largest = polygon.Limit;
-                band = polygon.Tolerance / polygon.Fastest;
-            }
-            if ((size - polygon.Limit) * polygon.Slowest > polygon.Tolerance)
-            {
-                over.AddRange(polygon.Edges.Where(e => !over.Any(o => o.IsSame(e))));
-            }
-            atLimit |= Math.Abs(size - polygon.Limit) * polygon.Fastest <= polygon.Tolerance;
-        }
         if (largest is not { } limit)
         {
             return null;
@@ -272,7 +281,7 @@ internal static partial class FilletLimits
 
         // Without the last bits of the tangent's rounding: well within the tolerance, and 10 reads as 10
         double rounded = Math.Round(limit, 9);
-        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band);
+        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band, Strip: strip && atLimit && over.Count == 0);
     }
 
     /// <summary>The error for a size that doesn't fit, or that only just does and couldn't be built; null for one below the limit.</summary>
@@ -319,14 +328,16 @@ internal static partial class FilletLimits
             string most = fit.Limit.ToString("G12", CultureInfo.CurrentCulture);
             string asked = value.ToString("G6", CultureInfo.CurrentCulture);
             asked = asked == fit.Limit.ToString("G6", CultureInfo.CurrentCulture) ? value.ToString("G15", CultureInfo.CurrentCulture) : asked;
+            string where = fit.Inset ? "its edge on a face beside them closes to a point" : "it uses up the whole width of a face beside the edge";
             return Diagnostic.Error(FilletOperations.TooLarge,
-                $"The {what} with a {size} of {asked} is too large for {Edges(edges)}: the most that fits is {most}, where it uses up the whole width of a face beside the edge.")
+                $"The {what} with a {size} of {asked} is too large for {Edges(edges)}: the most that fits is {most}, where {where}.")
                 .WithShapes(fit.Over.Select(e => (Shape)e));
         }
         if (fit.AtLimit)
         {
+            string does = fit.Inset ? $"closes its edge on a face beside {Edges(edges)} to a point" : $"uses up the whole width of a face beside {Edges(edges)}";
             return Diagnostic.Error(FilletOperations.TooLarge,
-                $"The {what} with a {size} of {fit.Limit:G6} uses up the whole width of a face beside {Edges(edges)}, and this case can't be built yet: try a slightly smaller {size}.")
+                $"The {what} with a {size} of {fit.Limit:G6} {does}, and this case can't be built yet: try a slightly smaller {size}.")
                 .WithShapes(edges.Select(e => (Shape)e));
         }
         return null;
@@ -382,8 +393,9 @@ internal static partial class FilletLimits
             return null;
         }
         return Safely(() => Build(shape, specs.Select(s => (s.Edge, (s.Distance, s.Distance2 ?? s.Distance), (double?)null)), referenceFaces)
-                            ?? (Judge(shape, specs, options) is { Above: true } || TooLarge(shape, specs, referenceFaces, options) is not null
-                                ? null : BuildChamfersOnConvex(shape, specs, referenceFaces)));
+                            ?? BuildChamferRims(shape, specs, referenceFaces)
+                            ?? (Judge(shape, specs, options) is { Above: true } || specs.Any(s => (s.Distance2 is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance)
+                                ? null : ConvexChamfer(shape, [.. specs.Select(static s => s.Edge)], specs[0].Distance, meeting: false)));
     }
 
     // Nothing here may mask ChFi3d's failure, which has already happened
@@ -430,14 +442,10 @@ internal static partial class FilletLimits
             cuts[i] = new Cutter(corner, on1, on2, parts[i].Radius);
         }
 
-        // The edges have to be apart, with one convexity, as one Boolean makes them all
+        // The edges have to be apart: convex and concave ones are each one Boolean, the concave first (unit 18E)
         for (int i = 0; i < cuts.Length; i++)
         {
             Cancellation.ThrowIfRequested(); // pairs of edges: millions, for thousands
-            if (cuts[i].Corner.IsConvex != cuts[0].Corner.IsConvex)
-            {
-                return null;
-            }
             for (int j = i + 1; j < cuts.Length; j++)
             {
                 if (cuts[i].Corner.Edge.IsSame(cuts[j].Corner.Edge) || cuts[i].Corner.Edge.AllVertices().Any(v => cuts[j].Corner.Edge.AllVertices().Any(w => w.IsSame(v))))
@@ -484,9 +492,15 @@ internal static partial class FilletLimits
         return Finish(shape, cuts);
     }
 
-    // One Boolean with all the tools, the check against the geometry, and the history
+    // One Boolean with all the tools, the check against the geometry, and the history. Where concave edges are mixed with convex ones,
+    // what's added goes first, then what's cut (unit 18E): apart, as their edges are, neither reaches the other's, so the order doesn't
+    // change the answer, and the check is of both together
     private static EngineOutcome? Finish(Shape shape, Cutter[] cuts)
     {
+        if (cuts.Any(static c => c.Corner.IsConvex) && cuts.Any(static c => !c.Corner.IsConvex))
+        {
+            return FinishMixed(shape, cuts);
+        }
         bool convex = cuts[0].Corner.IsConvex;
         Shape? result = Boolean(convex ? new EngineCut() : new EngineFuse(), shape, [.. cuts.Select(static c => c.Tool())], out History? made, simplify: !convex);
         if (result is null || result.Value.AllSolids().Length != 1)
@@ -525,10 +539,10 @@ internal static partial class FilletLimits
         return operation.Shape();
     }
 
+    // Each cut's change by its own convexity: cut where convex, added where concave (unit 18E), the same figures as one sign for all
     private static EngineOutcome? Checked(Shape shape, Shape solid, History history, Cutter[] cuts)
     {
-        double sign = cuts[0].Corner.IsConvex ? -1 : 1;
-        return Checked(shape, solid, history, sign * cuts.Sum(static c => c.SweptVolume), cuts.Sum(c => c.AreaChange(sign)),
+        return Checked(shape, solid, history, cuts.Sum(static c => c.Sign * c.SweptVolume), cuts.Sum(static c => c.AreaChange(c.Sign)),
                        [.. cuts.Select(static c => ((Shape)c.Corner.Edge, (Func<Face, bool>)(f => c.IsNewFace(f))))], cuts[0].Rim is not null);
     }
 
@@ -623,13 +637,14 @@ internal static partial class FilletLimits
             }
             double on = specs[i].Radius * corner.ContactPerRadius;
             cuts[i] = new Cutter(corner, on, on, specs[i].Radius, new EdgeCurveAdaptor(specs[i].Edge).Circle());
-            if (corner.IsConvex != cuts[0].Corner.IsConvex)
-            {
-                return null;
-            }
         }
+        return RimsToLimit(cuts) ? Ball(shape, cuts) ?? Finish(shape, cuts) : null;
+    }
 
-        // What Judge has already asked for one radius, for those it doesn't judge: a contact line off its face has no answer here
+    // What Judge has already asked for one size, for those it doesn't judge: a contact line off its face has no answer here, so false;
+    // and a size that leaves a strip too narrow to keep is the limit, the cuts scaled to it in place
+    private static bool RimsToLimit(Cutter[] cuts)
+    {
         foreach (Cutter cut in cuts)
         {
             Cancellation.ThrowIfRequested(); // every cut's demand on each side: quadratic too
@@ -640,7 +655,7 @@ internal static partial class FilletLimits
                     double demand = cuts.Sum(c => c.ContactOn(side.Face));
                     if (demand > width + side.Tolerance)
                     {
-                        return null;
+                        return false;
                     }
                     // ChFi3d has failed, and what's left of the face is too narrow for the Boolean to tell its two sides apart: the limit
                     if (TooNarrowToLeave(demand, width, side.Tolerance, cuts.Max(c => c.ContactOn(side.Face) > 0 ? c.Radius ?? c.ContactOn(side.Face) : 0)))
@@ -657,7 +672,7 @@ internal static partial class FilletLimits
                 }
             }
         }
-        return Ball(shape, cuts) ?? Finish(shape, cuts);
+        return true;
     }
 
     // Whether a radius using this much of a width is taken as the limit: within the tolerance it is (decision 1898), and in a strip too
@@ -669,9 +684,12 @@ internal static partial class FilletLimits
     // be right about but where they meet. The check that follows is as for any other: it's right only if the shape was what it seemed
     private static EngineOutcome? Ball(Shape shape, Cutter[] cuts)
     {
-        double r = cuts[0].Radius!.Value;
+        if (cuts[0].Radius is not { } r || cuts.Any(static c => !c.Corner.IsConvex))
+        {
+            return null;
+        }
         Point3D centre = cuts[0].BallCentre;
-        if (!cuts[0].Corner.IsConvex || cuts.Any(c => c.Radius != r || c.BallCentre.DistanceTo(centre) > Tolerance))
+        if (cuts.Any(c => c.Radius != r || c.BallCentre.DistanceTo(centre) > Tolerance))
         {
             return null;
         }
@@ -701,13 +719,16 @@ internal static partial class FilletLimits
     }
 
     /// <summary>What's cut from one corner, and how.</summary>
-    private readonly record struct Cutter(Corner Corner, double On1, double On2, double? Radius, Circle3D? Rim = null)
+    private readonly partial record struct Cutter(Corner Corner, double On1, double On2, double? Radius, Circle3D? Rim = null)
     {
+        /// <summary>What the cut does to the volume: takes away where the corner is convex, adds where it's concave.</summary>
+        public double Sign => Corner.IsConvex ? -1 : 1;
+
         /// <summary>The centre of the fillet's section.</summary>
         public Point3D BallCentre => Centre(Corner.Start);
 
         /// <summary>The volume taken away, or added.</summary>
-        public double SweptVolume => Rim is { } rim ? 2 * Math.PI * SectionMoment(rim) : Corner.Length * Section;
+        public double SweptVolume => Rim is { } rim ? 2 * Math.PI * (Radius is null ? ChamferMoment(rim) : SectionMoment(rim)) : Corner.Length * Section;
 
         /// <summary>What the whole shape's area changes by: the new face, less the strips of the two faces it stands on, and on a
         /// straight edge the section at each end, which <paramref name="sign"/> says is gained or lost.</summary>
@@ -717,7 +738,11 @@ internal static partial class FilletLimits
             {
                 return Corner.Length * (NewWidth - On1 - On2) + sign * 2 * Section;
             }
-            double r = Radius!.Value;
+            if (Radius is null)
+            {
+                return ChamferAreaChange(rim);
+            }
+            double r = Radius.Value;
             double halfTurn = (Math.PI - Corner.Angle) / 2;
             Point3D centre = Centre(Corner.Start);
             double arcMean = Across(rim, centre) + Bisector(rim) * r * Math.Sin(halfTurn) / halfTurn;
@@ -874,7 +899,8 @@ internal static partial class FilletLimits
             }
             Direction3D normal = new(new Vector3D(rim.Axis.Direction).Crossed(outward));
             Face section = new MakeFace(new Plane3D(at, normal), wire.Wire()).Face();
-            return OnTorus(new ApiMakeRevol(section, rim.Axis, 2 * Math.PI).Shape(), rim);
+            Shape turned = new ApiMakeRevol(section, rim.Axis, 2 * Math.PI).Shape();
+            return Radius is null ? turned : OnTorus(turned, rim);
         }
 
         private Shape OnTorus(in Shape tool, in Circle3D rim)
@@ -927,7 +953,7 @@ internal static partial class FilletLimits
             var surface = new FaceSurfaceAdaptor(face);
             if (Rim is { } rim)
             {
-                return IsOnRimTool(surface, rim);
+                return Radius is null ? IsOnRimChamfer(surface, rim) : IsOnRimTool(surface, rim);
             }
             if (Radius is { } r)
             {
@@ -1246,6 +1272,11 @@ internal static partial class FilletLimits
         }
         Direction3D inward = normal.Crossed(tangent);
         double? width = Width(neighbours, face, edge, normal, inward, start, out Edge opposite, out double tolerance);
+        if (width is null && neighbours.Edges(face).Count > 4)
+        {
+            width = StripWidth(neighbours, face, edge, normal, inward, start, end, out opposite, out tolerance);
+            return new Side(face, normal, inward, width, opposite, tolerance, Strip: width is not null);
+        }
         return new Side(face, normal, inward, width, opposite, tolerance);
     }
 

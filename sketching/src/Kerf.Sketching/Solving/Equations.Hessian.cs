@@ -27,7 +27,7 @@ internal static partial class Equations
         return span[..distinct].ToArray();
     }
 
-    private static void Collect(in Term t, Span<int> into, ref int count)
+    internal static void Collect(in Term t, Span<int> into, ref int count)
     {
         switch (t.Kind)
         {

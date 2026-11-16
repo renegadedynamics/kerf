@@ -202,14 +202,13 @@ public class ChamferBendTests
             AssertRefused(disc.Chamfer([top, bottom], d), "2");
         }
 
-        // At what it says, within tolerance either way, it uses up the wall, which can't be built yet; below by more, it builds
+        // At what it says, within tolerance either way, it uses up the wall, and is built by a turned tool as a fillet is (unit 18E);
+        // below by more, it builds
         foreach ((Edge[] edges, double most) in new[] { (new[] { top }, 4.0), (new[] { top, bottom }, 2.0) })
         {
             foreach (double d in new[] { most - 1e-9, most, most + 1e-9 })
             {
-                Result<Built<Shape>> at = disc.Chamfer(edges, d);
-                Assert.Equal(FilletOperations.TooLarge, at.Error!.Code);
-                Assert.Contains($"with a length of {most} uses up the whole width of a face", at.Error.Message, StringComparison.Ordinal);
+                Assert.True(disc.Chamfer(edges, d).IsSuccess);
             }
             Assert.True(disc.Chamfer(edges, most - 1e-3).IsSuccess);
         }
@@ -255,12 +254,15 @@ public class ChamferBendTests
     [Fact]
     public void A_broken_result_says_the_chamfer_couldnt_be_built_at_its_length()
     {
-        // A cube's top at 5, where the two pairs meet across it: ChFi3d makes something not closed, which the check catches
-        Shape cube = Solid.Box(10, 10, 10).Value.Shape;
-        Result<Built<Shape>> made = cube.Chamfer(Top(cube, 10).AllEdges(), 5);
+        // A square pyramid's corner of three at its limit: ChFi3d makes something not closed, which the check catches. (A cube's top at
+        // 5 was this, and is built now, by its planes: unit 18C)
+        Shape pyramid = ChamferConvexTests.Pyramid;
+        Edge[] corner = ChamferConvexTests.AtCorner(pyramid, new Point3D(5, 5, 0), 3);
+        double limit = pyramid.ChamferLimit(corner)!.Value;
+        Result<Built<Shape>> made = pyramid.Chamfer(corner, limit);
         Assert.True(made.TryGetInvalid(out _));
         Assert.Equal("result.invalid", made.Error!.Code.Value);
-        Assert.EndsWith("The chamfer couldn't be built at a length of 5: try a smaller one.", made.Error.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"The chamfer couldn't be built at a length of {limit:G6}: try a smaller one.", made.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

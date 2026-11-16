@@ -269,6 +269,14 @@ public static class FilletOperations
                     {
                         return exact;
                     }
+
+                    // Where it uses up a face that isn't four-sided, an arm of it or its inset, ChFi3d can make something valid and wrong:
+                    // only what's proved, or a failure saying it can't be built yet (unit 18E)
+                    if (options.CheckResult && (fit.Value.Strip || fit.Value.Inset))
+                    {
+                        Diagnostic usedUp = FilletLimits.TooLarge(fit.Value, specs)!;
+                        return FilletLimits.AfterAlgorithm(solid, specs, options) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
+                    }
                 }
                 var fillet = new MakeFillet(solid, options.Shape);
                 FilletTolerances t = options.Tolerances;
@@ -301,6 +309,21 @@ public static class FilletOperations
                         return proved;
                     }
 
+                    // Where two edges meet round a re-entrant corner, ChFi3d mitres them where the ball pivots: Kerf's construction,
+                    // which is proved, in its place where it builds them (unit 18E; the owner, decision 2559). Only such corners pay for it
+                    // Or, where it can't build them, a failure saying so: ChFi3d's mitre there is wrong
+                    if (options.CheckResult)
+                    {
+                        if (FilletLimits.PivotsInstead(solid, specs, options, (middle, rest) => middle.Fillet(rest, options, null, cancellationToken), out Diagnostic? mitred) is { } pivoted)
+                        {
+                            return pivoted;
+                        }
+                        if (mitred is not null)
+                        {
+                            return new EngineOutcome(false, static () => default, Failure: mitred, MoreFailures: [mitred]);
+                        }
+                    }
+
                     // Where two meet at a corner at different angles, ChFi3d's corner can be valid and wrong (unit 18D): held against
                     // what each edge's own fillet has in common, and a failure if it differs
                     if (options.CheckResult && specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius)
@@ -323,6 +346,13 @@ public static class FilletOperations
                 if (FilletLimits.AfterAlgorithm(solid, specs, options) is { } after)
                 {
                     return after;
+                }
+
+                // Or whole circles mixed with other edges: the rims by their turned tool, then the rest (unit 18E)
+                if (options.CheckResult && FilletLimits.RimsFirst(solid, specs, options,
+                                                                  (middle, rest) => middle.Fillet(rest, options, null, cancellationToken)) is { } staged)
+                {
+                    return staged;
                 }
                 ImmutableArray<Diagnostic> faulty = Faulty(fillet, fillet.FaultyContourCount, fillet.FaultyContour, fillet.StripeStatus, specs.Length, "fillet");
                 if (fit is { } known && FilletLimits.TooLarge(known, specs) is { } tooLarge)
@@ -477,6 +507,7 @@ public static class FilletOperations
             ChamferSpec[] specs = given;
             MakeChamfer? built = null;
             bool meetBuilt = false;
+            FilletLimits.Fit? judged = null;
             Result<Built<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
                 // Past a tight corner, where asked: collapsed, beside ChFi3d, which isn't asked (decision 1988)
@@ -501,10 +532,33 @@ public static class FilletOperations
                     width = FilletLimits.Judge(solid, specs, options);
                 }
 
+                judged = width;
+
                 // Past a bend and past a face's width, what's said to fit is the less of the two (decision 2524)
                 if (options.CheckResult && FilletLimits.TooTight(bends, specs, width) is { } refused)
                 {
                     return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
+                }
+
+                // Past where a chamfered edge's contact on a face closes to a point, the chamfer asked doesn't meet that face, and nothing
+                // valid is there to build, as past a bend: refused before ChFi3d too (unit 18C)
+                if (options.CheckResult && width is { Above: true, Inset: true } closed && FilletLimits.TooLarge(closed, specs) is { } closes)
+                {
+                    return new EngineOutcome(false, static () => default, Failure: closes, MoreFailures: [closes]);
+                }
+
+                // At a face's limit where the chamfers meet on a convex polyhedron, faces close to a point or a line, which ChFi3d can't
+                // end: the solid cut by the chamfers' planes, proved by their polytope (unit 18C); where it isn't that, as before
+                if (options.CheckResult && width is { AtLimit: true } && FilletLimits.ConvexChamfer(solid, specs, options) is { } convex)
+                {
+                    return convex;
+                }
+
+                // Where it uses up a strip of a face that isn't four-sided, only what's proved, as for a fillet (unit 18E)
+                if (options.CheckResult && width is { AtLimit: true, Strip: true } strip)
+                {
+                    Diagnostic usedUp = FilletLimits.TooLarge(strip, specs)!;
+                    return FilletLimits.Chamfer(solid, specs, faces, options) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
                 }
                 EngineOutcome outcome = MakerOutcome.Of(chamfer, range, [solid],
                                                         () => (width is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
@@ -530,11 +584,18 @@ public static class FilletOperations
                                                       ?? FilletLimits.AtBend(bends, specs)
                                                       ?? ChamferFailure(nearer, specs));
                 }
-                // Where two meet at a corner at different angles, ChFi3d's corner can be valid and wrong (unit 18D)
+                // Where two meet at a corner at different angles, ChFi3d's corner can be valid and wrong (unit 18D): on a convex
+                // polyhedron, at one length, the chamfer from its planes in its place (unit 18C's construction, proved by its polytope);
+                // otherwise a failure saying so
                 if (outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.Classic && specs.All(static s => s.Angle is null)
                     && FilletLimits.WrongAtMixedMitre(solid, [.. specs.Select(static s => s.Edge)], outcome.Shape(), AloneChamfer, "chamfer", "length", specs[0].Distance,
                                                        e => specs.Where(s => s.Edge.IsSame(e)).Max(static s => Math.Max(s.Distance, s.Distance2 ?? s.Distance))) is { } wrong)
                 {
+                    if (specs.All(s => s.Distance2 is null && s.Distance == specs[0].Distance)
+                        && FilletLimits.ConvexChamferInstead(solid, [.. specs.Select(static s => s.Edge)], specs[0].Distance) is { } planes)
+                    {
+                        return planes;
+                    }
                     return new EngineOutcome(false, static () => default, Failure: wrong, MoreFailures: [wrong]);
                 }
                 if (outcome.IsDone)
@@ -636,6 +697,12 @@ public static class FilletOperations
             {
                 ImmutableArray<Diagnostic> all = done.Diagnostics;
                 all = all.Replace(error, error with { Message = $"{error.Message} {CouldNotBuild(specs)}" });
+
+                // Past a face's width, which ChFi3d is still asked (decision 1898), that's why: said first, as where it fails (unit 18E)
+                if (judged is { Above: true } past && FilletLimits.TooLarge(past, specs) is { } tooLarge && !all.Any(d => d.Code == FilletOperations.TooLarge))
+                {
+                    all = [tooLarge, .. all];
+                }
                 return Result<Built<Shape>>.Invalid(invalid, tooLong ? [LateFailure(options.TimeLimit), .. all]
                                                              : tooLittle is { } refused ? [UnprovedFailure(refused, specs), .. all] : all);
             }

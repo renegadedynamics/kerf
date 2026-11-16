@@ -1,7 +1,5 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using Kerf.Engine.Foundation;
-using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -86,9 +84,6 @@ internal static partial class FilletLimits
 
         /// <summary>As <see cref="Firsts"/>, at the last end.</summary>
         public PrismEnd[]? Lasts { get; init; }
-
-        /// <summary>How far the section runs along the edge at this point of it.</summary>
-        public double Length(in Vector3D offset) => Between(offset);
 
         private double FirstAt(in Vector3D offset)
         {
@@ -206,74 +201,6 @@ internal static partial class FilletLimits
             double strips = AlongLine(new SectionPoint(0, 0), section.Contact1, lasts, firsts) + AlongLine(new SectionPoint(0, 0), section.Contact2, lasts, firsts);
             return (volume, newFace - strips - lost);
         }
-    }
-
-    /// <summary>Chamfers on straight edges apart, on a convex solid of planes, once ChFi3d has failed, at a limit or not: on such a
-    /// solid what a chamfer of one edge takes is the section run along the edge as far as the solid goes, ends and all, so its tool
-    /// runs past the solid both ways and the faces the edge runs out through end it. The answer is checked against the section's
-    /// integrals, from the planes alone.</summary>
-    private static EngineOutcome? BuildChamfersOnConvex(Shape shape, ChamferSpec[] specs, Face[] referenceFaces)
-    {
-        if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound))
-        {
-            return null;
-        }
-        var neighbours = new Neighbours(shape);
-        var corners = new List<Corner>();
-        foreach (ChamferSpec spec in specs)
-        {
-            Cancellation.ThrowIfRequested();
-            if (Read(neighbours, spec.Edge) is not { } corner || !corner.IsConvex
-                || corners.Any(c => c.Edge.IsSame(corner.Edge) || c.Edge.AllVertices().Any(v => corner.Edge.AllVertices().Any(w => w.IsSame(v)))))
-            {
-                return null;
-            }
-            corners.Add(corner);
-        }
-        if (ConvexPlanes(shape, neighbours) is not { } planes)
-        {
-            return null;
-        }
-        Point3D[] points = [.. shape.AllVertices().Select(static v => Kerf.Engine.Topology.Brep.Tool.Pnt(v))];
-        var prisms = new List<Prism>();
-        var tools = new List<Shape>();
-        for (int i = 0; i < corners.Count; i++)
-        {
-            Corner corner = corners[i];
-            bool referenceIsOne = corner.One.Face.IsSame(referenceFaces[i]);
-            double second = specs[i].Distance2 ?? specs[i].Distance;
-            double on1 = referenceIsOne ? specs[i].Distance : second, on2 = referenceIsOne ? second : specs[i].Distance;
-            var cut = new Cutter(corner, on1, on2, null);
-
-            // Every face of the solid the edge runs out through, either way, as an end
-            PrismEnd[] Ends(int sign) =>
-                [.. planes.Where(p => p.Normal.Dot(corner.Along) * sign > 1e-9)
-                          .Select(p => new PrismEnd(EndKind.Free, new Vector3D(corner.Start, p.On).Dot(new Vector3D(p.Normal)) / p.Normal.Dot(corner.Along), p.Normal))];
-            PrismEnd[] firsts = Ends(-1), lasts = Ends(1);
-            if (firsts.Length == 0 || lasts.Length == 0)
-            {
-                return null;
-            }
-            var prism = new Prism(cut, firsts[0], lasts[0]) { Firsts = firsts, Lasts = lasts };
-            Vector3D[] hull = [new Vector3D(0, 0, 0), new Vector3D(corner.One.Inward) * on1, new Vector3D(corner.Two.Inward) * on2];
-            if (hull.Any(v => prism.Length(v) < -Tolerance) || !WithinSides(planes, corner, hull))
-            {
-                return null;
-            }
-            prisms.Add(prism);
-
-            // Past the solid both ways along the edge, and out past its faces
-            double margin = Math.Max(1, Math.Max(on1, on2));
-            double from = points.Min(p => new Vector3D(corner.Start, p).Dot(new Vector3D(corner.Along))) - margin;
-            double to = points.Max(p => new Vector3D(corner.Start, p).Dot(new Vector3D(corner.Along))) + margin;
-            tools.Add(cut.PrismTool(from, to, margin));
-        }
-        if (Boolean(new Kerf.Engine.Booleans.Api.Cut(), shape, tools, out History? history) is not { } result || result.AllSolids().Length != 1)
-        {
-            return null;
-        }
-        (Shape Source, Func<Face, bool> IsNew)[] made = [.. prisms.Select(static p => ((Shape)p.Cut.Corner.Edge, (Func<Face, bool>)(f => p.Cut.IsNewFace(f))))];
-        return Checked(shape, result.AllSolids()[0], history ?? new History(), -prisms.Sum(static p => p.Volume), prisms.Sum(static p => p.AreaChange), made, ownSize: true);
     }
 
     // The section stays inside the faces that run along the edge: past one, it would be off the solid sideways, which the integrals

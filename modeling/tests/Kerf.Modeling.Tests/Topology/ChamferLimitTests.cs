@@ -1,3 +1,4 @@
+using Kerf.Geometry;
 using Kerf.Fillets;
 using Kerf.Modeling;
 using Kerf.Topology;
@@ -52,11 +53,14 @@ public class ChamferLimitTests
     [Fact]
     public void A_broken_result_says_the_chamfer_couldnt_be_built_at_its_length()
     {
-        // Not past a bend, so left to the check: a cube's top at 5, where ChFi3d makes something not closed
-        var box = new Box(10, 10, 10);
-        Result<Part> made = Chamfer(box, box.Faces().OrderBy(f => f.Center().Z).Last().Edges(), 5);
+        // Not past a bend, so left to the check: a square pyramid's corner of three at its limit, where ChFi3d makes something not
+        // closed (a cube's top at 5 was this, and is built now: unit 18C)
+        Part pyramid = ChamferApexTests.Pyramid();
+        Edge[] corner = [.. pyramid.Edges().Where(e => e.Vertices().Any(v => Math.Abs(v.X - 5) < 1e-9 && Math.Abs(v.Y - 5) < 1e-9 && Math.Abs(v.Z) < 1e-9))];
+        double limit = pyramid.AsShape().ChamferLimit(corner)!.Value;
+        Result<Part> made = Chamfer(pyramid, corner, limit);
         Assert.True(made.TryGetInvalid(out _));
-        Assert.EndsWith("isn't valid: Not closed. The chamfer couldn't be built at a length of 5: try a smaller one.", made.Error!.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"isn't valid: Not closed. The chamfer couldn't be built at a length of {limit:G6}: try a smaller one.", made.Error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -167,10 +171,44 @@ public class ChamferLimitTests
                 Assert.Contains($"the most that fits is {most},", Fillet(cylinder, edges, length).Error!.Message, StringComparison.Ordinal);
             }
 
-            // Given back, it's the limit, which uses up the wall: not built yet, but not a smaller limit either
+            // Given back, it's the limit, which uses up the wall, and is built by a turned tool as a fillet is (unit 18E)
             Result<Part> at = Chamfer(cylinder, edges, double.Parse(most, System.Globalization.CultureInfo.InvariantCulture));
-            Assert.Contains("uses up the whole width of a face", at.Error!.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("the most that fits", at.Error.Message, StringComparison.Ordinal);
+            Assert.True(at.IsSuccess);
+            Assert.True(at.Value.IsValid);
         }
+    }
+
+    [Fact]
+    public void A_rims_chamfer_at_its_limit_is_built_and_proved_by_Pappus()
+    {
+        // Each volume is the cylinder's less each rim's triangle turned about the axis at its centroid's distance (unit 18E)
+        var low = new Cylinder(5, 4);
+        Edge[] rims = [.. low.Edges().Where(e => e.GeomType == GeomType.Circle)];
+        Edge top = rims.OrderBy(e => e.Center().Z).Last();
+        foreach (double length in new[] { 4 - 1e-9, 4, 4 + 1e-9 })
+        {
+            Assert.Equal(Math.PI * 100 - 2 * Math.PI * 8 * 11 / 3, Chamfer(low, [top], length).Value.Volume, 1e-6);
+        }
+        Assert.Equal(Math.PI * 100 - 2 * 2 * Math.PI * 2 * 13 / 3, Chamfer(low, rims, 2).Value.Volume, 1e-6);
+        Assert.Contains("the most that fits is 4,", Chamfer(low, [top], 4 + 1e-6).Error!.Message, StringComparison.Ordinal);
+
+        // Both rims of a cylinder of 5 by 10 at 5: a bicone
+        var tall = new Cylinder(5, 10);
+        Part bicone = Chamfer(tall, tall.Edges().Where(e => e.GeomType == GeomType.Circle), 5).Value;
+        Assert.Equal(2 * Math.PI * 25 * 5 / 3, bicone.Volume, 1e-6);
+        Assert.Equal(2, bicone.Faces().Count);
+    }
+
+    [Fact]
+    public void A_blind_holes_rims_and_a_bosss_mix_convex_with_concave()
+    {
+        // The blind hole's top rim is convex and its floor concave; at 3 they share its 6 mm wall
+        Part blind = new Box(30, 30, 10) - new Location(new Vector3D(0, 0, 2)) * new Cylinder(4, 6);
+        Edge[] rims = [.. blind.Edges().Where(e => e.GeomType == GeomType.Circle)];
+        double holed = 9000 - 96 * Math.PI;
+        Assert.Equal(holed - 2 * Math.PI * 4.5 * 5 + 2 * Math.PI * 4.5 * 3, Chamfer(blind, rims, 3).Value.Volume, 1e-6);
+        double area = 9 * (1 - Math.PI / 4), offset = 3 * (5.0 / 6 - Math.PI / 4) / (1 - Math.PI / 4);
+        Assert.Equal(holed - 2 * Math.PI * area * (4 + offset) + 2 * Math.PI * area * (4 - offset), Fillet(blind, rims, 3).Value.Volume, 1e-6);
+        Assert.True(Chamfer(blind, rims, 3.01).IsFailure);
     }
 }

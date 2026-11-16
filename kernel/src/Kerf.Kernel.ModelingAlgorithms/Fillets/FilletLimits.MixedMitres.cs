@@ -12,12 +12,13 @@ namespace Kerf.Fillets;
 
 /// <summary>
 /// Two fillets or chamfers that meet at a corner, the corner's third edge left sharp, where their edges' faces meet at different
-/// angles (unit 18D; decision 31901's finding). On a hexagonal prism, an upright edge (its faces at 120°) and a top edge (at 90°) at
+/// angles (unit 18D; decision 2554's finding). On a hexagonal prism, an upright edge (its faces at 120°) and a top edge (at 90°) at
 /// one corner, ChFi3d's result is right to 4.3 and from about 4.33, where the line the two meet along leaves the corner by another
 /// face, it's valid and wrong: 436.03 at a chamfer of 4.4 after 418.53 at 4.3, which no longer chamfer can do, and a fillet of 4.4 too.
 /// Below that it's what each edge's own result has in common, to a part in ten million: on a convex solid each single edge's fillet or
 /// chamfer is what it takes along that edge alone, and the two together take both. So where such a corner is, ChFi3d's answer is held
-/// against the common part of each edge's own, and if they differ, it's a failure that says so, rather than an answer that's wrong.
+/// against the common part of each edge's own, and if they differ, a chamfer is built from its planes where unit 18C's construction
+/// applies, and otherwise it's a failure that says so, rather than an answer that's wrong.
 /// </summary>
 internal static partial class FilletLimits
 {
@@ -123,6 +124,11 @@ internal static partial class FilletLimits
             return null;
         }
     }
+
+    /// <summary>The chamfer of one length from its planes (unit 18C's <see cref="ConvexChamfer(Shape, Edge[], double, bool)"/>), in the place
+    /// of ChFi3d's where its corner of two angles is wrong; null where it isn't a convex polyhedron's, or isn't proved.</summary>
+    public static EngineOutcome? ConvexChamferInstead(Shape shape, Edge[] edges, double length) =>
+        Safely(() => ConvexChamfer(shape, edges, length, meeting: true));
 
     // Whether the contact line on this side, so far in from the edge, reaches a vertex of the face that isn't on the edge
     private static bool ReachesAVertex(Neighbours neighbours, in Corner corner, in Side side, double contact)

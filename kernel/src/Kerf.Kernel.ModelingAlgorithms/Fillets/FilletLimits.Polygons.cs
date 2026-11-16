@@ -22,7 +22,9 @@ internal static partial class FilletLimits
     /// and the fastest and slowest of the contacts on it for each unit of size.</summary>
     private readonly record struct PolygonFit(double Limit, double Tolerance, double Fastest, double Slowest, IReadOnlyList<Edge> Edges);
 
-    private static IEnumerable<PolygonFit> Polygons(Neighbours neighbours, Dictionary<Shape, Corner> corners, Func<Corner, double> contactPerSize)
+    /// <summary>How one size stands against the convex polygons beside these edges that an inset (unit 18C) says nothing of: null where
+    /// none gives a limit.</summary>
+    private static Fit? Polygons(Neighbours neighbours, Dictionary<Shape, Corner> corners, double size, Func<Corner, double> contactPerSize, Func<Edge, double?>? perSize)
     {
         var byFace = new Dictionary<Shape, List<(Corner Corner, Side Side)>>(ShapeHasher.Instance);
         foreach ((Corner corner, Side side) in Sides(corners.Values))
@@ -38,14 +40,42 @@ internal static partial class FilletLimits
                 list.Add((corner, side));
             }
         }
+        if (byFace.Count == 0)
+        {
+            return null;
+        }
+        var selected = new HashSet<Shape>(corners.Keys, ShapeHasher.Instance);
+        double? largest = null;
+        double band = 0;
+        bool atLimit = false;
+        var over = new List<Edge>();
         foreach (List<(Corner Corner, Side Side)> sides in byFace.Values)
         {
             Cancellation.ThrowIfRequested();
-            if (Polygon(neighbours, sides[0].Side.Face, sides, contactPerSize) is { } fit)
+            Face face = sides[0].Side.Face;
+
+            // One rule: where the inset gives the face's limit, that's it; this is for the faces it says nothing of
+            if (Inset(neighbours, face, selected, perSize) is not null || Polygon(neighbours, face, sides, contactPerSize) is not { } polygon)
             {
-                yield return fit;
+                continue;
             }
+            if (polygon.Limit < (largest ?? double.MaxValue))
+            {
+                largest = polygon.Limit;
+                band = polygon.Tolerance / polygon.Fastest;
+            }
+            if ((size - polygon.Limit) * polygon.Slowest > polygon.Tolerance)
+            {
+                over.AddRange(polygon.Edges.Where(e => !over.Any(o => o.IsSame(e))));
+            }
+            atLimit |= Math.Abs(size - polygon.Limit) * polygon.Fastest <= polygon.Tolerance;
         }
+        if (largest is not { } limit)
+        {
+            return null;
+        }
+        double rounded = Math.Round(limit, 9);
+        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band);
     }
 
     private static PolygonFit? Polygon(Neighbours neighbours, Face face, List<(Corner Corner, Side Side)> selected, Func<Corner, double> contactPerSize)

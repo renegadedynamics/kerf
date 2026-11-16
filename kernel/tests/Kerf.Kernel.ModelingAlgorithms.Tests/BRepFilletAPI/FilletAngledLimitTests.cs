@@ -262,11 +262,11 @@ public class FilletAngledLimitTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Two_edges_meeting_at_different_angles_are_refused_where_ChFi3ds_corner_goes_wrong(bool chamfer)
+    public void Two_edges_meeting_at_different_angles_where_ChFi3ds_corner_goes_wrong_a_chamfer_by_its_planes_a_fillet_refused(bool chamfer)
     {
         // A hexagon's upright edge (its faces at 120 degrees) and a top edge (at 90) at one corner: to 4.3 ChFi3d's answer is what each
-        // edge's own has in common; from about 4.33 it's valid and wrong, a chamfer of 4.4 leaving more than one of 4.3 did (decision 31901's
-        // finding). That's a failure now, saying so
+        // edge's own has in common; from about 4.33 it's valid and wrong, a chamfer of 4.4 leaving more than one of 4.3 did (decision 2554's
+        // finding). The chamfer is built from its planes now; the fillet fails, saying so
         Shape hex = Prism(8, Hexagon);
         Edge[] edges = [.. AtCorner(hex, 8, Hexagon[1]).Where(e => Upright(e) || e.AllVertices().Any(v => Math.Abs(v.Point.X - Hexagon[0].X) < 1e-9 && Math.Abs(v.Point.Y - Hexagon[0].Y) < 1e-9))];
         Assert.Equal(2, edges.Length);
@@ -278,6 +278,12 @@ public class FilletAngledLimitTests
         }
         Assert.Equal(Common(4.3), Made(Make(edges, 4.3), "at 4.3").IntegrateVolume(Precise), 1e-6 * 418);
         Result<Built<Shape>> wrong = Make(edges, 4.4);
+        if (chamfer)
+        {
+            // The chamfer from its planes in ChFi3d's place (unit 18C's construction): what the two have in common, 413.994452
+            Assert.Equal(Common(4.4), Made(wrong, "chamfer at 4.4").IntegrateVolume(Precise), 1e-6 * 414);
+            return;
+        }
         Assert.True(wrong.IsFailure);
         Assert.Contains(wrong.Diagnostics, d => d.Code == FilletOperations.Failed && d.Message.Contains("is wrong where two of them meet at a corner at different angles", StringComparison.Ordinal));
     }

@@ -168,6 +168,7 @@ internal sealed class KktPattern
     }
 
     private int[]? _basisOrder;
+    private Diagnostics.SpreadRows? _spread;
 
     public int VariableCount { get; }
 
@@ -190,6 +191,20 @@ internal sealed class KktPattern
 
             return order;
         }
+    }
+
+    /// <summary>
+    /// The rows as the diagnostics' first basis takes them, groups sharing a first term as chains of differences, and the
+    /// order it takes them in (<see cref="Diagnostics.SpreadRows"/>; unit 17F), worked out on first use and kept while the
+    /// rows still group as they did; threads racing to work it out store equal chains.
+    /// </summary>
+    public Diagnostics.SpreadRows Spread(Solving.Row[] rows)
+    {
+        var kept = Volatile.Read(ref _spread);
+        var spread = Diagnostics.SpreadRows.For(rows, VariableCount, kept);
+        if (!ReferenceEquals(spread, kept))
+            Volatile.Write(ref _spread, spread);
+        return spread;
     }
 
     /// <summary>n + m.</summary>

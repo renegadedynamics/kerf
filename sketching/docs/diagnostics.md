@@ -1,7 +1,8 @@
 # Diagnostics
 
 What a solve says about a sketch beyond its solved positions (unit 17B, made cheap and given tangency at shared points
-in 17E; `Diagnostics/`; decisions 2500 to 2510 in `kernel/docs/decisions.d/17b.md` and 17E's in `17e.md`): the degrees
+in 17E, singular configurations and a cheaper search for a conflict in 17F; `Diagnostics/`; decisions 2500 to 2510 in
+`kernel/docs/decisions.d/17b.md`, 17E's in `17e.md` and 17F's in `17f.md`): the degrees
 of freedom and what can still move, redundant constraints, conflicting constraints, a solve that didn't converge, flips,
 and driven dimensions. Every part follows decision 2482: only + − × ÷ and √ on the numbers, every sum in a fixed order,
 every list in the order of ids (ordinal), ties broken by id. So the same sketch built in any order gives the same
@@ -18,7 +19,7 @@ diagnostics, the same ids in the same order and the same numbers to the bit
 | Conflicting constraints | `sketching.conflicting`, the smallest set found | error |
 | Not converged | `sketching.not-converged` (17A's), completed | error |
 | Flipped | `sketching.flipped`, one issue for all the flips | warning |
-| Ambiguous | `sketching.ambiguous`, one issue for each pair of tangencies touching at one point (17E) | warning |
+| Ambiguous | `sketching.ambiguous`, one issue for each pair of tangencies touching at one point (17E), and one for each set of constraints that only just hold together where curves touch (17F) | warning |
 | Driven dimensions | `SketchSolution.DrivenValues` (17A's) | - |
 
 Warnings are on a success: in `Result.Diagnostics` (each a `Diagnostic.Warning`) and in `SketchSolution.Issues` with
@@ -68,6 +69,19 @@ chain's 139 ms. Now:
    would. If its count of refused rows differs from step 2's (rows within ε of dependent in one order and not the
    other: only near a singular configuration), 17B's basis of every row in id order decides everything.
 
+**Groups that share a term (17F).** Rows that all read one line's length or one arc's radius (every side equal to the
+first, every radius equal to the first's, with the first's own dimension) are all neighbours of each other, so even in
+minimum-degree order each reflection of the group reached the whole group: on the 200-entity profile, 3.0 of the
+3.3 ms its diagnostics took per frame (measured). So the first basis takes such a group as a chain: the first row as it
+is, each other less the one before it in the group (`Diagnostics/SpreadRows.cs`). The chain spans what the rows span
+(each row is the first plus the differences up to it), so the rank and the free coordinates are the rows' own; the shared
+term cancels exactly in each difference (the same term at the same point gives the same derivatives, bit for bit), so a
+difference reads only two rows' other variables. Rows group when their first term is the same distance or the same single
+variable; the chain and its order are worked out from the rows alone and kept with the structure while the rows still
+group as they did. It is used only when no difference is refused or comes near it (below): then nothing is redundant and
+step 3 has nothing to do. Otherwise the rows themselves are taken, as above. On the profile the diagnostics now take
+about a third of a frame, where they took two thirds (the table in [dragging.md](dragging.md)).
+
 ## Degrees of freedom and what is free
 
 **DegreesOfFreedom = n − rank**, n the variables (2 for each point, a line's start and end, an arc's centre, start and
@@ -102,9 +116,8 @@ coefficient in the combination, times their row's norm, is more than ε times th
 A constraint of several rows with only some refused is **partly redundant** ("(1 of its 2 equations)"): a point fixed on
 a fixed line, whose fix's y follows from the line.
 
-Redundancy is judged at the solution, to first order. A configuration where constraints happen to be tangent to each
-other (two circles meeting at the point where a third line touches them) can make rows dependent there although each is
-needed elsewhere; the warning then says so of the sketch as solved, and `sketching.ambiguous` says why (below).
+Redundancy is judged at the solution: a row is refused to first order, then tested to second order (17F; "Singular
+configurations", below), so a row dependent only because curves touch there is not named redundant.
 
 **Tangency (17E).** A tangency between curves written as a distance has a double root where they touch, and where the
 constraints hold a point on both curves its row's derivative there follows from theirs, so 17B counted it redundant and
@@ -115,6 +128,72 @@ which are true redundancies, not double roots, and are named as such: `Collinear
 joint's two equations, across the line, follows: "partly redundant"), arcs both concentric and of equal radius sharing an
 end (one of the joint's equations), an inscribed circle with its radius dimensioned too.
 
+## Singular configurations (17F)
+
+Rank judged to first order can't tell a constraint that follows from others from one that only just holds where they do.
+A point on two fixed circles of radius 5 that touch at (5, 0): at the touching point the two `On` rows' derivatives by the
+point are (1, 0) and (−1, 0), dependent, so to first order the point was free up and down and the second `On` redundant;
+but the circles meet nowhere else, and the point can't move. A hair off the touching point the rows aren't dependent, so
+the count was right or wrong by where the solve happened to stop. The same holds of a triangle whose sides add up (10, 5
+and 5: the third corner is on two circles that touch), a point at given distances from two points or curves whose circles
+touch, two points on circles at their nearest. Each row, the rows refused and those within a bound of being refused, is
+tested to second order (`Diagnostics/SecondOrder.cs`):
+
+- **The test.** A refused row r is a combination Σ aₖ·rₖ of rows accepted, to first order. Moving along a direction z the
+  accepted rows leave free (their null space), φ = r − Σ aₖ·rₖ changes by ½·zᵀ(∇²r − Σ aₖ∇²rₖ)z: the Hessian of the
+  combination reduced to the null space. Where the dependency is structure (a third equal length, a fix that a line
+  implies, angles that add up), the combination is zero near the solution as at it, and so is its reduced Hessian. Where
+  it is a touching, the reduced Hessian bends: the row holds only at the point. A curvature counts when moving across the
+  whole sketch would change the row by more than the tolerance: an eigenvalue above 2 × tolerance × |∇r| / extent².
+  The free directions are those the rows concerned can see, the projections onto the null space of the unit vectors of
+  the variables they read, so the work is small however large the sketch.
+- **Touching rows aren't redundant, and the freedom is counted to second order.** The null space less the directions the
+  reduced Hessians bend along (each semidefinite, so the touching keeps the point to second order): for the point on two
+  circles, 0 freedoms, not 1. A warning, `sketching.ambiguous`, names the constraints concerned:
+
+  > The constraints 'f1', 'f2', 'o1' and 'o2' only just hold together here: they meet as curves that touch, at a single
+  > point, where a change smaller than the tolerance could give two such points or none. None of them is redundant, and
+  > the degrees of freedom are counted for them touching; the positions where they touch are only within about 0.0007071 mm.
+
+  A double root met within the tolerance leaves the position up to √(2 × tolerance / curvature) along the touching, which
+  the message gives.
+- **A hair off.** A row the first basis accepted, but whose distance from the span is within
+  min(0.01, √(32 × tolerance / ρ)) of its norm, ρ the shortest length the rows measure or divide by (the bound a double
+  root met within the tolerance stays inside, twice over), is tested along the one direction its independence lies in, w:
+  moving along w by t changes its combination by |g|·t + ½·q·t², so it would be dependent a change of |g|²/(2|q|) away. If
+  that is within the tolerance, the configuration is within the tolerance of a touching: warned as above. Its first-order
+  count is already the touching's (it bends along w alone), so it changes nothing else. Sides 10, 5 and 5.0000001 are
+  warned; 10, 5 and 5.000001 are an ordinary triangle. Up to 16 such rows are tested, each with a basis of the others.
+- **A crossing can't be told.** Where a reduced Hessian bends both ways (P on one circle at its point nearest another, Q
+  on that one at its point farthest from P, the two 20 apart: the positions keeping 20 are two curves crossing there), the
+  count of a crossing isn't one number: the first-order count is given, and the warning says it can't be judged:
+
+  > The constraints 'd', 'fa', 'fb', 'op' and 'oq' only just hold together here: their equations depend on one another at
+  > this point though not near it, so the degrees of freedom and redundancy can't be judged here for certain.
+
+Cases looked for that a maker could draw, and how they come out (`SingularConfigurationTests`):
+
+| Case | Now | Before 17F |
+|---|---|---|
+| A point on two fixed circles that touch, outside or inside; on a circle and a line touching it | 0 freedoms, warned | 1 and the second `On` redundant drawn there; 0 a hair off |
+| A triangle with one side fixed whose other sides add up to it (10, 5, 5; 10, 3, 7; equal sides) | 0, warned | 1 and the fix partly redundant drawn flat; 0 a hair off |
+| The same triangle with nothing fixed | 3 (the rigid motions), warned | 4 and a length redundant drawn flat |
+| A point at distances whose circles touch; points on two circles at their nearest | 0, warned | 1 or 2, a constraint redundant |
+| Free circles of fixed radii, centres their radii's sum apart, a point on both | 3 (the pair's rigid motions), warned | 4, a radius redundant |
+| 17E's three touching curves drawn exactly at the touching point | 0, 17E's warning | 1 and a tangency redundant |
+| Three lines through one point with angles that add up | the last angle by id redundant (true) | the same |
+| A symmetric pair on its axis; both on a free axis | 2 (1 with a point on the axis); 5, the symmetry partly redundant (true) | the same |
+| Parallel and perpendicular to fixed lines that are perpendicular, on lines 10⁻³ and 10⁻⁵ long | 3, the second redundant (true) | the same |
+| Parallel and perpendicular together on one pair of lines, of any length | conflicting, certified | not converged or degenerate (below) |
+| A distance's saddle (the crossing above) | the first-order count, warned that it can't be judged | the count, a constraint redundant |
+
+**What remains judged to first order:** a row further from dependent than the bound, which for features shorter than
+3 µm (ρ below 32 × tolerance / 0.01²) is capped at 0.01, and rows within it past the first 16; a dependency whose
+combination is zero to second order but not beyond (a touching of higher order, flatter than two circles: not met in
+testing); several rows near dependent together, each tested alone against the rest; a crossing, as above; and 17E's
+margin case (a row within the rank tolerance of dependent in id order but in no order the first basis takes it), as
+before.
+
 ## Conflicting constraints
 
 When the solve fails as **not converged or degenerate** (17A's codes), the diagnostics look for the smallest set of
@@ -123,7 +202,16 @@ constraint is named already.)
 
 **1. The search.** Junker's QuickXplain (2004) over the driving constraints in id order: it splits the list in halves and
 keeps the parts that are needed for the failure, re-solving subsets of the sketch from the drawing, every entity kept,
-the arcs' own equations always included. A subset fails when its equations don't converge or its geometry collapses (a
+the arcs' own equations always included. **It runs over a few constraints first (17F):** those the failed solve left more
+than the tolerance from holding, among which least squares spread the error of a conflict, with the constraints reading
+a variable theirs read, a ring at a time (up to three rings), until they fail on their own. QuickXplain's set within a
+failing set that holds the set it would find within all the constraints is that set (it finds the conflict whose members
+come latest by id least, its "preferred" conflict, and that is the same within any set that holds it), and within the few
+every subset solved is small, where within all of them most of the sketch is solved each time. A subset solved alone from
+the drawing can fail where the solve would meet it among more constraints, so the set found among the few is reported
+only if a certificate holds (below); if not, or no few fail, the search runs over every constraint as before. A set solved
+from the drawing gives its verdict once and is remembered for the rest of the search, and each subset is made at once
+rather than by removing the others one at a time. A subset fails when its equations don't converge or its geometry collapses (a
 line of no length, as 17A judges it); the checks after the equations (an angle's sense, within ends) aren't judged, since
 a conflict is of equations. The result is minimal: it fails, and without any one of its members it solves. It takes about
 2k·log₂(n/k) + 2k solves for k constraints in conflict among n.
@@ -135,7 +223,10 @@ drawing); where they hold, is some row of c unsatisfied (more than the tolerance
 rank tolerance)? Then no motion keeping them changes c, to first order. To make sure the point isn't a singular one (three
 points in a line, where distances' rows are dependent by accident), the others are solved again from a second start:
 their solution moved by 10⁻³ of the extent along a generic combination of their free directions (fixed weights,
-1 + frac(k·0.618…), of alternating sign), and c must be dependent and unsatisfied there too. A row that is one angle term,
+1 + frac(k·0.618…), of alternating sign), and c must be dependent and unsatisfied there too. A row with no first-order part at all (its gradient would move it by no more
+than the tolerance across the sketch; 17F) counts as dependent: perpendicular, where parallel holds, is at its extremum,
+its gradient rounding, and before 17F the direction of that rounding was judged, so parallel and perpendicular together
+on one pair were never certified (not converged, or degenerate). A row that is one angle term,
 |u|·sin(φ − θ) (parallel, perpendicular, an angle, a sweep, tangency at end points), is judged divided by |u|, as
 sin(φ − θ), a function of the directions alone, so that shrinking u to nothing doesn't count as bringing it nearer. The
 first member certified is named first; the message gives its residual where the others hold.
@@ -200,6 +291,9 @@ entities, then the constraints concerned.
 
 ## Ambiguous (17E)
 
+(17F's singular configurations, above, also warn with this code, in words of their own; where both find the same
+tangencies, 17E's warning is given.)
+
 Two tangencies between curves written as distances (no point held where they touch), touching a curve they share at the
 same point: a circle inside another, both tangent to a line at the point where they touch each other; or a line touching
 two circles at the point where they touch. Each distance has a double root there and, together, their rows are dependent
@@ -217,7 +311,8 @@ Its ids are the two tangencies, then the curves by id. "The same point" is withi
 a double root met within the tolerance can leave each. The advice works: with a point `On` all three curves, both
 tangencies are written at it, the position is exact and nothing is ambiguous (one of the equations is then truly
 redundant). Only tangencies are looked for: other singular configurations (three points in a line, two distances' rows
-dependent by accident) remain judged to first order, as 17B left them.
+dependent by accident) remain judged to first order, as 17B left them. (17F tests every dependency to second order:
+"Singular configurations", above.)
 
 ## Driven dimensions
 
@@ -227,9 +322,9 @@ with a driven length of its right side and a driven diagonal is still fully cons
 
 ## What each costs
 
-Measured on Windows x64, .NET 10, Release, in one process with every depth interleaved, 20 warm-up rounds, medians of 61,
-**on a loaded machine** (other builds running: the times wander by 2× between runs; the bytes, allocated on the solving
-thread, don't):
+Measured for 17B (its dense solver and basis) on Windows x64, .NET 10, Release, in one process with every depth
+interleaved, 20 warm-up rounds, medians of 61, **on a loaded machine** (other builds running: the times wander by 2×
+between runs; the bytes, allocated on the solving thread, don't); the failures as they cost since 17F follow the table:
 
 | Sketch | Solve alone | With the diagnostics | Allocated, alone → with |
 |---|---|---|---|
@@ -252,8 +347,32 @@ thread, don't):
   (one projection each), so they cost little when few are free.
 - **On a failure:** the search re-solves subsets, most of the cost; each failing subset runs the solve's 100 damped steps.
   Then the first certificate, up to two solves for each member; then the second, up to 500 more damped steps and
-  2·(free directions) evaluations of the Jacobian. Seconds are possible for a large sketch with a large conflict
-  (inferred from the counts, not measured). It runs only on a failure (not converged or degenerate), never while a sketch solves.
+  2·(free directions the set's rows see) evaluations of their gradient. It runs only on a failure (not converged or
+  degenerate), never while a sketch solves, nor in a drag frame.
+
+**Failures, main's code (17E's) against 17F's (unit 17F):** measured 16 November 2026 on the desktop (Windows 11 x64,
+.NET 10, Release, `DOTNET_TieredCompilation=0`), **on a loaded machine**, the two builds' processes run alternately twice
+(`kerf-tools/work/bench17f/run17f.sh`), two warm-up solves, medians of 15 (5 at 200 entities); the bytes are exact. The
+solve alone (`Diagnose = false`) is unchanged, so it is given once. The sets named are the same.
+
+| Failure | Solve alone | Diagnosed, 17E | Diagnosed, 17F |
+|---|---|---|---|
+| Rectangle + 80° (conflict, first certificate) | 0.03 ms, 35 KB | 0.33 ms, 495 KB | 0.15 ms, 211 KB |
+| Triangle 3, 4, 10 (conflict, second certificate) | 0.04 ms, 35 KB | 0.44 ms, 613 KB | 0.28 to 0.32 ms, 386 KB |
+| Rounded rectangle, top 49 (conflict, 13 constraints) | 0.11 ms, 78 KB | 6.1 ms, 5.8 MB | 2.9 to 3.1 ms, 3.1 MB |
+| Point at a saddle (not converged) | 0.008 ms, 13 KB | 0.095 ms, 225 KB | 0.088 ms, 204 KB |
+| Chain of 200, a length 12 where it is 11 | 1.8 ms, 1.4 MB | 29 ms, 61 MB | 2.6 ms, 3.4 MB |
+| Grid of 200, a cell's top 20 where its bottom is 10 | 1.0 ms, 1.2 MB | 310 to 327 ms, 281 MB | 8.9 ms, 21 MB |
+| Profile of 200, a side 11 where all are 10 | 4.3 to 7.0 ms, 1.9 MB | 194 to 197 ms, 147 MB | 12 to 13 ms, 8.5 MB |
+
+Where 17E's went, measured by counting on the rounded rectangle and the 200-entity sketches: 23 to 91 subset solves,
+over most of the sketch each, a seventh (the rounded rectangle) to two thirds (the chain, the grid) of their time in
+making each subset by removing the other constraints one at a time (a copy of the list each time), the rest in solving; and on the grid most of the time in the
+second certificate's reduced Hessian, built over every free direction of the whole sketch (700 of them) where the set's
+rows see a few dozen. 17F's search runs over the few constraints the failed solve left unsatisfied (2 to 15 here, with
+one ring of neighbours on the grid), makes each subset at once, remembers verdicts and builds the certificates over the
+directions the rows see, each change keeping the answer (above). 17B's 269 ms and 37 MB for the rounded rectangle were
+its dense solver's; 17C's sparse solve had brought them to 6 ms and 6 MB.
 
 **For dragging:** a drag frame (17C's `Solve(SketchSolveOptions)` with a drag) is diagnosed at the internal
 `DiagnosticsDepth.Light`: since 17E, everything a solve has (degrees of freedom, free entities, redundancy, ambiguity,
@@ -265,6 +384,8 @@ changes a solved number. What Swarf should call when is in [dragging.md](draggin
 (`DiagnosticsSpeedTests`; 17B's: 17 times, 18 MB, for Swarf's chain of 200 lines), and take a third to two thirds of a
 re-solve or drag frame on the desktop (Swarf's chain: 0.6 of 2.1 ms; the profile: 3.9 of 6.1 ms). Every case's times,
 main's code against 17E's, desktop and browser, are in [dragging.md](dragging.md), "How fast, with the diagnostics".
+Since 17F the profile's take about a third (1.2 to 1.4 ms of a 3.5 to 3.6 ms frame), the group of rows equal to the first
+taken as a chain (above).
 
 ## Threads
 
