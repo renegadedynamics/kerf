@@ -1,0 +1,5 @@
+1 driven: inside 30.000, shelf 50.000 (guide: inside 30, shelf 50)
+2 face 900.000 (guide: 900)
+3 extruded 8: 7200.000 (guide: 7200)
+4 height now 60.000, face 1100.000 (guide: 60, 1100)
+exit 0

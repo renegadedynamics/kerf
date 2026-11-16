@@ -1,7 +1,74 @@
 # Merge tooling
 
-Used to merge each unit's branch into an integration branch (today `phase5/construction`) with a test gate. Run from
-Git Bash on Windows; needs `perl` and the .NET SDK.
+Used to make each unit's branch ready for its pull request, to stack open pull requests so they merge in order, and to
+merge a branch into an integration branch with a test gate. Run from Git Bash on Windows, or bash on Linux or macOS;
+needs `perl`, `python` (3) and the .NET SDK, and `gh` (GitHub's CLI, signed in) for `pr-unit.sh` and `stack-prs.sh`.
+Run each from any folder as `bash <path>/kernel/tools/merge/<script>`: a script finds the repository from its own
+place, so the copy run is the one whose checkout it works in (or, for `pr-unit.sh`, whose helpers it uses).
+
+**Working folders.** Worktrees, logs and other run output live outside the repository, in the folder `KERF_WORK`
+names; by default `kerf-work` beside the main checkout (for a checkout at `~/src/kerf`, `~/src/kerf-work`), found from
+a worktree too. `pr-unit.sh` takes a worktree there by name, and writes its test log there; `stack-prs.sh` and
+`stack-suites.sh` use the worktree `wt-stack` there; `../quiet-release.sh` and `modeling/tools/guide-check/run.sh`
+write their runs there. A worktree that links `kernel/.deps` to the main checkout's (a junction on Windows, a symbolic
+link elsewhere) must have the link removed (`cmd /c rmdir <worktree>\kernel\.deps`, or `rm`) before the worktree is
+deleted, or the delete can reach the shared dependencies.
+
+## `pr-unit.sh <worktree> <branch> <prefix> "<title>" <body file> [plan row]`
+
+The owner's workflow from 11 November 2026: a helper's branch is made ready, pushed and its pull request opened; the
+owner merges it on GitHub. In the worktree (a folder, absolute or relative to where the script is called, or the name
+of one in `KERF_WORK`), which must be on `<branch>` with nothing uncommitted, it:
+
+1. **merges `origin/main` in,** keeping both sides of the docs that are only appended to (`decisions.md`,
+   `occt-issues.md`, `state.md`, `performance.md`, `occt-defects.md`, both CHANGELOGs and `decision-map.txt`), main's
+   side first, and in a conflicted `kernel/docs/phase*-plan.md` main's rows with the branch's own `[plan row]` (`15U`)
+   as on the branch; any other conflict stops it, for resolving by hand and running again;
+2. **numbers the branch's decisions** with `renumber.pl`, after the highest on `origin/main` and on every other open
+   pull request's branch (`gh pr list`), then `map-placeholders.py <prefix>` and the CHANGELOGs' and
+   `occt-defects.md`'s closing references; `<prefix>` is the placeholders' first digits (`298` for 29801 to 29809). It
+   prints the placeholders still left in the docs, to check each, and commits the numbering with the new
+   `decision-map.d/` file;
+3. **runs the suites the change against `origin/main` can affect** (`choose-suites.pl --base origin/main`), in
+   Release, building first the projects it names to build, into `KERF_WORK/pr-<worktree>-test.log`, and stops
+   (exit 3) if a build or a test fails;
+4. **pushes the branch and opens the pull request** with `<title>` and the body file (relative to where the script is
+   called), or says the pull request exists.
+
+`NOPR=1` stops after step 3, with nothing pushed; the body file isn't needed then, but if given it must exist. Each
+commit it makes ends with a `Co-Authored-By:` line. Exits 1 at the first step that fails, leaving the worktree as it is
+(3 for the suites, 4 for the push).
+
+## `map-placeholders.py <prefix>`
+
+Run by `pr-unit.sh` in the worktree, after `renumber.pl`: maps the placeholders starting with `<prefix>` that
+`renumber.pl` misses (bare numbers in the CHANGELOGs, the modelling and sketching layers, the kernel's docs and code
+comments) by the latest numbering in `decision-map.txt` and `decision-map.d/`. Only on a line that says "decision" and,
+in code, only in its comment, as a number in a data table can match a placeholder; it prints `LOOK` for other lines
+holding one.
+
+## `stack-prs.sh <pr:row> ...`
+
+Makes each open pull request's branch contain the one before it (the first contains `origin/main`), so that merged in
+that order none conflicts. `<pr>` is a pull request's number (its branch from `gh pr view`) or a branch name on
+`origin`; `<row>` its plan row. The docs only appended to keep the earlier side first, the plans the earlier side's
+rows with the branch's own row; it stops if a conflict is left, a decision number is doubled, a conflict marker remains
+or the branch's own row has changed. It works detached in the worktree `KERF_WORK/wt-stack`, made from `origin/main`
+(with `kernel/.deps` linked to the main checkout's) if it isn't there. Dry by default: `PUSH=1` pushes each branch.
+
+## `stack-suites.sh`
+
+Builds `KERF_WORK/wt-stack` (or the worktree `STACK=<folder>` names) and runs every suite in Release: all the test
+projects at once by default (about 10 minutes on a quiet machine), or with `SERIAL=1` one after another on 2 threads
+each (about 40 minutes), for when helpers share the machine. It prints each suite's counts and the number of test
+projects in the solution (10).
+
+## `resolve-append.py <files...>`
+
+Resolves merge conflicts in the given append-only files by keeping both sides, the merged-in (earlier) side first,
+then this branch's, as `stack-prs.sh` does, and stages each file it resolves. A file whose conflict isn't plain blocks
+of text is left alone. It doesn't judge what a file holds: give it append-only files alone. Re-sort the public API's
+record after it.
 
 ## `merge-unit.sh [--no-gate | --all] <branch> "<title>"`
 
