@@ -78,16 +78,41 @@ before. Choosing takes a few seconds.
 project, so a change to the modelling layer alone runs none of the kernel's suites. `ProjectGraphTests` in
 Kerf.Kernel.PublicApi.Tests checks it, and the script stops (exit 5, the gate exit 3) if a change breaks it.
 
+## Change fragments (from 0.7.0; decision 2479)
+
+Every branch used to append its decisions to `kernel/docs/decisions.md`, its CHANGELOG lines under `## Unreleased`
+and its numbering to `decision-map.txt`, all at the same place, so nearly every pair of pull requests conflicted. Now
+a unit writes:
+
+- its decisions in `kernel/docs/decisions.d/<unit>.md` (for example `17a.md`), headed as in `decisions.md`
+  (`## Phase 17: unit 17A, ...`), with placeholder numbers;
+- its CHANGELOG lines in `<package>/changelog.d/<unit>.md` (`kernel/`, `modeling/` or `sketching/`), as they would
+  read under `## Unreleased`.
+
+When its pull request is opened, `renumber.pl` gives the placeholders their numbers, after the highest in
+`decisions.md`, every fragment and every other open pull request, and records the numbering in
+`decision-map.d/<first number>.txt`. Nothing shared is appended to, so branches touching different code merge without
+conflicts. A release runs `gather-fragments.pl`, below, to fold the fragments into the shared files.
+
 ## `renumber.pl <repo> [floor]`
 
 Helpers number their decisions with placeholders of 5000 or more (one range per unit, e.g. 8201…). Real numbers passed 1000 in phase 7, so the threshold was raised from 1000 to 5000. This script gives
-every placeholder heading in `docs/decisions.md` the next real number in file order, and rewrites every reference to
-them ("decision 926", "decisions 924, 925 and 928–930") in `docs`, `src`, `tests`, `tools`, `samples` and
-`benchmarks` (`.md .cs .csproj .props .targets .ps1 .py .cpp .sh .sed`).
+every placeholder heading in `docs/decisions.md` and then in the fragments in `docs/decisions.d/` (by name) the next
+real number in that order, and rewrites every reference to them ("decision 926", "decisions 924, 925 and 928–930")
+in the kernel's `docs`, `src`, `tests`, `tools`, `samples`, `benchmarks` and `changelog.d`, the modelling layer's and
+the sketching package's `docs`, `src`, `tests` and `changelog.d`, and the READMEs (`.md .cs .csproj .props .targets
+.ps1 .py .cpp .sh .sed`).
 
-## `decision-map.txt`
+## `decision-map.txt` and `decision-map.d/`
 
-Every mapping applied so far (`placeholder real`, latest last). A reference to a placeholder with no heading in the
+Every mapping applied so far (`placeholder real`): `decision-map.txt`, then `decision-map.d/*.txt` in the order of
+their names (each named after the first number it gave), latest last. A reference to a placeholder with no heading in the
 merge being renumbered (a unit citing a decision renumbered before it merged) takes its latest mapping, so stale
 citations are corrected automatically. Placeholders are reused across units, so a heading in the current merge always
-wins over this history. Commit the updated file after each merge.
+wins over this history. `renumber.pl` writes a new file in `decision-map.d/` each time; commit it with the branch.
+
+## `gather-fragments.pl <repository root>`
+
+For a release: appends the decision fragments to `decisions.md` in order of their first number, the numbering
+fragments to `decision-map.txt`, and each package's CHANGELOG fragments at the top of its `## Unreleased` section, then
+deletes the fragments. It refuses a decision fragment that still holds a placeholder.

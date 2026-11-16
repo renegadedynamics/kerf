@@ -26,9 +26,10 @@
   runtime, from a project and from a file-based app (dotnet run smoke.cs), and from the app's own folder in one built for
   win-x64. Builds for linux-x64 and osx-arm64 must get lib's IL.
 .PARAMETER Suffix
-  A prerelease label after the projects' VersionPrefix (0.6.0): preview.1 gives 0.6.0-preview.1. Without it, the release.
+  A prerelease label after the projects' VersionPrefix (kernel/ and modeling/Directory.Build.props, which must agree):
+  preview.1 gives, say, 0.7.0-preview.1. Without it, the release.
 .PARAMETER Out
-  The folder for the packages.
+  The folder for the packages; nuget-release\<version> beside the repository if not given.
 .PARAMETER Work
   A folder for the copies and the build; a new temporary folder if not given.
 .PARAMETER SkipVerify
@@ -38,12 +39,21 @@
 #>
 param(
   [string] $Suffix = '',
-  [string] $Out = (Join-Path $PSScriptRoot "..\..\..\nuget-release\0.6.0$(if ($Suffix) { "-$Suffix" })"),
+  [string] $Out = '',
   [string] $Work = (Join-Path ([IO.Path]::GetTempPath()) ('occtnet-pack-' + [guid]::NewGuid().ToString('N'))),
   [switch] $SkipVerify,
   [switch] $NoReadyToRun
 )
 $ErrorActionPreference = 'Stop'
+
+# The version is the projects' VersionPrefix, which kernel/ and modeling/ must agree on, and the label after it
+$prefixes = @('kernel', 'modeling') | ForEach-Object {
+  $props = [xml](Get-Content (Join-Path $PSScriptRoot "..\..\$_\Directory.Build.props") -Raw)
+  @($props.Project.PropertyGroup | ForEach-Object { $_.VersionPrefix } | Where-Object { $_ })[0]
+}
+if (-not $prefixes[0] -or $prefixes[0] -ne $prefixes[1]) { throw "kernel's VersionPrefix ($($prefixes[0])) and modeling's ($($prefixes[1])) must be set and agree" }
+$version = "$($prefixes[0])$(if ($Suffix) { "-$Suffix" })"
+if (-not $Out) { $Out = Join-Path $PSScriptRoot "..\..\..\nuget-release\$version" }
 
 function Export-Checkout([string] $checkout, [string] $to) {
   New-Item -ItemType Directory -Force $to | Out-Null
@@ -108,8 +118,7 @@ function Test-IlOnly($h) { $h.Machine -eq 0x14C -and -not $h.Pe32Plus -and ($h.C
 # ReadyToRun for win-x64
 function Test-ReadyToRunX64($h) { $h.Machine -eq 0x8664 -and $h.Pe32Plus -and $h.ReadyToRun }
 
-$version = "0.6.0$(if ($Suffix) { "-$Suffix" })"
-$commit = (git -C $PSScriptRoot rev-parse HEAD).Trim()
+$commit =(git -C $PSScriptRoot rev-parse HEAD).Trim()
 $properties = @('-c', 'Release', '-nologo', "-p:VersionSuffix=$Suffix", '-p:ContinuousIntegrationBuild=true', "-p:RepositoryCommit=$commit")
 $b3dProperties = @("-p:KerfKernelRoot=$occt/")
 $projects = @(
