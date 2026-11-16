@@ -30,7 +30,8 @@ of one in `KERF_WORK`), which must be on `<branch>` with nothing uncommitted, it
    prints the placeholders still left in the docs, to check each, and commits the numbering with the new
    `decision-map.d/` file;
 3. **runs the suites the change against `origin/main` can affect** (`choose-suites.pl --base origin/main`), in
-   Release, into `KERF_WORK/pr-<worktree>-test.log`, and stops (exit 3) if a build or a test fails;
+   Release, building first the projects it names to build, into `KERF_WORK/pr-<worktree>-test.log`, and stops
+   (exit 3) if a build or a test fails;
 4. **pushes the branch and opens the pull request** with `<title>` and the body file (relative to where the script is
    called), or says the pull request exists.
 
