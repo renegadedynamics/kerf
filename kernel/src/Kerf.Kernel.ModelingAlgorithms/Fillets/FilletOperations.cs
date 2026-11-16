@@ -300,6 +300,14 @@ public static class FilletOperations
                     {
                         return proved;
                     }
+
+                    // Where two meet at a corner at different angles, ChFi3d's corner can be valid and wrong (unit 18D): held against
+                    // what each edge's own fillet has in common, and a failure if it differs
+                    if (options.CheckResult && specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius)
+                        && FilletLimits.WrongAtMixedMitre(solid, [.. specs.Select(static s => s.Edge)], outcome.Shape(), Alone, "fillet", "radius", specs[0].Radius, _ => specs[0].Radius) is { } wrong)
+                    {
+                        return new EngineOutcome(false, static () => default, Failure: wrong, MoreFailures: [wrong]);
+                    }
                     built = outcome;
                     return outcome;
                 }
@@ -330,6 +338,18 @@ public static class FilletOperations
                 return outcome with { Failure = faulty[0], MoreFailures = faulty[1..] };
             }, Failure, progress, cancellationToken, options.CheckResult ? "The fillet's result" : null, Check);
 
+            // ChFi3d on one edge alone, at the radius asked
+            Shape? Alone(Edge edge)
+            {
+                var single = new MakeFillet(solid, options.Shape);
+                FilletTolerances t = options.Tolerances;
+                single.SetParams(t.Angular, t.Spine, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+                single.SetContinuity(options.InternalContinuity, options.AngularTolerance);
+                single.Add(specs[0].Radius, edge);
+                EngineOutcome alone = MakerOutcome.Of(single, default, [solid]);
+                return alone.IsDone ? alone.Shape() : null;
+            }
+
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Radius, s.EndRadius ?? 0.0))), "The fillet's result")
                 ?? EdgeCrossings.Problem(solid, made, "The fillet's result", SelfIntersecting);
@@ -356,7 +376,8 @@ public static class FilletOperations
         /// <summary>
         /// The most that a radius on these edges can be, from their geometry, without trying: for straight edges between planes
         /// beside a rectangular face, and for whole circles between a plane, cylinder or cone about their axis, where the fillet uses up
-        /// the face (and half of it, with the edge opposite too). No tangent
+        /// the face (and half of it, with the edge opposite too); and beside a face that's a convex polygon of straight edges, where the
+        /// contact lines of the edges on it leave nothing of it (a triangular prism's top loop at its inradius). No tangent
         /// fillet fits above it, so <c>Fillet</c> refuses one at once, though other things can stop one sooner, and at it the fillet
         /// may not be built. A radius within the shape's tolerance of this is taken as this. Null if the edges say nothing.
         /// </summary>
@@ -509,6 +530,13 @@ public static class FilletOperations
                                                       ?? FilletLimits.AtBend(bends, specs)
                                                       ?? ChamferFailure(nearer, specs));
                 }
+                // Where two meet at a corner at different angles, ChFi3d's corner can be valid and wrong (unit 18D)
+                if (outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.Classic && specs.All(static s => s.Angle is null)
+                    && FilletLimits.WrongAtMixedMitre(solid, [.. specs.Select(static s => s.Edge)], outcome.Shape(), AloneChamfer, "chamfer", "length", specs[0].Distance,
+                                                       e => specs.Where(s => s.Edge.IsSame(e)).Max(static s => Math.Max(s.Distance, s.Distance2 ?? s.Distance))) is { } wrong)
+                {
+                    return new EngineOutcome(false, static () => default, Failure: wrong, MoreFailures: [wrong]);
+                }
                 if (outcome.IsDone)
                 {
                     return outcome;
@@ -533,6 +561,24 @@ public static class FilletOperations
                     : TangentEndFailure(solid, chamfer, specs) is { } tangentEnd ? new EngineOutcome(false, static () => default, Failure: tangentEnd, MoreFailures: Failures(outcome))
                     : outcome;
             }, Failure, progress, cancellationToken, options.CheckResult ? "The chamfer's result" : null, Check);
+
+            // ChFi3d on one edge alone, as its spec asks
+            Shape? AloneChamfer(Edge edge)
+            {
+                int i = Array.FindIndex(specs, s => s.Edge.IsSame(edge));
+                var single = new MakeChamfer(solid);
+                single.SetMode(mode);
+                if (specs[i].Distance2 is { } d2)
+                {
+                    single.Add(specs[i].Distance, d2, edge, faces[i]);
+                }
+                else
+                {
+                    single.Add(specs[i].Distance, edge);
+                }
+                EngineOutcome alone = MakerOutcome.Of(single, default, [solid]);
+                return alone.IsDone ? alone.Shape() : null;
+            }
 
             // The chamfer with its contours found, not built
             MakeChamfer Contours(ChamferSpec[] lengths)

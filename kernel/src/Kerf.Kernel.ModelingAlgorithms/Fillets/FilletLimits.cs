@@ -189,26 +189,26 @@ internal static partial class FilletLimits
     public readonly record struct Fit(double Limit, bool Above, bool AtLimit, IReadOnlyList<Edge> Over, double Band);
 
     /// <summary>The upper limit on one radius for all these edges, from the straight ones between planes beside a rectangular
-    /// face: no tangent fillet fits above it. Null if none of the edges gives a limit.</summary>
+    /// face or a convex polygon: no tangent fillet fits above it. Null if none of the edges gives a limit.</summary>
     public static SizeLimit? LargestRadius(Shape shape, IEnumerable<Edge> edges) =>
-        Quietly(() => Judge(Corners(shape, edges), 0, static corner => corner.ContactPerRadius)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
+        Quietly(() => Judge(shape, edges, 0, static corner => corner.ContactPerRadius)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
 
     /// <summary>As <see cref="LargestRadius"/>, for one chamfer length on both faces, which has the same limit as a contact's distance.</summary>
     public static SizeLimit? LargestChamfer(Shape shape, IEnumerable<Edge> edges) =>
-        Quietly(() => Judge(Corners(shape, edges), 0, static _ => 1)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
+        Quietly(() => Judge(shape, edges, 0, static _ => 1)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
 
     /// <summary>How one radius on all these edges stands, or null if the specs don't give one radius or the edges give no limit.</summary>
     public static Fit? Judge(Shape shape, FilletSpec[] specs) =>
         specs.Any(s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius)
             ? null
-            : Quietly(() => Judge(Corners(shape, specs.Select(s => s.Edge)), specs[0].Radius, static corner => corner.ContactPerRadius));
+            : Quietly(() => Judge(shape, specs.Select(s => s.Edge), specs[0].Radius, static corner => corner.ContactPerRadius));
 
     /// <summary>As for a fillet, for a chamfer of one length on both faces, measured from the edge: a chamfer's length has the same
     /// limit as a contact's distance.</summary>
     public static Fit? Judge(Shape shape, ChamferSpec[] specs, ChamferOptions options) =>
         options.Mode != ChamferMode.Classic || specs.Any(s => s.Angle is not null || (s.Distance2 is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance)
             ? null
-            : Quietly(() => Judge(Corners(shape, specs.Select(s => s.Edge)), specs[0].Distance, static _ => 1));
+            : Quietly(() => Judge(shape, specs.Select(s => s.Edge), specs[0].Distance, static _ => 1));
 
     // A shape this can't read has no limit it knows of: the algorithm's turn, which this mustn't stop
     private static Fit? Quietly(Func<Fit?> judge)
@@ -223,8 +223,10 @@ internal static partial class FilletLimits
         }
     }
 
-    private static Fit? Judge(Dictionary<Shape, Corner> corners, double size, Func<Corner, double> contactPerSize)
+    private static Fit? Judge(Shape shape, IEnumerable<Edge> edges, double size, Func<Corner, double> contactPerSize)
     {
+        var neighbours = new Neighbours(shape);
+        Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
         double? largest = null;
         double band = 0;
         bool atLimit = false;
@@ -246,6 +248,22 @@ internal static partial class FilletLimits
                 }
                 atLimit |= Math.Abs(past) <= side.Tolerance;
             }
+        }
+
+        // A face that's a convex polygon, not a strip with a far side: what the contact lines leave of it (unit 18D)
+        foreach (PolygonFit polygon in Polygons(neighbours, corners, contactPerSize))
+        {
+            // Only a limit less than a strip's says anything new: where they're the same but for halving's last bits, the strip's stands
+            if (polygon.Limit < (largest ?? double.MaxValue) * (1 - 1e-12))
+            {
+                largest = polygon.Limit;
+                band = polygon.Tolerance / polygon.Fastest;
+            }
+            if ((size - polygon.Limit) * polygon.Slowest > polygon.Tolerance)
+            {
+                over.AddRange(polygon.Edges.Where(e => !over.Any(o => o.IsSame(e))));
+            }
+            atLimit |= Math.Abs(size - polygon.Limit) * polygon.Fastest <= polygon.Tolerance;
         }
         if (largest is not { } limit)
         {
@@ -363,7 +381,9 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        return Safely(() => Build(shape, specs.Select(s => (s.Edge, (s.Distance, s.Distance2 ?? s.Distance), (double?)null)), referenceFaces));
+        return Safely(() => Build(shape, specs.Select(s => (s.Edge, (s.Distance, s.Distance2 ?? s.Distance), (double?)null)), referenceFaces)
+                            ?? (Judge(shape, specs, options) is { Above: true } || TooLarge(shape, specs, referenceFaces, options) is not null
+                                ? null : BuildChamfersOnConvex(shape, specs, referenceFaces)));
     }
 
     // Nothing here may mask ChFi3d's failure, which has already happened
@@ -969,9 +989,8 @@ internal static partial class FilletLimits
     }
 
     // The corners among the edges
-    private static Dictionary<Shape, Corner> Corners(Shape shape, IEnumerable<Edge> edges)
+    private static Dictionary<Shape, Corner> Corners(Neighbours neighbours, IEnumerable<Edge> edges)
     {
-        var neighbours = new Neighbours(shape);
         var corners = new Dictionary<Shape, Corner>(ShapeHasher.Instance);
         foreach (Edge edge in edges)
         {

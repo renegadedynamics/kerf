@@ -39,7 +39,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>One edge's section, and how far it runs.</summary>
-    private sealed record Prism(Cutter Cut, PrismEnd First, PrismEnd Last)
+    private sealed partial record Prism(Cutter Cut, PrismEnd First, PrismEnd Last)
     {
         private Corner Corner => Cut.Corner;
 
@@ -53,7 +53,7 @@ internal static partial class FilletLimits
 
         private Vector3D TowardsEdge => ToCentre * (-1 / ToCentre.Magnitude);
 
-        private double Between(in Vector3D offset) => Last.Along(offset, Corner.Along) - First.Along(offset, Corner.Along);
+        private double Between(in Vector3D offset) => LastAt(offset) - FirstAt(offset);
 
         /// <summary>Nothing of it is left: its two ends are one, as at a ball's plane.</summary>
         public bool IsEmpty => Between(new Vector3D(0, 0, 0)) <= Tolerance && Between(new Vector3D(Corner.One.Inward) * On) <= Tolerance && Between(new Vector3D(Corner.Two.Inward) * On) <= Tolerance;
@@ -65,6 +65,10 @@ internal static partial class FilletLimits
         {
             get
             {
+                if (Firsts is not null || Lasts is not null)
+                {
+                    return SweptAcross().Volume;
+                }
                 Vector3D p1 = new Vector3D(Corner.One.Inward) * On, p2 = new Vector3D(Corner.Two.Inward) * On, c = ToCentre;
                 Vector3D moment = (p1 + c) * (R * On / 6) + (p2 + c) * (R * On / 6) - (c + TowardsEdge * (2 * R * Math.Sin(HalfTurn) / (3 * HalfTurn))) * (R * R * HalfTurn);
                 return SectionArea * Between(moment * (1 / SectionArea));
@@ -76,6 +80,10 @@ internal static partial class FilletLimits
         {
             get
             {
+                if (Firsts is not null || Lasts is not null)
+                {
+                    return SweptAcross().AreaChange;
+                }
                 Vector3D p1 = new Vector3D(Corner.One.Inward) * On, p2 = new Vector3D(Corner.Two.Inward) * On;
                 double area = 2 * HalfTurn * R * Between(ToCentre + TowardsEdge * (R * Math.Sin(HalfTurn) / HalfTurn))
                               - On * Between(p1 * 0.5) - On * Between(p2 * 0.5);
@@ -180,6 +188,13 @@ internal static partial class FilletLimits
         {
             Vector3D toCorner = new(Centre, At);
             double reach = 2 * (toCorner.Magnitude + R);
+
+            // Past the corner, whatever its angles: the block holds the points whose coefficients along the normals add up to no more
+            // than the reach, and of the solid's within the rays, the corner's add up to the most. At a sharp corner the normals beside
+            // it nearly oppose one another, and that's more than the corner's distance from the centre (unit 18D)
+            Vector3D a = new(Normals[0]), b = new(Normals[1]), c = new(Normals[2]);
+            double along = (Math.Abs(toCorner.Dot(b.Crossed(c))) + Math.Abs(toCorner.Dot(c.Crossed(a))) + Math.Abs(toCorner.Dot(a.Crossed(b)))) / Math.Abs(a.Dot(b.Crossed(c)));
+            reach = Math.Max(reach, 2 * (along + R));
             Point3D q0 = Centre.Translated(new Vector3D(Normals[0]) * reach), q1 = Centre.Translated(new Vector3D(Normals[1]) * reach), q2 = Centre.Translated(new Vector3D(Normals[2]) * reach);
             Shape block = Tetrahedron(Centre, q0, q1, q2);
 
@@ -398,6 +413,19 @@ internal static partial class FilletLimits
             }
             double on = r * corner.ContactPerRadius;
             prisms.Add(new Prism(new Cutter(corner, on, on, r), first, last));
+        }
+
+        // A free end that runs out through more than one face, on a convex solid: the nearest of them, across the section (unit 18D)
+        if (prisms.Any(static p => p.First.Kind == EndKind.Free || p.Last.Kind == EndKind.Free) && ConvexPlanes(shape, neighbours) is { } planes)
+        {
+            for (int i = 0; i < prisms.Count; i++)
+            {
+                if (prisms[i].WithEndsOn(planes, corners.Values) is not { } ended)
+                {
+                    return null;
+                }
+                prisms[i] = ended;
+            }
         }
 
         double volume = prisms.Where(static p => !p.IsEmpty).Sum(static p => (p.Cut.Corner.IsConvex ? -1 : 1) * p.Volume)
