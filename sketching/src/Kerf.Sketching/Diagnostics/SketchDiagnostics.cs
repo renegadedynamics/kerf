@@ -51,8 +51,10 @@ internal static class SketchDiagnostics
         }
 
         var warnings = ImmutableArray.CreateBuilder<SketchIssue>();
-        warnings.AddRange(freedom.Redundant);
-        warnings.AddRange(Touching(context, solved));
+        var touching = Touching(context, solved);
+        var paired = new HashSet<string>(touching.SelectMany(t => t.Ids.Take(2)), StringComparer.Ordinal);   // membership only
+        warnings.AddRange(freedom.Warnings.Where(w => w.Code != SketchCodes.Ambiguous || !w.Ids.Any(paired.Contains)));
+        warnings.AddRange(touching);
         var flipped = Flips(system.Sketch, solved);
         if (flipped is not null)
             warnings.Add(flipped);
@@ -61,7 +63,7 @@ internal static class SketchDiagnostics
 
     // ---- The system's view, shared by the parts ----
 
-    private sealed class Context
+    internal sealed class Context
     {
         public Context(SketchSystem system)
         {
@@ -228,7 +230,16 @@ internal static class SketchDiagnostics
 
     // ---- Degrees of freedom, free coordinates, redundancy ----
 
-    private sealed record FreedomResult(int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> Free, ImmutableArray<SketchIssue> Redundant);
+    private sealed record FreedomResult(int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> Free, ImmutableArray<SketchIssue> Warnings);
+
+    /// <summary>
+    /// The most rows within <see cref="NearBound"/> of dependent that the second-order test looks at (each takes a basis
+    /// of the others); past it they are judged to first order, as before 17F.
+    /// </summary>
+    private const int MostNear = 16;
+
+    /// <summary>The largest relative distance from the span at which a row is looked at to second order, however small the sketch's features.</summary>
+    private const double NearCap = 0.01;
 
     private static FreedomResult Freedom(Context context, double[] x)
     {
@@ -236,7 +247,8 @@ internal static class SketchDiagnostics
         int n = system.VariableCount;
         int m = system.Rows.Length;
         var (_, jacobian) = context.Evaluate(x);
-        if (WhollyIndependent(context, jacobian) is { } independent)
+        double near = NearBound(context, x);
+        if (WhollyIndependent(context, jacobian, near) is { } independent)
             return independent;
         var norms = new double[m];
         for (int i = 0; i < m; i++)
@@ -247,43 +259,88 @@ internal static class SketchDiagnostics
         var spread = new RowBasis(n, context.RankTolerance);
         var acceptedRow = new List<int>();
         var refusedSpread = new List<int>();
+        var nearRows = new List<int>();
         foreach (int i in context.SpreadOrder)
         {
             if (spread.Offer(context.RowVariables[i], context.Row(jacobian, i)))
+            {
                 acceptedRow.Add(i);
+                if (spread.LastDistance <= near)
+                    nearRows.Add(i);
+            }
             else
+            {
                 refusedSpread.Add(i);
+            }
         }
 
-        // 2. Which rows are refused, and which named, depends on the order: 17B's rule takes them in id order. Only the
+        // 2. Rows dependent at the solution, or within the tolerance of it, whose dependence is a singular configuration
+        //    rather than structure: curves that only just touch (unit 17F; SecondOrder). They aren't redundant, and the
+        //    freedom is counted to second order where they touch.
+        var singular = Singular(context, x, jacobian, norms, spread, acceptedRow, refusedSpread, nearRows);
+        var excluded = new bool[m];
+        foreach (var s in singular)
+        {
+            foreach (int i in s.Group)
+                excluded[i] = true;
+        }
+
+        // 3. Which rows are refused, and which named, depends on the order: 17B's rule takes them in id order. Only the
         //    rows in some dependency can be refused or named: each refused row and the accepted rows it is a combination
         //    of (a row in no dependency is accepted in any order). So the basis in id order is built over those alone.
         var involved = new bool[m];
+        int expected = 0;
         foreach (int i in refusedSpread)
         {
+            if (excluded[i])
+                continue;
+            expected++;
             involved[i] = true;
             if (norms[i] == 0)
                 continue;
             double[] a = spread.Combination(context.RowVariables[i], context.Row(jacobian, i));
             for (int k = 0; k < a.Length; k++)
             {
-                if (Math.Abs(a[k]) * norms[acceptedRow[k]] > InvolvedFraction * context.RankTolerance * norms[i])
+                if (Math.Abs(a[k]) * norms[acceptedRow[k]] > InvolvedFraction * context.RankTolerance * norms[i] && !excluded[acceptedRow[k]])
                     involved[acceptedRow[k]] = true;
             }
         }
 
         var (basis, acceptedOwner, acceptedNorm, dependent) = InIdOrder(context, jacobian, norms, involved);
         bool whole = false;
-        if (m - dependent.Count != spread.Rank)
+        if (dependent.Count != expected)
         {
-            // The two orders disagree at the margin of the tolerance: 17B's basis of every row, in id order, decides
-            (basis, acceptedOwner, acceptedNorm, dependent) = InIdOrder(context, jacobian, norms, null);
+            // The two orders disagree at the margin of the tolerance: 17B's basis of every row (but the singular ones'),
+            // in id order, decides
+            bool[]? rest = singular.Count > 0 ? [.. excluded.Select(e => !e)] : null;
+            (basis, acceptedOwner, acceptedNorm, dependent) = InIdOrder(context, jacobian, norms, rest);
             whole = true;
         }
 
         int dof = n - (m - dependent.Count);
+        double[]? complement = null;
+        var warnings = new List<SketchIssue>();
+        if (singular.Count > 0)
+        {
+            // Counted where the refused singular rows touch, to second order (the accepted ones count already); to first
+            // order if one bends both ways
+            dof = n - spread.Rank;
+            complement = spread.ComplementNorms();
+            bool counted = true;
+            var touching = singular.FindAll(s => s.Refused);
+            if (touching.Count > 0)
+            {
+                var problem = new SecondOrder.Problem(context, x, jacobian, norms);
+                if (SecondOrder.Count(problem, spread, acceptedRow, touching) is { } c)
+                    (dof, complement) = c;
+                else
+                    counted = false;
+            }
 
-        var free = dof > 0 ? FreeEntities(context, (whole ? basis : spread).ComplementNorms()) : [];
+            warnings = SingularWarnings(context, singular, counted);
+        }
+
+        var free = dof > 0 ? FreeEntities(context, complement ?? (whole ? basis : spread).ComplementNorms()) : [];
 
         // Redundancy: each constraint with a refused row, in id order (the rows were offered in that order), with the
         // owners its refused rows are combinations of
@@ -328,7 +385,120 @@ internal static class SketchDiagnostics
             redundant.Add(new SketchIssue(Severity.Warning, SketchCodes.Redundant, message, [id, .. sources]));
         }
 
+        redundant.AddRange(warnings);
         return new FreedomResult(dof, free, redundant.ToImmutable());
+    }
+
+    /// <summary>
+    /// How near a row may come to being dependent, relative to its norm, and still be looked at to second order: a double
+    /// root met within the tolerance leaves a row's direction within about √(8·tolerance/ρ) of dependent, ρ the smallest
+    /// radius of curvature among the rows (a length they divide by or measure: a distance, a line's length, a chord); twice
+    /// that, for margin, and no more than <see cref="NearCap"/>. 0 if no row curves.
+    /// </summary>
+    private static double NearBound(Context context, double[] x)
+    {
+        double rho = double.PositiveInfinity;
+        foreach (var row in context.System.Rows)
+        {
+            Shortest(row.T1, x, ref rho);
+            Shortest(row.T2, x, ref rho);
+            Shortest(row.T3, x, ref rho);
+        }
+
+        return double.IsPositiveInfinity(rho) ? 0 : Math.Min(NearCap, Math.Sqrt(32 * ConstrainedSketch.Tolerance / rho));
+
+        static void Shortest(in Term t, double[] x, ref double rho)
+        {
+            switch (t.Kind)
+            {
+                case TermKind.Distance:
+                    Length(x, t.I0, t.I1, ref rho);
+                    break;
+                case TermKind.PointLine:
+                    Length(x, t.I2, t.I3, ref rho);
+                    break;
+                case TermKind.Angle:
+                    Length(x, t.I0, t.I1, ref rho);
+                    Length(x, t.I2, t.I3, ref rho);
+                    break;
+                case TermKind.Bisector:
+                    Length(x, t.I1, t.I2, ref rho);
+                    break;
+            }
+        }
+
+        static void Length(double[] x, int p, int q, ref double rho)
+        {
+            double dx = x[q] - x[p], dy = x[q + 1] - x[p + 1];
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            if (length > ConstrainedSketch.Tolerance && length < rho)
+                rho = length;
+        }
+    }
+
+    // The rows refused, and the accepted ones within 'near' of dependent, that are singular: refused rows on the null
+    // space of the whole basis, near ones on that of the others (a basis of each without it), in the basis's order
+    private static List<SingularRow> Singular(Context context, double[] x, double[] jacobian, double[] norms, RowBasis spread,
+                                              List<int> acceptedRow, List<int> refusedSpread, List<int> nearRows)
+    {
+        var found = new List<SingularRow>();
+        if (refusedSpread.Count == 0 && nearRows.Count == 0)
+            return found;
+        var problem = new SecondOrder.Problem(context, x, jacobian, norms);
+        foreach (int i in refusedSpread)
+        {
+            if (norms[i] > 0 && SecondOrder.Test(problem, i, refused: true, spread, acceptedRow) is { } s)
+                found.Add(s);
+        }
+
+        if (nearRows.Count > MostNear)
+            return found;
+        foreach (int i in nearRows)
+        {
+            var (rest, restRows) = Without(context, jacobian, i);
+            if (SecondOrder.Test(problem, i, refused: false, rest, restRows) is { } s)
+                found.Add(s);
+        }
+
+        return found;
+    }
+
+    // A basis of the rows in the spread order but the one left out (and those the order refuses), and its rows as accepted
+    private static (RowBasis Basis, List<int> Rows) Without(Context context, double[] jacobian, int left)
+    {
+        var basis = new RowBasis(context.System.VariableCount, context.RankTolerance);
+        var rows = new List<int>();
+        foreach (int i in context.SpreadOrder)
+        {
+            if (i != left && basis.Offer(context.RowVariables[i], context.Row(jacobian, i)))
+                rows.Add(i);
+        }
+
+        return (basis, rows);
+    }
+
+    // One warning for each set of constraints the singular rows concern, in the order found
+    private static List<SketchIssue> SingularWarnings(Context context, List<SingularRow> singular, bool counted)
+    {
+        var system = context.System;
+        var warnings = new List<SketchIssue>();
+        var said = new HashSet<string>(StringComparer.Ordinal);   // membership only
+        foreach (var s in singular)
+        {
+            string[] ids = [.. s.Group.Select(i => system.Rows[i].Owner).Where(k => !context.IsArcOwner[k]).Distinct()
+                                .Select(k => system.Owners[k]).Order(StringComparer.Ordinal)];
+            if (ids.Length == 0 || !said.Add(string.Join(",", ids)))
+                continue;
+            string message = counted
+                ? $"The constraints {Names(ids)} only just hold together here: they meet as curves that touch, at a single point, where a change "
+                  + "smaller than the tolerance could give two such points or none. None of them is redundant, and the degrees of freedom are counted "
+                  + $"for them touching; the positions where they touch are only within about {Mm(s.Precision)}."
+                : $"The constraints {Names(ids)} only just hold together here: their equations depend on one another at this point though not near "
+                  + "it, so the degrees of freedom and redundancy can't be judged here for certain.";
+            warnings.Add(new SketchIssue(Severity.Warning, SketchCodes.Ambiguous, message, [.. ids]));
+        }
+
+        return warnings;
     }
 
     // The entities, in id order, with a coordinate the complement moves by more than the rank tolerance, and those coordinates
@@ -362,9 +532,10 @@ internal static class SketchDiagnostics
     /// The freedom when no row depends on the others, found from the rows as chains of differences where groups share a
     /// first term (unit 17F; <see cref="SpreadRows"/>): they span what the rows span, and keep the basis sparse where a
     /// group (every side equal to the first) spreads it over the whole group. Null if there are no such groups, or a
-    /// difference is refused, so that the rows themselves must be taken to find which depend on which.
+    /// difference is refused or comes within <paramref name="near"/> of it, so that the rows themselves must be taken to
+    /// find which depend on which.
     /// </summary>
-    private static FreedomResult? WhollyIndependent(Context context, double[] jacobian)
+    private static FreedomResult? WhollyIndependent(Context context, double[] jacobian, double near)
     {
         var spread = context.Spread;
         if (!spread.Any)
@@ -379,7 +550,7 @@ internal static class SketchDiagnostics
             int before = spread.Previous[i];
             if (before < 0)
             {
-                if (!basis.Offer(vars, context.Row(jacobian, i)))
+                if (!basis.Offer(vars, context.Row(jacobian, i)) || basis.LastDistance <= near)
                     return null;
                 continue;
             }
@@ -393,7 +564,7 @@ internal static class SketchDiagnostics
                 values[k] = p < 0 ? -b[q] : q < 0 ? a[p] : a[p] - b[q];
             }
 
-            if (!basis.Offer(vars, values.AsSpan(0, vars.Length)))
+            if (!basis.Offer(vars, values.AsSpan(0, vars.Length)) || basis.LastDistance <= near)
                 return null;
         }
 
@@ -709,9 +880,13 @@ internal static class SketchDiagnostics
         {
             if (system.Rows[i].Owner != member || !(Math.Abs(r[i]) > ConstrainedSketch.Tolerance))
                 continue;
-            double[] g = DirectionGradient(system.Rows[i], x, r[i], context.RowVariables[i], context.Row(j, i));
+            var (g, scale) = DirectionGradient(system.Rows[i], x, r[i], context.RowVariables[i], context.Row(j, i));
             double norm = Norm(g);
-            if (norm == 0 || !(basis.Distance(context.RowVariables[i], g) > context.RankTolerance * norm))
+
+            // Dependent, or with no first-order part at all: a gradient that moves the row by no more than the tolerance
+            // across the sketch is none (unit 17F: a row at its extremum, as perpendicular is where parallel holds, has a
+            // gradient of rounding, whose direction is noise)
+            if (!(norm * scale > context.RankTolerance) || !(basis.Distance(context.RowVariables[i], g) > context.RankTolerance * norm))
             {
                 if (!found || Math.Abs(r[i]) > residual)
                     residual = Math.Abs(r[i]);
@@ -726,18 +901,19 @@ internal static class SketchDiagnostics
     /// A row's gradient, judged for what its equation says rather than how its residual is scaled: a row that is one
     /// Angle term, |u|·sin(φ − θ) (parallel, perpendicular, an angle, a sweep, tangency at end points), is divided by |u|,
     /// leaving sin(φ − θ), a function of the directions alone, so that shrinking u towards nothing doesn't count as
-    /// bringing it nearer to holding. Its gradient is (∇row − (row/|u|)·∇|u|)/|u|. Other rows are lengths already.
+    /// bringing it nearer to holding. Its gradient is (∇row − (row/|u|)·∇|u|)/|u|. Other rows are lengths already. The
+    /// scale is what turns the gradient back into the row's own units: |u|, or 1.
     /// </summary>
-    private static double[] DirectionGradient(in Row row, double[] x, double residual, int[] variables, ReadOnlySpan<double> gradient)
+    private static (double[] Gradient, double Scale) DirectionGradient(in Row row, double[] x, double residual, int[] variables, ReadOnlySpan<double> gradient)
     {
         var g = gradient.ToArray();
         if (row.T1.Kind != TermKind.Angle || row.T2.Kind != TermKind.None || row.Constant != 0)
-            return g;
+            return (g, 1);
         int a = row.T1.I0, b = row.T1.I1;
         double ux = x[b] - x[a], uy = x[b + 1] - x[a + 1];
         double length = Math.Sqrt(ux * ux + uy * uy);
         if (length == 0)
-            return g;
+            return (g, 1);
         double f = residual / length;
         int ka = Array.IndexOf(variables, a), kb = Array.IndexOf(variables, b);   // the row reads both points
         g[kb] -= f * ux / length;
@@ -746,7 +922,7 @@ internal static class SketchDiagnostics
         g[ka + 1] += f * uy / length;
         for (int c = 0; c < g.Length; c++)
             g[c] /= length;
-        return g;
+        return (g, length);
     }
 
     /// <summary>

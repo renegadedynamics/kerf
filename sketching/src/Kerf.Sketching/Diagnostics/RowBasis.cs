@@ -63,6 +63,12 @@ internal sealed class RowBasis
     public int Rank => _pivots.Count;
 
     /// <summary>
+    /// The last row offered's distance from the span of those accepted before it, relative to its own norm (0 for a row of
+    /// zeros): how near it came to being refused (unit 17F).
+    /// </summary>
+    public double LastDistance { get; private set; }
+
+    /// <summary>
     /// Offers a row, given by its variables (ascending) and their values: accepts it (and returns true) if its distance
     /// from the span of those accepted, relative to its own norm, is more than the tolerance; else refuses it. A row of
     /// zeros is refused.
@@ -72,11 +78,13 @@ internal sealed class RowBasis
         double norm2 = 0;
         for (int i = 0; i < values.Length; i++)
             norm2 += values[i] * values[i];
+        LastDistance = 0;
         if (norm2 == 0)
             return false;
         Project(variables, values, reverse: false);
         double rest2 = RestSquared();
         double relativeDistance = Math.Sqrt(rest2 / norm2);
+        LastDistance = relativeDistance;
         if (!(relativeDistance > _tolerance) || Rank == _n)
         {
             Clear();
@@ -289,6 +297,38 @@ internal sealed class RowBasis
         }
 
         return z;
+    }
+
+    /// <summary>
+    /// The unit vector of variable <paramref name="u"/> projected onto the span's orthogonal complement, as a dense vector:
+    /// Q·(Qᵀeᵤ at the variables that aren't pivots) (unit 17F).
+    /// </summary>
+    public double[] ProjectOntoComplement(int u)
+    {
+        ReadOnlySpan<int> one = [u];
+        ReadOnlySpan<double> unit = [1.0];
+        Project(one, unit, reverse: false);
+        var outside = new List<int>();
+        var values = new List<double>();
+        for (int h = 0; h < _heldCount; h++)
+        {
+            int v = _held[h];
+            if (_pivotOf[v] < 0 && _y[v] != 0)
+            {
+                outside.Add(v);
+                values.Add(_y[v]);
+            }
+        }
+
+        Clear();
+        var e = new double[_n];
+        if (outside.Count == 0)
+            return e;
+        Project(outside.ToArray(), values.ToArray(), reverse: true);
+        for (int h = 0; h < _heldCount; h++)
+            e[_held[h]] = _y[_held[h]];
+        Clear();
+        return e;
     }
 
     // ---- The working vector ----
