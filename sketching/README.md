@@ -62,7 +62,7 @@ Its public API is recorded in [docs/public-api.txt](docs/public-api.txt), checke
 
 ## Package and licence
 
-`Kerf.Sketching` has a version line of its own (0.1.0, with `-preview.N` builds along the way; decision 31001), so a
+`Kerf.Sketching` has a version line of its own (0.1.0, with `-preview.N` builds along the way; decision 2480), so a
 solver preview needs no Kerf release. It depends on Kerf.Modeling, always at a version that exists: the one packed with
 it, or one named when it is packed alone (`kernel/tools/pack-nuget.ps1 -Packages Sketching -SketchingDependsOn`;
 decision 31401). Its changes are in [CHANGELOG.md](CHANGELOG.md). It is under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)); see

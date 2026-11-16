@@ -104,7 +104,7 @@ public sealed record SketchCircle : SketchEntity
 
 /// <summary>
 /// An arc of centre <see cref="Center"/>, from <see cref="Start"/> counter-clockwise to <see cref="End"/>
-/// (<c>id.center</c>, <c>id.start</c>, <c>id.end</c>), seen from the plane's normal (decision 31002). The solve keeps
+/// (<c>id.center</c>, <c>id.start</c>, <c>id.end</c>), seen from the plane's normal (decision 2481). The solve keeps
 /// |start − centre| = |end − centre|; drawn, the two may differ.
 /// </summary>
 public sealed record SketchArc : SketchEntity
@@ -132,7 +132,7 @@ public sealed record SketchArc : SketchEntity
 
     /// <summary>
     /// Its sweep, counter-clockwise from start to end, in degrees in [0, 360): the angle from start − centre to
-    /// end − centre, by Kerf's own atan2 (decision 31003), so the same bit for bit everywhere.
+    /// end − centre, by Kerf's own atan2 (decision 2482), so the same bit for bit everywhere.
     /// </summary>
     public double SweepAngle => Sweep(Center, Start, End);
 

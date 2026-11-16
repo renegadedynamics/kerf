@@ -18,7 +18,7 @@ internal enum CheckKind : byte
 internal readonly record struct Check(int Owner, CheckKind Kind, int I0, int I1, int I2, int I3 = -1, double C = 0, double S = 0);
 
 /// <summary>
-/// A sketch as equations: its variables, in a canonical order, and its residual rows (decision 31003). The order is
+/// A sketch as equations: its variables, in a canonical order, and its residual rows (decision 2482). The order is
 /// that of the ids (ordinal), not of insertion: entities by id give the variables, each entity's points in a fixed order
 /// (then a circle's radius); driving constraints by id, then arcs by id, give the rows. So two sketches with the same
 /// entities and constraints, added in any order, are the same system and solve to the same bits.

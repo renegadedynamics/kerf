@@ -27,7 +27,7 @@
     <PublishReadyToRunCrossgen2ExtraArgs>--opt-cross-module:*;--Ot</PublishReadyToRunCrossgen2ExtraArgs>
   </PropertyGroup>
 
-  <!-- Packages: SemVer, a version line of its own (decision 31001), with the changes in CHANGELOG.md, gathered from changelog.d -->
+  <!-- Packages: SemVer, a version line of its own (decision 2480), with the changes in CHANGELOG.md, gathered from changelog.d -->
   <PropertyGroup>
     <VersionPrefix>0.1.0</VersionPrefix>
     <!--
