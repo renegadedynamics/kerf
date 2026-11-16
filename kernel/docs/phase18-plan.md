@@ -40,7 +40,8 @@ become wrong, succeed past its limit or change an existing result's volume.
 ## Release
 
 0.8.0, as 0.7.0 (decision 2521): a quiet window for the corpus and bench, the release check against 0.7.0's packages,
-the guide's examples on the packages, `gather-fragments.pl`; Kerf.Sketching packed with the five at 0.8.0.
+the guide's examples on the packages, `gather-fragments.pl`; Kerf.Sketching packed with the five at 0.8.0. Done on 16 November (decision 2563): the corpus identical to 0.7.0's, speed level, the
+release check passing; the rig's baseline is now 0.8.0's run (2564).
 
 ## After 0.8.0
 
