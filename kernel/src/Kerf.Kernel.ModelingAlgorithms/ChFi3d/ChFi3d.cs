@@ -242,9 +242,10 @@ internal static class ChFi3d
         double delta = (last - first) / (nbSamples - 1);
         int i, nbNotDone = 0;
 
-        // Each sample's local properties in the same two objects, set afresh (unit 19C): they were two new ones a sample
-        var props1 = new SLProps(0, TangencyResolution);
-        var props2 = new SLProps(0, TangencyResolution);
+        // Each sample analysed in the same object, with its local properties in the same two, each set afresh as a new one
+        // would be (unit 19C): they were three new objects a sample
+        var cont = new SurfaceContinuity(new SLProps(0, TangencyResolution), new SLProps(0, TangencyResolution),
+                                         TangencyResolution, tolC0, 0.1, 0.1, TangencyAngle);
         for (i = 1, par = first; i <= nbSamples; i++, par += delta)
         {
             if (i == nbSamples)
@@ -252,8 +253,7 @@ internal static class ChFi3d
                 par = last;
             }
 
-            SurfaceContinuity cont =
-                new(c2d1, c2d2, par, surf1, surf2, order, props1, props2, TangencyResolution, tolC0, 0.1, 0.1, TangencyAngle);
+            cont.AnalyseAt(c2d1, c2d2, par, surf1, surf2, order);
             if (!cont.IsDone)
             {
                 if (order == C2 && cont.StatusError() == StatusErrorType.NullSecondDerivative)
