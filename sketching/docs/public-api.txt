@@ -65,6 +65,7 @@ public sealed record Kerf.Sketching.SketchCircle : SketchEntity, IEquatable<Sket
   public Point2D Center { get; }
   public double Radius { get; }
 public static class Kerf.Sketching.SketchCodes
+  public static DiagnosticCode Ambiguous { get; }
   public static DiagnosticCode Conflicting { get; }
   public static DiagnosticCode Degenerate { get; }
   public static DiagnosticCode Flipped { get; }
@@ -159,3 +160,4 @@ public sealed class Kerf.Sketching.SketchSolution
 public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveOptions>
   public SketchSolveOptions()
   public ImmutableArray<SketchDrag> Drag { get; init; }
+  public bool Diagnose { get; init; }

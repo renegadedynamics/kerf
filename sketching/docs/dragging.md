@@ -50,8 +50,25 @@ moves the rest to the nearest solution to where the frame began. Weighted rows p
 were not used: a weight leaves the dragged point short of where it could go by an amount that depends on the weight, and
 a large weight makes the system badly conditioned (decision 2516).
 
-**Diagnostics.** A drag frame reports what `Solve()` reports. The costly analyses of a sketch's freedom and conflicts
-are not run for each frame; ask for them by solving the sketch plainly when the drag ends (decision 2519).
+**Diagnostics** ([diagnostics.md](diagnostics.md); unit 17E). A drag frame reports what `Solve()` reports on a success:
+the degrees of freedom, the free entities, redundant constraints, ambiguity and flips, at the frame's positions. Only
+the search for a conflict, which re-solves parts of the sketch, is left out: a frame that fails reports 17A's failure
+(not converged, degenerate). `SketchSolveOptions.Diagnose = false` leaves out everything (`DegreesOfFreedom` is -1, no
+free entities, no warnings); the solved numbers are the same either way.
+
+**What Swarf should call when:**
+
+| When | Call | What it gives |
+|---|---|---|
+| Each frame of a drag | `frame.Sketch.Solve(new SketchSolveOptions { Drag = [new(point, cursor)] })` | the frame, with its freedom: colour free geometry from `FreeEntities` as it goes |
+| Each frame, where a frame's time matters most (a large sketch in the browser, interpreted) | the same, with `Diagnose = false` | the frame only; keep the colours from the last solve that had them |
+| When the drag ends (on the last frame's `Sketch`), or after any edit | `sketch.Solve()` | everything, the search for a conflict included if it fails |
+
+The degrees of freedom are the rank of the constraints' Jacobian, which a drag doesn't change unless it passes through a
+singular configuration (three points brought into line, two tangencies brought to one point), so the colours kept from
+the last full solve during a drag with `Diagnose = false` are right except at such moments; the plain `Solve()` at the end
+makes them right again. Before 17E, the dense basis made every frame cost the diagnostics' 130 ms at 200 entities, and a
+frame left out only the free entities.
 
 ## Re-solving from a previous solution
 
@@ -119,6 +136,44 @@ So a 50-entity sketch re-solves and drags in under a millisecond on the desktop,
 pays for working out the pattern (most of the gap between scratch and re-solve in the browser), which a re-solve keeps.
 For comparison, 17A's dense solve, measured at the start of 17C on the same machine with default tiering: the chain
 re-solved in 4.4, 96 and 11,655 ms at 10, 50 and 200 entities, the grid in 0.49, 69 and 5,308 ms.
+
+## How fast, with the diagnostics (17E)
+
+Measured 16 November 2026 on the same Windows 11 x64 machine, **loaded** (other helpers' builds running), with 17C's
+harness extended by Swarf's chain of lines ("line": each joined to the next, a length and a horizontal each, the first
+start fixed; Swarf's preview-2 case) and run as 17C ran it: the three cases interleaved, a warm-up, the median of 15
+runs (5 at 200 entities), main's code (7c1d42c1e, 17B's dense diagnostics) and 17E's interleaved, desktop then
+browser AOT, the whole set twice; the table gives the two rounds' mean. Desktop fully optimised
+(`DOTNET_TieredCompilation=0`); browser Node 22.17.1, .NET 10.0.15 browser-wasm, AOT. Every solve includes the
+diagnostics a caller gets by default (a solve's full ones, a drag frame's light ones). Milliseconds, scratch / re-solve
+/ drag:
+
+| Family | Entities | Desktop, main | Desktop, 17E | Browser AOT, main | Browser AOT, 17E |
+|---|---|---|---|---|---|
+| line | 10 | 0.069 / 0.056 / 0.060 | 0.051 / 0.038 / 0.045 | 0.19 / 0.11 / 0.12 | 0.24 / 0.13 / 0.14 |
+| line | 50 | 2.35 / 2.27 / 2.29 | 0.29 / 0.20 / 0.25 | 4.04 / 3.68 / 3.65 | 1.27 / 0.74 / 0.73 |
+| line | 200 | 126 / 126 / 125 | 1.43 / 1.06 / 1.27 | 202 / 200 / 199 | 6.14 / 4.08 / 3.46 |
+| chain | 10 | 0.075 / 0.055 / 0.088 | 0.071 / 0.045 / 0.087 | 0.33 / 0.13 / 0.19 | 0.39 / 0.15 / 0.23 |
+| chain | 50 | 2.52 / 2.36 / 2.47 | 0.51 / 0.30 / 0.52 | 4.92 / 3.81 / 4.14 | 2.19 / 0.89 / 1.30 |
+| chain | 200 | 127 / 126 / 125 | 2.62 / 1.85 / 2.19 | 206 / 201 / 202 | 9.69 / 4.47 / 5.96 |
+| grid | 10 | 0.051 / 0.042 / 0.053 | 0.043 / 0.032 / 0.048 | 0.17 / 0.11 / 0.13 | 0.20 / 0.12 / 0.14 |
+| grid | 50 | 2.02 / 1.94 / 1.99 | 0.27 / 0.17 / 0.26 | 3.51 / 3.17 / 3.25 | 1.07 / 0.58 / 0.69 |
+| grid | 200 | 108 / 108 / 107 | 1.37 / 0.89 / 1.22 | 175 / 172 / 173 | 4.67 / 2.51 / 2.90 |
+| profile | 12 | 0.18 / 0.13 / 0.17 | 0.19 / 0.089 / 0.15 | 0.81 / 0.27 / 0.36 | 0.96 / 0.29 / 0.39 |
+| profile | 52 | 5.83 / 5.40 / 5.23 | 1.36 / 0.97 / 1.03 | 11.0 / 8.48 / 8.47 | 6.13 / 2.42 / 2.63 |
+| profile | 200 | 246 / 244 / 244 | 9.9 / 5.39 / 6.08 | 412 / 390 / 389 | 49 / 20 / 24 |
+
+So at 200 entities a drag frame takes 1.2 to 6.1 ms on the desktop (main: 107 to 244 ms) and 2.9 to 24 ms in the browser
+AOT (main: 173 to 389 ms), and a re-solve 0.9 to 5.4 ms and 2.5 to 20 ms. The diagnostics are now about a third (chain,
+grid) to two thirds (profile) of a frame at 200 entities, measured on the desktop by depth, interleaved: the profile's
+drag frame 2.2 ms with `Diagnose = false`, 6.1 ms diagnosed; the chain's 1.5 and 2.1. The profile is the dear case:
+sides and radii all equal to the first's make a block of some 200 rows every basis has to treat together. A solve from
+scratch also works out the basis's row order once per structure (the profile at 200: 3.1 ms on the desktop). Both rounds
+gave the same 17 hashes in all four columns: the solved numbers are unchanged, desktop and browser.
+
+**The other side:** the smallest sketches solved from scratch in the browser AOT are a little slower than main's, by
+0.03 to 0.15 ms (10 to 25%: the row ordering and the sparse basis's arrays cost more than 17B's dense basis does when it
+is tiny); on the desktop they are as fast or faster, and re-solves and drag frames are within 0.02 ms everywhere.
 
 ## Determinism
 

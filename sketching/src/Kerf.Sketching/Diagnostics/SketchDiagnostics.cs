@@ -11,7 +11,7 @@ internal enum DiagnosticsDepth : byte
     /// <summary>Everything: the degrees of freedom and free coordinates, redundancy and flips on a success, the smallest conflicting set on a failure.</summary>
     Full,
 
-    /// <summary>The degrees of freedom, redundancy and flips on a success; no free coordinates and no search for a conflict (for dragging).</summary>
+    /// <summary>As <see cref="Full"/> but for the search for a conflict on a failure (for drag frames; unit 17E: the rest is cheap).</summary>
     Light,
 
     /// <summary>Nothing beyond 17A's checks: the degrees of freedom are -1.</summary>
@@ -41,7 +41,7 @@ internal static class SketchDiagnostics
         if (depth == DiagnosticsDepth.None)
             return new Diagnosis(issue, [], -1, []);
         var context = new Context(system);
-        var freedom = Freedom(context, outcome.X, depth == DiagnosticsDepth.Full);
+        var freedom = Freedom(context, outcome.X);
         if (issue is not null)
         {
             var error = issue;
@@ -52,6 +52,7 @@ internal static class SketchDiagnostics
 
         var warnings = ImmutableArray.CreateBuilder<SketchIssue>();
         warnings.AddRange(freedom.Redundant);
+        warnings.AddRange(Touching(context, solved));
         var flipped = Flips(system.Sketch, solved);
         if (flipped is not null)
             warnings.Add(flipped);
@@ -134,6 +135,22 @@ internal static class SketchDiagnostics
             }
 
             RowOrder = [.. order];
+
+            // Each row's variables, ascending, and where its derivatives are in a sparse Jacobian
+            var rowVariables = new int[system.Rows.Length][];
+            var rowStart = new int[system.Rows.Length + 1];
+            for (int i = 0; i < system.Rows.Length; i++)
+            {
+                rowVariables[i] = Equations.Variables(system.Rows[i]);
+                rowStart[i + 1] = rowStart[i] + rowVariables[i].Length;
+            }
+
+            RowVariables = rowVariables;
+            RowStart = rowStart;
+
+            // The rows in an order that keeps a basis of them sparse, worked out from the pattern alone and kept with
+            // the sketch's structure (unit 17E)
+            SpreadOrder = system.Sketch.Structure.For(system.Rows, n, dragged: false).BasisOrder;
         }
 
         public SketchSystem System { get; }
@@ -164,45 +181,99 @@ internal static class SketchDiagnostics
         /// <summary>The rows, arcs' first, then constraints' in id order.</summary>
         public int[] RowOrder { get; }
 
+        /// <summary>Each row's variables, ascending.</summary>
+        public int[][] RowVariables { get; }
+
+        /// <summary>The rows in an order that keeps a basis sparse (<see cref="RowOrdering"/>): for a basis whose span alone matters.</summary>
+        public int[] SpreadOrder { get; }
+
+        /// <summary>Row i's derivatives in a sparse Jacobian are at [RowStart[i], RowStart[i + 1]), by its variables.</summary>
+        public int[] RowStart { get; }
+
+        /// <summary>The residuals and the sparse Jacobian (by rows, over each row's variables) at <paramref name="x"/>.</summary>
         public (double[] R, double[] J) Evaluate(double[] x)
         {
-            int m = System.Rows.Length, n = System.VariableCount;
+            int m = System.Rows.Length;
             var r = new double[m];
-            var j = new double[m * n];
-            SketchSolver.Evaluate(System, x, r, j);
+            var j = new double[RowStart[m]];
+            var g = new double[System.VariableCount];
+            for (int i = 0; i < m; i++)
+            {
+                r[i] = Equations.Evaluate(System.Rows[i], x, g);
+                var vars = RowVariables[i];
+                for (int k = 0; k < vars.Length; k++)
+                {
+                    j[RowStart[i] + k] = g[vars[k]];
+                    g[vars[k]] = 0;
+                }
+            }
+
             return (r, j);
         }
+
+        /// <summary>Row i's derivatives in a sparse Jacobian from <see cref="Evaluate"/>.</summary>
+        public ReadOnlySpan<double> Row(double[] j, int i) => j.AsSpan(RowStart[i], RowStart[i + 1] - RowStart[i]);
     }
 
     // ---- Degrees of freedom, free coordinates, redundancy ----
 
     private sealed record FreedomResult(int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> Free, ImmutableArray<SketchIssue> Redundant);
 
-    private static FreedomResult Freedom(Context context, double[] x, bool coordinates)
+    private static FreedomResult Freedom(Context context, double[] x)
     {
         var system = context.System;
         int n = system.VariableCount;
+        int m = system.Rows.Length;
         var (_, jacobian) = context.Evaluate(x);
-        var basis = new RowBasis(n, context.RankTolerance);
-        var acceptedOwner = new List<int>();
-        var acceptedNorm = new List<double>();
-        var dependent = new List<int>();   // rows refused, in the order offered
-        foreach (int i in context.RowOrder)
+        var norms = new double[m];
+        for (int i = 0; i < m; i++)
+            norms[i] = Norm(context.Row(jacobian, i));
+
+        // 1. The span, from the rows in an order that keeps the basis sparse (unit 17E): the rank, and the rows refused, if
+        //    any. The span and its complement are the same in any order.
+        var spread = new RowBasis(n, context.RankTolerance);
+        var acceptedRow = new List<int>();
+        var refusedSpread = new List<int>();
+        foreach (int i in context.SpreadOrder)
         {
-            if (basis.Offer(jacobian.AsSpan(i * n, n), out _))
-            {
-                acceptedOwner.Add(system.Rows[i].Owner);
-                acceptedNorm.Add(Norm(jacobian.AsSpan(i * n, n)));
-            }
+            if (spread.Offer(context.RowVariables[i], context.Row(jacobian, i)))
+                acceptedRow.Add(i);
             else
-                dependent.Add(i);
+                refusedSpread.Add(i);
         }
 
-        int dof = n - basis.Rank;
+        // 2. Which rows are refused, and which named, depends on the order: 17B's rule takes them in id order. Only the
+        //    rows in some dependency can be refused or named: each refused row and the accepted rows it is a combination
+        //    of (a row in no dependency is accepted in any order). So the basis in id order is built over those alone.
+        var involved = new bool[m];
+        foreach (int i in refusedSpread)
+        {
+            involved[i] = true;
+            if (norms[i] == 0)
+                continue;
+            double[] a = spread.Combination(context.RowVariables[i], context.Row(jacobian, i));
+            for (int k = 0; k < a.Length; k++)
+            {
+                if (Math.Abs(a[k]) * norms[acceptedRow[k]] > InvolvedFraction * context.RankTolerance * norms[i])
+                    involved[acceptedRow[k]] = true;
+            }
+        }
+
+        var (basis, acceptedOwner, acceptedNorm, dependent) = InIdOrder(context, jacobian, norms, involved);
+        bool whole = false;
+        if (m - dependent.Count != spread.Rank)
+        {
+            // The two orders disagree at the margin of the tolerance: 17B's basis of every row, in id order, decides
+            (basis, acceptedOwner, acceptedNorm, dependent) = InIdOrder(context, jacobian, norms, null);
+            whole = true;
+        }
+
+        int dof = n - (m - dependent.Count);
 
         var free = ImmutableArray.CreateBuilder<SketchFreeEntity>();
-        if (coordinates && dof > 0)
+        if (dof > 0)
         {
+            var complement = (whole ? basis : spread).ComplementNorms();
             var moving = new List<string>();
             int current = -1;
             for (int j = 0; j <= n; j++)
@@ -217,7 +288,7 @@ internal static class SketchDiagnostics
                     current = context.EntityOf[j];
                 }
 
-                if (basis.ComplementNorm(j) > context.RankTolerance)
+                if (complement[j] > context.RankTolerance)
                     moving.Add(context.Labels[j]);
             }
         }
@@ -234,11 +305,11 @@ internal static class SketchDiagnostics
             for (; d < dependent.Count && system.Rows[dependent[d]].Owner == owner; d++)
             {
                 refused++;
-                var g = jacobian.AsSpan(dependent[d] * n, n);
-                double norm = Norm(g);
+                var g = context.Row(jacobian, dependent[d]);
+                double norm = norms[dependent[d]];
                 if (norm == 0)
                     continue;
-                double[] a = basis.Combination(g);
+                double[] a = basis.Combination(context.RowVariables[dependent[d]], g);
                 for (int k = 0; k < a.Length; k++)
                 {
                     if (Math.Abs(a[k]) * acceptedNorm[k] > context.RankTolerance * norm)
@@ -266,6 +337,34 @@ internal static class SketchDiagnostics
         }
 
         return new FreedomResult(dof, free.ToImmutable(), redundant.ToImmutable());
+    }
+
+    /// <summary>A coefficient this small, relative to the rank tolerance, puts a row in no dependency: rounding, not structure.</summary>
+    private const double InvolvedFraction = 1e-3;
+
+    // A basis of the rows in id order (arcs' own first), over the rows marked (all if null): the basis, the owners and
+    // norms of the rows accepted, and the rows refused, in the order offered
+    private static (RowBasis Basis, List<int> AcceptedOwner, List<double> AcceptedNorm, List<int> Dependent) InIdOrder(
+        Context context, double[] jacobian, double[] norms, bool[]? only)
+    {
+        var basis = new RowBasis(context.System.VariableCount, context.RankTolerance);
+        var acceptedOwner = new List<int>();
+        var acceptedNorm = new List<double>();
+        var dependent = new List<int>();
+        foreach (int i in context.RowOrder)
+        {
+            if (only is not null && !only[i])
+                continue;
+            if (basis.Offer(context.RowVariables[i], context.Row(jacobian, i)))
+            {
+                acceptedOwner.Add(context.System.Rows[i].Owner);
+                acceptedNorm.Add(norms[i]);
+            }
+            else
+                dependent.Add(i);
+        }
+
+        return (basis, acceptedOwner, acceptedNorm, dependent);
     }
 
     private static double Norm(ReadOnlySpan<double> g)
@@ -449,11 +548,11 @@ internal static class SketchDiagnostics
         foreach (int k in others)
             inOthers[k] = true;
         basis = new RowBasis(n, context.RankTolerance);
-        foreach (int i in context.RowOrder)
+        foreach (int i in context.SpreadOrder)   // only the span matters here
         {
             int owner = system.Rows[i].Owner;
             if (context.IsArcOwner[owner] || inOthers[owner])
-                basis.Offer(j.AsSpan(i * n, n), out _);
+                basis.Offer(context.RowVariables[i], context.Row(j, i));
         }
 
         residual = 0;
@@ -462,12 +561,9 @@ internal static class SketchDiagnostics
         {
             if (system.Rows[i].Owner != member || !(Math.Abs(r[i]) > ConstrainedSketch.Tolerance))
                 continue;
-            double[] g = DirectionGradient(system.Rows[i], x, r[i], j.AsSpan(i * n, n));
-            var y = basis.Coordinates(g);
-            double norm = Norm(g), rest = 0;
-            for (int k = basis.Rank; k < n; k++)
-                rest += y[k] * y[k];
-            if (norm == 0 || !(Math.Sqrt(rest) > context.RankTolerance * norm))
+            double[] g = DirectionGradient(system.Rows[i], x, r[i], context.RowVariables[i], context.Row(j, i));
+            double norm = Norm(g);
+            if (norm == 0 || !(basis.Distance(context.RowVariables[i], g) > context.RankTolerance * norm))
             {
                 if (!found || Math.Abs(r[i]) > residual)
                     residual = Math.Abs(r[i]);
@@ -484,7 +580,7 @@ internal static class SketchDiagnostics
     /// leaving sin(φ − θ), a function of the directions alone, so that shrinking u towards nothing doesn't count as
     /// bringing it nearer to holding. Its gradient is (∇row − (row/|u|)·∇|u|)/|u|. Other rows are lengths already.
     /// </summary>
-    private static double[] DirectionGradient(in Row row, double[] x, double residual, ReadOnlySpan<double> gradient)
+    private static double[] DirectionGradient(in Row row, double[] x, double residual, int[] variables, ReadOnlySpan<double> gradient)
     {
         var g = gradient.ToArray();
         if (row.T1.Kind != TermKind.Angle || row.T2.Kind != TermKind.None || row.Constant != 0)
@@ -495,10 +591,11 @@ internal static class SketchDiagnostics
         if (length == 0)
             return g;
         double f = residual / length;
-        g[b] -= f * ux / length;
-        g[b + 1] -= f * uy / length;
-        g[a] += f * ux / length;
-        g[a + 1] += f * uy / length;
+        int ka = Array.IndexOf(variables, a), kb = Array.IndexOf(variables, b);   // the row reads both points
+        g[kb] -= f * ux / length;
+        g[kb + 1] -= f * uy / length;
+        g[ka] += f * ux / length;
+        g[ka + 1] += f * uy / length;
         for (int c = 0; c < g.Length; c++)
             g[c] /= length;
         return g;
@@ -554,8 +651,8 @@ internal static class SketchDiagnostics
         foreach (int i in rows)
         {
             rNorm2 += r[i] * r[i];
-            for (int c = 0; c < n; c++)
-                jNorm2 += j[i * n + c] * j[i * n + c];
+            foreach (double d in context.Row(j, i))
+                jNorm2 += d * d;
             double a = Math.Abs(r[i]);
             int owner = system.Rows[i].Owner;
             if (!context.IsArcOwner[owner] && (a > far || (a == far && string.CompareOrdinal(system.Owners[owner], system.Owners[furthest]) < 0)))
@@ -571,8 +668,12 @@ internal static class SketchDiagnostics
             return false;
 
         var basis = new RowBasis(n, context.RankTolerance);
-        foreach (int i in rows)
-            basis.Offer(j.AsSpan(i * n, n), out _);
+        foreach (int i in context.SpreadOrder)   // only the span matters here
+        {
+            if (context.IsArcOwner[system.Rows[i].Owner] || inSet[system.Rows[i].Owner])
+                basis.Offer(context.RowVariables[i], context.Row(j, i));
+        }
+
         var z = basis.Complement();
         int f = z.Length;
         if (f == 0)
@@ -635,8 +736,10 @@ internal static class SketchDiagnostics
         var g = new double[n];
         foreach (int i in rows)
         {
-            for (int c = 0; c < n; c++)
-                g[c] += j[i * n + c] * r[i];
+            var vars = context.RowVariables[i];
+            var row = context.Row(j, i);
+            for (int c = 0; c < vars.Length; c++)
+                g[vars[c]] += row[c] * r[i];
         }
 
         return g;
@@ -694,6 +797,82 @@ internal static class SketchDiagnostics
             min = Math.Min(min, a[p, p]);
         return min;
     }
+
+    // ---- Tangencies touching at one point ----
+
+    /// <summary>
+    /// Two tangencies between curves, written as distances, touching a curve they share at the same point (unit 17E;
+    /// sketching/docs/diagnostics.md, "Ambiguous"): one warning for each pair, in the rows' order. Each distance has a
+    /// double root where its curves touch; two meeting at one point make their rows dependent there although each is
+    /// needed elsewhere, so the rank, judged to first order, can't be trusted, and the equations met within the tolerance
+    /// leave the touching points up to about √(2·tolerance·size) from where they should be. That, twice over, is how near
+    /// the two points must be.
+    /// </summary>
+    private static List<SketchIssue> Touching(Context context, ConstrainedSketch solved)
+    {
+        var found = new List<SketchIssue>();
+        var tangents = context.System.CurveTangents;
+        if (tangents.Length < 2)
+            return found;
+        var at = new Point2D?[tangents.Length];
+        for (int t = 0; t < tangents.Length; t++)
+            at[t] = TouchPoint(solved, tangents[t]);
+        double near = 2 * Math.Sqrt(2 * ConstrainedSketch.Tolerance * context.Size);
+        for (int a = 0; a < tangents.Length; a++)
+        {
+            for (int b = a + 1; b < tangents.Length; b++)
+            {
+                var (ta, tb) = (tangents[a], tangents[b]);
+                string? common = ta.First == tb.First || ta.First == tb.Second ? ta.First
+                               : ta.Second == tb.First || ta.Second == tb.Second ? ta.Second : null;
+                if (common is null || at[a] is not { } pa || at[b] is not { } pb || !(SketchEntity.Distance(pa, pb) <= near))
+                    continue;
+                string ida = context.System.Owners[ta.Owner], idb = context.System.Owners[tb.Owner];
+                string[] curves = [.. new[] { ta.First, ta.Second, tb.First, tb.Second }.Distinct().Order(StringComparer.Ordinal)];
+                string message = $"'{ida}' and '{idb}' touch '{common}' at the same point ({Mm(SketchEntity.Distance(pa, pb))} apart), though no point is held "
+                                 + "there: the degrees of freedom and redundancy can't be judged there for certain, and the curves' positions there are only "
+                                 + $"within about {Mm(near / 2)}. If they are meant to touch at one point, add a point there on each curve (On), and the "
+                                 + "tangencies are written at it.";
+                found.Add(new SketchIssue(Severity.Warning, SketchCodes.Ambiguous, message, [ida, idb, .. curves]));
+            }
+        }
+
+        return found;
+    }
+
+    // Where a tangency written as a distance touches: the foot of the centre on the line, or the point on the line of
+    // centres at the first's radius (outside), or at the larger's radius from its centre towards the smaller's (inside);
+    // null if the centres meet
+    private static Point2D? TouchPoint(ConstrainedSketch sketch, CurveTangent tangent)
+    {
+        var first = sketch.Entity(tangent.First);
+        var second = sketch.Entity(tangent.Second);
+        if (first is SketchLine line)
+        {
+            var (c, _) = Round(second);
+            double dx = line.End.X - line.Start.X, dy = line.End.Y - line.Start.Y;
+            double d2 = dx * dx + dy * dy;
+            if (d2 == 0)
+                return null;
+            double t = ((c.X - line.Start.X) * dx + (c.Y - line.Start.Y) * dy) / d2;
+            return new Point2D(line.Start.X + t * dx, line.Start.Y + t * dy);
+        }
+
+        var (c1, r1) = Round(first);
+        var (c2, r2) = Round(second);
+        if (!tangent.Outside && r2 > r1)
+            (c1, r1, c2) = (c2, r2, c1);
+        double ux = c2.X - c1.X, uy = c2.Y - c1.Y;
+        double u = Math.Sqrt(ux * ux + uy * uy);
+        return u == 0 ? null : new Point2D(c1.X + r1 * ux / u, c1.Y + r1 * uy / u);
+    }
+
+    private static (Point2D Center, double Radius) Round(SketchEntity entity) => entity switch
+    {
+        SketchCircle circle => (circle.Center, circle.Radius),
+        SketchArc arc => (arc.Center, arc.Radius),
+        _ => throw new InvalidOperationException("A tangency's second curve is a circle or an arc."),
+    };
 
     // ---- Flips ----
 

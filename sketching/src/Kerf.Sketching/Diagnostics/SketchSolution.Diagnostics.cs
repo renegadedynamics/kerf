@@ -24,6 +24,14 @@ public static partial class SketchCodes
     /// line running the other way; the issue names the entities, then the constraints concerned.
     /// </summary>
     public static DiagnosticCode Flipped { get; } = new("sketching.flipped");
+
+    /// <summary>
+    /// The solution is where the diagnostics, which judge the constraints to first order, can't be sure of them (a
+    /// warning): <c>sketching.ambiguous</c>. Two tangencies touch a curve at the same point, though no point is held there
+    /// by the constraints: there the degrees of freedom and redundancy may be wrong, and the positions there are less
+    /// precise than the tolerance. The issue names the tangencies, then the curves (sketching/docs/diagnostics.md).
+    /// </summary>
+    public static DiagnosticCode Ambiguous { get; } = new("sketching.ambiguous");
 }
 
 /// <summary>An entity that can still move in a solved sketch, and which of its coordinates can.</summary>

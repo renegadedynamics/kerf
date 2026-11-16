@@ -24,4 +24,14 @@ public sealed record SketchSolveOptions
     /// little as it can from where it was. Empty: no drag.
     /// </summary>
     public ImmutableArray<SketchDrag> Drag { get; init; } = [];
+
+    /// <summary>
+    /// Whether the solved sketch is analysed (sketching/docs/diagnostics.md): its degrees of freedom and free entities,
+    /// redundant constraints, ambiguity and flips, and on a failure the smallest conflicting set (not searched for in a drag
+    /// frame). True by default. False skips all of it: <see cref="SketchSolution.DegreesOfFreedom"/> is -1, there are no
+    /// free entities and no warnings, and a failure is reported as the solve found it. The solved numbers are the same
+    /// either way. For drag frames of large sketches where a frame's time matters most (the browser, interpreted); solve
+    /// plainly when the drag ends to have them again (sketching/docs/dragging.md).
+    /// </summary>
+    public bool Diagnose { get; init; } = true;
 }

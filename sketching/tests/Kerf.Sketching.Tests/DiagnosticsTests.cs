@@ -349,12 +349,14 @@ public class DiagnosticsTests
     // ---- Depth (for dragging) ----
 
     [Fact]
-    public void A_light_solve_skips_the_free_coordinates_and_the_search_and_none_skips_everything()
+    public void A_light_solve_skips_only_the_search_and_none_skips_everything()
     {
+        // Unit 17E: the free coordinates are cheap now, so a drag frame (light) has them
         var open = ClassicSketches.RectangleSketch().Remove("height");
         var light = SketchSolver.Solve(open, DiagnosticsDepth.Light).Value;
         Assert.Equal(1, light.DegreesOfFreedom);
-        Assert.Empty(light.FreeEntities);
+        Assert.Equal(Solved(open).FreeEntities.SelectMany(f => f.Coordinates), light.FreeEntities.SelectMany(f => f.Coordinates));
+        Assert.NotEmpty(light.FreeEntities);
         var none = SketchSolver.Solve(open, DiagnosticsDepth.None).Value;
         Assert.Equal(-1, none.DegreesOfFreedom);
         Assert.Equal(Bits(Solved(open)), Bits(light));
