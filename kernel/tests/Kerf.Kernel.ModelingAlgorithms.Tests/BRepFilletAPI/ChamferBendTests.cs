@@ -202,14 +202,13 @@ public class ChamferBendTests
             AssertRefused(disc.Chamfer([top, bottom], d), "2");
         }
 
-        // At what it says, within tolerance either way, it uses up the wall, which can't be built yet; below by more, it builds
+        // At what it says, within tolerance either way, it uses up the wall, and is built by a turned tool as a fillet is (unit 18E);
+        // below by more, it builds
         foreach ((Edge[] edges, double most) in new[] { (new[] { top }, 4.0), (new[] { top, bottom }, 2.0) })
         {
             foreach (double d in new[] { most - 1e-9, most, most + 1e-9 })
             {
-                Result<Built<Shape>> at = disc.Chamfer(edges, d);
-                Assert.Equal(FilletOperations.TooLarge, at.Error!.Code);
-                Assert.Contains($"with a length of {most} uses up the whole width of a face", at.Error.Message, StringComparison.Ordinal);
+                Assert.True(disc.Chamfer(edges, d).IsSuccess);
             }
             Assert.True(disc.Chamfer(edges, most - 1e-3).IsSuccess);
         }
