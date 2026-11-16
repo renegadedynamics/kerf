@@ -257,7 +257,19 @@ twice the shape's tolerance there, where that builds (1.6999998 on the box above
 that tolerance. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
-radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims.
+radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. **At such a
+limit a rim's chamfer is built, as its fillet is,** by turning its section about the axis and checking the volume by
+Pappus: that top rim at 4 is a cone down to the bottom rim on a disc of radius 1, and both rims of a cylinder of 5 by 10
+at 5 leave two cones base to base. So are two rims sharing a wall when one is convex and the other concave (a blind
+hole's top and floor, a boss's top and root), a hole's rims rounded with a plate's other edges, and an L's upright edges
+where they use up its arms' ends. A flat face that turns back into itself, as an L's or a T's top, limits a fillet or a
+chamfer by its arms, each as wide as the parallel edges facing across it: an L's top loop, its arms 6 wide, fits 3, not
+the 8 of its sides, and the fillet builds there (a chamfer there can't be built yet); a convex flat face limits a fillet
+where its stepped-in contact lines close up, as it does a chamfer (below), so a hexagonal prism's top loop builds at its
+apothem. Round a re-entrant corner the ball pivots, and Kerf builds that where OCCT mitres the two fillets, which takes
+off a little too much (1615.236 where OCCT gave 1615.215 at 1 on an L 20 by 20 with arms 6 wide, 8 tall); it costs more
+there, for now. Where Kerf's construction can't build such a corner (radii that differ there, or arcs beside it), the
+fillet fails, naming the corner, rather than return OCCT's mitre: one radius, or fewer edges there, builds.
 
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'

@@ -22,7 +22,9 @@ internal static partial class FilletLimits
     /// only while it's convex, planar and of straight edges, and only where a chamfered edge's line is first to close up; where an edge
     /// that isn't chamfered closes first, the face changes shape there, and nothing is known past it.
     /// </summary>
-    private static Fit? Insets(Neighbours neighbours, IReadOnlyCollection<Edge> chamfered, double size)
+    /// <remarks>A fillet's contact on a face is its radius times the corner's own rate (unit 18E), so <paramref name="perSize"/> gives
+    /// each edge's contact for each unit of size, or null where it isn't known, and the face is then left out; a chamfer's is 1.</remarks>
+    private static Fit? Insets(Neighbours neighbours, IReadOnlyCollection<Edge> chamfered, double size, Func<Edge, double?>? perSize = null)
     {
         var edges = new HashSet<Shape>(ShapeHasher.Instance);
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
@@ -46,7 +48,7 @@ internal static partial class FilletLimits
         foreach (Face face in faces)
         {
             Cancellation.ThrowIfRequested();
-            if (Inset(neighbours, face, edges) is not { } inset)
+            if (Inset(neighbours, face, edges, perSize) is not { } inset)
             {
                 continue;
             }
@@ -77,7 +79,7 @@ internal static partial class FilletLimits
     /// edge that closes then with its own.</summary>
     private sealed record FaceInset(double Limit, double Band, List<(Edge Edge, double Limit, double Band)> Closing);
 
-    private static FaceInset? Inset(Neighbours neighbours, Face face, HashSet<Shape> chamfered)
+    private static FaceInset? Inset(Neighbours neighbours, Face face, HashSet<Shape> chamfered, Func<Edge, double?>? perSize)
     {
         if (neighbours.Normal(face) is not { } normal)
         {
@@ -89,8 +91,14 @@ internal static partial class FilletLimits
             return null;
         }
 
+        // A fillet's four-sided face has its width, the same limit, which names the edges as it always has (unit 18E)
+        if (perSize is not null && own.Count == 4)
+        {
+            return null;
+        }
+
         // Each edge as a segment, its ends, and the face's tolerance with its edges' and vertices'
-        var segments = new List<(Edge Edge, Vertex A, Vertex B, Point3D PA, Point3D PB, Vector3D Inward, bool Chamfered)>(own.Count);
+        var segments = new List<(Edge Edge, Vertex A, Vertex B, Point3D PA, Point3D PB, Vector3D Inward, bool Chamfered, double Rate)>(own.Count);
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
         foreach (Edge edge in own)
         {
@@ -117,7 +125,17 @@ internal static partial class FilletLimits
                 tangent *= -1;
             }
             Vector3D inward = new Vector3D(normal).Crossed(tangent);
-            segments.Add((edge, ends[0], ends[1], Tool.Pnt(ends[0]), Tool.Pnt(ends[1]), inward * (1 / inward.Magnitude), chamfered.Contains(edge)));
+            bool asked = chamfered.Contains(edge);
+            double rate = 0;
+            if (asked)
+            {
+                if ((perSize is null ? 1 : perSize(edge)) is not { } known)
+                {
+                    return null;
+                }
+                rate = known;
+            }
+            segments.Add((edge, ends[0], ends[1], Tool.Pnt(ends[0]), Tool.Pnt(ends[1]), inward * (1 / inward.Magnitude), asked, rate));
         }
 
         // At each end, the one other edge of the face there: its direction away from the vertex gives the corner's angle. Convex
@@ -168,7 +186,7 @@ internal static partial class FilletLimits
 
                 // How fast this end moves in along the edge for each unit of length: the corner's point is where this edge's line,
                 // stepped in by c_i, meets the other's, stepped in by c_j
-                double ci = s.Chamfered ? 1 : 0, cj = t.Chamfered ? 1 : 0;
+                double ci = s.Rate, cj = t.Rate;
                 rates[i] += (cj + ci * cos) / sin;
             }
         }
@@ -202,7 +220,25 @@ internal static partial class FilletLimits
                 }
             }
         }
-        return closing.Count == 0 ? null : new FaceInset(limit, limitBand, closing);
+        if (closing.Count == 0)
+        {
+            return null;
+        }
+
+        // A fillet's limit is where the face closes up whole, to a point or a line, every edge of it then of no length: where a short edge
+        // closes first and the rest of the face stays, as at a box's chamfered corner, its neighbours' fillets carry on past it and meet,
+        // which ChFi3d builds, so a fillet has no limit there (unit 18E)
+        if (perSize is not null)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                if (segments[i].PA.DistanceTo(segments[i].PB) - rates[i] * limit > tolerance + limitBand * Math.Abs(rates[i]))
+                {
+                    return null;
+                }
+            }
+        }
+        return new FaceInset(limit, limitBand, closing);
     }
 
     /// <summary>The two judgements together: the less limit, above if past either, at the limit if within the less one's band and
@@ -221,6 +257,6 @@ internal static partial class FilletLimits
         Fit less = a.Limit <= b.Limit ? a : b;
         Edge[] over = [.. a.Over, .. b.Over.Where(e => !a.Over.Any(o => o.IsSame(e)))];
         bool above = a.Above || b.Above;
-        return new Fit(less.Limit, above, !above && less.AtLimit, over, less.Band, less.Inset);
+        return new Fit(less.Limit, above, !above && less.AtLimit, over, less.Band, less.Inset, less.Strip);
     }
 }
