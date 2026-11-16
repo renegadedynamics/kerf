@@ -23,7 +23,8 @@
     guarded at load by a check of its IL. Not non-local generics: they'd save more of what the JIT would otherwise compile, but
     another copy of Kerf in the process, compiled by the JIT, then fails (decision 1890). This is
     most of what the JIT would otherwise compile on opening. About 21% larger on disk than plain ReadyToRun; opening
-    falls by about 30%. Used only when publishing ReadyToRun, as tools/pack-nuget.ps1 and tools/bench.ps1 do.
+    falls by about 30%. Used only when this tree is published ReadyToRun, as tools/bench.ps1 does. The packages carry
+    IL only (decision 2537): an application publishing ReadyToRun compiles Kerf with its own settings, which may be these.
   -->
   <PropertyGroup>
     <PublishReadyToRunCrossgen2ExtraArgs>--opt-cross-module:*;--Ot</PublishReadyToRunCrossgen2ExtraArgs>
