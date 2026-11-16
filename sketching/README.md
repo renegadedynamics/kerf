@@ -37,6 +37,9 @@ null, a negative length) throws an `ArgumentException`; what a maker's sketch ca
 
 ## Documentation
 
+- The user guide's section on constrained sketches ([modeling/docs/guide.md](../modeling/docs/guide.md), section 10):
+  the package, the model, solving, faces from the solution, and the classic sketches (a rectangle, a slot, an L bracket,
+  a hexagon, a rounded rectangle) as worked examples.
 - [docs/model.md](docs/model.md): the entities, the ids and how an entity's points are named, the constraints and
   dimensions, the solution, and the codes a solve reports.
 - [docs/equations.md](docs/equations.md): every constraint's equations, the checks made after the solve, and how
@@ -60,5 +63,7 @@ Its public API is recorded in [docs/public-api.txt](docs/public-api.txt), checke
 ## Package and licence
 
 `Kerf.Sketching` has a version line of its own (0.1.0, with `-preview.N` builds along the way; decision 31001), so a
-solver preview needs no Kerf release. It is under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)); see
+solver preview needs no Kerf release. It depends on Kerf.Modeling, always at a version that exists: the one packed with
+it, or one named when it is packed alone (`kernel/tools/pack-nuget.ps1 -Packages Sketching -SketchingDependsOn`;
+decision 31401). Its changes are in [CHANGELOG.md](CHANGELOG.md). It is under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)); see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
