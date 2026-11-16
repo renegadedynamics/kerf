@@ -104,12 +104,12 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - { name: Foundation, project: kernel/tests/Kerf.Kernel.Foundation.Tests }
-          - { name: ModelingData, project: kernel/tests/Kerf.Kernel.ModelingData.Tests }
-          - { name: PublicApi, project: kernel/tests/Kerf.Kernel.PublicApi.Tests }
-          - { name: Reliability, project: kernel/tests/Kerf.Kernel.Reliability.Tests }
-          - { name: Kerf.Modeling, project: modeling/tests/Kerf.Modeling.Tests }
-          - { name: Kerf.Sketching, project: sketching/tests/Kerf.Sketching.Tests }
+          - { name: Foundation, data: false, project: kernel/tests/Kerf.Kernel.Foundation.Tests }
+          - { name: ModelingData, data: true, project: kernel/tests/Kerf.Kernel.ModelingData.Tests }
+          - { name: PublicApi, data: false, project: kernel/tests/Kerf.Kernel.PublicApi.Tests }
+          - { name: Reliability, data: false, project: kernel/tests/Kerf.Kernel.Reliability.Tests }
+          - { name: Kerf.Modeling, data: false, project: modeling/tests/Kerf.Modeling.Tests }
+          - { name: Kerf.Sketching, data: false, project: sketching/tests/Kerf.Sketching.Tests }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -117,6 +117,20 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - if: matrix.suite.data
+        id: occt
+        uses: actions/cache@v6
+        with:
+          path: |
+            kernel/.deps/occt-src
+            kernel/.deps/occt-testdata
+          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kernel/occt-version.json') }}
+      - if: matrix.suite.data && steps.occt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          ./kernel/tools/get-occt.ps1
+          ./kernel/tools/get-occt-testdata.ps1
+          Remove-Item kernel/.deps/*.tar.xz
       - run: dotnet test ${{ matrix.suite.project }} -c Release --filter "$LINUX_FILTER" --logger trx --results-directory test-results --blame-hang-timeout 20m
       - if: failure()
         uses: actions/upload-artifact@v7
@@ -188,6 +202,20 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      # ModelingData reads OCCT's source
+      - id: occt
+        uses: actions/cache@v6
+        with:
+          path: |
+            kernel/.deps/occt-src
+            kernel/.deps/occt-testdata
+          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kernel/occt-version.json') }}
+      - if: steps.occt.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          ./kernel/tools/get-occt.ps1
+          ./kernel/tools/get-occt-testdata.ps1
+          Remove-Item kernel/.deps/*.tar.xz
       - run: dotnet build Kerf.slnx -c Release
       - run: |
           status=0
