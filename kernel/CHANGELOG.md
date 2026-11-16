@@ -5,6 +5,21 @@ version may break the API.
 
 ## Unreleased
 
+## 0.7.0
+
+- **Kerf runs wherever Swarf does:** the packages load on Linux, macOS and Windows on Arm (IL in `lib`, the Windows x64
+  ReadyToRun build in `runtimes/win-x64`), and in the browser under WebAssembly AOT, 4 to 7 times quicker than
+  interpreted, and with threads where the browser has them (found at run time; at most four for now).
+- **Fixes:** a chamfer that ran on to a vertex where its faces meet smoothly threw from an empty `Max`, or said "try a
+  smaller length" where no length helps; it now fails with `fillet.tangent-end`, and no stripe is dropped silently.
+  `BooleanOperations.Split` and `Partition` simplified their pieces back together by default and so could return the
+  input unsplit; they now keep the pieces.
+- **Speed is level with 0.6.0:** Bento's examples recalculate in 259 ms (0.38x native) and open in 538 ms (0.58x); the
+  release check against 0.6.0's packages finds no case more than 7% slower (the enclosures 1 to 3%).
+- **Breaking:** `Split` and `Partition` no longer simplify; the kernel's locks are plain objects, not
+  `System.Threading.Lock` (internal); the packages' layout changed (a host that copies assemblies out of the packages
+  itself takes `runtimes/win-x64` on Windows x64, or gets the IL).
+
 - **The packages load on Linux and macOS.** From 0.3.0 to 0.6.0 each package's only assembly was compiled ahead of
   time (ReadyToRun) for Windows x64, and .NET refuses such an image anywhere else: on Linux and macOS, and by the same
   checks on Windows on Arm, the first use of Kerf threw `BadImageFormatException`. Each package now carries plain IL,
