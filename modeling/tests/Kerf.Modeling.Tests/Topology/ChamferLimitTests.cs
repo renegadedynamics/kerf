@@ -139,7 +139,7 @@ public class ChamferLimitTests
     public void Within_tolerance_of_a_rims_limit_is_the_limit_as_for_a_fillet()
     {
         // A cylinder's top rim at its radius is a cone on a cylinder; 5 + 1e-9 failed, though a fillet of 5 + 1e-9 there gives the
-        // same as 5 (decision 31501)
+        // same as 5 (decision 2523)
         var cylinder = new Cylinder(5, 10);
         Edge rim = cylinder.Edges().Where(e => e.GeomType == GeomType.Circle).OrderBy(e => e.Center().Z).Last();
         foreach (double length in new[] { 5 - 1e-9, 5, 5 + 1e-9 })
@@ -153,7 +153,7 @@ public class ChamferLimitTests
     public void The_most_said_to_fit_past_a_rim_is_the_real_limit()
     {
         // A cylinder of 5 by 4: past the top's radius, the wall's height is the less, and the two rims share it. 20 said 5, and 5
-        // then said 4 or 2; now both say what a fillet says (decision 31502)
+        // then said 4 or 2; now both say what a fillet says (decision 2524)
         var cylinder = new Cylinder(5, 4);
         Edge[] rims = [.. cylinder.Edges().Where(e => e.GeomType == GeomType.Circle)];
         Edge top = rims.OrderBy(e => e.Center().Z).Last();

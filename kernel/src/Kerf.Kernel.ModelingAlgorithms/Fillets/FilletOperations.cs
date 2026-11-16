@@ -471,7 +471,7 @@ public static class FilletOperations
                 FilletLimits.Fit? width = FilletLimits.Judge(solid, specs, options);
 
                 // Within tolerance of a limit, a bend's or a face's width, either way, the length is the limit, as a fillet's radius is
-                // (decisions 1898 and 31501): the same result across the band, built or not
+                // (decisions 1898 and 2523): the same result across the band, built or not
                 if (FilletLimits.AtLimit(width, bends, specs) is { } atLimit && atLimit != specs[0].Distance)
                 {
                     specs = [.. specs.Select(s => s with { Distance = atLimit, Distance2 = s.Distance2 is null ? null : atLimit })];
@@ -480,7 +480,7 @@ public static class FilletOperations
                     width = FilletLimits.Judge(solid, specs, options);
                 }
 
-                // Past a bend and past a face's width, what's said to fit is the less of the two (decision 31502)
+                // Past a bend and past a face's width, what's said to fit is the less of the two (decision 2524)
                 if (options.CheckResult && FilletLimits.TooTight(bends, specs, width) is { } refused)
                 {
                     return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);

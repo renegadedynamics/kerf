@@ -74,7 +74,7 @@ public class ChamferBendTests
     [Fact]
     public void At_the_arcs_radius_the_edge_closes_to_a_point_and_says_so()
     {
-        // ChFi3d is still asked, as at a fillet's limit, and fails; within the tolerance either way is the radius (decision 31501),
+        // ChFi3d is still asked, as at a fillet's limit, and fails; within the tolerance either way is the radius (decision 2523),
         // where R - 1e-7 built 35,732.638342 before; just under that, it builds
         foreach (double d in new[] { R - 1e-7, R, R + 1e-9 })
         {
@@ -172,7 +172,7 @@ public class ChamferBendTests
     [Fact]
     public void Within_tolerance_of_a_rims_radius_either_way_is_the_radius()
     {
-        // 5 + 1e-9 failed in ChFi3d, which builds the cone at 5 exactly; now it's taken as 5, as a fillet's radius is (decision 31501)
+        // 5 + 1e-9 failed in ChFi3d, which builds the cone at 5 exactly; now it's taken as 5, as a fillet's radius is (decision 2523)
         Shape disc = Solid.Cylinder(5, 10).Value.Shape;
         double cone = Math.PI * 25 * 5 + Math.PI * 25 * 5 / 3;
         foreach (double d in new[] { 5 - 5e-8, 5 - 1e-9, 5, 5 + 1e-9, 5 + 5e-8 })
@@ -193,7 +193,7 @@ public class ChamferBendTests
     public void Past_a_rims_radius_and_its_walls_height_the_most_said_to_fit_is_the_less()
     {
         // A disc of 5 by 4: the top rim's limit is the wall's 4, not the top's 5, and with both rims chamfered they share the wall, 2.
-        // Before, 20 said 5, and 5 then said 4, or 2 (decision 31502)
+        // Before, 20 said 5, and 5 then said 4, or 2 (decision 2524)
         Shape disc = Solid.Cylinder(5, 4).Value.Shape;
         Edge top = Rim(disc, 4), bottom = Rim(disc, 0);
         foreach (double d in new[] { 20.0, 5.1, 5 })
@@ -218,7 +218,7 @@ public class ChamferBendTests
     [Fact]
     public void Within_tolerance_short_of_a_faces_width_a_straight_edges_chamfer_is_the_width()
     {
-        // 10 - 1e-9 on one edge of a 10 mm cube made something broken, where 10 and 10 + 1e-9 halve it (decision 31501)
+        // 10 - 1e-9 on one edge of a 10 mm cube made something broken, where 10 and 10 + 1e-9 halve it (decision 2523)
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge edge = box.AllEdges()[0];
         foreach (double d in new[] { 10 - 1e-9, 10, 10 + 1e-9 })
