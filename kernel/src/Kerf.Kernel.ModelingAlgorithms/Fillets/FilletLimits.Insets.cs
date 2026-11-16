@@ -23,8 +23,9 @@ internal static partial class FilletLimits
     /// that isn't chamfered closes first, the face changes shape there, and nothing is known past it.
     /// </summary>
     /// <remarks>A fillet's contact on a face is its radius times the corner's own rate (unit 18E), so <paramref name="perSize"/> gives
-    /// each edge's contact for each unit of size, or null where it isn't known, and the face is then left out; a chamfer's is 1.</remarks>
-    private static Fit? Insets(Neighbours neighbours, IReadOnlyCollection<Edge> chamfered, double size, Func<Edge, double?>? perSize = null)
+    /// each edge's contact for each unit of size, or null where it isn't known, and the face is then left out; a chamfer's is 1.
+    /// <c>judged</c>, where given, collects the faces an inset gave a limit for, which unit 18D's polygons then leave alone.</remarks>
+    private static Fit? Insets(Neighbours neighbours, IReadOnlyCollection<Edge> chamfered, double size, Func<Edge, double?>? perSize = null, HashSet<Shape>? judged = null)
     {
         var edges = new HashSet<Shape>(ShapeHasher.Instance);
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
@@ -52,6 +53,7 @@ internal static partial class FilletLimits
             {
                 continue;
             }
+            judged?.Add(face);
             if (inset.Limit < (largest ?? double.MaxValue))
             {
                 largest = inset.Limit;

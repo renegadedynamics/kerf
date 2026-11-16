@@ -232,19 +232,44 @@ public class FilletLimitTests
     }
 
     [Fact]
-    public void A_slanted_end_stays_with_the_fillet_algorithm()
+    public void A_slanted_end_that_runs_out_through_two_faces_is_built_at_the_limit()
     {
-        // A prism cut on the slant: the third face at the edge's end isn't square to it
+        // A prism cut on the slant: its top is the slant for y < 2.679 and flat at z = 20 past it, so the fillet of 10 on the edge
+        // at x = -5, y = 5, which uses up both its faces, ends on the flat top near the edge and on the slant further in. ChFi3d
+        // fails at 10; it's built now (unit 18D), the length along the edge at each point of the section the least of the two
         Part cut = (Part)(new Box(10, 10, 40) - new Pos(0, 0, 30) * new Rotation(30, 0, 0) * new Box(40, 40, 20));
         Edge longest = cut.Edges().OrderByDescending(e => e.Length).First();
-        Assert.True(Fillet(cut, longest, 10).IsFailure);
+        double slope = Math.Tan(Math.PI / 6), low = cut.Vertices().Where(v => v.Y < -4.9).Max(v => v.Z); // the slant's z at y = -5
+        double Top(double y) => Math.Min(20, low + slope * (y + 5));
 
-        // So MaxFillet gives the width less twice the shape's tolerance, which builds, where its halving gave 9.94 (decision 2047)
+        // The spandrel by depth v = 5 - y from the edge's face y = 5: x runs from -5 to -5 + 10 - sqrt(100 - (10 - v)^2); in the
+        // angle, v = 10 (1 - cos phi), smooth, split where the top turns
+        double turns = 5 - ((20 - low) / slope - 5), taken = 0; // the depth where the slant reaches the flat top
+        double[] nodes = [-0.9739065285171717, -0.8650633666889845, -0.6794095682990244, -0.4333953941292472, -0.1488743389816312, 0.1488743389816312, 0.4333953941292472, 0.6794095682990244, 0.8650633666889845, 0.9739065285171717];
+        double[] weights = [0.0666713443086881, 0.1494513491505806, 0.2190863625159820, 0.2692667193099963, 0.2955242247147529, 0.2955242247147529, 0.2692667193099963, 0.2190863625159820, 0.1494513491505806, 0.0666713443086881];
+        double[] cuts = [0, Math.Acos(1 - turns / 10), Math.PI / 2];
+        for (int k = 0; k < 2; k++)
+        {
+            for (int sub = 0; sub < 40; sub++)
+            {
+                double a = cuts[k] + (cuts[k + 1] - cuts[k]) * sub / 40, b = cuts[k] + (cuts[k + 1] - cuts[k]) * (sub + 1) / 40;
+                for (int g = 0; g < 10; g++)
+                {
+                    double phi = (a + b) / 2 + (b - a) / 2 * nodes[g], v = 10 * (1 - Math.Cos(phi));
+                    taken += (b - a) / 2 * weights[g] * (10 - 10 * Math.Sin(phi)) * (Top(5 - v) + 20) * 10 * Math.Sin(phi);
+                }
+            }
+        }
+        Part made = Fillet(cut, longest, 10).Value;
+        Assert.True(made.IsValid);
+        Assert.Equal(cut.Volume - taken, made.Volume, 1e-6 * made.Volume);
+        Assert.Equal(made.Volume, Fillet(cut, longest, 10 - 1e-9).Value.Volume, 1e-9);
+
+        // MaxFillet gives the limit, which builds, where it gave the width less twice the shape's tolerance (decision 2047)
         SizeLimit limit = cut.AsShape().FilletSizeLimit([longest])!.Value;
         Assert.Equal(10, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
-        Assert.Equal(limit.JustBelow, cut.MaxFillet([longest]));
-        Assert.Equal(9.9999998, limit.JustBelow, 1e-14);
+        Assert.Equal(10, cut.MaxFillet([longest]));
         Assert.True(Fillet(cut, longest, limit.JustBelow).IsSuccess);
     }
 

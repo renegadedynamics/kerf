@@ -269,7 +269,13 @@ where its stepped-in contact lines close up, as it does a chamfer (below), so a 
 apothem. Round a re-entrant corner the ball pivots, and Kerf builds that where OCCT mitres the two fillets, which takes
 off a little too much (1615.236 where OCCT gave 1615.215 at 1 on an L 20 by 20 with arms 6 wide, 8 tall); it costs more
 there, for now. Where Kerf's construction can't build such a corner (radii that differ there, or arcs beside it), the
-fillet fails, naming the corner, rather than return OCCT's mitre: one radius, or fewer edges there, builds.
+fillet fails, naming the corner, rather than return OCCT's mitre: one radius, or fewer edges there, builds. Where a
+convex face's contact lines don't close up together, as on a hexagon without a circle touching all six sides, a fillet's
+limit is where they leave nothing of the face. On angled prisms the fillets at these limits are built: a triangular
+prism's every edge to a capsule at its inradius, one top edge whose fillet ends on two faces at each end, three edges at a
+corner. Two fillets or chamfers meeting at a corner whose faces meet at different angles (an upright and a top edge of a
+hexagonal prism) are checked against each edge's own: where OCCT's corner comes out wrong, from 4.33 on a prism of radius
+5, the chamfer is built from its planes instead and the fillet fails, saying so.
 
 **Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
 flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'

@@ -192,7 +192,7 @@ internal static partial class FilletLimits
     public readonly record struct Fit(double Limit, bool Above, bool AtLimit, IReadOnlyList<Edge> Over, double Band, bool Inset = false, bool Strip = false);
 
     /// <summary>The upper limit on one radius for all these edges, from the straight ones between planes beside a rectangular
-    /// face: no tangent fillet fits above it. Null if none of the edges gives a limit.</summary>
+    /// face or a convex polygon: no tangent fillet fits above it. Null if none of the edges gives a limit.</summary>
     public static SizeLimit? LargestRadius(Shape shape, IEnumerable<Edge> edges) =>
         Quietly(() => JudgeFillet(shape, [.. edges], 0)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
 
@@ -213,21 +213,27 @@ internal static partial class FilletLimits
             ? null
             : Quietly(() => JudgeChamfer(shape, [.. specs.Select(s => s.Edge)], specs[0].Distance));
 
-    // A chamfer's length against the widths of four-sided faces and the insets of planar ones (unit 18C), with one map of the shape
+    // A chamfer's length against the widths of four-sided faces, the insets of planar ones (unit 18C) and, where an inset says nothing,
+    // what a convex polygon's contact lines leave of it (unit 18D), with one map of the shape
     private static Fit? JudgeChamfer(Shape shape, Edge[] edges, double size)
     {
         var neighbours = new Neighbours(shape);
-        return Merged(Judge(Corners(neighbours, edges), size, static _ => 1), Insets(neighbours, edges, size));
+        Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
+        var judged = new HashSet<Shape>(ShapeHasher.Instance);
+        return Merged(Merged(Judge(corners, size, static _ => 1), Insets(neighbours, edges, size, judged: judged)), Polygons(neighbours, corners, size, static _ => 1, judged));
     }
 
     // A radius against the widths of four-sided faces, the arms of faces that turn back into themselves, and the insets of convex planar
-    // faces (unit 18E), with one map of the shape: each edge's contact for each unit of radius is its corner's own
+    // faces (unit 18E), and where an inset says nothing, what a convex polygon's contact lines leave of it (unit 18D), with one map of the
+    // shape: each edge's contact for each unit of radius is its corner's own
     private static Fit? JudgeFillet(Shape shape, Edge[] edges, double size)
     {
         var neighbours = new Neighbours(shape);
         Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
-        return Merged(Judge(corners, size, static corner => corner.ContactPerRadius),
-                      Insets(neighbours, edges, size, e => corners.TryGetValue(e, out Corner c) && c.Length > 0 ? c.ContactPerRadius : null)); // a rim's isn't straight
+        Func<Edge, double?> perSize = e => corners.TryGetValue(e, out Corner c) && c.Length > 0 ? c.ContactPerRadius : null; // a rim's isn't straight
+        var judged = new HashSet<Shape>(ShapeHasher.Instance);
+        return Merged(Merged(Judge(corners, size, static corner => corner.ContactPerRadius), Insets(neighbours, edges, size, perSize, judged)),
+                      Polygons(neighbours, corners, size, static corner => corner.ContactPerRadius, judged));
     }
 
     // A shape this can't read has no limit it knows of: the algorithm's turn, which this mustn't stop
@@ -269,6 +275,7 @@ internal static partial class FilletLimits
                 strip |= here && side.Strip;
             }
         }
+
         if (largest is not { } limit)
         {
             return null;
@@ -388,7 +395,9 @@ internal static partial class FilletLimits
             return null;
         }
         return Safely(() => Build(shape, specs.Select(s => (s.Edge, (s.Distance, s.Distance2 ?? s.Distance), (double?)null)), referenceFaces)
-                            ?? BuildChamferRims(shape, specs, referenceFaces));
+                            ?? BuildChamferRims(shape, specs, referenceFaces)
+                            ?? (Judge(shape, specs, options) is { Above: true } || specs.Any(s => (s.Distance2 is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance)
+                                ? null : ConvexChamfer(shape, [.. specs.Select(static s => s.Edge)], specs[0].Distance, meeting: false)));
     }
 
     // Nothing here may mask ChFi3d's failure, which has already happened
