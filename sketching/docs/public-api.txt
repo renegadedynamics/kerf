@@ -65,8 +65,11 @@ public sealed record Kerf.Sketching.SketchCircle : SketchEntity, IEquatable<Sket
   public Point2D Center { get; }
   public double Radius { get; }
 public static class Kerf.Sketching.SketchCodes
+  public static DiagnosticCode Conflicting { get; }
   public static DiagnosticCode Degenerate { get; }
+  public static DiagnosticCode Flipped { get; }
   public static DiagnosticCode NotConverged { get; }
+  public static DiagnosticCode Redundant { get; }
   public static DiagnosticCode Unsatisfied { get; }
 public sealed record Kerf.Sketching.SketchConstraint : IEquatable<SketchConstraint>
   public ImmutableArray<string> References { get; }
@@ -111,6 +114,10 @@ public sealed record Kerf.Sketching.SketchEdge : IEquatable<SketchEdge>
   public string Id { get; init; }
 public abstract record Kerf.Sketching.SketchEntity : IEquatable<SketchEntity>
   public string Id { get; }
+public sealed record Kerf.Sketching.SketchFreeEntity : IEquatable<SketchFreeEntity>
+  public SketchFreeEntity(string Id, ImmutableArray<string> Coordinates)
+  public ImmutableArray<string> Coordinates { get; init; }
+  public string Id { get; init; }
 public sealed record Kerf.Sketching.SketchIssue : IEquatable<SketchIssue>
   public SketchIssue(Severity Severity, DiagnosticCode Code, string Message, ImmutableArray<string> Ids)
   public DiagnosticCode Code { get; init; }
@@ -134,11 +141,14 @@ public sealed record Kerf.Sketching.SketchResidual : IEquatable<SketchResidual>
 public sealed class Kerf.Sketching.SketchSolution
   public ConstrainedSketch Sketch { get; }
   public ImmutableArray<SketchEntity> Entities { get; }
+  public ImmutableArray<SketchFreeEntity> FreeEntities { get; }
   public ImmutableArray<SketchIssue> Issues { get; }
   public ImmutableArray<SketchMeasure> DrivenValues { get; }
   public ImmutableArray<SketchResidual> Residuals { get; }
   public Plane Plane { get; }
+  public bool IsFullyConstrained { get; }
   public double MaxResidual { get; }
+  public int DegreesOfFreedom { get; }
   public int Iterations { get; }
   public Edge Edge(string curve)
   public ImmutableArray<SketchEdge> Edges()

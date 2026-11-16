@@ -1247,7 +1247,7 @@ Phase 4 (part): face meshing and the incremental mesh (unit 4D). Shapes now mesh
   deflections and angles, relative and absolute, serial and parallel: data/occ, the mesh group's 82 public data
   files, the public dataset's .brep files, random native shapes (primitives, fillets, Booleans, sweeps) and
   re-meshed shapes. Every compared face is bit-identical to native (nodes, UV nodes, triangles, deflection), every
-  BRep text is byte-identical but for the Checked flag of faces the mesher keeps (decision 4605), the status flags
+  BRep text is byte-identical but for the Checked flag of faces the mesher keeps (decision 551), the status flags
   agree, and BRepGProp and BRepBndLib on the meshes are bit-identical; the port's parallel runs equal its serial run.
 
 Phase 4 (part): Draw-lite incmesh and the corpus milestone (unit 4L2).
@@ -1329,7 +1329,7 @@ Phase 5 (part): intersection foundations (unit 5A).
 - Tests: OCCT's IntSurf_LineOn2S GTest; unit tests of the walking-line containers (insertion, splitting, the lazy
   boxes, WLine's and RLine's vertex parameters), of the boundary search on cylinders and spheres cut by planes
   (points, segments, transitions), the interior search, Int2S and CurvIntSurf, GLine and ALine, the polygons and
-  RstInt; the oracle's comparison of intersection lines with native OCCT (decision 5003), checked on native
+  RstInt; the oracle's comparison of intersection lines with native OCCT (decision 578), checked on native
   GeomAPI_IntSS results.
 Phase 6 (part): BOP data and reports, the phase 6 pilot (unit 6A).
 
@@ -1944,10 +1944,10 @@ Phase 7 (part): ShapeCustom, the healing pilot (unit 7A).
   modifications (DirectModification, ConvertToRevolution, SweptToElementary, ConvertToBSpline, BSplineRestriction with
   its RestrictionParameters, TrsfModification), and the geometry tools ShapeCustom_Curve, Curve2d and Surface.
   SHMessage: Shape Healing's message texts compiled in, which `ShapeExtend.Init` loads through
-  `Message_MsgFile.LoadFromString` (decision 8103).
+  `Message_MsgFile.LoadFromString` (decision 975).
 - The caller's shape is never written: the modifier rebuilds what changes and shares the rest, the results are frozen
-  once, at the end, and the caller's curves and surfaces that OCCT changes in place are copied first (decisions 8101,
-  8102). The rule for the later healing units is decision 8101's.
+  once, at the end, and the caller's curves and surfaces that OCCT changes in place are copied first (decisions 973,
+  974). The rule for the later healing units is decision 973's.
 - Tests: frozen-input unit tests; oracle tests of the six package functions against build123d.NET's bindings on
   primitives, Boolean results, swept and mirrored shapes, the heal group's inputs and data/occ (5,919 runs, all
   identical); `tools/shcustomrec` records BSplineRestriction with other restriction parameters and the geometry
@@ -1975,7 +1975,7 @@ Phase 7 (part): helix (unit 7D).
 - TKHelix, new in OCCT 8: HelixGeom (HelixCurve, the analytical helix adaptor; Tools, the B-spline approximation;
   BuilderApproxCurve, BuilderHelixGen, BuilderHelixCoil, BuilderHelix) and HelixBRep_BuilderHelix (composite helix and
   spiral wires by heights, pitches or numbers of turns). The builders' curves and wires are frozen when handed out;
-  the smoothing between parts changes copies of the edges' curves (decision 8502).
+  the smoothing between parts changes copies of the edges' curves (decision 994).
 - Draw-lite: `setaxis`, `comphelix`, `helix`, `spiral`, `comphelix2`, `helix2`, `spiral2`; `vzfit` as a viewer no-op.
 - Tests: TKHelix's six GTests; `tools/helixrec` records native TKHelix on the helix grid's parameters (56 cases,
   all byte-identical, BRep text included). Corpus: the 56 helix cases are runnable: OK 54, BAD 2 (OCCT's own TODO).
@@ -1988,7 +1988,7 @@ Phase 7 (part): the rest of ShapeUpgrade, and ShapeAlgo (unit 7B).
   ShapeConvertToBezier), FixSmallCurves, FixSmallBezierCurves, RemoveInternalWires, ShellSewing and
   C0BSplineToSequenceOfC1BSplineCurve. ShapeAlgo: its process-wide AlgoContainer and the ToolContainer.
 - The caller's shape is never written: the dividers copy a frozen shape at the entry and give back its unchanged
-  sub-shapes, and the geometry OCCT changes in place is changed on copies (decisions 8401, 8402).
+  sub-shapes, and the geometry OCCT changes in place is changed on copies (decisions 998, 999).
 - Tests: OCCT's FaceDivide GTest, frozen-input unit tests; `tools/shupgraderec` records twelve tools with the heal
   group's Draw parameters on 527 inputs (6,324 records: 6,323 identical, 1 attributed to OCCT writing into the
   caller's surface).
@@ -1999,7 +1999,7 @@ Phase 7 (part): the offset foundations (unit 7E).
   MakeSimpleOffset, the package (`Surface`, `CollapseSingularities`) and the enums. Also ChFi3d's package functions
   (DefineConnectType, IsTangentFaces, ConcaveSide, NextSide, SameSide) with ChFiDS_TypeOfConcavity, and
   TopOpeBRepTool_TOOL's `Nt`.
-- Copy at entry for the offset family (decision 8601): the makers copy a frozen input before OCCT's in-place writes,
+- Copy at entry for the offset family (decision 1005): the makers copy a frozen input before OCCT's in-place writes,
   so `Locked(false)` and `Free(true)` act on the copy, and they give back the caller's unchanged sub-shapes.
   MakeSimpleOffset's solid mode and BRepOffset_Offset's pipes and spheres never write into a caller's shape.
 - Tests: `tools/offsetrec` records native Analyse, Offset and MakeSimpleOffset on 40 primitives, Boolean and fillet
@@ -2011,20 +2011,20 @@ Phase 7 (part): LocOpe (unit 7H).
   GeneratedShape, GluedShape, Gluer, SplitDrafts, Prism, DPrism, Revol, RevolutionForm, Pipe, LinearForm, FindEdges,
   FindEdgesInFace, CSIntersector, CurveShapeIntersector, the package functions, PntFace and Operation.
 - The caller's shapes are never written: each operation works on copies of the frozen shapes it is given, all sharing
-  their copies, and gives back the caller's sub-shapes it left unchanged (decisions 8901, 8902). Results are frozen;
+  their copies, and gives back the caller's sub-shapes it left unchanged (decisions 1013, 1014). Results are frozen;
   BRepFeat (unit 7I) reads the Internal forms.
 - Tests: unit tests per class on frozen inputs; `tools/locoperec` records native LocOpe on 119 inputs (primitives,
   data/occ's shapes, the feat group's data files): 5,201 records, all identical (DPrism's shapes compared canonically:
   native varies run to run).
-- Fix: BRepFill_OffsetWire down-casts its spine's plane as OCCT does (decision 8906).
+- Fix: BRepFill_OffsetWire down-casts its spine's plane as OCCT does (decision 1018).
 
 Phase 7 (part): ShapeProcess and the healing Draw commands (unit 7C).
 
 - ShapeProcess (the operator registry and performer, Context, ShapeContext, Operator, UOperator, the operator library
   of eighteen operators), ShapeProcessAPI_ApplySequence and TKernel's Resource_Manager. OCCT's default resource files
   (XSTEPResource's IGES and STEP) are compiled in; other files are read only from directories the caller gives, never
-  through CSF_ environment variables (decision 8703). The operators run on a copy of a frozen shape and give back its
-  unchanged sub-shapes, the history keyed by the caller's sub-shapes (decision 8702).
+  through CSF_ environment variables (decision 1023). The operators run on a copy of a frozen shape and give back its
+  unchanged sub-shapes, the history keyed by the caller's sub-shapes (decision 1022).
 - Draw-lite: SWDRAW's ShapeUpgrade commands (`DT_ShapeDivide`, `DT_SplitAngle`, `DT_ShapeConvert`,
   `DT_ShapeConvertRev`, `DT_SplitCurve2d`, `DT_SplitCurve`, `DT_SplitSurface`, `offset2dcurve`, `offsetcurve`,
   `splitface`, `DT_ToBspl`, `DT_ClosedSplit`, `DT_SplitByArea`, `DT_SplitByNumber`, `RemoveIntWires`), ShapeCustom
@@ -2041,11 +2041,11 @@ Phase 7 (part): the 3D offset (unit 7F).
   BRepOffsetAPI_MakeThickSolid (by join and by the simple algorithm).
 - The caller's shape is never written: the offset copies a frozen input at the entry, runs OCCT's in-place writes
   (`Locked(false)`, pcurves, tolerances) on the copy and gives back the unchanged sub-shapes; the history answers for
-  the caller's sub-shapes (decision 9201).
+  the caller's sub-shapes (decision 1030).
 - Tests: OCCT's GTests (23 cases), frozen-input tests, and the oracle against native OCCT on primitives, Boolean
   results, faces and shells and data/occ's shapes, both joins and signs, with and without intersection, and
   build123d.NET's Hollow, Offset3D and Thicken calls: 724 runs, every result and history identical, canonically equal or
-  attributed to native varying from run to run (decision 9206).
+  attributed to native varying from run to run (decision 1035).
 
 Phase 7 (part): the blend functions (unit 7J), the first step to 3D fillets.
 
@@ -2067,7 +2067,7 @@ Phase 7 (part): drafts and the rest of TKOffset (unit 7G).
   volume mode works.
 - The caller's shape is never written: the draft angle copies the modifier's result before OCCT's in-place wire
   corrections when it shares the caller's sub-shapes, and the rolling ball and the evolved volume copy a frozen input at
-  the entry (decisions 9401, 9403, 9404).
+  the entry (decisions 1044, 1046, 1047).
 - Draw-lite: the 3D offset commands (`offsetparameter`, `offsetload`, `offsetonface`, `offsetperform`, `offsetshape`,
   `offsetcompshape`, `thickshell`, `mkoffsetshape`, `offsetshapesimple`), the draft commands (`depouille`,
   `ndepouille`, `draft`), `rollingball`/`brollingball`/`trollingball` and `nproject`; a backslash-newline now ends a bare
@@ -2077,10 +2077,10 @@ Phase 7 (part): drafts and the rest of TKOffset (unit 7G).
   byte-identical but 4 attributed). Fixed: unit 7F's offset threw reading the history of a run with a null result.
 - BRepFeat (unit 7I): the form features (MakePrism, MakeDPrism, MakeRevol, MakePipe), the ribs and grooves
   (MakeLinearForm, MakeRevolutionForm), MakeCylindricalHole, SplitShape, Gluer, Builder; the caller's shapes are never
-  written (the features work on copies and give back the unchanged sub-shapes; decision 9501). Draw-lite's feature
+  written (the features work on copies and give back the unchanged sub-shapes; decision 1052). Draw-lite's feature
   commands (`featprism`, `featperform`, `splitshape`, `hole`...): 280 more corpus cases pass. Oracle: DPrism and
   SplitShape against native OCCT, the other makers against a native recording (tools/featrec). A Boolean argument
-  holding frozen sub-shapes now runs non-destructively (decision 9505).
+  holding frozen sub-shapes now runs non-destructively (decision 1056).
 
 Phase 7 (part): the walking of blends (unit 7K, BRepBlend), the second step to 3D fillets.
 
@@ -2117,7 +2117,7 @@ Phase 7 (part): build123d.NET parity, its first part, and Quantity_Color (unit 7
   identical or canonically identical where native varies, 2 attributed to native's run-to-run variation, the same
   failure on both sides in the others).
 - Benchmarks: `-- phase7` times those calls against native OCCT: 1.56× native serial in all (geometric mean 1.09×);
-  offsets and drafts within 2×; DPrism, SplitByPerimeter, ToSplines and three small hollows above it (decision 10304).
+  offsets and drafts within 2×; DPrism, SplitByPerimeter, ToSplines and three small hollows above it (decision 1073).
 
 Phase 7 (part): the foundations of hidden-line removal (unit 7P).
 
@@ -2171,7 +2171,7 @@ Phase 7 (part): follow-ups on the differences from native (unit 7Y).
 - Oracle and corpus: the DPrism oracle reads native's input again for each run (6 differences were native's writes into
   its input); memory-trend corpus cases run once more when they fail; MakeDraft's four and DPrism's eleven tapered fuses
   stay attributed, with their causes narrowed. A stress of build123d.NET's native binding from many threads reproduces
-  the gate's native-only access violation (decision 10409).
+  the gate's native-only access violation (decision 1109).
 
 Phase 7 (part): the fillets' reconstruction on the Boolean engine (unit 7R, option C).
 

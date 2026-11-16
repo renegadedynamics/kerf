@@ -28,7 +28,7 @@ if (solved.TryGetValue(out var solution))
 }
 else
 {
-    Console.WriteLine(solved.Error);   // sketching.not-converged, sketching.unsatisfied or sketching.degenerate, in words
+    Console.WriteLine(solved.Error);   // sketching.conflicting, .not-converged, .unsatisfied or .degenerate, in words
 }
 ```
 
@@ -37,11 +37,16 @@ null, a negative length) throws an `ArgumentException`; what a maker's sketch ca
 
 ## Documentation
 
+- The user guide's section on constrained sketches ([modeling/docs/guide.md](../modeling/docs/guide.md), section 10):
+  the package, the model, solving, faces from the solution, and the classic sketches (a rectangle, a slot, an L bracket,
+  a hexagon, a rounded rectangle) as worked examples.
 - [docs/model.md](docs/model.md): the entities, the ids and how an entity's points are named, the constraints and
   dimensions, the solution, and the codes a solve reports.
 - [docs/equations.md](docs/equations.md): every constraint's equations, the checks made after the solve, and how
   driven dimensions are measured.
 - [docs/solver.md](docs/solver.md): the solve, its tolerance and when it stops.
+- [docs/diagnostics.md](docs/diagnostics.md): degrees of freedom and what is free, redundant and conflicting
+  constraints, not converged, flips; the rank tolerance, the rules for naming, and what each costs.
 - [docs/dragging.md](docs/dragging.md): dragging points (`Solve(SketchSolveOptions)`), re-solving from a previous
   solution with exactly the numbers of a solve from scratch, and the timings, desktop and browser.
 - [docs/determinism.md](docs/determinism.md): the rules that make a solve the same bit for bit everywhere, and why
@@ -62,5 +67,7 @@ Its public API is recorded in [docs/public-api.txt](docs/public-api.txt), checke
 ## Package and licence
 
 `Kerf.Sketching` has a version line of its own (0.1.0, with `-preview.N` builds along the way; decision 2480), so a
-solver preview needs no Kerf release. It is under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)); see
+solver preview needs no Kerf release. It depends on Kerf.Modeling, always at a version that exists: the one packed with
+it, or one named when it is packed alone (`kernel/tools/pack-nuget.ps1 -Packages Sketching -SketchingDependsOn`;
+decision 2497). Its changes are in [CHANGELOG.md](CHANGELOG.md). It is under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)); see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -84,20 +84,20 @@ public class MisuseAndFailureTests
     }
 
     [Fact]
-    public void Conflicting_constraints_fail_as_not_converged_with_the_furthest_named()
+    public void Conflicting_constraints_fail_as_conflicting_with_the_clash_named()
     {
-        // A horizontal line can't also be at 30° to a fixed horizontal one (17B will name the conflict itself)
+        // A horizontal line can't also be at 30° to a fixed horizontal one (17B names the conflict; 17A said not converged)
         var result = new ConstrainedSketch().Line("base", new(0, 0), new(10, 0)).Fix("f", "base")
             .Line("l", new(0, 0), new(8, 1)).Fix("g", "l.start").Length("len", "l", 8).Horizontal("level", "l").Angle("tilt", "base", "l", 30).Solve();
         Assert.False(result.IsSuccess);
-        Assert.Equal(SketchCodes.NotConverged, result.Error!.Code);
-        Assert.StartsWith("The sketch didn't converge", result.Error.Message);
+        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.StartsWith("The constraints 'f', 'level' and 'tilt' conflict", result.Error.Message);
         Assert.True(result.TryGetInvalid(out var last));
         Assert.True(last.MaxResidual > ConstrainedSketch.Tolerance);
         var issue = Assert.Single(last.Issues);
-        Assert.Equal(SketchCodes.NotConverged, issue.Code);
+        Assert.Equal(SketchCodes.Conflicting, issue.Code);
         Assert.Equal(result.Error.Message, issue.Message);
-        Assert.Subset(issue.Ids.ToHashSet(), new HashSet<string> { "level", "tilt" });
+        Assert.Equal(["tilt", "f", "level"], issue.Ids.AsEnumerable());
         Assert.Throws<InvalidOperationException>(() => result.Value);
     }
 
@@ -105,8 +105,8 @@ public class MisuseAndFailureTests
     public void Lengths_that_can_t_all_hold_fail()
     {
         var result = new ConstrainedSketch().Line("l", new(0, 0), new(20, 0)).Fix("a", "l.start").Fix("b", "l.end").Length("len", "l", 10).Solve();
-        Assert.Equal(SketchCodes.NotConverged, result.Error!.Code);
-        Assert.Contains("'len'", result.Error.Message);
+        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Contains("'len' is 10 mm from holding", result.Error.Message);
     }
 
     [Fact]

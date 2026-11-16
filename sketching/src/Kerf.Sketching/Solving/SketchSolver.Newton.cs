@@ -264,7 +264,7 @@ internal static partial class SketchSolver
             dragged[2 * k + 1] = (index + 1, drag.Target.Y);
         }
 
-        return Assemble(system, RunDrag(system, system.Start, dragged));
+        return Assemble(system, RunDrag(system, system.Start, dragged), Diagnostics.DiagnosticsDepth.Light);
     }
 
     /// <summary>

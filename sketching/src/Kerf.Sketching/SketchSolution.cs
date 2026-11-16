@@ -5,10 +5,10 @@ using Kerf.Topology;
 namespace Kerf.Sketching;
 
 /// <summary>
-/// The codes of what a solve reports, the <c>sketching.*</c> family (sketching/docs/model.md lists them, with those to
-/// come from 17B: <c>sketching.conflicting</c>, <c>sketching.redundant</c>, <c>sketching.flipped</c>).
+/// The codes of what a solve reports, the <c>sketching.*</c> family (sketching/docs/model.md lists them;
+/// sketching/docs/diagnostics.md gives 17B's: <c>sketching.conflicting</c>, <c>sketching.redundant</c>, <c>sketching.flipped</c>).
 /// </summary>
-public static class SketchCodes
+public static partial class SketchCodes
 {
     /// <summary>
     /// The solve didn't reach positions where every constraint holds within <see cref="ConstrainedSketch.Tolerance"/>
@@ -57,7 +57,7 @@ public sealed record SketchEdge(string Id, Edge Edge);
 /// as Kerf geometry (<see cref="Edges"/>, <see cref="GlobalPoint"/>), and each driven dimension's value. A failed solve
 /// may carry one too (<see cref="Result{T}.TryGetInvalid"/>), holding the last positions reached, to look at.
 /// </summary>
-public sealed class SketchSolution
+public sealed partial class SketchSolution
 {
     internal SketchSolution(ConstrainedSketch sketch, ImmutableArray<SketchMeasure> drivenValues, ImmutableArray<SketchResidual> residuals,
                             int iterations, ImmutableArray<SketchIssue> issues)
