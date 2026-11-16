@@ -1,5 +1,5 @@
-// Temporary (unit 19B): a hash of the bits System.Math gives for 100,000 fixed inputs per function, to compare
-// between Windows, Linux and macOS. Math's transcendental functions call the platform's C runtime.
+// A hash of the bits System.Math gives for 100,000 fixed arguments per function, to compare between platforms (unit 19B,
+// kernel/docs/ci.md): Math's transcendental functions call the platform's C runtime. dotnet run .github/scripts/libm-probe.cs
 using System.Security.Cryptography;
 
 var random = new Random(19);

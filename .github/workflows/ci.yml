@@ -183,7 +183,7 @@ jobs:
           {
             echo "### ${{ matrix.suite.name }} on Linux, against Windows' recorded results"
             echo
-            echo "${summary:-no result: the suite didn't run}"
+            echo "${summary:-no result: the suite did not run}"
             echo
             if [ -n "$failed" ]; then echo '```'; echo "$failed"; echo '```'; fi
           } >> "$GITHUB_STEP_SUMMARY"
@@ -269,7 +269,6 @@ jobs:
           $bits = $line[0].Substring($line[0].Length - 64)
           [IO.File]::WriteAllText((Join-Path $out 'windows-bits.txt'), $bits)
           "Windows x64's solved bits: $bits"
-      - run: dotnet run .github/scripts/libm-probe.cs
       - uses: actions/upload-artifact@v7
         with:
           name: packages
@@ -298,4 +297,3 @@ jobs:
           path: ${{ runner.temp }}/packages
       - shell: pwsh
         run: ./.github/scripts/package-smoke.ps1 -Packages (Join-Path $env:RUNNER_TEMP 'packages') -Work (Join-Path $env:RUNNER_TEMP 'smoke')
-      - run: dotnet run .github/scripts/libm-probe.cs
