@@ -373,6 +373,18 @@ internal class SurfaceContinuity
                                            Surface surf2, Continuity order, double epsNul = 0.001,
                                            double epsC0 = 0.001, double epsC1 = 0.001, double epsC2 = 0.001,
                                            double epsG1 = 0.001, double percent = 0.01, double maxlen = 10000)
+        : this(curv1, curv2, u, surf1, surf2, order, null, null, epsNul, epsC0, epsC1, epsC2, epsG1, percent, maxlen)
+    {
+    }
+
+    /// <summary>
+    /// As the constructor above, with the two points' local properties worked out in <paramref name="props1"/> and
+    /// <paramref name="props2"/> (<see cref="SLProps.Reset"/>), which the caller keeps for its next point, instead of in
+    /// new ones: the same figures. Kerf (unit 19C), for a caller that samples an edge.
+    /// </summary>
+    internal SurfaceContinuity(Curve2D curv1, Curve2D curv2, double u, Surface surf1, Surface surf2, Continuity order,
+                               SLProps? props1, SLProps? props2, double epsNul, double epsC0, double epsC1, double epsC2,
+                               double epsG1, double percent = 0.01, double maxlen = 10000)
     {
         double pard1, parf1, pard2, parf2;
 
@@ -402,34 +414,36 @@ internal class SurfaceContinuity
 
             pt1.Coord(out double u1, out double v1);
             pt2.Coord(out double u2, out double v2);
-            Analyse(surf1, u1, v1, surf2, u2, v2, order);
+            Analyse(surf1, u1, v1, surf2, u2, v2, order, props1, props2);
         }
     }
 
-    // The switch both constructors with surfaces repeat in OCCT (decision 742's pattern)
-    private void Analyse(Surface surf1, double u1, double v1, Surface surf2, double u2, double v2, Continuity ordre)
+    // The switch both constructors with surfaces repeat in OCCT (decision 742's pattern); the local properties in the
+    // caller's objects where it gives them
+    private void Analyse(Surface surf1, double u1, double v1, Surface surf2, double u2, double v2, Continuity ordre,
+                         SLProps? props1 = null, SLProps? props2 = null)
     {
         switch (ordre)
         {
             case C0:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 0, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 0, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 0);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 0);
                 SurfC0(surfa1, surfa2);
                 break;
             }
             case C1:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 1, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 1, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 1);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 1);
                 SurfC0(surfa1, surfa2);
                 SurfC1(surfa1, surfa2);
                 break;
             }
             case C2:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 2, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 2, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 2);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 2);
                 SurfC0(surfa1, surfa2);
                 SurfC1(surfa1, surfa2);
                 SurfC2(surfa1, surfa2);
@@ -437,16 +451,16 @@ internal class SurfaceContinuity
             }
             case G1:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 1, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 1, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 1);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 1);
                 SurfC0(surfa1, surfa2);
                 SurfG1(surfa1, surfa2);
                 break;
             }
             case G2:
             {
-                var surfa1 = new SLProps(surf1, u1, v1, 2, _myepsnul);
-                var surfa2 = new SLProps(surf2, u2, v2, 2, _myepsnul);
+                SLProps surfa1 = Props(props1, surf1, u1, v1, 2);
+                SLProps surfa2 = Props(props2, surf2, u2, v2, 2);
                 SurfC0(surfa1, surfa2);
                 SurfG1(surfa1, surfa2);
                 SurfG2(surfa1, surfa2);
@@ -455,6 +469,16 @@ internal class SurfaceContinuity
             default:
                 break;
         }
+    }
+
+    private SLProps Props(SLProps? kept, Surface surf, double u, double v, int order)
+    {
+        if (kept is null)
+        {
+            return new SLProps(surf, u, v, order, _myepsnul);
+        }
+        kept.Reset(surf, u, v, order, _myepsnul);
+        return kept;
     }
 
     private void CheckDone()

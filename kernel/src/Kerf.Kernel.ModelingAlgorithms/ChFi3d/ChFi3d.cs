@@ -6,6 +6,7 @@
 using Kerf.Engine.Booleans.Legacy.Tools;
 using Kerf.Engine.Fillets.Data;
 using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Properties;
 using Kerf.Engine.Intersection.Tools;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Offsets;
@@ -241,6 +242,9 @@ internal static class ChFi3d
         double delta = (last - first) / (nbSamples - 1);
         int i, nbNotDone = 0;
 
+        // Each sample's local properties in the same two objects, set afresh (unit 19C): they were two new ones a sample
+        var props1 = new SLProps(0, TangencyResolution);
+        var props2 = new SLProps(0, TangencyResolution);
         for (i = 1, par = first; i <= nbSamples; i++, par += delta)
         {
             if (i == nbSamples)
@@ -249,7 +253,7 @@ internal static class ChFi3d
             }
 
             SurfaceContinuity cont =
-                new(c2d1, c2d2, par, surf1, surf2, order, TangencyResolution, tolC0, 0.1, 0.1, TangencyAngle);
+                new(c2d1, c2d2, par, surf1, surf2, order, props1, props2, TangencyResolution, tolC0, 0.1, 0.1, TangencyAngle);
             if (!cont.IsDone)
             {
                 if (order == C2 && cont.StatusError() == StatusErrorType.NullSecondDerivative)
