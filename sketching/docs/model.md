@@ -1,0 +1,147 @@
+# The sketch model
+
+Kerf.Sketching's model (unit 17A; decisions 2480 to 2482 and 17A's own, `kernel/docs/decisions.d/17a.md`). The
+equations each constraint becomes are in [equations.md](equations.md); the solve in [solver.md](solver.md).
+
+## A sketch is a value
+
+`ConstrainedSketch` holds a `Plane` (`Plane.XY` if none is given), its entities and its constraints, each in the order
+they were added. Every method returns a new sketch and leaves the old one as it was (decision 2039), so a sketch can be
+kept, compared, shared between threads and built on:
+
+```csharp
+var sketch = new ConstrainedSketch(Plane.XY)
+    .Line("bottom", new(0, 0), new(38, 1))
+    .Horizontal("level", "bottom")
+    .Length("width", "bottom", 40);
+var wider = sketch.WithValue("width", 50);   // sketch is unchanged
+```
+
+Coordinates are the plane's local x and y, in millimetres; angles are in degrees, counter-clockwise seen from the
+plane's normal (its `ZDir`). The positions given are where the entities are *drawn*: the solve's starting point, which
+it moves as little as it can.
+
+## Entities
+
+| Entity | Made by | Its points | Numbers |
+|---|---|---|---|
+| `SketchPoint` | `Point(id, position)` | itself, by its id | `Position` |
+| `SketchLine` | `Line(id, start, end)` | `id.start`, `id.end` | `Start`, `End`; `Length` |
+| `SketchCircle` | `Circle(id, center, radius)` | `id.center` | `Center`, `Radius` (a variable of its own) |
+| `SketchArc` | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` | `Center`, `Start`, `End`; `Radius`, `SweepAngle` |
+
+An arc runs counter-clockwise from its start to its end (decision 2481): three ordinary points and one equation of its
+own, |start − centre| = |end − centre|, so its radius and sweep are measured, not held. Drawn, the two distances may
+differ; the solve evens them out. `Radius` is |start − centre|; `SweepAngle` is the counter-clockwise angle from start
+to end, in [0°, 360°), by Kerf's own atan2 ([determinism.md](determinism.md)).
+
+A circle's radius must be more than zero when it is drawn.
+
+## Ids
+
+Every entity and every constraint has an id the caller chooses. Ids are:
+
+- unique among the sketch's entities and constraints together (one namespace, so a diagnostic's id is never
+  ambiguous);
+- non-empty, not only white space, and without a `.`.
+
+An entity's points are addressed by the entity's id, a `.`, and the point's name: `start` and `end` for a line;
+`center` for a circle; `center`, `start` and `end` for an arc (`"bottom.start"`, `"arc1.center"`). A point entity is
+addressed by its id alone. The names are Kerf's identifiers (`Center`, as Kerf.Modeling and the kernel spell it), so
+`"arc1.center"`, not `"arc1.centre"`. A reference with a `.` is always a point; one without names an entity, or a point
+entity where a point is wanted.
+
+The solution keeps the ids: `SketchSolution.Entity(id)`, `.Position("bottom.start")`, `.Edges()` (each edge with its
+entity's id), `.Measure(dimensionId)`.
+
+## Constraints
+
+Each is added by a method of the sketch named for it, taking its id first, then the entities or points it concerns.
+
+| Kind | Method | References |
+|---|---|---|
+| Coincident | `Coincident(id, point, point)` | two points |
+| On | `On(id, point, curve, withinEnds = false)` | a point and a line (its infinite line), a circle, or an arc (its circle); `withinEnds` also requires the point between a line's or arc's ends |
+| Horizontal, Vertical | `Horizontal(id, line)`, `Horizontal(id, point, point)` (and `Vertical`) | a line; or two points (same y, or same x) |
+| Parallel, Perpendicular, Collinear | `Parallel(id, line, line)`… | two lines; parallel either way round |
+| Tangent | `Tangent(id, a, b)` | a line and a circle or arc, or two circles or arcs (by their ids); or the end points of a line and an arc, or of two arcs (`"top.end"`, `"arc1.start"`) |
+| Equal | `Equal(id, a, b)` | two lines (lengths), or two circles or arcs (radii) |
+| Concentric | `Concentric(id, a, b)` | two circles or arcs |
+| Midpoint | `Midpoint(id, point, curve)` | a point and a line or an arc |
+| Symmetric | `Symmetric(id, point, point, about)` | two points, about a line (its infinite line) or a point |
+| Fix | `Fix(id, target)`, `Fix(id, point, at)` | a point or a whole entity, where it is when the fix is added (kept in `Anchor`); or a point at a given place |
+
+**Tangency** between two entities keeps the side they are drawn on: a line stays on the side of the circle's centre it
+is drawn on, and two circles stay outside each other, or one inside the other, whichever the drawing is nearer.
+**Tangency at end points** says the curves are tangent there: the line along the arc's tangent at the arc's end point,
+or two arcs' radii through their end points in line. Add `Coincident` for the end points to meet; the two together are
+what a slot or a sketch fillet needs.
+
+## Dimensions
+
+| Kind | Method | Measures |
+|---|---|---|
+| Distance | `Distance(id, a, b[, value])` | two points; a point and a line (to its infinite line); two lines (from the first's start to the second's infinite line: make them `Parallel` too) |
+| HorizontalDistance, VerticalDistance | `HorizontalDistance(id, point, point[, value])` | the distance along the plane's x (or y) axis |
+| Length | `Length(id, line[, value])` | a line's length |
+| Radius, Diameter | `Radius(id, curve[, value])` | a circle's or arc's radius or diameter |
+| Angle | `Angle(id, line, line[, degrees])` | the angle from the first line's direction (start to end) to the second's, counter-clockwise |
+| Sweep | `Sweep(id, arc[, degrees])` | an arc's sweep |
+
+**With a value, a dimension drives:** it is an equation. **Without one, it is driven:** it only measures, after the
+solve (`SketchSolution.DrivenValues`, in the order the dimensions were added), and never over-constrains.
+`WithValue(id, value)` makes a dimension drive with that value; `WithDriven(id)` makes it driven. `Measure(id)` on a
+solution measures any dimension, driving or driven.
+
+Values: lengths, distances, radii and diameters finite and not negative; an angle any finite number, taken modulo 360°;
+a sweep more than 0° and less than 360°. Signed dimensions keep the side they are drawn on: a point-to-line distance
+on the side of the line the point is drawn, a horizontal or vertical distance with the second point on the side of the
+first it is drawn. Their measured values are never negative. An angle keeps its sense: 30° and −30° differ, and so do
+30° and 210° (one line reversed). A driven angle is in (−180°, 180°].
+
+## Misuse is an exception; a sketch's trouble is a result
+
+Misuse throws an `ArgumentException` (or its `ArgumentNullException` and `ArgumentOutOfRangeException`), as Kerf.Modeling
+does: a null; an id that is empty, has a `.` or is taken; a reference to no entity or point; an entity of the wrong kind
+(a circle where a line is needed, a circle's "ends"); a constraint between a thing and itself; a value that isn't finite,
+a negative length, a sweep outside (0°, 360°); removing an entity that constraints still name (`Remove` them first).
+
+Anything a maker's sketch can cause is the `Result<SketchSolution>` of `Solve()`, never an exception.
+
+## The solution
+
+A success carries a `SketchSolution`:
+
+- `Sketch`: the sketch with every entity where the solve put it, the same constraints; solving it again starts from
+  there;
+- `Entities`, `Entity(id)`, `Position(point)`: the solved geometry by id, as numbers;
+- `Edges()`: the lines, circles and arcs as Kerf edges in the plane, in the order added, each with its id, for
+  `Operations.MakeFace` and `Operations.MakeRegions`; `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
+- `DrivenValues`, `Measure(id)`: the dimensions' values;
+- `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
+  `Iterations`;
+- `Issues`: what the solve reports about particular constraints or entities, with their ids;
+- `DegreesOfFreedom`, `IsFullyConstrained`, `FreeEntities`: how many ways the sketch can still move, and which entities
+  and coordinates can ([diagnostics.md](diagnostics.md)). Rigid motions count: with nothing fixed, at least 3.
+
+The edges are made through the kernel, whose arithmetic uses `Math` and may differ in its last bits between platforms;
+the solved numbers don't ([determinism.md](determinism.md)).
+
+## What a solve reports: the `sketching.*` codes
+
+A failure's `Error` has one of these codes, a message naming the constraints or entities, and carries the last
+positions reached (`Result.TryGetInvalid`), whose `Issues` repeat the diagnostic with the ids. A success may carry
+warnings, in `Result.Diagnostics` and in `Issues`. No solve reports success for a sketch whose constraints don't hold
+(decision 1742). [diagnostics.md](diagnostics.md) gives the rules for each.
+
+| Code | What | From |
+|---|---|---|
+| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far, and the fewest the solver can't meet together | 17A, 17B |
+| `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them | 17A |
+| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet | 17A |
+| `sketching.conflicting` | The smallest set of constraints found that can't all hold, named, the one that can't be met given the others first (an error) | 17B |
+| `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
+| `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
+
+A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no
+length) is reported as `sketching.conflicting`, not `sketching.degenerate`.

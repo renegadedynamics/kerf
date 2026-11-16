@@ -703,7 +703,310 @@ every operation on the calling thread, as on one processor. For threads:
   reached Kerf; with `dotnet.withConfig({ pthreadPoolInitialSize: 40 })` (more workers than the processors the browser
   reports) it ran. .NET 10 didn't need it.
 
-## 10. Common mistakes
+## 10. Constrained sketches (Kerf.Sketching)
+
+Kerf.Sketching is a 2D constraint solver, as a CAD program's sketcher has: you draw points, lines, circles and arcs
+roughly, each with an id you choose, say how they relate (coincident, horizontal, tangent, equal…) and how big they
+are, and the solve moves them to the nearest positions that meet every constraint. The solution comes back as numbers
+by id and as Kerf edges, which `MakeFace` and `MakeRegions` take. build123d has no solver (its sketches are built from
+exact positions), so nothing here has a build123d counterpart. Its own documentation is in
+[sketching/docs](../../sketching/docs/model.md).
+
+The examples in this section were run against Kerf.Sketching 0.1.0's preview packages, and their numbers checked by
+hand.
+
+### The package
+
+Kerf.Sketching is a package of its own with **its own version line**: 0.1.0, with `0.1.0-preview.N` builds along the
+way, separate from Kerf's, so a solver preview needs no Kerf release. It depends on Kerf.Modeling, which it brings with
+it, with the kernel's packages.
+
+```csharp
+#:package Kerf.Sketching@0.1.0-preview.1
+#:property PublishAot=false
+using Kerf;
+using Kerf.Geometry;     // Point2D
+using Kerf.Topology;     // Shape
+using Kerf.Modeling;
+using Kerf.Sketching;
+using static Kerf.Modeling.Operations;
+```
+
+In a project: `dotnet add package Kerf.Sketching --version 0.1.0-preview.1`. Each Kerf.Sketching names the Kerf.Modeling
+it was built and checked with as the least it takes; to use a later Kerf.Modeling, reference that too.
+
+### The model
+
+A `ConstrainedSketch` is an immutable value in a `Plane` (`Plane.XY` if none is given): each method adds or changes
+something and returns a new sketch, leaving the old one as it was, so a sketch can be kept, shared between threads and
+built on. Coordinates are the plane's local x and y, in millimetres, written `new(x, y)` (a `Point2D`); angles are
+degrees, counter-clockwise seen from the plane's normal. The positions you give are where things are **drawn**: the
+solve starts there and moves them as little as it can.
+
+| Entity | Made by | Its points |
+|---|---|---|
+| Point | `Point(id, position)` | itself, by its id |
+| Line | `Line(id, start, end)` | `id.start`, `id.end` |
+| Circle | `Circle(id, center, radius)` | `id.center` (the radius is a variable of its own) |
+| Arc | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` |
+
+- **An arc runs counter-clockwise from its start to its end.** It is three ordinary points kept at one radius, so its
+  radius and sweep are measured, not held: draw the ends roughly and the solve evens them out.
+- **Ids** are yours: one namespace for entities and constraints together, each unique, not empty, without a `.`. An
+  entity's points are its id, a `.` and the point's name: `"bottom.start"`, `"hole.center"`, `"arc1.end"`. The names are
+  Kerf's identifiers, so `center`, not `centre`. A reference with a `.` is always a point.
+
+### Constraints
+
+Each is a method named for it, taking its own id first, then the ids it concerns:
+
+| Constraint | Takes |
+|---|---|
+| `Coincident(id, point, point)` | two points |
+| `On(id, point, curve, withinEnds: false)` | a point on a line (its infinite line), circle or arc (its circle); `withinEnds: true` also keeps it between a line's or arc's ends |
+| `Horizontal(id, line)`, `Vertical(id, line)` | a line; or two points, level or one above the other |
+| `Parallel`, `Perpendicular`, `Collinear` | two lines |
+| `Tangent(id, a, b)` | a line and a circle or arc, or two circles or arcs; or **at end points**: `Tangent("t1", "bottom.end", "right.start")` |
+| `Equal(id, a, b)` | two lines (lengths), or two circles or arcs (radii) |
+| `Concentric(id, a, b)` | two circles or arcs |
+| `Midpoint(id, point, curve)` | a point at the middle of a line or arc |
+| `Symmetric(id, point, point, about)` | two points mirrored about a line or a point |
+| `Fix(id, target)`, `Fix(id, point, at)` | a point or a whole entity held where it is when fixed; or a point held at a place |
+
+- **Tangency at end points** puts the line along the arc's tangent at the arc's end, or two arcs' radii in line there.
+  It doesn't join them: add a `Coincident` for the ends as well. The two together make a slot's or a fillet's joint.
+- **What the drawing decides:** a line tangent to a circle stays on the side it is drawn on; two tangent circles stay
+  outside each other, or one inside the other, whichever the drawing is nearer.
+
+### Dimensions: driving and driven
+
+`Distance` (two points, a point and a line, or two parallel lines), `HorizontalDistance`, `VerticalDistance`, `Length`,
+`Radius`, `Diameter`, `Angle` (from one line's direction to another's, counter-clockwise) and `Sweep` (an arc's).
+
+- **With a value, a dimension drives:** it is a constraint. `Length("width", "bottom", 40)`.
+- **Without one, it is driven:** it only measures, after the solve, and never over-constrains.
+  `Length("inside", "wall")`, then `solution.Measure("inside")`, or all of them in `solution.DrivenValues`.
+- `WithValue(id, value)` makes a dimension drive with a new value; `WithDriven(id)` makes it driven. Each returns a new
+  sketch.
+- A distance from a point to a line, and horizontal and vertical distances, keep the side drawn; an angle keeps its
+  sense, so 30°, −30° and 210° are different angles. Measured values are never negative.
+
+### Solving
+
+`Solve()` gives a `Result<SketchSolution>`. Here a 40 × 20 rectangle, drawn roughly, fully constrained:
+
+```csharp
+var sketch = new ConstrainedSketch(Plane.XY)
+    .Line("bottom", new(0, 0), new(38, 1))
+    .Line("right", new(38, 1), new(39, 19))
+    .Line("top", new(39, 19), new(1, 21))
+    .Line("left", new(1, 21), new(0, 0))
+    .Coincident("c1", "bottom.end", "right.start")
+    .Coincident("c2", "right.end", "top.start")
+    .Coincident("c3", "top.end", "left.start")
+    .Coincident("c4", "left.end", "bottom.start")
+    .Horizontal("h1", "bottom").Horizontal("h2", "top")
+    .Vertical("v1", "left").Vertical("v2", "right")
+    .Length("width", "bottom", 40)
+    .Length("height", "left", 20)
+    .Fix("origin", "bottom.start")
+    .Distance("diagonal", "bottom.start", "top.start");   // no value: driven
+
+Result<SketchSolution> solved = sketch.Solve();
+if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
+Point2D corner = solution.Position("top.start");                   // (40, 20)
+double diagonal = solution.Measure("diagonal");                     // 44.721
+var bottom = (SketchLine)solution.Entity("bottom");                 // (0, 0) to (40, 0), Length 40
+
+// A new value: a new sketch, solved from where the last solve left it
+SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;   // top.start (50, 20)
+```
+
+- **The nearest solution:** the solve moves the sketch from where it was drawn to the nearest positions that meet every
+  constraint, by Levenberg–Marquardt and then minimum-norm steps. Draw roughly the shape you mean: where a sketch has
+  more than one solution (a tangent line either side of a circle), the drawing picks.
+- **One tolerance,** `ConstrainedSketch.Tolerance`, 1e-7 mm: a solve succeeds only when every constraint holds within
+  it, angles measured as lengths. The rectangle above holds to about 1e-15 mm, in 6 steps.
+- **The same numbers everywhere,** to the bit: on Windows, Linux and macOS, and in the browser, interpreted or AOT, and
+  whatever order the sketch was built in. The edges made from them go through the kernel, which may differ in the last
+  bits between platforms.
+- **The solution:** `Sketch` (the sketch with everything where the solve put it, the same constraints: solve it again
+  and it starts there), `Entities`, `Entity(id)` and `Position(point)` (the geometry by id), `Edges()` and `Edge(id)`,
+  `GlobalPoint(point)` (a point in space), `DrivenValues` and `Measure(id)`, `Residuals`, `MaxResidual`,
+  `Iterations` and `Issues`.
+
+<!-- 17C: dragging (points pulled towards targets) and re-solving from a previous solution go here. -->
+
+### Into faces: MakeFace and MakeRegions
+
+`solution.Edges()` gives the lines, circles and arcs as Kerf edges in the sketch's plane, in the order they were added,
+each a `SketchEdge` with its entity's id. `MakeFace` makes one face from one closed loop; `MakeRegions` a face for
+every region any set of curves encloses, holes included (section 3).
+
+```csharp
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));   // the rectangle: 800 mm²
+Part plate = Extrude(face, 5).Value;                                   // 4000
+```
+
+A plate with a hole, placed by dimensions, gives two loops, which is `MakeRegions`' work:
+
+```csharp
+static ConstrainedSketch Plate(Plane plane) => new ConstrainedSketch(plane)
+    .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))
+    .Line("top", new(39, 19), new(1, 21)).Line("left", new(1, 21), new(0, 0))
+    .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
+    .Coincident("c3", "top.end", "left.start").Coincident("c4", "left.end", "bottom.start")
+    .Horizontal("h1", "bottom").Horizontal("h2", "top").Vertical("v1", "left").Vertical("v2", "right")
+    .Length("width", "bottom", 40).Length("height", "left", 20).Fix("origin", "bottom.start")
+    .Circle("hole", new(21, 9), 4)
+    .Diameter("bore", "hole", 10)
+    .HorizontalDistance("holeX", "bottom.start", "hole.center", 20)
+    .VerticalDistance("holeY", "bottom.start", "hole.center", 10);
+
+SketchSolution solution = Plate(Plane.XY).Solve().Value;
+Result<Sketch> regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge));   // 721.460 (the plate), 78.540 (the hole)
+Part plate = Extrude(regions.Value.Faces()[0], 5).Value;                              // 3607.301
+// MakeFace refuses the same edges: modeling.curves-left-out, the hole being a second loop
+
+SketchSolution upright = Plate(Plane.XZ).Solve().Value;
+Point3D corner = upright.GlobalPoint("top.start");    // (40, 0, 20): the same numbers, in the XZ plane
+Result<Sketch> uprightRegions = MakeRegions(upright.Edges().Select(e => (Shape)e.Edge), Plane.XZ);
+```
+
+**Kerf.Sketching 0.1.0 has no construction geometry:** every line, circle and arc is an edge. Leave guides out of what
+you give `MakeFace`, by id (the hexagon below), or give everything to `MakeRegions` and choose the faces you want.
+
+### The classic sketches
+
+**A slot:** two lines and two arcs, tangent where they meet. The arcs run counter-clockwise, so the right one goes up
+its right side and the left one down its left:
+
+```csharp
+var slot = new ConstrainedSketch(Plane.XY)
+    .Line("bottom", new(1, -4), new(29, -5))
+    .Arc("right", new(31, 1), new(29, -5), new(30, 6))
+    .Line("top", new(30, 6), new(0, 4))
+    .Arc("left", new(0, 0), new(0, 4), new(1, -4))
+    .Coincident("c1", "bottom.end", "right.start").Tangent("t1", "bottom.end", "right.start")
+    .Coincident("c2", "right.end", "top.start").Tangent("t2", "right.end", "top.start")
+    .Coincident("c3", "top.end", "left.start").Tangent("t3", "top.end", "left.start")
+    .Coincident("c4", "left.end", "bottom.start").Tangent("t4", "left.end", "bottom.start")
+    .Horizontal("level", "bottom")
+    .Equal("same", "left", "right")
+    .Fix("origin", "left.center")
+    .Radius("radius", "left", 5)
+    .Distance("centres", "left.center", "right.center", 30);
+// right: centre (30, 0), radius 5, sweep 180°; the face 378.540 (30 × 10 + 25π)
+```
+
+**An L bracket,** with driven dimensions, then one made to drive:
+
+```csharp
+var bracket = new ConstrainedSketch(Plane.XY)
+    .Line("base", new(0, 0), new(58, 1)).Line("toe", new(58, 1), new(59, 11))
+    .Line("ledge", new(59, 11), new(11, 9)).Line("wall", new(11, 9), new(9, 39))
+    .Line("cap", new(9, 39), new(1, 41)).Line("back", new(1, 41), new(0, 0))
+    .Coincident("c1", "base.end", "toe.start").Coincident("c2", "toe.end", "ledge.start")
+    .Coincident("c3", "ledge.end", "wall.start").Coincident("c4", "wall.end", "cap.start")
+    .Coincident("c5", "cap.end", "back.start").Coincident("c6", "back.end", "base.start")
+    .Horizontal("h1", "base").Horizontal("h2", "ledge").Horizontal("h3", "cap")
+    .Vertical("v1", "toe").Vertical("v2", "wall").Vertical("v3", "back")
+    .Fix("origin", "base.start")
+    .Length("width", "base", 60).Length("height", "back", 40)
+    .Length("thickness", "toe", 10).Length("wallThickness", "cap", 10)
+    .Length("inside", "wall")      // driven: 30
+    .Length("shelf", "ledge");     // driven: 50
+SketchSolution solution = bracket.Solve().Value;                                     // the face 900
+SketchSolution taller = solution.Sketch.WithDriven("height").WithValue("inside", 50).Solve().Value;
+// height now measures 60; the face 1100
+```
+
+**A hexagon from one radius and equal sides:** the corners on a circle of radius 20, the sides equal, one side level.
+The circle only guides the corners, so it is left out of the face:
+
+```csharp
+var hexagon = new ConstrainedSketch(Plane.XY)
+    .Circle("pitch", new(0, 0), 19)
+    .Line("s1", new(-9, -18), new(11, -17)).Line("s2", new(11, -17), new(21, 1))
+    .Line("s3", new(21, 1), new(10, 18)).Line("s4", new(10, 18), new(-11, 17))
+    .Line("s5", new(-11, 17), new(-20, -1)).Line("s6", new(-20, -1), new(-9, -18))
+    .Coincident("c1", "s1.end", "s2.start").Coincident("c2", "s2.end", "s3.start")
+    .Coincident("c3", "s3.end", "s4.start").Coincident("c4", "s4.end", "s5.start")
+    .Coincident("c5", "s5.end", "s6.start").Coincident("c6", "s6.end", "s1.start")
+    .On("o1", "s1.start", "pitch").On("o2", "s2.start", "pitch").On("o3", "s3.start", "pitch")
+    .On("o4", "s4.start", "pitch").On("o5", "s5.start", "pitch").On("o6", "s6.start", "pitch")
+    .Equal("e2", "s1", "s2").Equal("e3", "s1", "s3").Equal("e4", "s1", "s4")
+    .Equal("e5", "s1", "s5").Equal("e6", "s1", "s6")
+    .Fix("centre", "pitch.center")
+    .Horizontal("flat", "s1")
+    .Radius("size", "pitch", 20)
+    .Distance("acrossFlats", "s1", "s4");   // driven: 34.641
+SketchSolution solution = hexagon.Solve().Value;
+Sketch face = MakeFace(solution.Edges().Where(e => e.Id != "pitch").Select(e => (Shape)e.Edge));   // 1039.230 (600√3)
+// MakeRegions of every edge: 7 faces, the hexagon and the six pieces of circle round it
+```
+
+**A rounded rectangle:** four sides and four corner arcs, each joint coincident and tangent. A loop adds the joints,
+since a sketch is a value like any other:
+
+```csharp
+var rounded = new ConstrainedSketch(Plane.XY)
+    .Line("bottom", new(5, 0), new(54, 1)).Arc("br", new(55, 6), new(54, 1), new(60, 6))
+    .Line("right", new(60, 6), new(61, 34)).Arc("tr", new(55, 34), new(61, 34), new(55, 40))
+    .Line("top", new(55, 40), new(6, 41)).Arc("tl", new(5, 35), new(6, 41), new(0, 35))
+    .Line("left", new(0, 35), new(1, 5)).Arc("bl", new(6, 6), new(1, 5), new(5, 0));
+string[] chain = ["bottom", "br", "right", "tr", "top", "tl", "left", "bl"];
+for (int i = 0; i < chain.Length; i++)
+{
+    string from = $"{chain[i]}.end", to = $"{chain[(i + 1) % chain.Length]}.start";
+    rounded = rounded.Coincident($"joint{i}", from, to).Tangent($"smooth{i}", from, to);
+}
+rounded = rounded
+    .Horizontal("h1", "bottom").Horizontal("h2", "top")
+    .Vertical("v1", "left").Vertical("v2", "right")
+    .Equal("e1", "bl", "br").Equal("e2", "bl", "tr").Equal("e3", "bl", "tl")
+    .Radius("corner", "bl", 5)
+    .Fix("origin", "bl.center", new(5, 5))
+    .HorizontalDistance("width", "left.start", "right.start", 60)
+    .VerticalDistance("height", "bottom.start", "top.start", 40);
+SketchSolution solution = rounded.Solve().Value;
+// the face 2378.540, as RectangleRounded(60, 40, 5); WithValue("corner", 10): 2314.159
+```
+
+### When a sketch can't be solved
+
+Misuse throws an `ArgumentException`, as in the rest of Kerf: a null, an id that is empty, has a `.` or is taken, a
+reference to nothing (`"nowhere.start"`), the wrong kind of entity, a negative length. **What a sketch itself can do is
+the `Result`,** never an exception. A failure's `Error` has one of these codes and a message naming the constraints or
+entities; it carries the positions the solve reached (`TryGetInvalid`), whose `Issues` repeat the error with the ids, so
+an application can show how far it got and where:
+
+| Code | When |
+|---|---|
+| `sketching.not-converged` | The constraints don't all hold within the tolerance; the furthest are named, with how far. Conflicting constraints end here for now |
+| `sketching.unsatisfied` | Every equation holds, but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint at the opposite point, a point that must be within ends left beyond them |
+| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius |
+
+```csharp
+Result<SketchSolution> conflict = sketch.Length("topLength", "top", 41).Solve();   // the bottom is 40
+// sketching.not-converged: The sketch didn't converge: after 17 steps 8 of its constraints were still more than
+// 1E-07 mm from holding, the furthest 'c4' (0.125 mm), 'v1' (0.125 mm), 'c3' (0.125 mm) and 5 more.
+if (conflict.TryGetInvalid(out var reached))
+    foreach (var issue in reached.Issues)
+        Console.WriteLine($"{issue.Code}: {string.Join(", ", issue.Ids)}");   // c4, v1, c3, topLength, c2, v2, c1, width
+```
+
+- **An under-constrained sketch solves:** what nothing holds stays as near the drawing as it can. The rectangle without
+  its `Fix` and its width solves, its bottom where the drawing nearly had it.
+- No solve reports success for a sketch whose constraints don't hold.
+
+<!-- 17B: the degrees of freedom and which entities are free; sketching.redundant (a warning) and
+     sketching.conflicting (the smallest conflicting set, by name); sketching.flipped (a warning) go here, and the
+     conflict above changes from sketching.not-converged to sketching.conflicting. -->
+**Coming in later previews:** the degrees of freedom and which entities are free, redundant constraints as warnings,
+the smallest set of conflicting constraints by name, and flips as warnings; then dragging points towards targets.
+
+## 11. Common mistakes
 
 - **Not checking a `Result`.** `.Value` on a failure throws; use `IsFailure` or `TryGetValue` and print `Error`.
 - **`ShapeMesh` is ambiguous** with both `Kerf.Modeling` and `Kerf.Meshing` imported: qualify it or use `var`.
@@ -718,7 +1021,7 @@ every operation on the calling thread, as on one processor. For threads:
 - **Not ported yet:** builder mode, `import_svg`. SVG drawings come from `Kerf.Drawing`, DXF from `ExportDxf`
   (section 8). [name-map.md](name-map.md) lists the rest.
 
-## 11. Coming from build123d
+## 12. Coming from build123d
 
 ```python
 # build123d

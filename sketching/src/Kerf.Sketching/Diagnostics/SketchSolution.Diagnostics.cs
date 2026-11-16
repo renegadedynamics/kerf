@@ -1,0 +1,66 @@
+using System.Collections.Immutable;
+
+namespace Kerf.Sketching;
+
+public static partial class SketchCodes
+{
+    /// <summary>
+    /// Constraints that can't all hold (an error): <c>sketching.conflicting</c>. The message and the issue name the
+    /// smallest group found, every one of them needed for the clash, the one that can't be met given the others first
+    /// (sketching/docs/diagnostics.md).
+    /// </summary>
+    public static DiagnosticCode Conflicting { get; } = new("sketching.conflicting");
+
+    /// <summary>
+    /// A constraint that follows from others (a warning): <c>sketching.redundant</c>. The sketch is still solved; the issue
+    /// names the redundant constraint first, then those it follows from. Of a dependent set, the last by id (ordinal) is
+    /// the one named.
+    /// </summary>
+    public static DiagnosticCode Redundant { get; } = new("sketching.redundant");
+
+    /// <summary>
+    /// The solution reached a configuration other than the one drawn (a warning): <c>sketching.flipped</c>. An arc bulging
+    /// the other way, a corner turning the other way (a triangle mirrored), a tangency at end points on the other side, a
+    /// line running the other way; the issue names the entities, then the constraints concerned.
+    /// </summary>
+    public static DiagnosticCode Flipped { get; } = new("sketching.flipped");
+}
+
+/// <summary>An entity that can still move in a solved sketch, and which of its coordinates can.</summary>
+/// <param name="Id">The entity's id.</param>
+/// <param name="Coordinates">
+/// Its coordinates that some motion keeping every constraint can move, in the entity's order, named by point and axis:
+/// <c>"p.x"</c> for a point entity, <c>"bottom.start.y"</c>, <c>"rim.center.x"</c>, and <c>"rim.radius"</c> for a
+/// circle's radius.
+/// </param>
+public sealed record SketchFreeEntity(string Id, ImmutableArray<string> Coordinates);
+
+public sealed partial class SketchSolution
+{
+    private readonly ImmutableArray<SketchFreeEntity> _freeEntities;
+
+    internal SketchSolution(ConstrainedSketch sketch, ImmutableArray<SketchMeasure> drivenValues, ImmutableArray<SketchResidual> residuals,
+                            int iterations, ImmutableArray<SketchIssue> issues, int degreesOfFreedom, ImmutableArray<SketchFreeEntity> freeEntities)
+        : this(sketch, drivenValues, residuals, iterations, issues)
+    {
+        DegreesOfFreedom = degreesOfFreedom;
+        _freeEntities = freeEntities;
+    }
+
+    /// <summary>
+    /// How many independent ways the solved sketch can still move while every constraint holds: the number of variables
+    /// less the rank of the constraints' Jacobian at the solution (sketching/docs/diagnostics.md). 0 is fully constrained.
+    /// Rigid motions count: a sketch with nothing fixed has at least 3, two translations and a rotation. In a failure's
+    /// solution it is measured at the last positions reached, and is only a guide. -1 when the solve skipped it.
+    /// </summary>
+    public int DegreesOfFreedom { get; } = -1;
+
+    /// <summary>Whether nothing can move: <see cref="DegreesOfFreedom"/> is 0.</summary>
+    public bool IsFullyConstrained => DegreesOfFreedom == 0;
+
+    /// <summary>
+    /// The entities that can still move, in the order of their ids (ordinal), each with the coordinates that can: an
+    /// entity is free when some motion keeping every constraint moves it. Empty when the sketch is fully constrained.
+    /// </summary>
+    public ImmutableArray<SketchFreeEntity> FreeEntities => _freeEntities.IsDefault ? [] : _freeEntities;
+}

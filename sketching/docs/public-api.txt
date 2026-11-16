@@ -1,0 +1,161 @@
+# Kerf's public API, by reflection (unit 13P; design-rules.md, section 3). Generated: run PublicApiBaselineTests
+# with KERF_API_UPDATE=1 to rewrite it. Each type's line, then its public and protected members', sorted.
+
+assembly Kerf.Sketching
+public sealed class Kerf.Sketching.ConstrainedSketch
+  public ConstrainedSketch(Plane? plane = default)
+  public const double Tolerance = 1E-07
+  public ImmutableArray<SketchConstraint> Constraints { get; }
+  public ImmutableArray<SketchEntity> Entities { get; }
+  public Plane Plane { get; }
+  public ConstrainedSketch Angle(string id, string first, string second)
+  public ConstrainedSketch Angle(string id, string first, string second, double degrees)
+  public ConstrainedSketch Arc(string id, Point2D center, Point2D start, Point2D end)
+  public ConstrainedSketch Circle(string id, Point2D center, double radius)
+  public ConstrainedSketch Coincident(string id, string first, string second)
+  public ConstrainedSketch Collinear(string id, string first, string second)
+  public ConstrainedSketch Concentric(string id, string first, string second)
+  public ConstrainedSketch Diameter(string id, string curve)
+  public ConstrainedSketch Diameter(string id, string curve, double value)
+  public ConstrainedSketch Distance(string id, string first, string second)
+  public ConstrainedSketch Distance(string id, string first, string second, double value)
+  public ConstrainedSketch Equal(string id, string first, string second)
+  public ConstrainedSketch Fix(string id, string point, Point2D at)
+  public ConstrainedSketch Fix(string id, string target)
+  public ConstrainedSketch Horizontal(string id, string first, string second)
+  public ConstrainedSketch Horizontal(string id, string line)
+  public ConstrainedSketch HorizontalDistance(string id, string first, string second)
+  public ConstrainedSketch HorizontalDistance(string id, string first, string second, double value)
+  public ConstrainedSketch Length(string id, string line)
+  public ConstrainedSketch Length(string id, string line, double value)
+  public ConstrainedSketch Line(string id, Point2D start, Point2D end)
+  public ConstrainedSketch Midpoint(string id, string point, string curve)
+  public ConstrainedSketch On(string id, string point, string curve, bool withinEnds = false)
+  public ConstrainedSketch Parallel(string id, string first, string second)
+  public ConstrainedSketch Perpendicular(string id, string first, string second)
+  public ConstrainedSketch Point(string id, Point2D position)
+  public ConstrainedSketch Radius(string id, string curve)
+  public ConstrainedSketch Radius(string id, string curve, double value)
+  public ConstrainedSketch Remove(string id)
+  public ConstrainedSketch Sweep(string id, string arc)
+  public ConstrainedSketch Sweep(string id, string arc, double degrees)
+  public ConstrainedSketch Symmetric(string id, string first, string second, string about)
+  public ConstrainedSketch Tangent(string id, string first, string second)
+  public ConstrainedSketch Vertical(string id, string first, string second)
+  public ConstrainedSketch Vertical(string id, string line)
+  public ConstrainedSketch VerticalDistance(string id, string first, string second)
+  public ConstrainedSketch VerticalDistance(string id, string first, string second, double value)
+  public ConstrainedSketch WithDriven(string id)
+  public ConstrainedSketch WithPoint(string point, Point2D position)
+  public ConstrainedSketch WithRadius(string circle, double radius)
+  public ConstrainedSketch WithValue(string id, double value)
+  public Point2D Position(string point)
+  public Result<SketchSolution> Solve()
+  public Result<SketchSolution> Solve(SketchSolveOptions options)
+  public SketchConstraint Constraint(string id)
+  public SketchEntity Entity(string id)
+  public bool Contains(string id)
+public sealed record Kerf.Sketching.SketchArc : SketchEntity, IEquatable<SketchArc>, IEquatable<SketchEntity>
+  public Point2D Center { get; }
+  public Point2D End { get; }
+  public Point2D Start { get; }
+  public double Radius { get; }
+  public double SweepAngle { get; }
+public sealed record Kerf.Sketching.SketchCircle : SketchEntity, IEquatable<SketchCircle>, IEquatable<SketchEntity>
+  public Point2D Center { get; }
+  public double Radius { get; }
+public static class Kerf.Sketching.SketchCodes
+  public static DiagnosticCode Conflicting { get; }
+  public static DiagnosticCode Degenerate { get; }
+  public static DiagnosticCode Flipped { get; }
+  public static DiagnosticCode NotConverged { get; }
+  public static DiagnosticCode Redundant { get; }
+  public static DiagnosticCode Unsatisfied { get; }
+public sealed record Kerf.Sketching.SketchConstraint : IEquatable<SketchConstraint>
+  public ImmutableArray<string> References { get; }
+  public SketchConstraintKind Kind { get; }
+  public SketchEntity? Anchor { get; }
+  public bool IsDimension { get; }
+  public bool IsDriven { get; }
+  public bool WithinEnds { get; }
+  public double? Value { get; }
+  public string Id { get; }
+  public bool Equals(SketchConstraint? other)
+  public override int GetHashCode()
+public enum Kerf.Sketching.SketchConstraintKind
+  Coincident = 0
+  On = 1
+  Horizontal = 2
+  Vertical = 3
+  Parallel = 4
+  Perpendicular = 5
+  Collinear = 6
+  Tangent = 7
+  Equal = 8
+  Concentric = 9
+  Midpoint = 10
+  Symmetric = 11
+  Fix = 12
+  Distance = 13
+  HorizontalDistance = 14
+  VerticalDistance = 15
+  Length = 16
+  Radius = 17
+  Diameter = 18
+  Angle = 19
+  Sweep = 20
+public sealed record Kerf.Sketching.SketchDrag : IEquatable<SketchDrag>
+  public SketchDrag(string Point, Point2D Target)
+  public Point2D Target { get; init; }
+  public string Point { get; init; }
+public sealed record Kerf.Sketching.SketchEdge : IEquatable<SketchEdge>
+  public SketchEdge(string Id, Edge Edge)
+  public Edge Edge { get; init; }
+  public string Id { get; init; }
+public abstract record Kerf.Sketching.SketchEntity : IEquatable<SketchEntity>
+  public string Id { get; }
+public sealed record Kerf.Sketching.SketchFreeEntity : IEquatable<SketchFreeEntity>
+  public SketchFreeEntity(string Id, ImmutableArray<string> Coordinates)
+  public ImmutableArray<string> Coordinates { get; init; }
+  public string Id { get; init; }
+public sealed record Kerf.Sketching.SketchIssue : IEquatable<SketchIssue>
+  public SketchIssue(Severity Severity, DiagnosticCode Code, string Message, ImmutableArray<string> Ids)
+  public DiagnosticCode Code { get; init; }
+  public ImmutableArray<string> Ids { get; init; }
+  public Severity Severity { get; init; }
+  public string Message { get; init; }
+public sealed record Kerf.Sketching.SketchLine : SketchEntity, IEquatable<SketchEntity>, IEquatable<SketchLine>
+  public Point2D End { get; }
+  public Point2D Start { get; }
+  public double Length { get; }
+public sealed record Kerf.Sketching.SketchMeasure : IEquatable<SketchMeasure>
+  public SketchMeasure(string Id, double Value)
+  public double Value { get; init; }
+  public string Id { get; init; }
+public sealed record Kerf.Sketching.SketchPoint : SketchEntity, IEquatable<SketchEntity>, IEquatable<SketchPoint>
+  public Point2D Position { get; }
+public sealed record Kerf.Sketching.SketchResidual : IEquatable<SketchResidual>
+  public SketchResidual(string Id, double Residual)
+  public double Residual { get; init; }
+  public string Id { get; init; }
+public sealed class Kerf.Sketching.SketchSolution
+  public ConstrainedSketch Sketch { get; }
+  public ImmutableArray<SketchEntity> Entities { get; }
+  public ImmutableArray<SketchFreeEntity> FreeEntities { get; }
+  public ImmutableArray<SketchIssue> Issues { get; }
+  public ImmutableArray<SketchMeasure> DrivenValues { get; }
+  public ImmutableArray<SketchResidual> Residuals { get; }
+  public Plane Plane { get; }
+  public bool IsFullyConstrained { get; }
+  public double MaxResidual { get; }
+  public int DegreesOfFreedom { get; }
+  public int Iterations { get; }
+  public Edge Edge(string curve)
+  public ImmutableArray<SketchEdge> Edges()
+  public Point2D Position(string point)
+  public Point3D GlobalPoint(string point)
+  public SketchEntity Entity(string id)
+  public double Measure(string dimension)
+public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveOptions>
+  public SketchSolveOptions()
+  public ImmutableArray<SketchDrag> Drag { get; init; }

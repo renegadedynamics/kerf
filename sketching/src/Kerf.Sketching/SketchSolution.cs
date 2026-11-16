@@ -1,0 +1,189 @@
+using System.Collections.Immutable;
+using Kerf.Modeling;
+using Kerf.Topology;
+
+namespace Kerf.Sketching;
+
+/// <summary>
+/// The codes of what a solve reports, the <c>sketching.*</c> family (sketching/docs/model.md lists them;
+/// sketching/docs/diagnostics.md gives 17B's: <c>sketching.conflicting</c>, <c>sketching.redundant</c>, <c>sketching.flipped</c>).
+/// </summary>
+public static partial class SketchCodes
+{
+    /// <summary>
+    /// The solve didn't reach positions where every constraint holds within <see cref="ConstrainedSketch.Tolerance"/>
+    /// (an error): <c>sketching.not-converged</c>. The message names the constraints furthest from holding, and how far.
+    /// </summary>
+    public static DiagnosticCode NotConverged { get; } = new("sketching.not-converged");
+
+    /// <summary>
+    /// Every equation holds, but a constraint doesn't, the other way round or outside its ends (an error):
+    /// <c>sketching.unsatisfied</c>. An angle met at 210° when 30° was asked, the middle of an arc found at the opposite
+    /// point, a point that must be within a line's ends left beyond them.
+    /// </summary>
+    public static DiagnosticCode Unsatisfied { get; } = new("sketching.unsatisfied");
+
+    /// <summary>
+    /// The solved geometry has collapsed (an error): <c>sketching.degenerate</c>. A line of no length, a circle or arc of
+    /// no radius, an arc whose ends meet; no edge can be made of it.
+    /// </summary>
+    public static DiagnosticCode Degenerate { get; } = new("sketching.degenerate");
+}
+
+/// <summary>Something a solve reports about particular constraints or entities: a diagnostic of the <see cref="Result{T}"/>, with their ids.</summary>
+/// <param name="Severity">A warning, or the error that made the solve fail.</param>
+/// <param name="Code">The code, one of <see cref="SketchCodes"/>.</param>
+/// <param name="Message">What happened, in words, as the result's diagnostic says it.</param>
+/// <param name="Ids">The constraints and entities concerned, by id, the most concerned first.</param>
+public sealed record SketchIssue(Severity Severity, DiagnosticCode Code, string Message, ImmutableArray<string> Ids);
+
+/// <summary>A dimension's value, measured on the solved geometry (millimetres, or degrees for an angle or sweep).</summary>
+/// <param name="Id">The dimension's id.</param>
+/// <param name="Value">Its value.</param>
+public sealed record SketchMeasure(string Id, double Value);
+
+/// <summary>How far a constraint (or an arc's equal radii, under the arc's id) is from holding: its largest residual's magnitude, in millimetres.</summary>
+/// <param name="Id">The constraint's id, or the arc's.</param>
+/// <param name="Residual">The largest magnitude of its residuals (sketching/docs/equations.md).</param>
+public sealed record SketchResidual(string Id, double Residual);
+
+/// <summary>A solved curve as a Kerf edge, with the id of the entity it is.</summary>
+/// <param name="Id">The entity's id.</param>
+/// <param name="Edge">The edge, in the sketch's plane in space.</param>
+public sealed record SketchEdge(string Id, Edge Edge);
+
+/// <summary>
+/// A solved sketch: every entity where the solve put it, as numbers (<see cref="Entities"/>, <see cref="Position"/>) and
+/// as Kerf geometry (<see cref="Edges"/>, <see cref="GlobalPoint"/>), and each driven dimension's value. A failed solve
+/// may carry one too (<see cref="Result{T}.TryGetInvalid"/>), holding the last positions reached, to look at.
+/// </summary>
+public sealed partial class SketchSolution
+{
+    internal SketchSolution(ConstrainedSketch sketch, ImmutableArray<SketchMeasure> drivenValues, ImmutableArray<SketchResidual> residuals,
+                            int iterations, ImmutableArray<SketchIssue> issues)
+    {
+        Sketch = sketch;
+        DrivenValues = drivenValues;
+        Residuals = residuals;
+        Iterations = iterations;
+        Issues = issues;
+        double max = 0;
+        foreach (var r in residuals)
+        {
+            if (r.Residual > max)
+                max = r.Residual;
+        }
+
+        MaxResidual = max;
+    }
+
+    /// <summary>
+    /// The sketch with its entities where the solve put them: its constraints are the same, and solving it again starts
+    /// from this solution.
+    /// </summary>
+    public ConstrainedSketch Sketch { get; }
+
+    /// <summary>The sketch's plane.</summary>
+    public Plane Plane => Sketch.Plane;
+
+    /// <summary>Every entity, solved, in the order they were added.</summary>
+    public ImmutableArray<SketchEntity> Entities => Sketch.Entities;
+
+    /// <summary>Each driven dimension's value, in the order the dimensions were added.</summary>
+    public ImmutableArray<SketchMeasure> DrivenValues { get; }
+
+    /// <summary>
+    /// How far each constraint with equations (and each arc's equal radii) is from holding, in the order of their ids
+    /// (ordinal), the order the solver keeps.
+    /// </summary>
+    public ImmutableArray<SketchResidual> Residuals { get; }
+
+    /// <summary>The largest of <see cref="Residuals"/>, in millimetres: no more than <see cref="ConstrainedSketch.Tolerance"/> in a success.</summary>
+    public double MaxResidual { get; }
+
+    /// <summary>How many steps the solve took, accepted or not, in all its phases (sketching/docs/solver.md, dragging.md).</summary>
+    public int Iterations { get; }
+
+    /// <summary>What the solve reports about particular constraints or entities, as the result's diagnostics say it, with their ids.</summary>
+    public ImmutableArray<SketchIssue> Issues { get; }
+
+    /// <summary>An entity, solved.</summary>
+    /// <exception cref="ArgumentException">No entity has the id <paramref name="id"/>.</exception>
+    public SketchEntity Entity(string id) => Sketch.Entity(id);
+
+    /// <summary>A point's solved position: a point entity's id, or an entity's point (<c>"bottom.start"</c>).</summary>
+    /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
+    public Point2D Position(string point) => Sketch.Position(point);
+
+    /// <summary>A point's solved position in space, on the sketch's plane.</summary>
+    /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
+    public Point3D GlobalPoint(string point) => Global(Plane, Sketch.Position(point));
+
+    /// <summary>
+    /// A dimension's value measured on the solved geometry, driving or driven: a distance, length, radius or diameter in
+    /// millimetres (never negative), an angle in degrees in (-180, 180], a sweep in degrees in [0, 360).
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="dimension"/> isn't a dimension of the sketch.</exception>
+    public double Measure(string dimension)
+    {
+        var constraint = Sketch.Constraint(dimension);
+        if (!constraint.IsDimension)
+            throw new ArgumentException($"'{dimension}' is a {constraint.Kind} constraint, not a dimension.", nameof(dimension));
+        return Solving.Measures.Of(constraint, Sketch);
+    }
+
+    /// <summary>
+    /// The solved lines, circles and arcs as Kerf edges in the sketch's plane, in the order they were added, each with its
+    /// entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c> take. The edges are made on each
+    /// call, through the kernel (whose arithmetic may differ in the last bits between platforms, unlike the solved
+    /// numbers). A circle is a whole circle; an arc runs counter-clockwise from its start to its end, which are its solved
+    /// points exactly. In a failure's solution, entities that have collapsed are left out.
+    /// </summary>
+    public ImmutableArray<SketchEdge> Edges()
+    {
+        var edges = ImmutableArray.CreateBuilder<SketchEdge>();
+        foreach (var entity in Entities)
+        {
+            if (entity is not SketchPoint && !Solving.SketchSolver.IsDegenerate(entity, out _))
+                edges.Add(new SketchEdge(entity.Id, MakeEdge(entity)));
+        }
+
+        return edges.ToImmutable();
+    }
+
+    /// <summary>One solved line, circle or arc as a Kerf edge, as <see cref="Edges"/> makes it.</summary>
+    /// <exception cref="ArgumentException"><paramref name="curve"/> isn't a line, circle or arc of the sketch.</exception>
+    /// <exception cref="InvalidOperationException">The curve has collapsed (in a failure's solution).</exception>
+    public Edge Edge(string curve)
+    {
+        var entity = Sketch.Entity(curve);
+        if (entity is SketchPoint)
+            throw new ArgumentException($"'{curve}' is a point; a point has no edge (see GlobalPoint).", nameof(curve));
+        if (Solving.SketchSolver.IsDegenerate(entity, out string why))
+            throw new InvalidOperationException($"'{curve}' has collapsed ({why}), so no edge can be made of it.");
+        return MakeEdge(entity);
+    }
+
+    private Edge MakeEdge(SketchEntity entity)
+    {
+        switch (entity)
+        {
+            case SketchLine line:
+                return Kerf.Topology.Edge.MakeLine(Global(Plane, line.Start), Global(Plane, line.End));
+            case SketchCircle circle:
+                return Kerf.Topology.Edge.MakeCircle(circle.Radius, Plane.WithOrigin(Global(Plane, circle.Center)));
+            default:
+            {
+                // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise
+                // normal, which points into the arc whatever its sweep
+                var arc = (SketchArc)entity;
+                double qx = arc.End.X - arc.Start.X, qy = arc.End.Y - arc.Start.Y;
+                double chord = Math.Sqrt(qx * qx + qy * qy), r = arc.Radius;
+                var middle = new Point2D(arc.Center.X + r * qy / chord, arc.Center.Y - r * qx / chord);
+                return Kerf.Topology.Edge.MakeThreePointArc(Global(Plane, arc.Start), Global(Plane, middle), Global(Plane, arc.End));
+            }
+        }
+    }
+
+    private static Point3D Global(Plane plane, Point2D p) => plane.FromLocalCoords(new Point3D(p.X, p.Y, 0));
+}
