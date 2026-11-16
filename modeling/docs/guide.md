@@ -301,6 +301,22 @@ Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the f
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Kind` (`Arc`, `Intersection`) and `Side` in `OffsetOptions`.
 
+**A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
+its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a
+tube of the wrong size from that. `Thicken` refuses it at once, saying what fits (`modeling.thicken-failed`, with the
+kernel's `offset.too-large`: "The thickness of 6 is too large for the cylindrical face of radius 5: the most that fits
+is less than 5, where it closes up on its axis."). The same holds for a hole's wall thickened into the hole, a sphere
+inwards (its radius), a torus's tube inwards (its minor radius) and its inside outwards (the major less the minor
+radius, where it reaches the torus's axis), and a cone towards its axis (its narrow end's radius over the cosine of its
+half-angle; one that comes to a point can't be thickened inwards at all). Where the face closes up whole, as a
+cylinder's does, the limit can't be built either, and within the face's tolerance of it (1e-7 on most parts) is at it;
+where only an edge or a point closes up, as a cone's narrow end or a horn torus's middle, the limit builds. A freeform
+face (a B-spline, an extrusion, a surface of revolution) is held to the tightest bend found at points across it, so a
+thickness past that is refused, saying where; a sharper bend between those points isn't caught. A shell with `Offset`
+and `Openings`, or an `Offset` of a solid, can rightly lose a face that closes up, as a box's rounded edges go when it's
+offset inwards by more than their radius (its corners come out sharp); one that keeps such a face, as a cylinder hollowed
+inwards by more than its radius did, fails with `offset.too-large`, carrying what was made.
+
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With
 `new ChamferOptions { TightCorners = TightCorners.Collapse }` the corner collapses to a point instead: the straight

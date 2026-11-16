@@ -16,5 +16,6 @@
 | **19F** | The pivot construction at re-entrant corners (decision 2559) made cheaper |
 | **19G** | Phases 15's and 16's older follow-ups, investigated |
 | **19H** | 15D: real-world scripts the owner provides |
+| **19I** | Swarf's request 11: Thicken inwards past a curved face's centre refused loudly, with the most that fits (high priority, added by the owner 16 November) |
 
 19A to 19C run together; the rest follow.
