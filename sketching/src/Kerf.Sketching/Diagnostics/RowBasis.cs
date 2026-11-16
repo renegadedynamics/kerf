@@ -44,7 +44,7 @@ internal sealed class RowBasis
     private readonly int[] _heldStamp;
     private int[] _queued = [];            // by reflection, the stamp of the last projection that queued it
     private int _stamp;
-    private readonly PriorityQueue<int, int> _reach = new();
+    private int _low, _high;   // the lowest and highest reflections queued in this projection
 
     /// <summary>A basis of rows of <paramref name="n"/> elements, refusing rows whose distance from the span, relative to their norm, is no more than <paramref name="relativeTolerance"/>.</summary>
     public RowBasis(int n, double relativeTolerance)
@@ -255,11 +255,17 @@ internal sealed class RowBasis
         _stamp++;
         if (_queued.Length < _norms2.Count)
             Array.Resize(ref _queued, Math.Max(_norms2.Count, 2 * _queued.Length));
+        _low = int.MaxValue;
+        _high = -1;
         for (int i = 0; i < variables.Length; i++)
             Hold(variables[i], values[i], reverse, after: reverse ? int.MaxValue : -1);
 
-        while (_reach.TryDequeue(out int k, out _))
+        // The reflections queued, in order: a scan of the stamps between the lowest and highest queued, which grows as
+        // reflections reach further (only ever beyond the one being applied)
+        for (int k = reverse ? _high : _low; reverse ? k >= _low : k <= _high; k += reverse ? -1 : 1)
         {
+            if (_queued[k] != _stamp)
+                continue;
             var index = _vectorIndex[k];
             var value = _vectorValue[k];
             double dot = 0;
@@ -304,7 +310,10 @@ internal sealed class RowBasis
             if (_queued[k] == _stamp)
                 continue;
             _queued[k] = _stamp;
-            _reach.Enqueue(k, reverse ? -k : k);
+            if (k < _low)
+                _low = k;
+            if (k > _high)
+                _high = k;
         }
     }
 

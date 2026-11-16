@@ -242,7 +242,7 @@ internal static partial class SketchSolver
     {
         var drags = options.Drag.IsDefault ? [] : options.Drag;
         if (drags.Length == 0)
-            return Solve(sketch);
+            return Solve(sketch, options.Diagnose ? Diagnostics.DiagnosticsDepth.Full : Diagnostics.DiagnosticsDepth.None);
         var system = new SketchSystem(sketch);
 
         // The coordinates dragged and their targets, coordinate by coordinate, in the order given
@@ -264,7 +264,10 @@ internal static partial class SketchSolver
             dragged[2 * k + 1] = (index + 1, drag.Target.Y);
         }
 
-        return Assemble(system, RunDrag(system, system.Start, dragged), Diagnostics.DiagnosticsDepth.Light);
+        // A drag frame is diagnosed as a solve is but for the search for a conflict, which is costly and which a failed
+        // frame gives no reason to run: Swarf solves plainly when the drag ends (unit 17E)
+        var depth = options.Diagnose ? Diagnostics.DiagnosticsDepth.Light : Diagnostics.DiagnosticsDepth.None;
+        return Assemble(system, RunDrag(system, system.Start, dragged), depth);
     }
 
     /// <summary>

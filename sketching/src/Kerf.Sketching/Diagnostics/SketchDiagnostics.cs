@@ -11,7 +11,7 @@ internal enum DiagnosticsDepth : byte
     /// <summary>Everything: the degrees of freedom and free coordinates, redundancy and flips on a success, the smallest conflicting set on a failure.</summary>
     Full,
 
-    /// <summary>The degrees of freedom, redundancy and flips on a success; no free coordinates and no search for a conflict (for dragging).</summary>
+    /// <summary>As <see cref="Full"/> but for the search for a conflict on a failure (for drag frames; unit 17E: the rest is cheap).</summary>
     Light,
 
     /// <summary>Nothing beyond 17A's checks: the degrees of freedom are -1.</summary>
@@ -41,7 +41,7 @@ internal static class SketchDiagnostics
         if (depth == DiagnosticsDepth.None)
             return new Diagnosis(issue, [], -1, []);
         var context = new Context(system);
-        var freedom = Freedom(context, outcome.X, depth == DiagnosticsDepth.Full);
+        var freedom = Freedom(context, outcome.X);
         if (issue is not null)
         {
             var error = issue;
@@ -218,7 +218,7 @@ internal static class SketchDiagnostics
 
     private sealed record FreedomResult(int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> Free, ImmutableArray<SketchIssue> Redundant);
 
-    private static FreedomResult Freedom(Context context, double[] x, bool coordinates)
+    private static FreedomResult Freedom(Context context, double[] x)
     {
         var system = context.System;
         int n = system.VariableCount;
@@ -270,7 +270,7 @@ internal static class SketchDiagnostics
         int dof = n - (m - dependent.Count);
 
         var free = ImmutableArray.CreateBuilder<SketchFreeEntity>();
-        if (coordinates && dof > 0)
+        if (dof > 0)
         {
             var complement = (whole ? basis : spread).ComplementNorms();
             var moving = new List<string>();

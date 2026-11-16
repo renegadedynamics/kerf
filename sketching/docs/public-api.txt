@@ -159,3 +159,4 @@ public sealed class Kerf.Sketching.SketchSolution
 public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveOptions>
   public SketchSolveOptions()
   public ImmutableArray<SketchDrag> Drag { get; init; }
+  public bool Diagnose { get; init; }
