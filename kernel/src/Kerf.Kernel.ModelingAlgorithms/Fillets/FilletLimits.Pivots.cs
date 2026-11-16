@@ -24,30 +24,48 @@ internal static partial class FilletLimits
     internal static long s_pivotsInstead;
 
     /// <summary>Kerf's construction in place of ChFi3d's result, where two of the straight edges asked meet round a re-entrant corner
-    /// of a plane beside both and that construction builds them all; null otherwise, and ChFi3d's stands.</summary>
-    public static EngineOutcome? PivotsInstead(Shape shape, FilletSpec[] specs, FilletOptions options)
+    /// of a plane beside both and that construction builds them all. Where there's such a corner and it doesn't (radii that differ or
+    /// vary, or edges it doesn't build), ChFi3d's result is mitred there and wrong, so <paramref name="refused"/> says so and the fillet
+    /// fails. Null with no refusal where there's no such corner, and ChFi3d's stands.</summary>
+    public static EngineOutcome? PivotsInstead(Shape shape, FilletSpec[] specs, FilletOptions options, out Diagnostic? refused)
     {
-        if (options.Shape != FilletShape.Rational || specs.Length < 2 || specs.Any(s => s.EndRadius is not null || s.Radius != specs[0].Radius))
+        refused = null;
+        if (options.Shape != FilletShape.Rational || specs.Length < 2)
         {
             return null;
         }
-        EngineOutcome? instead = Safely(() => HasPivot(shape, specs) ? BuildCorners(shape, specs) : null);
+        (Point3D At, Edge One, Edge Other)? pivot = null;
+        EngineOutcome? instead = Safely(() =>
+        {
+            pivot = ReentrantPair(shape, specs);
+            return pivot is not null && specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius) ? BuildCorners(shape, specs) : null;
+        });
         if (instead is not null)
         {
             Interlocked.Increment(ref s_pivotsInstead);
+            return instead;
         }
-        return instead;
+        if (pivot is { } corner)
+        {
+            Point3D p = corner.At;
+            refused = Diagnostic.Error(FilletOperations.Failed, FormattableString.Invariant(
+                          $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at ({Math.Round(p.X, 6):G6}, {Math.Round(p.Y, 6):G6}, {Math.Round(p.Z, 6):G6}), ")
+                          + "where the ball has to pivot, and OCCT's fillet mitres them there instead, taking off too much, while Kerf's construction "
+                          + "can't build these edges together. With one radius on all the edges, or fewer edges at that corner, it builds.")
+                      .WithShapes([corner.One, corner.Other]);
+        }
+        return null;
     }
 
-    // Whether two of the straight edges share a vertex where a plane beside both turns back into itself
-    private static bool HasPivot(Shape shape, FilletSpec[] specs)
+    // Two of the straight edges, alone at a vertex among those asked, where a plane beside both turns back into itself; or null
+    private static (Point3D At, Edge One, Edge Other)? ReentrantPair(Shape shape, FilletSpec[] specs)
     {
-        // Only straight edges, by the vertices they share: nothing to look at unless two meet
+        // By the vertices the edges share: nothing to look at unless two meet, and only two straight ones
         var atVertex = new Dictionary<Shape, List<Edge>>(ShapeHasher.Instance);
         foreach (FilletSpec spec in specs)
         {
             Edge edge = spec.Edge;
-            if (Tool.Degenerated(edge) || edge.AllVertices().Length != 2 || new EdgeCurveAdaptor(edge).GetType() != CurveKind.Line)
+            if (Tool.Degenerated(edge))
             {
                 continue;
             }
@@ -63,14 +81,15 @@ internal static partial class FilletLimits
                 }
             }
         }
-        if (!atVertex.Values.Any(static l => l.Count == 2))
+        static bool Straight(Edge e) => e.AllVertices().Length == 2 && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line;
+        if (!atVertex.Values.Any(static l => l.Count == 2 && Straight(l[0]) && Straight(l[1])))
         {
-            return false;
+            return null;
         }
         var neighbours = new Neighbours(shape);
         foreach ((Shape vertex, List<Edge> edges) in atVertex)
         {
-            if (edges.Count != 2)
+            if (edges.Count != 2 || !Straight(edges[0]) || !Straight(edges[1]))
             {
                 continue;
             }
@@ -97,11 +116,11 @@ internal static partial class FilletLimits
                     Vector3D away = new(Tool.Pnt(ends[at]), Tool.Pnt(ends[1 - at]));
                     if (away.Dot(inward) < -1e-9 * away.Magnitude * inward.Magnitude)
                     {
-                        return true;
+                        return (Tool.Pnt(ends[at]), one, other);
                     }
                 }
             }
         }
-        return false;
+        return null;
     }
 }

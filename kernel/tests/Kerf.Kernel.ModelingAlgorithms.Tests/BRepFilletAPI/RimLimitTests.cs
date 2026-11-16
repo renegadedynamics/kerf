@@ -219,4 +219,34 @@ public class RimLimitTests
             Assert.Contains("uses up the whole width of a face", chamfer.Error.Message, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public void Round_a_re_entrant_corner_radii_that_differ_fail_saying_why()
+    {
+        // ChFi3d mitres the corner whatever the radii: the L's top loop with its inner two edges at 1 + 1e-6 and the rest at 1 gave
+        // 1615.215322, where 1 gives 1615.235908, a jump no radius 1e-6 larger makes. Kerf's construction takes one radius, so it fails,
+        // naming the corner (decision 32104)
+        Shape l = L();
+        Edge[] top = TopLoop(l);
+        static bool Inner(Edge e) => e.AllVertices().Any(v => Math.Abs(v.Point.X - 6) < 1e-9 && Math.Abs(v.Point.Y - 6) < 1e-9);
+        foreach (double d in new[] { 1e-6, 1e-2 })
+        {
+            Result<Built<Shape>> made = l.Fillet(top.Select(e => new FilletSpec(e, Inner(e) ? 1 + d : 1)));
+            Assert.True(made.IsFailure);
+            Assert.False(made.TryGetInvalid(out _));
+            Assert.Contains("re-entrant corner at (6, 6, 8)", made.Error!.Message, StringComparison.Ordinal);
+            Assert.Equal(2, made.Error.Shapes.Length);
+        }
+
+        // Every edge of the L at one radius is right as ChFi3d builds it: the concave upright edge rounds the corner, so nothing pivots.
+        // By layers, the plan with its corners rounded, inset by a width, its area A0 - P0 w + pi w^2
+        double r = 1, a0 = 204 - 4 * FilletArea(r), p0 = 80 + 6 * r * (Math.PI / 2 - 2), layers = 0;
+        const int Steps = 20000;
+        for (int i = 0; i < Steps; i++)
+        {
+            double angle = (i + 0.5) / Steps * Math.PI / 2, w = r * (1 - Math.Sin(angle));
+            layers += (a0 - p0 * w + Math.PI * w * w) * r * Math.Sin(angle) * (Math.PI / 2) / Steps;
+        }
+        Assert.Equal(a0 * (8 - 2 * r) + 2 * layers, Volume(l.Fillet(l.AllEdges().Where(e => l.AllFaces().Count(f => f.AllEdges().Any(x => x.IsSame(e))) == 2), r)), 1e-6);
+    }
 }

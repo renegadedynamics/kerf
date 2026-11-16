@@ -61,12 +61,19 @@ public class FilletIssueTests
         Assert.True(solid.Fillet([edges[0], edges[7]], 5.5, new FilletOptions { CheckResult = false }).IsSuccess);
     }
 
-    // OCCT #1430's part, its valid case: four edges at 1, which no longer intersects itself (decision 2120)
+    // OCCT #1430's part, its valid case: four edges at 1, which no longer intersects itself (decision 2120), but is mitred (decision 32104)
     [Fact]
-    public void Issue_1430_a_fillet_that_no_longer_intersects_itself_is_a_success()
+    public void Issue_1430_a_fillet_that_no_longer_intersects_itself_fails_at_its_mitred_corner()
     {
         Shape solid = Read("1430");
         ImmutableArray<Edge> edges = solid.AllEdges();
-        Assert.True(solid.Fillet([edges[91], edges[94], edges[97], edges[98]], 1.0).IsSuccess);
+        // No longer self-intersecting, but two of its straight edges meet round a re-entrant corner, the bottom of a V, where ChFi3d
+        // mitres two cylinders where the ball pivots, and Kerf's construction can't build them with the arcs beside them: a failure
+        // naming the corner, as a mitre there is wrong (unit 18E, decision 32104). Unchecked, ChFi3d's result is still there
+        Result<Built<Shape>> made = solid.Fillet([edges[91], edges[94], edges[97], edges[98]], 1.0);
+        Assert.True(made.IsFailure);
+        Assert.Contains("re-entrant corner at (0, -35, 13.7978)", made.Error!.Message, StringComparison.Ordinal);
+        Assert.True(solid.Fillet([edges[91], edges[94], edges[97], edges[98]], 1.0, new FilletOptions { CheckResult = false }).IsSuccess);
     }
+
 }

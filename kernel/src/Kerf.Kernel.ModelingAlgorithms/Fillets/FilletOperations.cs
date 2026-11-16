@@ -311,9 +311,17 @@ public static class FilletOperations
 
                     // Where two edges meet round a re-entrant corner, ChFi3d mitres them where the ball pivots: Kerf's construction,
                     // which is proved, in its place where it builds them (unit 18E; the owner, decision 32104). Only such corners pay for it
-                    if (options.CheckResult && FilletLimits.PivotsInstead(solid, specs, options) is { } pivoted)
+                    // Or, where it can't build them, a failure saying so: ChFi3d's mitre there is wrong
+                    if (options.CheckResult)
                     {
-                        return pivoted;
+                        if (FilletLimits.PivotsInstead(solid, specs, options, out Diagnostic? mitred) is { } pivoted)
+                        {
+                            return pivoted;
+                        }
+                        if (mitred is not null)
+                        {
+                            return new EngineOutcome(false, static () => default, Failure: mitred, MoreFailures: [mitred]);
+                        }
                     }
                     built = outcome;
                     return outcome;
