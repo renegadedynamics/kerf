@@ -173,6 +173,8 @@ for my $path (@changed) {
         || $path =~ m{\.slnx?$} || $path =~ m{^kernel/src/Kerf\.Analyzers/} || $path =~ m{^kernel/\.deps}) {
         push @all, $path; print "path\t$path\tall: the build's settings, a solution, the analyzers or OCCT's version\n"; next;
     }
+    # the CI's workflow and scripts, which GitHub runs on every pull request (unit 19B): no suite here
+    if ($path =~ m{^\.github/}) { print "path\t$path\tthe CI's workflow or its scripts: no suite (GitHub runs them)\n"; next; }
     if (exists $records{$path}) {
         $filtered{$records{$path}} = $api_test; print "path\t$path\tthe public API's record: its check\n"; next;
     }
