@@ -254,7 +254,16 @@ twice the shape's tolerance there, where that builds (1.6999998 on the box above
 that tolerance. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
-radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
+radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. **At such a
+limit a rim's chamfer is built, as its fillet is,** by turning its section about the axis and checking the volume by
+Pappus: that top rim at 4 is a cone down to the bottom rim on a disc of radius 1, and both rims of a cylinder of 5 by 10
+at 5 leave two cones base to base. So are two rims sharing a wall when one is convex and the other concave (a blind
+hole's top and floor, a boss's top and root), a hole's rims rounded with a plate's other edges, and an L's upright edges where
+they use up its arms' ends. The arm of a face that isn't four-sided is a width too: an L's top loop, its arms 6 wide,
+fits 3, not the 8 of its sides, and builds there (a chamfer there can't be built yet). Below that limit an L's top loop
+is slightly off at its inner corner, where OCCT mitres the two fillets and the ball should pivot (1615.215 for
+1615.236 at 1 on an L 20 by 20 with arms 6 wide, 8 tall); Kerf's construction there is right but costly, and not yet
+used. Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Kind` (`Arc`, `Intersection`) and `Side` in `OffsetOptions`.
 
