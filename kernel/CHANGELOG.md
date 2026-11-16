@@ -5,6 +5,20 @@ version may break the API.
 
 ## Unreleased
 
+## 0.8.0
+
+- **Fillets and chamfers at their limiting sizes:** a size within tolerance of its limit is the limit, for chamfers as
+  for fillets, and the limit a refusal states is the real one. Built at their limits where they failed before:
+  chamfers whose faces close to a point or a line (a box's every edge, its top loop, a corner), fillets and chamfers on
+  prisms whose faces aren't square, walls used up between two rims, convex and concave edges together, and a rim's
+  chamfer, each checked by its volume. A sweep of 254 limit cases builds 226 and refuses 28 loudly, none wrong.
+- **Wrong results fixed:** a fillet round a re-entrant corner (an L's inner top corner) was mitred, valid and wrong; it
+  now rolls round the corner, or fails where it can't. A chamfer or fillet at a corner of two different face angles
+  could grow with its size past a point; the chamfer is built right and the fillet fails.
+- **Breaking:** the packages carry IL only: an application wanting faster startup sets `PublishReadyToRun`. Some
+  fillets that returned a mitred corner now fail (OCCT #1430's part).
+
+
 - `tools/pack-nuget.ps1` packs Kerf.Sketching, on its own version line, with the five packages or alone
   (`-Packages All`, `Kerf` or `Sketching`; `-SketchingSuffix`; `-SketchingDependsOn` and `-DependencySource` when it is
   packed alone), always depending on a Kerf.Modeling that exists, and checks every package's Kerf dependencies in its

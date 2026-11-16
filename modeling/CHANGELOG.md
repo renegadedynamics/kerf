@@ -5,6 +5,17 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+## 0.8.0
+
+- **`Fillet` and `Chamfer` at their limiting sizes,** as a novice expects: a cube filleted 5 on every edge is a ball, and
+  chamfered 5 an octahedron; a cylinder's rims chamfered to its radius are a bicone. The limit a refusal states is the
+  real one, and a size within tolerance of it is the limit.
+- **Constrained sketches:** Kerf.Sketching 0.8.0, released with Kerf, solves sketches of points, lines, circles and
+  arcs; the guide's new section 10 shows it, feeding `MakeFace` and `MakeRegions`.
+- **Breaking:** the package carries IL only; a fillet round a re-entrant corner that was wrong now rolls round it, or
+  fails.
+
+
 - **The guide has a section on constrained sketches** (section 10; Common mistakes and Coming from build123d are now 11
   and 12): Kerf.Sketching, the 2D constraint solver in a package of its own, and how its solutions become faces with
   `MakeFace` and `MakeRegions`. build123d has no solver; `name-map.md` says so.

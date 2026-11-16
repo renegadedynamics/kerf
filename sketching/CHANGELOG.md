@@ -6,7 +6,16 @@ may break the API.
 
 ## Unreleased
 
-- **Kerf.Sketching 0.1.0, a 2D constraint solver** (a package of its own, over Kerf.Modeling; Swarf's request 10):
+## 0.8.0
+
+- **The first release of Kerf.Sketching, a 2D constraint solver,** versioned with Kerf (Swarf's request 10): points,
+  lines, circles and arcs with caller-chosen ids; about twenty kinds of constraint; driving and driven dimensions. A
+  solve starts from the sketch as drawn, gives the same numbers bit for bit on every platform, interpreted or AOT, and
+  reports degrees of freedom and what's free, redundant and conflicting constraints by name, failures to converge and
+  flips. Dragging and re-solving take milliseconds on sketches of 200 entities.
+
+
+- **Kerf.Sketching, a 2D constraint solver** (a package of its own, over Kerf.Modeling; Swarf's request 10):
   `ConstrainedSketch`, an immutable sketch in a `Plane`, of points, lines, circles and arcs (centre, start, end,
   counter-clockwise), each with an id the caller chooses, their points named `id.start`, `id.end`, `id.center`.
   Constraints: `Coincident`, `On` (optionally within ends), `Horizontal`, `Vertical`, `Parallel`, `Perpendicular`,
