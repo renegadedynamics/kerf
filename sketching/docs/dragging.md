@@ -175,6 +175,32 @@ gave the same 17 hashes in all four columns: the solved numbers are unchanged, d
 0.03 to 0.15 ms (10 to 25%: the row ordering and the sparse basis's arrays cost more than 17B's dense basis does when it
 is tiny); on the desktop they are as fast or faster, and re-solves and drag frames are within 0.02 ms everywhere.
 
+## The profile's diagnostics (17F)
+
+17E inferred that the profile's block of rows equal to the first made its diagnostics two thirds of a frame. Measured by
+timing each part (17F, desktop, loaded machine): of the 3.3 ms they took per re-solve, 3.0 ms was the first basis of the
+rows, 0.1 ms setting up and 0.2 ms the flips. The basis now takes such a group as a chain of differences, the shared term
+cancelling exactly ([diagnostics.md](diagnostics.md), "Groups that share a term"), and a solve from scratch no longer
+works out 17E's row order when the chain serves (it was 3.1 ms of the profile's).
+
+Measured 16 November 2026, desktop as above (`DOTNET_TieredCompilation=0`), **loaded machine**, phase18/base's code
+(17E's) and 17F's processes run alternately twice (`kerf-tools/work/bench17f/run17f.sh`, 17E's check with an extra part),
+medians of 15 (5 at 200 entities), the two rounds' range. Milliseconds, scratch / re-solve / drag, diagnosed as a caller
+gets them by default:
+
+| Family, 200 entities | 17E | 17F |
+|---|---|---|
+| profile | 10.3–11.0 / 5.5–5.8 / 6.1–6.2 | 6.3–6.8 / 3.6 / 3.6–3.7 |
+| chain | 2.7 / 1.9 / 2.2 | 2.7–3.1 / 1.9–2.6 / 2.2–2.3 |
+| grid | 1.4 / 0.92–0.94 / 1.2 | 1.4 / 0.90 / 1.1–1.2 |
+| line (Swarf's) | 1.5–1.6 / 1.1–1.2 / 1.3–1.4 | 1.6 / 1.2 / 1.2–1.3 |
+
+The profile's drag frame diagnosed and not: 17E 9.3–10.0 against 3.0–3.6 ms (3,379 against 1,929 KB), 17F 3.5–3.6
+against 2.2–2.3 ms (2,927 against 1,930 KB): the diagnostics a third of the frame, where they were two thirds. The
+chain's first round of 17F's (2.6 ms to re-solve) was a stretch of the machine's load: its second round, and the bytes
+(2,038 KB against 2,032 KB), are 17E's. At 10 and 50 entities the two builds are within the noise. Every hash is the
+same in both: the solved numbers are unchanged. The browser was not measured (not a priority for 0.8.0).
+
 ## Determinism
 
 The same sketches, drags included, solved on the desktop and in the browser, interpreted and AOT, give the same bits:
