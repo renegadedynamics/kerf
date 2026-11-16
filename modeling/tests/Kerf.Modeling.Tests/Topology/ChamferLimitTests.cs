@@ -134,4 +134,43 @@ public class ChamferLimitTests
         Assert.True(Chamfer(prism, Outline(prism), 1, angle: Math.Atan(1.71) * 180 / Math.PI, reference: end).IsSuccess);
         Assert.Contains("the most that fits is 1.7", Chamfer(prism, Outline(prism), 1.71, angle: 30, reference: end).Error!.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Within_tolerance_of_a_rims_limit_is_the_limit_as_for_a_fillet()
+    {
+        // A cylinder's top rim at its radius is a cone on a cylinder; 5 + 1e-9 failed, though a fillet of 5 + 1e-9 there gives the
+        // same as 5 (decision 2523)
+        var cylinder = new Cylinder(5, 10);
+        Edge rim = cylinder.Edges().Where(e => e.GeomType == GeomType.Circle).OrderBy(e => e.Center().Z).Last();
+        foreach (double length in new[] { 5 - 1e-9, 5, 5 + 1e-9 })
+        {
+            Assert.Equal(Math.PI * 25 * 5 * 4 / 3, Chamfer(cylinder, [rim], length).Value.Volume, 1e-6);
+            Assert.Equal(Fillet(cylinder, [rim], 5).Value.Volume, Fillet(cylinder, [rim], length).Value.Volume, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void The_most_said_to_fit_past_a_rim_is_the_real_limit()
+    {
+        // A cylinder of 5 by 4: past the top's radius, the wall's height is the less, and the two rims share it. 20 said 5, and 5
+        // then said 4 or 2; now both say what a fillet says (decision 2524)
+        var cylinder = new Cylinder(5, 4);
+        Edge[] rims = [.. cylinder.Edges().Where(e => e.GeomType == GeomType.Circle)];
+        Edge top = rims.OrderBy(e => e.Center().Z).Last();
+        foreach ((Edge[] edges, string most) in new[] { (new[] { top }, "4"), (rims, "2") })
+        {
+            foreach (double length in new[] { 20.0, 5 })
+            {
+                Result<Part> refused = Chamfer(cylinder, edges, length);
+                Assert.Equal(ModelingDiagnostics.ChamferFailed, refused.Error!.Code);
+                Assert.Contains($"the most that fits is {most},", refused.Error.Message, StringComparison.Ordinal);
+                Assert.Contains($"the most that fits is {most},", Fillet(cylinder, edges, length).Error!.Message, StringComparison.Ordinal);
+            }
+
+            // Given back, it's the limit, which uses up the wall: not built yet, but not a smaller limit either
+            Result<Part> at = Chamfer(cylinder, edges, double.Parse(most, System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Contains("uses up the whole width of a face", at.Error!.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("the most that fits", at.Error.Message, StringComparison.Ordinal);
+        }
+    }
 }
