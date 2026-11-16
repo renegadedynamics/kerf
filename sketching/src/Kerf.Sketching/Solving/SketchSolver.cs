@@ -6,26 +6,21 @@ namespace Kerf.Sketching.Solving;
 
 /// <summary>
 /// The solve (sketching/docs/solver.md): Newton's method with Levenberg–Marquardt damping from the drawn positions, each
-/// step the least-squares solution of [J; √λ·I]·δ ≈ [−r; 0] by <see cref="DenseQr"/>, then the checks no equation can
-/// make, and the result. Everything in it is deterministic (decision 2482): only + − × ÷ and √ on the numbers solved,
-/// each sum in a fixed order, no parallelism, and no dictionary's order deciding anything.
+/// step from the augmented system [λI Jᵀ; J −I] by a sparse LDLᵀ (<see cref="SparseLdl"/>), then the nearest-point phase
+/// (SketchSolver.Newton.cs), then the checks no equation can make, and the result. Everything in it is deterministic
+/// (decision 2482): only + − × ÷ and √ on the numbers solved, each sum in a fixed order, no parallelism, and no
+/// dictionary's order deciding anything.
 /// </summary>
-internal static class SketchSolver
+internal static partial class SketchSolver
 {
     /// <summary>The most steps, accepted or not, before the solve gives up.</summary>
     internal const int MaxSteps = 100;
 
-    private const double InitialDamping = 1e-3;   // τ: λ starts at τ·max (JᵀJ)ᵢᵢ (Madsen, Nielsen and Tingleff, 2004)
+    private const double InitialDamping = 1e-6;   // τ: λ starts at τ·max (JᵀJ)ᵢᵢ (Madsen, Nielsen and Tingleff, 2004; 17C: 10⁻⁶)
     private const double MaxDamping = 1e20;       // past this, no step lowers the residuals: a local minimum
 
-    /// <summary>The most steps of the nearest-point phase, after the equations hold.</summary>
-    internal const int MaxNearestSteps = 20;
-
-    /// <summary>How far, relative to the sketch's size, a nearest-point step may leave the residuals for the next to correct.</summary>
-    internal const double NearestSlack = 1e-4;
-
     /// <summary>
-    /// Where R's diagonal, relative to its first element, counts as zero in the nearest-point phase's minimum-norm solve:
+    /// Where R's diagonal, relative to its first element, counts as zero in a minimum-norm solve by <see cref="DenseQr"/>:
     /// a row of J that is (to this) a combination of the rows before it in pivot order is left to follow from them.
     /// </summary>
     internal const double RankTolerance = 1e-10;
@@ -45,62 +40,97 @@ internal static class SketchSolver
     /// </summary>
     internal static Outcome Run(SketchSystem system, double[] start)
     {
-        int m = system.Rows.Length, n = system.VariableCount;
+        var problem = Problem(system.Sketch, system.Rows, system.VariableCount, dragged: false);
+        int m = problem.RowCount;
         var x = (double[])start.Clone();
         var r = new double[m];
-        var jacobian = new double[m * n];
-        Evaluate(system, x, r, jacobian);
+        var jacobian = new double[problem.JacobianCount];
+        problem.Evaluate(x, r, jacobian);
         if (m == 0 || MaxAbs(r) == 0)
             return new(x, r, 0);
-        int steps = MaxAbs(r) <= ConstrainedSketch.Tolerance ? 0 : Damped(system, ref x, ref r, ref jacobian);
+        int steps = MaxAbs(r) <= ConstrainedSketch.Tolerance ? 0 : Damped(problem, ref x, ref r, ref jacobian);
         if (MaxAbs(r) <= ConstrainedSketch.Tolerance)
-            steps += Nearest(system, start, ref x, ref r, ref jacobian);
+            steps += Newton(problem, start, null, 0, Size(start), ref x, ref r, ref jacobian);
         return new(x, r, steps);
     }
 
     /// <summary>
-    /// The damped phase: Levenberg–Marquardt steps until every residual is within <see cref="ConstrainedSketch.Tolerance"/>,
-    /// or no step lowers them, or <see cref="MaxSteps"/>. Its count of steps.
+    /// The damped phase on a dense Jacobian (by rows), for callers that hold one:
+    /// <see cref="Damped(SparseProblem, ref double[], ref double[], ref double[])"/>, then the residuals and the Jacobian
+    /// where it ended. Its count of steps.
     /// </summary>
     internal static int Damped(SketchSystem system, ref double[] x, ref double[] r, ref double[] jacobian)
     {
-        int m = system.Rows.Length, n = system.VariableCount;
+        var problem = Problem(system.Sketch, system.Rows, system.VariableCount, dragged: false);
+        var sparse = new double[problem.JacobianCount];
+        problem.Evaluate(x, r, sparse);
+        int steps = Damped(problem, ref x, ref r, ref sparse);
+        problem.Densify(sparse, jacobian);
+        return steps;
+    }
+
+    /// <summary>
+    /// The damped phase: Levenberg–Marquardt steps until every residual is within <see cref="ConstrainedSketch.Tolerance"/>,
+    /// or no step lowers them, or <see cref="MaxSteps"/>. Each step δ minimises ‖J·δ + r‖² + λ‖δ‖², from the augmented
+    /// system [λI Jᵀ; J −I]·[δ; y] = [0; −r], quasi-definite, by a sparse LDLᵀ (unit 17C). Its count of steps.
+    /// </summary>
+    internal static int Damped(SparseProblem problem, ref double[] x, ref double[] r, ref double[] jacobian)
+    {
+        int m = problem.RowCount, n = problem.VariableCount;
         double cost = SumOfSquares(r);
+
+        // λ starts at τ·max (JᵀJ)ⱼⱼ, each column's sum over the rows in order
+        var columns = new double[n];
+        var vars = problem.Pattern.RowVariables;
+        for (int i = 0; i < m; i++)
+        {
+            int s = problem.JacobianStart[i];
+            for (int k = 0; k < vars[i].Length; k++)
+                columns[vars[i][k]] += jacobian[s + k] * jacobian[s + k];
+        }
+
         double damping = 0;
         for (int j = 0; j < n; j++)
         {
-            double s = 0;
-            for (int i = 0; i < m; i++)
-                s += jacobian[i * n + j] * jacobian[i * n + j];
-            if (s > damping)
-                damping = s;
+            if (columns[j] > damping)
+                damping = columns[j];
         }
 
         damping = damping > 0 ? InitialDamping * damping : InitialDamping;
         double growth = 2;
         var rNew = new double[m];
-        var jNew = new double[m * n];
+        var jNew = new double[jacobian.Length];
+        var linear = new double[m];
+        var ldl = new SparseLdl(problem.Pattern);
+        var hDiagonal = new double[n];
+        var rhs = new double[n + m];
         int steps = 0;
         while (steps < MaxSteps)
         {
             steps++;
-            double[] delta = Step(jacobian, r, m, n, damping);
-
-            // The decrease the linear model predicts: ‖r‖² − ‖r + J·δ‖²
-            double predictedCost = 0;
-            for (int i = 0; i < m; i++)
+            Array.Fill(hDiagonal, damping);
+            problem.Assemble(ldl, jacobian, hDiagonal, 1, null, x);
+            if (!ldl.Factor())
             {
-                double ri = r[i];
-                for (int j = 0; j < n; j++)
-                    ri += jacobian[i * n + j] * delta[j];
-                predictedCost += ri * ri;
+                damping *= growth;
+                growth *= 2;
+                if (damping > MaxDamping)
+                    break;
+                continue;
             }
 
-            double predicted = cost - predictedCost;
+            Array.Clear(rhs, 0, n);
+            for (int i = 0; i < m; i++)
+                rhs[n + i] = -r[i];
+            ldl.Solve(rhs);
+
+            // The decrease the linear model predicts: ‖r‖² − ‖r + J·δ‖²
+            problem.LinearResiduals(jacobian, r, rhs, linear);
+            double predicted = cost - SumOfSquares(linear);
             var xNew = new double[n];
             for (int j = 0; j < n; j++)
-                xNew[j] = x[j] + delta[j];
-            Evaluate(system, xNew, rNew, jNew);
+                xNew[j] = x[j] + rhs[j];
+            problem.Evaluate(xNew, rNew, jNew);
             double costNew = SumOfSquares(rNew);
             double gain = predicted > 0 ? (cost - costNew) / predicted : -1;
             if (gain > 0)
@@ -128,98 +158,23 @@ internal static class SketchSolver
         return steps;
     }
 
-    /// <summary>
-    /// The nearest-point phase: once the equations hold, steps to the solution nearest the drawing (sketching/docs/solver.md).
-    /// Each step is the minimum-norm move from the drawn positions x₀ onto the equations linearised at x,
-    /// x' = x₀ + J⁺·(J·(x − x₀) − r), whose fixed points are where r = 0 and x − x₀ is normal to the solutions (the
-    /// first-order conditions for the nearest). A step may leave the residuals off by up to <see cref="NearestSlack"/> of
-    /// the sketch's size, for the next to correct; the phase stops when a step moves nothing by more than 10⁻¹² of the
-    /// sketch's size and the equations hold, or after <see cref="MaxNearestSteps"/>, or if a step goes past the slack.
-    /// It ends at the last iterate where the equations held within the tolerance. Its count of steps.
-    /// </summary>
-    internal static int Nearest(SketchSystem system, double[] start, ref double[] x, ref double[] r, ref double[] jacobian)
+    /// <summary>The sketch's size for the stopping rules: the largest magnitude of a coordinate, at least 1.</summary>
+    internal static double Size(double[] start)
     {
-        int m = system.Rows.Length, n = system.VariableCount;
         double size = 1;
-        for (int j = 0; j < n; j++)
+        for (int j = 0; j < start.Length; j++)
         {
             double a = Math.Abs(start[j]);
             if (a > size)
                 size = a;
         }
 
-        var c = new double[m];
-        var rNew = new double[m];
-        var jNew = new double[m * n];
-        double[] heldX = x, heldR = (double[])r.Clone(), heldJ = (double[])jacobian.Clone();   // the last iterate that held
-        int steps = 0;
-        while (steps < MaxNearestSteps)
-        {
-            steps++;
-            for (int i = 0; i < m; i++)
-            {
-                double sum = 0;
-                for (int j = 0; j < n; j++)
-                    sum += jacobian[i * n + j] * (x[j] - start[j]);
-                c[i] = sum - r[i];
-            }
-
-            // Jᵀ by columns is J by rows: the factorisation of Jᵀ, pivoting over the equations
-            var qr = new DenseQr((double[])jacobian.Clone(), n, m);
-            double[] w = qr.MinimumNormTransposedSolve(c, qr.Rank(RankTolerance));
-            var xNew = new double[n];
-            double moved = 0;
-            for (int j = 0; j < n; j++)
-            {
-                xNew[j] = start[j] + w[j];
-                double d = Math.Abs(xNew[j] - x[j]);
-                if (d > moved)
-                    moved = d;
-            }
-
-            Evaluate(system, xNew, rNew, jNew);
-            double off = MaxAbs(rNew);
-            if (!(off <= NearestSlack * size))
-                break;
-            x = xNew;
-            (r, rNew) = (rNew, r);
-            (jacobian, jNew) = (jNew, jacobian);
-            if (off <= ConstrainedSketch.Tolerance)
-            {
-                heldX = x;
-                heldR = (double[])r.Clone();
-                heldJ = (double[])jacobian.Clone();
-                if (moved <= 1e-12 * size)
-                    break;
-            }
-        }
-
-        x = heldX;
-        r = heldR;
-        jacobian = heldJ;
-        return steps;
+        return size;
     }
 
-    /// <summary>δ minimising ‖J·δ + r‖² + λ‖δ‖², as the least-squares solution of the augmented system.</summary>
-    internal static double[] Step(double[] jacobian, double[] r, int m, int n, double damping)
-    {
-        int rows = m + n;
-        var a = new double[rows * n];
-        for (int j = 0; j < n; j++)
-        {
-            int column = j * rows;
-            for (int i = 0; i < m; i++)
-                a[column + i] = jacobian[i * n + j];
-        }
-
-        double root = Math.Sqrt(damping);
-        for (int j = 0; j < n; j++)
-            a[j * rows + m + j] = root;
-        var b = new double[rows];
-        for (int i = 0; i < m; i++)
-            b[i] = -r[i];
-        return new DenseQr(a, rows, n).SolveLeastSquares(b);
-    }
+    // The rows as a sparse problem, its pattern kept with the sketch's structure (unit 17C)
+    internal static SparseProblem Problem(ConstrainedSketch sketch, Row[] rows, int n, bool dragged) =>
+        new(rows, n, sketch.Structure.For(rows, n, dragged));
 
     /// <summary>The residuals at <paramref name="x"/> and, if <paramref name="jacobian"/> isn't empty, the Jacobian (by rows).</summary>
     internal static void Evaluate(SketchSystem system, double[] x, double[] r, double[] jacobian)

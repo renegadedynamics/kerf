@@ -71,14 +71,15 @@ public class DeterminismTests
 
     /// <summary>
     /// The solved numbers, recorded on Windows x64 (.NET 10, RyuJIT): a hash of their bits. A change here is a change of
-    /// results, to be meant and recorded (the browser check prints the same hashes).
+    /// results, to be meant and recorded (the browser check prints the same hashes). Unit 17C's sparse solve and Newton
+    /// nearest-point phase changed them all (decision 31301): the same positions to within 10⁻¹² mm, other last bits.
     /// </summary>
     [Theory]
-    [InlineData("rectangle", "c6399ac89099ab29")]
-    [InlineData("slot", "f27ecef80d844105")]
-    [InlineData("L bracket", "073fa00853682d99")]
-    [InlineData("hexagon", "1c2b253347b1c97a")]
-    [InlineData("rounded rectangle", "3233313307ee0b3c")]
+    [InlineData("rectangle", "c80239da8deb6d9d")]
+    [InlineData("slot", "8543e4a8150d14da")]
+    [InlineData("L bracket", "bfb9fd82eadd0b04")]
+    [InlineData("hexagon", "f9cb60fdcdabde94")]
+    [InlineData("rounded rectangle", "03f8bb868756c894")]
     public void The_solved_bits_are_those_recorded(string name, string hash)
     {
         Assert.Equal(hash, Hash(Bits(Solved(Sketch(name)))));
