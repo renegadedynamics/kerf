@@ -879,7 +879,6 @@ SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;   /
   `GlobalPoint(point)` (a point in space), `DrivenValues` and `Measure(id)`, `Residuals`, `MaxResidual`,
   `Iterations` and `Issues`.
 
-<!-- 17C: dragging (points pulled towards targets) and re-solving from a previous solution go here. -->
 
 ### Into faces: MakeFace and MakeRegions
 
