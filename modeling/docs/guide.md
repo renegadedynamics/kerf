@@ -254,7 +254,29 @@ twice the shape's tolerance there, where that builds (1.6999998 on the box above
 that tolerance. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
-radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
+radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims.
+
+**Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
+flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'
+centres (166.667), its top loop at 5 a pyramid on a 10 × 10 × 5 box (666.667), two or three edges at a corner at 10 the
+rest of the cube past those planes (333.333 and 166.667), and a box's top that isn't square closes to a ridge. On a
+flat face whose every edge is chamfered, the limit is where the stepped-in edges close up, which isn't always a face's
+width: a regular hexagon's top closes to its centre at its apothem (4.330127019 for a hexagon of radius 5, a hexagonal
+pyramid on the prism), and a triangle's at its inradius. Past that, the chamfers no longer meet the face, and `Chamfer`
+refuses at once, saying what fits ("… the most that fits is 4.330127019, where its edge on a face beside them closes to
+a point"), as for an arc. At a corner of three chamfered edges that aren't square to each other (a hexagonal or
+triangular prism's, a tapered box's), OCCT fills the corner differently, and at the limit that still fails, saying it
+can't be built yet, as does a vertex of four or more chamfered edges, such as a pyramid's apex.
+
+```csharp
+var cube = new Box(10, 10, 10);
+Part octahedron = Chamfer(cube, cube.Edges(), 5).Value;                         // 4/3 · 5³ = 166.667
+Part hipped = Chamfer(cube, cube.Edges().GroupBy(Axis.Z).Last(), 5).Value;      // 500 + 100 · 5/3 = 666.667
+Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
+double most = hex.MaxChamfer(hex.Edges().GroupBy(Axis.Z).Last());              // 4.330127019, the apothem
+```
+
+Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Kind` (`Arc`, `Intersection`) and `Side` in `OffsetOptions`.
 
