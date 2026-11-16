@@ -254,7 +254,13 @@ twice the shape's tolerance there, where that builds (1.6999998 on the box above
 that tolerance. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
-radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
+radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. A face that's a
+convex polygon is used up where the contact lines of the edges on it leave nothing of it: a hexagonal prism's top loop at its
+apothem (4.330127019 for a radius of 5, though its sides are 8 high), a triangle's top loop at its inradius, one top edge at
+the top's furthest corner from it; at that size the fillet is built, the top going to a point, and past it refused. Two
+fillets or chamfers meeting at a corner whose faces meet at different angles (an upright and a top edge of a hexagonal
+prism) are checked against each edge's own: where OCCT's corner comes out wrong, from 4.33 on a prism of radius 5, they fail
+saying so. Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Kind` (`Arc`, `Intersection`) and `Side` in `OffsetOptions`.
 
