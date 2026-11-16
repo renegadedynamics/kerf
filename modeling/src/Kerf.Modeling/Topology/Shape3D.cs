@@ -209,7 +209,7 @@ public static partial class Shape3DExtensions
             var options = new OffsetOptions { Tolerance = tolerance, Mode = OffsetMode.Skin, Intersection = true, SelfIntersection = false, Join = join };
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The hollow solid");
             if (made.TryGetInvalid(out _))
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "An alternative kind may resolve this error.", made);
+                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "An alternative kind may resolve this error.", made);
             // OCCT can report success and still hand back a null shape
             if (!made.TryGetValue(out var thick) || thick.Shape.IsNull)
                 throw new InvalidOperationException("hollow Error, an alternative kind may resolve this error");
@@ -254,7 +254,7 @@ public static partial class Shape3DExtensions
             };
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The offset's result");
             if (!made.TryGetValue(out var thick))
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The offset failed; another kind of join may work.", made);
+                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed; another kind of join may work.", made);
             var solid = thick.Shape;
             if (solid.IsNull)
                 throw new InvalidOperationException("offset Error, an alternative kind may resolve this error");
@@ -308,8 +308,12 @@ public static partial class Shape3DExtensions
     /// </summary>
     private static Result<Built<Shape>> ThickSolid(Shape shape, List<Face> openings, double thickness, OffsetOptions options, string what)
     {
-        // With no openings the kernel's thick solid is the offset turned inside out when outwards
-        var made = TopoUtil.Repaired(shape.ThickSolid(openings, thickness, options),
+        // With no openings the kernel's thick solid is the offset turned inside out when outwards. One that kept a face moved past
+        // its centre is wrong however it's repaired (decision 2582)
+        var thick = shape.ThickSolid(openings, thickness, options);
+        if (PassedACentre(thick))
+            return thick;
+        var made = TopoUtil.Repaired(thick,
                                      repaired => OffsetVolumes.Check(shape, thickness, options.Join,
                                                                      openings.Count == 0 && thickness > 0 ? repaired.Reversed() : repaired,
                                                                      what, isWall: openings.Count > 0));
@@ -318,6 +322,9 @@ public static partial class Shape3DExtensions
                 Warnings.Warn(warning);
         return made;
     }
+
+    // An offset that failed because a face was moved past a centre it curves about, whose message says what fits
+    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code == OffsetOperations.TooLarge;
 
     /// <summary>A 3D operation's result as topology rather than as the source's class: a Solid, or a Part of several.</summary>
     internal static Shape Make3DResult(Shape shape)

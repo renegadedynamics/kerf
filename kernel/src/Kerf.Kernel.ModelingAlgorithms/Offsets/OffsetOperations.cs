@@ -69,6 +69,11 @@ public static class OffsetOperations
     /// joins instead, which passed its checks: <c>offset.join-changed</c>.</summary>
     public static DiagnosticCode JoinChanged { get; } = new("offset.join-changed");
 
+    /// <summary>The distance passes a centre a face curves about, where its offset turns inside out: a face thickened towards
+    /// its axis or centre by its radius or more (the message says the most that fits), or an offset or wall that still holds
+    /// such a face, carrying it: <c>offset.too-large</c>.</summary>
+    public static DiagnosticCode TooLarge { get; } = new("offset.too-large");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
@@ -98,7 +103,13 @@ public static class OffsetOperations
                 throw new KernelArgumentException($"Only a face or a shell can be thickened, not a {s.Type}.", nameof(shape));
             }
             NonZero(thickness, nameof(thickness));
-            return EngineOperation.Run<Solid>(range =>
+            // One face is refused at or past a centre it curves about, before OCCT turns its offset inside out (decision 2578)
+            var faces = s.AllFaces();
+            if (options.CheckResult && faces.Length == 1 && OffsetLimits.Thickening(faces[0], thickness) is { } tooLarge)
+            {
+                return Result<Built<Solid>>.Failure([tooLarge]);
+            }
+            Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
             {
                 var offset = new MakeOffset();
                 offset.Initialize(s, thickness, options.Tolerance, options.Mode, options.Intersection, options.SelfIntersection,
@@ -110,6 +121,11 @@ public static class OffsetOperations
                 }
                 return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
             }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
+            // A shell of several faces can lose one that closes up, but not keep it
+            return options.CheckResult && faces.Length > 1 && made.TryGetValue(out Built<Solid>? built)
+                   && OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), "The thickened solid") is { } kept
+                ? Result<Built<Solid>>.Invalid(built, kept, made.Diagnostics)
+                : made;
         }
 
         /// <summary>
@@ -244,9 +260,13 @@ public static class OffsetOperations
         Diagnostic? Wrong(Built<T> result, JoinKind join)
         {
             Shape shape = result.Shape.AsShape();
-            return OffsetVolumes.Check(input, distance, join, reversed ? shape.Reversed() : shape, what, isWall);
+            return OffsetVolumes.Check(input, distance, join, reversed ? shape.Reversed() : shape, what, isWall)
+                   ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what);
         }
     }
+
+    // What became of a shape in an offset
+    private static Func<Shape, IEnumerable<Shape>> Images(ShapeHistory history) => s => history.Generated(s).Concat(history.Modified(s));
 
     private static Result<Built<Shape>> OffsetShape(Shape s, double distance, OffsetOptions options, IProgress<double>? progress,
                                                     CancellationToken cancellationToken) =>

@@ -649,7 +649,12 @@ public static partial class SolidExtensions
         };
         var thickened = surface.AsShape().Thicken(adjusted, options);
         if (!thickened.TryGetValue(out var solid))
-            throw Failures.Expected(ModelingDiagnostics.ThickenFailed, "The surface can't be thickened.", thickened);
+            // A thickness past a centre the face curves about says the most that fits (decision 2582)
+            throw Failures.Expected(ModelingDiagnostics.ThickenFailed,
+                                    thickened.Error?.Code == OffsetOperations.TooLarge
+                                        ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
+                                        : "The surface can't be thickened.",
+                                    thickened);
         return (solid.Shape);
     }
 }

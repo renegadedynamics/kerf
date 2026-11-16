@@ -292,6 +292,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `offset.crosses-itself` | `Offset2D` | The planar offset was made but crosses itself, or one of its loops crosses another, so it's refused; the message says where (decision 2422) |
 | `offset.wrong-side` | `Offset2D` | The planar offset of closed wires was made but a loop of it lies on the other side of the wires than asked (inside for outwards, outside for inwards), so it's refused; the message says where (decision 2443) |
 | `offset.join-changed` | `Offset`, `Hollow` (warning) | Round joins failed at an apex, so the result was made with mitred joins, and passed its checks |
+| `offset.too-large` | `Thicken`, `Offset`, `ThickSolid`, `Hollow` | A face would be moved past a centre it curves about (a cylinder's or cone's axis, a sphere's centre, a torus's tube or axis), where its offset turns inside out: a face thickened that far is refused, saying the most that fits; an offset, wall or shell's thickening that still holds a face moved past it fails, carrying what was made (decision 2582) |
 | `draft.face-failed` | `FeatureOperations.Draft` | A face can't be drafted, with the face |
 | `feature.failed` | `FeatureOperations` | A feature failed with no status |
 | `meshing.faces-not-meshed` | `Mesher` (warning) | Some faces couldn't be meshed: they have no triangles |
