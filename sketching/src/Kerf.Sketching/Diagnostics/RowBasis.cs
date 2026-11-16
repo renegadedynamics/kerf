@@ -5,7 +5,7 @@ namespace Kerf.Sketching.Diagnostics;
 /// a Householder QR of the rows as columns, without pivoting, in which a row that lies within the span of those accepted
 /// before it, to a relative tolerance, is refused instead of reflected. So the rows accepted are the first independent
 /// ones in the order given, and those refused are each a combination of rows accepted before them: the order decides
-/// which of a dependent set is named (decision 31003: only + − × ÷ and √, every sum in a fixed order).
+/// which of a dependent set is named (decision 2482: only + − × ÷ and √, every sum in a fixed order).
 /// </summary>
 /// <remarks>
 /// After k rows are accepted, Qᵀ = Hₖ⋯H₁; for any vector g, the first k elements of Qᵀg are its coordinates in the

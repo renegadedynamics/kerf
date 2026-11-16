@@ -1,8 +1,8 @@
 # Diagnostics
 
-What a solve says about a sketch beyond its solved positions (unit 17B; `Diagnostics/`; decisions 31201 to 31219 in
+What a solve says about a sketch beyond its solved positions (unit 17B; `Diagnostics/`; decisions 2500 to 31219 in
 `kernel/docs/decisions.d/17b.md`): the degrees of freedom and what can still move, redundant constraints, conflicting
-constraints, a solve that didn't converge, flips, and driven dimensions. Every part follows decision 31003: only
+constraints, a solve that didn't converge, flips, and driven dimensions. Every part follows decision 2482: only
 + − × ÷ and √ on the numbers, every sum in a fixed order, every list in the order of ids (ordinal), ties broken by id.
 So the same sketch built in any order gives the same diagnostics, the same ids in the same order and the same numbers to
 the bit (`DiagnosticsTests.Every_diagnostic_is_the_same_in_any_order_of_building`).
@@ -161,7 +161,7 @@ only where it is more than the tolerance both drawn and solved:
 | `Tangent` at end points, two arcs | dot(P₁ − c₁, P₂ − c₂)/\|P₂ − c₂\| | the same |
 | `Symmetric` about a line | the first point's side of the line | "'s' has 'p' and 'q' swapped across 'axis'" |
 
-Tangency between curves, signed distances and angles keep their side or sense by their equations (decision 31104), so
+Tangency between curves, signed distances and angles keep their side or sense by their equations (decision 2486), so
 they can't flip. One `sketching.flipped` warning lists every flip, arcs by id then constraints by id; its ids are the
 entities, then the constraints concerned.
 

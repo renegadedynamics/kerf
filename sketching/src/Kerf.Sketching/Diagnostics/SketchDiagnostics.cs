@@ -25,7 +25,7 @@ internal sealed record Diagnosis(SketchIssue? Error, ImmutableArray<SketchIssue>
 /// The diagnostics of a solve (unit 17B; sketching/docs/diagnostics.md): the degrees of freedom and what is free, from the
 /// rank of the Jacobian at the solution; redundant constraints, by building a basis of its rows in id order; the
 /// smallest conflicting set, by a search over subsets re-solved from the drawing, certified by the Jacobian's structure;
-/// flips, by the signs of the drawing's configuration. Deterministic under decision 31003: only + − × ÷ and √ on the
+/// flips, by the signs of the drawing's configuration. Deterministic under decision 2482: only + − × ÷ and √ on the
 /// numbers, every sum in a fixed order, every list in the order of ids (ordinal), ties broken by id.
 /// </summary>
 internal static class SketchDiagnostics
