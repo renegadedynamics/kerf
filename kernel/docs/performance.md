@@ -2565,9 +2565,9 @@ processes of phase19/base (c0a5a08b9, 0.8.0's code) and the branch.*
 
 | Case | Where it goes | Done |
 |---|---|---|
-| The shaft gauge, 3.4 GB a build | ChFi3d's test of tangency 2.5% of the build, over half its chamfer's 143 MB; the progress lock 3.4% of the threads' time; `Tool.CurveOnPlane` 7.8% (its key 2.1%, copies 1.6%); the pave filler 58.5% | the test's samples (32502), the lock (32503) |
-| The enclosure, 2.8 GB a build | the pave filler 54%; the volume check 15% of bytes, 19% of time; placements 9% (2.7% in `CurveOnPlane`'s key); maps of ancestors 8% (`FillInternalShapes` 1.6%); 37% of the threads' time stopped for collections | the maps (32504) |
-| Ordinary chamfers, 2 to 5 MB | ChFi3d about half, the validity check 21%, the limit checks 3% to 8%, the contours 7.6%, the history 4.5%, the self-crossing check 4% | left (32506, 32507) |
+| The shaft gauge, 3.4 GB a build | ChFi3d's test of tangency 2.5% of the build, over half its chamfer's 143 MB; the progress lock 3.4% of the threads' time; `Tool.CurveOnPlane` 7.8% (its key 2.1%, copies 1.6%); the pave filler 58.5% | the test's samples (2570), the lock (2571) |
+| The enclosure, 2.8 GB a build | the pave filler 54%; the volume check 15% of bytes, 19% of time; placements 9% (2.7% in `CurveOnPlane`'s key); maps of ancestors 8% (`FillInternalShapes` 1.6%); 37% of the threads' time stopped for collections | the maps (2572) |
+| Ordinary chamfers, 2 to 5 MB | ChFi3d about half, the validity check 21%, the limit checks 3% to 8%, the contours 7.6%, the history 4.5%, the self-crossing check 4% | left (2574, 2575) |
 | Bento's examples | the test of tangency 1.5%, the progress lock 1.6% of time, the limit checks 0.3% | as above |
 
 **What changed** (decisions 2570 to 2573), every result the same to the last bit:
