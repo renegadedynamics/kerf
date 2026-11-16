@@ -8,7 +8,7 @@ Each run of the rig (`kernel/tools/bench.ps1`) is named after its date and commi
   one line each (`group/grid/case: STATUS`), from `kernel/tools/quiet-release.sh` in the same quiet window.
 
 `releases.txt` names each release's run, oldest first. `kernel/tools/perf-summary.py` shows them side by side, and
-`kernel/tools/quiet-release.sh` compares a new run with the last, its bench and its corpus (decision 32301). A release
+`kernel/tools/quiet-release.sh` compares a new run with the last, its bench and its corpus (decision 2565). A release
 adds its line, its run's three files and its row in `performance.md`.
 
 Two runs have a `.tsv` alone, kept from outside the repository: `2026-11-13-d0e4d369b` (0.5.1's run) and
