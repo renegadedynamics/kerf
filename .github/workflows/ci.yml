@@ -1,4 +1,4 @@
-# Kerf's continuous integration (unit 19B; kernel/docs/ci.md, decision 32401). Windows x64 is the reference: Kerf.slnx
+# Kerf's continuous integration (unit 19B; kernel/docs/ci.md, decision 2587). Windows x64 is the reference: Kerf.slnx
 # built and every suite run, as the merge gate does, and the packages packed and checked. Linux x64 and macOS arm64 build
 # it and run the suites whose results don't hang on the C runtime's last bits; Linux runs the bit-exact suites too, as a
 # report of where its results differ from Windows'; and both run the Windows packages' smoke test, Kerf.Sketching's solved
