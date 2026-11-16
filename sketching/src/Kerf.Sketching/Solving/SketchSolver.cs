@@ -8,7 +8,7 @@ namespace Kerf.Sketching.Solving;
 /// <summary>
 /// The solve (sketching/docs/solver.md): Newton's method with Levenberg–Marquardt damping from the drawn positions, each
 /// step the least-squares solution of [J; √λ·I]·δ ≈ [−r; 0] by <see cref="DenseQr"/>, then the checks no equation can
-/// make, and the result. Everything in it is deterministic (decision 31003): only + − × ÷ and √ on the numbers solved,
+/// make, and the result. Everything in it is deterministic (decision 2482): only + − × ÷ and √ on the numbers solved,
 /// each sum in a fixed order, no parallelism, and no dictionary's order deciding anything.
 /// </summary>
 internal static class SketchSolver

@@ -475,7 +475,7 @@ public sealed class ConstrainedSketch
     /// <summary>
     /// Solves the sketch from where it is drawn: Newton's method with Levenberg–Marquardt damping, to the nearest
     /// positions where every constraint holds within <see cref="Tolerance"/>, deterministically (the same numbers, bit for
-    /// bit, on every platform and runtime Kerf runs on; decision 31003). A success carries the solved geometry and the
+    /// bit, on every platform and runtime Kerf runs on; decision 2482). A success carries the solved geometry and the
     /// driven dimensions; a failure says why (<see cref="SketchCodes"/>) and carries the last positions reached
     /// (<see cref="Result{T}.TryGetInvalid"/>).
     /// </summary>

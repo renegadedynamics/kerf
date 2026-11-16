@@ -2,7 +2,7 @@
 
 Kerf.Sketching is written for Kerf. It contains no code ported from another constraint solver: its equations, its
 Levenberg–Marquardt iteration and its QR factorisation are written from the published methods (sketching/docs/solver.md
-cites them). No GPL or LGPL code was read for it (decision 31001's clean-room rule). Its package ships no native
+cites them). No GPL or LGPL code was read for it (decision 2480's clean-room rule). Its package ships no native
 libraries.
 
 ## Kerf.Modeling and Kerf.Kernel

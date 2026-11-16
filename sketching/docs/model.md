@@ -1,6 +1,6 @@
 # The sketch model
 
-Kerf.Sketching's model (unit 17A; decisions 31001 to 31003 and 17A's own, `kernel/docs/decisions.d/17a.md`). The
+Kerf.Sketching's model (unit 17A; decisions 2480 to 2482 and 17A's own, `kernel/docs/decisions.d/17a.md`). The
 equations each constraint becomes are in [equations.md](equations.md); the solve in [solver.md](solver.md).
 
 ## A sketch is a value
@@ -30,7 +30,7 @@ it moves as little as it can.
 | `SketchCircle` | `Circle(id, center, radius)` | `id.center` | `Center`, `Radius` (a variable of its own) |
 | `SketchArc` | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` | `Center`, `Start`, `End`; `Radius`, `SweepAngle` |
 
-An arc runs counter-clockwise from its start to its end (decision 31002): three ordinary points and one equation of its
+An arc runs counter-clockwise from its start to its end (decision 2481): three ordinary points and one equation of its
 own, |start − centre| = |end − centre|, so its radius and sweep are measured, not held. Drawn, the two distances may
 differ; the solve evens them out. `Radius` is |start − centre|; `SweepAngle` is the counter-clockwise angle from start
 to end, in [0°, 360°), by Kerf's own atan2 ([determinism.md](determinism.md)).

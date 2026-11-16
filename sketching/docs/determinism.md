@@ -1,7 +1,7 @@
 # Determinism
 
 A solve gives the same numbers bit for bit on every platform Kerf runs on, desktop (x64, arm64) and the browser,
-interpreted and AOT (decision 31003; Swarf caches results by their inputs and exports C# that must give the same
+interpreted and AOT (decision 2482; Swarf caches results by their inputs and exports C# that must give the same
 geometry). This is how.
 
 ## The rules

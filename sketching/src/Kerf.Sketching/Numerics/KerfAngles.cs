@@ -1,7 +1,7 @@
 namespace Kerf.Sketching.Numerics;
 
 /// <summary>
-/// Kerf's own angle functions, in degrees, from addition, subtraction, multiplication and division alone (decision 31003):
+/// Kerf's own angle functions, in degrees, from addition, subtraction, multiplication and division alone (decision 2482):
 /// <see cref="Math"/>'s trigonometry may differ in its last bits between platforms and runtimes, which IEEE 754's basic
 /// operations don't, so a reported angle and the cosine and sine of a driving one come out the same bit for bit
 /// everywhere. Each is within a few units in the last place of the true value (sketching/docs/determinism.md; checked
