@@ -553,7 +553,7 @@ public class GeomAPI_IntSSOracleTests(ITestOutputHelper output) : IDisposable
     {
         string aTests = Path.Combine(Metadata("OcctSourceDir"), "tests");
         string aResources = Path.Combine(Metadata("OcctSourceDir"), "resources", "DrawResources");
-        string aData = string.Join(';', Path.Combine(Metadata("OcctSourceDir"), "data"), Metadata("OcctTestDataDir")).Replace('\\', '/');
+        string aData = string.Join(Path.PathSeparator, Path.Combine(Metadata("OcctSourceDir"), "data"), Metadata("OcctTestDataDir")).Replace('\\', '/');
         var aCorpus = new DrawCorpus(aTests);
         var aScanner = new DrawInterpreter();
         aScanner.LoadDrawResources(aResources);

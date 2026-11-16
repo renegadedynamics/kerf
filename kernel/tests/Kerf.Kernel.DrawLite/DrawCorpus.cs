@@ -265,7 +265,7 @@ public sealed class DrawCorpus(string theTestsDirectory)
     /// </summary>
     /// <param name="theCase">The case.</param>
     /// <param name="theResourcesDirectory">OCCT's resources/DrawResources.</param>
-    /// <param name="theDataPath">CSF_TestDataPath: directories of data files, separated by ';'.</param>
+    /// <param name="theDataPath">CSF_TestDataPath: directories of data files, separated by the platform's path separator (';' on Windows, ':' elsewhere), as OCCT's _path_separator splits them.</param>
     /// <param name="theTimeLimit">The time after which the case stops ("Process killed by elapsed limit"), multiplied by <see cref="TimeScale"/>.</param>
     /// <param name="theSetup">Runs on the interpreter before the case (to remove commands, for one).</param>
     public DrawCaseRun RunAndCheck(DrawTestCase theCase, string theResourcesDirectory, string? theDataPath, TimeSpan theTimeLimit,

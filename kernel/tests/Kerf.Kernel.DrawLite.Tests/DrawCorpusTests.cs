@@ -211,7 +211,7 @@ public class DrawCorpusTests(ITestOutputHelper output)
     internal const int CorpusTimeLimitSeconds = 900;
 
     internal static string DataPath
-        => string.Join(';', Path.Combine(DrawResourcesTests.OcctSourceDirectory, "data"), DrawResourcesTests.OcctTestDataDirectory)
+        => string.Join(Path.PathSeparator, Path.Combine(DrawResourcesTests.OcctSourceDirectory, "data"), DrawResourcesTests.OcctTestDataDirectory)
                  .Replace('\\', '/');
 
     /// <summary>
