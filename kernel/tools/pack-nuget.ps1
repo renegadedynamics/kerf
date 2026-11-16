@@ -524,7 +524,7 @@ sealed class SecondCopy() : AssemblyLoadContext("second copy", isCollectible: tr
       $built = [IO.File]::ReadAllBytes((Join-Path $bin "$($p.Name).dll"))
       if (-not (Test-IlOnly (Get-PeHeader $built)) -or (Get-Hash $built) -ne (Get-Hash ([IO.File]::ReadAllBytes($p.Target)))) { throw "$($p.Name) for $rid isn't lib's IL" }
     }
-    "Built for ${rid}: $(@($projects | ForEach-Object { $_.Name }) -join ', ') are lib's IL, for any CPU"
+    "Built for ${rid}, lib's IL, for any CPU: $(@($projects | ForEach-Object { $_.Name }) -join ', ')"
   }
   if ($withSketching) {
     $distinct = @($bits | ForEach-Object { $_.Bits } | Sort-Object -Unique)
