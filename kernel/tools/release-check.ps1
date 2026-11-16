@@ -27,6 +27,10 @@
   A case the last release can't run (it uses a later API) has no baseline: it's checked against its fixed result only,
   and named. -Explained lists cases whose stop has been explained (a decision says why): they're shown, and don't stop it.
 
+  Kerf.Sketching isn't checked here (decision 31401): it has no release on nuget.org to compare with yet, and the users'
+  cases are parts, which don't use it. Its packages in -CandidatePackages' folder are ignored; pack-nuget.ps1's smoke
+  test solves sketches on them.
+
   Exit codes: 0, nothing stops the release; 1, a case stops it, or the check couldn't run.
 .PARAMETER Last
   The last release's version on nuget.org. By default the newest version there that isn't a prerelease.

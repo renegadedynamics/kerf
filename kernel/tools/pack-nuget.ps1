@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Packs Kerf: the kernel's four assemblies and the modelling layer over them, and Kerf.Sketching, the constraint solver
   over the modelling layer, as NuGet packages, ready for nuget.org.

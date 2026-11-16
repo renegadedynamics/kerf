@@ -60,6 +60,10 @@ As 0.4.0 was prepared (decision 2002), with the release check since unit 13C (de
 3. **The rig, on a quiet machine:** `kernel/tools/bench.ps1 -Compare` the run named last in decisions.md; its run goes in
    `kernel/docs/benchmarks/`, and a decision makes it the one to compare with.
 4. **The packages:** `kernel/tools/pack-nuget.ps1`, which builds the committed HEAD and runs its smoke test on them.
+   It packs Kerf.Sketching with the five, on its own version line (`sketching/Directory.Build.props`, `-SketchingSuffix`),
+   depending on the Kerf.Modeling packed with it; `-Packages Kerf` leaves it out, and `-Packages Sketching
+   -SketchingDependsOn <version>` packs a solver release or preview alone, against a Kerf.Modeling that exists
+   (decision 31401). Kerf.Sketching's CHANGELOG is `sketching/CHANGELOG.md`.
 5. **The release check:** `kernel/tools/release-check.ps1 -CandidatePackages <pack-nuget.ps1's folder> -Out
    kernel/docs/benchmarks/<date>-release-check.txt`. It runs users' cases on the last release's packages from nuget.org
    and on the new ones, and exits non-zero naming any case more than 20% slower or giving a different result
