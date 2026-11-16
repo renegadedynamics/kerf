@@ -3,7 +3,7 @@ namespace Kerf.Sketching.Solving;
 /// <summary>
 /// The rows' second derivatives and the variables each reads (unit 17C): what the nearest-point and dragging phases need
 /// for Newton's method on the Lagrangian (sketching/docs/dragging.md). Only + − × ÷ and √, each sum in the order written
-/// (decision 31003).
+/// (decision 2482).
 /// </summary>
 internal static partial class Equations
 {

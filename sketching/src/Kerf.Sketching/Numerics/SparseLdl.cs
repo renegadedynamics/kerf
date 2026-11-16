@@ -5,7 +5,7 @@ namespace Kerf.Sketching.Numerics;
 /// sketching/docs/solver.md): one node for each variable (0..n−1) and one for each row (n..n+m−1); a row joined to the
 /// variables it reads, and those variables joined to one another (H, the Hessian of the Lagrangian, couples them). It is
 /// worked out from the pattern alone, never the values, so it depends only on which rows read which variables, and a
-/// solve that reuses it does exactly the arithmetic of one that works it out afresh (decision 31003).
+/// solve that reuses it does exactly the arithmetic of one that works it out afresh (decision 2482).
 /// </summary>
 /// <remarks>
 /// The elimination order is minimum degree, by eliminating nodes on the graph one at a time, the node of least degree
@@ -279,7 +279,7 @@ internal sealed class KktPattern
 
 /// <summary>
 /// The numbers of an LDLᵀ factorisation in a <see cref="KktPattern"/>, left-looking, column by column in elimination order,
-/// every update in a fixed order (decision 31003). No pivoting: the caller makes the matrix quasi-definite, or checks the
+/// every update in a fixed order (decision 2482). No pivoting: the caller makes the matrix quasi-definite, or checks the
 /// inertia (<see cref="PositivePivots"/>) and makes it so.
 /// </summary>
 internal sealed class SparseLdl

@@ -5,7 +5,7 @@ namespace Kerf.Sketching.Solving;
 /// <summary>
 /// The nearest-point phase and dragging (unit 17C; sketching/docs/solver.md and dragging.md): Newton's method on the
 /// Lagrangian of "least squared distance from an anchor, subject to the equations", with its second derivatives, by the
-/// same sparse LDLᵀ as the damped phase. Deterministic as the rest (decision 31003).
+/// same sparse LDLᵀ as the damped phase. Deterministic as the rest (decision 2482).
 /// </summary>
 internal static partial class SketchSolver
 {

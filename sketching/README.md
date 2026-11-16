@@ -42,6 +42,8 @@ null, a negative length) throws an `ArgumentException`; what a maker's sketch ca
 - [docs/equations.md](docs/equations.md): every constraint's equations, the checks made after the solve, and how
   driven dimensions are measured.
 - [docs/solver.md](docs/solver.md): the solve, its tolerance and when it stops.
+- [docs/dragging.md](docs/dragging.md): dragging points (`Solve(SketchSolveOptions)`), re-solving from a previous
+  solution with exactly the numbers of a solve from scratch, and the timings, desktop and browser.
 - [docs/determinism.md](docs/determinism.md): the rules that make a solve the same bit for bit everywhere, and why
   `a * b + c` isn't fused.
 
