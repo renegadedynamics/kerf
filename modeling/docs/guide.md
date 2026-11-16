@@ -260,10 +260,9 @@ Pappus: that top rim at 4 is a cone down to the bottom rim on a disc of radius 1
 at 5 leave two cones base to base. So are two rims sharing a wall when one is convex and the other concave (a blind
 hole's top and floor, a boss's top and root), a hole's rims rounded with a plate's other edges, and an L's upright edges where
 they use up its arms' ends. The arm of a face that isn't four-sided is a width too: an L's top loop, its arms 6 wide,
-fits 3, not the 8 of its sides, and builds there (a chamfer there can't be built yet). Below that limit an L's top loop
-is slightly off at its inner corner, where OCCT mitres the two fillets and the ball should pivot (1615.215 for
-1615.236 at 1 on an L 20 by 20 with arms 6 wide, 8 tall); Kerf's construction there is right but costly, and not yet
-used. Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
+fits 3, not the 8 of its sides, and builds there (a chamfer there can't be built yet). Round such a re-entrant corner
+the ball pivots, and Kerf builds that where OCCT mitres the two fillets, which takes off a little too much (1615.236
+where OCCT gave 1615.215 at 1 on an L 20 by 20 with arms 6 wide, 8 tall); it costs more there, for now. Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Kind` (`Arc`, `Intersection`) and `Side` in `OffsetOptions`.
 

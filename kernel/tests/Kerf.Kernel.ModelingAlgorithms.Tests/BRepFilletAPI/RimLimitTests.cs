@@ -3,7 +3,6 @@
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Construction.Api;
-using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -185,21 +184,19 @@ public class RimLimitTests
     private static Edge[] TopLoop(Shape shape) => [.. shape.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 8) < 1e-9))];
 
     [Fact]
-    public void Round_a_re_entrant_corner_the_ball_pivots_where_ChFi3d_mitres()
+    public void Round_a_re_entrant_corner_the_ball_pivots_where_ChFi3d_mitred()
     {
-        // ChFi3d carries the two cylinders past the L's inner corner until they meet: valid, and 1615.215 at 1 where the plan inset
-        // gives 1615.236. Kerf's construction pivots the ball there and is right; it isn't called in ChFi3d's place yet, as it costs
-        // some twenty times the bytes (decision 32104). This records both
+        // ChFi3d carried the two cylinders past the L's inner corner until they met: valid, and 1615.215334 at 1 where the plan inset
+        // gives 1615.235908. Kerf's construction, which pivots the ball there and is checked against the planes, is taken in its place
+        // (decision 32104)
         Shape l = L();
-        Assert.Equal(1615.215334, Volume(l.Fillet(TopLoop(l), 1)), 1e-6);
         foreach (double r in new[] { 0.5, 1, 2, 2.99 })
         {
-            FilletSpec[] specs = [.. TopLoop(l).Select(e => new FilletSpec(e, r))];
-            EngineOutcome pivoted = FilletLimits.PivotsInstead(l, specs, FilletOptions.Default)!.Value;
-            Shape made = pivoted.Shape();
-            Assert.Equal(LTopLoop(r), made.IntegrateVolume(), 1e-6);
-            Assert.Contains(made.AllFaces(), f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Torus);
+            Result<Built<Shape>> made = l.Fillet(TopLoop(l), r);
+            Assert.Equal(LTopLoop(r), Volume(made), 1e-6);
+            Assert.Contains(made.Value.Shape.AllFaces(), f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Torus);
         }
+        Assert.Equal(1615.235908, Volume(l.Fillet(TopLoop(l), 1)), 1e-6);
     }
 
     [Fact]
