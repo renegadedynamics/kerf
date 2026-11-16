@@ -2556,12 +2556,12 @@ judges them in order: the enclosure 4,129 to 3,869 ms on 2 processors (loaded ma
 
 ## Wasteful cases, closed out (unit 19C)
 
-*16 November 2026, decisions 32501 to 32509. Two other helpers shared the machine: **times here are from a loaded machine**
+*16 November 2026, decisions 2569 to 2577. Two other helpers shared the machine: **times here are from a loaded machine**
 and decide nothing. Shares are EventPipe allocation ticks and CPU samples of each case run warm in one process on 4
 processors (`tools/alloc-report.cs`, and the samples' stacks); before and after are bytes on every thread, alternate
 processes of phase19/base (c0a5a08b9, 0.8.0's code) and the branch.*
 
-**The list** (decision 32501), by what a user would notice, from 0.8.0's bench and the users' cases:
+**The list** (decision 2569), by what a user would notice, from 0.8.0's bench and the users' cases:
 
 | Case | Where it goes | Done |
 |---|---|---|
@@ -2570,7 +2570,7 @@ processes of phase19/base (c0a5a08b9, 0.8.0's code) and the branch.*
 | Ordinary chamfers, 2 to 5 MB | ChFi3d about half, the validity check 21%, the limit checks 3% to 8%, the contours 7.6%, the history 4.5%, the self-crossing check 4% | left (32506, 32507) |
 | Bento's examples | the test of tangency 1.5%, the progress lock 1.6% of time, the limit checks 0.3% | as above |
 
-**What changed** (decisions 32502 to 32505), every result the same to the last bit:
+**What changed** (decisions 2570 to 2573), every result the same to the last bit:
 
 | Bytes, MB | phase19/base | branch | |
 |---|---:|---:|---:|
@@ -2589,9 +2589,9 @@ analysis too, the gauge −3.2%; the internal shapes' maps, the enclosures −1.
 gauge −1.0%; the classifier's copies, the gauge −0.5%; the progress lock, no bytes, 3.4% of the gauge's threads' time to
 0.0% (0.6% of the enclosure's).
 
-**Left** (decisions 32506, 32507): the limit checks build their own map of the faces round the edges, three on a chamfer of
+**Left** (decisions 2574, 2575): the limit checks build their own map of the faces round the edges, three on a chamfer of
 edges at corners, and read widths through small LINQ temporaries, 2% to 4% of operations of a few megabytes; the volume and
 validity checks, which are proofs; `CurveOnPlane`'s key, whose chain lets moved copies share projections; copies for
 callers that keep the curve; the validity analyzer's locks (0.8% of time); the collections' share, which follows the
-bytes. **15F is closed** (decision 32509). The times, and the release bench against 0.8.0's, are for a quiet window:
+bytes. **15F is closed** (decision 2577). The times, and the release bench against 0.8.0's, are for a quiet window:
 `quiet-19c.sh` in kerf-tools `work/wt-19c-quiet`.
