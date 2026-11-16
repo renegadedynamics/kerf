@@ -2,6 +2,9 @@
 
 > **Agreed, 16 November 2026** (the owner). Swarf is now the priority client; Kerf stops optimising for Bento. 0.8.0
 > ships Kerf and Kerf.Sketching together, both at 0.8.0, and Kerf.Sketching leaves preview with it.
+>
+> **0.8.0 prepared, 16 November 2026** (decision 2563), for the owner to publish, six packages with Kerf.Sketching's
+> first. What's left is in "After 0.8.0" below.
 
 ## The goal
 
@@ -37,4 +40,17 @@ become wrong, succeed past its limit or change an existing result's volume.
 ## Release
 
 0.8.0, as 0.7.0 (decision 2521): a quiet window for the corpus and bench, the release check against 0.7.0's packages,
-the guide's examples on the packages, `gather-fragments.pl`; Kerf.Sketching packed with the five at 0.8.0.
+the guide's examples on the packages, `gather-fragments.pl`; Kerf.Sketching packed with the five at 0.8.0. Done on 16 November (decision 2563): the corpus identical to 0.7.0's, speed level, the
+release check passing; the rig's baseline is now 0.8.0's run (2564).
+
+## After 0.8.0
+
+- **The limit cases still refused** (28 of the sweep's 254), each loudly: prism chamfers at three-edge corners that
+  aren't square, the L and T extrusions' every edge and corner chamfers, the square pyramid's apex, the tapered box's
+  corners, and the through-hole plate chamfered on every edge.
+- **The pivot construction's cost:** a fillet round a re-entrant corner now rolls round it, correctly, at up to about 20
+  times the bytes on that corner (decision 2559); make `BuildCorners` cheaper.
+- **Run on macOS and Linux:** the owner tests macOS after 0.8.0's release, and Linux before 1.0.
+- **The browser:** AOT timings and the thread cap (phase 16), when the browser becomes a priority.
+- **Phases 15's and 16's older follow-ups,** only if they cause trouble.
+- **A logo:** two rounds of options, none chosen yet.

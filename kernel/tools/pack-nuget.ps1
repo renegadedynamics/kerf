@@ -8,8 +8,8 @@
   packages, each depending on the one below at the same version. The repository's committed HEAD is copied (git
   archive) into a work folder and built there, so nothing is written into the checkout.
 
-  Kerf.Sketching (sketching/) has a version line of its own (decision 2201): its VersionPrefix, from 0.1.0, and
-  -SketchingSuffix. It is packed with the five by default, or without them (-Packages Sketching), or they without it
+  Kerf.Sketching (sketching/) is versioned with Kerf from 0.8.0 (decision 2538): its VersionPrefix, kept equal to
+  Kerf's, and -SketchingSuffix for a label of its own. It is packed with the five by default, or without them (-Packages Sketching), or they without it
   (-Packages Kerf). It depends on Kerf.Modeling, and that dependency is always a version that exists (decision 2497):
   packed with the five, the Kerf.Modeling packed with it; packed alone, the version -SketchingDependsOn names, which is
   required and must be found before anything is built, in -DependencySource or on nuget.org. Never a label carried over:
@@ -38,7 +38,7 @@
 
   With Kerf.Sketching, the smoke test also restores it with the Kerf.Modeling it depends on, which must be the version
   meant, solves a 40 x 20 rectangle drawn roughly and makes its face (800 mm2) and solves a slot; the solved numbers must
-  be the same to the bit in every run, the JIT's and the ReadyToRun publish's alike (decision 2203). Kerf.Sketching gets
+  be the same to the bit in every run, the JIT's and the ReadyToRun publish's alike (decision 2482). Kerf.Sketching gets
   the same checks as the five. Packed alone, the five come from the Kerf.Modeling it depends on and their builds aren't
   checked, only listed.
 .PARAMETER Suffix
@@ -49,7 +49,7 @@
   against an existing Kerf.Modeling (-SketchingDependsOn).
 .PARAMETER SketchingSuffix
   Kerf.Sketching's prerelease label, after its own VersionPrefix (sketching/Directory.Build.props): preview.2 gives, say,
-  0.1.0-preview.2. Without it, Kerf.Sketching's release.
+  0.8.0-preview.2. Without it, Kerf.Sketching's release.
 .PARAMETER SketchingDependsOn
   The Kerf.Modeling version Kerf.Sketching depends on. Required with -Packages Sketching, where it must exist in
   -DependencySource or on nuget.org, and be a build of this checkout's Kerf.Modeling VersionPrefix (Kerf.Sketching is
@@ -350,7 +350,7 @@ if (fromGltf.Faces().Count == 0) throw new Exception("glTF read back no faces");
 
 '@
   # Kerf.Sketching: a rectangle and a slot drawn roughly and solved, the rectangle made a face; the solved numbers'
-  # bits are printed, for the script to compare between builds (decision 2203)
+  # bits are printed, for the script to compare between builds (decision 2482)
   $sketchingTest = @'
 var rectangle = new Kerf.Sketching.ConstrainedSketch(Plane.XY)
     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))

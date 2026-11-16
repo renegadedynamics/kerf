@@ -5,6 +5,63 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+## 0.8.0
+
+- **`Fillet` and `Chamfer` at their limiting sizes,** as a novice expects: a cube filleted 5 on every edge is a ball, and
+  chamfered 5 an octahedron; a cylinder's rims chamfered to its radius are a bicone. The limit a refusal states is the
+  real one, and a size within tolerance of it is the limit.
+- **Constrained sketches:** Kerf.Sketching 0.8.0, released with Kerf, solves sketches of points, lines, circles and
+  arcs; the guide's new section 10 shows it, feeding `MakeFace` and `MakeRegions`.
+- **Breaking:** the package carries IL only; a fillet round a re-entrant corner that was wrong now rolls round it, or
+  fails.
+
+
+- **The guide has a section on constrained sketches** (section 10; Common mistakes and Coming from build123d are now 11
+  and 12): Kerf.Sketching, the 2D constraint solver in a package of its own, and how its solutions become faces with
+  `MakeFace` and `MakeRegions`. build123d has no solver; `name-map.md` says so.
+- **`Chamfer` at its limit, within tolerance either way, is the limit, as `Fillet` is:** a cylinder of 5 by 10 with its
+  top rim chamfered 5 + 1e-9 is the same cone on a cylinder as at 5, where it failed, and 10 − 1e-9 on one edge of a
+  10 mm cube is half the cube. A length a hair short of a limit that can't be built yet now fails as the limit does,
+  where it built a sliver face 1e-9 wide (the kernel's decision 2523). **What a chamfer too large says fits is the real
+  limit:** on a cylinder of 5 by 4, 20 on its top rim said 5, and then 4 at 5; it now says 4 at once, and 2 for both
+  rims, as `Fillet` does (decision 2524). Guide: section 5.
+- **Breaking: the package carries IL only,** in `lib/net10.0`, the same file on every platform, and no longer the
+  ReadyToRun build for Windows x64 in `runtimes/win-x64/lib/net10.0`: the third change to its layout in three releases.
+  No code changes, but a fresh process compiles Kerf with the JIT as it goes, so its first operations are slower on
+  Windows x64. **An application that wants faster startup sets `PublishReadyToRun` when it publishes**
+  (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`), which compiles Kerf ahead of time with it. The kernel's
+  CHANGELOG says more (its decision 2537).
+- **`Chamfer` at its limit where faces close to a point or a line is built** on boxes, prisms and other convex solids
+  of flat faces, one length on both faces: a 10 mm cube's every edge at 5 is an octahedron (166.667), its top loop at 5
+  a pyramid on a box (666.667), two or three edges at a corner at 10 the rest past those planes, where all of these
+  failed; checked by their volume, and the same within the tolerance either way (the kernel's decision 2554).
+  **`MaxChamfer` and the limit a failure states are right on flat faces that aren't four-sided:** a hexagonal prism's top
+  closes to its centre at its apothem, 4.330127019 for a radius of 5, where 8, its sides' height, was said; past it,
+  `Chamfer` refuses at once, "the most that fits is 4.330127019, where its edge on a face beside them closes to a
+  point" (decision 2555). Guide: section 5.
+- **`Fillet` and `Chamfer` at their limits on prisms whose faces don't meet at right angles** (hexagonal, triangular,
+  pentagonal prisms, wedges): the limit now counts a face that's a convex polygon, used up where the contact lines of the
+  edges on it leave nothing of it, so a hexagonal prism's top loop says 4.330127019, its apothem, where it said 8, and a
+  triangle's top its inradius; `MaxFillet`, `MaxChamfer` and the failures say so. At the limit they're built: the top loop
+  to a point, every edge of a triangular prism to a capsule, three edges at a corner, one top edge, and chamfers on edges
+  apart. **Changes a result that worked:** the hexagon's top at 4.4, built with no top face left, is refused (the kernel's
+  decisions 2560 and 2561). Guide: section 5.
+- **`Fillet` and `Chamfer` on two edges that meet at a corner at different angles** (an upright and a top edge of a
+  hexagonal prism), where OCCT's corner comes out wrong, from 4.33 on a prism of radius 5: they returned a valid but wrong
+  part, and now the chamfer is built from its planes and the fillet fails, saying so (the kernel's decision 2562).
+- **`Chamfer` at a rim's limit is built, as `Fillet` is:** a cylinder of 5 by 4 with its top rim chamfered 4, or both rims
+  at 2, both rims of a cylinder of 5 by 10 at 5 (two cones), a hole's or a boss's rims where they use up its wall, where
+  each said it couldn't be built yet. **Convex and concave edges at a limit together** are built too, fillets and
+  chamfers: a blind hole's top and floor, a boss's top and root, an L's upright edges; and **`Fillet` on a hole's rims
+  with a plate's other edges**, every edge of a plate with a hole at half its thickness. Each is checked against its
+  volume by Pappus or its section (the kernel's decision 2556). **An arm of a face that isn't four-sided is a width:**
+  an L's top loop, its arms 6 wide, says the most that fits is 3, where it said 8, and builds at 3 (decision 2557). A
+  chamfer past a face's width that came out broken says what fits (decision 2558). **Fixes a wrong result:** a fillet round a
+  re-entrant corner, as an L's top loop at its inner corner, was valid and wrong in 0.7.0, mitred where the ball pivots:
+  an L 20 by 20, arms 6 wide, 8 tall, its top loop at 1 was 1615.215334 and is now 1615.235908; such a corner costs some
+  twenty times the bytes for now. Where Kerf can't build such a corner (radii that differ there), `Fillet` now fails
+  naming it, where it returned the mitre (decision 2559). A hexagonal prism's top loop fillet fits its apothem, as its
+  chamfer does (decision 2557). Guide: section 5.
 ## 0.7.0
 
 - **New:** `MakeRegions`, a face for every bounded region of any curves in a plane, as Fusion's profiles;
