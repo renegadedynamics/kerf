@@ -28,9 +28,11 @@ Exporters3D.ExportStep(part, "part.step");
 ```
 
 Operations that can fail for an expected reason return a `Result`, whose diagnostics say why; operators throw. Shapes
-are the kernel's structs (`Kerf.Topology`), every value is immutable, and nothing native is loaded. The packages carry
-IL for every platform .NET 10 runs on, and a build compiled ahead of time (ReadyToRun) for Windows x64, which .NET uses
-there without being asked; before 0.7.0 they carried only that build, and didn't load elsewhere.
+are the kernel's structs (`Kerf.Topology`), every value is immutable, and nothing native is loaded. From 0.8.0 the
+packages carry IL only, the same files for every platform .NET 10 runs on; an application that wants faster startup
+sets `PublishReadyToRun` when it publishes, which compiles Kerf ahead of time with it ([kernel/README.md](kernel/README.md)).
+0.7.0's packages also carried a build compiled ahead of time for Windows x64, and earlier ones only that build, which
+didn't load elsewhere.
 
 For sketches drawn roughly and solved from constraints and dimensions, as a CAD program's sketcher does,
 `dotnet add package Kerf.Sketching --prerelease`: see [sketching/README.md](sketching/README.md) and the guide's section
