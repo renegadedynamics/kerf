@@ -2536,6 +2536,7 @@ public enum Kerf.Offsets.OffsetMode
 public static class Kerf.Offsets.OffsetOperations
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode JoinChanged { get; }
+  public static DiagnosticCode TooLarge { get; }
   public static Result<Built<Shape>> Offset2D(this Wire wire, double distance, Face plane, Offset2DOptions? options = default)
   public static Result<Built<Shape>> Offset2D<TShape>(this TShape shape, double distance, Offset2DOptions? options = default)
   public static Result<Built<Shape>> Offset<TShape>(this TShape shape, double distance, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
