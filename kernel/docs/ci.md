@@ -1,0 +1,86 @@
+# Continuous integration
+
+`.github/workflows/ci.yml` (unit 19B, decisions 32401 to 32405) runs on every pull request to `main` and every push to
+`main`, on GitHub's hosted runners: Windows x64 (`windows-latest`), Linux x64 (`ubuntu-latest`) and macOS arm64
+(`macos-latest`). A newer push to a pull request cancels its older run; runs on `main` each finish.
+
+## What it checks
+
+| Job | Platform | What |
+|---|---|---|
+| Build | Windows, Linux | `dotnet build Kerf.slnx -c Release`, warnings as errors |
+| *suite* (windows) | Windows | every suite, a job each, whole: Foundation, ModelingData, ModelingAlgorithms, DataExchange, DrawLite, Oracle, PublicApi, Reliability, Kerf.Modeling, Kerf.Sketching |
+| *suite* (linux) | Linux | Foundation, ModelingData, PublicApi, Reliability, Kerf.Modeling and Kerf.Sketching, less the tests listed below |
+| *suite* (linux, report) | Linux | ModelingAlgorithms, DataExchange, DrawLite and Oracle, as a report (below): the job fails only if the suite doesn't build or run |
+| Build and suites (macos) | macOS | `Kerf.slnx` built, then Kerf.Sketching, Foundation, ModelingData, PublicApi and Reliability, less the tests listed below |
+| Kerf.Modeling (macos) | macOS | Kerf.Modeling, less the tests listed below |
+| Pack (windows) | Windows | `kernel/tools/pack-nuget.ps1`, whole: the six packages packed and read back, and its smoke test in each of its six builds, Kerf.Sketching's solved bits alike in all |
+| Packages (linux, macos) | Linux, macOS | `.github/scripts/package-smoke.ps1`: the packages packed on Windows restored into a project of their own and its smoke test run, built for no runtime (the packages' IL byte for byte) and published ReadyToRun for `linux-x64` or `osx-arm64`; the bits Kerf.Sketching solved must be Windows' |
+
+Windows is the reference: its jobs are the merge gate's suites (`dotnet test Kerf.slnx -c Release`, without
+`KERF_CORPUS_FULL`), on a clean checkout. The suites run in Release, as the gate does.
+
+**Kerf.Sketching's determinism** is checked on all three: its suite, with `DeterminismTests`' and `TimingSketchTests`'
+recorded hashes, runs whole on each, and the package smoke test compares the solved bits of a rectangle and a slot,
+from the published packages, with Windows'. Decision 2482's promise holds: the same bits on Windows x64, Linux x64
+and macOS arm64, under the JIT and ReadyToRun alike.
+
+**OCCT's source and test data**, which ModelingData, ModelingAlgorithms, DataExchange, DrawLite and the oracle read
+(about 660 MB unpacked), are fetched by the repository's own scripts on a cache miss: `kernel/tools/get-occt.ps1`
+clones the tag `occt-version.json` names from OCCT's GitHub and checks its commit, and `get-occt-testdata.ps1`
+downloads the dataset from OCCT's GitHub release and checks its SHA-256. `actions/cache` keeps them per platform,
+keyed on `occt-version.json`'s hash, so a new OCCT version fetches them again. A miss costs under a minute.
+
+**The oracle's processor count.** `DistShapeShape` splits its work by processor count, as OCCT does, and the split
+decides which solutions it finds first (decision 447); the oracle's recordings were made on 24 logical processors.
+The runners have 3 or 4, where `Distmini_matches_native_values_and_solutions` fails, so the oracle's jobs set
+`DOTNET_PROCESSOR_COUNT=24` (decision 32404). Locally the rule is unchanged: run the oracle without the variable, on a
+machine with 24.
+
+## Off Windows: the kernel's results aren't Windows' to the bit
+
+`System.Math`'s sine, cosine, power, exponential and their kin call the platform's C runtime, and Windows', glibc's
+and Apple's round some results differently in the last bit. Measured on the runners (unit 19B, .NET 10.0.15): over
+100,000 fixed arguments, `Math.Sqrt` gave the same bits on all three, as IEEE 754 requires, and `Sin`, `Cos`, `Tan`,
+`Asin`, `Acos`, `Atan`, `Atan2`, `Exp`, `Log`, `Log10`, `Pow`, `Cbrt` and `Sinh` each gave different bits on each of
+the three (`Math.Tan(1e22)`, say, is `BFFA0F79C1B6B258` on Windows and `...B257` on Linux and macOS;
+`dotnet run .github/scripts/libm-probe.cs` prints the hashes). The port calls them where OCCT calls the C runtime,
+so its results off Windows can differ in the last bits from Windows', and where a result is near a threshold (a
+tolerance, a limit, whether a wire closes) the difference can change an outcome. The kernel's suites that compare
+with native OCCT's results bit for bit, as recorded on Windows x64 (the oracle, the `*NativeTests`, the corpus's
+recorded statuses), differ off Windows for that reason (decision 32402). Kerf.Sketching doesn't use `Math` in a
+solve (decision 2482), and is the same on all three.
+
+So on Linux those four suites run as a report: each job's summary lists the tests that differed. On 16 November 2026
+they were 164 of the oracle's 383, 144 of ModelingAlgorithms' 6,529, 6 of DataExchange's 478 and 4 of DrawLite's
+16,191; DrawLite's come from two corpus cases, `lowalgos/intss/bug29910_2` and `bug567_1`, whose OCCT scripts have
+TODOs of their own for Linux and for Windows, as native OCCT's results differ between them too. On macOS they don't
+run, for want of runners. The tests below are left out of the suites that otherwise pass off Windows, by name, in
+`ci.yml`'s `LINUX_FILTER` and `MACOS_FILTER`:
+
+| Test | Linux | macOS | Why |
+|---|---|---|---|
+| `Foundation: Standard_StreamInputTests.Atoi_is_the_C_runtimes` | out | out | compares with Windows' C runtime's `atoi`, called in `ucrtbase.dll`, which only Windows has |
+| `ModelingData: AdvApp2Var_ApproxAFunc2VarTests.SinCos_C0_ReproducesOcctsUnderestimatedError` | out | out | approximates sin(u)cos(v); the maximum error recorded is Windows' (1.0346934213069106E-05; Linux gives …3022869E-05) |
+| `Kerf.Modeling: ReliabilityTests.A_lofts_chamfer_that_OCCT_cant_build_is_built` | out | out | the volume differs in the fourth decimal: 740.85236 on Linux and macOS, 740.8526 on Windows |
+| `Kerf.Modeling: ReliabilityTests.A_lofts_chamfer_past_its_time_limit_fails_saying_so` | out | out | follows from the one above |
+| `Kerf.Modeling: ConstructorFailureTests.A_large_triangle_finds_its_sides` | runs | out | on macOS a 3e10 x 4e10 x 5e10 mm triangle fails, "Face can only be created with closed wires" |
+| `Kerf.Modeling: FilletRimSweepTests.Within_tolerance_of_a_limit_is_the_limit_and_it_is_built` | runs | out | at size 10000, a fillet at its limit is refused on macOS as past it |
+| `Kerf.Modeling: FilletRimSweepTests.A_fine_sweep_either_side_changes_outcome_once` | runs | out | the same limit |
+
+The three macOS-only differences are real outcomes, not last bits: a triangle 50,000 km across and fillets
+exactly at their limit, so they matter little in practice, but they are recorded (decision 32405).
+
+## Time and runners
+
+A run takes about 20 minutes (20 on 16 November 2026, from the first job's start to the last's end). On Windows the
+longest jobs bound it: ModelingAlgorithms and Kerf.Modeling, about 16 minutes each with the build; on macOS,
+Kerf.Modeling, about 15. macOS arm64 runners are scarce: a free account has 5 at a time, and jobs have waited 30
+minutes for one and been cancelled ("not acquired"), so macOS has two jobs of suites and one of packages, not one a
+suite. Actions minutes are free for a public repository.
+
+## Changing it
+
+`kernel/tools/merge/choose-suites.pl` runs no suite for a change under `.github/`: GitHub runs it on the pull request.
+A test that starts to fail off Windows for a reason of the platform's arithmetic goes in the filters and the table
+above, with its reason; anything else off Windows is a finding to report.

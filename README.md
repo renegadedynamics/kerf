@@ -1,5 +1,7 @@
 # Kerf
 
+[![CI](https://github.com/renegadedynamics/kerf/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/renegadedynamics/kerf/actions/workflows/ci.yml)
+
 A B-rep CAD kernel and modelling library for .NET, in pure managed C#.
 
 Kerf has two layers, and a constraint solver over them, each under its own licence, in its own folder:
@@ -62,6 +64,15 @@ Nothing native is built or loaded: native OCCT, and the modelling layer's native
 The kernel's oracle tests compare the port with native OCCT's results as recorded (unit 10A), so they run in
 `Kerf.slnx` like any other tests. The recordings can't be made again: they are frozen
 ([kernel/docs/oracle-testing.md](kernel/docs/oracle-testing.md)).
+
+## Continuous integration
+
+Every pull request to `main`, and every push to it, is built and tested on GitHub's runners for Windows x64, Linux
+x64 and macOS arm64 ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Windows runs every suite and packs the
+packages; Linux and macOS build `Kerf.slnx`, run the suites that don't hang on the C runtime's last bits, and run
+the packages packed on Windows, checking that Kerf.Sketching solves the same numbers, to the bit, as on Windows. What
+each platform runs, and why some of the kernel's tests compare only on Windows, is in
+[kernel/docs/ci.md](kernel/docs/ci.md).
 
 ## Credits
 
