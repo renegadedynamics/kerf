@@ -310,7 +310,7 @@ public static class FilletOperations
                     }
 
                     // Where two edges meet round a re-entrant corner, ChFi3d mitres them where the ball pivots: Kerf's construction,
-                    // which is proved, in its place where it builds them (unit 18E; the owner, decision 32104). Only such corners pay for it
+                    // which is proved, in its place where it builds them (unit 18E; the owner, decision 2559). Only such corners pay for it
                     // Or, where it can't build them, a failure saying so: ChFi3d's mitre there is wrong
                     if (options.CheckResult)
                     {

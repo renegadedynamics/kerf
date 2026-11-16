@@ -188,7 +188,7 @@ public class RimLimitTests
     {
         // ChFi3d carried the two cylinders past the L's inner corner until they met: valid, and 1615.215334 at 1 where the plan inset
         // gives 1615.235908. Kerf's construction, which pivots the ball there and is checked against the planes, is taken in its place
-        // (decision 32104)
+        // (decision 2559)
         Shape l = L();
         foreach (double r in new[] { 0.5, 1, 2, 2.99 })
         {
@@ -225,7 +225,7 @@ public class RimLimitTests
     {
         // ChFi3d mitres the corner whatever the radii: the L's top loop with its inner two edges at 1 + 1e-6 and the rest at 1 gave
         // 1615.215322, where 1 gives 1615.235908, a jump no radius 1e-6 larger makes. Kerf's construction takes one radius, so it fails,
-        // naming the corner (decision 32104)
+        // naming the corner (decision 2559)
         Shape l = L();
         Edge[] top = TopLoop(l);
         static bool Inner(Edge e) => e.AllVertices().Any(v => Math.Abs(v.Point.X - 6) < 1e-9 && Math.Abs(v.Point.Y - 6) < 1e-9);

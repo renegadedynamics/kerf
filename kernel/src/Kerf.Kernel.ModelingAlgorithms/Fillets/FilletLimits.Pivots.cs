@@ -16,7 +16,7 @@ namespace Kerf.Fillets;
 /// ChFi3d instead carries the two cylinders on past the corner until they meet, which takes off more, so its result there, though valid,
 /// is wrong: an L of 20 with arms 6 wide and 8 tall, its top loop at 1, 1615.215 for 1615.236. Where Kerf's construction builds the edges
 /// asked, which its check against the planes proves, it's taken in ChFi3d's place. It costs some twenty times ChFi3d's bytes there (52.9 MB
-/// for 2.56 MB on that L), which the owner accepted, correct results first (decision 32104); a fillet with no such corner doesn't pay it.
+/// for 2.56 MB on that L), which the owner accepted, correct results first (decision 2559); a fillet with no such corner doesn't pay it.
 /// </summary>
 internal static partial class FilletLimits
 {
@@ -50,7 +50,7 @@ internal static partial class FilletLimits
             }
 
             // The edges at such corners first, of one radius, then the rest, where the two share no vertex: their fillets are apart, as
-            // the faces' widths and arms hold them (decisions 1898, 32102), and each step is proved, the first against the planes
+            // the faces' widths and arms hold them (decisions 1898, 2557), and each step is proved, the first against the planes
             FilletSpec[] pivoting = [.. specs.Where(s => pivots.Any(p => p.One.IsSame(s.Edge) || p.Other.IsSame(s.Edge)))];
             FilletSpec[] others = [.. specs.Where(s => !pivoting.Contains(s))];
             if (others.Length == 0 || pivoting.Any(s => s.EndRadius is not null || s.Radius != pivoting[0].Radius)
