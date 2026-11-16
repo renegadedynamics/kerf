@@ -1,0 +1,5 @@
+1 right arc centre (30.000000, -0.000000), radius 5.000000, sweep 180.000000 (guide: 30, 0; 5; 180)
+2 top.start (30.000000, 5.000000) (guide: 30, 5)
+3 face 378.540 (guide: 378.540, 30 x 10 + 25 pi)
+4 steps 5, max residual 2.97E-46
+exit 0

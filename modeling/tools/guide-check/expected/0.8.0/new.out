@@ -1,0 +1,7 @@
+hull volume 1.000000 faces 6 valid True
+flat hull: False error modeling.hull-failed: The points of a convex polyhedron all lie in one plane (to within 1E-06), so their hull has no volume
+refused: False error modeling.chamfer-failed: The chamfer with a length of 3 is too large for these 8 edges: the most that fits is 1.7, the radius of the tightest convex arc in a face beside them, where its edge on that face closes to a point.
+past: True 35336.538 valid True
+max chamfer 1.6999998
+png Success
+exit 0
