@@ -485,6 +485,20 @@ public static class FilletOperations
                 {
                     return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
                 }
+
+                // Past where a chamfered edge's contact on a face closes to a point, the chamfer asked doesn't meet that face, and nothing
+                // valid is there to build, as past a bend: refused before ChFi3d too (unit 18C)
+                if (options.CheckResult && width is { Above: true, Inset: true } closed && FilletLimits.TooLarge(closed, specs) is { } closes)
+                {
+                    return new EngineOutcome(false, static () => default, Failure: closes, MoreFailures: [closes]);
+                }
+
+                // At a face's limit where the chamfers meet on a convex polyhedron, faces close to a point or a line, which ChFi3d can't
+                // end: the solid cut by the chamfers' planes, proved by their polytope (unit 18C); where it isn't that, as before
+                if (options.CheckResult && width is { AtLimit: true } && FilletLimits.ConvexChamfer(solid, specs, options) is { } convex)
+                {
+                    return convex;
+                }
                 EngineOutcome outcome = MakerOutcome.Of(chamfer, range, [solid],
                                                         () => (width is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
                                                               ?? FilletLimits.AtBend(bends, specs)
