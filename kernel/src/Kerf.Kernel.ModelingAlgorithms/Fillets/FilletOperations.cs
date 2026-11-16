@@ -463,34 +463,30 @@ public static class FilletOperations
                 {
                     return collapsed;
                 }
-                var chamfer = new MakeChamfer(solid);
-                chamfer.SetMode(mode);
-                for (int i = 0; i < specs.Length; i++)
-                {
-                    Cancellation.ThrowIfRequested();
-                    ChamferSpec spec = specs[i];
-                    if (spec.Angle is { } angle)
-                    {
-                        chamfer.AddDA(spec.Distance, angle, spec.Edge, faces[i]);
-                    }
-                    else if (spec.Distance2 is { } d2)
-                    {
-                        chamfer.Add(spec.Distance, d2, spec.Edge, faces[i]);
-                    }
-                    else
-                    {
-                        chamfer.Add(spec.Distance, spec.Edge);
-                    }
-                }
+                MakeChamfer chamfer = Contours(specs);
+
                 // Where the contour bends in a plane beside it, past its tightest radius nothing valid can be built (decision 1985):
                 // refused before ChFi3d, which otherwise made something broken, or wrong. The contours are found by now, without building
                 IReadOnlyList<FilletLimits.Bend> bends = FilletLimits.Bends(solid, chamfer, specs, faces, options);
-                if (options.CheckResult && FilletLimits.TooTight(bends, specs) is { } refused)
+                FilletLimits.Fit? width = FilletLimits.Judge(solid, specs, options);
+
+                // Within tolerance of a limit, a bend's or a face's width, either way, the length is the limit, as a fillet's radius is
+                // (decisions 1898 and 31501): the same result across the band, built or not
+                if (FilletLimits.AtLimit(width, bends, specs) is { } atLimit && atLimit != specs[0].Distance)
+                {
+                    specs = [.. specs.Select(s => s with { Distance = atLimit, Distance2 = s.Distance2 is null ? null : atLimit })];
+                    chamfer = Contours(specs);
+                    bends = FilletLimits.Bends(solid, chamfer, specs, faces, options);
+                    width = FilletLimits.Judge(solid, specs, options);
+                }
+
+                // Past a bend and past a face's width, what's said to fit is the less of the two (decision 31502)
+                if (options.CheckResult && FilletLimits.TooTight(bends, specs, width) is { } refused)
                 {
                     return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
                 }
                 EngineOutcome outcome = MakerOutcome.Of(chamfer, range, [solid],
-                                                        () => (FilletLimits.Judge(solid, specs, options) is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
+                                                        () => (width is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
                                                               ?? FilletLimits.AtBend(bends, specs)
                                                               ?? ChamferFailure(chamfer, specs));
                 built = chamfer;
@@ -509,7 +505,7 @@ public static class FilletOperations
                     chamfer = nearer;
                     built = nearer;
                     outcome = MakerOutcome.Done(nearer, [solid],
-                                                () => (FilletLimits.Judge(solid, specs, options) is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
+                                                () => (width is { } fit ? FilletLimits.TooLarge(fit, specs) : FilletLimits.TooLarge(solid, specs, faces, options))
                                                       ?? FilletLimits.AtBend(bends, specs)
                                                       ?? ChamferFailure(nearer, specs));
                 }
@@ -537,6 +533,31 @@ public static class FilletOperations
                     : TangentEndFailure(solid, chamfer, specs) is { } tangentEnd ? new EngineOutcome(false, static () => default, Failure: tangentEnd, MoreFailures: Failures(outcome))
                     : outcome;
             }, Failure, progress, cancellationToken, options.CheckResult ? "The chamfer's result" : null, Check);
+
+            // The chamfer with its contours found, not built
+            MakeChamfer Contours(ChamferSpec[] lengths)
+            {
+                var chamfer = new MakeChamfer(solid);
+                chamfer.SetMode(mode);
+                for (int i = 0; i < lengths.Length; i++)
+                {
+                    Cancellation.ThrowIfRequested();
+                    ChamferSpec spec = lengths[i];
+                    if (spec.Angle is { } angle)
+                    {
+                        chamfer.AddDA(spec.Distance, angle, spec.Edge, faces[i]);
+                    }
+                    else if (spec.Distance2 is { } d2)
+                    {
+                        chamfer.Add(spec.Distance, d2, spec.Edge, faces[i]);
+                    }
+                    else
+                    {
+                        chamfer.Add(spec.Distance, spec.Edge);
+                    }
+                }
+                return chamfer;
+            }
 
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.Distance2 ?? 0.0))), "The chamfer's result")
