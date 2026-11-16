@@ -167,9 +167,30 @@ internal sealed class KktPattern
         }
     }
 
+    private int[]? _basisOrder;
+
     public int VariableCount { get; }
 
     public int RowCount { get; }
+
+    /// <summary>
+    /// The rows in the order 17E's diagnostics build a basis of them in (<see cref="Diagnostics.RowOrdering"/>), worked out
+    /// from the pattern on first use and kept; threads racing to work it out store equal orders.
+    /// </summary>
+    public int[] BasisOrder
+    {
+        get
+        {
+            var order = Volatile.Read(ref _basisOrder);
+            if (order is null)
+            {
+                order = Diagnostics.RowOrdering.MinimumDegree(VariableCount, RowVariables);
+                Volatile.Write(ref _basisOrder, order);
+            }
+
+            return order;
+        }
+    }
 
     /// <summary>n + m.</summary>
     public int Size { get; }
