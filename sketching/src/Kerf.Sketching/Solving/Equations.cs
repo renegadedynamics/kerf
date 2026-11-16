@@ -59,7 +59,7 @@ internal readonly record struct Row(int Owner, Term T1, Term T2, Term T3, double
 /// <summary>
 /// The residuals and their analytic derivatives (decision 2482: only + − × ÷ and √, each sum in the order written).
 /// </summary>
-internal static class Equations
+internal static partial class Equations
 {
     /// <summary>
     /// The row's residual at <paramref name="x"/>; if <paramref name="gradient"/> isn't empty (one element for each

@@ -68,3 +68,12 @@ and Kerf.Sketching from this branch: **interpreted and AOT, every hash equal to 
 and the multiply-add probe 0 in both. Rough solve times, medians of 15 on a loaded machine: rectangle 0.76 ms
 interpreted, 0.11 ms AOT; slot 0.94 and 0.12 ms; rounded rectangle 2.8 and 0.71 ms (desktop, fully optimised: 0.04, 0.05
 and 0.38 ms). 17C measures properly.
+
+## Measured in the browser (17C, 16 November 2026)
+
+After 17C's sparse solve and Newton nearest-point phase, which changed every recorded hash (the positions moved by at
+most 4 × 10⁻¹⁵ mm on the classic sketches), the five classic sketches and the nine timing sketches, each solved from
+scratch, re-solved after a dimension change and dragged one frame, give the same 32 hashes on the desktop and in the
+browser, interpreted and AOT (Node 22.17.1, .NET 10.0.15), and the probe is 0 in both. The sparse LDLᵀ keeps to the
+rules: its order of elimination and of every update is fixed by the sketch's structure, and nothing in it depends on a
+dictionary's order or on threads. Timings are in [dragging.md](dragging.md).

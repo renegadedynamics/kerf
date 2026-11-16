@@ -6,7 +6,7 @@ namespace Kerf.Sketching;
 
 /// <summary>
 /// A sketch in a plane: points, lines, circles and arcs, drawn roughly, and the constraints and dimensions they must
-/// meet, each with an id the caller chooses. <see cref="Solve"/> moves the entities from where they are drawn to the
+/// meet, each with an id the caller chooses. <see cref="Solve()"/> moves the entities from where they are drawn to the
 /// nearest positions that meet every constraint.
 /// </summary>
 /// <remarks>
@@ -24,7 +24,7 @@ namespace Kerf.Sketching;
 /// Misuse throws an <see cref="ArgumentException"/>: a null, an id that is empty, has a '.' or is taken, a reference to no
 /// entity or point, an entity of the wrong kind, a value that isn't finite, a negative length, distance or radius. What a
 /// maker's sketch can do (constraints that conflict, that can't all hold, geometry that collapses) is reported by the
-/// <see cref="Result{T}"/> of <see cref="Solve"/>, never thrown.
+/// <see cref="Result{T}"/> of <see cref="Solve()"/>, never thrown.
 /// </para>
 /// </remarks>
 /// <example>
@@ -53,6 +53,7 @@ public sealed class ConstrainedSketch
 
     private readonly ImmutableDictionary<string, SketchEntity> _entityById;
     private readonly ImmutableDictionary<string, SketchConstraint> _constraintById;
+    private readonly Solving.SolveStructure _structure;   // what solves of this structure share (unit 17C)
 
     /// <summary>An empty sketch in <paramref name="plane"/> (<see cref="Plane.XY"/> if null).</summary>
     public ConstrainedSketch(Plane? plane = null)
@@ -62,13 +63,15 @@ public sealed class ConstrainedSketch
     }
 
     private ConstrainedSketch(Plane plane, ImmutableArray<SketchEntity> entities, ImmutableArray<SketchConstraint> constraints,
-                              ImmutableDictionary<string, SketchEntity> entityById, ImmutableDictionary<string, SketchConstraint> constraintById)
+                              ImmutableDictionary<string, SketchEntity> entityById, ImmutableDictionary<string, SketchConstraint> constraintById,
+                              Solving.SolveStructure? structure = null)
     {
         Plane = plane;
         Entities = entities;
         Constraints = constraints;
         _entityById = entityById;
         _constraintById = constraintById;
+        _structure = structure ?? new();
     }
 
     /// <summary>The plane the sketch is in; its coordinates are this plane's local x and y.</summary>
@@ -481,9 +484,28 @@ public sealed class ConstrainedSketch
     /// </summary>
     public Result<SketchSolution> Solve() => Solving.SketchSolver.Solve(this);
 
+    /// <summary>
+    /// Solves the sketch as <see cref="Solve()"/> does, with points pulled towards targets (<see cref="SketchSolveOptions.Drag"/>):
+    /// each dragged point goes as near its target as the constraints allow, and everything else then moves as little as it
+    /// can from where it is now. A point the constraints hold doesn't move, and the solve still succeeds. A drag isn't a
+    /// constraint: it never makes a sketch fail, and isn't in the residuals. Solving the last frame's
+    /// <see cref="SketchSolution.Sketch"/> with the next target is how a view drags a point (sketching/docs/dragging.md).
+    /// With no drags it is <see cref="Solve()"/>, bit for bit.
+    /// </summary>
+    /// <exception cref="ArgumentException">A drag names no point of the sketch, a point is dragged twice, or a target isn't finite.</exception>
+    public Result<SketchSolution> Solve(SketchSolveOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return Solving.SketchSolver.Solve(this, options);
+    }
+
     // ---- The solver's view ----
 
     internal bool TryGetEntity(string id, out SketchEntity entity) => _entityById.TryGetValue(id, out entity!);
+
+    // The patterns solves work out from the structure, kept for the next solve of a sketch with the same structure (the
+    // sketch with other positions or dimension values shares it; unit 17C). A solve checks a pattern matches before use.
+    internal Solving.SolveStructure Structure => _structure;
 
     // The sketch with these entities, by id, in place of its own (the solved positions)
     internal ConstrainedSketch WithEntities(ImmutableArray<SketchEntity> entities)
@@ -491,7 +513,7 @@ public sealed class ConstrainedSketch
         var byId = _entityById.ToBuilder();
         foreach (var e in entities)
             byId[e.Id] = e;
-        return new(Plane, entities, Constraints, byId.ToImmutable(), _constraintById);
+        return new(Plane, entities, Constraints, byId.ToImmutable(), _constraintById, _structure);
     }
 
     // An entity's coordinates, in PointNames' order, then a circle's radius; their count
@@ -616,10 +638,12 @@ public sealed class ConstrainedSketch
     }
 
     private ConstrainedSketch Replace(SketchEntity old, SketchEntity replacement) =>
-        new(Plane, Entities.Replace(old, replacement), Constraints, _entityById.SetItem(old.Id, replacement), _constraintById);
+        new(Plane, Entities.Replace(old, replacement), Constraints, _entityById.SetItem(old.Id, replacement), _constraintById, _structure);
 
+    // A driving dimension's new value keeps the structure; a dimension made driven changes it
     private ConstrainedSketch ReplaceConstraint(SketchConstraint old, SketchConstraint replacement) =>
-        new(Plane, Entities, Constraints.Replace(old, replacement), _entityById, _constraintById.SetItem(old.Id, replacement));
+        new(Plane, Entities, Constraints.Replace(old, replacement), _entityById, _constraintById.SetItem(old.Id, replacement),
+            old.IsDriven == replacement.IsDriven ? _structure : null);
 
     private ConstrainedSketch TwoPoints(string id, SketchConstraintKind kind, string first, string second, double? value = null, bool isDriven = false)
     {

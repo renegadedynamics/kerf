@@ -264,7 +264,8 @@ public class DiagnosticsTests
         var issue = last.Issues[0];
         Assert.Equal(["da", "db", "fa", "fb"], issue.Ids.Order(StringComparer.Ordinal));
         Assert.StartsWith("The sketch didn't converge: after ", issue.Message);
-        Assert.Contains("the furthest 'da' (0.5 mm), 'db' (0.5 mm), 'fa' (0.5 mm) and 1 more", issue.Message);
+        // The four rows are short by 0.5 mm each, equal only to within rounding, so which three come first isn't asserted
+        Assert.Matches(@"the furthest '(da|db|fa|fb)' \(0\.5 mm\), '(da|db|fa|fb)' \(0\.5 mm\), '(da|db|fa|fb)' \(0\.5 mm\) and 1 more", issue.Message);
         Assert.Contains("No conflict among them is certain: 'da', 'db', 'fa' and 'fb' are the fewest constraints the solver can't meet together", issue.Message);
         Near(0.5, last.MaxResidual, 1e-6);
     }

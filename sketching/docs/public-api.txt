@@ -51,6 +51,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch WithValue(string id, double value)
   public Point2D Position(string point)
   public Result<SketchSolution> Solve()
+  public Result<SketchSolution> Solve(SketchSolveOptions options)
   public SketchConstraint Constraint(string id)
   public SketchEntity Entity(string id)
   public bool Contains(string id)
@@ -103,6 +104,10 @@ public enum Kerf.Sketching.SketchConstraintKind
   Diameter = 18
   Angle = 19
   Sweep = 20
+public sealed record Kerf.Sketching.SketchDrag : IEquatable<SketchDrag>
+  public SketchDrag(string Point, Point2D Target)
+  public Point2D Target { get; init; }
+  public string Point { get; init; }
 public sealed record Kerf.Sketching.SketchEdge : IEquatable<SketchEdge>
   public SketchEdge(string Id, Edge Edge)
   public Edge Edge { get; init; }
@@ -151,3 +156,6 @@ public sealed class Kerf.Sketching.SketchSolution
   public Point3D GlobalPoint(string point)
   public SketchEntity Entity(string id)
   public double Measure(string dimension)
+public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveOptions>
+  public SketchSolveOptions()
+  public ImmutableArray<SketchDrag> Drag { get; init; }
