@@ -187,30 +187,48 @@ internal static partial class FilletLimits
     /// <param name="Over">The edges that don't fit, when it's above.</param>
     /// <param name="Band">How near the limit a size is taken as the limit, in the size's own units: the tolerance of the face that
     /// sets it, over the contact's distance for each unit of size.</param>
-    /// <param name="Strip">At the limit, a strip of a face that isn't four-sided is used up (unit 18E): ChFi3d isn't asked there.</param>
-    public readonly record struct Fit(double Limit, bool Above, bool AtLimit, IReadOnlyList<Edge> Over, double Band, bool Strip = false);
+    /// <param name="Inset">The limit is where an edge's contact on a convex face closes to a point (unit 18C), not a face's width.</param>
+    /// <param name="Strip">The limit is an arm of a face that turns back into itself, a strip between parallel edges (unit 18E).</param>
+    public readonly record struct Fit(double Limit, bool Above, bool AtLimit, IReadOnlyList<Edge> Over, double Band, bool Inset = false, bool Strip = false);
 
     /// <summary>The upper limit on one radius for all these edges, from the straight ones between planes beside a rectangular
     /// face: no tangent fillet fits above it. Null if none of the edges gives a limit.</summary>
     public static SizeLimit? LargestRadius(Shape shape, IEnumerable<Edge> edges) =>
-        Quietly(() => Judge(Corners(shape, edges), 0, static corner => corner.ContactPerRadius)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
+        Quietly(() => JudgeFillet(shape, [.. edges], 0)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
 
     /// <summary>As <see cref="LargestRadius"/>, for one chamfer length on both faces, which has the same limit as a contact's distance.</summary>
     public static SizeLimit? LargestChamfer(Shape shape, IEnumerable<Edge> edges) =>
-        Quietly(() => Judge(Corners(shape, edges), 0, static _ => 1)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
+        Quietly(() => JudgeChamfer(shape, [.. edges], 0)) is { } fit ? new SizeLimit(fit.Limit, fit.Band) : null;
 
     /// <summary>How one radius on all these edges stands, or null if the specs don't give one radius or the edges give no limit.</summary>
     public static Fit? Judge(Shape shape, FilletSpec[] specs) =>
         specs.Any(s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius)
             ? null
-            : Quietly(() => Judge(Corners(shape, specs.Select(s => s.Edge)), specs[0].Radius, static corner => corner.ContactPerRadius));
+            : Quietly(() => JudgeFillet(shape, [.. specs.Select(s => s.Edge)], specs[0].Radius));
 
     /// <summary>As for a fillet, for a chamfer of one length on both faces, measured from the edge: a chamfer's length has the same
     /// limit as a contact's distance.</summary>
     public static Fit? Judge(Shape shape, ChamferSpec[] specs, ChamferOptions options) =>
         options.Mode != ChamferMode.Classic || specs.Any(s => s.Angle is not null || (s.Distance2 is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance)
             ? null
-            : Quietly(() => Judge(Corners(shape, specs.Select(s => s.Edge)), specs[0].Distance, static _ => 1));
+            : Quietly(() => JudgeChamfer(shape, [.. specs.Select(s => s.Edge)], specs[0].Distance));
+
+    // A chamfer's length against the widths of four-sided faces and the insets of planar ones (unit 18C), with one map of the shape
+    private static Fit? JudgeChamfer(Shape shape, Edge[] edges, double size)
+    {
+        var neighbours = new Neighbours(shape);
+        return Merged(Judge(Corners(neighbours, edges), size, static _ => 1), Insets(neighbours, edges, size));
+    }
+
+    // A radius against the widths of four-sided faces, the arms of faces that turn back into themselves, and the insets of convex planar
+    // faces (unit 18E), with one map of the shape: each edge's contact for each unit of radius is its corner's own
+    private static Fit? JudgeFillet(Shape shape, Edge[] edges, double size)
+    {
+        var neighbours = new Neighbours(shape);
+        Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
+        return Merged(Judge(corners, size, static corner => corner.ContactPerRadius),
+                      Insets(neighbours, edges, size, e => corners.TryGetValue(e, out Corner c) && c.Length > 0 ? c.ContactPerRadius : null)); // a rim's isn't straight
+    }
 
     // A shape this can't read has no limit it knows of: the algorithm's turn, which this mustn't stop
     private static Fit? Quietly(Func<Fit?> judge)
@@ -258,7 +276,7 @@ internal static partial class FilletLimits
 
         // Without the last bits of the tangent's rounding: well within the tolerance, and 10 reads as 10
         double rounded = Math.Round(limit, 9);
-        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band, strip && atLimit && over.Count == 0);
+        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band, Strip: strip && atLimit && over.Count == 0);
     }
 
     /// <summary>The error for a size that doesn't fit, or that only just does and couldn't be built; null for one below the limit.</summary>
@@ -305,14 +323,16 @@ internal static partial class FilletLimits
             string most = fit.Limit.ToString("G12", CultureInfo.CurrentCulture);
             string asked = value.ToString("G6", CultureInfo.CurrentCulture);
             asked = asked == fit.Limit.ToString("G6", CultureInfo.CurrentCulture) ? value.ToString("G15", CultureInfo.CurrentCulture) : asked;
+            string where = fit.Inset ? "its edge on a face beside them closes to a point" : "it uses up the whole width of a face beside the edge";
             return Diagnostic.Error(FilletOperations.TooLarge,
-                $"The {what} with a {size} of {asked} is too large for {Edges(edges)}: the most that fits is {most}, where it uses up the whole width of a face beside the edge.")
+                $"The {what} with a {size} of {asked} is too large for {Edges(edges)}: the most that fits is {most}, where {where}.")
                 .WithShapes(fit.Over.Select(e => (Shape)e));
         }
         if (fit.AtLimit)
         {
+            string does = fit.Inset ? $"closes its edge on a face beside {Edges(edges)} to a point" : $"uses up the whole width of a face beside {Edges(edges)}";
             return Diagnostic.Error(FilletOperations.TooLarge,
-                $"The {what} with a {size} of {fit.Limit:G6} uses up the whole width of a face beside {Edges(edges)}, and this case can't be built yet: try a slightly smaller {size}.")
+                $"The {what} with a {size} of {fit.Limit:G6} {does}, and this case can't be built yet: try a slightly smaller {size}.")
                 .WithShapes(edges.Select(e => (Shape)e));
         }
         return null;
@@ -988,9 +1008,8 @@ internal static partial class FilletLimits
     }
 
     // The corners among the edges
-    private static Dictionary<Shape, Corner> Corners(Shape shape, IEnumerable<Edge> edges)
+    private static Dictionary<Shape, Corner> Corners(Neighbours neighbours, IEnumerable<Edge> edges)
     {
-        var neighbours = new Neighbours(shape);
         var corners = new Dictionary<Shape, Corner>(ShapeHasher.Instance);
         foreach (Edge edge in edges)
         {

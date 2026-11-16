@@ -8,9 +8,11 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The width of a strip of a planar face that isn't four-sided (unit 18E): an L's or a T's arm, between an edge and a parallel edge of
-/// the same face facing it. Over the stretch where the two overlap, a contact line further in than that is off the face, as for a
-/// four-sided face's width (decision 1898), so it's a limit; at it, only an exact construction is trusted.
+/// The width of a strip of a planar face that turns back into itself (unit 18E): an L's or a T's arm, between an edge and a parallel
+/// edge of the same face facing it. Over the stretch where the two overlap, a contact line further in than that is off the face, as for
+/// a four-sided face's width (decision 1898), so it's a limit; at it, only Kerf's constructions are trusted. One rule with unit 18C's
+/// insets: a four-sided face has its width, a convex face of straight edges its inset (where the stepped-in contact lines close up,
+/// for fillets and chamfers alike), and any other face of straight edges its strips.
 /// </summary>
 internal static partial class FilletLimits
 {
@@ -75,9 +77,9 @@ internal static partial class FilletLimits
                 nearest = isParallel ? Math.Min(nearest, least) : least;
             }
         }
-        if (parallel.IsNull)
+        if (parallel.IsNull || !TurnsBack(neighbours, face, normal))
         {
-            return null;
+            return null; // a convex face's limit is its inset's
         }
         tolerance = WidthTolerance(face, edge, parallel);
         Face[] beyond = [.. neighbours.Faces(parallel).Where(f => !f.IsSame(face))];
@@ -92,5 +94,43 @@ internal static partial class FilletLimits
         }
         opposite = parallel;
         return nearest;
+    }
+
+    // Whether the face turns back into itself at a corner: an edge running from it away from the face's side of the other edge there,
+    // as at an L's inner corner, or at any corner of a hole in it
+    private static bool TurnsBack(Neighbours neighbours, Face face, Direction3D normal)
+    {
+        foreach (Edge edge in neighbours.Edges(face))
+        {
+            var curve = new EdgeCurveAdaptor(edge);
+            Vector3D tangent = new(curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter()));
+            if (edge.Orientation == Orientation.Reversed)
+            {
+                tangent *= -1;
+            }
+            Vector3D inward = new Vector3D(normal).Crossed(tangent);
+            foreach (Vertex end in edge.AllVertices())
+            {
+                foreach (Edge other in neighbours.Edges(face))
+                {
+                    Vertex[] theirs = [.. other.AllVertices()];
+                    if (other.IsSame(edge) || theirs.Length != 2)
+                    {
+                        continue;
+                    }
+                    int at = Array.FindIndex(theirs, v => v.IsSame(end));
+                    if (at < 0)
+                    {
+                        continue;
+                    }
+                    Vector3D away = new(Tool.Pnt(theirs[at]), Tool.Pnt(theirs[1 - at]));
+                    if (away.Dot(inward) < -1e-9 * away.Magnitude * inward.Magnitude)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 }

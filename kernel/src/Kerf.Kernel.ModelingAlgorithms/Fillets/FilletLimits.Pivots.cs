@@ -24,42 +24,64 @@ internal static partial class FilletLimits
     internal static long s_pivotsInstead;
 
     /// <summary>Kerf's construction in place of ChFi3d's result, where two of the straight edges asked meet round a re-entrant corner
-    /// of a plane beside both and that construction builds them all. Where there's such a corner and it doesn't (radii that differ or
-    /// vary, or edges it doesn't build), ChFi3d's result is mitred there and wrong, so <paramref name="refused"/> says so and the fillet
-    /// fails. Null with no refusal where there's no such corner, and ChFi3d's stands.</summary>
-    public static EngineOutcome? PivotsInstead(Shape shape, FilletSpec[] specs, FilletOptions options, out Diagnostic? refused)
+    /// of a plane beside both: all the edges by it if it builds them; else those at such corners by it, then the rest by
+    /// <paramref name="rest"/>, the whole fillet with its own checks, on what that leaves. Where neither builds (radii that differ or vary
+    /// at such a corner, or edges it doesn't build there), ChFi3d's result is mitred there and wrong, so <paramref name="refused"/> says
+    /// so and the fillet fails. Null with no refusal where there's no such corner, and ChFi3d's stands.</summary>
+    public static EngineOutcome? PivotsInstead(Shape shape, FilletSpec[] specs, FilletOptions options, Func<Shape, FilletSpec[], Result<Built<Shape>>> rest,
+                                               out Diagnostic? refused)
     {
         refused = null;
         if (options.Shape != FilletShape.Rational || specs.Length < 2)
         {
             return null;
         }
-        (Point3D At, Edge One, Edge Other)? pivot = null;
+        List<(Point3D At, Edge One, Edge Other)> pivots = [];
         EngineOutcome? instead = Safely(() =>
         {
-            pivot = ReentrantPair(shape, specs);
-            return pivot is not null && specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius) ? BuildCorners(shape, specs) : null;
+            pivots = ReentrantPairs(shape, specs);
+            if (pivots.Count == 0)
+            {
+                return null;
+            }
+            if (specs.All(s => s.EndRadius is null && s.Radius == specs[0].Radius) && BuildCorners(shape, specs) is { } all)
+            {
+                return all;
+            }
+
+            // The edges at such corners first, of one radius, then the rest, where the two share no vertex: their fillets are apart, as
+            // the faces' widths and arms hold them (decisions 1898, 32102), and each step is proved, the first against the planes
+            FilletSpec[] pivoting = [.. specs.Where(s => pivots.Any(p => p.One.IsSame(s.Edge) || p.Other.IsSame(s.Edge)))];
+            FilletSpec[] others = [.. specs.Where(s => !pivoting.Contains(s))];
+            if (others.Length == 0 || pivoting.Any(s => s.EndRadius is not null || s.Radius != pivoting[0].Radius)
+                || pivoting.Any(p => others.Any(o => o.Edge.AllVertices().Any(v => p.Edge.AllVertices().Any(w => w.IsSame(v)))))
+                || BuildCorners(shape, pivoting) is not { IsDone: true } first)
+            {
+                return null;
+            }
+            return ThenTheRest(first, others, rest);
         });
         if (instead is not null)
         {
             Interlocked.Increment(ref s_pivotsInstead);
             return instead;
         }
-        if (pivot is { } corner)
+        if (pivots.Count > 0)
         {
-            Point3D p = corner.At;
+            (Point3D p, Edge one, Edge other) = pivots[0];
             refused = Diagnostic.Error(FilletOperations.Failed, FormattableString.Invariant(
                           $"The fillet couldn't be built: two of its edges meet round a re-entrant corner at ({Math.Round(p.X, 6):G6}, {Math.Round(p.Y, 6):G6}, {Math.Round(p.Z, 6):G6}), ")
                           + "where the ball has to pivot, and OCCT's fillet mitres them there instead, taking off too much, while Kerf's construction "
-                          + "can't build these edges together. With one radius on all the edges, or fewer edges at that corner, it builds.")
-                      .WithShapes([corner.One, corner.Other]);
+                          + "can't build these edges together. With one radius on the edges at that corner, or fewer edges there, it builds.")
+                      .WithShapes([one, other]);
         }
         return null;
     }
 
-    // Two of the straight edges, alone at a vertex among those asked, where a plane beside both turns back into itself; or null
-    private static (Point3D At, Edge One, Edge Other)? ReentrantPair(Shape shape, FilletSpec[] specs)
+    // Each two of the straight edges, alone at a vertex among those asked, where a plane beside both turns back into itself
+    private static List<(Point3D At, Edge One, Edge Other)> ReentrantPairs(Shape shape, FilletSpec[] specs)
     {
+        var pairs = new List<(Point3D At, Edge One, Edge Other)>();
         // By the vertices the edges share: nothing to look at unless two meet, and only two straight ones
         var atVertex = new Dictionary<Shape, List<Edge>>(ShapeHasher.Instance);
         foreach (FilletSpec spec in specs)
@@ -84,7 +106,7 @@ internal static partial class FilletLimits
         static bool Straight(Edge e) => e.AllVertices().Length == 2 && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line;
         if (!atVertex.Values.Any(static l => l.Count == 2 && Straight(l[0]) && Straight(l[1])))
         {
-            return null;
+            return pairs;
         }
         var neighbours = new Neighbours(shape);
         foreach ((Shape vertex, List<Edge> edges) in atVertex)
@@ -114,13 +136,13 @@ internal static partial class FilletLimits
                     Vertex[] ends = [.. other.AllVertices()];
                     int at = ends[0].IsSame(vertex) ? 0 : 1;
                     Vector3D away = new(Tool.Pnt(ends[at]), Tool.Pnt(ends[1 - at]));
-                    if (away.Dot(inward) < -1e-9 * away.Magnitude * inward.Magnitude)
+                    if (away.Dot(inward) < -1e-9 * away.Magnitude * inward.Magnitude && !pairs.Any(p => p.One.IsSame(other) && p.Other.IsSame(one)))
                     {
-                        return (Tool.Pnt(ends[at]), one, other);
+                        pairs.Add((Tool.Pnt(ends[at]), one, other));
                     }
                 }
             }
         }
-        return null;
+        return pairs;
     }
 }

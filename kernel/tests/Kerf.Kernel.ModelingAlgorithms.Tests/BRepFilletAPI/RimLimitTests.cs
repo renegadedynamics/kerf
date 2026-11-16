@@ -249,4 +249,25 @@ public class RimLimitTests
         }
         Assert.Equal(a0 * (8 - 2 * r) + 2 * layers, Volume(l.Fillet(l.AllEdges().Where(e => l.AllFaces().Count(f => f.AllEdges().Any(x => x.IsSame(e))) == 2), r)), 1e-6);
     }
+
+    [Fact]
+    public void An_open_boxs_rim_pivots_round_its_inner_corners_and_the_outer_loop_follows()
+    {
+        // A box 30 by 20 by 10 with a pocket 26 by 16, 8 deep: its top, a frame 2 wide, has four re-entrant corners round the pocket.
+        // Its rim at 0.5, both loops: the inner loop by Kerf's construction, the ball pivoting at each corner, then the outer by ChFi3d.
+        // By layers: the outer loop takes P w less a mitre's w^2 at each of four corners, the inner P w and a quarter disc at each
+        Shape frame = Cut(Plate(0, 10), Solid.Box(new Point3D(-13, -8, 2), new Point3D(13, 8, 10)).Value.Shape);
+        Edge[] rim = [.. frame.AllEdges().Where(e => e.AllVertices().Length == 2 && e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9))];
+        Assert.Equal(8, rim.Length);
+        double r = 0.5, removed = 0;
+        const int Steps = 20000;
+        for (int i = 0; i < Steps; i++)
+        {
+            double angle = (i + 0.5) / Steps * Math.PI / 2, w = r * (1 - Math.Sin(angle));
+            removed += (120 * w - 4 * w * w + 84 * w + Math.PI * w * w) * r * Math.Sin(angle) * (Math.PI / 2) / Steps;
+        }
+        Result<Built<Shape>> made = frame.Fillet(rim, r);
+        Assert.Equal(9000 - 26 * 16 * 8 - removed, Volume(made), 1e-6);
+        Assert.Equal(4, made.Value.Shape.AllFaces().Count(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Torus));
+    }
 }

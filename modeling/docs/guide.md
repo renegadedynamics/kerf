@@ -32,6 +32,9 @@ runs are quick.
 - `#:property PublishAot=false` stops a file-based app from pulling in the native-compilation package, which isn't
   needed and gives a NuGet warning.
 - In a project instead: `dotnet add package Kerf.Modeling --version 0.7.0`. It brings the four kernel packages with it.
+- The packages carry IL only (from 0.8.0), the same on every platform, so `dotnet run` compiles Kerf with the JIT as it
+  goes. For a faster start, an application sets `PublishReadyToRun` when it publishes
+  (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`), which compiles Kerf ahead of time with it.
 - The namespaces: `Kerf` (`Result<T>`, `Diagnostic`), `Kerf.Geometry` (`Point3D`, `Vector3D`, `Direction3D`),
   `Kerf.Topology` (the kernel's `Shape`, `Face`, `Edge`…), `Kerf.Modeling` (everything in this guide), and
   `using static Kerf.Modeling.Operations;` so that `Extrude(…)`, `Fillet(…)` and the rest read as in build123d.
@@ -258,11 +261,37 @@ radius and a face's width: 4 for the top rim of a cylinder of radius 5 and heigh
 limit a rim's chamfer is built, as its fillet is,** by turning its section about the axis and checking the volume by
 Pappus: that top rim at 4 is a cone down to the bottom rim on a disc of radius 1, and both rims of a cylinder of 5 by 10
 at 5 leave two cones base to base. So are two rims sharing a wall when one is convex and the other concave (a blind
-hole's top and floor, a boss's top and root), a hole's rims rounded with a plate's other edges, and an L's upright edges where
-they use up its arms' ends. The arm of a face that isn't four-sided is a width too: an L's top loop, its arms 6 wide,
-fits 3, not the 8 of its sides, and builds there (a chamfer there can't be built yet). Round such a re-entrant corner
-the ball pivots, and Kerf builds that where OCCT mitres the two fillets, which takes off a little too much (1615.236
-where OCCT gave 1615.215 at 1 on an L 20 by 20 with arms 6 wide, 8 tall); it costs more there, for now. Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
+hole's top and floor, a boss's top and root), a hole's rims rounded with a plate's other edges, and an L's upright edges
+where they use up its arms' ends. A flat face that turns back into itself, as an L's or a T's top, limits a fillet or a
+chamfer by its arms, each as wide as the parallel edges facing across it: an L's top loop, its arms 6 wide, fits 3, not
+the 8 of its sides, and the fillet builds there (a chamfer there can't be built yet); a convex flat face limits a fillet
+where its stepped-in contact lines close up, as it does a chamfer (below), so a hexagonal prism's top loop builds at its
+apothem. Round a re-entrant corner the ball pivots, and Kerf builds that where OCCT mitres the two fillets, which takes
+off a little too much (1615.236 where OCCT gave 1615.215 at 1 on an L 20 by 20 with arms 6 wide, 8 tall); it costs more
+there, for now. Where Kerf's construction can't build such a corner (radii that differ there, or arcs beside it), the
+fillet fails, naming the corner, rather than return OCCT's mitre: one radius, or fewer edges there, builds.
+
+**Chamfers at their limit where faces close to a point or a line** are built on a box, a prism or any convex solid of
+flat faces, for one length on both faces: a 10 mm cube with every edge chamfered 5 is the octahedron of its faces'
+centres (166.667), its top loop at 5 a pyramid on a 10 × 10 × 5 box (666.667), two or three edges at a corner at 10 the
+rest of the cube past those planes (333.333 and 166.667), and a box's top that isn't square closes to a ridge. On a
+flat face whose every edge is chamfered, the limit is where the stepped-in edges close up, which isn't always a face's
+width: a regular hexagon's top closes to its centre at its apothem (4.330127019 for a hexagon of radius 5, a hexagonal
+pyramid on the prism), and a triangle's at its inradius. Past that, the chamfers no longer meet the face, and `Chamfer`
+refuses at once, saying what fits ("… the most that fits is 4.330127019, where its edge on a face beside them closes to
+a point"), as for an arc. At a corner of three chamfered edges that aren't square to each other (a hexagonal or
+triangular prism's, a tapered box's), OCCT fills the corner differently, and at the limit that still fails, saying it
+can't be built yet, as does a vertex of four or more chamfered edges, such as a pyramid's apex.
+
+```csharp
+var cube = new Box(10, 10, 10);
+Part octahedron = Chamfer(cube, cube.Edges(), 5).Value;                         // 4/3 · 5³ = 166.667
+Part hipped = Chamfer(cube, cube.Edges().GroupBy(Axis.Z).Last(), 5).Value;      // 500 + 100 · 5/3 = 666.667
+Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
+double most = hex.MaxChamfer(hex.Edges().GroupBy(Axis.Z).Last());              // 4.330127019, the apothem
+```
+
+Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Kind` (`Arc`, `Intersection`) and `Side` in `OffsetOptions`.
 

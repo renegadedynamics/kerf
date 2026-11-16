@@ -75,14 +75,15 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        if (BuildRims(shape, rims) is not { IsDone: true } first)
-        {
-            return null;
-        }
-        Shape middle = first.Shape();
-        History history = first.History ?? new History();
+        return BuildRims(shape, rims) is { IsDone: true } first ? ThenTheRest(first, others, rest) : null;
+    }
 
-        // The rest as the rims left them: an edge the rims took all of, or that's not of what's left, and it isn't this
+    // What a first step built, then the rest of the edges on it, as it left them, by the whole public fillet with its own checks: null if
+    // the first step took all of an edge, or left it not of what it made, or the rest fails
+    private static EngineOutcome? ThenTheRest(EngineOutcome first, FilletSpec[] others, Func<Shape, FilletSpec[], Result<Built<Shape>>> rest)
+    {
+        Shape middle = first.Shape();
+        History history = first.History is { } made ? new History(made) : new History();
         var own = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Edge edge in middle.AllEdges())
         {

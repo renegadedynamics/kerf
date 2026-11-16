@@ -26,10 +26,13 @@ public static partial class SketchCodes
     public static DiagnosticCode Flipped { get; } = new("sketching.flipped");
 
     /// <summary>
-    /// The solution is where the diagnostics, which judge the constraints to first order, can't be sure of them (a
-    /// warning): <c>sketching.ambiguous</c>. Two tangencies touch a curve at the same point, though no point is held there
-    /// by the constraints: there the degrees of freedom and redundancy may be wrong, and the positions there are less
-    /// precise than the tolerance. The issue names the tangencies, then the curves (sketching/docs/diagnostics.md).
+    /// The solution is at a singular configuration, where the constraints' equations depend on one another though not
+    /// near it (a warning): <c>sketching.ambiguous</c>. Two tangencies touch a curve at the same point, though no point is
+    /// held there by the constraints (the issue names the tangencies, then the curves); or constraints only just hold
+    /// together where curves touch, a point on two circles that touch (the degrees of freedom are counted for the
+    /// touching, and nothing is called redundant), or cross, where the degrees of freedom and redundancy can't be judged
+    /// for certain (the issue names the constraints). The positions there are less precise than the tolerance
+    /// (sketching/docs/diagnostics.md).
     /// </summary>
     public static DiagnosticCode Ambiguous { get; } = new("sketching.ambiguous");
 }

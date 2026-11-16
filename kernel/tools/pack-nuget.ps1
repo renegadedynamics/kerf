@@ -17,30 +17,30 @@
   KerfSketchingVersionSuffix, and sketching/Directory.Build.props refuses to pack a dependency other than
   KerfSketchingDependsOn's. Each package's dependencies are read back from its nuspec as well.
 
-  Each package carries two builds of its assembly (unit 16A). In lib/net10.0, the plain IL build, IL only and for any
-  CPU, which .NET loads on every platform, with the XML docs. In runtimes/win-x64/lib/net10.0, the same IL compiled ahead
-  of time (ReadyToRun) for win-x64, which NuGet and .NET pick in its place on Windows x64, in an app built for no runtime
-  as in one built for win-x64. It cut the opening of Bento's example workbook by about a third (unit 9E,
-  docs/performance.md); Directory.Build.props says what else it compiles in (unit 11C). A ReadyToRun image is tied to
-  its platform, and .NET elsewhere refuses it rather than ignoring its code: 0.3.0 to 0.6.0 put the win-x64 build in lib
-  alone, and Linux and macOS threw BadImageFormatException (decision 2466). Each project is built, then published with
-  PublishReadyToRun from the same IL (for any CPU, so the two builds are one compilation and share a symbol file), and
-  packed without building again, the ReadyToRun assembly added under runtimes.
+  Each package carries IL only (decision 2537): its assembly in lib/net10.0, IL only and for any CPU, which .NET loads
+  on every platform, with the XML docs, and nothing for a platform of its own. 0.7.0's packages also carried a ReadyToRun
+  build for win-x64 in runtimes/win-x64/lib/net10.0 (unit 16A, decision 2466), and 0.3.0 to 0.6.0 that build alone, in
+  lib, which Linux and macOS refused. An application that wants the startup ReadyToRun gives compiles Kerf with itself
+  when it publishes (PublishReadyToRun); docs/performance.md has the figures. Each project is built and packed without
+  building again.
 
-  Each package is then read back: lib's assembly must be IL only for any CPU, runtimes' ReadyToRun for x64, each the
-  file built, both with the symbol file the symbol package carries. Then the packages are checked as a consumer gets them:
+  Each package is then read back: it must hold exactly the files expected, its assembly IL only for any CPU and the
+  file built, naming the symbol file the symbol package carries. Then the packages are checked as a consumer gets them:
   a new console project restores Kerf.Modeling from the output folder (and nuget.org), into a package folder of its own
   so no cached copy stands in, and runs a smoke test: a filleted, drilled box written to STEP and glTF and read back,
   with no native library in its output. The smoke test says which file each Kerf assembly was loaded from and whether it
-  is ReadyToRun: on Windows x64 it must be the ReadyToRun build, from runtimes\win-x64\lib\net10.0 in an app built for no
-  runtime, from a project and from a file-based app (dotnet run smoke.cs), and from the app's own folder in one built for
-  win-x64. Builds for linux-x64 and osx-arm64 must get lib's IL.
+  is ReadyToRun: it must be the package's IL, from the app's own folder, in a project built for no runtime, a file-based
+  app (dotnet run smoke.cs) and a project built for win-x64. Builds for linux-x64 and osx-arm64 must get the same IL,
+  byte for byte, and are run here too, on Windows x64's runtime, as this machine has neither Linux nor macOS. Last, the
+  smoke test is published for win-x64 with PublishReadyToRun, as an application wanting the startup back would be: the
+  Kerf assemblies it publishes must be ReadyToRun for x64, compiled from the package's IL (they name its symbol file),
+  and it must load them.
 
   With Kerf.Sketching, the smoke test also restores it with the Kerf.Modeling it depends on, which must be the version
   meant, solves a 40 x 20 rectangle drawn roughly and makes its face (800 mm2) and solves a slot; the solved numbers must
-  be the same to the bit from the ReadyToRun build, from the JIT (DOTNET_ReadyToRun=0) and in every build of the smoke
-  test (decision 2203). Kerf.Sketching gets the same two builds and checks as the five. Packed alone, the five come
-  from the Kerf.Modeling it depends on and their builds aren't checked, only listed.
+  be the same to the bit in every run, the JIT's and the ReadyToRun publish's alike (decision 2203). Kerf.Sketching gets
+  the same checks as the five. Packed alone, the five come from the Kerf.Modeling it depends on and their builds aren't
+  checked, only listed.
 .PARAMETER Suffix
   A prerelease label after the Kerf projects' VersionPrefix (kernel/ and modeling/Directory.Build.props, which must
   agree): preview.1 gives, say, 0.7.0-preview.1. Without it, the release. Not with -Packages Sketching.
@@ -65,8 +65,6 @@
   A folder for the copies and the build; a new temporary folder if not given.
 .PARAMETER SkipVerify
   Don't run the smoke test (the packages are still read back).
-.PARAMETER NoReadyToRun
-  Pack the IL build alone, in lib.
 #>
 param(
   [string] $Suffix = '',
@@ -76,8 +74,7 @@ param(
   [string] $DependencySource = '',
   [string] $Out = '',
   [string] $Work = (Join-Path ([IO.Path]::GetTempPath()) ('occtnet-pack-' + [guid]::NewGuid().ToString('N'))),
-  [switch] $SkipVerify,
-  [switch] $NoReadyToRun
+  [switch] $SkipVerify
 )
 $ErrorActionPreference = 'Stop'
 $withKerf = $Packages -ne 'Sketching'
@@ -192,9 +189,9 @@ function Get-PeHeader([byte[]] $b) {
   }
 }
 
-# IL only, for any CPU: what .NET loads on every platform
+# IL only, for any CPU: what .NET loads on every platform, and all a package carries (decision 2537)
 function Test-IlOnly($h) { $h.Machine -eq 0x14C -and -not $h.Pe32Plus -and ($h.CorFlags -band 3) -eq 1 -and -not $h.ReadyToRun }
-# ReadyToRun for win-x64
+# ReadyToRun for win-x64: what an application's PublishReadyToRun makes of that IL
 function Test-ReadyToRunX64($h) { $h.Machine -eq 0x8664 -and $h.Pe32Plus -and $h.ReadyToRun }
 
 $commit =(git -C $PSScriptRoot rev-parse HEAD).Trim()
@@ -202,17 +199,21 @@ $properties = @('-c', 'Release', '-nologo', "-p:VersionSuffix=$buildSuffix", '-p
 $b3dProperties = @("-p:KerfKernelRoot=$occt/")
 # Kerf.Sketching's own label, and the Kerf.Modeling it must depend on, which its pack checks (decision 2497)
 $sketchingProperties = $b3dProperties + @("-p:KerfModelingRoot=$b3d/", "-p:KerfSketchingVersionSuffix=$SketchingSuffix", "-p:KerfSketchingDependsOn=$dependsOn")
+# Each package's documents, beside its assembly and XML docs: every file it carries is one of these or NuGet's own
+$kernelDocuments = @('CHANGELOG.md', 'LICENSE', 'NOTICE', 'OCCT_LGPL_EXCEPTION.txt', 'README.md', 'THIRD-PARTY-NOTICES.md')
+$modelingDocuments = @('CHANGELOG.md', 'NOTICE', 'README.md', 'THIRD-PARTY-NOTICES.md', 'licenses/OCCT-LGPL-2.1.txt', 'licenses/OCCT-LGPL-exception.txt', 'licenses/build123d-Apache-2.0.txt')
+$sketchingDocuments = @('CHANGELOG.md', 'LICENSE', 'NOTICE', 'README.md', 'THIRD-PARTY-NOTICES.md')
 $projects = @(
   if ($withKerf) {
     foreach ($p in 'Kerf.Kernel.Foundation', 'Kerf.Kernel.ModelingData', 'Kerf.Kernel.ModelingAlgorithms', 'Kerf.Kernel.DataExchange') {
-      @{ Name = $p; Path = (Join-Path $occt "src/$p/$p.csproj"); Extra = @(); Version = $version }
+      @{ Name = $p; Path = (Join-Path $occt "src/$p/$p.csproj"); Extra = @(); Version = $version; Documents = $kernelDocuments }
     }
     foreach ($p in 'Kerf.Modeling') {
-      @{ Name = $p; Path = (Join-Path $b3d "src/$p/$p.csproj"); Extra = $b3dProperties; Version = $version }
+      @{ Name = $p; Path = (Join-Path $b3d "src/$p/$p.csproj"); Extra = $b3dProperties; Version = $version; Documents = $modelingDocuments }
     }
   }
   if ($withSketching) {
-    @{ Name = 'Kerf.Sketching'; Path = (Join-Path $sketching 'src/Kerf.Sketching/Kerf.Sketching.csproj'); Extra = $sketchingProperties; Version = $sketchingVersion }
+    @{ Name = 'Kerf.Sketching'; Path = (Join-Path $sketching 'src/Kerf.Sketching/Kerf.Sketching.csproj'); Extra = $sketchingProperties; Version = $sketchingVersion; Documents = $sketchingDocuments }
   }
 )
 foreach ($p in $projects) {
@@ -223,41 +224,8 @@ foreach ($p in $projects) {
   if (-not (Test-IlOnly $h)) { throw ("$($p.Target) isn't IL only for any CPU: machine 0x{0:X}, CLI flags 0x{1:X}" -f $h.Machine, $h.CorFlags) }
   $p.Symbols = $h.Symbols
 }
-# Packed with each project: its ReadyToRun assembly under runtimes, when it has one
-$packTargets = Join-Path $Work 'readytorun.targets'
-@'
-<Project>
-  <PropertyGroup Condition="'$(KerfReadyToRunFolder)' != ''">
-    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);KerfReadyToRunInPackage</TargetsForTfmSpecificContentInPackage>
-  </PropertyGroup>
-  <Target Name="KerfReadyToRunInPackage">
-    <Error Condition="!Exists('$(KerfReadyToRunFolder)$(AssemblyName).dll')" Text="No ReadyToRun build of $(AssemblyName) in $(KerfReadyToRunFolder)" />
-    <ItemGroup>
-      <TfmSpecificPackageFile Include="$(KerfReadyToRunFolder)$(AssemblyName).dll" PackagePath="runtimes/win-x64/lib/$(TargetFramework)" />
-    </ItemGroup>
-  </Target>
-</Project>
-'@ | Set-Content -Encoding utf8 $packTargets
-if (-not $NoReadyToRun) {
-  # From the IL lib carries, so the symbol package serves both: for any CPU, as the plain build is, rather than the x64 a
-  # runtime identifier implies, and in the plain build's folders rather than ones named for win-x64, which the symbol
-  # file records, so the compiler is given the same inputs and the same assembly is compiled ahead of time
-  foreach ($p in $projects) {
-    $p.ReadyToRun = Join-Path $Work "readytorun/$($p.Name)/"
-    dotnet publish $p.Path @properties @($p.Extra) -r win-x64 --self-contained false -p:PlatformTarget=AnyCPU -p:AppendRuntimeIdentifierToOutputPath=false -p:PublishReadyToRun=true -o $p.ReadyToRun
-    if ($LASTEXITCODE) { throw "compiling $($p.Name) ahead of time failed" }
-    $h = Get-PeHeader ([IO.File]::ReadAllBytes((Join-Path $p.ReadyToRun "$($p.Name).dll")))
-    if (-not (Test-ReadyToRunX64 $h)) { throw "$($p.Name)'s ReadyToRun build isn't ReadyToRun for x64" }
-    if ($h.Symbols -ne $p.Symbols) { throw "$($p.Name)'s ReadyToRun build names symbols $($h.Symbols), its IL build $($p.Symbols): not one compilation" }
-  }
-  foreach ($p in $projects) {
-    $h = Get-PeHeader ([IO.File]::ReadAllBytes($p.Target))
-    if (-not (Test-IlOnly $h) -or $h.Symbols -ne $p.Symbols) { throw "publishing ahead of time changed $($p.Target)" }
-  }
-}
 foreach ($p in $projects) {
-  $readyToRun = if ($NoReadyToRun) { @() } else { @("-p:CustomAfterMicrosoftCommonTargets=$packTargets", "-p:KerfReadyToRunFolder=$($p.ReadyToRun)") }
-  dotnet pack $p.Path @properties @($p.Extra) @readyToRun --no-build -o $Out
+  dotnet pack $p.Path @properties @($p.Extra) --no-build -o $Out
   if ($LASTEXITCODE) { throw "packing $($p.Name) failed" }
 }
 $Out = (Resolve-Path $Out).Path
@@ -285,28 +253,24 @@ foreach ($p in $projects) {
     else { @($kerfDependencies | Where-Object { $_ -notlike "* $version" }) -join ', ' }
     if ($wrong) { throw "$($p.Name)'s package depends on $($kerfDependencies -join ', '): $wrong" }
     "$($p.Name) $($p.Version): depends on $(if ($kerfDependencies) { $kerfDependencies -join ', ' } else { 'no Kerf package' })"
+    # Exactly the files expected: the IL and its XML docs in lib, the documents, and NuGet's own; nothing in runtimes or
+    # any other folder for a platform (decision 2537)
     $lib = "lib/net10.0/$($p.Name)"
-    $runtimes = "runtimes/win-x64/lib/net10.0/$($p.Name).dll"
-    $expected = @("$lib.dll", "$lib.xml") + @(if (-not $NoReadyToRun) { $runtimes })
-    $assemblies = @($zip.Entries | Where-Object { $_.FullName -match '\.(dll|xml|pdb)$' -and $_.FullName -ne '[Content_Types].xml' } | ForEach-Object { $_.FullName })
-    if (Compare-Object $expected $assemblies) { throw "$($p.Name)'s package carries $($assemblies -join ', '), not $($expected -join ', ')" }
+    $expected = @("$lib.dll", "$lib.xml") + $p.Documents + @("$($p.Name).nuspec", '_rels/.rels', '[Content_Types].xml')
+    $files = @($zip.Entries | ForEach-Object { $_.FullName } | Where-Object { $_ -notmatch '^package/services/metadata/core-properties/[^/]+\.psmdcp$' })
+    if (Compare-Object $expected $files) { throw "$($p.Name)'s package carries $($files -join ', '), not $($expected -join ', ')" }
     $il = Read-Entry $zip "$lib.dll"
     $h = Get-PeHeader $il
     if (-not (Test-IlOnly $h)) { throw "$lib.dll in its package isn't IL only for any CPU" }
     if ((Get-Hash $il) -ne (Get-Hash ([IO.File]::ReadAllBytes($p.Target)))) { throw "$lib.dll in its package isn't the IL build" }
-    $line = "$($p.Name): lib IL only, machine 0x14C, CLI flags 0x$('{0:X}' -f $h.CorFlags)"
-    if (-not $NoReadyToRun) {
-      $r2r = Read-Entry $zip $runtimes
-      $h = Get-PeHeader $r2r
-      if (-not (Test-ReadyToRunX64 $h)) { throw "$runtimes in its package isn't ReadyToRun for x64" }
-      if ((Get-Hash $r2r) -ne (Get-Hash ([IO.File]::ReadAllBytes((Join-Path $p.ReadyToRun "$($p.Name).dll"))))) { throw "$runtimes in its package isn't the ReadyToRun build" }
-      $line += "; runtimes/win-x64 ReadyToRun, machine 0x8664, CLI flags 0x$('{0:X}' -f $h.CorFlags); both name symbols $($h.Symbols)"
-    }
-    $line
+    "$($p.Name): the $($files.Count) files expected, and NuGet's properties; lib IL only, machine 0x14C, PE32, CLI flags 0x$('{0:X}' -f $h.CorFlags), naming symbols $($h.Symbols)"
   }
   finally { $zip.Dispose() }
   $symbols = [IO.Compression.ZipFile]::OpenRead((Join-Path $Out "$($p.Name).$($p.Version).snupkg"))
   try {
+    $expected = @("lib/net10.0/$($p.Name).pdb", "$($p.Name).nuspec", '_rels/.rels', '[Content_Types].xml')
+    $files = @($symbols.Entries | ForEach-Object { $_.FullName } | Where-Object { $_ -notmatch '^package/services/metadata/core-properties/[^/]+\.psmdcp$' })
+    if (Compare-Object $expected $files) { throw "$($p.Name)'s symbol package carries $($files -join ', '), not $($expected -join ', ')" }
     $pdb = Read-Entry $symbols "lib/net10.0/$($p.Name).pdb"
     if (-not $pdb) { throw "$($p.Name)'s symbol package has no lib/net10.0/$($p.Name).pdb" }
     if ([BitConverter]::ToString($pdb).Replace('-', '').IndexOf($p.Symbols) -lt 0) {
@@ -489,18 +453,21 @@ sealed class SecondCopy() : AssemblyLoadContext("second copy", isCollectible: tr
       [void] $bits.Add(@{ What = $what; Bits = $line[0].Substring('Solved bits: '.Length) })
     }
   }
-  # Built for no runtime: Windows x64 runs the ReadyToRun build from runtimes\win-x64\lib\net10.0, unless there is none
-  $env:KERF_SMOKE_EXPECT = if ($NoReadyToRun) { 'IL' } else { 'ReadyToRun' }
-  $env:KERF_SMOKE_FROM = if ($NoReadyToRun) { '' } else { 'runtimes\win-x64\lib\net10.0' }
+  # Every Kerf assembly an app's folder holds is its package's IL, byte for byte
+  function Test-PackageIl([string] $bin, [string] $what) {
+    foreach ($p in $projects) {
+      $built = [IO.File]::ReadAllBytes((Join-Path $bin "$($p.Name).dll"))
+      if (-not (Test-IlOnly (Get-PeHeader $built)) -or (Get-Hash $built) -ne (Get-Hash ([IO.File]::ReadAllBytes($p.Target)))) { throw "$($p.Name) $what isn't lib's IL" }
+    }
+    "  $what, lib's IL byte for byte: $(@($projects | ForEach-Object { $_.Name }) -join ', ')"
+  }
+  # Built for no runtime: the IL, from the app's own folder, on every platform
+  $env:KERF_SMOKE_EXPECT = 'IL'
+  $env:KERF_SMOKE_FROM = ''
   Invoke-Smoke 'A project built for no runtime:' { dotnet run --project (Join-Path $smoke 'smoke.csproj') -c Release -nologo }
+  Test-PackageIl (Join-Path $smoke 'bin/Release/net10.0') 'built for no runtime'
   $native = Get-ChildItem -Recurse (Join-Path $smoke 'bin') -Include 'b3docct.dll', 'TK*.dll'
   if ($native) { throw "native libraries in the smoke test's output: $($native.Name -join ', ')" }
-  if ($withSketching -and -not $NoReadyToRun) {
-    # The same assemblies with their ReadyToRun code unused, so the JIT compiles every method: the solve must not change
-    $env:DOTNET_ReadyToRun = '0'
-    try { Invoke-Smoke 'The same, ReadyToRun code unused (DOTNET_ReadyToRun=0):' { dotnet run --project (Join-Path $smoke 'smoke.csproj') -c Release -nologo --no-build } }
-    finally { Remove-Item Env:DOTNET_ReadyToRun -ErrorAction SilentlyContinue }
-  }
   # The same as a file-based app, which is built for no runtime too, beside the project rather than in it; as the guide
   # has one, without the native compiler's package
   $file = Join-Path $Work 'smoke-file'
@@ -511,21 +478,35 @@ sealed class SecondCopy() : AssemblyLoadContext("second copy", isCollectible: tr
   "$directives`r`n#:property TargetFramework=net10.0`r`n#:property PublishAot=false`r`n" + $program | Set-Content -Encoding utf8 (Join-Path $file 'smoke.cs')
   Push-Location $file
   try { Invoke-Smoke 'A file-based app (dotnet run smoke.cs):' { dotnet run smoke.cs } } finally { Pop-Location }
-  # Built for win-x64, NuGet gives the app the runtimes build in place of lib's, in the app's own folder
-  $env:KERF_SMOKE_FROM = ''
+  # Built for win-x64: the same IL, as the package has nothing for win-x64 of its own
   Invoke-Smoke 'A project built for win-x64:' { dotnet run --project (Join-Path $smoke 'smoke.csproj') -c Release -nologo -r win-x64 --no-self-contained }
-  # Built for Linux and macOS, NuGet gives the app lib's IL, which loads there (decision 2466): it can't run here, so
-  # the assemblies it would load are read
+  Test-PackageIl (Join-Path $smoke 'bin/Release/net10.0/win-x64') 'built for win-x64'
+  # Built for Linux and macOS: the same IL again, which loads there (decision 2466). This machine has neither, so each
+  # build's files are read, and run on Windows x64's runtime: the runtime identifier chose which of a package's assets
+  # the app was given, and the app itself is built for any CPU, as the identifier would otherwise make osx-arm64's an
+  # arm64 assembly, which an x64 process refuses
   foreach ($rid in 'linux-x64', 'osx-arm64') {
     $bin = Join-Path $smoke "bin-$rid"
-    dotnet build (Join-Path $smoke 'smoke.csproj') -c Release -nologo -v q -r $rid --no-self-contained -p:UseAppHost=false -o $bin
+    dotnet build (Join-Path $smoke 'smoke.csproj') -c Release -nologo -v q -r $rid --no-self-contained -p:UseAppHost=false -p:PlatformTarget=AnyCPU -o $bin
     if ($LASTEXITCODE) { throw "building the smoke test for $rid failed" }
-    foreach ($p in $projects) {
-      $built = [IO.File]::ReadAllBytes((Join-Path $bin "$($p.Name).dll"))
-      if (-not (Test-IlOnly (Get-PeHeader $built)) -or (Get-Hash $built) -ne (Get-Hash ([IO.File]::ReadAllBytes($p.Target)))) { throw "$($p.Name) for $rid isn't lib's IL" }
-    }
-    "Built for ${rid}, lib's IL, for any CPU: $(@($projects | ForEach-Object { $_.Name }) -join ', ')"
+    Invoke-Smoke "Built for ${rid}, run here on Windows x64's runtime (dotnet smoke.dll):" { dotnet (Join-Path $bin 'smoke.dll') }
+    Test-PackageIl $bin "built for $rid"
   }
+  # Published for win-x64 with PublishReadyToRun, as an application wanting ReadyToRun's startup is: the SDK compiles
+  # Kerf's IL with the application, so the assemblies it publishes are ReadyToRun for x64, from the package's IL (they
+  # name its symbol file), and are what the app loads
+  $published = Join-Path $smoke 'published-readytorun'
+  dotnet publish (Join-Path $smoke 'smoke.csproj') -c Release -nologo -v q -r win-x64 --self-contained false -p:PublishReadyToRun=true -o $published
+  if ($LASTEXITCODE) { throw "publishing the smoke test ReadyToRun failed" }
+  foreach ($p in $projects) {
+    $built = Join-Path $published "$($p.Name).dll"
+    $h = Get-PeHeader ([IO.File]::ReadAllBytes($built))
+    if (-not (Test-ReadyToRunX64 $h)) { throw ("$($p.Name), published with PublishReadyToRun, isn't ReadyToRun for x64: machine 0x{0:X}, ReadyToRun {1}" -f $h.Machine, $h.ReadyToRun) }
+    if ($h.Symbols -ne $p.Symbols) { throw "$($p.Name), published with PublishReadyToRun, names symbols $($h.Symbols), its package's IL $($p.Symbols)" }
+    "  $($p.Name) published with PublishReadyToRun: ReadyToRun, machine 0x8664, PE32+, $((Get-Item $built).Length) bytes (the IL $((Get-Item $p.Target).Length)), naming symbols $($h.Symbols)"
+  }
+  $env:KERF_SMOKE_EXPECT = 'ReadyToRun'
+  Invoke-Smoke 'Published for win-x64 with PublishReadyToRun:' { & (Join-Path $published 'smoke.exe') }
   if ($withSketching) {
     $distinct = @($bits | ForEach-Object { $_.Bits } | Sort-Object -Unique)
     if ($distinct.Count -ne 1) { throw "Kerf.Sketching's solved numbers differ between builds: $(($bits | ForEach-Object { "$($_.What) $($_.Bits)" }) -join '; ')" }

@@ -270,9 +270,9 @@ public static class FilletOperations
                         return exact;
                     }
 
-                    // Where it uses up a strip of a face that isn't four-sided, ChFi3d can make something valid and wrong: only what's
-                    // proved, or a failure saying it can't be built yet (unit 18E)
-                    if (options.CheckResult && fit.Value.Strip)
+                    // Where it uses up a face that isn't four-sided, an arm of it or its inset, ChFi3d can make something valid and wrong:
+                    // only what's proved, or a failure saying it can't be built yet (unit 18E)
+                    if (options.CheckResult && (fit.Value.Strip || fit.Value.Inset))
                     {
                         Diagnostic usedUp = FilletLimits.TooLarge(fit.Value, specs)!;
                         return FilletLimits.AfterAlgorithm(solid, specs, options) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
@@ -314,7 +314,7 @@ public static class FilletOperations
                     // Or, where it can't build them, a failure saying so: ChFi3d's mitre there is wrong
                     if (options.CheckResult)
                     {
-                        if (FilletLimits.PivotsInstead(solid, specs, options, out Diagnostic? mitred) is { } pivoted)
+                        if (FilletLimits.PivotsInstead(solid, specs, options, (middle, rest) => middle.Fillet(rest, options, null, cancellationToken), out Diagnostic? mitred) is { } pivoted)
                         {
                             return pivoted;
                         }
@@ -517,6 +517,20 @@ public static class FilletOperations
                 if (options.CheckResult && FilletLimits.TooTight(bends, specs, width) is { } refused)
                 {
                     return new EngineOutcome(false, static () => default, Failure: refused, MoreFailures: [refused]);
+                }
+
+                // Past where a chamfered edge's contact on a face closes to a point, the chamfer asked doesn't meet that face, and nothing
+                // valid is there to build, as past a bend: refused before ChFi3d too (unit 18C)
+                if (options.CheckResult && width is { Above: true, Inset: true } closed && FilletLimits.TooLarge(closed, specs) is { } closes)
+                {
+                    return new EngineOutcome(false, static () => default, Failure: closes, MoreFailures: [closes]);
+                }
+
+                // At a face's limit where the chamfers meet on a convex polyhedron, faces close to a point or a line, which ChFi3d can't
+                // end: the solid cut by the chamfers' planes, proved by their polytope (unit 18C); where it isn't that, as before
+                if (options.CheckResult && width is { AtLimit: true } && FilletLimits.ConvexChamfer(solid, specs, options) is { } convex)
+                {
+                    return convex;
                 }
 
                 // Where it uses up a strip of a face that isn't four-sided, only what's proved, as for a fillet (unit 18E)
