@@ -128,6 +128,7 @@ recordings the oracle shares). A changed path is then, in this order:
 - **everything** if nothing can place it: a `Directory.Build.props` or `.targets`, a solution, `.editorconfig`,
   `.gitattributes`, `nuget.config`, `global.json`, `occt-version.json`, `kernel/.deps`, or the analyzers
   (`kernel/src/Kerf.Analyzers`, which every kernel project runs), or any path no rule below takes;
+- **the CI's workflow and its scripts** (`.github/`, unit 19B): nothing, as GitHub runs them on the pull request;
 - **the public API's record** (`kernel/docs/api/public-api.txt`, `modeling/docs/public-api.txt`): its suite's
   `PublicApiBaselineTests` alone, unless the suite runs whole anyway;
 - **an input of the projects** whose folder holds it (the deepest) or that name it as an item; a changed `.csproj` also
