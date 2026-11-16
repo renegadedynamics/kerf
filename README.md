@@ -2,14 +2,16 @@
 
 A B-rep CAD kernel and modelling library for .NET, in pure managed C#.
 
-Kerf has two layers, each under its own licence, in its own folder:
+Kerf has two layers, and a constraint solver over them, each under its own licence, in its own folder:
 
 | Folder | Layer | Derived from | Licence |
 |---|---|---|---|
 | [kernel/](kernel/) | **Kerf.Kernel**: geometry, topology, Booleans, fillets, offsets, healing, meshing, STEP, STL, glTF and 3MF | [Open CASCADE Technology](https://dev.opencascade.org) 8.0.1, by Open Cascade SAS, ported to C# | LGPL 2.1 with the Open CASCADE exception ([kernel/LICENSE](kernel/LICENSE), [kernel/OCCT_LGPL_EXCEPTION.txt](kernel/OCCT_LGPL_EXCEPTION.txt)) |
 | [modeling/](modeling/) | **Kerf.Modeling**: parts, sketches and curves, locations, selectors and the algebra of combining them, over the kernel | [build123d](https://github.com/gumyr/build123d), by the build123d contributors, ported to C# | Apache 2.0 ([modeling/LICENSE](modeling/LICENSE), [modeling/NOTICE](modeling/NOTICE)) |
+| [sketching/](sketching/) | **Kerf.Sketching**: a 2D constraint solver for sketches of points, lines, circles and arcs, whose solutions `MakeFace` and `MakeRegions` take; a package with a version line of its own, from 0.1.0 | Written for Kerf (build123d has no solver) | Apache 2.0 ([sketching/LICENSE](sketching/LICENSE), [sketching/NOTICE](sketching/NOTICE)) |
 
-The modelling layer references the kernel's assemblies; no source file is shared between the two.
+The modelling layer references the kernel's assemblies; no source file is shared between the two. Kerf.Sketching
+references the modelling layer.
 
 ## Using it
 
@@ -29,6 +31,10 @@ Operations that can fail for an expected reason return a `Result`, whose diagnos
 are the kernel's structs (`Kerf.Topology`), every value is immutable, and nothing native is loaded. The packages carry
 IL for every platform .NET 10 runs on, and a build compiled ahead of time (ReadyToRun) for Windows x64, which .NET uses
 there without being asked; before 0.7.0 they carried only that build, and didn't load elsewhere.
+
+For sketches drawn roughly and solved from constraints and dimensions, as a CAD program's sketcher does,
+`dotnet add package Kerf.Sketching --prerelease`: see [sketching/README.md](sketching/README.md) and the guide's section
+on constrained sketches ([modeling/docs/guide.md](modeling/docs/guide.md)).
 
 ## Status
 
