@@ -1,0 +1,4 @@
+both taper 1670.457
+until next True 2750.000 (expect 10*10*27.5=2750)
+sweep True 62.832 (pi*20=62.832)
+exit 0

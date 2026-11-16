@@ -151,8 +151,8 @@ internal sealed class FaceClassifier2D
                 {
                     continue;
                 }
-                //
-                c2D = Tool.CurveOnSurface(edge, _face, out pfbid, out plbid);
+                // Only whether there is one, and its range: a projection kept for the thread is read, not copied (unit 19C)
+                c2D = Tool.CurveOnSurfaceToRead(edge, _face, out pfbid, out plbid);
                 if (c2D is null)
                 {
                     // OCCT returns here, leaving the classifier half built: the wires sampled so far, Umin..Vmax as far

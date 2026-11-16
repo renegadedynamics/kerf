@@ -1,0 +1,10 @@
+# The releases' bench runs, oldest first: the version, then the run's name in this folder (<date>-<commit>, its .tsv
+# and .md, and from 0.8.0 its .corpus.txt). perf-summary.py shows them side by side; quiet-release.sh compares
+# with the last. A release adds its line.
+0.3.0	2026-11-07-d18bc4ede
+0.4.0	2026-11-09-2a330b9b7
+0.5.0	2026-11-10-33b1e7dc7
+0.5.1	2026-11-13-d0e4d369b
+0.6.0	2026-11-14-e789c8546
+0.7.0	2026-11-16-b7ff04f52
+0.8.0	2026-11-16-016afa914

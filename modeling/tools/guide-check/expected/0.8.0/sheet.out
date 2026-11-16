@@ -1,0 +1,9 @@
+sheet True diags []
+page 297 x 210 Millimetre
+plate.svg 38354 bytes; plate.dxf Success
+asText has <text> True; plate-top.dxf 8516 bytes
+r12 text: [modeling.dxf-text-as-outlines]
+overflow: True [drawing.sheet-overflow]
+empty note: text.empty
+deterministic True
+exit 0

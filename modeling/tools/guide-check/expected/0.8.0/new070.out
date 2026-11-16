@@ -1,0 +1,12 @@
+1 panel 800.000 (guide: 800)
+2 divider refused: modeling.curves-left-out
+3 regions 500.000, 300.000 (guide: 500, 300)
+   modeling.curves-enclose-nothing: 1 curve encloses nothing and was left out: curve 3, from (40, 10, 0) to (50, 10, 0).
+4 left extruded 2500.000 (guide: 2500)
+5 lens 224.700, 224.700, 89.459 (guide: 224.700, 224.700, 89.459)
+6 for one: 2 selectors, first Edges().GroupBy(Axis.X).First().GroupBy(Axis.Y).First()
+7 for top: Edges().GroupBy(Axis.Z).Last() (guide: Edges().GroupBy(Axis.Z).Last())
+8 applied to a bigger box: 4 edges (expect 4)
+9 runs on: success False, modeling.chamfer-failed; tangent-end among diagnostics True
+10 chamfer then fillet builds: valid True, volume 5898.7123
+exit 0

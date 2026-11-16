@@ -98,6 +98,42 @@ internal class SLProps
         Standard_OutOfRange_Raise_if(n < 0 || n > 2, "GeomLProp_SLPropsBase::GeomLProp_SLPropsBase() bad level");
     }
 
+    /// <summary>
+    /// This object as <c>new SLProps(s, u, v, n, resolution)</c> would be: every field as that constructor and the field
+    /// initialisers leave it, for a caller that asks for many points' properties in turn and keeps none of them. Kerf (unit
+    /// 19C): ChFi3d's test of tangency made two of these at every sample of every edge it was asked about.
+    /// </summary>
+    public void Reset(Surface s, double u, double v, int n, double resolution)
+    {
+        _surf = s;
+        _u = RealLast();
+        _v = RealLast();
+        _derOrder = n;
+        _cn = 4;
+        _linTol = resolution;
+        _pnt = default;
+        _d1u = default;
+        _d1v = default;
+        _d2u = default;
+        _d2v = default;
+        _duv = default;
+        _normal = new();
+        _minCurv = 0.0;
+        _maxCurv = 0.0;
+        _dirMinCurv = new();
+        _dirMaxCurv = new();
+        _meanCurv = 0.0;
+        _gausCurv = 0.0;
+        _significantFirstDerivativeOrderU = 0;
+        _significantFirstDerivativeOrderV = 0;
+        _uTangentStatus = Undecided;
+        _vTangentStatus = Undecided;
+        _normalStatus = Undecided;
+        _curvatureStatus = Undecided;
+        Standard_OutOfRange_Raise_if(n < 0 || n > 2, "GeomLProp_SLPropsBase::GeomLProp_SLPropsBase()");
+        SetParameters(u, v);
+    }
+
     /// <summary>Sets the surface; the parameters must then be set again.</summary>
     public void SetSurface(Surface s)
     {
