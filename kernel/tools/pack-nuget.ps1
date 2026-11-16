@@ -8,9 +8,9 @@
   packages, each depending on the one below at the same version. The repository's committed HEAD is copied (git
   archive) into a work folder and built there, so nothing is written into the checkout.
 
-  Kerf.Sketching (sketching/) has a version line of its own (decision 31001): its VersionPrefix, from 0.1.0, and
+  Kerf.Sketching (sketching/) has a version line of its own (decision 2201): its VersionPrefix, from 0.1.0, and
   -SketchingSuffix. It is packed with the five by default, or without them (-Packages Sketching), or they without it
-  (-Packages Kerf). It depends on Kerf.Modeling, and that dependency is always a version that exists (decision 31401):
+  (-Packages Kerf). It depends on Kerf.Modeling, and that dependency is always a version that exists (decision 2497):
   packed with the five, the Kerf.Modeling packed with it; packed alone, the version -SketchingDependsOn names, which is
   required and must be found before anything is built, in -DependencySource or on nuget.org. Never a label carried over:
   a VersionSuffix given to dotnet reaches Kerf.Modeling's build too, so Kerf.Sketching takes its own label as
@@ -39,7 +39,7 @@
   With Kerf.Sketching, the smoke test also restores it with the Kerf.Modeling it depends on, which must be the version
   meant, solves a 40 x 20 rectangle drawn roughly and makes its face (800 mm2) and solves a slot; the solved numbers must
   be the same to the bit from the ReadyToRun build, from the JIT (DOTNET_ReadyToRun=0) and in every build of the smoke
-  test (decision 31003). Kerf.Sketching gets the same two builds and checks as the five. Packed alone, the five come
+  test (decision 2203). Kerf.Sketching gets the same two builds and checks as the five. Packed alone, the five come
   from the Kerf.Modeling it depends on and their builds aren't checked, only listed.
 .PARAMETER Suffix
   A prerelease label after the Kerf projects' VersionPrefix (kernel/ and modeling/Directory.Build.props, which must
@@ -97,7 +97,7 @@ function Get-VersionPrefix([string] $folder) {
 $prefixes = @('kernel', 'modeling') | ForEach-Object { Get-VersionPrefix $_ }
 if (-not $prefixes[0] -or $prefixes[0] -ne $prefixes[1]) { throw "kernel's VersionPrefix ($($prefixes[0])) and modeling's ($($prefixes[1])) must be set and agree" }
 $version = "$($prefixes[0])$(if ($Suffix) { "-$Suffix" })"
-# The label Kerf's projects are built with: Kerf's own, or packing Kerf.Sketching alone, the dependency's (decision 31401)
+# The label Kerf's projects are built with: Kerf's own, or packing Kerf.Sketching alone, the dependency's (decision 2497)
 $buildSuffix = $Suffix
 if ($withSketching) {
   $sketchingPrefix = Get-VersionPrefix 'sketching'
@@ -200,7 +200,7 @@ function Test-ReadyToRunX64($h) { $h.Machine -eq 0x8664 -and $h.Pe32Plus -and $h
 $commit =(git -C $PSScriptRoot rev-parse HEAD).Trim()
 $properties = @('-c', 'Release', '-nologo', "-p:VersionSuffix=$buildSuffix", '-p:ContinuousIntegrationBuild=true', "-p:RepositoryCommit=$commit")
 $b3dProperties = @("-p:KerfKernelRoot=$occt/")
-# Kerf.Sketching's own label, and the Kerf.Modeling it must depend on, which its pack checks (decision 31401)
+# Kerf.Sketching's own label, and the Kerf.Modeling it must depend on, which its pack checks (decision 2497)
 $sketchingProperties = $b3dProperties + @("-p:KerfModelingRoot=$b3d/", "-p:KerfSketchingVersionSuffix=$SketchingSuffix", "-p:KerfSketchingDependsOn=$dependsOn")
 $projects = @(
   if ($withKerf) {
@@ -275,7 +275,7 @@ foreach ($p in $projects) {
   $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Out "$($p.Name).$($p.Version).nupkg"))
   try {
     # Its dependencies on Kerf's packages: each kernel package on the ones below it, Kerf.Modeling on the kernel's, all at
-    # the version packed with them; Kerf.Sketching on Kerf.Modeling alone, at the version meant (decision 31401)
+    # the version packed with them; Kerf.Sketching on Kerf.Modeling alone, at the version meant (decision 2497)
     $nuspecEntry = $zip.GetEntry("$($p.Name).nuspec")
     $reader = New-Object IO.StreamReader($nuspecEntry.Open())
     try { $nuspec = [xml] $reader.ReadToEnd() } finally { $reader.Dispose() }
@@ -386,7 +386,7 @@ if (fromGltf.Faces().Count == 0) throw new Exception("glTF read back no faces");
 
 '@
   # Kerf.Sketching: a rectangle and a slot drawn roughly and solved, the rectangle made a face; the solved numbers'
-  # bits are printed, for the script to compare between builds (decision 31003)
+  # bits are printed, for the script to compare between builds (decision 2203)
   $sketchingTest = @'
 var rectangle = new Kerf.Sketching.ConstrainedSketch(Plane.XY)
     .Line("bottom", new(0, 0), new(38, 1)).Line("right", new(38, 1), new(39, 19))

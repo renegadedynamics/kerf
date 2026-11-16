@@ -27,7 +27,7 @@
   A case the last release can't run (it uses a later API) has no baseline: it's checked against its fixed result only,
   and named. -Explained lists cases whose stop has been explained (a decision says why): they're shown, and don't stop it.
 
-  Kerf.Sketching isn't checked here (decision 31401): it has no release on nuget.org to compare with yet, and the users'
+  Kerf.Sketching isn't checked here (decision 2497): it has no release on nuget.org to compare with yet, and the users'
   cases are parts, which don't use it. Its packages in -CandidatePackages' folder are ignored; pack-nuget.ps1's smoke
   test solves sketches on them.
 

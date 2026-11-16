@@ -33,7 +33,7 @@
     <!--
       Kerf.Sketching's prerelease label is KerfSketchingVersionSuffix, not VersionSuffix. A VersionSuffix given on the
       command line (dotnet pack's version-suffix option) reaches every project the build visits, so it labels the
-      Kerf.Modeling the package depends on as well, and isn't Kerf.Sketching's (decision 31401).
+      Kerf.Modeling the package depends on as well, and isn't Kerf.Sketching's (decision 2497).
       KerfSketchingVersionCheck, below, refuses to pack with one unless KerfSketchingDependsOn says which Kerf.Modeling
       is meant.
     -->
@@ -55,7 +55,7 @@
   </ItemGroup>
 
   <!--
-    The Kerf.Modeling a package depends on is the one meant (decision 31401): its version is Kerf.Modeling's as this
+    The Kerf.Modeling a package depends on is the one meant (decision 2497): its version is Kerf.Modeling's as this
     build evaluates it, which VersionSuffix labels, so a VersionSuffix needs KerfSketchingDependsOn, and the two must
     agree. NuGet's pack lists the project references' versions in _ProjectReferencesWithVersions; finding no
     Kerf.Modeling there is refused too, so a change in NuGet's targets can't pass unseen.
