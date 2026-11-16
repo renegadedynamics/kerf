@@ -29,7 +29,7 @@
 
   <!-- Packages: SemVer, a version line of its own (decision 2480), with the changes in CHANGELOG.md, gathered from changelog.d -->
   <PropertyGroup>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>0.8.0</VersionPrefix>
     <!--
       Kerf.Sketching's prerelease label is KerfSketchingVersionSuffix, not VersionSuffix. A VersionSuffix given on the
       command line (dotnet pack's version-suffix option) reaches every project the build visits, so it labels the
