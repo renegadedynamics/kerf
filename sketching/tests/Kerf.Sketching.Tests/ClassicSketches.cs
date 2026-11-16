@@ -49,9 +49,9 @@ internal static class ClassicSketches
 
     /// <summary>
     /// A slot: centres 40 apart on a horizontal line, radius 5, the left centre at the origin; two lines and two arcs,
-    /// joined and tangent at their ends.
+    /// joined and tangent at their ends (or, with <paramref name="curves"/>, tangent as curves: unit 17E).
     /// </summary>
-    public static (Func<ConstrainedSketch, ConstrainedSketch>[] Entities, Func<ConstrainedSketch, ConstrainedSketch>[] Constraints) Slot() =>
+    public static (Func<ConstrainedSketch, ConstrainedSketch>[] Entities, Func<ConstrainedSketch, ConstrainedSketch>[] Constraints) Slot(bool curves = false) =>
     (
         [
             s => s.Line("bottom", new(0.5, -4.6), new(39, -5.4)),
@@ -64,10 +64,10 @@ internal static class ClassicSketches
             s => s.Coincident("j2", "right.end", "top.start"),
             s => s.Coincident("j3", "top.end", "left.start"),
             s => s.Coincident("j4", "left.end", "bottom.start"),
-            s => s.Tangent("t1", "bottom.end", "right.start"),
-            s => s.Tangent("t2", "right.end", "top.start"),
-            s => s.Tangent("t3", "top.end", "left.start"),
-            s => s.Tangent("t4", "left.end", "bottom.start"),
+            s => curves ? s.Tangent("t1", "bottom", "right") : s.Tangent("t1", "bottom.end", "right.start"),
+            s => curves ? s.Tangent("t2", "right", "top") : s.Tangent("t2", "right.end", "top.start"),
+            s => curves ? s.Tangent("t3", "top", "left") : s.Tangent("t3", "top.end", "left.start"),
+            s => curves ? s.Tangent("t4", "left", "bottom") : s.Tangent("t4", "left.end", "bottom.start"),
             s => s.Radius("radius", "right", 5),
             s => s.Equal("same", "left", "right"),
             s => s.Distance("centres", "left.center", "right.center", 40),
@@ -76,9 +76,9 @@ internal static class ClassicSketches
         ]
     );
 
-    public static ConstrainedSketch SlotSketch()
+    public static ConstrainedSketch SlotSketch(bool curves = false)
     {
-        var (entities, constraints) = Slot();
+        var (entities, constraints) = Slot(curves);
         return Build([.. entities, .. constraints]);
     }
 
@@ -121,8 +121,11 @@ internal static class ClassicSketches
         return sketch.Horizontal("flat", "s0").Fix("hub", "rim.center", new(0, 0)).Radius("size", "rim", 10);
     }
 
-    /// <summary>A rounded rectangle, 60 × 40 with fillets of radius 5, its lower left fillet's centre at (5, 5).</summary>
-    public static ConstrainedSketch RoundedRectangle() => new ConstrainedSketch()
+    /// <summary>
+    /// A rounded rectangle, 60 × 40 with fillets of radius 5, its lower left fillet's centre at (5, 5); tangent at the
+    /// joints' ends (or, with <paramref name="curves"/>, tangent as curves: unit 17E).
+    /// </summary>
+    public static ConstrainedSketch RoundedRectangle(bool curves = false) => Tangents(new ConstrainedSketch()
         .Line("bottom", new(5.3, 0.2), new(54.6, -0.3)).Arc("br", new(55.2, 4.7), new(55.1, 0.1), new(60.3, 5.4))
         .Line("right", new(59.8, 5.2), new(60.4, 34.6)).Arc("tr", new(54.6, 35.3), new(60.2, 35.1), new(55.4, 40.3))
         .Line("top", new(54.7, 39.8), new(4.6, 40.2)).Arc("tl", new(5.3, 34.8), new(4.8, 40.1), new(-0.3, 35.2))
@@ -130,13 +133,22 @@ internal static class ClassicSketches
         .Coincident("j1", "bottom.end", "br.start").Coincident("j2", "br.end", "right.start")
         .Coincident("j3", "right.end", "tr.start").Coincident("j4", "tr.end", "top.start")
         .Coincident("j5", "top.end", "tl.start").Coincident("j6", "tl.end", "left.start")
-        .Coincident("j7", "left.end", "bl.start").Coincident("j8", "bl.end", "bottom.start")
-        .Tangent("t1", "bottom.end", "br.start").Tangent("t2", "br.end", "right.start")
-        .Tangent("t3", "right.end", "tr.start").Tangent("t4", "tr.end", "top.start")
-        .Tangent("t5", "top.end", "tl.start").Tangent("t6", "tl.end", "left.start")
-        .Tangent("t7", "left.end", "bl.start").Tangent("t8", "bl.end", "bottom.start")
+        .Coincident("j7", "left.end", "bl.start").Coincident("j8", "bl.end", "bottom.start"), curves)
         .Horizontal("hb", "bottom").Vertical("vr", "right").Horizontal("ht", "top").Vertical("vl", "left")
         .Radius("fillet", "bl", 5).Equal("e1", "bl", "br").Equal("e2", "bl", "tr").Equal("e3", "bl", "tl")
         .HorizontalDistance("width", "left.end", "right.start", 60).VerticalDistance("height", "bottom.start", "top.start", 40)
         .Fix("anchor", "bl.center", new(5, 5));
+
+    // The rounded rectangle's eight tangencies, at the joints' ends or as curves
+    private static ConstrainedSketch Tangents(ConstrainedSketch s, bool curves)
+    {
+        (string Id, string A, string B)[] joints =
+        [
+            ("t1", "bottom.end", "br.start"), ("t2", "br.end", "right.start"), ("t3", "right.end", "tr.start"), ("t4", "tr.end", "top.start"),
+            ("t5", "top.end", "tl.start"), ("t6", "tl.end", "left.start"), ("t7", "left.end", "bl.start"), ("t8", "bl.end", "bottom.start"),
+        ];
+        foreach (var (id, a, b) in joints)
+            s = curves ? s.Tangent(id, a[..a.IndexOf('.')], b[..b.IndexOf('.')]) : s.Tangent(id, a, b);
+        return s;
+    }
 }

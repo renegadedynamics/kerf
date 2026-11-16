@@ -13,7 +13,23 @@ internal enum CheckKind : byte
 
     /// <summary>A point between a line's ends: P at I0, A and B at I1, I2.</summary>
     WithinSegment,
+
+    /// <summary>
+    /// A tangency of a line and a circle or arc written at their shared point (unit 17E), kept on the side drawn:
+    /// C·cross(B − A, c − A) &gt; 0, the centre c at I0, the line's A and B at I1 and I2.
+    /// </summary>
+    TangentSide,
+
+    /// <summary>
+    /// A tangency of two circles or arcs written at their shared point (unit 17E), outside each other (C = −1) or one
+    /// inside the other (C = 1) as drawn: C·dot(P₁ − c₁, P₂ − c₂) &gt; 0, with c₁, P₁, c₂, P₂ at I0..I3; inside, also the
+    /// first the larger as drawn (S = 1) or the smaller (S = −1).
+    /// </summary>
+    TangentTouch,
 }
+
+/// <summary>A tangency between curves written as a distance (no point in common by the constraints), as drawn: outside each other or not.</summary>
+internal readonly record struct CurveTangent(int Owner, string First, string Second, bool Outside);
 
 internal readonly record struct Check(int Owner, CheckKind Kind, int I0, int I1, int I2, int I3 = -1, double C = 0, double S = 0);
 
@@ -29,6 +45,9 @@ internal sealed class SketchSystem
     private readonly List<Row> _rows = [];
     private readonly List<string> _owners = [];
     private readonly List<Check> _checks = [];
+    private readonly List<CurveTangent> _curveTangents = [];
+    private readonly int[] _together;                                                        // each point's class of points held together, by x index
+    private readonly Dictionary<string, List<int>> _heldOn = new(StringComparer.Ordinal);   // lookup only: the points held on each curve, by x index
 
     public SketchSystem(ConstrainedSketch sketch)
     {
@@ -48,12 +67,16 @@ internal sealed class SketchSystem
 
         VariableCount = n;
         Start = [.. start];
+        _together = new int[n];
+        for (int j = 0; j < n; j++)
+            _together[j] = j;
 
-        foreach (var constraint in sketch.Constraints.OrderBy(k => k.Id, StringComparer.Ordinal))
-        {
-            if (!constraint.IsDriven)
-                AddConstraint(constraint);
-        }
+        // Which points are held together, and which are held on which curves, for tangency (unit 17E)
+        var driving = sketch.Constraints.Where(k => !k.IsDriven).OrderBy(k => k.Id, StringComparer.Ordinal).ToArray();
+        Together(driving);
+
+        foreach (var constraint in driving)
+            AddConstraint(constraint);
 
         foreach (var e in Entities)
         {
@@ -69,6 +92,7 @@ internal sealed class SketchSystem
         Rows = [.. _rows];
         Owners = [.. _owners];
         Checks = [.. _checks];
+        CurveTangents = [.. _curveTangents];
     }
 
     public ConstrainedSketch Sketch { get; }
@@ -87,6 +111,9 @@ internal sealed class SketchSystem
     public string[] Owners { get; }
 
     public Check[] Checks { get; }
+
+    /// <summary>The tangencies between curves written as distances, in the rows' order (unit 17E).</summary>
+    public CurveTangent[] CurveTangents { get; }
 
     public int Offset(string entityId) => _offsets[entityId];
 
@@ -305,6 +332,14 @@ internal sealed class SketchSystem
                     int p = P(firstLine ? refs[1] : refs[0]);
                     Add(owner, Term.PointLine(p, a, b, Side(DrawnCross(p, a, b))), -v);
                 }
+                else if (v == 0)
+                {
+                    // A distance of 0 is a coincidence: |Q − P| has a kink at its root, where its derivative says nothing,
+                    // so its rows are a coincidence's (unit 17E)
+                    int p = P(refs[0]), q = P(refs[1]);
+                    Add(owner, Term.Linear(p, 1, q, -1));
+                    Add(owner, Term.Linear(p + 1, 1, q + 1, -1));
+                }
                 else
                 {
                     Add(owner, Term.Distance(P(refs[0]), P(refs[1])), -v);
@@ -393,7 +428,18 @@ internal sealed class SketchSystem
             var (line, round) = e1 is SketchLine ? (first, second) : (second, first);
             var (a, b) = L(line);
             int c = Center(round);
-            Add(owner, Term.PointLine(c, a, b, Side(DrawnCross(c, a, b))), Radius(round, -1));
+            double side = Side(DrawnCross(c, a, b));
+            if (Shared(line, round, out _, out int onRound))
+            {
+                // Held at a shared point P: the line along the circle's tangent there, (P − c)·d = 0, a simple root where
+                // the distance's is a double one; the side drawn is checked once the equations hold (unit 17E)
+                Add(owner, Term.Angle(c, onRound, a, b, 0, 1));
+                _checks.Add(new Check(owner, CheckKind.TangentSide, c, a, b, C: side));
+                return;
+            }
+
+            Add(owner, Term.PointLine(c, a, b, side), Radius(round, -1));
+            _curveTangents.Add(new CurveTangent(owner, line, round, true));
             return;
         }
 
@@ -403,15 +449,133 @@ internal sealed class SketchSystem
         double dx = X(k2) - X(k1), dy = X(k2 + 1) - X(k1 + 1);
         double drawn = Math.Sqrt(dx * dx + dy * dy);
         double r1 = DrawnRadius(first), r2 = DrawnRadius(second);
-        if (Math.Abs(drawn - (r1 + r2)) <= Math.Abs(drawn - Math.Abs(r1 - r2)))
+        bool outside = Math.Abs(drawn - (r1 + r2)) <= Math.Abs(drawn - Math.Abs(r1 - r2));
+        double s = Side(r1 - r2);
+        if (Shared(first, second, out int p1, out int p2))
         {
+            // Held at a shared point: the two radii through it in line, cross(P₁ − c₁, P₂ − c₂) = 0 (unit 17E)
+            Add(owner, Term.Angle(k1, p1, k2, p2, 1, 0));
+            _checks.Add(new Check(owner, CheckKind.TangentTouch, k1, p1, k2, p2, outside ? -1 : 1, s));
+            return;
+        }
+
+        _curveTangents.Add(new CurveTangent(owner, first, second, outside));
+        if (outside)
             _rows.Add(new Row(owner, Term.Distance(k1, k2), Radius(first, -1), Radius(second, -1), 0));
-        }
         else
-        {
-            double s = Side(r1 - r2);
             _rows.Add(new Row(owner, Term.Distance(k1, k2), Radius(first, -s), Radius(second, s), 0));
+    }
+
+    // ---- Points held together, and points held on curves (unit 17E) ----
+
+    // A point's class of points held together: coincident, at a distance of 0 or fixed at the same place
+    private int Root(int p)
+    {
+        while (_together[p] != p)
+        {
+            _together[p] = _together[_together[p]];
+            p = _together[p];
         }
+
+        return p;
+    }
+
+    private void Join(int p, int q)
+    {
+        int a = Root(p), b = Root(q);
+        if (a != b)
+            _together[Math.Max(a, b)] = Math.Min(a, b);   // the lower index the root, whatever the order joined
+    }
+
+    // Works out from the driving constraints which points are held together and which are held on which curves: On and
+    // Midpoint hold a point on a curve (and an entity's own ends are on it, PointsOn)
+    private void Together(SketchConstraint[] driving)
+    {
+        var fixedAt = new Dictionary<(long, long), int>();   // lookup only
+        foreach (var k in driving)
+        {
+            var refs = k.References;
+            switch (k.Kind)
+            {
+                case SketchConstraintKind.Coincident:
+                    Join(P(refs[0]), P(refs[1]));
+                    break;
+
+                case SketchConstraintKind.Distance when k.Value == 0 && !IsLine(refs[0]) && !IsLine(refs[1]):
+                    Join(P(refs[0]), P(refs[1]));
+                    break;
+
+                case SketchConstraintKind.Fix when refs[0].Contains('.') || k.Anchor is SketchPoint:
+                {
+                    var at = ((SketchPoint)k.Anchor!).Position;
+                    var key = (BitConverter.DoubleToInt64Bits(at.X + 0.0), BitConverter.DoubleToInt64Bits(at.Y + 0.0));
+                    int p = P(refs[0]);
+                    if (fixedAt.TryGetValue(key, out int q))
+                        Join(p, q);
+                    else
+                        fixedAt.Add(key, p);
+                    break;
+                }
+
+                case SketchConstraintKind.On or SketchConstraintKind.Midpoint:
+                {
+                    if (!_heldOn.TryGetValue(refs[1], out var list))
+                    {
+                        list = [];
+                        _heldOn.Add(refs[1], list);
+                    }
+
+                    list.Add(P(refs[0]));
+                    break;
+                }
+            }
+        }
+    }
+
+    // The points on a curve by x index, ascending: its own ends (a line's, an arc's) and those held on it
+    private List<int> PointsOn(string curve)
+    {
+        var points = new List<int>();
+        int o = _offsets[curve];
+        switch (EntityOf(curve))
+        {
+            case SketchLine:
+                points.Add(o);
+                points.Add(o + 2);
+                break;
+            case SketchArc:
+                points.Add(o + 2);
+                points.Add(o + 4);
+                break;
+        }
+
+        if (_heldOn.TryGetValue(curve, out var held))
+            points.AddRange(held);
+        points.Sort();
+        return points;
+    }
+
+    // Whether two curves have a point in common by the constraints (a point on each, the two held together), and which:
+    // the lowest such point on the first, with the lowest on the second held together with it
+    private bool Shared(string first, string second, out int onFirst, out int onSecond)
+    {
+        var a = PointsOn(first);
+        var b = PointsOn(second);
+        foreach (int p in a)
+        {
+            foreach (int q in b)
+            {
+                if (Root(p) == Root(q))
+                {
+                    onFirst = p;
+                    onSecond = q;
+                    return true;
+                }
+            }
+        }
+
+        onFirst = onSecond = -1;
+        return false;
     }
 
     private void AddFix(int owner, string target, SketchEntity anchor)

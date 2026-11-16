@@ -356,6 +356,25 @@ internal static partial class SketchSolver
                 return toPoint <= sweep;
             }
 
+            case CheckKind.TangentSide:
+            {
+                double ax = x[check.I1], ay = x[check.I1 + 1];
+                double cross = (x[check.I2] - ax) * (x[check.I0 + 1] - ay) - (x[check.I2 + 1] - ay) * (x[check.I0] - ax);
+                why = "touches on the other side of the line from the one drawn";
+                return check.C * cross > 0;
+            }
+
+            case CheckKind.TangentTouch:
+            {
+                double ux = x[check.I1] - x[check.I0], uy = x[check.I1 + 1] - x[check.I0 + 1];
+                double vx = x[check.I3] - x[check.I2], vy = x[check.I3 + 1] - x[check.I2 + 1];
+                why = check.C < 0 ? "touches with one inside the other, drawn outside each other" : "touches outside, drawn one inside the other";
+                if (!(check.C * (ux * vx + uy * vy) > 0))
+                    return false;
+                why = "touches inside, with the other of the two the larger, the reverse of the drawing";
+                return check.C < 0 || check.S * (Math.Sqrt(ux * ux + uy * uy) - Math.Sqrt(vx * vx + vy * vy)) >= 0;
+            }
+
             default:
             {
                 double ax = x[check.I1], ay = x[check.I1 + 1], bx = x[check.I2], by = x[check.I2 + 1];

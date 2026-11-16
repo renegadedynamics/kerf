@@ -52,6 +52,7 @@ internal static class SketchDiagnostics
 
         var warnings = ImmutableArray.CreateBuilder<SketchIssue>();
         warnings.AddRange(freedom.Redundant);
+        warnings.AddRange(Touching(context, solved));
         var flipped = Flips(system.Sketch, solved);
         if (flipped is not null)
             warnings.Add(flipped);
@@ -796,6 +797,82 @@ internal static class SketchDiagnostics
             min = Math.Min(min, a[p, p]);
         return min;
     }
+
+    // ---- Tangencies touching at one point ----
+
+    /// <summary>
+    /// Two tangencies between curves, written as distances, touching a curve they share at the same point (unit 17E;
+    /// sketching/docs/diagnostics.md, "Ambiguous"): one warning for each pair, in the rows' order. Each distance has a
+    /// double root where its curves touch; two meeting at one point make their rows dependent there although each is
+    /// needed elsewhere, so the rank, judged to first order, can't be trusted, and the equations met within the tolerance
+    /// leave the touching points up to about √(2·tolerance·size) from where they should be. That, twice over, is how near
+    /// the two points must be.
+    /// </summary>
+    private static List<SketchIssue> Touching(Context context, ConstrainedSketch solved)
+    {
+        var found = new List<SketchIssue>();
+        var tangents = context.System.CurveTangents;
+        if (tangents.Length < 2)
+            return found;
+        var at = new Point2D?[tangents.Length];
+        for (int t = 0; t < tangents.Length; t++)
+            at[t] = TouchPoint(solved, tangents[t]);
+        double near = 2 * Math.Sqrt(2 * ConstrainedSketch.Tolerance * context.Size);
+        for (int a = 0; a < tangents.Length; a++)
+        {
+            for (int b = a + 1; b < tangents.Length; b++)
+            {
+                var (ta, tb) = (tangents[a], tangents[b]);
+                string? common = ta.First == tb.First || ta.First == tb.Second ? ta.First
+                               : ta.Second == tb.First || ta.Second == tb.Second ? ta.Second : null;
+                if (common is null || at[a] is not { } pa || at[b] is not { } pb || !(SketchEntity.Distance(pa, pb) <= near))
+                    continue;
+                string ida = context.System.Owners[ta.Owner], idb = context.System.Owners[tb.Owner];
+                string[] curves = [.. new[] { ta.First, ta.Second, tb.First, tb.Second }.Distinct().Order(StringComparer.Ordinal)];
+                string message = $"'{ida}' and '{idb}' touch '{common}' at the same point ({Mm(SketchEntity.Distance(pa, pb))} apart), though no point is held "
+                                 + "there: the degrees of freedom and redundancy can't be judged there for certain, and the curves' positions there are only "
+                                 + $"within about {Mm(near / 2)}. If they are meant to touch at one point, add a point there on each curve (On), and the "
+                                 + "tangencies are written at it.";
+                found.Add(new SketchIssue(Severity.Warning, SketchCodes.Ambiguous, message, [ida, idb, .. curves]));
+            }
+        }
+
+        return found;
+    }
+
+    // Where a tangency written as a distance touches: the foot of the centre on the line, or the point on the line of
+    // centres at the first's radius (outside), or at the larger's radius from its centre towards the smaller's (inside);
+    // null if the centres meet
+    private static Point2D? TouchPoint(ConstrainedSketch sketch, CurveTangent tangent)
+    {
+        var first = sketch.Entity(tangent.First);
+        var second = sketch.Entity(tangent.Second);
+        if (first is SketchLine line)
+        {
+            var (c, _) = Round(second);
+            double dx = line.End.X - line.Start.X, dy = line.End.Y - line.Start.Y;
+            double d2 = dx * dx + dy * dy;
+            if (d2 == 0)
+                return null;
+            double t = ((c.X - line.Start.X) * dx + (c.Y - line.Start.Y) * dy) / d2;
+            return new Point2D(line.Start.X + t * dx, line.Start.Y + t * dy);
+        }
+
+        var (c1, r1) = Round(first);
+        var (c2, r2) = Round(second);
+        if (!tangent.Outside && r2 > r1)
+            (c1, r1, c2) = (c2, r2, c1);
+        double ux = c2.X - c1.X, uy = c2.Y - c1.Y;
+        double u = Math.Sqrt(ux * ux + uy * uy);
+        return u == 0 ? null : new Point2D(c1.X + r1 * ux / u, c1.Y + r1 * uy / u);
+    }
+
+    private static (Point2D Center, double Radius) Round(SketchEntity entity) => entity switch
+    {
+        SketchCircle circle => (circle.Center, circle.Radius),
+        SketchArc arc => (arc.Center, arc.Radius),
+        _ => throw new InvalidOperationException("A tangency's second curve is a circle or an arc."),
+    };
 
     // ---- Flips ----
 
