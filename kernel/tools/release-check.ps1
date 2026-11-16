@@ -19,7 +19,7 @@
   ReadyToRun build alone, in lib/net10.0; 0.7.0 the IL in lib and that build in runtimes/win-x64/lib/net10.0 (decision
   2466); from 0.8.0 the IL alone (decision 31702). So both programs run with DOTNET_ReadyToRun=0, and the JIT compiles
   every method on both sides, Kerf's and the framework's, whatever their packages carry: the same IL compiled the same
-  way, so a change of time is the code's. As every run is warm, this is close to what either side settles to anyway.
+  way, so a change of time is the code's; every timed run follows the warm-ups, on both sides alike.
   -ReadyToRun compares what an application publishing ReadyToRun gets instead: both published with PublishReadyToRun and
   Kerf's crossgen settings (--opt-cross-module:* --Ot, kernel/Directory.Build.props); a side whose packages carry a
   win-x64 build runs it as shipped, and an IL-only side, or the tree, is compiled by that publish with the settings
