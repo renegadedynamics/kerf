@@ -219,7 +219,8 @@ internal static partial class FilletLimits
     {
         var neighbours = new Neighbours(shape);
         Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
-        return Merged(Merged(Judge(corners, size, static _ => 1), Insets(neighbours, edges, size)), Polygons(neighbours, corners, size, static _ => 1, null));
+        var judged = new HashSet<Shape>(ShapeHasher.Instance);
+        return Merged(Merged(Judge(corners, size, static _ => 1), Insets(neighbours, edges, size, judged: judged)), Polygons(neighbours, corners, size, static _ => 1, judged));
     }
 
     // A radius against the widths of four-sided faces, the arms of faces that turn back into themselves, and the insets of convex planar
@@ -230,8 +231,9 @@ internal static partial class FilletLimits
         var neighbours = new Neighbours(shape);
         Dictionary<Shape, Corner> corners = Corners(neighbours, edges);
         Func<Edge, double?> perSize = e => corners.TryGetValue(e, out Corner c) && c.Length > 0 ? c.ContactPerRadius : null; // a rim's isn't straight
-        return Merged(Merged(Judge(corners, size, static corner => corner.ContactPerRadius), Insets(neighbours, edges, size, perSize)),
-                      Polygons(neighbours, corners, size, static corner => corner.ContactPerRadius, perSize));
+        var judged = new HashSet<Shape>(ShapeHasher.Instance);
+        return Merged(Merged(Judge(corners, size, static corner => corner.ContactPerRadius), Insets(neighbours, edges, size, perSize, judged)),
+                      Polygons(neighbours, corners, size, static corner => corner.ContactPerRadius, judged));
     }
 
     // A shape this can't read has no limit it knows of: the algorithm's turn, which this mustn't stop

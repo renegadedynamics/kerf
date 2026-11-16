@@ -24,14 +24,15 @@ internal static partial class FilletLimits
 
     /// <summary>How one size stands against the convex polygons beside these edges that an inset (unit 18C) says nothing of: null where
     /// none gives a limit.</summary>
-    private static Fit? Polygons(Neighbours neighbours, Dictionary<Shape, Corner> corners, double size, Func<Corner, double> contactPerSize, Func<Edge, double?>? perSize)
+    private static Fit? Polygons(Neighbours neighbours, Dictionary<Shape, Corner> corners, double size, Func<Corner, double> contactPerSize, HashSet<Shape> judged)
     {
         var byFace = new Dictionary<Shape, List<(Corner Corner, Side Side)>>(ShapeHasher.Instance);
         foreach ((Corner corner, Side side) in Sides(corners.Values))
         {
             // Every selected edge on a face that isn't four-sided, with a width or not: what's left of a polygon is a question of all
-            // its strips together, of which a width between two parallel edges is one
-            if ((side.Width is null || neighbours.Edges(side.Face).Count != 4) && corner.IsConvex && neighbours.Normal(side.Face) is not null)
+            // its strips together, of which a width between two parallel edges is one. One rule: where the inset gave the face's limit,
+            // that's it; this is for the convex faces it says nothing of
+            if ((side.Width is null || neighbours.Edges(side.Face).Count != 4) && corner.IsConvex && !judged.Contains(side.Face) && neighbours.Normal(side.Face) is not null)
             {
                 if (!byFace.TryGetValue(side.Face, out List<(Corner, Side)>? list))
                 {
@@ -44,7 +45,6 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        var selected = new HashSet<Shape>(corners.Keys, ShapeHasher.Instance);
         double? largest = null;
         double band = 0;
         bool atLimit = false;
@@ -54,8 +54,7 @@ internal static partial class FilletLimits
             Cancellation.ThrowIfRequested();
             Face face = sides[0].Side.Face;
 
-            // One rule: where the inset gives the face's limit, that's it; this is for the faces it says nothing of
-            if (Inset(neighbours, face, selected, perSize) is not null || Polygon(neighbours, face, sides, contactPerSize) is not { } polygon)
+            if (Polygon(neighbours, face, sides, contactPerSize) is not { } polygon)
             {
                 continue;
             }

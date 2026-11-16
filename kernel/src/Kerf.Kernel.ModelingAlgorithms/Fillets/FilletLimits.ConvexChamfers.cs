@@ -35,10 +35,24 @@ internal static partial class FilletLimits
         return Safely(() => ConvexChamfer(shape, [.. specs.Select(static s => s.Edge)], specs[0].Distance, meeting: true));
     }
 
-    /// <summary>The same construction at any length, for the tests to hold against ChFi3d below the limit, and in ChFi3d's place where its
-    /// corner of two angles is wrong (unit 18D). <paramref name="meeting"/>
-    /// asks that some of the edges meet, as the operation does.</summary>
-    internal static EngineOutcome? ConvexChamfer(Shape shape, Edge[] chamfered, double length, bool meeting)
+    /// <summary>The volume of the chamfer of one length on these edges of a convex polyhedron, from its planes alone (the polytope this
+    /// construction is proved by), or null where it isn't that: unit 18D holds ChFi3d's answer against it at a corner of two angles.</summary>
+    internal static double? ConvexChamferVolume(Shape shape, Edge[] chamfered, double length)
+    {
+        try
+        {
+            return Cuts(shape, chamfered, length, meeting: true)?.Expected.Volume;
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || Kerf.Engine.Meshing.Tools.ModelAlgo.IsCaughtFailure(e))
+        {
+            return null;
+        }
+    }
+
+    // The solid's planes and the chamfers' and corners', with the polytope they bound: null where the shape isn't a convex polyhedron
+    // this is for
+    private static (List<HalfSpace> Planes, List<(HalfSpace Plane, Shape Source)> Cuts, Point3D Low, Point3D High, double Tolerance, (double Volume, double Area) Expected)?
+        Cuts(Shape shape, Edge[] chamfered, double length, bool meeting)
     {
         if (shape.AllSolids().Length != 1 || shape.Type is not (ShapeType.Solid or ShapeType.Compound) || shape.AllShells().Length != 1)
         {
@@ -139,11 +153,26 @@ internal static partial class FilletLimits
         Point3D[] points = [.. vertices.Select(static v => Tool.Pnt(v))];
         Point3D low = new(points.Min(static p => p.X), points.Min(static p => p.Y), points.Min(static p => p.Z));
         Point3D high = new(points.Max(static p => p.X), points.Max(static p => p.Y), points.Max(static p => p.Z));
-        double size = low.DistanceTo(high);
         if (Polytope.Of([.. planes, .. cuts.Select(static c => c.Plane)], low, high) is not { } expected)
         {
             return null;
         }
+
+        return (planes, cuts, low, high, tolerance, expected);
+    }
+
+    /// <summary>The same construction at any length, for the tests to hold against ChFi3d below the limit, and in ChFi3d's place where its
+    /// corner of two angles is wrong (unit 18D). <paramref name="meeting"/>
+    /// asks that some of the edges meet, as the operation does.</summary>
+    internal static EngineOutcome? ConvexChamfer(Shape shape, Edge[] chamfered, double length, bool meeting)
+    {
+        if (Cuts(shape, chamfered, length, meeting) is not { } found)
+        {
+            return null;
+        }
+        (List<HalfSpace> planes, List<(HalfSpace Plane, Shape Source)> cuts, Point3D low, Point3D high, double tolerance, (double Volume, double Area) expected) = found;
+        _ = planes;
+        double size = low.DistanceTo(high);
 
         // What the chamfers keep, as a solid: the polytope of their planes alone, in a box well clear of the shape. One Boolean takes
         // what's common to it and the shape, so the shape's own faces are cut by the Boolean, not rebuilt

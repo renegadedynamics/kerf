@@ -589,10 +589,10 @@ public static class FilletOperations
                 // otherwise a failure saying so
                 if (outcome.IsDone && options.CheckResult && options.Mode == ChamferMode.Classic && specs.All(static s => s.Angle is null)
                     && FilletLimits.WrongAtMixedMitre(solid, [.. specs.Select(static s => s.Edge)], outcome.Shape(), AloneChamfer, "chamfer", "length", specs[0].Distance,
-                                                       e => specs.Where(s => s.Edge.IsSame(e)).Max(static s => Math.Max(s.Distance, s.Distance2 ?? s.Distance))) is { } wrong)
+                                                       e => specs.Where(s => s.Edge.IsSame(e)).Max(static s => Math.Max(s.Distance, s.Distance2 ?? s.Distance)),
+                                                       OneLength() ? () => FilletLimits.ConvexChamferVolume(solid, [.. specs.Select(static s => s.Edge)], specs[0].Distance) : null) is { } wrong)
                 {
-                    if (specs.All(s => s.Distance2 is null && s.Distance == specs[0].Distance)
-                        && FilletLimits.ConvexChamferInstead(solid, [.. specs.Select(static s => s.Edge)], specs[0].Distance) is { } planes)
+                    if (OneLength() && FilletLimits.ConvexChamferInstead(solid, [.. specs.Select(static s => s.Edge)], specs[0].Distance) is { } planes)
                     {
                         return planes;
                     }
@@ -622,6 +622,9 @@ public static class FilletOperations
                     : TangentEndFailure(solid, chamfer, specs) is { } tangentEnd ? new EngineOutcome(false, static () => default, Failure: tangentEnd, MoreFailures: Failures(outcome))
                     : outcome;
             }, Failure, progress, cancellationToken, options.CheckResult ? "The chamfer's result" : null, Check);
+
+            // One length on both faces of every edge
+            bool OneLength() => specs.All(s => (s.Distance2 ?? s.Distance) == s.Distance && s.Distance == specs[0].Distance);
 
             // ChFi3d on one edge alone, as its spec asks
             Shape? AloneChamfer(Edge edge)

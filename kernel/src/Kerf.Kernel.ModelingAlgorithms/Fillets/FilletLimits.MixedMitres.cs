@@ -37,8 +37,10 @@ internal static partial class FilletLimits
     /// <param name="value">The size asked.</param>
     /// <param name="onFaces">How far in from each edge its contact lies on its faces: the radius by the contact per radius, or the longer of
     /// a chamfer's lengths.</param>
+    /// <param name="planes">For a chamfer of one length on a convex polyhedron, its volume from its planes (unit 18C's polytope), which
+    /// is the common part without building it; null, or null from it, and each edge's own is built.</param>
     public static Diagnostic? WrongAtMixedMitre(Shape shape, IReadOnlyList<Edge> edges, Shape made, Func<Edge, Shape?> alone, string what, string size, double value,
-                                                Func<Edge, double> onFaces)
+                                                Func<Edge, double> onFaces, Func<double?>? planes = null)
     {
         if (edges.Count < 2 || edges.Count > 12)
         {
@@ -65,7 +67,7 @@ internal static partial class FilletLimits
             double Contact(Corner c) => onFaces(c.Edge) * (what == "fillet" ? c.ContactPerRadius : 1);
             foreach (Edge edge in edges)
             {
-                if (Read(neighbours, edge) is not { } corner || !corner.IsConvex)
+                if (ReadAngle(neighbours, edge) is not { } corner || !corner.IsConvex)
                 {
                     return null;
                 }
@@ -93,7 +95,12 @@ internal static partial class FilletLimits
                 return null;
             }
 
-            // Each edge alone, and what they have in common
+            // What they have in common: from the planes, in plain arithmetic, where that's known; otherwise each edge alone, built
+            double actual = Integral.Volume(made);
+            if (planes?.Invoke() is { } fromPlanes)
+            {
+                return Differs(actual, fromPlanes) ? Wrong(actual, fromPlanes) : null;
+            }
             var singles = new List<Shape>();
             foreach (Edge edge in edges)
             {
@@ -108,16 +115,16 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            double expected = Integral.Volume(common), actual = Integral.Volume(made);
-            if (Math.Abs(actual - expected) <= MitreAgreement * Math.Max(Math.Abs(expected), 1))
-            {
-                return null;
-            }
-            string asked = value.ToString("G6", CultureInfo.CurrentCulture);
-            return Diagnostic.Error(FilletOperations.Failed,
-                $"The {what} with a {size} of {asked} on these {edges.Count} edges is wrong where two of them meet at a corner at different angles: "
-                + $"its volume is {actual.ToString("G9", CultureInfo.CurrentCulture)}, where each edge's own has {expected.ToString("G9", CultureInfo.CurrentCulture)} in common, "
-                + $"and this case can't be built yet: try a smaller {size}.").WithShapes(edges.Select(static e => (Shape)e));
+            double expected = Integral.Volume(common);
+            return Differs(actual, expected) ? Wrong(actual, expected) : null;
+
+            static bool Differs(double actual, double expected) => Math.Abs(actual - expected) > MitreAgreement * Math.Max(Math.Abs(expected), 1);
+
+            Diagnostic Wrong(double actual, double expected) =>
+                Diagnostic.Error(FilletOperations.Failed,
+                    $"The {what} with a {size} of {value.ToString("G6", CultureInfo.CurrentCulture)} on these {edges.Count} edges is wrong where two of them meet at a corner at different angles: "
+                    + $"its volume is {actual.ToString("G9", CultureInfo.CurrentCulture)}, where each edge's own has {expected.ToString("G9", CultureInfo.CurrentCulture)} in common, "
+                    + $"and this case can't be built yet: try a smaller {size}.").WithShapes(edges.Select(static e => (Shape)e));
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
@@ -129,6 +136,42 @@ internal static partial class FilletLimits
     /// of ChFi3d's where its corner of two angles is wrong; null where it isn't a convex polyhedron's, or isn't proved.</summary>
     public static EngineOutcome? ConvexChamferInstead(Shape shape, Edge[] edges, double length) =>
         Safely(() => ConvexChamfer(shape, edges, length, meeting: true));
+
+    // A straight edge between two planes, as Read has it but without the faces' widths, which this doesn't ask: only the angle, and
+    // each side's inward direction and tolerance
+    private static Corner? ReadAngle(Neighbours neighbours, Edge edge)
+    {
+        if (Kerf.Engine.Topology.Brep.Tool.Degenerated(edge) || edge.AllVertices().Length != 2)
+        {
+            return null;
+        }
+        var curve = new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(edge);
+        IReadOnlyList<Face> faces = neighbours.Faces(edge);
+        if (curve.GetType() != CurveKind.Line || faces.Count != 2)
+        {
+            return null;
+        }
+        Point3D start = curve.Value(curve.FirstParameter()), end = curve.Value(curve.LastParameter());
+        Side? Side(Face face)
+        {
+            if (neighbours.Normal(face) is not { } normal)
+            {
+                return null;
+            }
+            Direction3D tangent = new(new Vector3D(start, end));
+            if (neighbours.Oriented(face, edge).Orientation == Orientation.Reversed)
+            {
+                tangent = tangent.Reversed();
+            }
+            return new Side(face, normal, normal.Crossed(tangent), null, default, Math.Max(Tolerance, Kerf.Engine.Topology.Brep.Tool.Tolerance(face)));
+        }
+        if (Side(faces[0]) is not { } one || Side(faces[1]) is not { } two)
+        {
+            return null;
+        }
+        double angle = one.Inward.AngleTo(two.Inward);
+        return angle < 1e-6 || angle > Math.PI - 1e-6 ? null : new Corner(edge, start, end, one, two);
+    }
 
     // Whether the contact line on this side, so far in from the edge, reaches a vertex of the face that isn't on the edge
     private static bool ReachesAVertex(Neighbours neighbours, in Corner corner, in Side side, double contact)
