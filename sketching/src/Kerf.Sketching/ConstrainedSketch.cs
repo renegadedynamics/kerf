@@ -516,6 +516,24 @@ public sealed class ConstrainedSketch
         return new(Plane, entities, Constraints, byId.ToImmutable(), _constraintById, _structure);
     }
 
+    // The sketch with only the constraints 'keep' marks, in their order, and every entity: what removing each of the
+    // others in turn gives, made at once (unit 17F: the search for a conflict makes many, and removing hundreds one at a
+    // time copied the list each time). A structure of its own, as a removal gives.
+    internal ConstrainedSketch Keeping(Func<SketchConstraint, bool> keep)
+    {
+        var kept = ImmutableArray.CreateBuilder<SketchConstraint>();
+        var byId = ImmutableDictionary.CreateBuilder<string, SketchConstraint>(StringComparer.Ordinal);
+        foreach (var constraint in Constraints)
+        {
+            if (!keep(constraint))
+                continue;
+            kept.Add(constraint);
+            byId.Add(constraint.Id, constraint);
+        }
+
+        return new(Plane, Entities, kept.ToImmutable(), _entityById, byId.ToImmutable());
+    }
+
     // An entity's coordinates, in PointNames' order, then a circle's radius; their count
     internal static int Coordinates(SketchEntity entity, Span<double> c)
     {

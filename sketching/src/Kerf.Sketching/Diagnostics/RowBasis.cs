@@ -198,7 +198,7 @@ internal sealed class RowBasis
 
     /// <summary>
     /// For each variable, the norm of its unit vector's part orthogonal to the span: how far moving within the complement
-    /// can move it. From the complement's orthonormal basis (<see cref="Complement"/>), each variable's squared elements
+    /// can move it. From the complement's orthonormal basis (<see cref="Complement()"/>), each variable's squared elements
     /// summed over its vectors in order.
     /// </summary>
     public double[] ComplementNorms()
@@ -226,13 +226,26 @@ internal sealed class RowBasis
     }
 
     /// <summary>An orthonormal basis of the span's orthogonal complement: Q's columns at the variables that aren't pivots, in their order.</summary>
-    public double[][] Complement()
+    public double[][] Complement() => Complement(null);
+
+    /// <summary>
+    /// The vectors of <see cref="Complement()"/> at the variables <paramref name="only"/> marks (all if null), in their
+    /// order. The vector at a variable no reflection touches is that variable's unit vector.
+    /// </summary>
+    public double[][] Complement(bool[]? only)
     {
-        var basis = new double[_n - Rank][];
+        int count = 0;
+        for (int u = 0; u < _n; u++)
+        {
+            if (_pivotOf[u] < 0 && (only is null || only[u]))
+                count++;
+        }
+
+        var basis = new double[count][];
         int c = 0;
         for (int u = 0; u < _n; u++)
         {
-            if (_pivotOf[u] >= 0)
+            if (_pivotOf[u] >= 0 || (only is not null && !only[u]))
                 continue;
             ReadOnlySpan<int> one = [u];
             ReadOnlySpan<double> unit = [1.0];
@@ -245,6 +258,37 @@ internal sealed class RowBasis
         }
 
         return basis;
+    }
+
+    /// <summary>
+    /// Σₐ weight(a)·(the a-th vector of <see cref="Complement()"/>), each sum over the vectors in order: what summing the
+    /// dense vectors gives, bit for bit, without making them (unit 17F). A vector at a variable no reflection touches is
+    /// its unit vector, and a dense vector's other elements are zeros, whose products add nothing.
+    /// </summary>
+    public double[] Combine(Func<int, double> weight)
+    {
+        var z = new double[_n];
+        int a = 0;
+        for (int u = 0; u < _n; u++)
+        {
+            if (_pivotOf[u] >= 0)
+                continue;
+            double w = weight(a++);
+            if (_touching[u] is null)
+            {
+                z[u] += w * 1.0;
+                continue;
+            }
+
+            ReadOnlySpan<int> one = [u];
+            ReadOnlySpan<double> unit = [1.0];
+            Project(one, unit, reverse: true);
+            for (int h = 0; h < _heldCount; h++)
+                z[_held[h]] += w * _y[_held[h]];
+            Clear();
+        }
+
+        return z;
     }
 
     // ---- The working vector ----

@@ -46,7 +46,7 @@ internal static class SketchDiagnostics
         {
             var error = issue;
             if (depth == DiagnosticsDepth.Full && Searches(issue))
-                error = Conflict(context, issue) ?? issue;
+                error = Conflict(context, issue, outcome.Residuals) ?? issue;
             return new Diagnosis(error, [], freedom.DegreesOfFreedom, freedom.Free);
         }
 
@@ -189,6 +189,12 @@ internal static class SketchDiagnostics
 
         /// <summary>Row i's derivatives in a sparse Jacobian are at [RowStart[i], RowStart[i + 1]), by its variables.</summary>
         public int[] RowStart { get; }
+
+        /// <summary>
+        /// The sets of constraints solved from the drawing, by their owners in ascending order, and whether each failed and
+        /// where it ended (lookup only, never iterated).
+        /// </summary>
+        public Dictionary<string, (bool Failed, double[] X)> Verdicts { get; } = new(StringComparer.Ordinal);
 
         /// <summary>The residuals and the sparse Jacobian (by rows, over each row's variables) at <paramref name="x"/>.</summary>
         public (double[] R, double[] J) Evaluate(double[] x)
@@ -381,14 +387,41 @@ internal static class SketchDiagnostics
     /// The smallest set of constraints that can't all hold, as an error replacing 17A's not-converged or degenerate one, or
     /// null if none is certified (sketching/docs/diagnostics.md, "Conflicting constraints").
     /// </summary>
-    private static SketchIssue? Conflict(Context context, SketchIssue issue)
+    private static SketchIssue? Conflict(Context context, SketchIssue issue, double[] residuals)
     {
         var all = context.Constraints;
         if (all.Length == 0)
             return null;
+
+        // The search runs over a few constraints where it can, not all (unit 17F): those the failed solve left unsatisfied,
+        // with the constraints next to them by the variables they share, ring by ring, until they fail on their own. A
+        // conflict is among the constraints the least squares spread their error over, or next to them, and the set
+        // QuickXplain finds within a failing set that holds the one it would find within all of them is that one; within
+        // the few, each subset solved is small, where within all it is most of the sketch. A small subset solved from the
+        // drawing can fail where the solve would have met it among more constraints, so the set found among the few must
+        // be certified; if it isn't, or no few fail, the search runs over every constraint, as before.
+        if (Candidates(context, residuals) is { } candidates && QuickXplain(context, [], candidates) is { Count: > 0 } few
+            && Certified(context, few) is { } conflict)
+            return conflict;
         var set = QuickXplain(context, [], all);
         if (set.Count == 0)
             return null;
+        if (Certified(context, set) is { } certified)
+            return certified;
+
+        string[] ids = [.. set.Select(k => context.System.Owners[k])];
+
+        // Not certified: 17A's failure stands, naming the smallest set the solver can't meet together
+        if (issue.Code != SketchCodes.NotConverged)
+            return null;
+        string note = $" No conflict among them is certain: {Names(ids)} {(ids.Length == 1 ? "is the one constraint" : "are the fewest constraints")} "
+                      + "the solver can't meet together, though they may have a solution it didn't reach from the drawing.";
+        return issue with { Message = issue.Message + note, Ids = [.. issue.Ids, .. ids.Where(id => !issue.Ids.Contains(id))] };
+    }
+
+    /// <summary>The conflict a set found by the search is, if one of the two certificates holds; else null.</summary>
+    private static SketchIssue? Certified(Context context, List<int> set)
+    {
         set.Sort();
         var system = context.System;
         string[] ids = [.. set.Select(k => system.Owners[k])];
@@ -417,12 +450,65 @@ internal static class SketchDiagnostics
             return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [.. ordered]);
         }
 
-        // Not certified: 17A's failure stands, naming the smallest set the solver can't meet together
-        if (issue.Code != SketchCodes.NotConverged)
-            return null;
-        string note = $" No conflict among them is certain: {Names(ids)} {(ids.Length == 1 ? "is the one constraint" : "are the fewest constraints")} "
-                      + "the solver can't meet together, though they may have a solution it didn't reach from the drawing.";
-        return issue with { Message = issue.Message + note, Ids = [.. issue.Ids, .. ids.Where(id => !issue.Ids.Contains(id))] };
+        return null;
+    }
+
+    /// <summary>The most rings of neighbours the candidates for the search grow by before it runs over every constraint.</summary>
+    private const int MostRings = 3;
+
+    /// <summary>
+    /// The constraints the search runs over, in id order, a set that fails on its own: those with a row the failed solve
+    /// left more than the tolerance from holding, with up to <see cref="MostRings"/> rings of the constraints reading a
+    /// variable theirs read, until they fail; or null, for every constraint, if none is unsatisfied, or they don't fail
+    /// before they are all of them or the rings run out.
+    /// </summary>
+    private static int[]? Candidates(Context context, double[] residuals)
+    {
+        var system = context.System;
+        var all = context.Constraints;
+        var chosen = new bool[system.Owners.Length];
+        for (int i = 0; i < residuals.Length; i++)
+        {
+            if (!(Math.Abs(residuals[i]) <= ConstrainedSketch.Tolerance) && !context.IsArcOwner[system.Rows[i].Owner])
+                chosen[system.Rows[i].Owner] = true;
+        }
+
+        var read = new bool[system.VariableCount];
+        for (int ring = 0; ; ring++)
+        {
+            List<int> candidates = [.. all.Where(k => chosen[k])];
+            if (candidates.Count == 0 || candidates.Count == all.Length)
+                return null;
+            if (Fails(context, candidates, null, out _))
+                return [.. candidates];
+            if (ring == MostRings)
+                return null;
+
+            // The next ring: every constraint with a row reading a variable a chosen one's rows read
+            for (int i = 0; i < system.Rows.Length; i++)
+            {
+                if (chosen[system.Rows[i].Owner])
+                {
+                    foreach (int v in context.RowVariables[i])
+                        read[v] = true;
+                }
+            }
+
+            for (int i = 0; i < system.Rows.Length; i++)
+            {
+                int owner = system.Rows[i].Owner;
+                if (chosen[owner] || context.IsArcOwner[owner])
+                    continue;
+                foreach (int v in context.RowVariables[i])
+                {
+                    if (read[v])
+                    {
+                        chosen[owner] = true;
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -455,10 +541,26 @@ internal static class SketchDiagnostics
     /// </summary>
     private static bool Fails(Context context, List<int> owners, double[]? start, out double[] x)
     {
+        // A set solved from the drawing gives the same answer each time it is asked (unit 17F: the search and the
+        // certificates ask some twice)
+        string? key = null;
+        if (start is null)
+        {
+            key = string.Join(",", owners.Order());
+            if (context.Verdicts.TryGetValue(key, out var known))
+            {
+                x = (double[])known.X.Clone();
+                return known.Failed;
+            }
+        }
+
         var subsystem = Subsystem(context, owners);
         var outcome = SketchSolver.Run(subsystem, start ?? subsystem.Start);
         x = outcome.X;
-        return !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X);
+        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X);
+        if (key is not null)
+            context.Verdicts.Add(key, (failed, (double[])x.Clone()));
+        return failed;
     }
 
     // The sketch's system with only the constraints 'owners' (and every entity, so the variables are the same)
@@ -466,14 +568,7 @@ internal static class SketchDiagnostics
     {
         var system = context.System;
         var keep = new HashSet<string>(owners.Select(k => system.Owners[k]), StringComparer.Ordinal);   // membership only
-        var sub = system.Sketch;
-        foreach (int k in context.Constraints)
-        {
-            if (!keep.Contains(system.Owners[k]))
-                sub = sub.Remove(system.Owners[k]);
-        }
-
-        return new SketchSystem(sub);
+        return new SketchSystem(system.Sketch.Keeping(c => c.IsDriven || keep.Contains(c.Id)));
     }
 
     private static double MaxAbs(double[] r)
@@ -512,20 +607,17 @@ internal static class SketchDiagnostics
         residual = 0;
         if (Fails(context, others, null, out var x1) || !DependentAndUnsatisfied(context, member, others, x1, out residual, out var basis))
             return false;
-        var complement = basis.Complement();
-        if (complement.Length == 0)
+        int n = context.System.VariableCount;
+        if (basis.Rank == n)
             return true;   // the others leave nothing free: the member's residual is what it is
 
-        // A generic direction among the free ones: fixed weights of alternating sign, never all alike
-        int n = context.System.VariableCount;
-        var z = new double[n];
-        for (int a = 0; a < complement.Length; a++)
+        // A generic direction among the free ones: fixed weights of alternating sign, never all alike (summed without
+        // making the free directions, which for a large sketch are hundreds of vectors as long as it; unit 17F)
+        var z = basis.Combine(a =>
         {
             double phase = (a + 1) * 0.6180339887498949;
-            double w = (1 + (phase - Math.Floor(phase))) * (a % 2 == 0 ? 1 : -1);
-            for (int j = 0; j < n; j++)
-                z[j] += w * complement[a][j];
-        }
+            return (1 + (phase - Math.Floor(phase))) * (a % 2 == 0 ? 1 : -1);
+        });
 
         double peak = 0;
         for (int j = 0; j < n; j++)
@@ -674,7 +766,17 @@ internal static class SketchDiagnostics
                 basis.Offer(context.RowVariables[i], context.Row(j, i));
         }
 
-        var z = basis.Complement();
+        // The free directions at the variables the set's rows read: at any other, the free direction is the variable's
+        // own, the gradient doesn't change along it and its row and column of the reduced Hessian are zeros, which leave
+        // the smallest eigenvalue's sign and the scale as they are (unit 17F: a large sketch has hundreds of them)
+        var read = new bool[n];
+        foreach (int i in rows)
+        {
+            foreach (int v in context.RowVariables[i])
+                read[v] = true;
+        }
+
+        var z = basis.Complement(read);
         int f = z.Length;
         if (f == 0)
             return true;
@@ -732,14 +834,18 @@ internal static class SketchDiagnostics
     private static double[] Gradient(Context context, List<int> rows, double[] x)
     {
         int n = context.System.VariableCount;
-        var (r, j) = context.Evaluate(x);
         var g = new double[n];
+        var gradient = new double[n];
         foreach (int i in rows)
         {
+            // Only these rows, each as Evaluate gives it
+            double r = Equations.Evaluate(context.System.Rows[i], x, gradient);
             var vars = context.RowVariables[i];
-            var row = context.Row(j, i);
             for (int c = 0; c < vars.Length; c++)
-                g[vars[c]] += row[c] * r[i];
+            {
+                g[vars[c]] += gradient[vars[c]] * r;
+                gradient[vars[c]] = 0;
+            }
         }
 
         return g;
