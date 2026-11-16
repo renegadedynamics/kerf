@@ -77,6 +77,13 @@ is drawn on, and two circles stay outside each other, or one inside the other, w
 or two arcs' radii through their end points in line. Add `Coincident` for the end points to meet; the two together are
 what a slot or a sketch fillet needs.
 
+**Either way gives the same sketch** (unit 17E). Where the two curves have a point in common by the constraints (an end
+of each made coincident, a point held `On` both, a line's end held on the circle), a tangency between the curves is
+written at that point, as the end-point form is, so the degrees of freedom and redundancy come out the same whichever
+form is used: Swarf's slot, written with `Tangent("top", "right")` and its kin, has the freedom its end-point form has.
+It still keeps the side drawn: if the solve meets it on the other side, the solve fails with `sketching.unsatisfied`
+naming it ([equations.md](equations.md)).
+
 ## Dimensions
 
 | Kind | Method | Measures |
@@ -137,11 +144,12 @@ warnings, in `Result.Diagnostics` and in `Issues`. No solve reports success for 
 | Code | What | From |
 |---|---|---|
 | `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far, and the fewest the solver can't meet together | 17A, 17B |
-| `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them | 17A |
+| `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them, a tangency written at a shared point met on the other side from the one drawn (17E) | 17A |
 | `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet | 17A |
 | `sketching.conflicting` | The smallest set of constraints found that can't all hold, named, the one that can't be met given the others first (an error) | 17B |
 | `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
 | `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
+| `sketching.ambiguous` | Two tangencies touch a curve at the same point with no point held there: the degrees of freedom and redundancy can't be judged there for certain, and the positions there are less precise (a warning) | 17E |
 
 A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no
 length) is reported as `sketching.conflicting`, not `sketching.degenerate`.

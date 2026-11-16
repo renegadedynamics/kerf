@@ -38,9 +38,9 @@ solve then reports the geometry degenerate, as a zero-length line can't be anyth
 | Parallel(L₁, L₂) | cross(d₁, d₂)/\|d₂\| (= \|d₁\|·sin φ) |
 | Perpendicular(L₁, L₂) | −dot(d₁, d₂)/\|d₂\| (= −\|d₁\|·cos φ) |
 | Collinear(L₁, L₂) | cross(d₁, d₂)/\|d₂\|; cross(d₂, A₁ − A₂)/\|d₂\| (L₁'s start on L₂'s line) |
-| Tangent(line, circle or arc) | s·cross(d, c − A)/\|d\| − r, s as drawn |
-| Tangent(K₁, K₂), outside each other | \|c₂ − c₁\| − r₁ − r₂ |
-| Tangent(K₁, K₂), one inside the other | \|c₂ − c₁\| − s·(r₁ − r₂), s the sign of r₁ − r₂ as drawn |
+| Tangent(line, circle or arc) | s·cross(d, c − A)/\|d\| − r, s as drawn; at a shared point P, −dot(P − c, d)/\|d\| (below) |
+| Tangent(K₁, K₂), outside each other | \|c₂ − c₁\| − r₁ − r₂; at a shared point, cross(P₁ − c₁, P₂ − c₂)/\|P₂ − c₂\| |
+| Tangent(K₁, K₂), one inside the other | \|c₂ − c₁\| − s·(r₁ − r₂), s the sign of r₁ − r₂ as drawn; at a shared point, as outside |
 | Tangent(line end, arc end P) | −dot(P − c, d)/\|d\| |
 | Tangent(arc end P₁, arc end P₂) | cross(P₁ − c₁, P₂ − c₂)/\|P₂ − c₂\| |
 | Equal(L₁, L₂) | \|d₁\| − \|d₂\| |
@@ -54,7 +54,7 @@ solve then reports the geometry degenerate, as a zero-length line can't be anyth
 | Fix(line) | both its points, as above |
 | Fix(circle) | its centre, as above; r − r₀ |
 | Fix(arc) | its centre and start, as above; and its end along the arc's tangent there, t·E − t·E₀ with t = perp(E₀ − c₀)/\|E₀ − c₀\|: the arc's own equation holds the rest, so the fix is as many equations as the arc's freedoms |
-| Distance(P, Q) = v | \|Q − P\| − v |
+| Distance(P, Q) = v | \|Q − P\| − v; for v = 0, a coincidence's two rows (below) |
 | Distance(P, line) = v | s·cross(d, P − A)/\|d\| − v, s as drawn |
 | Distance(L₁, L₂) = v | s·cross(d₂, A₁ − A₂)/\|d₂\| − v, s as drawn |
 | HorizontalDistance(P, Q) = v | s·(Qₓ − Pₓ) − v, s as drawn |
@@ -68,6 +68,38 @@ solve then reports the geometry degenerate, as a zero-length line can't be anyth
 cos θ and sin θ are Kerf's own, from the value in degrees, exact at multiples of 90° ([determinism.md](determinism.md)).
 Driven dimensions have no rows.
 
+## Tangency between curves that share a point
+
+A tangency between curves as a distance (the centre a radius from the line, or the centres the sum or difference of the
+radii apart) has a **double root** where the curves touch: it is never negative on the side kept, and zero only there,
+so its derivative at the root comes from the curves' positions alone, not from where they touch. Where the constraints
+also hold a point on both curves, that derivative is a combination of the derivatives of the rows holding the point
+there, and the diagnostics, which judge rank at the solution to first order ([diagnostics.md](diagnostics.md)), count
+the tangency redundant and one freedom too many: Swarf's slot written with `Tangent("top", "right")` and its kin had 5
+freedoms and four redundant tangencies where the end-point form had 1. With every residual within the tolerance, the
+point could also stand about √(2 × tolerance × radius), some 10⁻⁴ mm, from where the curves touch.
+
+So (unit 17E), **when the sketch is turned into equations, a tangency between curves that have a point in common by the
+constraints is written at that point**, as the end-point form is: the line perpendicular to the radius to the point,
+−dot(P − c, d)/|d|, or the two radii to it in line, cross(P₁ − c₁, P₂ − c₂)/|P₂ − c₂|, each a simple root. The row keeps
+the constraint's id. A point is on a curve when it is the curve's own end (a line's start or end, an arc's start or
+end), or held on it by `On` or `Midpoint`; two points are in common when a chain of `Coincident`s joins them, a
+`Distance` of 0, or a `Fix` of each at the same place. If several are, the first by variable (entities by id) is used. A
+subset of the constraints (as the search for a conflict solves) is written by the same rule, so a tangency whose
+coincidence is left out is a distance again.
+
+The distance's sign kept the side drawn; the row at the point is zero on either side, so the side is a check once the
+equations hold (below). Where the curves have no point in common by the constraints (a circle touching a line in its
+middle, a circle inscribed in a triangle, two circles touching), the distance is kept: its derivative by the radius is −1
+and by the centre the unit normal, never zero, and its rows are dependent only where the geometry makes them so (a circle
+of fixed radius between two fixed parallel lines: one tangency follows from the other and the radius). Tangencies that
+touch a curve at the same point with no point held there are the exception, reported as ambiguous
+([diagnostics.md](diagnostics.md)).
+
+**A distance of 0 between points** is written as a coincidence, Pₓ − Qₓ and P_y − Q_y: |Q − P| has a kink at 0, where
+its derivative says nothing, so the diagnostics counted the point free (one freedom where it had none, of two the
+constraint took away).
+
 ## Checks after the equations hold
 
 Some constraints say more than an equation can. Once every residual is within the tolerance, the solve checks them, and
@@ -78,6 +110,9 @@ fails with `sketching.unsatisfied`, naming them, if any doesn't hold:
 - **Midpoint of an arc:** the point within the arc's sweep, not at the opposite point of its circle.
 - **On, within ends:** for a line, the point's projection between its ends, within the tolerance; for an arc, the
   point within its sweep, or within the tolerance of an end.
+- **Tangency written at a shared point** (above): a line and a circle or arc with the centre on the side of the line
+  drawn, s·cross(d, c − A) > 0; two circles or arcs outside each other as drawn, dot(P₁ − c₁, P₂ − c₂) < 0, or one inside
+  the other, > 0, with the one drawn the larger still the larger.
 
 Then every entity is checked for collapse (`sketching.degenerate`): a line no longer than the tolerance, a circle or arc
 of radius no more than it, an arc whose ends are no further apart than it.

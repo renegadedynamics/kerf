@@ -772,6 +772,9 @@ Each is a method named for it, taking its own id first, then the ids it concerns
 
 - **Tangency at end points** puts the line along the arc's tangent at the arc's end, or two arcs' radii in line there.
   It doesn't join them: add a `Coincident` for the ends as well. The two together make a slot's or a fillet's joint.
+- **Either form gives the same sketch:** where the curves share a point by the constraints (joined ends, a point `On`
+  both), `Tangent("t1", "bottom", "right")` is written at that point, as the end-point form is, so the degrees of
+  freedom come out the same (`sketching/docs/equations.md`).
 - **What the drawing decides:** a line tangent to a circle stays on the side it is drawn on; two tangent circles stay
   outside each other, or one inside the other, whichever the drawing is nearer.
 

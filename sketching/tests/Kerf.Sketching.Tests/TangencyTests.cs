@@ -218,6 +218,44 @@ public class TangencyTests
         Assert.Contains("partly redundant (1 of its 2 equations)", issue.Message);
     }
 
+    // ---- Tangency with no point in common: the distance, whose rank is right ----
+
+    private static ConstrainedSketch Triangle() => new ConstrainedSketch()
+        .Line("a", new(0, 0), new(10, 0)).Line("b", new(10, 0), new(0, 10)).Line("c", new(0, 10), new(0, 0))
+        .Fix("fa", "a").Fix("fb", "b").Fix("fc", "c").Circle("k", new(3, 3), 2.5).Tangent("t1", "a", "k").Tangent("t2", "b", "k").Tangent("t3", "c", "k");
+
+    [Fact]
+    public void A_circle_inscribed_in_a_triangle_is_held_by_its_three_tangencies()
+    {
+        // The right triangle (0, 0), (10, 0), (0, 10): its incircle has radius (10 + 10 − 10√2)/2 = 10 − 5√2 and centre
+        // (r, r). Three distances of the centre from the sides, each with derivative −1 by the radius: independent
+        double r = 10 - 5 * Math.Sqrt(2);
+        var solved = Solved(Triangle());
+        Assert.Equal(0, solved.DegreesOfFreedom);
+        Assert.Empty(solved.Issues);
+        At(solved, "k.center", r, r);
+        Near(r, ((SketchCircle)solved.Entity("k")).Radius);
+
+        // Its radius dimensioned as well: one tangency follows, truly, and the last by id is named
+        var more = Solved(Triangle().Radius("rk", "k", r));
+        var issue = Assert.Single(more.Issues);
+        Assert.Equal(SketchCodes.Redundant, issue.Code);
+        Assert.Equal("t3", issue.Ids[0]);
+    }
+
+    [Fact]
+    public void A_circle_of_fixed_radius_between_two_fixed_parallel_lines_slides_along_them()
+    {
+        // y = 0 and y = 10 fixed, the circle of radius 5 tangent to both: its centre at y = 5 and free along x (1 freedom);
+        // with the radius fixed, the second tangency follows from the first (the centre 5 from both lines either way)
+        var solved = Solved(new ConstrainedSketch().Line("lo", new(0, 0), new(20, 0)).Line("hi", new(0, 10), new(20, 10)).Fix("f1", "lo").Fix("f2", "hi")
+            .Circle("k", new(5, 5.2), 4.8).Tangent("t1", "lo", "k").Tangent("t2", "hi", "k").Radius("rk", "k", 5));
+        Assert.Equal(1, solved.DegreesOfFreedom);
+        Assert.Equal(["k.center.x"], solved.FreeEntities.Single().Coordinates.AsEnumerable());
+        var issue = Assert.Single(solved.Issues);
+        Assert.Equal(["t2", "f1", "f2", "rk", "t1"], issue.Ids.AsEnumerable());
+    }
+
     // A fixed line along y = 0, a fixed circle of radius 5 standing on it at the origin, and a circle of radius 3 inside
     // that one, tangent to both: it touches both at the origin, where they touch each other
     private static ConstrainedSketch ThreeTouching() => new ConstrainedSketch().Line("l", new(-10, 0), new(10, 0)).Fix("fl", "l")
