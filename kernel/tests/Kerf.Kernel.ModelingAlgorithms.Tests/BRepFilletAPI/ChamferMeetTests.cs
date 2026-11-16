@@ -315,9 +315,10 @@ public class ChamferMeetTests
     }
 
     // A cube's top chamfered on its four edges by more than half its width: each plane takes the others' contacts on the top
-    // away. What the fuse would bound, a pyramid on a block, isn't the chamfer asked, and the path isn't taken (unit 15U3)
+    // away. What the fuse would bound, a pyramid on a block, isn't the chamfer asked, and the path isn't taken (unit 15U3). At
+    // half its width, 5, the contacts meet at the top's centre, and that is the chamfer, built by its planes (unit 18C)
     [Theory]
-    [InlineData(5.0)]
+    [InlineData(5.5)]
     [InlineData(6.0)]
     public void Planes_that_take_each_others_contacts_away_arent_built(double length)
     {

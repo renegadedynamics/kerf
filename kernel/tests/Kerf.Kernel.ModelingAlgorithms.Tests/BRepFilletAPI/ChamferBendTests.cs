@@ -255,12 +255,15 @@ public class ChamferBendTests
     [Fact]
     public void A_broken_result_says_the_chamfer_couldnt_be_built_at_its_length()
     {
-        // A cube's top at 5, where the two pairs meet across it: ChFi3d makes something not closed, which the check catches
-        Shape cube = Solid.Box(10, 10, 10).Value.Shape;
-        Result<Built<Shape>> made = cube.Chamfer(Top(cube, 10).AllEdges(), 5);
+        // A square pyramid's corner of three at its limit: ChFi3d makes something not closed, which the check catches. (A cube's top at
+        // 5 was this, and is built now, by its planes: unit 18C)
+        Shape pyramid = ChamferConvexTests.Pyramid;
+        Edge[] corner = ChamferConvexTests.AtCorner(pyramid, new Point3D(5, 5, 0), 3);
+        double limit = pyramid.ChamferLimit(corner)!.Value;
+        Result<Built<Shape>> made = pyramid.Chamfer(corner, limit);
         Assert.True(made.TryGetInvalid(out _));
         Assert.Equal("result.invalid", made.Error!.Code.Value);
-        Assert.EndsWith("The chamfer couldn't be built at a length of 5: try a smaller one.", made.Error.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"The chamfer couldn't be built at a length of {limit:G6}: try a smaller one.", made.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
