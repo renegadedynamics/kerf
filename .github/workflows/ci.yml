@@ -1,0 +1,154 @@
+# Kerf's continuous integration (unit 19B; kernel/docs/ci.md): Kerf.slnx built in Release and the suites run on
+# Windows, Linux and macOS, the packages packed on Windows and run on Linux and macOS, and Kerf.Sketching's solved
+# bits compared across the three.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, phase19/ci]
+
+# A newer push to a pull request or branch cancels its older run; main's runs each finish
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+
+jobs:
+  # OCCT's source (the tag occt-version.json names, its commit checked) and test data (its SHA-256 checked), fetched by
+  # the repository's own scripts from OCCT's GitHub and cached per platform under occt-version.json's hash
+  occt-data:
+    name: OCCT data (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            kernel/.deps/occt-src
+            kernel/.deps/occt-testdata
+          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kernel/occt-version.json') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          ./kernel/tools/get-occt.ps1
+          ./kernel/tools/get-occt-testdata.ps1
+          Remove-Item kernel/.deps/*.tar.xz
+
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet build Kerf.slnx -c Release
+
+  test:
+    name: ${{ matrix.suite.name }} (${{ matrix.os }})
+    needs: occt-data
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        suite:
+          - { name: Foundation, project: kernel/tests/Kerf.Kernel.Foundation.Tests, data: false }
+          - { name: ModelingData, project: kernel/tests/Kerf.Kernel.ModelingData.Tests, data: true }
+          - { name: ModelingAlgorithms, project: kernel/tests/Kerf.Kernel.ModelingAlgorithms.Tests, data: true }
+          - { name: DataExchange, project: kernel/tests/Kerf.Kernel.DataExchange.Tests, data: true }
+          - { name: DrawLite, project: kernel/tests/Kerf.Kernel.DrawLite.Tests, data: true }
+          - { name: Oracle, project: kernel/tests/Kerf.Kernel.Oracle.Tests, data: true }
+          - { name: PublicApi, project: kernel/tests/Kerf.Kernel.PublicApi.Tests, data: false }
+          - { name: Reliability, project: kernel/tests/Kerf.Kernel.Reliability.Tests, data: false }
+          - { name: Kerf.Modeling, project: modeling/tests/Kerf.Modeling.Tests, data: false }
+          - { name: Kerf.Sketching, project: sketching/tests/Kerf.Sketching.Tests, data: false }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - if: matrix.suite.data
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            kernel/.deps/occt-src
+            kernel/.deps/occt-testdata
+          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kernel/occt-version.json') }}
+          fail-on-cache-miss: true
+      # Never DOTNET_PROCESSOR_COUNT: the oracle's distance tests split their work by processor count (decision 447)
+      - run: dotnet test ${{ matrix.suite.project }} -c Release --logger trx --results-directory test-results --blame-hang-timeout 20m
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.suite.name }}-${{ matrix.os }}
+          path: test-results
+          retention-days: 14
+
+  # kernel/tools/pack-nuget.ps1 packs the six packages and checks them on Windows (its smoke test runs win-x64 builds);
+  # its smoke program, the packages and the bits Kerf.Sketching solved go to the Linux and macOS jobs below
+  pack:
+    name: Pack (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'pack'
+          $out = Join-Path $env:RUNNER_TEMP 'packages'
+          ./kernel/tools/pack-nuget.ps1 -Out $out -Work $work | Tee-Object -Variable log
+          $line = @($log | Where-Object { $_ -match '^Kerf\.Sketching solved the same numbers, to the bit, in all \d+ runs: ([0-9A-F]{64})$' })
+          if ($line.Count -ne 1) { throw "pack-nuget.ps1 printed no solved bits" }
+          Copy-Item (Join-Path $work 'smoke/Program.cs'), (Join-Path $work 'smoke/smoke.csproj') $out
+          Set-Content -NoNewline (Join-Path $out 'windows-bits.txt') ($line[0] -replace '^.*: ', '')
+          "Windows x64's solved bits: $(Get-Content (Join-Path $out 'windows-bits.txt'))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+          retention-days: 14
+
+  package-smoke:
+    name: Packages on ${{ matrix.os }}
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v5
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+      - shell: pwsh
+        run: ./.github/scripts/package-smoke.ps1 -Packages (Join-Path $env:RUNNER_TEMP 'packages') -Work (Join-Path $env:RUNNER_TEMP 'smoke')
