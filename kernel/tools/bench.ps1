@@ -1,11 +1,17 @@
 <#
 .SYNOPSIS
-  Kerf's benchmark rig: a fixed set on a quiet machine, in fresh processes, in Release, compiled ahead of time as the
-  packages are, written up as a dated table, and compared with an earlier run.
+  Kerf's benchmark rig: a fixed set on a quiet machine, in fresh processes, in Release, compiled ahead of time as an
+  application publishing ReadyToRun compiles Kerf, written up as a dated table, and compared with an earlier run.
 .DESCRIPTION
-  Refuses a busy machine (see -BusyPercent). Publishes both benchmark projects ReadyToRun for win-x64, as the packages are
-  built (tools/pack-nuget.ps1), checks that the five assemblies hold ReadyToRun code, and runs the suites below, each in
-  fresh processes; a row's value is the median across a suite's processes.
+  Refuses a busy machine (see -BusyPercent). Publishes the benchmark projects ReadyToRun for win-x64, with Kerf's crossgen
+  settings (kernel/Directory.Build.props), checks that the five assemblies hold ReadyToRun code, and runs the suites
+  below, each in fresh processes; a row's value is the median across a suite's processes.
+
+  The packages carry IL only from 0.8.0 (decision 2537), so ReadyToRun is now an application's choice when it publishes,
+  not the packages'. The rig still publishes ReadyToRun by default (decision 2541): it is what an application wanting
+  the startup gets, it is how every earlier run was taken, so runs stay comparable, and it is what 0.7.0's packages
+  shipped for Windows x64, compiled with the same settings. -NoReadyToRun measures what an application that doesn't
+  publish ReadyToRun gets from the packages: every method compiled by the JIT.
 
   Writes <date>-<short commit>.md for people and a .tsv beside it for comparing, with the commit, the machine, whether it
   was quiet and whether ReadyToRun was on at the top. A full run goes to docs/benchmarks and takes about 15 minutes. -Quick
@@ -33,7 +39,8 @@
 .PARAMETER Only
   Run only the suites with these names (for working on the rig; the output is partial).
 .PARAMETER NoReadyToRun
-  Publish IL only, to see what ReadyToRun gives; the output says so.
+  Publish IL only, as an application that doesn't publish ReadyToRun runs Kerf from the packages, to see what
+  ReadyToRun gives; the output says so, and a comparison with a ReadyToRun run warns.
 .PARAMETER Out
   The folder for the .md and the .tsv.
 .PARAMETER Work
@@ -276,7 +283,8 @@ $isDirty = [bool] (git -C $kernel status --porcelain)
 $date = (Get-Date).ToString('yyyy-MM-dd', $invariant)
 $overallClock = [Diagnostics.Stopwatch]::StartNew()
 
-# Build. Publishing an executable with ReadyToRun compiles everything it references, as the packages' assemblies are
+# Build. Publishing an executable with ReadyToRun compiles everything it references, Kerf's assemblies included, as an
+# application's publish does
 $publishes = @(
   @{ Name = 'kernel'; Project = 'Kerf.Kernel.Benchmarks' },
   @{ Name = 'bento'; Project = 'Kerf.Kernel.Bento.Benchmarks' },
