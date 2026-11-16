@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using Kerf.Sketching.Diagnostics;
 using Kerf.Sketching.Numerics;
 
 namespace Kerf.Sketching.Solving;
@@ -30,11 +31,11 @@ internal static class SketchSolver
     /// </summary>
     internal const double RankTolerance = 1e-10;
 
-    public static Result<SketchSolution> Solve(ConstrainedSketch sketch)
+    public static Result<SketchSolution> Solve(ConstrainedSketch sketch, DiagnosticsDepth depth = DiagnosticsDepth.Full)
     {
         var system = new SketchSystem(sketch);
         var outcome = Run(system, system.Start);
-        return Assemble(system, outcome);
+        return Assemble(system, outcome, depth);
     }
 
     internal readonly record struct Outcome(double[] X, double[] Residuals, int Steps);
@@ -256,7 +257,7 @@ internal static class SketchSolver
 
     // ---- The result ----
 
-    private static Result<SketchSolution> Assemble(SketchSystem system, Outcome outcome)
+    private static Result<SketchSolution> Assemble(SketchSystem system, Outcome outcome, DiagnosticsDepth depth)
     {
         // The solved entities, in the sketch's order
         var solvedById = new Dictionary<string, SketchEntity>(StringComparer.Ordinal);
@@ -290,12 +291,16 @@ internal static class SketchSolver
                 driven.Add(new SketchMeasure(constraint.Id, Measures.Of(constraint, solved)));
         }
 
-        var issue = Diagnose(system, outcome, largest, solved);
-        var solution = new SketchSolution(solved, driven.ToImmutable(), residuals.MoveToImmutable(), outcome.Steps,
-                                          issue is null ? [] : [issue]);
+        // 17B's diagnostics (sketching/docs/diagnostics.md): freedom, redundancy and flips; a conflict named on failure
+        var diagnosis = SketchDiagnostics.Analyse(system, outcome, solved, Diagnose(system, outcome, largest, solved), depth);
+        var issue = diagnosis.Error;
+        ImmutableArray<SketchIssue> issues = issue is null ? diagnosis.Warnings : [issue, .. diagnosis.Warnings];
+        var solution = new SketchSolution(solved, driven.ToImmutable(), residuals.MoveToImmutable(), outcome.Steps, issues,
+                                          diagnosis.DegreesOfFreedom, diagnosis.FreeEntities);
+        ImmutableArray<Diagnostic> warnings = [.. diagnosis.Warnings.Select(w => Diagnostic.Warning(w.Code, w.Message))];
         return issue is null
-            ? Result<SketchSolution>.Success(solution)
-            : Result<SketchSolution>.Invalid(solution, Diagnostic.Error(issue.Code, issue.Message));
+            ? Result<SketchSolution>.Success(solution, warnings)
+            : Result<SketchSolution>.Invalid(solution, Diagnostic.Error(issue.Code, issue.Message), warnings);
     }
 
     private static SketchIssue? Diagnose(SketchSystem system, Outcome outcome, double[] largest, ConstrainedSketch solved)
@@ -370,7 +375,7 @@ internal static class SketchSolver
         }
     }
 
-    private static bool Holds(in Check check, double[] x, out string why)
+    internal static bool Holds(in Check check, double[] x, out string why)
     {
         switch (check.Kind)
         {

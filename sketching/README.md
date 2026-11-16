@@ -28,7 +28,7 @@ if (solved.TryGetValue(out var solution))
 }
 else
 {
-    Console.WriteLine(solved.Error);   // sketching.not-converged, sketching.unsatisfied or sketching.degenerate, in words
+    Console.WriteLine(solved.Error);   // sketching.conflicting, .not-converged, .unsatisfied or .degenerate, in words
 }
 ```
 
@@ -45,6 +45,8 @@ null, a negative length) throws an `ArgumentException`; what a maker's sketch ca
 - [docs/equations.md](docs/equations.md): every constraint's equations, the checks made after the solve, and how
   driven dimensions are measured.
 - [docs/solver.md](docs/solver.md): the solve, its tolerance and when it stops.
+- [docs/diagnostics.md](docs/diagnostics.md): degrees of freedom and what is free, redundant and conflicting
+  constraints, not converged, flips; the rank tolerance, the rules for naming, and what each costs.
 - [docs/determinism.md](docs/determinism.md): the rules that make a solve the same bit for bit everywhere, and why
   `a * b + c` isn't fused.
 
