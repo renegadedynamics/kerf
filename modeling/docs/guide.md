@@ -1027,28 +1027,67 @@ an application can show how far it got and where:
 
 | Code | When |
 |---|---|
-| `sketching.not-converged` | The constraints don't all hold within the tolerance; the furthest are named, with how far. Conflicting constraints end here for now |
-| `sketching.unsatisfied` | Every equation holds, but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint at the opposite point, a point that must be within ends left beyond them |
+| `sketching.conflicting` | Some constraints can't all hold: the smallest such set is named, with how near they come |
+| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict among them is certain; the furthest are named, with how far |
+| `sketching.unsatisfied` | Every equation holds, but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint at the opposite point, a point that must be within ends left beyond them, a tangency on the other side from the drawing |
 | `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius |
 
 ```csharp
 Result<SketchSolution> conflict = sketch.Length("topLength", "top", 41).Solve();   // the bottom is 40
-// sketching.not-converged: The sketch didn't converge: after 17 steps 8 of its constraints were still more than
-// 1E-07 mm from holding, the furthest 'c4' (0.125 mm), 'v1' (0.125 mm), 'c3' (0.125 mm) and 5 more.
+// sketching.conflicting: The constraints 'c1', 'c2', 'c3', 'c4', 'h2', 'topLength', 'v1', 'v2' and 'width' conflict:
+// they can't all hold near the drawing. The nearest they come leaves 'width' 0.125 mm from holding; remove or change
+// one of them.
 if (conflict.TryGetInvalid(out var reached))
     foreach (var issue in reached.Issues)
-        Console.WriteLine($"{issue.Code}: {string.Join(", ", issue.Ids)}");   // c4, v1, c3, topLength, c2, v2, c1, width
+        Console.WriteLine($"{issue.Code}: {string.Join(", ", issue.Ids)}");   // width, c1, c2, c3, c4, h2, topLength, v1, v2
 ```
 
-- **An under-constrained sketch solves:** what nothing holds stays as near the drawing as it can. The rectangle without
-  its `Fix` and its width solves, its bottom where the drawing nearly had it.
+- **An under-constrained sketch solves:** what nothing holds stays as near the drawing as it can, and the solution says
+  what is still free (below).
 - No solve reports success for a sketch whose constraints don't hold.
 
-<!-- 17B: the degrees of freedom and which entities are free; sketching.redundant (a warning) and
-     sketching.conflicting (the smallest conflicting set, by name); sketching.flipped (a warning) go here, and the
-     conflict above changes from sketching.not-converged to sketching.conflicting. -->
-**Coming in later previews:** the degrees of freedom and which entities are free, redundant constraints as warnings,
-the smallest set of conflicting constraints by name, and flips as warnings; then dragging points towards targets.
+### What a solve tells you
+
+A solution reports how finished the sketch is, so an application can colour free geometry and warn about the rest:
+
+- **`DegreesOfFreedom`:** 0 when the sketch is fully constrained (`IsFullyConstrained`). Moving or turning the whole
+  sketch counts, so one with nothing fixed has at least 3.
+- **`FreeEntities`:** each entity that can still move, with the coordinates that can (`left.start.y`, `rim.radius`).
+- **Warnings** in the `Result`'s `Diagnostics` (and in `Issues`, with the ids): `sketching.redundant`, a constraint that
+  follows from others, named with them; `sketching.flipped`, where the solve turned part of the sketch the other way
+  from the drawing (a mirrored triangle, an arc bulging the other way); `sketching.ambiguous`, where curves that only
+  touch leave a position that can't be judged exactly, with how precisely it is known.
+
+```csharp
+// The rectangle without its height: the left and right sides' lengths, and the top with them, are free
+SketchSolution loose = withoutHeight.Solve().Value;
+// loose.DegreesOfFreedom == 1; FreeEntities: left (left.start.y), right (right.end.y), top (top.start.y, top.end.y)
+
+// A third length that follows from the others solves, with a warning:
+// sketching.redundant: 'width' is redundant: it follows from 'c1', 'c2', 'c3', 'c4', 'topLength', 'v1' and 'v2'.
+// The sketch is solved; remove 'width' or make it a driven dimension.
+```
+
+Of constraints that depend on one another, the last by id is the one named, so the answer doesn't depend on the order a
+sketch was built in. Tangency may be written between the curves (`Tangent("t1", "top", "right")`) or at their shared
+ends (`"top.end"`, `"right.end"`): either gives the same sketch and the same degrees of freedom.
+
+### Dragging
+
+To follow a point dragged in a view, solve with it pulled towards the pointer: it goes as near as the constraints allow,
+and everything else moves as little as it can from where it was. A point the constraints hold doesn't move, and the
+solve still succeeds.
+
+```csharp
+var frame = withoutHeight.Solve(new SketchSolveOptions { Drag = [new SketchDrag("top.start", new Point2D(45, 25))] });
+// top.start goes to (40, 25): only the free height can change
+```
+
+- Solve each frame from the last frame's `solution.Sketch`: a structure kept with it makes a re-solve cheap, with
+  exactly the numbers a solve from scratch gives. A 200-entity sketch re-solves in a few milliseconds.
+- A drag frame reports the degrees of freedom, what's free, redundancy and flips; it leaves out the search for a
+  conflict's smallest set. `Diagnose = false` leaves out every diagnostic (`DegreesOfFreedom` is -1), for the cheapest
+  frames; solve once more without the drag when it ends.
 
 ## 11. Common mistakes
 
