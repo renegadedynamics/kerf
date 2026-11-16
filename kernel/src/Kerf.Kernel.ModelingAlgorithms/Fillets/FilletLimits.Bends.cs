@@ -256,9 +256,48 @@ internal static partial class FilletLimits
         return Math.Min(At(a, b, first), At(a, b, last));
     }
 
-    /// <summary>The error for a chamfer too long for a bend beside its edges, or null if none is past one.</summary>
-    public static Diagnostic? TooTight(IReadOnlyList<Bend> bends, ChamferSpec[] specs) =>
-        BendMessage(bends.Where(static b => b.Above).ToList(), specs, atLimit: false);
+    /// <summary>The error for a chamfer too long for a bend beside its edges, or null if none is past one. Where it's past a face's
+    /// width too (<paramref name="width"/>), and that is less than the bend's radius, it's the width's error, so that the most it says
+    /// fits is the real limit, not one that fails again with a smaller one (decision 2524): a 4 mm wall beside a rim of 5.</summary>
+    public static Diagnostic? TooTight(IReadOnlyList<Bend> bends, ChamferSpec[] specs, Fit? width)
+    {
+        List<Bend> above = [.. bends.Where(static b => b.Above)];
+        if (above.Count == 0)
+        {
+            return null;
+        }
+        if (width is { Above: true } fit && fit.Limit < Math.Round(above.MinBy(static b => b.Radius - b.Asked).Radius, 9)
+            && TooLarge(fit, specs) is { } narrower)
+        {
+            return narrower;
+        }
+        return BendMessage(above, specs, atLimit: false);
+    }
+
+    /// <summary>
+    /// The limit a chamfer of one length on both faces is taken as, where its length is within tolerance of one, either way, and past
+    /// none: a bend's radius (decision 1985) or a face's width (decision 1898), the less if both. Null for any other length or chamfer.
+    /// A fillet's radius is taken as its limit so (decision 1898), and a chamfer now is too (decision 2523): before, ChFi3d was given
+    /// the length as asked, and built a rim's cone at 5 but failed at 5 + 1e-9.
+    /// </summary>
+    public static double? AtLimit(Fit? width, IReadOnlyList<Bend> bends, ChamferSpec[] specs)
+    {
+        if (width is { Above: true } || bends.Any(static b => b.Above)
+            || specs.Any(s => s.Angle is not null || (s.Distance2 is { } d2 && d2 != s.Distance) || s.Distance != specs[0].Distance))
+        {
+            return null;
+        }
+        double? limit = width is { AtLimit: true } fit ? fit.Limit : null;
+        foreach (Bend bend in bends)
+        {
+            if (bend.AtLimit)
+            {
+                double radius = Math.Round(bend.Radius, 9);
+                limit = Math.Min(limit ?? radius, radius);
+            }
+        }
+        return limit;
+    }
 
     /// <summary>The error for a chamfer that closes its edge on a face to a point at a bend, where ChFi3d hasn't built it, or null.</summary>
     public static Diagnostic? AtBend(IReadOnlyList<Bend> bends, ChamferSpec[] specs) =>
