@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Kerf.Sketching</RootNamespace>
+    <Description>Kerf.Sketching: a deterministic 2D constraint solver for sketches in a plane (points, lines, circles and arcs, with constraints and dimensions), giving Kerf.Modeling geometry.</Description>
+    <PackageTags>cad;sketch;constraint-solver;kerf</PackageTags>
+    <!-- The public API is documented -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kerf.Sketching.Tests" />
+    <Using Include="Kerf.Geometry" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(KerfModelingRoot)src/Kerf.Modeling/Kerf.Modeling.csproj" />
+    <!-- KERF0003: public types are immutable, as in the kernel and Kerf.Modeling -->
+    <ProjectReference Include="$(KerfKernelRoot)src/Kerf.Analyzers/Kerf.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="RequireKerfModeling" BeforeTargets="ResolveProjectReferences"
+          Condition="!Exists('$(KerfModelingRoot)src/Kerf.Modeling/Kerf.Modeling.csproj')">
+    <Error Text="Kerf.Modeling not found at KerfModelingRoot '$(KerfModelingRoot)': pass a Kerf checkout's modeling folder" />
+  </Target>
+
+</Project>

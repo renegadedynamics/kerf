@@ -1,0 +1,139 @@
+using System.Collections.Immutable;
+
+namespace Kerf.Sketching;
+
+/// <summary>What a <see cref="SketchConstraint"/> requires (sketching/docs/equations.md gives each one's equations).</summary>
+public enum SketchConstraintKind
+{
+    /// <summary>Two points at the same place.</summary>
+    Coincident,
+
+    /// <summary>A point on a line's infinite line (or, with <see cref="SketchConstraint.WithinEnds"/>, between its ends), or on a circle or an arc's circle (or between the arc's ends).</summary>
+    On,
+
+    /// <summary>A line horizontal (along the plane's x axis), or two points at the same y.</summary>
+    Horizontal,
+
+    /// <summary>A line vertical (along the plane's y axis), or two points at the same x.</summary>
+    Vertical,
+
+    /// <summary>Two lines parallel, either way round.</summary>
+    Parallel,
+
+    /// <summary>Two lines perpendicular.</summary>
+    Perpendicular,
+
+    /// <summary>Two lines on one infinite line.</summary>
+    Collinear,
+
+    /// <summary>A line and a circle or arc, or two circles or arcs, tangent; or a line and an arc, or two arcs, tangent at their given end points.</summary>
+    Tangent,
+
+    /// <summary>Two lines of equal length, or two circles or arcs of equal radius.</summary>
+    Equal,
+
+    /// <summary>Two circles or arcs with the same centre.</summary>
+    Concentric,
+
+    /// <summary>A point at the middle of a line, or of an arc.</summary>
+    Midpoint,
+
+    /// <summary>Two points symmetric about a line or a point.</summary>
+    Symmetric,
+
+    /// <summary>A point or an entity fixed where it was when the constraint was added (or where it was given).</summary>
+    Fix,
+
+    /// <summary>A dimension: the distance between two points, a point and a line, or two parallel lines.</summary>
+    Distance,
+
+    /// <summary>A dimension: the distance along the plane's x axis between two points.</summary>
+    HorizontalDistance,
+
+    /// <summary>A dimension: the distance along the plane's y axis between two points.</summary>
+    VerticalDistance,
+
+    /// <summary>A dimension: a line's length.</summary>
+    Length,
+
+    /// <summary>A dimension: a circle's or arc's radius.</summary>
+    Radius,
+
+    /// <summary>A dimension: a circle's or arc's diameter.</summary>
+    Diameter,
+
+    /// <summary>A dimension: the angle from one line's direction to another's, counter-clockwise, in degrees.</summary>
+    Angle,
+
+    /// <summary>A dimension: an arc's sweep, counter-clockwise from its start to its end, in degrees.</summary>
+    Sweep,
+}
+
+/// <summary>
+/// A constraint of a <see cref="ConstrainedSketch"/>, with an id the caller chose, made by the sketch's methods
+/// (<see cref="ConstrainedSketch.Coincident"/> and the rest). A dimension (<see cref="IsDimension"/>) is driving, when it
+/// sets its <see cref="Value"/>, or driven, when it only measures it after the solve (<see cref="SketchSolution.DrivenValues"/>).
+/// </summary>
+public sealed record SketchConstraint
+{
+    internal SketchConstraint(string id, SketchConstraintKind kind, ImmutableArray<string> references, double? value = null,
+                              bool isDriven = false, bool withinEnds = false, SketchEntity? anchor = null)
+    {
+        Id = id;
+        Kind = kind;
+        References = references;
+        Value = value;
+        IsDriven = isDriven;
+        WithinEnds = withinEnds;
+        Anchor = anchor;
+    }
+
+    /// <summary>The id the caller gave it: unique in its sketch among entities and constraints, with no '.'.</summary>
+    public string Id { get; }
+
+    /// <summary>What it requires.</summary>
+    public SketchConstraintKind Kind { get; }
+
+    /// <summary>The entities and points it concerns, by id (<c>"bottom"</c>, <c>"bottom.start"</c>), in the order given.</summary>
+    public ImmutableArray<string> References { get; }
+
+    /// <summary>A driving dimension's value (millimetres, or degrees for <see cref="SketchConstraintKind.Angle"/> and <see cref="SketchConstraintKind.Sweep"/>); null otherwise.</summary>
+    public double? Value { get; }
+
+    /// <summary>Whether it is a dimension driven by the geometry: it measures and doesn't constrain.</summary>
+    public bool IsDriven { get; }
+
+    /// <summary>Whether it is a dimension.</summary>
+    public bool IsDimension => Kind >= SketchConstraintKind.Distance;
+
+    /// <summary>For <see cref="SketchConstraintKind.On"/>: whether the point must also lie between the line's or arc's ends.</summary>
+    public bool WithinEnds { get; }
+
+    /// <summary>
+    /// For <see cref="SketchConstraintKind.Fix"/>: the entity or point (a <see cref="SketchPoint"/> named by the reference)
+    /// as it is fixed; null otherwise.
+    /// </summary>
+    public SketchEntity? Anchor { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(SketchConstraint? other) =>
+        other is not null && Id == other.Id && Kind == other.Kind && References.SequenceEqual(other.References)
+        && Nullable.Equals(Value, other.Value) && IsDriven == other.IsDriven && WithinEnds == other.WithinEnds && Equals(Anchor, other.Anchor);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Id, StringComparer.Ordinal);
+        hash.Add(Kind);
+        foreach (string reference in References)
+            hash.Add(reference, StringComparer.Ordinal);
+        hash.Add(Value);
+        hash.Add(IsDriven);
+        hash.Add(WithinEnds);
+        hash.Add(Anchor);
+        return hash.ToHashCode();
+    }
+
+    internal SketchConstraint WithValue(double? value, bool isDriven) => new(Id, Kind, References, value, isDriven, WithinEnds, Anchor);
+}

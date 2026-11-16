@@ -1,0 +1,19 @@
+namespace Kerf.Sketching.Tests.Immutability;
+
+/// <summary>
+/// Kerf.Sketching's public API against its baseline, sketching/docs/public-api.txt, as Kerf.Modeling's is checked (unit
+/// 13P, decision 2043): any change to the public surface fails here until the file is regenerated and committed with it,
+/// so every change to the API is seen at review. Regenerate with <c>KERF_API_UPDATE=1</c>, running this test.
+/// </summary>
+public class PublicApiBaselineTests
+{
+    internal static IEnumerable<System.Reflection.Assembly> Assemblies() => [typeof(ConstrainedSketch).Assembly];
+
+    [Fact]
+    public void The_public_API_is_its_baseline()
+    {
+        string? difference = ApiSurface.CompareWithBaseline(
+            Assemblies(), Path.Combine(ApiSurface.RepositoryRoot(), "sketching", "docs", "public-api.txt"));
+        Assert.True(difference is null, difference);
+    }
+}
