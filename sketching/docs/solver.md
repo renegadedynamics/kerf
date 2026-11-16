@@ -72,7 +72,7 @@ column in that order, each update in a fixed order, with **no pivoting**: H and 
 which factors in any order (Vanderbei, *Symmetric quasi-definite matrices*, SIAM J. Optim. 5, 1995), and the
 nearest-point phase checks the pivots' signs. Sketches are sparse (a row reads at most twelve coordinates) and the
 factor stays small: the 200-entity timing sketches have 1,000 variables and rows each and factors of 3,000 to 18,000
-numbers, where 17A's dense QR worked on 1,000 × 2,000 (decision 31301).
+numbers, where 17A's dense QR worked on 1,000 × 2,000 (decision 2511).
 
 The pattern depends only on which rows read which variables, never on the values, so a solve may take it from an
 earlier solve of a sketch with the same structure and do exactly the same arithmetic ([dragging.md](dragging.md)).

@@ -1,6 +1,6 @@
 # Dragging and re-solving
 
-Unit 17C (decisions 31301 to 31310, `kernel/docs/decisions.d/17c.md`): solving with points pulled towards targets, as a
+Unit 17C (decisions 2511 to 2520, `kernel/docs/decisions.d/17c.md`): solving with points pulled towards targets, as a
 view drags them, and re-solving from a previous solution, cheaply and with exactly the numbers a solve from scratch
 gives. The solve itself is in [solver.md](solver.md).
 
@@ -48,10 +48,10 @@ steps, not the objective, so it doesn't move where the dragged points end); its 
 moving. Then rows of their own hold the dragged points where they are, and the nearest-point phase ([solver.md](solver.md))
 moves the rest to the nearest solution to where the frame began. Weighted rows pulling the points softly, the usual way,
 were not used: a weight leaves the dragged point short of where it could go by an amount that depends on the weight, and
-a large weight makes the system badly conditioned (decision 31306).
+a large weight makes the system badly conditioned (decision 2516).
 
 **Diagnostics.** A drag frame reports what `Solve()` reports. The costly analyses of a sketch's freedom and conflicts
-are not run for each frame; ask for them by solving the sketch plainly when the drag ends (decision 31309).
+are not run for each frame; ask for them by solving the sketch plainly when the drag ends (decision 2519).
 
 ## Re-solving from a previous solution
 
@@ -66,7 +66,7 @@ new structure.
 What is kept is worked out from which rows read which variables alone, never from values, and a solve checks the rows
 still read the same variables before using it, working it out afresh if not; so the arithmetic is the same either way.
 No numbers are kept between solves: no factorisation, no multipliers, no step sizes. Reusing a factorisation would have
-been cheaper still, but would have made a result depend on the solves before it (decision 31307).
+been cheaper still, but would have made a result depend on the solves before it (decision 2517).
 
 **Tested** (`ResolveTests`), by comparing every bit of the solved numbers (positions, residuals, driven values, steps)
 of a warm solve, which reuses the structure, with a cold one, from a sketch built afresh with the same positions:

@@ -72,7 +72,7 @@ public class DeterminismTests
     /// <summary>
     /// The solved numbers, recorded on Windows x64 (.NET 10, RyuJIT): a hash of their bits. A change here is a change of
     /// results, to be meant and recorded (the browser check prints the same hashes). Unit 17C's sparse solve and Newton
-    /// nearest-point phase changed them all (decision 31301): the same positions to within 10⁻¹² mm, other last bits.
+    /// nearest-point phase changed them all (decision 2511): the same positions to within 10⁻¹² mm, other last bits.
     /// </summary>
     [Theory]
     [InlineData("rectangle", "c80239da8deb6d9d")]
