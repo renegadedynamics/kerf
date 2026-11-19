@@ -92,9 +92,19 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     public bool ForConstruction { get; private set; }
 
     /// <summary>
-    /// What the operation that made this object did to its inputs' sub-shapes, when the kernel reported it
-    /// (booleans, clean, fillets and chamfers). Used by <see cref="Select.Last"/> and <see cref="Select.New"/>.
+    /// What the operation that made this object did to its inputs' sub-shapes, by the kernel's own record of it. Used by
+    /// <see cref="Select.Last"/> and <see cref="Select.New"/>.
     /// </summary>
+    /// <remarks>
+    /// The objects (<see cref="Box"/>, <see cref="Rectangle"/>, <see cref="Line"/>…) have a record with no inputs, as
+    /// everything in them is new; the Booleans, <c>Extrude</c> without a taper, <c>Revolve</c>, <c>Loft</c>, a solid's
+    /// <c>Offset</c> without openings, <c>Mirror</c>, <c>Fillet</c>, <c>Chamfer</c> and <c>Draft</c> record what they did.
+    /// Null for an object that was given its shape (<c>new Part(solid)</c>, an import) or made by an operation that records
+    /// nothing: a tapered <c>Extrude</c>, <c>Sweep</c>, <c>Thicken</c>, a shell (<c>Offset</c> with openings), a sketch's or
+    /// curve's <c>Offset</c>, a <c>Loft</c> without its clean, <c>Split</c>, <c>Scale</c>, <c>Section</c> and the like.
+    /// Then <see cref="Select.Last"/> and <see cref="Select.New"/> select nothing, with the warning
+    /// <see cref="ModelingDiagnostics.NoHistory"/>.
+    /// </remarks>
     public ModelHistory? History { get; private set; }
 
     /// <summary>The kind of shape held: a compound for an empty object.</summary>
@@ -127,6 +137,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         copy.History = null;
         copy._historyAt = null;
         return copy;
+    }
+
+    /// <summary>Notes, as an object made from nothing (a primitive) is constructed, that everything in it is new.</summary>
+    private protected void MadeFromNothing()
+    {
+        History = new ModelHistory();
+        _historyAt = _shape.Placement;
     }
 
     /// <summary>A copy of this object noting the record of how it was made.</summary>
@@ -238,9 +255,15 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         if (select == Select.All)
             return shapes;
-        var record = History ?? throw new InvalidOperationException(
-            $"Select.{select} needs a record of how this shape was made, and this one has none - "
-            + "it is the result of no recorded operation");
+        if (History is not { } record)
+        {
+            // Nothing can be said to be new or last without a record. Not an error to throw: it is asked of whatever the
+            // model holds. Nothing, as when the operation made nothing, but loud: the warning says it is unknown, not none
+            Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.NoHistory,
+                $"Select.{select} selected nothing: this {GetType().Name} has no record of the operation that made it, so what "
+                + "that operation made is unknown. It was given its shape, imported, or made by an operation that records none."));
+            return [];
+        }
         // The record names the sub-shapes where the shape was when it was recorded. If the shape has been
         // relocated since, map each sub-shape back there to look it up.
         var here = _shape.Placement;

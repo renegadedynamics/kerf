@@ -786,6 +786,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LimitNotReached { get; }
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
+  public static DiagnosticCode NoHistory { get; }
   public static DiagnosticCode NoRegions { get; }
   public static DiagnosticCode NoSolution { get; }
   public static DiagnosticCode ObjectFailed { get; }

@@ -14,6 +14,7 @@ public abstract class BaseSketchObject : Sketch
         : base(Prepare(obj, rotation, align).Select(f => (Shape)f))
     {
         Rotation = rotation;
+        MadeFromNothing();
     }
 
     private static ShapeList<Face> Prepare(Shape obj, double rotation, Alignment? align)

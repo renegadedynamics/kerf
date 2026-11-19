@@ -309,7 +309,7 @@ public static partial class SolidExtensions
                 var ax1 = axis.ToAxis3D();
                 // On a copy of the profile, as build123d revolves (BRepPrimAPI_MakeRevol with copy)
                 var revolved = Failures.Get(section.Revolve(ax1, angle * Constants.DegToRad, copyProfile: true), () => "revolve");
-                return ((Solid)revolved.Shape);
+                return ((Solid)revolved.Shape).MadeFrom(revolved.History, [section]);
             });
 
         /// <inheritdoc cref="Revolve(Face, double, Axis)"/>
@@ -498,17 +498,18 @@ public static partial class SolidExtensions
         if (pieces.Count < 2)
             throw new ArgumentException("the surface reached does not cut the extrusion - the profile lies in it, or only touches it");
 
-        // 5: the profile is the extrusion's own base face and survives the split, so return the piece that holds it
+        // 5: the profile is the extrusion's own base face and survives the split, so return the piece that holds it, its
+        // record the extrusion's then the split's
         foreach (var piece in pieces)
             if (piece.Faces().Any(f => f.IsSame(profile)))
-                return (Solid)piece;
+                return ((Solid)piece).AfterSteps([extrusion]);
         // A kernel that never writes its inputs (Kerf) gives the extrusion a copy of a profile it has to add pcurves
         // to, so then the piece holding the profile is found by place: the face at the profile's centre, of its area
         var center = profile.Center();
         foreach (var piece in pieces)
             if (piece.Faces().Any(f => Math.Abs(f.Area - profile.Area) <= Constants.Tolerance * Math.Max(1, profile.Area)
                                        && (f.Center() - center).Magnitude <= Constants.Tolerance))
-                return (Solid)piece;
+                return (Solid)piece;   // a copy of the profile no record names, so none answers for the profile
         throw new InvalidOperationException("The extrusion is empty.");
     }
 

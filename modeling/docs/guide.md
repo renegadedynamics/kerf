@@ -214,6 +214,37 @@ var near = part.Faces().Between(Axis.Z, 0, 5);
 their `Not…`/`…Descending` forms cover build123d's `filter_by`, `sort_by`, `group_by` and `filter_by_position`.
 Ordinary LINQ (`Where(e => e.Length > 5)`, `First()`, `Last()`) works too; `ToShapeList()` makes a list again.
 
+### What an operation made: Select.New and Select.Last
+
+Each object keeps the kernel's record of the operation that made it (`History`), so a selection can ask what that
+operation made: `Select.New` for what existed in no input, `Select.Last` for that and what a Boolean brought in. It
+picks out a feature by how it was made rather than where it is, so it still holds when sizes upstream change.
+
+```csharp
+Part block = Extrude(new Rectangle(40, 20), 10).Value;
+var made = block.Faces(Select.New);                        // the four sides and the top, not the profile
+Part holed = block - new Pos(z: 10) * new Cylinder(4, 8);
+var rim = holed.Edges(Select.New);                         // the circle the cut made in the top
+Part rounded = Fillet(rim, 1).Value;                       // so the round follows the hole
+```
+
+What each operation records:
+
+- **The objects** (`Box`, `Rectangle`, `Line`…): everything in them is new.
+- **Booleans** (`+ - &`, `Add`, `Subtract`, `Common`): a cut makes new only the edges where the tool met the part; the
+  tool's faces it brought in are last.
+- **`Extrude`** (one way, both ways, or up to a face): the sides and the far end are new, the profile isn't.
+- **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
+- **`Fillet`, `Chamfer`, `Draft`, `Loft`**: the rounds, flats and drafted faces; a loft is all new.
+- **`Offset` of a solid with no openings**: all new.
+- **`Mirror`**: nothing new. Each face is one of the input's mirrored, which `History.Modified` gives.
+
+A tapered `Extrude`, `Sweep`, `Thicken`, `Offset` with openings (a shell) or of a sketch or curve, a `Loft` with
+`clean: false`, and an object given its shape (`new Part(solid)`, an import) have no record yet: the kernel keeps parts
+of their input as copies it doesn't name, and those would be called new. Their `History` is null, and `Select.New` and
+`Select.Last` select nothing and raise the warning `modeling.no-history`, so an empty selection that means "unknown"
+can be told from one that means "none". Check `History` first where it matters. Moving an object keeps its record.
+
 ### Selectors from a pick
 
 A `Selector` is a selection written as a value, which can be kept and applied again to a changed model.

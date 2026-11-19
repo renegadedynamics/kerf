@@ -132,6 +132,36 @@ public static partial class ShapeExtensions
             HistoryLog.Current?.Note(self.AsShape(), history);
             return self;
         }
+
+        /// <summary>
+        /// This shape, noting in the open <see cref="HistoryLog"/> that a kernel algorithm made it from
+        /// <paramref name="inputs"/>, by that algorithm's own history, after the records the inputs carry from earlier
+        /// steps of the same operation. With no log open nothing is worked out, so a shape nobody asks about costs nothing
+        /// more.
+        /// </summary>
+        /// <remarks>
+        /// Only for an algorithm whose history names every sub-shape of its inputs that it copies (as the kernel does when
+        /// it has to write into one), modified into its copy: one it doesn't name would be called new.
+        /// </remarks>
+        internal TSelf MadeFrom(ShapeHistory history, IReadOnlyList<Shape> inputs)
+        {
+            if (HistoryLog.Current is null)
+                return self;
+            // The kernel's history whole, as a Boolean's is: it already holds every relation, so nothing is asked again
+            var step = ModelHistory.FromHistory(history, inputs);
+            return self.MadeBy(ModelHistory.AfterSteps(inputs, step));
+        }
+
+        /// <summary>
+        /// This shape, the record of the step that made it (a Boolean's) chained after those its <paramref name="inputs"/>
+        /// carry from earlier steps of the same operation.
+        /// </summary>
+        internal TSelf AfterSteps(IReadOnlyList<Shape> inputs)
+        {
+            if (HistoryLog.Current is null || self.History is not { } step)
+                return self;
+            return self.MadeBy(ModelHistory.AfterSteps(inputs, step));
+        }
     }
 }
 

@@ -142,10 +142,13 @@ internal static partial class TopoUtil
         if (!(obj.IsVertex() || obj.IsEdge() || obj.IsWire() || obj.IsFace() || obj.IsShell()))
             throw new ArgumentException($"extrude not supported for {TypeName(obj)}");
         var vec = direction;
-        var extrusion = Downcast(Failures.Get(obj.Extrude(vec), () => "extrude").Shape);
+        var built = Failures.Get(obj.Extrude(vec), () => "extrude");
+        var extrusion = Downcast(built.Shape);
         if (extrusion.Type == ShapeType.CompSolid)
             extrusion = MakeCompound(Explore(extrusion, ShapeType.Solid));
-        return extrusion;
+        // The prism's own record: its sides generated from the profile's edges, its far end from the profile, and a part of
+        // the profile the kernel had to copy (to write into it) modified into its copy
+        return extrusion.MadeFrom(built.History, [obj]);
     }
 
     /// <summary>
