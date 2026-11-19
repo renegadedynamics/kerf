@@ -245,8 +245,10 @@ public class OSD_ParallelAdditionsTest
             // while the pool is still held: on Parallel.For each loop waited for the pool to add a thread
             Assert.True(aCaller.Join(TimeSpan.FromSeconds(60)), $"{aLoops} of 50 rounds done with the pool busy");
             Assert.All(aVisits, theCount => Assert.Equal(100, theCount));
-            // and the 100 loops left the pool a request for a helper or two, not one each
-            Assert.InRange(ThreadPool.PendingWorkItemCount - aQueued, -aBlockers, 20);
+            // and the 100 loops left the pool a request for a helper or two, not one each. Only the rise is the loops':
+            // while the pool is held it adds threads, which take other tests' queued items as well as the blockers, so
+            // the count may fall by more than the blockers (by 10 against 8 on a 4-processor CI runner), never below none
+            Assert.InRange(ThreadPool.PendingWorkItemCount - aQueued, -aQueued, 20);
         }
         finally
         {
