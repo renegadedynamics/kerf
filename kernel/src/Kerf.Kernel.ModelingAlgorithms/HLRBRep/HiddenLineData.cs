@@ -1911,6 +1911,53 @@ internal class HiddenLineData : Transient
         return state;
     }
 
+    /// <summary>
+    /// Whether the current face covers, in front of it, the point beside the edge ED at param: on its left
+    /// (<paramref name="left"/>) or right in the view, a ten-thousandth of the scene from it (Kerf, unit 19M; OCCT #575).
+    /// </summary>
+    /// <remarks>
+    /// The line of sight through the point beside the edge is intersected with the face as <see cref="Classify"/>
+    /// intersects the line through the edge's own point, its limit the depth of the edge's point.
+    /// </remarks>
+    public bool CoversBeside(HiddenLineEdgeData ed, double param, bool left)
+    {
+        HiddenLineCurve ec = ed.Geometry();
+        ec.D1(param, out Point2D p, out Vector2D t);
+        double n = t.Magnitude;
+        if (n <= DERIVEE_PREMIERE_NULLE)
+        {
+            return false;
+        }
+        double offset = (left ? 1.0e-4 : -1.0e-4) * _bigSize / n;
+        Line3D l = _proj.Value.Shoot(p.X - t.Y * offset, p.Y + t.X * offset);
+        double wLim = global::Kerf.Engine.Geometry.ElCLib.Parameter(l, ec.Value3D(param)) - _bigSize * 0.000001;
+        _intersector.Perform(l, wLim);
+        if (!_intersector.IsDone())
+        {
+            return false;
+        }
+        for (int i = 1; i <= _intersector.NbPoints(); i++)
+        {
+            _intersector.CSPoint(i).Values(out _, out double u, out double v, out double w, out _);
+            if (w < wLim)
+            {
+                if (_iFaceGeom!.IsUPeriodic)
+                {
+                    global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(u, _iFaceGeom.FirstUParameter(), _iFaceGeom.LastUParameter(), _iFaceGeom.UPeriod(), out u, out _);
+                }
+                if (_iFaceGeom.IsVPeriodic)
+                {
+                    global::Kerf.Engine.Intersection.Surfaces.GeomInt.AdjustPeriodic(v, _iFaceGeom.FirstVParameter(), _iFaceGeom.LastVParameter(), _iFaceGeom.VPeriod(), out v, out _);
+                }
+                if (_classifier!.Classify(new Point2D(u, v), global::Kerf.Engine.Foundation.Precision.PConfusion()) == global::Kerf.Topology.Containment.In)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /// <summary>The state of the edge ED between p1 and p2 by Nbp points: OUT if one of them is rejected by the box.</summary>
     public Containment SimplClassify(int e, HiddenLineEdgeData ed, int nbp, double p1, double p2)
     {

@@ -88,21 +88,67 @@ public class DrawingSightLineTests
 
     private static readonly DrawingOptions Checked = new() { CheckVisibility = true };
 
-    [Fact]
-    public void OCCT_575_a_line_drawn_visible_behind_the_part_fails_the_check_and_carries_the_drawing()
+    // The depth of the point of an edge on the line of sight through p, towards the eye (the view frame's Z)
+    private static double Depth(Shape edge, Camera camera, Point2D p)
     {
-        // OCCT #575's part (its attachment's 1sample.brep), seen along +X: the exact algorithm draws visible an edge on
-        // the far side of the part, 12 behind its other side (behind its mirror image, which it coincides with in the
-        // view), and an edge more; the sight-line check sees them and the drawing is a failure that carries it
+        Frame3D f = camera.ViewFrame;
+        Vector3D z = new(f.Direction.X, f.Direction.Y, f.Direction.Z);
+        Point3D at = f.Location + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
+                                + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * p.Y;
+        DistanceResult d = edge.Distance(ShapeFactory.Line(at - z * 100, at + z * 100).Value).Value;
+        Assert.True(d.Value < 1e-5);
+        return (d.Solutions[0].OnA - at).Dot(z);
+    }
+
+    [Fact]
+    public void OCCT_575_the_far_edges_under_their_mirror_images_are_hidden()
+    {
+        // OCCT #575's part (its attachment's 1sample.brep) is symmetric about x = 0. Seen along +X, natively and in Kerf
+        // before 19M, two edges on its far side, each under its mirror image on the boundary between two faces in front,
+        // were drawn visible 11 to 12.5 behind the near side (decision 2649): each face hides alone, and the edge is
+        // under its boundary. Now each is hidden, its mirror image visible, and the check passes in all eight views
         Shape part = Fixtures.Named("occt575-part");
+        Assert.All(Axes, camera => Assert.True(part.ProjectLines(camera, Checked).IsSuccess));
+
         Camera camera = Axes[0];
-        Result<LineDrawing> checkedDrawing = part.ProjectLines(camera, Checked);
+        LineDrawing drawing = part.ProjectLines(camera).Value;
+        foreach (Point2D start in new[] { new Point2D(-0.909982, -7.733640), new Point2D(-23.364581, -8.686732) })
+        {
+            DrawnEdge[] pair = [.. drawing.Edges.Where(e => e.Kind == LineKind.Sharp && (e.Start - start).Magnitude < 1e-5 && (e.End - e.Start).Magnitude > 0.2)];
+            Assert.Equal(2, pair.Length);
+            DrawnEdge visible = Assert.Single(pair, e => e.IsVisible), hidden = Assert.Single(pair, e => !e.IsVisible);
+
+            // By a line of sight through the middle: the hidden one is behind the visible one, with the part's solid
+            // between them (the line enters it at the near edge and leaves at the far one)
+            Point2D middle = hidden.Curve.Evaluate((hidden.Curve.FirstParameter + hidden.Curve.LastParameter) / 2);
+            double near = Depth(visible.Source, camera, middle), far = Depth(hidden.Source, camera, middle);
+            Assert.True(near - far > 9, $"{near} {far}");
+            Frame3D f = camera.ViewFrame;
+            Vector3D z = new(f.Direction.X, f.Direction.Y, f.Direction.Z);
+            Point3D at = f.Location + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * middle.X
+                                    + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * middle.Y;
+            for (int k = 1; k <= 3; k++)
+            {
+                Assert.Equal(Containment.In, part.ClassifyPoint(at + z * (far + (near - far) * k / 4)));
+            }
+        }
+    }
+
+    [Fact]
+    public void OCCT_1699_the_face_seen_along_plus_X_fails_the_check_and_carries_the_drawing()
+    {
+        // OCCT #1699's face seen along +X (19K looked along -X): an edge of its boundary is drawn visible with the face in
+        // front of it, a wrong drawing none of 19M's fixes reaches; the sight-line check sees it, and the drawing is a
+        // failure that carries it
+        Shape face = Fixtures.Named("occt1699-face");
+        Camera camera = Axes[0];
+        Result<LineDrawing> checkedDrawing = face.ProjectLines(camera, Checked);
         Assert.True(checkedDrawing.IsFailure);
         Assert.Equal(DrawingOperations.VisibilityWrong, checkedDrawing.Error!.Code);
         Assert.True(checkedDrawing.TryGetInvalid(out LineDrawing? drawing));
 
         // Unchecked (the default) it is the same drawing, a success, as before 19K
-        Result<LineDrawing> plain = part.ProjectLines(camera);
+        Result<LineDrawing> plain = face.ProjectLines(camera);
         Assert.True(plain.IsSuccess);
         Assert.Equal(plain.Value!.Edges.Select(e => (e.Kind, e.IsVisible, e.Start, e.End)),
                      drawing!.Edges.Select(e => (e.Kind, e.IsVisible, e.Start, e.End)));
