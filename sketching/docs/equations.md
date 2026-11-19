@@ -98,7 +98,7 @@ every control point's coordinate on its axis, whichever span t is in, so its pat
 the drawn point's nearest point on the drawn spline: the nearest of 16 samples in each span, then up to eight Newton
 steps on (C(t) − P)·C′(t) = 0 within [0, s]. In the nearest-point phase t is one more coordinate of the distance
 measured from the start, a unit of t (one span) counting as a millimetre: for spans of the usual few millimetres or more
-it changes little which nearest solution is found, and keeps every variable's weight 1 (decision 32804).
+it changes little which nearest solution is found, and keeps every variable's weight 1 (decision 2595).
 
 ## Tangency between curves that share a point
 

@@ -45,7 +45,7 @@ the degree. Its parameter runs from 0 at the start to the spans at the end. The 
 1 to 9, with at least degree + 1 control points. Its control points are ordinary points of the sketch, two variables
 each and nothing else: n control points are 2n freedoms, and every point constraint applies to them. Its edge
 (`SketchSolution.Edges()`) is the kernel's B-spline of the same control points, knots and degree: the same curve,
-exactly. Only control-point splines are made, not splines through fit points (decision 32801), and only open ones: a
+exactly. Only control-point splines are made, not splines through fit points (decision 2592), and only open ones: a
 spline's start may be made coincident with its end, which closes it with a corner there, but not tangent to it.
 
 ## Ids
