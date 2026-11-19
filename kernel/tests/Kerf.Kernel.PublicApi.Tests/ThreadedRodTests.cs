@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// OCCT #1671's threaded rod (decisions 2635, 33301 and 33302): a core cylinder of radius 3 with a ridge swept along a
+/// OCCT #1671's threaded rod (decisions 2635, 2653 and 2654): a core cylinder of radius 3 with a ridge swept along a
 /// left-hand helix of pitch 3.3 over about 18 turns, and two flats cut along it. Built as the issue's <c>rod.cpp</c> builds
 /// it, through the public API, at twelve phases over a pitch.
 /// </summary>

@@ -47,10 +47,10 @@ internal partial class UnifySameDomain
         _ => throw new ProgramErrorException("ShapeUpgrade_UnifySameDomain: not a geometry"),
     };
 
-    // Kerf (decision 33302): the edges glued from chains of spline curves, whose curves on their faces the face fix makes
+    // Kerf (decision 2654): the edges glued from chains of spline curves, whose curves on their faces the face fix makes
     private readonly HashSet<Shape> _gluedEdges = new(ShapeHasher.Instance);
 
-    // Kerf (decision 33302): the face fix makes a glued edge's curves on its faces and sets its tolerance from their
+    // Kerf (decision 2654): the face fix makes a glued edge's curves on its faces and sets its tolerance from their
     // distance to its new curve at sample points, and between them they can be further: on the cut of a threaded rod's
     // flats, edges of tolerance 1e-7 were up to 1e-5 off a face, invalid to the exact check. Once the unifying is done,
     // each glued edge's tolerance is raised to its largest distance from each face, measured as the exact check does,

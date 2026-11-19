@@ -592,14 +592,14 @@ public class GeomAPI_IntSSOracleTests(ITestOutputHelper output) : IDisposable
             var aPair = new Pair($"{aRec.Case} call {aRec.Call}", KindOf(aRec.S1), KindOf(aRec.S2), FaceText(aRec.S1), FaceText(aRec.S2));
             if (aRec.Case == "lowalgos/intss/bug27950")
             {
-                // A deliberate difference (decision 33301): OCC27950's cylinder of radius 1.53 against an offset surface
+                // A deliberate difference (decision 2653): OCC27950's cylinder of radius 1.53 against an offset surface
                 // 2,569 to 20,000 long is walked a twentieth of the radius a step, where native walked a thousandth of the
                 // range. The script asks for 4 lines at each of its eight trims: native gave 10, 9, 4, 7, 4, 4, 7 and 5,
                 // the port now 7 and then 4 at each of the seven trimmed. Native's recorded steps for these pairs (calls
                 // 1950 to 2827, the running check as recorded after them) are passed over, and the port's lines counted.
                 if (aLines27950.Count == 0)
                 {
-                    Tape.SkipRecorded(2827, 3726396202, "OCC27950's pairs are walked with the step of decision 33301");
+                    Tape.SkipRecorded(2827, 3726396202, "OCC27950's pairs are walked with the step of decision 2653");
                 }
                 aLines27950.Add(RunPort(PortSurface(aPair.Text1), PortSurface(aPair.Text2)).Lines.Count);
                 continue;

@@ -1266,7 +1266,7 @@ internal partial class PatchIntersection
                                          TopolTool d2)
         => StepOnCylinder(s1, s2, DefineUVMaxStepOcct(s1, d1, s2, d2));
 
-    // Kerf (OCCT #1671; decision 33301): the walking's step is a share of the parametric surface's range, so its chord in
+    // Kerf (OCCT #1671; decision 2653): the walking's step is a share of the parametric surface's range, so its chord in
     // space grows with the face. A thread's flank swept along 18 turns and walked against the rod's cylinder of radius 3 put
     // its points 0.33 apart, a ninth of the radius; the section approximated through them was 1.1e-4 off its faces, and a
     // Cut of the threaded rod's flats left one flat's material in place, a success. Against a cylinder, the step on a

@@ -340,7 +340,7 @@ public class IntPatch_IntersectionTests
         return new SurfaceAdaptor(new BSplineSurface(aPoles, aKnots, aKnots, aMults, aMults, 1, 1));
     }
 
-    // OCCT #1671 (decision 33301): against a cylinder, the step on a surface that isn't elementary goes no further in
+    // OCCT #1671 (decision 2653): against a cylinder, the step on a surface that isn't elementary goes no further in
     // space than a twentieth of the radius along its longest isoline. On a face of ordinary size OCCT's own 1e-3 is
     // shorter, and the step is that, to the bit; against a plane, or on two elementary surfaces, it's OCCT's too.
     [Fact]

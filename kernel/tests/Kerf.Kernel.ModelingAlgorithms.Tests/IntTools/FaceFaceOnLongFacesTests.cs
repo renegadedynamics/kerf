@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// IntTools_FaceFace on a face long against the other's size (OCCT #1671; decision 33301): a thread's flank swept along 17
+/// IntTools_FaceFace on a face long against the other's size (OCCT #1671; decision 2653): a thread's flank swept along 17
 /// turns of a helix against the rod's cylinder of radius 3.
 /// </summary>
 public class FaceFaceOnLongFacesTests
