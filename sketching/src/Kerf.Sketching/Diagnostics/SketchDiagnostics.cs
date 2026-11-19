@@ -101,6 +101,13 @@ internal static class SketchDiagnostics
                 }
             }
 
+            // A point's parameter on a spline belongs to no entity: the point itself moves if it does (unit 19D2)
+            for (int k = 0; k < system.Parameters.Length; k++)
+            {
+                Labels[system.FirstParameter + k] = system.Parameters[k] + ".t";
+                EntityOf[system.FirstParameter + k] = -1;
+            }
+
             // The sketch's extent, as drawn: the larger side of its points' bounding box, or its largest circle, at least 1 mm
             double size = 1;
             if (maxX >= minX)
@@ -521,6 +528,9 @@ internal static class SketchDiagnostics
                 current = context.EntityOf[j];
             }
 
+            if (current < 0)
+                continue;   // a parameter on a spline, of no entity
+
             if (complement[j] > context.RankTolerance)
                 moving.Add(context.Labels[j]);
         }
@@ -829,7 +839,7 @@ internal static class SketchDiagnostics
     {
         var system = context.System;
         var keep = new HashSet<string>(owners.Select(k => system.Owners[k]), StringComparer.Ordinal);   // membership only
-        return new SketchSystem(system.Sketch.Keeping(c => c.IsDriven || keep.Contains(c.Id)));
+        return new SketchSystem(system.Sketch.Keeping(c => c.IsDriven || keep.Contains(c.Id)), system);
     }
 
     private static double MaxAbs(double[] r)
@@ -1402,11 +1412,37 @@ internal static class SketchDiagnostics
         return (dot ? ux * vx + uy * vy : ux * vy - uy * vx) / length;
     }
 
-    // At end points: a line and an arc, cross(P − c, d)/|d|; two arcs, dot(P₁ − c₁, P₂ − c₂)/|P₂ − c₂|
+    // At end points: a line and an arc, cross(P − c, d)/|d|; two arcs, dot(P₁ − c₁, P₂ − c₂)/|P₂ − c₂|; a spline's end leg
+    // l (in the curve's direction) and a line, dot(d, l)/|l|, an arc, cross(P − c, l)/|l|, or another's end leg v, dot(v, l)/|l|
     private static double TangentSign(ConstrainedSketch sketch, string first, string second)
     {
         var (ea, ia) = sketch.ResolvePoint(first, nameof(first));
         var (eb, ib) = sketch.ResolvePoint(second, nameof(second));
+        if (ea is SketchSpline || eb is SketchSpline)
+        {
+            var (spline, index, other, otherIndex) = ea is SketchSpline ? ((SketchSpline)ea, ia, eb, ib) : ((SketchSpline)eb, ib, ea, ia);
+            var (lx, ly) = EndLeg(spline, index);
+            double leg = Math.Sqrt(lx * lx + ly * ly);
+            if (leg == 0)
+                return 0;
+            switch (other)
+            {
+                case SketchLine line:
+                    return ((line.End.X - line.Start.X) * lx + (line.End.Y - line.Start.Y) * ly) / leg;
+                case SketchSpline otherSpline:
+                {
+                    var (vx, vy) = EndLeg(otherSpline, otherIndex);
+                    return (vx * lx + vy * ly) / leg;
+                }
+
+                default:
+                {
+                    Point2D p = other.PointAt(otherIndex), c = other.PointAt(0);
+                    return ((p.X - c.X) * ly - (p.Y - c.Y) * lx) / leg;
+                }
+            }
+        }
+
         if (ea is SketchLine || eb is SketchLine)
         {
             var (line, arc, index) = ea is SketchLine ? ((SketchLine)ea, eb, ib) : ((SketchLine)eb, ea, ia);
@@ -1420,6 +1456,14 @@ internal static class SketchDiagnostics
         double wx = p2.X - c2.X, wy = p2.Y - c2.Y;
         double w = Math.Sqrt(wx * wx + wy * wy);
         return w == 0 ? 0 : ((p1.X - c1.X) * wx + (p1.Y - c1.Y) * wy) / w;
+    }
+
+    // A spline's end leg at its first or last control point, in the curve's direction
+    private static (double X, double Y) EndLeg(SketchSpline spline, int index)
+    {
+        var points = spline.ControlPoints;
+        var (from, to) = index == 0 ? (points[0], points[1]) : (points[index - 1], points[index]);
+        return (to.X - from.X, to.Y - from.Y);
     }
 
     // A point's signed distance from a line, left positive

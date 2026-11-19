@@ -26,6 +26,12 @@ internal enum TermKind : byte
 
     /// <summary>dot(P − (S + E)/2, S − E)/|S − E|: P's signed distance from the perpendicular bisector of SE. P, S, E at <c>I0..I2</c>.</summary>
     Bisector,
+
+    /// <summary>
+    /// c·Σₖ Nₖ(t)·x[I0 + 2k]: one coordinate of a spline's point at the parameter t (unit 19D2). <c>I0</c> the first control
+    /// point's x or y, <c>I1</c> the count of control points, <c>I2</c> the degree, <c>I3</c> t's index; c in <c>D0</c>.
+    /// </summary>
+    SplinePoint,
 }
 
 /// <summary>
@@ -43,6 +49,8 @@ internal readonly record struct Term(TermKind Kind, int I0 = -1, int I1 = -1, in
     public static Term Angle(int a1, int b1, int a2, int b2, double cos, double sin) => new(TermKind.Angle, a1, b1, a2, b2, cos, sin);
 
     public static Term Bisector(int p, int s, int e) => new(TermKind.Bisector, p, s, e);
+
+    public static Term SplinePoint(int first, int count, int degree, int parameter, double c = 1) => new(TermKind.SplinePoint, first, count, degree, parameter, c);
 }
 
 /// <summary>
@@ -221,6 +229,9 @@ internal static partial class Equations
 
                 return dot / length;
             }
+
+            case TermKind.SplinePoint:
+                return SplineTerm(t, x, g);
 
             default:
                 return 0;

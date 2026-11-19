@@ -10,7 +10,7 @@ namespace Kerf.Sketching.Tests;
 /// </summary>
 public class DeterminismTests
 {
-    public static TheoryData<string> Names => ["rectangle", "slot", "L bracket", "hexagon", "rounded rectangle"];
+    public static TheoryData<string> Names => ["rectangle", "slot", "L bracket", "hexagon", "rounded rectangle", "spline profile", "on a spline"];
 
     private static ConstrainedSketch Sketch(string name) => name switch
     {
@@ -18,6 +18,8 @@ public class DeterminismTests
         "slot" => ClassicSketches.SlotSketch(),
         "L bracket" => ClassicSketches.LBracket(),
         "hexagon" => ClassicSketches.Hexagon(),
+        "spline profile" => SplineSketches.Profile(),
+        "on a spline" => SplineSketches.OnSpline(),
         _ => ClassicSketches.RoundedRectangle(),
     };
 
@@ -52,6 +54,18 @@ public class DeterminismTests
     }
 
     [Fact]
+    public void A_sketch_with_a_point_on_a_spline_built_in_another_order_gives_the_same_bits()
+    {
+        // The parameters of points on splines are ordered by the constraints' ids, as the rows are (unit 19D2): two points
+        // on the spline, their constraints added in opposite orders
+        var drawn = new ConstrainedSketch().Spline("s", [new(0, 0), new(5, 10), new(15, -5), new(25, 8), new(30, 0)]).Fix("f", "s")
+            .Point("p", new(8, 3)).Point("q", new(21, 2)).HorizontalDistance("hp", "s.start", "p", 7.5);
+        var one = drawn.On("a", "p", "s").On("b", "q", "s").Distance("pq", "p", "q", 14);
+        var other = drawn.Distance("pq", "p", "q", 14).On("b", "q", "s").On("a", "p", "s");
+        Assert.Equal(Bits(Solved(one)), Bits(Solved(other)));
+    }
+
+    [Fact]
     public void Solves_on_two_threads_at_once_give_the_same_bits()
     {
         var sketch = ClassicSketches.RoundedRectangle();
@@ -81,6 +95,8 @@ public class DeterminismTests
     [InlineData("L bracket", "bfb9fd82eadd0b04")]
     [InlineData("hexagon", "f9cb60fdcdabde94")]
     [InlineData("rounded rectangle", "03f8bb868756c894")]
+    [InlineData("spline profile", "22c5336739b2e858")]
+    [InlineData("on a spline", "16fe79eb533479d9")]
     public void The_solved_bits_are_those_recorded(string name, string hash)
     {
         Assert.Equal(hash, Hash(Bits(Solved(Sketch(name)))));

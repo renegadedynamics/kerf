@@ -42,6 +42,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Radius(string id, string curve, double value)
   public ConstrainedSketch Reference(string id)
   public ConstrainedSketch Remove(string id)
+  public ConstrainedSketch Spline(string id, IEnumerable<Point2D> controlPoints, int degree = 3)
   public ConstrainedSketch Sweep(string id, string arc)
   public ConstrainedSketch Sweep(string id, string arc, double degrees)
   public ConstrainedSketch Symmetric(string id, string first, string second, string about)
@@ -170,3 +171,13 @@ public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveO
   public SketchSolveOptions()
   public ImmutableArray<SketchDrag> Drag { get; init; }
   public bool Diagnose { get; init; }
+public sealed record Kerf.Sketching.SketchSpline : SketchEntity, IEquatable<SketchEntity>, IEquatable<SketchSpline>
+  public ImmutableArray<Point2D> ControlPoints { get; }
+  public ImmutableArray<double> Knots { get; }
+  public Point2D End { get; }
+  public Point2D Start { get; }
+  public int Degree { get; }
+  public int Spans { get; }
+  public Point2D Evaluate(double parameter)
+  public bool Equals(SketchSpline? other)
+  public override int GetHashCode()

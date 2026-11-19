@@ -10,7 +10,7 @@ namespace Kerf.Sketching.Tests;
 public class SparseNumericsTests
 {
     // Every kind of term with second derivatives, over 16 variables (eight points)
-    public static TheoryData<string> Terms => ["distance", "point-line", "point-line midpoint", "angle", "angle 30", "bisector", "sum"];
+    public static TheoryData<string> Terms => ["distance", "point-line", "point-line midpoint", "angle", "angle 30", "bisector", "sum", "spline", "spline quintic"];
 
     private static Row RowOf(string name) => name switch
     {
@@ -20,6 +20,8 @@ public class SparseNumericsTests
         "angle" => new Row(0, Term.Angle(0, 2, 4, 6, 0, 1)),
         "angle 30" => new Row(0, Term.Angle(8, 10, 12, 14, Math.Sqrt(3) / 2, 0.5)),
         "bisector" => new Row(0, Term.Bisector(4, 0, 2)),
+        "spline" => new Row(0, Term.SplinePoint(1, 6, 3, 15, 1.5), Term.Linear(13, -1)),
+        "spline quintic" => new Row(0, Term.SplinePoint(0, 7, 5, 14, -0.75)),
         _ => new Row(0, Term.Distance(0, 2), Term.Angle(0, 2, 4, 6, 1, 0), Term.Linear(3, 2, 5, -1), 0.25),
     };
 

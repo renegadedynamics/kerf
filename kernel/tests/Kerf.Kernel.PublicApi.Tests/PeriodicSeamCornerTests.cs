@@ -12,7 +12,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// A periodic B-spline with a corner at its seam reads C1, its continuity being its inner knots' as OCCT's (decision
-/// 35107). The public operations that read it, run on it and on the same curve clamped (whose corner is a vertex and
+/// 2440). The public operations that read it, run on it and on the same curve clamped (whose corner is a vertex and
 /// whose continuity is right): each gives the clamped curve's result, or fails as the clamped one does.
 /// </summary>
 public class PeriodicSeamCornerTests

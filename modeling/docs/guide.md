@@ -806,6 +806,7 @@ solve starts there and moves them as little as it can.
 | Line | `Line(id, start, end)` | `id.start`, `id.end` |
 | Circle | `Circle(id, center, radius)` | `id.center` (the radius is a variable of its own) |
 | Arc | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` |
+| Spline | `Spline(id, controlPoints, degree = 3)` | `id.start`, `id.p1`, `id.p2`, …, `id.end` (below) |
 
 - **An arc runs counter-clockwise from its start to its end.** It is three ordinary points kept at one radius, so its
   radius and sweep are measured, not held: draw the ends roughly and the solve evens them out.
@@ -820,10 +821,10 @@ Each is a method named for it, taking its own id first, then the ids it concerns
 | Constraint | Takes |
 |---|---|
 | `Coincident(id, point, point)` | two points |
-| `On(id, point, curve, withinEnds: false)` | a point on a line (its infinite line), circle or arc (its circle); `withinEnds: true` also keeps it between a line's or arc's ends |
+| `On(id, point, curve, withinEnds: false)` | a point on a line (its infinite line), circle or arc (its circle); `withinEnds: true` also keeps it between a line's or arc's ends; or on a spline, always between its ends |
 | `Horizontal(id, line)`, `Vertical(id, line)` | a line; or two points, level or one above the other |
 | `Parallel`, `Perpendicular`, `Collinear` | two lines |
-| `Tangent(id, a, b)` | a line and a circle or arc, or two circles or arcs; or **at end points**: `Tangent("t1", "bottom.end", "right.start")` |
+| `Tangent(id, a, b)` | a line and a circle or arc, or two circles or arcs; or **at end points**: `Tangent("t1", "bottom.end", "right.start")`, a spline's among them |
 | `Equal(id, a, b)` | two lines (lengths), or two circles or arcs (radii) |
 | `Concentric(id, a, b)` | two circles or arcs |
 | `Midpoint(id, point, curve)` | a point at the middle of a line or arc |
@@ -1031,6 +1032,51 @@ SketchSolution solution = rounded.Solve().Value;
 // the face 2378.540, as RectangleRounded(60, 40, 5); WithValue("corner", 10): 2314.159
 ```
 
+### Splines
+
+`Spline(id, controlPoints, degree = 3)`, new in Kerf.Sketching 0.9.0, adds a spline controlled by its points, as a CAD sketcher's control-point
+spline: a B-spline of degree 3 (a cubic) unless given otherwise, from 1 to 9, clamped, so it starts at the first
+control point and ends at the last, leaving and arriving along the first and last legs of its control polygon, with
+uniform knots. Its control points are ordinary points of the sketch, `id.start`, `id.p1`, `id.p2`, …, `id.end`: the
+solve moves them, and every point constraint takes them (`Coincident`, `Fix`, `Distance`, `Horizontal`, `On` a line…).
+Its edge is the kernel's B-spline of the same control points, knots and degree, so it goes into `MakeFace`,
+`MakeRegions` and `Extrude` as the other curves do. Here a rectangle's top is a spline tangent to its sides, its inner
+control points 10 above its ends, with a point on it halfway across:
+
+```csharp
+var sketch = new ConstrainedSketch(Plane.XY)
+    .Line("bottom", new(0, 0), new(39, 1))
+    .Line("right", new(39, 1), new(40, 19))
+    .Spline("top", [new(40, 19), new(41, 31), new(-1, 29), new(1, 21)])
+    .Line("left", new(1, 21), new(0, 0))
+    .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
+    .Coincident("c3", "top.end", "left.start").Coincident("c4", "left.end", "bottom.start")
+    .Horizontal("h", "bottom").Vertical("v1", "right").Vertical("v2", "left")
+    .Length("width", "bottom", 40).Length("height", "left", 20).Length("height2", "right", 20)
+    .Tangent("t1", "top.start", "right.end").Tangent("t2", "top.end", "left.start")
+    .Distance("rise1", "top.start", "top.p1", 10).Distance("rise2", "top.end", "top.p2", 10)
+    .Fix("origin", "bottom.start")
+    .Point("peak", new(19, 28)).On("on", "peak", "top").HorizontalDistance("middle", "bottom.start", "peak", 20);
+
+SketchSolution solution = sketch.Solve().Value;
+var top = (SketchSpline)solution.Entity("top");   // (40, 20), (40, 30), (0, 30), (0, 20); knots 0 0 0 0 1 1 1 1
+Point2D peak = solution.Position("peak");          // (20, 27.5): the top's middle, 20 + 30·t(1 − t) at t = ½
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));   // 1040 mm²: 800 and 240 under the curve
+Part block = Extrude(face, 10).Value;                                   // 10400 mm³
+```
+
+- **Tangent at its ends:** `Tangent("t1", "top.start", "right.end")` lays the spline's end leg along the line, along an
+  arc's tangent at the arc's end, or along another spline's end leg. Add `Coincident` for the ends to meet, as for an
+  arc. A spline isn't tangent along its length: `Tangent` given a spline's id throws, saying so.
+- **On a spline,** a point's place along it is found too: its parameter is one more unknown, so the point keeps the one
+  freedom a point on a line has, and it must end between the spline's ends (else `sketching.unsatisfied`).
+- **Freedoms:** two for each control point; `Fix("f", "top")` fixes them all. `FreeEntities` names a spline's free
+  control points' coordinates (`top.p1.y`). Dragging a control point drags it, as any point.
+- **Not supported**, refused when the sketch is built: splines through fit points (draw the control points instead),
+  a spline closed smoothly on itself (its start may be `Coincident` with its end, a corner there), dimensions of a
+  spline (its length, a distance to it) and `Equal`, `Midpoint` or `Concentric` with one. A spline whose first or last
+  leg collapses to nothing fails as `sketching.degenerate`.
+
 ### When a sketch can't be solved
 
 Misuse throws an `ArgumentException`, as in the rest of Kerf: a null, an id that is empty, has a `.` or is taken, a
@@ -1044,7 +1090,7 @@ an application can show how far it got and where:
 | `sketching.conflicting` | Some constraints can't all hold: the smallest such set is named, with how near they come |
 | `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict among them is certain; the furthest are named, with how far |
 | `sketching.unsatisfied` | Every equation holds, but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint at the opposite point, a point that must be within ends left beyond them, a tangency on the other side from the drawing |
-| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius |
+| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, a spline's end leg of none |
 
 ```csharp
 Result<SketchSolution> conflict = sketch.Length("topLength", "top", 41).Solve();   // the bottom is 40

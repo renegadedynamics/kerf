@@ -4,9 +4,9 @@ namespace Kerf.Sketching;
 
 /// <summary>
 /// An entity of a <see cref="ConstrainedSketch"/>: a <see cref="SketchPoint"/>, <see cref="SketchLine"/>,
-/// <see cref="SketchCircle"/> or <see cref="SketchArc"/>, in the sketch plane's 2D coordinates (millimetres), with an id
-/// the caller chose. In a sketch its coordinates are where it is drawn, the solve's starting point; in a
-/// <see cref="SketchSolution"/> they are where the solve put it.
+/// <see cref="SketchCircle"/>, <see cref="SketchArc"/> or <see cref="SketchSpline"/>, in the sketch plane's 2D
+/// coordinates (millimetres), with an id the caller chose. In a sketch its coordinates are where it is drawn, the solve's
+/// starting point; in a <see cref="SketchSolution"/> they are where the solve put it.
 /// </summary>
 /// <remarks>
 /// An entity's points are addressed as <c>id.start</c>, <c>id.end</c> and <c>id.center</c>, as each kind has them; a

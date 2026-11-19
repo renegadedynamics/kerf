@@ -328,4 +328,35 @@ public class ProjectionTests
     }
 
     private static bool Close2D(Point2D p, Point3D q) => Math.Abs(p.X - q.X) < 1e-9 && Math.Abs(p.Y - q.Y) < 1e-9;
+
+    // ---- With splines (19D2's, met in the merge) ----
+
+    [Fact]
+    public void A_spline_made_reference_stays_where_it_is_drawn_and_a_point_on_it_keeps_its_one_freedom()
+    {
+        // The cubic of SplineTests' Greville points, x(t) = 15t: as reference geometry it is held as a Fix would hold it,
+        // so a point On it has one freedom, it comes back as drawn (the same object), and Edges() leaves it out
+        Point2D[] greville = [new(0, 0), new(5, 10), new(15, -5), new(25, 8), new(30, 0)];
+        var drawn = new ConstrainedSketch().Spline("s", greville);
+        var sketch = drawn.Reference("s").Point("p", new(15, 4)).On("on", "p", "s");
+        var s = Solved(sketch);
+        Assert.Equal(1, s.DegreesOfFreedom);
+        Assert.Equal("p", Assert.Single(s.FreeEntities).Id);
+        Assert.Same(sketch.Entity("s"), s.Entity("s"));
+        var p = s.Position("p");
+        Near(((SketchSpline)s.Entity("s")).Evaluate(p.X / 15).Y, p.Y, 1e-9);
+        Assert.DoesNotContain(s.Edges(), e => e.Id == "s");
+        Assert.Contains(s.Edges(includeReferences: true), e => e.Id == "s");
+    }
+
+    [Fact]
+    public void A_constraint_that_would_move_a_reference_splines_control_point_conflicts_with_it()
+    {
+        Point2D[] greville = [new(0, 0), new(5, 10), new(15, -5), new(25, 8), new(30, 0)];
+        var sketch = new ConstrainedSketch().Spline("s", greville).Reference("s")
+            .Point("q", new(0, 3)).Fix("fq", "q").Coincident("c", "s.start", "q");
+        var r = sketch.Solve();
+        Assert.False(r.IsSuccess);
+        Assert.Equal(SketchCodes.Conflicting, r.Error!.Code);
+    }
 }

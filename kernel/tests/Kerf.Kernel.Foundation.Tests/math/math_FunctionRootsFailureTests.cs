@@ -10,7 +10,7 @@ namespace Kerf.Kernel.Foundation.Tests;
 /// <summary>
 /// Upstream 71658f6c8f's tests of math_FunctionRoots (decision 2390): an extremum near zero that misses the target, the
 /// states of the roots, and callbacks that fail or give NaN, which are no longer a result; a root on a sample (decision
-/// 34702). Its test of the function's return beside such a root isn't ported, as that part of the commit isn't
+/// 2423). Its test of the function's return beside such a root isn't ported, as that part of the commit isn't
 /// (decision 2407).
 /// </summary>
 public class math_FunctionRootsFailureTests

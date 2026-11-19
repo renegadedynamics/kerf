@@ -20,6 +20,8 @@ In everything solved (the equations, their derivatives, the linear algebra, the 
    of 90° are exact: cos 90° is 0, sin 180° is 0), then their series. **Accuracy, measured** (`NumericsTests`, 200,000
    random arguments each): atan2 within 4 units in the last place of `Math.Atan2`; cosine and sine within 10⁻¹⁵ of
    `Math`'s on an argument reduced the same way.
+   A spline's basis (unit 19D2) is the Cox–de Boor recursion on whole-number knots, + − × ÷ alone, its span found by
+   `Math.Floor`; the parameters of points on splines start from samples and Newton steps of the same operations.
 4. **A fixed order of every sum**, as the code writes it; no `Math.FusedMultiplyAdd`; no parallelism; no `HashSet` or
    `Dictionary` whose order decides a number (a dictionary is used only to look up an id's index); the variables and
    rows in the order of their ids, not of insertion; LINQ's stable sorts only where ties are broken by an index.
