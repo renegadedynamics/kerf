@@ -47,6 +47,37 @@ internal partial class UnifySameDomain
         _ => throw new ProgramErrorException("ShapeUpgrade_UnifySameDomain: not a geometry"),
     };
 
+    // Kerf (decision 2654): the edges glued from chains of spline curves, whose curves on their faces the face fix makes
+    private readonly HashSet<Shape> _gluedEdges = new(ShapeHasher.Instance);
+
+    // Kerf (decision 2654): the face fix makes a glued edge's curves on its faces and sets its tolerance from their
+    // distance to its new curve at sample points, and between them they can be further: on the cut of a threaded rod's
+    // flats, edges of tolerance 1e-7 were up to 1e-5 off a face, invalid to the exact check. Once the unifying is done,
+    // each glued edge's tolerance is raised to its largest distance from each face, measured as the exact check does,
+    // with ValidateEdge's relative 1e-5 over it, where that's more. OCCT leaves them.
+    private void CoverGluedEdges()
+    {
+        if (_gluedEdges.Count == 0)
+        {
+            return;
+        }
+        var builder = new BrepBuilder();
+        for (var faces = new Explorer(_shape, ShapeType.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+            {
+                Edge edge = ShapeCasts.Edge(edges.Current());
+                if (_gluedEdges.Contains(edge)
+                    && global::Kerf.Engine.Booleans.Tools.AlgoTools.ComputeTolerance(face, edge, out double off, out _)
+                    && off * 1.00001 > Tool.Tolerance(edge))
+                {
+                    builder.UpdateEdge(edge, off * 1.00001);
+                }
+            }
+        }
+    }
+
     // Glues 3d curves of the sequence of edges
     private static Edge GlueEdgesWith3DCurves(NCollection_Sequence<Shape> aChain,
                                                      in Vertex                   firstVertex,
@@ -1091,6 +1122,7 @@ internal partial class UnifySameDomain
             if (needUnion)
             {
                 outEdge = GlueEdgesWith3DCurves(chain, vf, vl);
+                _gluedEdges.Add(outEdge);
                 return true;
             }
         }

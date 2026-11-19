@@ -1260,9 +1260,78 @@ internal partial class PatchIntersection
     //=================================================================================================
 
     /// <summary>The largest step in parameters for the walking: 1e-4 when a singular point of one surface is
-    /// within 1e-5 (but farther than Confusion) of the other, 1e-3 otherwise.</summary>
+    /// within 1e-5 (but farther than Confusion) of the other, 1e-3 otherwise; less on a long face against a cylinder
+    /// (<see cref="StepOnCylinder"/>).</summary>
     public static double DefineUVMaxStep(SurfaceAdaptorBase s1, TopolTool d1, SurfaceAdaptorBase s2,
                                          TopolTool d2)
+        => StepOnCylinder(s1, s2, DefineUVMaxStepOcct(s1, d1, s2, d2));
+
+    // Kerf (OCCT #1671; decision 2653): the walking's step is a share of the parametric surface's range, so its chord in
+    // space grows with the face. A thread's flank swept along 18 turns and walked against the rod's cylinder of radius 3 put
+    // its points 0.33 apart, a ninth of the radius; the section approximated through them was 1.1e-4 off its faces, and a
+    // Cut of the threaded rod's flats left one flat's material in place, a success. Against a cylinder, the step on a
+    // surface that isn't elementary goes no further in space than a twentieth of the radius along the surface's longest
+    // isoline; the step is as OCCT's wherever its own is shorter, which is on every face but a long one.
+    internal const double StepPerRadius = 0.05;
+
+    internal static double StepOnCylinder(SurfaceAdaptorBase s1, SurfaceAdaptorBase s2, double step)
+    {
+        SurfaceAdaptorBase? other = s1.GetType() == global::Kerf.Geometry.SurfaceKind.Cylinder ? s2
+            : s2.GetType() == global::Kerf.Geometry.SurfaceKind.Cylinder ? s1 : null;
+        if (other is null || ReferenceEquals(s1, s2) || IsElementary(other.GetType()))
+        {
+            return step;
+        }
+        double radius = (ReferenceEquals(other, s2) ? s1 : s2).Cylinder().Radius;
+        double length = LongestIsoline(other);
+        return step * length > StepPerRadius * radius ? StepPerRadius * radius / length : step;
+    }
+
+    private static bool IsElementary(global::Kerf.Geometry.SurfaceKind kind)
+        => kind is global::Kerf.Geometry.SurfaceKind.Plane or global::Kerf.Geometry.SurfaceKind.Cylinder
+            or global::Kerf.Geometry.SurfaceKind.Cone or global::Kerf.Geometry.SurfaceKind.Sphere
+            or global::Kerf.Geometry.SurfaceKind.Torus;
+
+    // The longest of the surface's isolines at the ends and the middle of its range each way, each measured by chords: 64,
+    // or on a B-spline four for each degree of each span, so that a flank wound round many turns is measured round them;
+    // 0 where its range isn't finite
+    private static double LongestIsoline(SurfaceAdaptorBase s)
+    {
+        double u0 = s.FirstUParameter(), u1 = s.LastUParameter(), v0 = s.FirstVParameter(), v1 = s.LastVParameter();
+        if (global::Kerf.Engine.Foundation.Precision.IsInfinite(u0) || global::Kerf.Engine.Foundation.Precision.IsInfinite(u1)
+            || global::Kerf.Engine.Foundation.Precision.IsInfinite(v0) || global::Kerf.Engine.Foundation.Precision.IsInfinite(v1))
+        {
+            return 0.0;
+        }
+        bool isBSpline = s.GetType() == global::Kerf.Geometry.SurfaceKind.BSplineSurface;
+        int alongU = isBSpline ? Chords(s.UDegree(), s.UKnotCount) : 64, alongV = isBSpline ? Chords(s.VDegree(), s.VKnotCount) : 64;
+        double longest = 0.0;
+        for (int k = 0; k <= 2; k++)
+        {
+            double u = u0 + (u1 - u0) * k / 2.0, v = v0 + (v1 - v0) * k / 2.0;
+            longest = Max(longest, Max(Isoline(alongU, i => s.Value(u0 + (u1 - u0) * i / alongU, v)),
+                                       Isoline(alongV, i => s.Value(u, v0 + (v1 - v0) * i / alongV))));
+        }
+        return longest;
+
+        static int Chords(int degree, int knots) => Math.Clamp(4 * degree * (knots - 1), 64, 4096);
+    }
+
+    private static double Isoline(int chords, Func<int, Point3D> at)
+    {
+        double length = 0.0;
+        Point3D previous = at(0);
+        for (int i = 1; i <= chords; i++)
+        {
+            Point3D next = at(i);
+            length += previous.DistanceTo(next);
+            previous = next;
+        }
+        return length;
+    }
+
+    private static double DefineUVMaxStepOcct(SurfaceAdaptorBase s1, TopolTool d1, SurfaceAdaptorBase s2,
+                                              TopolTool d2)
     {
         double uvMaxStep = 0.001;
         double tolMin = global::Kerf.Engine.Foundation.Precision.Confusion(), tolMax = 1.0e-5;

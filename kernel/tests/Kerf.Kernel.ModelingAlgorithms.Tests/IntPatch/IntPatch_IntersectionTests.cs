@@ -323,6 +323,42 @@ public class IntPatch_IntersectionTests
         Assert.False(PatchIntersection.CheckSingularPoints(aFar, new TopolTool(aFar), aSph, out _));
     }
 
+    // A bilinear patch of length theLength along x and 1 across, in the plane z = theZ
+    private static SurfaceAdaptor LongPatch(double theLength, double theZ)
+    {
+        var aPoles = new NCollection_Array2<Point3D>(1, 2, 1, 2);
+        aPoles[1, 1] = new Point3D(0, -0.5, theZ);
+        aPoles[2, 1] = new Point3D(theLength, -0.5, theZ);
+        aPoles[1, 2] = new Point3D(0, 0.5, theZ);
+        aPoles[2, 2] = new Point3D(theLength, 0.5, theZ);
+        var aKnots = new NCollection_Array1<double>(1, 2);
+        aKnots[1] = 0;
+        aKnots[2] = 1;
+        var aMults = new NCollection_Array1<int>(1, 2);
+        aMults[1] = 2;
+        aMults[2] = 2;
+        return new SurfaceAdaptor(new BSplineSurface(aPoles, aKnots, aKnots, aMults, aMults, 1, 1));
+    }
+
+    // OCCT #1671 (decision 2653): against a cylinder, the step on a surface that isn't elementary goes no further in
+    // space than a twentieth of the radius along its longest isoline. On a face of ordinary size OCCT's own 1e-3 is
+    // shorter, and the step is that, to the bit; against a plane, or on two elementary surfaces, it's OCCT's too.
+    [Fact]
+    public void DefineUVMaxStep_keeps_a_step_on_a_long_face_against_a_cylinder_to_a_twentieth_of_its_radius()
+    {
+        var aCyl = new SurfaceAdaptor(new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), 3),
+                                      0, 2 * M_PI, -10, 1010);
+        SurfaceAdaptor aShort = LongPatch(100, 2.5), aLong = LongPatch(1000, 2.5);
+        Assert.Equal(0.001, PatchIntersection.DefineUVMaxStep(aCyl, new TopolTool(aCyl), aShort, new TopolTool(aShort)));
+        Assert.Equal(0.05 * 3 / 1000, PatchIntersection.DefineUVMaxStep(aCyl, new TopolTool(aCyl), aLong, new TopolTool(aLong)), 1e-15);
+        Assert.Equal(0.05 * 3 / 1000, PatchIntersection.DefineUVMaxStep(aLong, new TopolTool(aLong), aCyl, new TopolTool(aCyl)), 1e-15);
+        SurfaceAdaptor aPln = Plane(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), 2000);
+        Assert.Equal(0.001, PatchIntersection.DefineUVMaxStep(aPln, new TopolTool(aPln), aLong, new TopolTool(aLong)));
+        var aWide = new SurfaceAdaptor(new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), 30),
+                                       0, 2 * M_PI, -10, 1010);
+        Assert.Equal(0.001, PatchIntersection.DefineUVMaxStep(aWide, new TopolTool(aWide), aLong, new TopolTool(aLong)));
+    }
+
     [Fact]
     public void PrepareSurfaces_splits_a_flat_cone_at_its_apex()
     {
