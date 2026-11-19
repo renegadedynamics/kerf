@@ -176,7 +176,14 @@ public static class ShapeOperations
         public T Fix() => shape.IsEmpty || shape.IsValid ? shape : shape.Narrowed(TopoUtil.Fix(shape.AsShape()));
 
         /// <summary>A copy mirrored about <paramref name="mirrorPlane"/> (default <see cref="Plane.XY"/>), without the original.</summary>
-        public T Mirror(Plane? mirrorPlane = null) => shape.IsEmpty ? shape : shape.Narrowed(ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.Mirror(mirrorPlane)).Shape);
+        public T Mirror(Plane? mirrorPlane = null)
+        {
+            if (shape.IsEmpty)
+                return shape;
+            var built = ShapeTransforms.Apply(shape.AsShape(), ShapeTransforms.Mirror(mirrorPlane));
+            // Each sub-shape of the copy is its original mirrored, which the transformation's own record says
+            return shape.Narrowed(built.Shape.MadeFrom(built.History, [shape.AsShape()]));
+        }
 
         /// <summary>
         /// A copy rotated about <paramref name="axis"/> by <paramref name="angle"/> degrees. With <paramref name="transform"/>

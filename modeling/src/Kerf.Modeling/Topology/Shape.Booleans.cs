@@ -394,8 +394,18 @@ public static partial class ShapeExtensions
                 IShape s => s.AsShape(),
                 _ => throw new ArgumentException($"Can't split with a {tool.GetType().Name}"),
             };
-            var splitResult = TopoUtil.BoolOp([self.AsShape()], [trimTool], BooleanKind.Split);
+            var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [self.AsShape()], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
+            var splitResult = TopoUtil.Downcast(split.Shape);
+            if (splitResult.IsCompound())
+                splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
             var pieces = TopoUtil.TopLevelShapes(splitResult);
+            // Each piece noted with the split's record, for an operation that reads it back (an extrusion up to a face)
+            if (HistoryLog.Current is not null)
+            {
+                var record = ModelHistory.FromHistory(split.History, [self.AsShape()], [trimTool]);
+                foreach (var piece in pieces)
+                    piece.MadeBy(record);
+            }
 
             if (keep == Keep.All)
                 return (new ShapeList<Shape>(pieces), [], []);

@@ -4,14 +4,14 @@ namespace Kerf.Modeling;
 public abstract class BaseCurveObject : Curve
 {
     /// <summary>A curve object of the given curve.</summary>
-    protected BaseCurveObject(Curve curve) : base(curve.Shape) { }
+    protected BaseCurveObject(Curve curve) : base(curve.Shape) => MadeFromNothing();
 }
 
 /// <summary>The base of the curve objects that make a wire (<see cref="Polyline"/>, <see cref="FilletPolyline"/>, …).</summary>
 public abstract class BaseLineObject : Curve
 {
     /// <summary>A line object of the given wire.</summary>
-    protected BaseLineObject(Wire curve) : base((Shape)curve) { }
+    protected BaseLineObject(Wire curve) : base((Shape)curve) => MadeFromNothing();
 
     /// <summary>The wire this object holds.</summary>
     public Wire Wire => (Wire)Shape;
@@ -29,7 +29,7 @@ public abstract class BaseLineObject : Curve
 public abstract class BaseEdgeObject : Curve
 {
     /// <summary>An edge object of the given edge.</summary>
-    protected BaseEdgeObject(Edge curve) : base((Shape)curve) { }
+    protected BaseEdgeObject(Edge curve) : base((Shape)curve) => MadeFromNothing();
 
     /// <summary>The edge this object holds.</summary>
     public Edge Edge => (Edge)Shape;

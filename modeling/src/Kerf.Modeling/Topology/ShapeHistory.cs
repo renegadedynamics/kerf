@@ -135,7 +135,57 @@ public sealed class ModelHistory
         return merged;
     }
 
+    /// <summary>
+    /// The record of a step that ran on pieces made earlier in the same operation (a fuse of an extrusion's two halves, a
+    /// split of one up to a face): the pieces' records, then the step's, answering for what the operation started from. A
+    /// piece with no record is where the operation started; with none recorded, the step's record is the whole.
+    /// </summary>
+    internal static ModelHistory AfterSteps(IReadOnlyList<Shape> pieces, ModelHistory step)
+    {
+        var earlier = new List<ModelHistory>();
+        var before = new List<Shape>();
+        var brought = new List<Shape>();
+        foreach (var piece in pieces)
+        {
+            if (piece.History is not { } record)
+                before.Add(piece);
+            else if (!earlier.Contains(record))
+            {
+                earlier.Add(record);
+                before.AddRange(record.Before);
+                brought.AddRange(record.Brought);
+            }
+        }
+        if (earlier.Count == 0)
+            return step;
+        var chained = new ModelHistory(before, brought);
+        foreach (var record in earlier)
+            chained = chained.Merge(record);
+        return chained.Merge(step);
+    }
+
     // ---- Instance methods ----
+
+    /// <summary>
+    /// Whether this record answers for an operation's <paramref name="inputs"/>: what it starts from is some of them or
+    /// their sub-shapes, and nothing else. A step that records nothing leaves a record starting from a shape made on the
+    /// way, or from nothing (a clean's of an unrecorded shape), which would call everything new that came from the inputs.
+    /// </summary>
+    internal bool AnswersFor(IEnumerable<Shape> inputs)
+    {
+        var known = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (var input in inputs)
+        {
+            if (input.IsNull)
+                continue;
+            known.Add(input);
+            foreach (var type in (ReadOnlySpan<ShapeType>)[ShapeType.Vertex, ShapeType.Edge, ShapeType.Wire, ShapeType.Face, ShapeType.Shell, ShapeType.Solid])
+                foreach (var sub in TopoUtil.Unique(input, type))
+                    known.Add(sub);
+        }
+        var started = Before.Concat(Brought).ToList();
+        return started.Count > 0 && started.All(known.Contains);
+    }
 
     /// <summary>
     /// This record extended with the knowledge that <paramref name="before"/> was rebuilt into
