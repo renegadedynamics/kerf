@@ -163,7 +163,7 @@ internal partial class PaveFiller : BooleanAlgorithm
     /// further from a vertex than <paramref name="tolerances"/> times the tolerances in play isn't covered by growing that
     /// vertex, as OCCT's steps do, but gets a vertex of its own, and the pieces between such vertices are tested for
     /// coincidence again once the sections are made. 0, the default, is OCCT's behaviour. With it on (decisions 2285 to
-    /// 32903): a vertex two tangent faces share isn't grown over the end of their curve where that's far from it; an edge's
+    /// 2287): a vertex two tangent faces share isn't grown over the end of their curve where that's far from it; an edge's
     /// touch of a face that hides two crossings far apart is given as the two, unless <paramref name="touches"/> is false;
     /// a section's curve that stops short within such a touch is carried on to the crossing; and each section edge's curves
     /// end at its vertices, in space and on each face. With <paramref name="smallPieces"/> (decision 2368), a piece of an

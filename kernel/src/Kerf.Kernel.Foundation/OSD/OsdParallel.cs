@@ -51,7 +51,7 @@ internal static class OsdParallel
                                                                      ThreadSupport.ThreadStarts);
 
     // True in a browser or WASI runtime with threads, where a thread serving JavaScript may be forbidden to block (decision
-    // 30302): a loop started there asks first whether its thread may wait for the helpers, and runs on at most
+    // 2475): a loop started there asks first whether its thread may wait for the helpers, and runs on at most
     // ThreadSupport.BrowserMaxDegree threads (decision 2478).
     private static readonly bool WaitsMayBeForbidden = HasThreads && (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi());
 
@@ -410,7 +410,7 @@ internal static class ThreadSupport
 
     /// <summary>
     /// The most threads a parallel loop runs on in a browser or WASI runtime with threads, the caller among them (decision
-    /// 30305). Provisional: measured interpreted in Chrome, four kept most of the mesh's gain and left the Boolean level with
+    /// 2478). Provisional: measured interpreted in Chrome, four kept most of the mesh's gain and left the Boolean level with
     /// a serial run after its first, where a thread for each processor (24) slowed the Boolean; to be tuned once AOT with
     /// threads is measured.
     /// </summary>
