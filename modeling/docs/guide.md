@@ -285,8 +285,11 @@ flat face whose every edge is chamfered, the limit is where the stepped-in edges
 width: a regular hexagon's top closes to its centre at its apothem (4.330127019 for a hexagon of radius 5, a hexagonal
 pyramid on the prism), and a triangle's at its inradius. Past that, the chamfers no longer meet the face, and `Chamfer`
 refuses at once, saying what fits ("… the most that fits is 4.330127019, where its edge on a face beside them closes to
-a point"), as for an arc. At a corner of three chamfered edges that aren't square to each other (a hexagonal or
-triangular prism's, a tapered box's), OCCT fills the corner differently, and at the limit that still fails, saying it
+a point"), as for an arc. At a corner of three chamfered edges that aren't square to each other, OCCT fills the corner
+between the chamfers' ends, and where that fill is a plane, the limit is built with it too: a hexagonal or pentagonal
+prism's corner of an upright and two top edges, and every edge at half its sides' width (276.150 for a hexagonal prism
+of radius 5 and height 8 at 2.5), a pyramid's base corner, a tapered box's top corner and every edge. Where OCCT fills
+it with a curved surface (a triangular prism's corner, a rhombic prism's acute one), the limit still fails, saying it
 can't be built yet, as does a vertex of four or more chamfered edges, such as a pyramid's apex.
 
 ```csharp
