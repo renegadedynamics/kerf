@@ -271,6 +271,7 @@ internal partial class UnifySameDomain : Transient
         {
             UnifyEdges();
         }
+        CoverGluedEdges();
 
         // Fill the history of modifications during the operation
         FillHistory();
