@@ -3,11 +3,12 @@ using Kerf.Sketching.Numerics;
 namespace Kerf.Sketching.Solving;
 
 /// <summary>
-/// The ellipse's terms (unit 19D1; sketching/docs/equations.md, "Ellipses"), with their first and second derivatives by
-/// <see cref="Jet"/>. An ellipse is its centre C, the end M of its major axis and its minor radius b: with m = M − C,
-/// a = |m|, a point P is seen in the ellipse's own frame as s = dot(P − C, m) and t = cross(m, P − C), a·X and a·Y for
-/// X, Y its coordinates along the axes, and in the frame stretched along the minor axis by a/b, where the ellipse is the
-/// circle of radius a about the origin, as (s/a, t/b). No trigonometry: + − × ÷ and √ alone (decision 2482).
+/// The ellipse's terms (unit 19D1; sketching/docs/equations.md, "Ellipses"), written once over <see cref="IJet{T}"/>:
+/// <see cref="Real"/> gives the residual, <see cref="Dual"/> its derivatives too, <see cref="Jet"/> its second
+/// derivatives. An ellipse is its centre C, the end M of its major axis and its minor radius b: with m = M − C, a = |m|,
+/// a point P is seen in the ellipse's own frame as s = dot(P − C, m) and t = cross(m, P − C), a·X and a·Y for X, Y its
+/// coordinates along the axes, and in the frame stretched along the minor axis by a/b, where the ellipse is the circle
+/// of radius a about the origin, as (s/a, t/b). No trigonometry: + − × ÷ and √ alone (decision 2482).
 /// </summary>
 internal static partial class Equations
 {
@@ -15,21 +16,19 @@ internal static partial class Equations
     {
         Span<int> vars = stackalloc int[2 * Jet.Capacity];
         int count = DistinctVariables(t, vars);
-        var jet = EllipseJet(t, x, vars[..count], second: false);
-        if (!g.IsEmpty)
-        {
-            for (int i = 0; i < count; i++)
-                g[vars[i]] += jet.D(i);
-        }
-
-        return jet.Value;
+        if (g.IsEmpty)
+            return EllipseJet<Real>(t, x, vars[..count]).Value;
+        var dual = EllipseJet<Dual>(t, x, vars[..count]);
+        for (int i = 0; i < count; i++)
+            g[vars[i]] += dual.D(i);
+        return dual.Value;
     }
 
     private static void EllipseHessian<TSink>(in Term t, double weight, ReadOnlySpan<double> x, ref TSink sink) where TSink : struct, IHessianSink
     {
         Span<int> vars = stackalloc int[2 * Jet.Capacity];
         int count = DistinctVariables(t, vars);
-        var jet = EllipseJet(t, x, vars[..count], second: true);
+        var jet = EllipseJet<Jet>(t, x, vars[..count]);
         for (int i = 0; i < count; i++)
         {
             for (int j = i; j < count; j++)
@@ -117,9 +116,9 @@ internal static partial class Equations
     // A minor radius's index, from its ellipse's centre's and the offset a term keeps (Term.EllipseNormal)
     internal static int Minor(int center, double offset) => center + (int)offset;
 
-    private static Jet EllipseJet(in Term t, ReadOnlySpan<double> x, ReadOnlySpan<int> vars, bool second)
+    private static T EllipseJet<T>(in Term t, ReadOnlySpan<double> x, ReadOnlySpan<int> vars) where T : struct, IJet<T>
     {
-        var v = new Inputs(x, vars, second);
+        var v = new Inputs<T>(x, vars);
         switch (t.Kind)
         {
             case TermKind.EllipseOn:
@@ -129,7 +128,7 @@ internal static partial class Equations
                 if (f.Degenerate)
                     return v.Zero;
                 var (s, u) = f.Local(v.X(t.I0), v.Y(t.I0));
-                return Jet.Sqrt(s * s / f.A2 + u * u / f.B2) - f.A;
+                return T.Sqrt(s * s / f.A2 + u * u / f.B2) - f.A;
             }
 
             case TermKind.EllipseLine:
@@ -142,7 +141,7 @@ internal static partial class Equations
                 var (bx, by) = f.Stretched(v.X(t.I1), v.Y(t.I1));
                 var dx = bx - ax;
                 var dy = by - ay;
-                var length = Jet.Sqrt(dx * dx + dy * dy);
+                var length = T.Sqrt(dx * dx + dy * dy);
                 if (length.Value == 0)
                     return v.Zero;
                 return t.D0 * (ax * by - ay * bx) / length - f.A;
@@ -158,11 +157,11 @@ internal static partial class Equations
                 var (s, u) = f.Local(v.X(t.I0), v.Y(t.I0));
                 var dx = v.X(t.I3) - v.X(t.I2);
                 var dy = v.Y(t.I3) - v.Y(t.I2);
-                var length = Jet.Sqrt(dx * dx + dy * dy);
+                var length = T.Sqrt(dx * dx + dy * dy);
                 if (length.Value == 0)
                     return v.Zero;
                 var (sd, ud) = f.Vector(dx, dy);
-                return -(s * sd / f.A2 + u * ud / f.B2) / length;
+                return T.Negate((s * sd / f.A2 + u * ud / f.B2) / length);
             }
 
             case TermKind.EllipseCross:
@@ -172,7 +171,7 @@ internal static partial class Equations
                 if (f1.Degenerate)
                     return v.Zero;
                 var (w1x, w1y) = f1.Normal(v.X(t.I0), v.Y(t.I0));
-                Jet w2x, w2y;
+                T w2x, w2y;
                 if (t.D1 >= 0)
                 {
                     var f2 = v.Frame(t.I3, Minor(t.I3, t.D1));
@@ -186,7 +185,7 @@ internal static partial class Equations
                     w2y = v.Y(t.I2) - v.Y(t.I3);
                 }
 
-                var length = Jet.Sqrt(w2x * w2x + w2y * w2y);
+                var length = T.Sqrt(w2x * w2x + w2y * w2y);
                 if (length.Value == 0)
                     return v.Zero;
                 return (w1x * w2y - w1y * w2x) / length;
@@ -204,7 +203,7 @@ internal static partial class Equations
                 var (ex, ey) = f.Stretched(v.X(t.I2), v.Y(t.I2));
                 var wx = sx - ex;
                 var wy = sy - ey;
-                var length = Jet.Sqrt(wx * wx + wy * wy);
+                var length = T.Sqrt(wx * wx + wy * wy);
                 if (length.Value == 0)
                     return v.Zero;
                 var qx = px - (0.5 * sx + 0.5 * ex);
@@ -218,80 +217,78 @@ internal static partial class Equations
     }
 
     // The term's inputs as jets, each variable in its slot among the distinct variables
-    private readonly ref struct Inputs
+    private readonly ref struct Inputs<T> where T : struct, IJet<T>
     {
         private readonly ReadOnlySpan<double> _x;
         private readonly ReadOnlySpan<int> _vars;
-        private readonly bool _second;
 
-        public Inputs(ReadOnlySpan<double> x, ReadOnlySpan<int> vars, bool second)
+        public Inputs(ReadOnlySpan<double> x, ReadOnlySpan<int> vars)
         {
             _x = x;
             _vars = vars;
-            _second = second;
         }
 
-        public Jet Zero => Jet.Constant(0, _vars.Length, _second);
+        public T Zero => T.Constant(0, _vars.Length);
 
-        public Jet X(int i) => Jet.Variable(_x[i], _vars.BinarySearch(i), _vars.Length, _second);
+        public T X(int i) => T.Variable(_x[i], _vars.BinarySearch(i), _vars.Length);
 
-        public Jet Y(int i) => X(i + 1);
+        public T Y(int i) => X(i + 1);
 
-        public Jet Scalar(int i) => X(i);
+        public T Scalar(int i) => X(i);
 
-        public EllipseFrame Frame(int c, int b) => new(X(c), Y(c), X(c + 2), Y(c + 2), Scalar(b));
+        public EllipseFrame<T> Frame(int c, int b) => new(X(c), Y(c), X(c + 2), Y(c + 2), Scalar(b));
     }
 
     // An ellipse's frame from its centre, major axis's end and minor radius
-    private readonly struct EllipseFrame
+    private readonly struct EllipseFrame<T> where T : struct, IJet<T>
     {
-        public EllipseFrame(in Jet cx, in Jet cy, in Jet mx, in Jet my, in Jet b)
+        public EllipseFrame(in T cx, in T cy, in T mx, in T my, in T b)
         {
             Cx = cx;
             Cy = cy;
             Mx = mx - cx;
             My = my - cy;
             A2 = Mx * Mx + My * My;
-            A = Jet.Sqrt(A2);
+            A = T.Sqrt(A2);
             B = b;
             B2 = b * b;
             Degenerate = A2.Value == 0 || B2.Value == 0;
         }
 
-        public Jet Cx { get; }
+        public T Cx { get; }
 
-        public Jet Cy { get; }
+        public T Cy { get; }
 
-        public Jet Mx { get; }   // m = M − C
+        public T Mx { get; }   // m = M − C
 
-        public Jet My { get; }
+        public T My { get; }
 
-        public Jet A2 { get; }
+        public T A2 { get; }
 
-        public Jet A { get; }
+        public T A { get; }
 
-        public Jet B { get; }
+        public T B { get; }
 
-        public Jet B2 { get; }
+        public T B2 { get; }
 
         // No major axis, or no minor radius: the terms are taken as zero, and the solve reports the ellipse degenerate
         public bool Degenerate { get; }
 
         // (s, t) = (dot(P − C, m), cross(m, P − C))
-        public (Jet S, Jet T) Local(in Jet px, in Jet py) => Vector(px - Cx, py - Cy);
+        public (T Along, T Across) Local(in T px, in T py) => Vector(px - Cx, py - Cy);
 
         // (dot(v, m), cross(m, v)) of a vector v
-        public (Jet S, Jet T) Vector(in Jet vx, in Jet vy) => (vx * Mx + vy * My, Mx * vy - My * vx);
+        public (T Along, T Across) Vector(in T vx, in T vy) => (vx * Mx + vy * My, Mx * vy - My * vx);
 
         // (s/a, t/b): the point in the stretched frame, where the ellipse is the circle of radius a
-        public (Jet X, Jet Y) Stretched(in Jet px, in Jet py)
+        public (T X, T Y) Stretched(in T px, in T py)
         {
             var (s, t) = Local(px, py);
             return (s / A, t / B);
         }
 
         // w = (s/a²)·m + (t/b²)·m⊥, m⊥ = (−m_y, m_x): the outward normal at P, scaled so that it is P − C for a circle
-        public (Jet X, Jet Y) Normal(in Jet px, in Jet py)
+        public (T X, T Y) Normal(in T px, in T py)
         {
             var (s, t) = Local(px, py);
             var p = s / A2;
