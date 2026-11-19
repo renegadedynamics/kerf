@@ -29,6 +29,8 @@ it moves as little as it can.
 | `SketchLine` | `Line(id, start, end)` | `id.start`, `id.end` | `Start`, `End`; `Length` |
 | `SketchCircle` | `Circle(id, center, radius)` | `id.center` | `Center`, `Radius` (a variable of its own) |
 | `SketchArc` | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` | `Center`, `Start`, `End`; `Radius`, `SweepAngle` |
+| `SketchEllipse` | `Ellipse(id, center, major, minorRadius)` | `id.center`, `id.major` | `Center`, `Major`, `MinorRadius` (a variable of its own); `MajorRadius` |
+| `SketchEllipseArc` | `EllipseArc(id, center, major, minorRadius, start, end)` | `id.center`, `id.major`, `id.start`, `id.end` | `Center`, `Major`, `MinorRadius`, `Start`, `End`; `MajorRadius` |
 
 An arc runs counter-clockwise from its start to its end (decision 2481): three ordinary points and one equation of its
 own, |start − centre| = |end − centre|, so its radius and sweep are measured, not held. Drawn, the two distances may
@@ -37,6 +39,15 @@ to end, in [0°, 360°), by Kerf's own atan2 ([determinism.md](determinism.md)).
 
 A circle's radius must be more than zero when it is drawn.
 
+**An ellipse** (unit 19D1) is its centre, the end of its major axis, `id.major`, and its minor radius: five freedoms, the
+minor radius a variable of its own as a circle's radius is. Its major radius is |major − centre|, measured; its minor
+axis is a quarter turn counter-clockwise from the major. **An elliptical arc** is an arc of such an ellipse,
+counter-clockwise from its start to its end, as an arc is (decision 2481), with two equations of its own, its start and
+end on the ellipse: seven freedoms. Drawn, the start and end may be off the ellipse; the solve puts them on it. Why
+this form, and not angles or a major vector, is decision 32701. Drawn, the axis's end must differ from the centre and
+the minor radius be more than zero. The solve doesn't keep the minor radius the smaller: one made the larger is the same
+ellipse with its axes' roles swapped, its edge made so, and a flip ([diagnostics.md](diagnostics.md)) where it was drawn
+the smaller.
 ## Ids
 
 Every entity and every constraint has an id the caller chooses. Ids are:
@@ -61,14 +72,14 @@ Each is added by a method of the sketch named for it, taking its id first, then 
 | Kind | Method | References |
 |---|---|---|
 | Coincident | `Coincident(id, point, point)` | two points |
-| On | `On(id, point, curve, withinEnds = false)` | a point and a line (its infinite line), a circle, or an arc (its circle); `withinEnds` also requires the point between a line's or arc's ends |
-| Horizontal, Vertical | `Horizontal(id, line)`, `Horizontal(id, point, point)` (and `Vertical`) | a line; or two points (same y, or same x) |
-| Parallel, Perpendicular, Collinear | `Parallel(id, line, line)`… | two lines; parallel either way round |
-| Tangent | `Tangent(id, a, b)` | a line and a circle or arc, or two circles or arcs (by their ids); or the end points of a line and an arc, or of two arcs (`"top.end"`, `"arc1.start"`) |
+| On | `On(id, point, curve, withinEnds = false)` | a point and a line (its infinite line), a circle, an arc (its circle), an ellipse, or an elliptical arc (its ellipse); `withinEnds` also requires the point between a line's or arc's ends |
+| Horizontal, Vertical | `Horizontal(id, line)`, `Horizontal(id, point, point)` (and `Vertical`) | a line, or an ellipse's major axis; or two points (same y, or same x) |
+| Parallel, Perpendicular, Collinear | `Parallel(id, line, line)`… | two lines, or ellipses' major axes; parallel either way round |
+| Tangent | `Tangent(id, a, b)` | a line and a curve, or two curves (by their ids: circles, arcs, ellipses, elliptical arcs); or the end points of a line and an arc, or of two arcs (`"top.end"`, `"arc1.start"`), elliptical arcs among them |
 | Equal | `Equal(id, a, b)` | two lines (lengths), or two circles or arcs (radii) |
-| Concentric | `Concentric(id, a, b)` | two circles or arcs |
-| Midpoint | `Midpoint(id, point, curve)` | a point and a line or an arc |
-| Symmetric | `Symmetric(id, point, point, about)` | two points, about a line (its infinite line) or a point |
+| Concentric | `Concentric(id, a, b)` | two circles, arcs, ellipses or elliptical arcs |
+| Midpoint | `Midpoint(id, point, curve)` | a point and a line, an arc or an elliptical arc |
+| Symmetric | `Symmetric(id, point, point, about)` | two points, about a line (its infinite line), an ellipse's major axis, or a point |
 | Fix | `Fix(id, target)`, `Fix(id, point, at)` | a point or a whole entity, where it is when the fix is added (kept in `Anchor`); or a point at a given place |
 
 **Tangency** between two entities keeps the side they are drawn on: a line stays on the side of the circle's centre it
@@ -76,6 +87,14 @@ is drawn on, and two circles stay outside each other, or one inside the other, w
 **Tangency at end points** says the curves are tangent there: the line along the arc's tangent at the arc's end point,
 or two arcs' radii through their end points in line. Add `Coincident` for the end points to meet; the two together are
 what a slot or a sketch fillet needs.
+
+**With an ellipse** (unit 19D1), its major axis is a line from its centre to `id.major` wherever a constraint takes a
+line's direction (`Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Collinear`, `Angle`, `Symmetric`'s mirror).
+A line is tangent to an ellipse or elliptical arc anywhere, on the side drawn, as to a circle. **An ellipse and a circle,
+an arc or another ellipse are tangent only at a point the constraints hold on both** (ends joined, or a point `On`
+both): no equation of + − × ÷ and √ says where an ellipse touches a circle otherwise, so without such a point the solve
+fails, `sketching.unsatisfied`, naming the tangency and saying why (decision 32705). The middle of an elliptical arc is
+halfway by the ellipse's parameter: where the line from the centre through the middle of its chord meets it.
 
 **Either way gives the same sketch** (unit 17E). Where the two curves have a point in common by the constraints (an end
 of each made coincident, a point held `On` both, a line's end held on the circle), a tangency between the curves is
@@ -92,7 +111,8 @@ naming it ([equations.md](equations.md)).
 | HorizontalDistance, VerticalDistance | `HorizontalDistance(id, point, point[, value])` | the distance along the plane's x (or y) axis |
 | Length | `Length(id, line[, value])` | a line's length |
 | Radius, Diameter | `Radius(id, curve[, value])` | a circle's or arc's radius or diameter |
-| Angle | `Angle(id, line, line[, degrees])` | the angle from the first line's direction (start to end) to the second's, counter-clockwise |
+| MajorRadius, MinorRadius | `MajorRadius(id, ellipse[, value])` | an ellipse's or elliptical arc's major radius (centre to `id.major`) or minor radius |
+| Angle | `Angle(id, line, line[, degrees])` | the angle from the first line's direction (start to end) to the second's, counter-clockwise; an ellipse's major axis is a line here |
 | Sweep | `Sweep(id, arc[, degrees])` | an arc's sweep |
 
 **With a value, a dimension drives:** it is an equation. **Without one, it is driven:** it only measures, after the
@@ -122,7 +142,7 @@ A success carries a `SketchSolution`:
 - `Sketch`: the sketch with every entity where the solve put it, the same constraints; solving it again starts from
   there;
 - `Entities`, `Entity(id)`, `Position(point)`: the solved geometry by id, as numbers;
-- `Edges()`: the lines, circles and arcs as Kerf edges in the plane, in the order added, each with its id, for
+- `Edges()`: the lines, circles, arcs, ellipses and elliptical arcs as Kerf edges in the plane, in the order added, each with its id, for
   `Operations.MakeFace` and `Operations.MakeRegions`; `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
@@ -144,8 +164,8 @@ warnings, in `Result.Diagnostics` and in `Issues`. No solve reports success for 
 | Code | What | From |
 |---|---|---|
 | `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far, and the fewest the solver can't meet together | 17A, 17B |
-| `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them, a tangency written at a shared point met on the other side from the one drawn (17E) | 17A |
-| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet | 17A |
+| `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them, a tangency written at a shared point met on the other side from the one drawn (17E), a tangency of an ellipse and a curve with no point held on both (19D1) | 17A |
+| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet, an ellipse of no major or minor radius | 17A |
 | `sketching.conflicting` | The smallest set of constraints found that can't all hold, named, the one that can't be met given the others first (an error) | 17B |
 | `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
 | `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |

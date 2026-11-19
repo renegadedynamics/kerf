@@ -1,0 +1,7 @@
+1 right centre (20.000000, 0.000000), major end (26.000000, 0.000000), radii 6.000000 5.000000 (guide: 20, 0; 26, 0; 6, 5)
+2 top.start (20.000000, 5.000000) (guide: 20, 5), freedoms 0, issues 0
+3 face 294.248 (guide: 294.248, 20 x 10 + 30 pi); extruded 3: 882.743 (guide: 882.743)
+4 steps 5, max residual 1.78E-15
+5 touches at (23.485064, 5.744563) (guide: 23.485064, 5.744563), at 13.744945° (guide: 13.744945), freedoms 0
+6 the ellipse's edge Ellipse, its face 125.664 (guide: 125.664, 40 pi); extruded 5: 628.319 (guide: 628.319)
+exit 0

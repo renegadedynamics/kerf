@@ -7,13 +7,17 @@ prints with the last release's. Needs bash (Git Bash on Windows) and the .NET SD
 
 - `examples/` holds the current examples, one file each, with `#:package Kerf.Modeling@<version>` (or
   `Kerf.Sketching`). The version written there doesn't matter: `run.sh` sets it to the packages'. `bracket`,
-  `hexagon`, `rectangle`, `regions`, `rounded`, `slot`, `trouble` and `diagnose` are section 10's constrained
-  sketches (Kerf.Sketching); the rest take examples from the guide's other sections by topic (`tour`, `shapes`,
+  `hexagon`, `rectangle`, `regions`, `rounded`, `slot`, `trouble`, `diagnose` and `sketch-ellipse` are section 10's
+  constrained sketches (Kerf.Sketching); the rest take examples from the guide's other sections by topic (`tour`, `shapes`,
   `svg`, `text`, ...), and those releases added (`new`, `new070`). A release adds examples for what it adds to the
   guide.
 - `expected/<release>/` holds what each printed on that release's packages (`<example>.out`, ending with its exit
   code), the last release's alone; earlier ones are in the history. A compiler warning's line there names the example's
   file without its folder.
+- `expected/next/` holds what an example added since the last release printed on its branch's own build (the example
+  run with `#:project` naming `sketching/src/Kerf.Sketching/Kerf.Sketching.csproj` or the modelling project in place of
+  its `#:package`), for an example the last release's folder lacks; `run.sh` compares with it then. A release's `-s`
+  saves every example with the rest, and the release deletes `next/` with the previous release's folder.
 - The files the examples write (STEP, STL, SVG, DXF, PNG and the rest) and what they wrote to standard error aren't
   kept: `run.sh` makes them again, and `checkfiles.py` checks them.
 

@@ -806,6 +806,8 @@ solve starts there and moves them as little as it can.
 | Line | `Line(id, start, end)` | `id.start`, `id.end` |
 | Circle | `Circle(id, center, radius)` | `id.center` (the radius is a variable of its own) |
 | Arc | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` |
+| Ellipse (0.9.0) | `Ellipse(id, center, major, minorRadius)` | `id.center`, `id.major` (the minor radius is a variable of its own) |
+| Elliptical arc (0.9.0) | `EllipseArc(id, center, major, minorRadius, start, end)` | `id.center`, `id.major`, `id.start`, `id.end` |
 
 - **An arc runs counter-clockwise from its start to its end.** It is three ordinary points kept at one radius, so its
   radius and sweep are measured, not held: draw the ends roughly and the solve evens them out.
@@ -1030,6 +1032,54 @@ rounded = rounded
 SketchSolution solution = rounded.Solve().Value;
 // the face 2378.540, as RectangleRounded(60, 40, 5); WithValue("corner", 10): 2314.159
 ```
+
+### Ellipses and elliptical arcs
+
+New in 0.9.0. An ellipse is its centre, the end of its major axis (`id.major`) and its minor radius: five freedoms. Its
+major radius is |major − centre|, and its minor axis a quarter turn counter-clockwise from the major. An elliptical arc
+is an arc of that ellipse, counter-clockwise from its start to its end, which the solve keeps on the ellipse: seven
+freedoms. Here an elliptical slot, two half-ellipses 6 across and 5 up joined by lines tangent at the ends of their
+minor axes:
+
+```csharp
+var slot = new ConstrainedSketch(Plane.XY)
+    .EllipseArc("right", new(20.4, 0.3), new(26.2, 0.1), 4.8, new(20.2, -5.1), new(19.8, 5.2))
+    .Line("top", new(19.8, 5.2), new(0.3, 4.8))
+    .EllipseArc("left", new(0.2, -0.1), new(-5.7, 0.4), 5.3, new(0.3, 4.8), new(-0.2, -4.9))
+    .Line("bottom", new(-0.2, -4.9), new(20.2, -5.1))
+    .Coincident("c1", "bottom.end", "right.start").Tangent("t1", "bottom.end", "right.start")
+    .Coincident("c2", "right.end", "top.start").Tangent("t2", "right.end", "top.start")
+    .Coincident("c3", "top.end", "left.start").Tangent("t3", "top.end", "left.start")
+    .Coincident("c4", "left.end", "bottom.start").Tangent("t4", "left.end", "bottom.start")
+    .Horizontal("level", "bottom").Horizontal("hl", "left").Horizontal("hr", "right")   // their major axes
+    .Fix("origin", "left.center", new(0, 0))
+    .MajorRadius("al", "left", 6).MinorRadius("bl", "left", 5)
+    .MajorRadius("ar", "right", 6).MinorRadius("br", "right", 5)
+    .Distance("centres", "left.center", "right.center", 20);
+SketchSolution solution = slot.Solve().Value;                          // fully constrained: 0 freedoms
+var right = (SketchEllipseArc)solution.Entity("right");                // centre (20, 0), major (26, 0)
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));   // 294.248: 20 × 10 + π·6·5
+Part bar = Extrude(face, 3).Value;                                     // 882.743
+```
+
+- **What takes them:** `On` (a point on the ellipse; with `withinEnds`, between an arc's ends); `Tangent` with a line,
+  anywhere (on the side drawn) or at a shared point; `Tangent` at end points with a line, an arc or another elliptical
+  arc; `Coincident` at an arc's ends; `Fix`; `Concentric` with circles, arcs and ellipses; `Midpoint` of an elliptical
+  arc (halfway by the ellipse's parameter); and **the major axis as a line**, from the centre to `id.major`, for
+  `Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Collinear`, `Angle` and `Symmetric`.
+- **Dimensions:** `MajorRadius(id, ellipse[, value])` and `MinorRadius(id, ellipse[, value])`, driving or driven.
+  `Radius`, `Diameter`, `Equal` and `Sweep` stay circles' and arcs'.
+- **An ellipse and a circle, arc or another ellipse are tangent only at a point the constraints hold on both:** ends
+  joined (`Coincident`), or a point `On` both. No equation of the solver's arithmetic says where an ellipse and a circle
+  touch otherwise, so without one the solve fails, `sketching.unsatisfied`, saying so.
+- **The same bits everywhere,** as before: a point is on the ellipse when it is on the circle of radius a in the
+  ellipse's frame stretched along its minor axis by a/b, and a line is tangent when it is tangent to that circle there,
+  all with + − × ÷ and √.
+- **The edges** are `Edge.MakeEllipse`'s, so a face of one extrudes to an elliptical cylinder of volume π·a·b·h: the
+  ellipse of a = 10 and b = 4 at 30°, its face 125.664 (40π), extruded by 5 is 628.319. An elliptical arc's ends are
+  the ellipse's points at its start's and end's parameters, which are its solved points within the solve's residual.
+- **A minor radius made larger than the major** is the same ellipse with its axes' roles swapped: its edge is made so,
+  and the solve warns (`sketching.flipped`) where it was drawn the other way round.
 
 ### When a sketch can't be solved
 

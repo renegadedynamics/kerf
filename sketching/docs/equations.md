@@ -68,6 +68,50 @@ solve then reports the geometry degenerate, as a zero-length line can't be anyth
 cos θ and sin θ are Kerf's own, from the value in degrees, exact at multiples of 90° ([determinism.md](determinism.md)).
 Driven dimensions have no rows.
 
+## Ellipses (19D1)
+
+An ellipse is its centre C, the end M of its major axis and its minor radius b, a variable; m = M − C, a = |m|. A point
+P is seen in the ellipse's own frame through s = dot(P − C, m) and t = cross(m, P − C), which are a·X and a·Y for X and
+Y its coordinates along the major and minor axes, and **in the frame stretched along the minor axis by a/b, where the
+ellipse is the circle of radius a about the origin**, as P' = (s/a, t/b). An affine stretch keeps lines lines and
+tangency tangency, so the circle's rows carry over in that frame. The ellipse's **normal** at P, scaled so that it is
+P − c on a circle, is w = (s/a²)·m + (t/b²)·m⊥, m⊥ = (−m_y, m_x). No trigonometry: + − × ÷ and √ alone.
+
+| Constraint | Rows |
+|---|---|
+| An elliptical arc's own equations (under its id) | \|S'\| − a; \|E'\| − a (its start and end on its ellipse) |
+| On(P, ellipse or elliptical arc) | \|P'\| − a = √(s²/a² + t²/b²) − a |
+| Tangent(line, ellipse) | s·cross(A', B')/\|B' − A'\| − a, s as drawn: the centre a from the line in the stretched frame; at a shared point P, −dot(w, d)/\|d\| |
+| Tangent(line end, elliptical arc end P) | −dot(w, d)/\|d\| |
+| Tangent(elliptical arc end P₁, arc or elliptical arc end P₂) | cross(w₁, w₂)/\|w₂\|, w₂ = P₂ − c₂ for an arc |
+| Tangent(ellipse, circle, arc or ellipse) | at a point the constraints hold on both, cross(w₁, w₂)/\|w₂\|, the ellipse first; with none, no row, and the solve fails (below) |
+| Concentric | C₁ₓ − C₂ₓ; C₁_y − C₂_y, as for circles |
+| Midpoint(P, elliptical arc) | \|P'\| − a; dot(P' − (S' + E')/2, S' − E')/\|S' − E'\|: P on the ellipse and on the bisector of the chord in the stretched frame, which is the line from the centre through the chord's middle |
+| Horizontal, Vertical, Parallel, Perpendicular, Collinear, Angle, Symmetric about it | as for a line from C to M |
+| Fix(ellipse) | its centre and major axis's end, as points; b − b₀ |
+| Fix(elliptical arc) | its ellipse, as above; its start and its end each along the ellipse's tangent there, t·S − t·S₀ with t = perp(w₀)/\|w₀\|: the arc's own equations hold the rest, so the fix is seven equations, the arc's freedoms |
+| MajorRadius(ellipse) = v | \|M − C\| − v |
+| MinorRadius(ellipse) = v | b − v |
+
+For a circle (b = a) each row is the circle's: \|P'\| − a is \|P − c\| − r, and w is P − c. **The point-on row is a
+length at least the distance from P to the ellipse,** to first order, when b ≤ a (its gradient there is a·|∇ρ|, ρ =
+|P'|/a, which is at least 1 on the ellipse), so a residual within the tolerance leaves P within the tolerance of it.
+Where an ellipse has no axis (M = C) or no minor radius, its rows and their derivatives are taken as zero, as a line's
+of no length are, and the solve reports it degenerate.
+
+The derivatives, first and second, are taken by forward differentiation in the same operations (`Numerics/Jet.cs`;
+[determinism.md](determinism.md)).
+
+**Checks:** a tangency of a line and an ellipse written at a shared point keeps the centre on the side of the line
+drawn, s·cross(d, C − A) > 0, as for a circle (the centre is inside the ellipse); one of an ellipse and a curve at a
+shared point keeps them outside each other or one inside the other, as drawn, by the sign of dot(w₁, w₂) (negative
+outside). A tangency of an ellipse and a circle, arc or ellipse with no point held on both has no row: no equation of
++ − × ÷ and √ says where they touch (the distance from a point to an ellipse is a root of a quartic), so it never holds,
+and the solve fails, `sketching.unsatisfied`, saying to join an end of each or hold a point on both. `On` within an
+elliptical arc's ends is checked as for an arc, by the angle about the centre, which runs round an ellipse in the
+order its parameter does. **Collapse:** an ellipse or elliptical arc of major or minor radius no more than the tolerance,
+or an elliptical arc whose ends meet.
+
 ## Tangency between curves that share a point
 
 A tangency between curves as a distance (the centre a radius from the line, or the centres the sum or difference of the
@@ -122,4 +166,5 @@ of radius no more than it, an arc whose ends are no further apart than it.
 `Measure` and driven dimensions, on the solved geometry: a distance between points |Q − P|; from a point to a line
 |cross(d, P − A)|/|d|; between lines |cross(d₂, A₁ − A₂)|/|d₂|; horizontal and vertical distances |Qₓ − Pₓ| and
 |Q_y − P_y|; a length |d|; a radius r; a diameter 2r; an angle atan2(cross(d₁, d₂), dot(d₁, d₂)) in degrees in
-(−180°, 180°]; a sweep the same from S − c to E − c, in [0°, 360°). The angles use Kerf's own atan2.
+(−180°, 180°]; a sweep the same from S − c to E − c, in [0°, 360°); an ellipse's major radius \|M − C\| and minor
+radius b. The angles use Kerf's own atan2.
