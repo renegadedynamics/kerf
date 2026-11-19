@@ -254,6 +254,11 @@ public enum ReliefType
 }
 
 /// <summary>How much of a shape a selector returns.</summary>
+/// <remarks>
+/// <see cref="Last"/> and <see cref="New"/> read the record of the operation that made the shape
+/// (<see cref="ModelShape.History"/>). Asked of a shape with none, they select nothing and raise the warning
+/// <see cref="ModelingDiagnostics.NoHistory"/>: what the operation made is then unknown, not none.
+/// </remarks>
 public enum Select
 {
     /// <summary>Every feature of the kind.</summary>
