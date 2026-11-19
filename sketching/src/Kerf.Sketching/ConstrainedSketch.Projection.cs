@@ -196,13 +196,13 @@ public sealed partial class ConstrainedSketch
             }
 
             // At an angle: an ellipse (unit 19D1), centred on the centre's projection, its major axis r along e = z × n,
-            // which lies in both planes and so isn't foreshortened, and its minor radius r·|cos θ| (decision 32716)
+            // which lies in both planes and so isn't foreshortened, and its minor radius r·|cos θ| (decision 2627)
             var major = Local(plane, Offset(center, r, ex, ey, ez));
             return (Elliptical(plane, id, whole, cos, Local(plane, center), major, r * absCos, first, last), null);
         }
 
         // An ellipse edge: parallel to the plane, itself; at an angle, the ellipse it projects to; edge-on, the line it
-        // covers (decision 32716)
+        // covers (decision 2627)
         private static (SketchEntity, string?) Ellipse(Plane plane, string id, Edge edge, EdgeCurve curve, Ellipse3D ellipse)
         {
             var z = plane.ZDir;

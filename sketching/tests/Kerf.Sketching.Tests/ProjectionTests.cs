@@ -202,7 +202,7 @@ public class ProjectionTests
         Assert.IsType<SketchCircle>(new ConstrainedSketch(Plane.XY).Project("a", almost).Entity("a"));
     }
 
-    // ---- At an angle: ellipses (19D1's, met in the merge; decision 32716) ----
+    // ---- At an angle: ellipses (19D1's, met in the merge; decision 2627) ----
 
     // A plane through (1, 2, 3) whose x axis is the world's and whose normal is tilted from z by 'degrees' about x
     private static Plane Tilted(double degrees, double flip = 1)
