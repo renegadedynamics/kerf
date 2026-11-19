@@ -100,7 +100,7 @@ public class OffsetCloseUpTests
         Assert.Equal(38 * 18 - Math.PI * 25, Offset(plate, -1).Value.Area, 6);
     }
 
-    // OCCT's join is done and leaves no shape: the kernel's offset.failed ("it made no shape", decision 33104) after the
+    // OCCT's join is done and leaves no shape: the kernel's offset.failed ("it made no shape", decision 2634) after the
     // modelling layer's, where the kernel's check threw on the null shape and it came out as engine.null-object
     [Theory]
     [InlineData("cylinder", -5.0)]

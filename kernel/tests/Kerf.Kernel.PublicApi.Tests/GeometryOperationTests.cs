@@ -153,7 +153,7 @@ public class GeometryOperationTests
     [Fact]
     public void A_crossing_at_a_polylines_knot_is_one_hit_and_a_loop_through_one_point_is_two()
     {
-        // OCCT #402 (decision 33103): a straight degree-1 B-spline of 900 poles, as the issue's, crossed by a line at its knot
+        // OCCT #402 (decision 2633): a straight degree-1 B-spline of 900 poles, as the issue's, crossed by a line at its knot
         // 873 was found twice, at 872.99997 and 873, 1.7e-11 apart, from the spans either side
         var poles = Enumerable.Range(0, 900).Select(i => new Point2D(0.10435236871426513, i * 0.0005000000037149125)).ToArray();
         var knots = Enumerable.Range(0, 900).Select(i => (double)i).ToArray();

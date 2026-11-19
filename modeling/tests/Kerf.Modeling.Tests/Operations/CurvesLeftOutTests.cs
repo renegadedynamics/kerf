@@ -296,7 +296,7 @@ public class CurvesLeftOutTests
         Assert.Equal(4, face.Edges().Count);
     }
 
-    // A closed loop that touches itself bounds no single face (decision 33101): it fails saying where, where the fix's
+    // A closed loop that touches itself bounds no single face (decision 2631): it fails saying where, where the fix's
     // "isn't valid: Bad orientation of subshape" said only that something was wrong; MakeRegions gives each region
     [Theory]
     [InlineData("one polyline")]

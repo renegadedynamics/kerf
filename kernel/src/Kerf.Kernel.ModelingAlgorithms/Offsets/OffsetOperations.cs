@@ -292,7 +292,7 @@ public static class OffsetOperations
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
 
     // What an offset or thick solid left. OCCT's join can be done and leave no shape (a prism whose one side face meets itself at
-    // a corner, decision 33104): that fails, saying so, where it was a success holding a null shape
+    // a corner, decision 2634): that fails, saying so, where it was a success holding a null shape
     private static EngineOutcome Made(MakeShape maker, Shape s, Func<Diagnostic?> status) =>
         maker.IsDone && maker.Shape().IsNull
             ? new EngineOutcome(false, static () => default, Failure: status() ?? NoShape)

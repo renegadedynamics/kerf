@@ -258,7 +258,7 @@ public static partial class Operations
         catch (ModelingException e) when (TouchOf(loop) is { } touch)
         {
             // A loop that touches itself (two lobes meeting at a corner, a notch reaching the far side) makes no valid face
-            // (decision 33101): said so, where the fix's "isn't valid" said only that something was wrong
+            // (decision 2631): said so, where the fix's "isn't valid" said only that something was wrong
             throw Failures.Expected(ModelingDiagnostics.LoopTouchesItself,
                 $"MakeFace makes one face from one closed loop, and this loop touches itself at {Point(touch)}, so it bounds no "
                 + "single face. Use MakeRegions for a face for each region it encloses.",

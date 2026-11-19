@@ -387,7 +387,7 @@ public static partial class GeometryOperations
                 {
                     var hit = intersection.Intersector().Point(i);
                     var found = new CurveCurveHit2D(hit.Value(), hit.ParamOnFirst(), hit.ParamOnSecond());
-                    // Kerf (OCCT #402, decision 33103): one crossing found twice, at parameters apart where a curve's parameter is slow, is
+                    // Kerf (OCCT #402, decision 2633): one crossing found twice, at parameters apart where a curve's parameter is slow, is
                     // one hit: the two points within the tolerance, and each curve within it of them between their parameters
                     if (!hits.Any(h => SameCrossing(first, other, h, found, tolerance)))
                     {
