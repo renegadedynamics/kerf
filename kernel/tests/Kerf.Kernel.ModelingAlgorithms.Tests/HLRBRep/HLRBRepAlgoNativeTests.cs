@@ -80,7 +80,7 @@ public class HLRBRepAlgoNativeTests(ITestOutputHelper output)
         public readonly List<string> Deliberate = [];
     }
 
-    // Kerf's deliberate differences from native (unit 19M, decision 33602): bus1 from the front has two pairs of
+    // Kerf's deliberate differences from native (unit 19M, decision 2658): bus1 from the front has two pairs of
     // coincident outlines (the axles' tops at depths 0 and -90, a wheel's side and its rim at x = -17) drawn by OCCT with
     // the far one's pieces visible like the near one's; Kerf hides the far one under the near one, so these results'
     // texts differ from native's and are counted, not compared

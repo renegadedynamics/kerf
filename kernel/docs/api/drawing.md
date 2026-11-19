@@ -59,8 +59,8 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
   line visible behind the part, or hidden with nothing in front. Kerf hides two kinds OCCT draws visible: an edge
   under the boundary between two faces in front that cover it from both sides (OCCT #575's far edges under their
   mirror images), and an outline ending on a face's edge tangentially (a fillet's outline in a counterbore, seen from
-  the side); decisions 33601 and 33602. Short outline stubs on wavy B-spline faces can still be wrong (decision
-  33603). With the check on, the middle of each line is joined to the eye and intersected with the exact
+  the side); decisions 2657 and 2658. Short outline stubs on wavy B-spline faces can still be wrong (decision
+  2659). With the check on, the middle of each line is joined to the eye and intersected with the exact
   faces; where that sight line and the two beside it (two tolerances either side in the view) agree that the line is
   drawn wrong, the drawing is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` gives it. A line under a
   visible edge in front, behind a face seen edge on, is hidden by rule (a box's bottom edges from above) and passes.
