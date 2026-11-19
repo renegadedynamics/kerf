@@ -7,9 +7,13 @@ equation can say, and returns a `Result<SketchSolution>` ([model.md](model.md)).
 ## The system
 
 - **Variables:** the entities in the order of their ids (ordinal), each contributing its points' coordinates in a fixed
-  order (a line its start then end; an arc its centre, start, end), then a circle's radius.
-- **Rows:** the driving constraints in the order of their ids (ordinal), each giving its rows; then each arc's own
-  equation, arcs in the order of their ids. Driven dimensions give none.
+  order (a line its start then end; an arc its centre, start, end; an ellipse its centre and major axis's end, an
+  elliptical arc those, start, end; a spline its control points), then a circle's radius or an ellipse's minor radius;
+  after every entity's, the parameters of the points held on splines, one for each such `On`, in the order of the
+  constraints' ids (equations.md, "Splines").
+- **Rows:** the driving constraints in the order of their ids (ordinal), each giving its rows; then, entity by entity in
+  the order of their ids, reference geometry's rows (model.md, "Reference geometry"), each arc's own equation and each
+  elliptical arc's two. Driven dimensions give none.
 
 Neither depends on the order things were added, so two sketches with the same entities and constraints, added in any
 order, are the same system and solve to the same bits (`DeterminismTests`). The rows belong to *owners* (a constraint's
@@ -70,7 +74,7 @@ node of least degree next and the lowest-numbered on a tie, which gives the fact
 (column k's rows are the neighbours node k has when it is eliminated); then factors it **left-looking**, column by
 column in that order, each update in a fixed order, with **no pivoting**: H and G positive definite make K quasi-definite,
 which factors in any order (Vanderbei, *Symmetric quasi-definite matrices*, SIAM J. Optim. 5, 1995), and the
-nearest-point phase checks the pivots' signs. Sketches are sparse (a row reads at most twelve coordinates, or a spline's control points on one axis and a parameter) and the
+nearest-point phase checks the pivots' signs. Sketches are sparse (a row reads at most fourteen coordinates, two ellipses and a point on each, or a spline's control points on one axis and a parameter) and the
 factor stays small: the 200-entity timing sketches have 1,000 variables and rows each and factors of 3,000 to 18,000
 numbers, where 17A's dense QR worked on 1,000 × 2,000 (decision 2511).
 

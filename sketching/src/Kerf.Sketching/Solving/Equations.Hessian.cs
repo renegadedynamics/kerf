@@ -10,8 +10,9 @@ internal static partial class Equations
     /// <summary>The variables <paramref name="row"/> reads, sorted and distinct.</summary>
     public static int[] Variables(in Row row)
     {
+        // Room on the stack for any row of three terms but a long spline's (Width)
         int width = Width(row);
-        Span<int> buffer = width <= 24 ? stackalloc int[24] : new int[width];
+        Span<int> buffer = width <= 3 * Numerics.Jet.Capacity ? stackalloc int[3 * Numerics.Jet.Capacity] : new int[width];
         int count = 0;
         Collect(row.T1, buffer, ref count);
         Collect(row.T2, buffer, ref count);
@@ -63,6 +64,9 @@ internal static partial class Equations
                 break;
             case TermKind.SplinePoint:
                 CollectSpline(t, into, ref count);
+                break;
+            case >= TermKind.EllipseOn:
+                CollectEllipse(t, into, ref count);
                 break;
         }
 
@@ -138,6 +142,10 @@ internal static partial class Equations
                     return;
                 break;
             }
+
+            case >= TermKind.EllipseOn:
+                EllipseHessian(t, weight, x, ref sink);
+                return;
 
             case TermKind.Bisector:
             {

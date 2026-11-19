@@ -806,7 +806,10 @@ solve starts there and moves them as little as it can.
 | Line | `Line(id, start, end)` | `id.start`, `id.end` |
 | Circle | `Circle(id, center, radius)` | `id.center` (the radius is a variable of its own) |
 | Arc | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` |
-| Spline | `Spline(id, controlPoints, degree = 3)` | `id.start`, `id.p1`, `id.p2`, …, `id.end` (below) |
+| Ellipse (0.9.0) | `Ellipse(id, center, major, minorRadius)` | `id.center`, `id.major` (the minor radius is a variable of its own) |
+| Elliptical arc (0.9.0) | `EllipseArc(id, center, major, minorRadius, start, end)` | `id.center`, `id.major`, `id.start`, `id.end` |
+| Spline (0.9.0) | `Spline(id, controlPoints, degree = 3)` | `id.start`, `id.p1`, `id.p2`, …, `id.end` (below) |
+| Reference geometry (0.9.0) | `Project(id, edge)`, `ProjectEdges(prefix, edges)`, `Project(id, point)`; `Reference(id)` of any of the above | those of the entity it is, fixed (below, "Sketching on a solid") |
 
 - **An arc runs counter-clockwise from its start to its end.** It is three ordinary points kept at one radius, so its
   radius and sweep are measured, not held: draw the ends roughly and the solve evens them out.
@@ -1032,6 +1035,54 @@ SketchSolution solution = rounded.Solve().Value;
 // the face 2378.540, as RectangleRounded(60, 40, 5); WithValue("corner", 10): 2314.159
 ```
 
+### Ellipses and elliptical arcs
+
+New in 0.9.0. An ellipse is its centre, the end of its major axis (`id.major`) and its minor radius: five freedoms. Its
+major radius is |major − centre|, and its minor axis a quarter turn counter-clockwise from the major. An elliptical arc
+is an arc of that ellipse, counter-clockwise from its start to its end, which the solve keeps on the ellipse: seven
+freedoms. Here an elliptical slot, two half-ellipses 6 across and 5 up joined by lines tangent at the ends of their
+minor axes:
+
+```csharp
+var slot = new ConstrainedSketch(Plane.XY)
+    .EllipseArc("right", new(20.4, 0.3), new(26.2, 0.1), 4.8, new(20.2, -5.1), new(19.8, 5.2))
+    .Line("top", new(19.8, 5.2), new(0.3, 4.8))
+    .EllipseArc("left", new(0.2, -0.1), new(-5.7, 0.4), 5.3, new(0.3, 4.8), new(-0.2, -4.9))
+    .Line("bottom", new(-0.2, -4.9), new(20.2, -5.1))
+    .Coincident("c1", "bottom.end", "right.start").Tangent("t1", "bottom.end", "right.start")
+    .Coincident("c2", "right.end", "top.start").Tangent("t2", "right.end", "top.start")
+    .Coincident("c3", "top.end", "left.start").Tangent("t3", "top.end", "left.start")
+    .Coincident("c4", "left.end", "bottom.start").Tangent("t4", "left.end", "bottom.start")
+    .Horizontal("level", "bottom").Horizontal("hl", "left").Horizontal("hr", "right")   // their major axes
+    .Fix("origin", "left.center", new(0, 0))
+    .MajorRadius("al", "left", 6).MinorRadius("bl", "left", 5)
+    .MajorRadius("ar", "right", 6).MinorRadius("br", "right", 5)
+    .Distance("centres", "left.center", "right.center", 20);
+SketchSolution solution = slot.Solve().Value;                          // fully constrained: 0 freedoms
+var right = (SketchEllipseArc)solution.Entity("right");                // centre (20, 0), major (26, 0)
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));   // 294.248: 20 × 10 + π·6·5
+Part bar = Extrude(face, 3).Value;                                     // 882.743
+```
+
+- **What takes them:** `On` (a point on the ellipse; with `withinEnds`, between an arc's ends); `Tangent` with a line,
+  anywhere (on the side drawn) or at a shared point; `Tangent` at end points with a line, an arc, another elliptical
+  arc or a spline (its end leg along the ellipse's tangent there); `Coincident` at an arc's ends; `Fix`; `Concentric` with circles, arcs and ellipses; `Midpoint` of an elliptical
+  arc (halfway by the ellipse's parameter); and **the major axis as a line**, from the centre to `id.major`, for
+  `Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Collinear`, `Angle` and `Symmetric`.
+- **Dimensions:** `MajorRadius(id, ellipse[, value])` and `MinorRadius(id, ellipse[, value])`, driving or driven.
+  `Radius`, `Diameter`, `Equal` and `Sweep` stay circles' and arcs'.
+- **An ellipse and a circle, arc or another ellipse are tangent only at a point the constraints hold on both:** ends
+  joined (`Coincident`), or a point `On` both. No equation of the solver's arithmetic says where an ellipse and a circle
+  touch otherwise, so without one the solve fails, `sketching.unsatisfied`, saying so.
+- **The same bits everywhere,** as before: a point is on the ellipse when it is on the circle of radius a in the
+  ellipse's frame stretched along its minor axis by a/b, and a line is tangent when it is tangent to that circle there,
+  all with + − × ÷ and √.
+- **The edges** are `Edge.MakeEllipse`'s, so a face of one extrudes to an elliptical cylinder of volume π·a·b·h: the
+  ellipse of a = 10 and b = 4 at 30°, its face 125.664 (40π), extruded by 5 is 628.319. An elliptical arc's ends are
+  the ellipse's points at its start's and end's parameters, which are its solved points within the solve's residual.
+- **A minor radius made larger than the major** is the same ellipse with its axes' roles swapped: its edge is made so,
+  and the solve warns (`sketching.flipped`) where it was drawn the other way round.
+
 ### Splines
 
 `Spline(id, controlPoints, degree = 3)`, new in Kerf.Sketching 0.9.0, adds a spline controlled by its points, as a CAD sketcher's control-point
@@ -1066,7 +1117,7 @@ Part block = Extrude(face, 10).Value;                                   // 10400
 ```
 
 - **Tangent at its ends:** `Tangent("t1", "top.start", "right.end")` lays the spline's end leg along the line, along an
-  arc's tangent at the arc's end, or along another spline's end leg. Add `Coincident` for the ends to meet, as for an
+  arc's or elliptical arc's tangent at its end, or along another spline's end leg. Add `Coincident` for the ends to meet, as for an
   arc. A spline isn't tangent along its length: `Tangent` given a spline's id throws, saying so.
 - **On a spline,** a point's place along it is found too: its parameter is one more unknown, so the point keeps the one
   freedom a point on a line has, and it must end between the spline's ends (else `sketching.unsatisfied`).
@@ -1164,6 +1215,7 @@ sketch in a planar face's plane, `new Plane(face)`.
 | `Project(id, vertex)` or `Project(id, point)` | a fixed point |
 | `Project(id, edge)`, a straight edge | a fixed line, from the edge's start to its end |
 | `Project(id, edge)`, a circular edge parallel to the plane | a fixed circle, or an arc running counter-clockwise seen from the plane |
+| `Project(id, edge)`, a circular edge at an angle, or an elliptical edge | a fixed ellipse or elliptical arc: a circle of radius r tilted by θ is an ellipse of radii r and r·\|cos θ\| |
 | `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… |
 
 A ring about a plate's hole and a tab in its corner, placed by the projected edges alone, then extruded onto the plate:
@@ -1204,9 +1256,10 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 - **What degenerates is kept, and said:** a straight edge seen end-on is a point, a circle seen edge-on the line it
   covers, and every solve warns, `sketching.projection-degenerate`: "Projected geometry degenerated: 'post', a straight
   edge seen end-on, is a point."
-- **Not yet:** a circle at an angle to the plane projects to an ellipse, which Kerf.Sketching can't hold, and is refused
-  with an `ArgumentException` saying so ("its circle (radius 5 mm) is at 45° to the sketch's plane…"), as are ellipses
-  and splines.
+- **At an angle:** a circle tilted from the sketch's plane projects to an ellipse, and is one: its major axis the
+  circle's diameter along the line the two planes share, its minor radius r·|cos θ| (radius 5 at 60°: 5 and 2.5). An
+  arc of it is an elliptical arc, and an elliptical edge the ellipse or arc it projects to; seen edge-on, either is the
+  line it covers. **Not yet:** splines and other curves are refused with an `ArgumentException` saying so.
 - **The same numbers everywhere, from the projection on:** the solve given the projected numbers is the same on every
   platform, but the projection starts from Kerf.Modeling's geometry, whose last bits may differ between platforms (an
   arc's ends, `OnFace`'s origin, which is a centre of mass). To rebuild a sketch to the bit anywhere, save the projected

@@ -40,14 +40,22 @@ internal static class Measures
                 return 2.0 * Radius(sketch.Entity(refs[0]));
             case SketchConstraintKind.Angle:
             {
-                var a = (SketchLine)sketch.Entity(refs[0]);
-                var b = (SketchLine)sketch.Entity(refs[1]);
+                var a = SketchEntity.Axis(sketch.Entity(refs[0]));
+                var b = SketchEntity.Axis(sketch.Entity(refs[1]));
                 double ux = a.End.X - a.Start.X, uy = a.End.Y - a.Start.Y, vx = b.End.X - b.Start.X, vy = b.End.Y - b.Start.Y;
                 return KerfAngles.Atan2Degrees(ux * vy - uy * vx, ux * vx + uy * vy);
             }
 
             case SketchConstraintKind.Sweep:
                 return ((SketchArc)sketch.Entity(refs[0])).SweepAngle;
+            case SketchConstraintKind.MajorRadius:
+            {
+                var ellipse = (IEllipse)sketch.Entity(refs[0]);
+                return SketchEntity.Distance(ellipse.Center, ellipse.Major);
+            }
+
+            case SketchConstraintKind.MinorRadius:
+                return ((IEllipse)sketch.Entity(refs[0])).MinorRadius;
             default:
                 throw new ArgumentException($"'{dimension.Id}' is a {dimension.Kind} constraint, not a dimension.", nameof(dimension));
         }

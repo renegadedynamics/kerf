@@ -19,6 +19,8 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Diameter(string id, string curve, double value)
   public ConstrainedSketch Distance(string id, string first, string second)
   public ConstrainedSketch Distance(string id, string first, string second, double value)
+  public ConstrainedSketch Ellipse(string id, Point2D center, Point2D major, double minorRadius)
+  public ConstrainedSketch EllipseArc(string id, Point2D center, Point2D major, double minorRadius, Point2D start, Point2D end)
   public ConstrainedSketch Equal(string id, string first, string second)
   public ConstrainedSketch Fix(string id, string point, Point2D at)
   public ConstrainedSketch Fix(string id, string target)
@@ -29,7 +31,11 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Length(string id, string line)
   public ConstrainedSketch Length(string id, string line, double value)
   public ConstrainedSketch Line(string id, Point2D start, Point2D end)
+  public ConstrainedSketch MajorRadius(string id, string ellipse)
+  public ConstrainedSketch MajorRadius(string id, string ellipse, double value)
   public ConstrainedSketch Midpoint(string id, string point, string curve)
+  public ConstrainedSketch MinorRadius(string id, string ellipse)
+  public ConstrainedSketch MinorRadius(string id, string ellipse, double value)
   public ConstrainedSketch On(string id, string point, string curve, bool withinEnds = false)
   public ConstrainedSketch Parallel(string id, string first, string second)
   public ConstrainedSketch Perpendicular(string id, string first, string second)
@@ -52,6 +58,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch VerticalDistance(string id, string first, string second)
   public ConstrainedSketch VerticalDistance(string id, string first, string second, double value)
   public ConstrainedSketch WithDriven(string id)
+  public ConstrainedSketch WithMinorRadius(string ellipse, double minorRadius)
   public ConstrainedSketch WithPoint(string point, Point2D position)
   public ConstrainedSketch WithRadius(string circle, double radius)
   public ConstrainedSketch WithValue(string id, double value)
@@ -113,6 +120,8 @@ public enum Kerf.Sketching.SketchConstraintKind
   Diameter = 18
   Angle = 19
   Sweep = 20
+  MajorRadius = 21
+  MinorRadius = 22
 public sealed record Kerf.Sketching.SketchDrag : IEquatable<SketchDrag>
   public SketchDrag(string Point, Point2D Target)
   public Point2D Target { get; init; }
@@ -121,6 +130,18 @@ public sealed record Kerf.Sketching.SketchEdge : IEquatable<SketchEdge>
   public SketchEdge(string Id, Edge Edge)
   public Edge Edge { get; init; }
   public string Id { get; init; }
+public sealed record Kerf.Sketching.SketchEllipse : SketchEntity, IEquatable<SketchEllipse>, IEquatable<SketchEntity>
+  public Point2D Center { get; }
+  public Point2D Major { get; }
+  public double MajorRadius { get; }
+  public double MinorRadius { get; }
+public sealed record Kerf.Sketching.SketchEllipseArc : SketchEntity, IEquatable<SketchEllipseArc>, IEquatable<SketchEntity>
+  public Point2D Center { get; }
+  public Point2D End { get; }
+  public Point2D Major { get; }
+  public Point2D Start { get; }
+  public double MajorRadius { get; }
+  public double MinorRadius { get; }
 public abstract record Kerf.Sketching.SketchEntity : IEquatable<SketchEntity>
   public bool IsReference { get; }
   public string Id { get; }

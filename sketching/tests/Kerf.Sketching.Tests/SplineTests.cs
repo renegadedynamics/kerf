@@ -273,7 +273,7 @@ public class SplineTests
         var sketch = new ConstrainedSketch().Spline("s", Greville).Line("l", new(0, 0), new(10, 0)).Arc("a", new(0, 0), new(5, 0), new(0, 5));
         Assert.Contains("only at its ends", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "s", "l")).Message);
         Assert.Contains("only at its ends", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "a", "s")).Message);
-        Assert.Contains("isn't a line's, arc's or spline's start or end", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "s.p1", "l.end")).Message);
+        Assert.Contains("isn't a line's, arc's, elliptical arc's or spline's start or end", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "s.p1", "l.end")).Message);
         Assert.Contains("same spline", Assert.Throws<ArgumentException>(() => sketch.Tangent("t", "s.start", "s.end")).Message);
         Assert.Contains("(a spline)", Assert.Throws<ArgumentException>(() => sketch.Equal("e", "s", "l")).Message);
         Assert.Contains("(a spline)", Assert.Throws<ArgumentException>(() => sketch.Midpoint("m", "l.start", "s")).Message);

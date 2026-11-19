@@ -1,7 +1,7 @@
 # Kerf.Sketching
 
-A 2D constraint solver for sketches in a plane, over [Kerf.Modeling](../modeling/README.md): points, lines, circles and
-arcs drawn roughly, each with an id you choose; constraints and dimensions between them; and a solve that moves the
+A 2D constraint solver for sketches in a plane, over [Kerf.Modeling](../modeling/README.md): points, lines, circles,
+arcs, ellipses and elliptical arcs drawn roughly, each with an id you choose; constraints and dimensions between them; and a solve that moves the
 sketch from where it was drawn to the nearest positions that meet them all, giving the same numbers bit for bit on
 every platform Kerf runs on, the browser's interpreter and AOT included. The solution comes back as numbers by id and
 as Kerf edges, which `MakeFace` and `MakeRegions` take.

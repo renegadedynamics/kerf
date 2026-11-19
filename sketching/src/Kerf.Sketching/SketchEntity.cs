@@ -4,13 +4,14 @@ namespace Kerf.Sketching;
 
 /// <summary>
 /// An entity of a <see cref="ConstrainedSketch"/>: a <see cref="SketchPoint"/>, <see cref="SketchLine"/>,
-/// <see cref="SketchCircle"/>, <see cref="SketchArc"/> or <see cref="SketchSpline"/>, in the sketch plane's 2D
-/// coordinates (millimetres), with an id the caller chose. In a sketch its coordinates are where it is drawn, the solve's
-/// starting point; in a <see cref="SketchSolution"/> they are where the solve put it.
+/// <see cref="SketchCircle"/>, <see cref="SketchArc"/>, <see cref="SketchEllipse"/>, <see cref="SketchEllipseArc"/> or
+/// <see cref="SketchSpline"/>, in the sketch plane's 2D coordinates (millimetres), with an id the caller chose. In a sketch
+/// its coordinates are where it is drawn, the solve's starting point; in a <see cref="SketchSolution"/> they are where the
+/// solve put it.
 /// </summary>
 /// <remarks>
-/// An entity's points are addressed as <c>id.start</c>, <c>id.end</c> and <c>id.center</c>, as each kind has them; a
-/// point entity is addressed by its id alone (sketching/docs/model.md).
+/// An entity's points are addressed as <c>id.start</c>, <c>id.end</c>, <c>id.center</c> and <c>id.major</c>, as each
+/// kind has them; a point entity is addressed by its id alone (sketching/docs/model.md).
 /// </remarks>
 public abstract record SketchEntity
 {
@@ -37,8 +38,25 @@ public abstract record SketchEntity
 
     internal abstract Point2D PointAt(int index);
 
-    // The same entity with its points at these positions (and, for a circle, this radius), in PointNames' order
+    // Its variables after its points' coordinates: a circle's radius, an ellipse's minor radius (0 or 1 of them)
+    internal virtual int ScalarCount => 0;
+
+    internal virtual double Scalar => 0;
+
+    // How many variables it has: its points' coordinates, then its scalar
+    internal int CoordinateCount => 2 * PointNames.Length + ScalarCount;
+
+    // The same entity with its points at these positions (and, for a circle or ellipse, this radius), in PointNames' order
     internal abstract SketchEntity With(ReadOnlySpan<double> coordinates);
+
+    // The direction a line, or an ellipse's major axis, gives Horizontal, Vertical, Parallel, Perpendicular, Collinear
+    // and Angle, and Symmetric's mirror: a line's start and end, an ellipse's centre and major axis's end
+    internal static (Point2D Start, Point2D End) Axis(SketchEntity entity) => entity switch
+    {
+        SketchLine line => (line.Start, line.End),
+        IEllipse ellipse => (ellipse.Center, ellipse.Major),
+        _ => throw new InvalidOperationException("Only a line or an ellipse has an axis."),
+    };
 
     internal static double Distance(Point2D a, Point2D b)
     {
@@ -109,6 +127,10 @@ public sealed record SketchCircle : SketchEntity
     public double Radius { get; }
 
     internal override ReadOnlySpan<string> PointNames => Names;
+
+    internal override int ScalarCount => 1;
+
+    internal override double Scalar => Radius;
 
     internal override Point2D PointAt(int index) => Center;
 

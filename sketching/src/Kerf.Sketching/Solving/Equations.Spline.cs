@@ -64,5 +64,10 @@ internal static partial class Equations
     // How many variables a row's terms may name, with repeats: what Variables needs room for
     private static int Width(in Row row) => Width(row.T1) + Width(row.T2) + Width(row.T3);
 
-    private static int Width(in Term t) => t.Kind == TermKind.SplinePoint ? t.I1 + 1 : 8;
+    private static int Width(in Term t) => t.Kind switch
+    {
+        TermKind.SplinePoint => t.I1 + 1,
+        >= TermKind.EllipseOn => Numerics.Jet.Capacity,   // two ellipses and a point on each, at most
+        _ => 8,
+    };
 }

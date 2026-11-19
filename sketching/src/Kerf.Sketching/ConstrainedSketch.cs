@@ -5,9 +5,9 @@ using Kerf.Modeling;
 namespace Kerf.Sketching;
 
 /// <summary>
-/// A sketch in a plane: points, lines, circles, arcs and splines, drawn roughly, and the constraints and dimensions they
-/// must meet, each with an id the caller chooses. <see cref="Solve()"/> moves the entities from where they are drawn to
-/// the nearest positions that meet every constraint.
+/// A sketch in a plane: points, lines, circles, arcs, ellipses, elliptical arcs and splines, drawn roughly, and the
+/// constraints and dimensions they must meet, each with an id the caller chooses. <see cref="Solve()"/> moves the entities
+/// from where they are drawn to the nearest positions that meet every constraint.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,10 +16,11 @@ namespace Kerf.Sketching;
 /// </para>
 /// <para>
 /// Ids are unique among a sketch's entities and constraints together, non-empty, and have no '.': an entity's points are
-/// addressed as <c>id.start</c>, <c>id.end</c> and <c>id.center</c> (a line has a start and an end; a circle a centre;
-/// an arc a centre, a start and an end; a spline its control points, <c>id.start</c>, <c>id.p1</c>, …, <c>id.end</c>),
-/// and a point entity by its id. Coordinates are the plane's, in millimetres; angles are in degrees, counter-clockwise
-/// seen from the plane's normal.
+/// addressed as <c>id.start</c>, <c>id.end</c>, <c>id.center</c> and <c>id.major</c> (a line has a start and an end; a
+/// circle a centre; an arc a centre, a start and an end; an ellipse a centre and its major axis's end; an elliptical arc
+/// those, a start and an end; a spline its control points, <c>id.start</c>, <c>id.p1</c>, …, <c>id.end</c>), and a point
+/// entity by its id. Coordinates are the plane's, in millimetres; angles are in degrees, counter-clockwise seen from the
+/// plane's normal.
 /// </para>
 /// <para>
 /// Misuse throws an <see cref="ArgumentException"/>: a null, an id that is empty, has a '.' or is taken, a reference to no
@@ -158,6 +159,32 @@ public sealed partial class ConstrainedSketch
     }
 
     /// <summary>
+    /// A sketch with an ellipse added, of centre <paramref name="center"/>, its major axis running from the centre to
+    /// <paramref name="major"/>, and of minor radius <paramref name="minorRadius"/> (its points <c>id.center</c>,
+    /// <c>id.major</c>; the minor radius is a variable of its own, as a circle's radius is).
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="major"/> is <paramref name="center"/>, or <paramref name="minorRadius"/> isn't finite and more than zero.</exception>
+    public ConstrainedSketch Ellipse(string id, Point2D center, Point2D major, double minorRadius)
+    {
+        CheckEllipse(center, major, minorRadius);
+        return WithEntity(new SketchEllipse(CheckNewId(id), center, major, minorRadius));
+    }
+
+    /// <summary>
+    /// A sketch with an elliptical arc added: an arc of the ellipse <see cref="Ellipse"/> would make, counter-clockwise from
+    /// <paramref name="start"/> to <paramref name="end"/> (its points <c>id.center</c>, <c>id.major</c>, <c>id.start</c>,
+    /// <c>id.end</c>). The solve puts the start and end on the ellipse; drawn, they may be off it.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="major"/> is <paramref name="center"/>, or <paramref name="minorRadius"/> isn't finite and more than zero.</exception>
+    public ConstrainedSketch EllipseArc(string id, Point2D center, Point2D major, double minorRadius, Point2D start, Point2D end)
+    {
+        CheckEllipse(center, major, minorRadius);
+        CheckFinite(start, nameof(start));
+        CheckFinite(end, nameof(end));
+        return WithEntity(new SketchEllipseArc(CheckNewId(id), center, major, minorRadius, start, end));
+    }
+
+    /// <summary>
     /// A sketch with a spline added (unit 19D2): a clamped, non-rational B-spline of degree <paramref name="degree"/>
     /// controlled by <paramref name="controlPoints"/>, with uniform knots, which starts at the first control point and ends
     /// at the last, leaving and arriving along the control polygon's end legs. Its control points are sketch points,
@@ -194,11 +221,12 @@ public sealed partial class ConstrainedSketch
     }
 
     /// <summary>
-    /// A sketch where a point must lie on a line's infinite line, a circle, or an arc's circle; with
-    /// <paramref name="withinEnds"/>, also between the line's or arc's ends, which the solve checks once it has converged
-    /// (it isn't an equation): if the point ends outside, the solve fails with <see cref="SketchCodes.Unsatisfied"/>. On a
-    /// spline, the point is always between its ends, whatever <paramref name="withinEnds"/> says (a spline has no
-    /// extension to lie on), and the solve finds where along it: the point's parameter on the spline is one more unknown.
+    /// A sketch where a point must lie on a line's infinite line, a circle, an arc's circle, an ellipse or an elliptical
+    /// arc's ellipse; with <paramref name="withinEnds"/>, also between the line's or arc's ends, which the solve checks once
+    /// it has converged (it isn't an equation): if the point ends outside, the solve fails with
+    /// <see cref="SketchCodes.Unsatisfied"/>. On a spline, the point is always between its ends, whatever
+    /// <paramref name="withinEnds"/> says (a spline has no extension to lie on), and the solve finds where along it: the
+    /// point's parameter on the spline is one more unknown.
     /// </summary>
     public ConstrainedSketch On(string id, string point, string curve, bool withinEnds = false)
     {
@@ -206,38 +234,38 @@ public sealed partial class ConstrainedSketch
         var entity = ResolveEntity(curve, nameof(curve));
         if (entity is SketchPoint)
             throw new ArgumentException($"'{curve}' is a point; a point is put on another with Coincident.", nameof(curve));
-        if (withinEnds && entity is SketchCircle)
-            throw new ArgumentException($"'{curve}' is a circle, which has no ends.", nameof(withinEnds));
+        if (withinEnds && entity is SketchCircle or SketchEllipse)
+            throw new ArgumentException($"'{curve}' is {KindName(entity)}, which has no ends.", nameof(withinEnds));
         return WithConstraint(id, SketchConstraintKind.On, [point, curve], withinEnds: withinEnds);
     }
 
-    /// <summary>A sketch where a line must be horizontal (along the plane's x axis).</summary>
+    /// <summary>A sketch where a line, or an ellipse's major axis, must be horizontal (along the plane's x axis).</summary>
     public ConstrainedSketch Horizontal(string id, string line)
     {
-        ResolveEntity<SketchLine>(line, nameof(line), "a line");
+        ResolveAxis(line, nameof(line));
         return WithConstraint(id, SketchConstraintKind.Horizontal, [line]);
     }
 
     /// <summary>A sketch where two points must be at the same y.</summary>
     public ConstrainedSketch Horizontal(string id, string first, string second) => TwoPoints(id, SketchConstraintKind.Horizontal, first, second);
 
-    /// <summary>A sketch where a line must be vertical (along the plane's y axis).</summary>
+    /// <summary>A sketch where a line, or an ellipse's major axis, must be vertical (along the plane's y axis).</summary>
     public ConstrainedSketch Vertical(string id, string line)
     {
-        ResolveEntity<SketchLine>(line, nameof(line), "a line");
+        ResolveAxis(line, nameof(line));
         return WithConstraint(id, SketchConstraintKind.Vertical, [line]);
     }
 
     /// <summary>A sketch where two points must be at the same x.</summary>
     public ConstrainedSketch Vertical(string id, string first, string second) => TwoPoints(id, SketchConstraintKind.Vertical, first, second);
 
-    /// <summary>A sketch where two lines must be parallel, pointing the same way or opposite ways.</summary>
+    /// <summary>A sketch where two lines must be parallel, pointing the same way or opposite ways (an ellipse's major axis is a line here).</summary>
     public ConstrainedSketch Parallel(string id, string first, string second) => TwoLines(id, SketchConstraintKind.Parallel, first, second);
 
-    /// <summary>A sketch where two lines must be perpendicular.</summary>
+    /// <summary>A sketch where two lines must be perpendicular (an ellipse's major axis is a line here).</summary>
     public ConstrainedSketch Perpendicular(string id, string first, string second) => TwoLines(id, SketchConstraintKind.Perpendicular, first, second);
 
-    /// <summary>A sketch where two lines must lie on one infinite line.</summary>
+    /// <summary>A sketch where two lines must lie on one infinite line (an ellipse's major axis is a line here, from its centre).</summary>
     public ConstrainedSketch Collinear(string id, string first, string second) => TwoLines(id, SketchConstraintKind.Collinear, first, second);
 
     /// <summary>
@@ -246,9 +274,12 @@ public sealed partial class ConstrainedSketch
     /// other or one inside the other, as drawn). Given two end points (<c>"top.end"</c>, <c>"arc1.start"</c>) of a line
     /// and an arc, or of two arcs, the curves are tangent there: the line along the arc's tangent at the arc's end point,
     /// or the two arcs' radii through their end points in line. A spline is tangent only at its ends, given as end points
-    /// (<c>"s.start"</c>, <c>"s.end"</c>), to a line's, an arc's or another spline's end: its end leg, from its end control
-    /// point to the next, along the line, along the arc's tangent there, or along the other spline's end leg. Join the end
-    /// points with <see cref="Coincident"/> too.
+    /// (<c>"s.start"</c>, <c>"s.end"</c>), to a line's, an arc's, an elliptical arc's or another spline's end: its end leg,
+    /// from its end control point to the next, along the line, along the arc's or elliptical arc's tangent there, or along
+    /// the other spline's end leg. Join the end points with <see cref="Coincident"/> too.
+    /// An ellipse or elliptical arc is tangent to a line as a circle is; to a circle, an arc or another ellipse only at a
+    /// point the two have in common by the constraints (ends joined, or a point <see cref="On"/> both): with none, the
+    /// solve fails with <see cref="SketchCodes.Unsatisfied"/>, as no equation of + − × ÷ and √ says where they touch.
     /// </summary>
     public ConstrainedSketch Tangent(string id, string first, string second)
     {
@@ -274,7 +305,7 @@ public sealed partial class ConstrainedSketch
             if (a is SketchSpline || b is SketchSpline)
                 throw new ArgumentException($"A spline is tangent only at its ends, not along it: name its end point ('{(a is SketchSpline ? first : second)}.start' or '{(a is SketchSpline ? first : second)}.end') and the other curve's end point.", a is SketchSpline ? nameof(first) : nameof(second));
             if (a is SketchPoint || b is SketchPoint || (a is SketchLine && b is SketchLine))
-                throw new ArgumentException($"Tangent takes a line and a circle or arc, or two circles or arcs, or two curves' end points; not '{first}' ({KindName(a)}) and '{second}' ({KindName(b)}).", nameof(second));
+                throw new ArgumentException($"Tangent takes a line and a curve, or two curves (circles, arcs, ellipses, elliptical arcs), or two curves' end points; not '{first}' ({KindName(a)}) and '{second}' ({KindName(b)}).", nameof(second));
             if (first == second)
                 throw new ArgumentException($"A curve can't be made tangent to itself ('{first}').", nameof(second));
         }
@@ -296,11 +327,11 @@ public sealed partial class ConstrainedSketch
         return WithConstraint(id, SketchConstraintKind.Equal, [first, second]);
     }
 
-    /// <summary>A sketch where two circles or arcs must have the same centre.</summary>
+    /// <summary>A sketch where two circles, arcs, ellipses or elliptical arcs must have the same centre.</summary>
     public ConstrainedSketch Concentric(string id, string first, string second)
     {
-        ResolveRound(first, nameof(first));
-        ResolveRound(second, nameof(second));
+        ResolveCentred(first, nameof(first));
+        ResolveCentred(second, nameof(second));
         if (first == second)
             throw new ArgumentException($"A curve can't be made concentric with itself ('{first}').", nameof(second));
         return WithConstraint(id, SketchConstraintKind.Concentric, [first, second]);
@@ -308,18 +339,19 @@ public sealed partial class ConstrainedSketch
 
     /// <summary>
     /// A sketch where a point must be at the middle of a line, or of an arc (on it, halfway round from its start to its
-    /// end; the solve checks it is that middle and not the opposite point).
+    /// end; the solve checks it is that middle and not the opposite point), or of an elliptical arc (halfway by the
+    /// ellipse's parameter: where the line from the centre through the middle of the chord meets it, on the arc).
     /// </summary>
     public ConstrainedSketch Midpoint(string id, string point, string curve)
     {
         ResolvePoint(point, nameof(point));
         var entity = ResolveEntity(curve, nameof(curve));
-        if (entity is not (SketchLine or SketchArc))
-            throw new ArgumentException($"Midpoint takes a line or an arc, not '{curve}' ({KindName(entity)}).", nameof(curve));
+        if (entity is not (SketchLine or SketchArc or SketchEllipseArc))
+            throw new ArgumentException($"Midpoint takes a line, an arc or an elliptical arc, not '{curve}' ({KindName(entity)}).", nameof(curve));
         return WithConstraint(id, SketchConstraintKind.Midpoint, [point, curve]);
     }
 
-    /// <summary>A sketch where two points must be symmetric about a line (its infinite line) or about a point.</summary>
+    /// <summary>A sketch where two points must be symmetric about a line (its infinite line), an ellipse's major axis (its infinite line) or a point.</summary>
     public ConstrainedSketch Symmetric(string id, string first, string second, string about)
     {
         ResolvePoint(first, nameof(first));
@@ -328,7 +360,7 @@ public sealed partial class ConstrainedSketch
         if (about.Contains('.') || _entityById.TryGetValue(about, out var e) && e is SketchPoint)
             ResolvePoint(about, nameof(about));
         else
-            ResolveEntity<SketchLine>(about, nameof(about), "a line or a point");
+            ResolveAxis(about, nameof(about), "a line, an ellipse or a point");
         if (first == second)
             throw new ArgumentException($"A point can't be made symmetric with itself ('{first}').", nameof(second));
         return WithConstraint(id, SketchConstraintKind.Symmetric, [first, second, about]);
@@ -411,10 +443,24 @@ public sealed partial class ConstrainedSketch
     /// <summary>A sketch with a driven diameter of a circle or arc.</summary>
     public ConstrainedSketch Diameter(string id, string curve) => RoundDimension(id, SketchConstraintKind.Diameter, curve, null);
 
+    /// <summary>A sketch where an ellipse's or elliptical arc's major radius, |major − centre|, must be <paramref name="value"/> mm.</summary>
+    public ConstrainedSketch MajorRadius(string id, string ellipse, double value) =>
+        EllipseDimension(id, SketchConstraintKind.MajorRadius, ellipse, CheckLength(value, nameof(value)));
+
+    /// <summary>A sketch with a driven major radius of an ellipse or elliptical arc.</summary>
+    public ConstrainedSketch MajorRadius(string id, string ellipse) => EllipseDimension(id, SketchConstraintKind.MajorRadius, ellipse, null);
+
+    /// <summary>A sketch where an ellipse's or elliptical arc's minor radius must be <paramref name="value"/> mm.</summary>
+    public ConstrainedSketch MinorRadius(string id, string ellipse, double value) =>
+        EllipseDimension(id, SketchConstraintKind.MinorRadius, ellipse, CheckLength(value, nameof(value)));
+
+    /// <summary>A sketch with a driven minor radius of an ellipse or elliptical arc.</summary>
+    public ConstrainedSketch MinorRadius(string id, string ellipse) => EllipseDimension(id, SketchConstraintKind.MinorRadius, ellipse, null);
+
     /// <summary>
     /// A sketch where the angle from the first line's direction (start to end) to the second's, counter-clockwise, must
     /// be <paramref name="degrees"/>, any finite number, taken modulo 360°: the sense is kept, so 30° and -30° differ, and
-    /// so do 30° and 210° (the second line reversed).
+    /// so do 30° and 210° (the second line reversed). An ellipse's major axis is a line here, from its centre to its end.
     /// </summary>
     public ConstrainedSketch Angle(string id, string first, string second, double degrees)
     {
@@ -446,7 +492,7 @@ public sealed partial class ConstrainedSketch
         var (entity, index) = ResolvePoint(point, nameof(point));
         CheckFinite(position, nameof(position));
         CheckNotReference(entity, nameof(point));
-        int count = CoordinateCount(entity);
+        int count = entity.CoordinateCount;
         Span<double> c = count <= 16 ? stackalloc double[16] : new double[count];
         Coordinates(entity, c);
         c[2 * index] = position.X;
@@ -463,6 +509,22 @@ public sealed partial class ConstrainedSketch
             throw new ArgumentOutOfRangeException(nameof(radius), radius, "A circle's radius must be finite and more than zero.");
         CheckNotReference(entity, nameof(circle));
         return Replace(entity, new SketchCircle(entity.Id, entity.Center, radius));
+    }
+
+    /// <summary>A sketch with an ellipse or elliptical arc drawn with minor radius <paramref name="minorRadius"/> instead.</summary>
+    /// <exception cref="ArgumentException">The ellipse is projected geometry (<see cref="SketchEntity.IsReference"/>), which doesn't move.</exception>
+    public ConstrainedSketch WithMinorRadius(string ellipse, double minorRadius)
+    {
+        var entity = ResolveEntity(ellipse, nameof(ellipse));
+        if (entity is not IEllipse)
+            throw new ArgumentException($"'{ellipse}' is {KindName(entity)}; this takes an ellipse or an elliptical arc.", nameof(ellipse));
+        if (!double.IsFinite(minorRadius) || minorRadius <= 0)
+            throw new ArgumentOutOfRangeException(nameof(minorRadius), minorRadius, "An ellipse's minor radius must be finite and more than zero.");
+        CheckNotReference(entity, nameof(ellipse));
+        Span<double> c = stackalloc double[16];
+        int count = Coordinates(entity, c);
+        c[count - 1] = minorRadius;
+        return Replace(entity, entity.With(c[..count]));
     }
 
     /// <summary>A sketch where the dimension <paramref name="id"/> drives, with the value <paramref name="value"/>.</summary>
@@ -573,10 +635,7 @@ public sealed partial class ConstrainedSketch
         return new(Plane, Entities, kept.ToImmutable(), _entityById, byId.ToImmutable());
     }
 
-    // How many coordinates an entity has: two for each of its points, and a circle's radius
-    internal static int CoordinateCount(SketchEntity entity) => 2 * entity.PointNames.Length + (entity is SketchCircle ? 1 : 0);
-
-    // An entity's coordinates, in PointNames' order, then a circle's radius; their count
+    // An entity's coordinates, in PointNames' order, then a circle's or ellipse's radius; their count
     internal static int Coordinates(SketchEntity entity, Span<double> c)
     {
         int count = 0;
@@ -587,8 +646,8 @@ public sealed partial class ConstrainedSketch
             c[count++] = p.Y;
         }
 
-        if (entity is SketchCircle circle)
-            c[count++] = circle.Radius;
+        if (entity.ScalarCount > 0)
+            c[count++] = entity.Scalar;
         return count;
     }
 
@@ -624,6 +683,8 @@ public sealed partial class ConstrainedSketch
         SketchPoint => "a point",
         SketchLine => "a line",
         SketchCircle => "a circle",
+        SketchEllipse => "an ellipse",
+        SketchEllipseArc => "an elliptical arc",
         SketchSpline => "a spline",
         _ => "an arc",
     };
@@ -650,6 +711,30 @@ public sealed partial class ConstrainedSketch
         return entity as T ?? throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes {what}.", parameter);
     }
 
+    // A line, or an ellipse or elliptical arc for its major axis
+    private SketchEntity ResolveAxis(string id, string parameter, string what = "a line or an ellipse (its major axis)")
+    {
+        var entity = ResolveEntity(id, parameter);
+        return entity is SketchLine or IEllipse ? entity : throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes {what}.", parameter);
+    }
+
+    private SketchEntity ResolveCentred(string id, string parameter)
+    {
+        var entity = ResolveEntity(id, parameter);
+        return entity is SketchCircle or SketchArc or IEllipse ? entity
+            : throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes a circle, an arc, an ellipse or an elliptical arc.", parameter);
+    }
+
+    private static void CheckEllipse(Point2D center, Point2D major, double minorRadius)
+    {
+        CheckFinite(center, nameof(center));
+        CheckFinite(major, nameof(major));
+        if (center == major)
+            throw new ArgumentException($"An ellipse's major axis must have a length: its end is its centre, ({center.X}, {center.Y}).", nameof(major));
+        if (!double.IsFinite(minorRadius) || minorRadius <= 0)
+            throw new ArgumentOutOfRangeException(nameof(minorRadius), minorRadius, "An ellipse's minor radius must be finite and more than zero.");
+    }
+
     private SketchEntity ResolveRound(string id, string parameter)
     {
         var entity = ResolveEntity(id, parameter);
@@ -658,9 +743,10 @@ public sealed partial class ConstrainedSketch
 
     private static void CheckEnd(string reference, SketchEntity entity, int index, string parameter)
     {
-        bool isEnd = entity is SketchLine || entity is SketchArc && index > 0 || entity is SketchSpline s && (index == 0 || index == s.ControlPoints.Length - 1);
+        bool isEnd = entity is SketchLine || entity is SketchArc && index > 0 || entity is SketchEllipseArc && index > 1
+                     || entity is SketchSpline s && (index == 0 || index == s.ControlPoints.Length - 1);
         if (!isEnd)
-            throw new ArgumentException($"'{reference}' isn't a line's, arc's or spline's start or end.", parameter);
+            throw new ArgumentException($"'{reference}' isn't a line's, arc's, elliptical arc's or spline's start or end.", parameter);
     }
 
     private string CheckNewId(string id, [CallerArgumentExpression(nameof(id))] string? parameter = null)
@@ -717,8 +803,8 @@ public sealed partial class ConstrainedSketch
 
     private ConstrainedSketch TwoLines(string id, SketchConstraintKind kind, string first, string second, double? value = null, bool isDriven = false)
     {
-        ResolveEntity<SketchLine>(first, nameof(first), "a line");
-        ResolveEntity<SketchLine>(second, nameof(second), "a line");
+        ResolveAxis(first, nameof(first));
+        ResolveAxis(second, nameof(second));
         if (first == second)
             throw new ArgumentException($"This takes two different lines, not '{first}' twice.", nameof(second));
         return WithConstraint(id, kind, [first, second], value, isDriven);
@@ -749,6 +835,14 @@ public sealed partial class ConstrainedSketch
     {
         ResolveRound(curve, nameof(curve));
         return WithConstraint(id, kind, [curve], value, value is null);
+    }
+
+    private ConstrainedSketch EllipseDimension(string id, SketchConstraintKind kind, string ellipse, double? value)
+    {
+        var entity = ResolveEntity(ellipse, nameof(ellipse));
+        if (entity is not IEllipse)
+            throw new ArgumentException($"'{ellipse}' is {KindName(entity)}; this takes an ellipse or an elliptical arc.", nameof(ellipse));
+        return WithConstraint(id, kind, [ellipse], value, value is null);
     }
 
     private ConstrainedSketch AngleCore(string id, string first, string second, double? degrees) =>

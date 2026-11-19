@@ -221,7 +221,7 @@ internal static partial class SketchSolver
         foreach (var e in system.Entities)
         {
             int o = system.Offset(e.Id);
-            int count = e is SketchCircle ? 3 : 2 * e.PointNames.Length;
+            int count = e.CoordinateCount;
             solvedById.Add(e.Id, e.IsReference ? e : e.With(outcome.X.AsSpan(o, count)));
         }
 
@@ -273,7 +273,7 @@ internal static partial class SketchSolver
             if (!e.IsReference)
                 continue;
             int o = system.Offset(e.Id);
-            int count = e is SketchCircle ? 3 : 2 * e.PointNames.Length;
+            int count = e.CoordinateCount;
             for (int j = o; j < o + count; j++)
             {
                 if (BitConverter.DoubleToInt64Bits(outcome.X[j]) != BitConverter.DoubleToInt64Bits(system.Start[j]))
@@ -368,6 +368,15 @@ internal static partial class SketchSolver
             case SketchArc arc when !(SketchEntity.Distance(arc.Start, arc.End) > tolerance):
                 why = "is an arc whose start and end meet";
                 return true;
+            case IEllipse ellipse when !(SketchEntity.Distance(ellipse.Center, ellipse.Major) > tolerance):
+                why = $"is {ConstrainedSketch.KindName(entity)} of major radius {Mm(SketchEntity.Distance(ellipse.Center, ellipse.Major))}";
+                return true;
+            case IEllipse ellipse when !(ellipse.MinorRadius > tolerance):
+                why = $"is {ConstrainedSketch.KindName(entity)} of minor radius {Mm(ellipse.MinorRadius)}";
+                return true;
+            case SketchEllipseArc arc when !(SketchEntity.Distance(arc.Start, arc.End) > tolerance):
+                why = "is an elliptical arc whose start and end meet";
+                return true;
             case SketchSpline spline when !(SketchEntity.Distance(spline.ControlPoints[0], spline.ControlPoints[1]) > tolerance):
                 why = "is a spline whose first leg has no length (its tangent at its start is undefined)";
                 return true;
@@ -432,6 +441,19 @@ internal static partial class SketchSolver
                 why = "touches inside, with the other of the two the larger, the reverse of the drawing";
                 return check.C < 0 || check.S * (Math.Sqrt(ux * ux + uy * uy) - Math.Sqrt(vx * vx + vy * vy)) >= 0;
             }
+
+            case CheckKind.NormalTouch:
+            {
+                var (ux, uy) = SketchSystem.NormalAt(x, check.I0, check.I1, check.I2);
+                var (vx, vy) = SketchSystem.NormalAt(x, check.I3, check.I4, check.I5);
+                why = check.C < 0 ? "touches with one inside the other, drawn outside each other" : "touches outside, drawn one inside the other";
+                return check.C * (ux * vx + uy * vy) > 0;
+            }
+
+            case CheckKind.Unwritable:
+                why = "is a tangency between an ellipse and a curve with no point held on both, which no equation of the solver's can say: "
+                      + "join an end of each (Coincident) or hold a point on both (On), and it is written there";
+                return false;
 
             default:
             {

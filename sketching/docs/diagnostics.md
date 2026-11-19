@@ -85,17 +85,20 @@ about a third of a frame, where they took two thirds (the table in [dragging.md]
 ## Degrees of freedom and what is free
 
 **DegreesOfFreedom = n − rank**, n the variables (2 for each point, a line's start and end, an arc's centre, start and
-end; a circle's centre and radius), the rank the number of rows accepted. 0 is fully constrained.
+end; a circle's centre and radius; an ellipse's centre, major axis's end and minor radius; an elliptical arc's those,
+start and end), the rank the number of rows accepted. 0 is fully constrained.
 
 **Rigid motions count.** A sketch with nothing fixed has at least 3: two translations and a rotation. A free line has 4,
-a free point 2, a free circle 3, a free arc 5 (six coordinates less its equal radii). Swarf fixes something (an origin
+a free point 2, a free circle 3, a free arc 5 (six coordinates less its equal radii), a free ellipse 5, a free elliptical
+arc 7 (nine coordinates less its ends' two equations). Swarf fixes something (an origin
 point) for a sketch to count down to 0.
 
 **What is free:** the null space of the Jacobian at the solution (the motions keeping every constraint, to first order) is
 the orthogonal complement of the accepted rows. A coordinate is free when some null-space motion moves it: the norm of
 its unit vector's part in the complement is more than ε. An entity is free when one of its coordinates is.
 `FreeEntities` lists them in the order of their ids, each with its free coordinates in the entity's order, named by point
-and axis: `"p.x"` for a point entity, `"bottom.start.y"`, `"rim.center.x"`, and `"rim.radius"`. So the rectangle without
+and axis: `"p.x"` for a point entity, `"bottom.start.y"`, `"rim.center.x"`, `"rim.radius"`, and an ellipse's
+`"e.major.x"` and `"e.minor"`. So the rectangle without
 its height has one freedom, and its left (`left.start.y`), right (`right.end.y`) and top (`top.start.y`, `top.end.y`)
 are free: the top moves up and down whole, the sides' upper ends with it.
 
@@ -286,12 +289,15 @@ only where it is more than the tolerance both drawn and solved:
 | What | Sign | Says |
 |---|---|---|
 | Each arc | cross(S − c, E − c)/\|E − c\| (less or more than a half turn) | "'a' bulges the other way (it sweeps 223.6°, drawn 136.4°)" |
+| Each elliptical arc | the same, c its ellipse's centre | "'ea' bulges the other way (more or less than half its ellipse, the reverse of the drawing)" |
+| Each ellipse and elliptical arc | its major radius less its minor (19D1) | "'e' has its minor radius the larger, drawn the smaller: its major axis is now its minor" |
 | Each `Coincident` of two lines' ends | cross(far₁ − joint₁, far₂ − joint₂)/longer: the turn at the corner | "the corner where 'k1' joins 'ab' and 'bc' turns the other way" (all three corners of a mirrored triangle) |
-| `Horizontal`, `Vertical` of a line | its end's x (or y) less its start's | "'l' runs the other way ('h')" |
+| `Horizontal`, `Vertical` of a line (or an ellipse's major axis, from its centre to `id.major`) | its end's x (or y) less its start's | "'l' runs the other way ('h')" |
 | `Parallel`, `Collinear` | dot(d₁, d₂)/\|d₂\| | "'a' and 'b' point opposite ways, drawn the same way" |
 | `Perpendicular` | cross(d₁, d₂)/\|d₂\| | "'b' turns the other way from 'a'" |
-| `Tangent` at end points, a line and an arc | cross(P − c, d)/\|d\| | "'t' joins 'l' and 'a' on the other side (a cusp where the drawing was smooth, or the reverse)" |
-| `Tangent` at end points, two arcs | dot(P₁ − c₁, P₂ − c₂)/\|P₂ − c₂\| | the same |
+| `Tangent` at end points, a line and an arc | cross(P − c, d)/\|d\| (for an elliptical arc, its normal w there for P − c) | "'t' joins 'l' and 'a' on the other side (a cusp where the drawing was smooth, or the reverse)" |
+| `Tangent` at end points, two arcs | dot(P₁ − c₁, P₂ − c₂)/\|P₂ − c₂\| (the same) | the same |
+| `Tangent` at end points, a spline (19D2) | its end leg l, in the curve's direction, with a line, dot(d, l)/\|l\|; an arc, cross(P − c, l)/\|l\| (an elliptical arc's normal w for P − c); another spline's end leg v, dot(v, l)/\|l\| | the same |
 | `Symmetric` about a line | the first point's side of the line | "'s' has 'p' and 'q' swapped across 'axis'" |
 
 Tangency between curves, signed distances and angles keep their side or sense by their equations (decision 2486), so

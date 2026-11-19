@@ -37,8 +37,9 @@ isn't arithmetic alone. The boundary is the projection's output (decision 2602):
 - **The projection is before the solve,** and its result is the sketch's input, as drawn positions are: the solve given
   the same projected numbers gives the same bits everywhere, by the rules above.
 - **The projection's own arithmetic keeps the rules:** local x = (p − origin)·x and y = (p − origin)·y in + − × in a fixed
-  order; the tests for parallel and edge-on circles are products and differences; an edge-on arc's extent uses Kerf's
-  atan2.
+  order; the tests for parallel and edge-on circles and ellipses are products and differences; an edge-on arc's extent
+  uses Kerf's atan2; an inclined circle's ellipse is its radius and r·|cos θ| along z × n, and an ellipse's projection
+  its radii and axis from a 2 × 2 eigenproblem in closed form, + − × ÷ and √ (19D1).
 - **The numbers it starts from may differ in the last bits between platforms** ([kernel/docs/ci.md](../../kernel/docs/ci.md),
   decision 2588: `Math`'s sine, cosine and their kin call each platform's C runtime). An arc's ends are its curve
   evaluated at its parameters, by cosine and sine; `OnFace`'s origin is the face's centre of mass, a numerical
@@ -84,8 +85,21 @@ change results by platform. The question, for each place Kerf runs:
   a·a + c is 0 rounded twice and 2⁻⁶⁰ fused (`Math.FusedMultiplyAdd` gives 2⁻⁶⁰ in the same test). It is 0 from a method
   optimised from the start (`AggressiveOptimization`), from one called 200,000 times (tier 0, then tier 1), and inlined
   in a hot loop.
-- The recorded hashes of the classic sketches' solved bits (`DeterminismTests.The_solved_bits_are_those_recorded`), on
-  every platform the suite runs on; and the browser check, which prints the same hashes and the same probe.
+- The recorded hashes of the classic sketches' solved bits, two spline sketches' (unit 19D2: a profile with a spline
+  side, and a point on a spline) and two ellipse sketches' (unit 19D1: a line from a point tangent to a turned ellipse,
+  and an elliptical slot), in `DeterminismTests.The_solved_bits_are_those_recorded`, on
+  every platform the suite runs on (CI runs it on Windows, Linux and macOS); and the browser check, which prints the
+  classic sketches' hashes and the same probe.
+
+## Ellipses' derivatives (19D1)
+
+The ellipse's rows ([equations.md](equations.md), "Ellipses") are longer than the others, and their second derivatives,
+which the Newton phases need, would be long to write out by hand. They are taken by forward differentiation instead
+(decision 2617): each row is written once over a number type (`Numerics/Jet.cs`), `Real` for its residual, `Dual` for
+its gradient, `Jet` for its Hessian, over the row's variables (at most 14), and each operation is + − × ÷ or √ on the
+value and the same on its derivatives, in the order the code writes them, so the value is the same bits in all three
+and the rules above hold for them as for the rest. They are checked against central differences with the other rows
+(`NumericsTests`, `SparseNumericsTests`).
 
 ## Measured in the browser (17A, 15 November 2026)
 

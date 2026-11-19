@@ -8,13 +8,13 @@ public enum SketchConstraintKind
     /// <summary>Two points at the same place.</summary>
     Coincident,
 
-    /// <summary>A point on a line's infinite line (or, with <see cref="SketchConstraint.WithinEnds"/>, between its ends), or on a circle or an arc's circle (or between the arc's ends).</summary>
+    /// <summary>A point on a line's infinite line (or, with <see cref="SketchConstraint.WithinEnds"/>, between its ends), or on a circle, an arc's circle, an ellipse or an elliptical arc's ellipse (or between the arc's ends).</summary>
     On,
 
-    /// <summary>A line horizontal (along the plane's x axis), or two points at the same y.</summary>
+    /// <summary>A line or an ellipse's major axis horizontal (along the plane's x axis), or two points at the same y.</summary>
     Horizontal,
 
-    /// <summary>A line vertical (along the plane's y axis), or two points at the same x.</summary>
+    /// <summary>A line or an ellipse's major axis vertical (along the plane's y axis), or two points at the same x.</summary>
     Vertical,
 
     /// <summary>Two lines parallel, either way round.</summary>
@@ -26,16 +26,16 @@ public enum SketchConstraintKind
     /// <summary>Two lines on one infinite line.</summary>
     Collinear,
 
-    /// <summary>A line and a circle or arc, or two circles or arcs, tangent; or a line and an arc, or two arcs, tangent at their given end points.</summary>
+    /// <summary>A line and a curve, or two curves, tangent (circles, arcs, ellipses and elliptical arcs; an ellipse and a curve at a point they share); or a line and an arc, or two arcs, tangent at their given end points (arcs or elliptical arcs), or a spline's end and a line's, an arc's or another spline's.</summary>
     Tangent,
 
     /// <summary>Two lines of equal length, or two circles or arcs of equal radius.</summary>
     Equal,
 
-    /// <summary>Two circles or arcs with the same centre.</summary>
+    /// <summary>Two circles, arcs, ellipses or elliptical arcs with the same centre.</summary>
     Concentric,
 
-    /// <summary>A point at the middle of a line, or of an arc.</summary>
+    /// <summary>A point at the middle of a line, an arc or an elliptical arc.</summary>
     Midpoint,
 
     /// <summary>Two points symmetric about a line or a point.</summary>
@@ -67,6 +67,12 @@ public enum SketchConstraintKind
 
     /// <summary>A dimension: an arc's sweep, counter-clockwise from its start to its end, in degrees.</summary>
     Sweep,
+
+    /// <summary>A dimension: an ellipse's or elliptical arc's major radius, from its centre to its major axis's end.</summary>
+    MajorRadius,
+
+    /// <summary>A dimension: an ellipse's or elliptical arc's minor radius.</summary>
+    MinorRadius,
 }
 
 /// <summary>

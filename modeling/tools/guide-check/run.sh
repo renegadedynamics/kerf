@@ -26,7 +26,7 @@ if [ -z "$ver" ]; then
   ver="$(ls "$feed" | sed -nE 's/^Kerf\.(Modeling|Sketching)\.([0-9][0-9A-Za-z.+-]*)\.nupkg$/\2/p' | sort -u)"
   [ "$(printf '%s\n' "$ver" | grep -c .)" = 1 ] || { echo "Stopping: give -v; $feed holds Kerf.Modeling or Kerf.Sketching at: $ver"; exit 2; }
 fi
-[ $compare = 0 ] || [ -n "$against" ] || against="$(ls "$S/expected" 2> /dev/null | sort -V | tail -1)"
+[ $compare = 0 ] || [ -n "$against" ] || against="$(ls "$S/expected" 2> /dev/null | grep -vx next | sort -V | tail -1)"
 [ $compare = 0 ] || [ -d "$S/expected/$against" ] || { echo "Stopping: no expected/$against"; exit 2; }
 names=()
 if [ $# = 0 ]; then set -- "$S"/examples/*.cs; fi
@@ -75,6 +75,7 @@ for b in "${names[@]}"; do
   if [ $save = 1 ]; then mkdir -p "$S/expected/$ver" && norm "$b.out" > "$S/expected/$ver/$b.out"; fi
   [ $compare = 1 ] || continue
   e="$S/expected/$against/$b.out"
+  [ -f "$e" ] || [ ! -f "$S/expected/next/$b.out" ] || e="$S/expected/next/$b.out"   # added since that release
   if [ ! -f "$e" ]; then echo "new     $b (nothing in expected/$against)"
   elif diff <(norm "$e") <(norm "$b.out") > "$b.diff"; then echo "same    $b"; rm -f "$b.diff"
   else echo "DIFFERS $b, from $against:"; head -20 "$b.diff" | sed 's/^/    /'; bad=1; fi
