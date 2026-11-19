@@ -153,6 +153,7 @@ public static partial class Operations
 
     private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ExtrudeOptions options)
     {
+        using var log = HistoryLog.Open();
         var (dir, both, taper, clean) = (options.Direction, options.Both, options.Taper, options.Clean);
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
@@ -199,18 +200,18 @@ public static partial class Operations
         {
             // build123d fuses the last solid with all the others
             var last = newSolids[^1];
-            newSolids = [last.Fuse(newSolids.Take(newSolids.Count - 1))];
+            newSolids = [last.Fuse(newSolids.Take(newSolids.Count - 1)).AfterSteps(newSolids)];
         }
         if (clean)
         {
-            // Plain prisms line up with their profiles, and one with nothing to merge needs no clean. Its record is the clean's: empty
+            // Plain prisms line up with their profiles, and one with nothing to merge needs no clean: its record is the prism's
             bool prisms = amount is not null && taper == 0 && !both;
-            newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i])
-                ? s.MadeBy(HistoryLog.Current is null ? null : new ModelHistory())
-                : s.Clean())];
+            newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s : s.Clean())];
         }
 
-        return new Part(new ShapeList<Shape>(newSolids).Solids());
+        // A taper records nothing: its draft rebuilds the profile's edges without naming them, so they would be called new.
+        // Select.New says it doesn't know, rather than give a wrong list
+        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(taper == 0 ? Recorded([.. faces], newSolids) : null);
     }
 
     // ---- loft ----
@@ -412,6 +413,7 @@ public static partial class Operations
 
     internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis? axis, double revolutionArc, bool clean)
     {
+        using var log = HistoryLog.Open();
         // Phase 5: in builder mode the profiles default to the pending faces, and the result is combined with mode
         var profileList = profiles?.ToList() ?? [];
 
@@ -435,7 +437,7 @@ public static partial class Operations
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
-        return new Part(newSolids);
+        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids));
     }
 
     /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, double, bool)"/>
@@ -513,6 +515,8 @@ public static partial class Operations
 
     private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ThickenOptions options)
     {
+        // No record: the kernel's names the far face, but not the face it keeps (a copy, as the kernel never writes into its
+        // input) nor the walls, which would all be called new. Select.New says it doesn't know, rather than give a wrong list
         var (normalOverride, both, clean) = (options.NormalOverride, options.Both, options.Clean);
         var newSolids = new List<Shape>();
         foreach (var face in faces)

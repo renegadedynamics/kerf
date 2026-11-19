@@ -123,6 +123,21 @@ public static partial class Operations
         return shapes.Select(s => s is null ? throw new ArgumentNullException(nameof(shapes), "A shape is null.") : s.AsShape());
     }
 
+    /// <summary>
+    /// The record of what an operation made of its <paramref name="inputs"/>, from the records its pieces carry in the open
+    /// log; an empty one when it made nothing. Null if a step on the way recorded nothing, so the record wouldn't answer for
+    /// the inputs: asking is then answered with a warning that it's unknown, rather than with a wrong list.
+    /// </summary>
+    private static ModelHistory? Recorded(IEnumerable<Shape> inputs, IReadOnlyCollection<Shape> pieces)
+    {
+        if (pieces.Count == 0)
+            return new ModelHistory();
+        if (!pieces.All(p => p.History is not null))
+            return null;
+        var record = ModelHistory.Of(pieces);
+        return record is not null && record.AnswersFor(inputs) ? record : null;
+    }
+
     // ---- chamfer ----
 
     /// <summary>
@@ -426,10 +441,11 @@ public static partial class Operations
         // BuildSheet mirrors faces into its sheet
         if (objects is null)
             throw new ArgumentNullException(nameof(objects));
+        using var log = HistoryLog.Open();
         var objectList = objects.ToList();
         var plane = about ?? Plane.XZ;
         var mirrored = objectList.Select(o => o.Mirror(plane)).ToList();
-        return OfInputDimension(objectList, mirrored);
+        return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored));
     }
 
     /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Plane?)"/>
@@ -498,6 +514,7 @@ public static partial class Operations
 
     internal static ModelShape OffsetOrThrow(IEnumerable<Shape> objects, double amount, OffsetOptions? options)
     {
+        using var log = HistoryLog.Open();
         options ??= OffsetOptions.Default;
         var (openings, kind, side, closed, minEdgeLength) = ((IEnumerable<Face>)options.Openings, options.Kind, options.Side, options.Closed, options.MinEdgeLength);
         // Phase 5: in builder mode the objects default to the builder's object, and the result replaces it by default
@@ -596,7 +613,8 @@ public static partial class Operations
             newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, kind: kind));
         }
 
-        return OfInputDimension(objectList, [.. newWires, .. newFaces, .. newSolids]);
+        List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
+        return OfInputDimension(objectList, made).MadeBy(Recorded(objectList, made));
     }
 
     /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, OffsetOptions?)"/>
@@ -864,6 +882,8 @@ public static partial class Operations
 
     private static ModelShape SweepCore(IEnumerable<Shape> sections, Wire pathWire, SweepOptions options)
     {
+        // No record: the kernel's sweep gives the section's edges at the start of the result as copies its record doesn't
+        // name, which would be called new. Select.New says it doesn't know, rather than give a wrong list
         var (multisection, isFrenet, transition, normal, binormal, clean) =
             (options.Multisection, options.IsFrenet, options.Transition, options.Normal, options.Binormal, options.Clean);
         var sectionList = sections?.ToList() ?? [];

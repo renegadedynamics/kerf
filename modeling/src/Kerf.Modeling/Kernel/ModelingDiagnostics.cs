@@ -125,6 +125,13 @@ public static class ModelingDiagnostics
     public static DiagnosticCode CurvesEncloseNothing { get; } = new("modeling.curves-enclose-nothing");
 
     /// <summary>
+    /// A warning from <see cref="Select.New"/> or <see cref="Select.Last"/> asked of an object with no record of the operation
+    /// that made it (its <see cref="ModelShape.History"/> is null): the selection is empty because what the operation made
+    /// is unknown, not because it made nothing: <c>modeling.no-history</c>.
+    /// </summary>
+    public static DiagnosticCode NoHistory { get; } = new("modeling.no-history");
+
+    /// <summary>
     /// What an operation made that isn't valid, from the exception a shorthand threw for it (<c>result.invalid</c>): the
     /// operators and constructors can't return a <see cref="Result{T}"/>, whose <c>TryGetInvalid</c> gives the same. To look at
     /// or to draw, not to build on (decision 1742). <see cref="ModelingException.TryGetInvalid"/> is the same.

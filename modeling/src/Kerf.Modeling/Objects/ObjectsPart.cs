@@ -17,6 +17,7 @@ public abstract class BasePartObject : Part
         : base(Prepare(part, rotation, align))
     {
         Rotation = rotation ?? new Rotation();
+        MadeFromNothing();
     }
 
     private static Shape Prepare(Shape part, Rotation? rotation, Alignment? align)

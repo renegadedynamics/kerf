@@ -460,11 +460,15 @@ public class AlgebraSelectTests
         Assert.Equal(3, chain.Edges(Select.Last).Count);
     }
 
+    /// <summary>A sketch given its faces records nothing: nothing is selected, with a warning that it's unknown, not none.</summary>
     [Fact]
     public void AShapeWithNoRecordCannotAnswer()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => CompoundObjects.Rectangle(8, 2).Vertices(Select.New));
-        Assert.Contains("no record", error.Message);
+        using var warnings = Warnings.Capture();
+        Assert.Empty(CompoundObjects.Rectangle(8, 2).Vertices(Select.New));
+        var warning = Assert.Single(warnings.Raised);
+        Assert.Equal(ModelingDiagnostics.NoHistory, warning.Code);
+        Assert.Contains("no record", warning.Message);
         Assert.Equal(4, CompoundObjects.Rectangle(8, 2).Vertices(Select.All).Count);
     }
 }

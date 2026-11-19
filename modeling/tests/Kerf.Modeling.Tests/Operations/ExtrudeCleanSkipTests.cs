@@ -67,9 +67,9 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
             var byHand = unclean.Solids().Select(s => (Shape)s.Clean()).ToList();
             Assert.True(Text(made.Solids().Select(s => (Shape)s)) == Text(byHand), $"{what}, depth {depth}: not the same shape");
 
-            // The record of a skipped solid, in a log, is the clean's: there, and with nothing in it
+            // The record of a skipped solid is the prism's, as the clean, merging nothing, would leave it
             if (skips)
-                Assert.Empty(made.Solids()[0].AsShape().History!.ToHistory().Entries);
+                Assert.Equal(unclean.History!.ToHistory().Entries.Count(), made.History!.ToHistory().Entries.Count());
         }
     }
 
@@ -324,16 +324,21 @@ public class ExtrudeCleanSkipTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// The record is the prism's whether the clean is skipped or not: the clean adds what it merged, which for a prism that
+    /// needs none is nothing (decision 1895). Everything but the profile is new either way.
+    /// </summary>
     [Fact]
-    public void An_extrusion_in_a_log_carries_the_cleans_empty_record()
+    public void An_extrusion_records_the_prism_whether_cleaned_or_not()
     {
         Face face = new Rectangle(20, 10).Faces()[0];
-        using var log = HistoryLog.Open();
         Part skipped = Extrude(face, 10).Value;
-        Assert.Empty(skipped.Solids()[0].AsShape().History!.ToHistory().Entries);
+        Assert.NotEmpty(skipped.History!.ToHistory().Entries);
+        Assert.Equal(5, skipped.Faces(Select.New).Count);
 
         Face split = FaceOf(Arc(5, 0, 0, 5, -5, 0), Arc(-5, 0, 0, -5, 5, 0));
         Part cleaned = Extrude(split, 10).Value;
-        Assert.NotEmpty(cleaned.Solids()[0].AsShape().History!.ToHistory().Entries);
+        Assert.NotEmpty(cleaned.History!.ToHistory().Entries);
+        Assert.Equal(cleaned.Faces().Count - 1, cleaned.Faces(Select.New).Count);
     }
 }

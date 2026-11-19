@@ -789,6 +789,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoopTouchesItself { get; }
   public static DiagnosticCode MixedDimensions { get; }
   public static DiagnosticCode NoFaces { get; }
+  public static DiagnosticCode NoHistory { get; }
   public static DiagnosticCode NoRegions { get; }
   public static DiagnosticCode NoSolution { get; }
   public static DiagnosticCode ObjectFailed { get; }

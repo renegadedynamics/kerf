@@ -327,6 +327,7 @@ them following:
 | `modeling.no-faces` | An extrusion, revolution, sweep, thickening or loft section, or a 2D fillet or chamfer, given something with no faces (a sketch of points, a curve); what it was given is the diagnostic's shapes. Nothing at all still gives nothing |
 | `modeling.mixed-dimensions` | A fillet or chamfer of a shape that mixes dimensions, such as a sketch's faces with loose points beside them; the shapes of the lower dimensions are the diagnostic's |
 | `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face or an offset's openings that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
+| `modeling.no-history` | A warning, not a failure: `Select.New` or `Select.Last` asked of an object with no record of the operation that made it, which then selects nothing (what was made is unknown, not none) |
 | `kernel.invalid-argument` | An argument the kernel refused, said in context (unit 10M1) |
 
 The layer knows an argument the kernel refused by the exception's type: every argument exception the kernel throws is
