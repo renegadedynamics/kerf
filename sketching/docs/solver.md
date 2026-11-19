@@ -39,7 +39,7 @@ tolerance; or after 100 steps; or when λ passes 10²⁰ (no step lowers the res
 conflict).
 
 **2. Nearest point (unit 17C).** Once the equations hold, Newton's method for the point nearest the drawing on them:
-minimise ½‖x − x₀‖² subject to r(x) = 0, by steps on its Lagrangian with the rows' second derivatives,
+minimise ½‖x − x₀‖² subject to r(x) = 0 (x includes a point's parameter on a spline: equations.md, "Splines"), by steps on its Lagrangian with the rows' second derivatives,
 
 &nbsp;&nbsp;&nbsp;&nbsp;[H + δI, Jᵀ; J, −εI]·[Δx; Δλ] = −[x − x₀ + Jᵀλ; r], &nbsp;H = I + Σ λᵢ∇²rᵢ,
 
@@ -70,7 +70,7 @@ node of least degree next and the lowest-numbered on a tie, which gives the fact
 (column k's rows are the neighbours node k has when it is eliminated); then factors it **left-looking**, column by
 column in that order, each update in a fixed order, with **no pivoting**: H and G positive definite make K quasi-definite,
 which factors in any order (Vanderbei, *Symmetric quasi-definite matrices*, SIAM J. Optim. 5, 1995), and the
-nearest-point phase checks the pivots' signs. Sketches are sparse (a row reads at most twelve coordinates) and the
+nearest-point phase checks the pivots' signs. Sketches are sparse (a row reads at most twelve coordinates, or a spline's control points on one axis and a parameter) and the
 factor stays small: the 200-entity timing sketches have 1,000 variables and rows each and factors of 3,000 to 18,000
 numbers, where 17A's dense QR worked on 1,000 × 2,000 (decision 2511).
 

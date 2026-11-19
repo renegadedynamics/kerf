@@ -15,7 +15,7 @@ namespace Kerf.Engine.Exchange.Step;
 /// faces the healing reported on (a message on the face or anything in it: a seam added, a wire reversed, an edge fixed)
 /// and (d) the faces with a vertex the reader found off its edge's curve by more than the file's uncertainty
 /// (<see cref="TransientProcess.OffCurveVertices"/>), and (e) the faces bounded by two edges or fewer, slivers (decision
-/// 34706). Each such face of the healed shape is checked as the public
+/// 2427). Each such face of the healed shape is checked as the public
 /// <c>Validate</c> checks it, and those that fail go to <see cref="TransientProcess.InvalidFaces"/>, which
 /// <c>Step.Read</c> turns into its warning (<c>exchange.invalid-face</c>).
 /// </summary>

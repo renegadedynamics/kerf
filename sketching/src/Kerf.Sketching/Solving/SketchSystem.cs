@@ -11,6 +11,9 @@ internal enum CheckKind : byte
     /// <summary>A point within an arc's sweep or at its ends: P at I0; the arc's centre, start, end at I1..I3.</summary>
     InSweep,
 
+    /// <summary>A point on a spline between its ends: its parameter, at I0, from 0 to the spline's spans, C (unit 19D2).</summary>
+    WithinSpline,
+
     /// <summary>A point between a line's ends: P at I0, A and B at I1, I2.</summary>
     WithinSegment,
 
@@ -38,6 +41,8 @@ internal readonly record struct Check(int Owner, CheckKind Kind, int I0, int I1,
 /// that of the ids (ordinal), not of insertion: entities by id give the variables, each entity's points in a fixed order
 /// (then a circle's radius); driving constraints by id, then arcs by id, give the rows. So two sketches with the same
 /// entities and constraints, added in any order, are the same system and solve to the same bits.
+/// After the entities' coordinates come the parameters of the points held on splines, one for each such <c>On</c>, by
+/// the constraints' ids (unit 19D2).
 /// </summary>
 internal sealed class SketchSystem
 {
@@ -48,25 +53,60 @@ internal sealed class SketchSystem
     private readonly List<CurveTangent> _curveTangents = [];
     private readonly int[] _together;                                                        // each point's class of points held together, by x index
     private readonly Dictionary<string, List<int>> _heldOn = new(StringComparer.Ordinal);   // lookup only: the points held on each curve, by x index
+    private readonly Dictionary<string, int> _parameters;                                    // lookup only: each On a spline's parameter, by the constraint's id
 
-    public SketchSystem(ConstrainedSketch sketch)
+    /// <summary>
+    /// The sketch's system; with <paramref name="layout"/>, a system of some of that system's constraints over its
+    /// variables, its parameters on splines and their starts included (what the diagnostics solve subsets of).
+    /// </summary>
+    public SketchSystem(ConstrainedSketch sketch, SketchSystem? layout = null)
     {
         Sketch = sketch;
         Entities = [.. sketch.Entities.OrderBy(e => e.Id, StringComparer.Ordinal)];
         int n = 0;
-        Span<double> c = stackalloc double[7];
         var start = new List<double>();
+        Span<double> small = stackalloc double[16];
         foreach (var e in Entities)
         {
             _offsets.Add(e.Id, n);
-            int count = ConstrainedSketch.Coordinates(e, c);
+            int count = ConstrainedSketch.CoordinateCount(e);
+            Span<double> c = count <= small.Length ? small : new double[count];
+            ConstrainedSketch.Coordinates(e, c);
             for (int i = 0; i < count; i++)
                 start.Add(c[i]);
             n += count;
         }
 
-        VariableCount = n;
-        Start = [.. start];
+        if (layout is not null)
+        {
+            _parameters = layout._parameters;
+            Parameters = layout.Parameters;
+            VariableCount = layout.VariableCount;
+            Start = layout.Start;
+        }
+        else
+        {
+            // After the coordinates, a parameter for each point held on a spline, by the constraint's id, starting at the
+            // point of the spline as drawn nearest the point as drawn (unit 19D2)
+            _parameters = new(StringComparer.Ordinal);
+            var parameters = new List<string>();
+            var drawn = start.ToArray();
+            foreach (var k in sketch.Constraints.Where(k => k.Kind == SketchConstraintKind.On).OrderBy(k => k.Id, StringComparer.Ordinal))
+            {
+                if (sketch.Entity(k.References[1]) is not SketchSpline spline)
+                    continue;
+                int p = P(k.References[0]);
+                _parameters.Add(k.Id, n);
+                parameters.Add(k.Id);
+                start.Add(SplineBasis.Nearest(drawn, _offsets[spline.Id], spline.ControlPoints.Length, spline.Degree, drawn[p], drawn[p + 1]));
+                n++;
+            }
+
+            Parameters = [.. parameters];
+            VariableCount = n;
+            Start = [.. start];
+        }
+
         _together = new int[n];
         for (int j = 0; j < n; j++)
             _together[j] = j;
@@ -101,6 +141,12 @@ internal sealed class SketchSystem
     public SketchEntity[] Entities { get; }
 
     public int VariableCount { get; }
+
+    /// <summary>The constraints holding points on splines whose parameters follow the coordinates, in their order (unit 19D2).</summary>
+    public string[] Parameters { get; }
+
+    /// <summary>The index of the first parameter: the count of the entities' coordinates.</summary>
+    public int FirstParameter => VariableCount - Parameters.Length;
 
     /// <summary>The drawn positions, the solve's start.</summary>
     public double[] Start { get; }
@@ -191,6 +237,17 @@ internal sealed class SketchSystem
                 int p = P(refs[0]);
                 switch (EntityOf(refs[1]))
                 {
+                    case SketchSpline spline:
+                    {
+                        // The spline's point at its parameter t less the point, coordinate by coordinate; t within the
+                        // spline's ends, checked (unit 19D2)
+                        int o = _offsets[spline.Id], t = _parameters[k.Id], count = spline.ControlPoints.Length;
+                        Add(owner, Term.SplinePoint(o, count, spline.Degree, t), Term.Linear(p, -1));
+                        Add(owner, Term.SplinePoint(o + 1, count, spline.Degree, t), Term.Linear(p + 1, -1));
+                        _checks.Add(new Check(owner, CheckKind.WithinSpline, t, -1, -1, C: spline.Spans));
+                        break;
+                    }
+
                     case SketchLine:
                     {
                         var (a, b) = L(refs[1]);
@@ -402,6 +459,39 @@ internal sealed class SketchSystem
             // At given end points
             var (ea, ia) = Sketch.ResolvePoint(first, nameof(first));
             var (eb, ib) = Sketch.ResolvePoint(second, nameof(second));
+            if (ea is SketchSpline || eb is SketchSpline)
+            {
+                // A spline's tangent at an end is along its end leg (unit 19D2): the leg parallel to a line, perpendicular to
+                // an arc's radius at the arc's end, or parallel to another spline's end leg
+                var (spline, splineIndex, other, otherIndex) = ea is SketchSpline ? (ea, ia, eb, ib) : (eb, ib, ea, ia);
+                var (s0, s1) = Leg((SketchSpline)spline, splineIndex);
+                switch (other)
+                {
+                    case SketchLine line:
+                    {
+                        var (a, b) = L(line.Id);
+                        Add(owner, Term.Angle(a, b, s0, s1, 1, 0));
+                        break;
+                    }
+
+                    case SketchSpline otherSpline:
+                    {
+                        var (q0, q1) = Leg(otherSpline, otherIndex);
+                        Add(owner, Term.Angle(q0, q1, s0, s1, 1, 0));
+                        break;
+                    }
+
+                    default:
+                    {
+                        int c = Center(other.Id);
+                        Add(owner, Term.Angle(c, c + 2 * otherIndex, s0, s1, 0, 1));
+                        break;
+                    }
+                }
+
+                return;
+            }
+
             if (ea is SketchLine || eb is SketchLine)
             {
                 // The line along the arc's tangent at the arc's end: (P − c)·d = 0, scaled by |d| to |P − c|·cos
@@ -600,6 +690,10 @@ internal sealed class SketchSystem
                 FixPoint(owner, o, circle.Center);
                 Add(owner, Term.Linear(o + 2, 1), -circle.Radius);
                 break;
+            case SketchSpline spline:
+                for (int i = 0; i < spline.ControlPoints.Length; i++)
+                    FixPoint(owner, o + 2 * i, spline.ControlPoints[i]);
+                break;
             case SketchArc arc:
             {
                 // The centre and start, and the end along the arc's tangent there: the arc's own equation holds the rest,
@@ -621,6 +715,14 @@ internal sealed class SketchSystem
                 break;
             }
         }
+    }
+
+    // A spline's end leg at its end point 'index' (its first or last control point): the x indices of the leg's two control
+    // points, in the curve's direction
+    private (int From, int To) Leg(SketchSpline spline, int index)
+    {
+        int o = _offsets[spline.Id];
+        return index == 0 ? (o, o + 2) : (o + 2 * (index - 1), o + 2 * index);
     }
 
     private void FixPoint(int owner, int p, Point2D at)

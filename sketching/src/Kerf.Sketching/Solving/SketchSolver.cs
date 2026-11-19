@@ -324,6 +324,12 @@ internal static partial class SketchSolver
             case SketchArc arc when !(SketchEntity.Distance(arc.Start, arc.End) > tolerance):
                 why = "is an arc whose start and end meet";
                 return true;
+            case SketchSpline spline when !(SketchEntity.Distance(spline.ControlPoints[0], spline.ControlPoints[1]) > tolerance):
+                why = "is a spline whose first leg has no length (its tangent at its start is undefined)";
+                return true;
+            case SketchSpline spline when !(SketchEntity.Distance(spline.ControlPoints[^2], spline.ControlPoints[^1]) > tolerance):
+                why = "is a spline whose last leg has no length (its tangent at its end is undefined)";
+                return true;
             default:
                 why = "";
                 return false;
@@ -354,6 +360,14 @@ internal static partial class SketchSolver
                     return true;
                 double sweep = Angle(cx, cy, sx, sy, ex, ey), toPoint = Angle(cx, cy, sx, sy, px, py);
                 return toPoint <= sweep;
+            }
+
+            case CheckKind.WithinSpline:
+            {
+                // The parameter within [0, spans], the spline's own ends (unit 19D2)
+                double t = x[check.I0];
+                why = "has its point beyond the spline's ends";
+                return t >= 0 && t <= check.C;
             }
 
             case CheckKind.TangentSide:

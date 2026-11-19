@@ -133,11 +133,11 @@ public sealed partial class SketchSolution
     }
 
     /// <summary>
-    /// The solved lines, circles and arcs as Kerf edges in the sketch's plane, in the order they were added, each with its
-    /// entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c> take. The edges are made on each
-    /// call, through the kernel (whose arithmetic may differ in the last bits between platforms, unlike the solved
+    /// The solved lines, circles, arcs and splines as Kerf edges in the sketch's plane, in the order they were added, each
+    /// with its entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c> take. The edges are made on
+    /// each call, through the kernel (whose arithmetic may differ in the last bits between platforms, unlike the solved
     /// numbers). A circle is a whole circle; an arc runs counter-clockwise from its start to its end, which are its solved
-    /// points exactly. In a failure's solution, entities that have collapsed are left out.
+    /// points exactly; a spline is the kernel's B-spline of its solved control points, knots and degree. In a failure's solution, entities that have collapsed are left out.
     /// </summary>
     public ImmutableArray<SketchEdge> Edges()
     {
@@ -151,8 +151,8 @@ public sealed partial class SketchSolution
         return edges.ToImmutable();
     }
 
-    /// <summary>One solved line, circle or arc as a Kerf edge, as <see cref="Edges"/> makes it.</summary>
-    /// <exception cref="ArgumentException"><paramref name="curve"/> isn't a line, circle or arc of the sketch.</exception>
+    /// <summary>One solved line, circle, arc or spline as a Kerf edge, as <see cref="Edges"/> makes it.</summary>
+    /// <exception cref="ArgumentException"><paramref name="curve"/> isn't a line, circle, arc or spline of the sketch.</exception>
     /// <exception cref="InvalidOperationException">The curve has collapsed (in a failure's solution).</exception>
     public Edge Edge(string curve)
     {
@@ -172,6 +172,9 @@ public sealed partial class SketchSolution
                 return Kerf.Topology.Edge.MakeLine(Global(Plane, line.Start), Global(Plane, line.End));
             case SketchCircle circle:
                 return Kerf.Topology.Edge.MakeCircle(circle.Radius, Plane.WithOrigin(Global(Plane, circle.Center)));
+            case SketchSpline spline:
+                // The kernel's B-spline of the same control points, knots and degree: the same curve (unit 19D2)
+                return Kerf.Topology.Edge.MakeBSpline(spline.ControlPoints.Select(p => Global(Plane, p)), spline.Knots, spline.Degree);
             default:
             {
                 // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise
