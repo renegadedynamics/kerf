@@ -324,6 +324,7 @@ them following:
 | `modeling.thicken-failed` | A face or shell that can't be thickened (unit 10M3: it was an `InvalidOperationException`) |
 | `modeling.draft-failed` | A draft a face can't take (the face is the diagnostic's shape), or a drafted solid that fails |
 | `modeling.spline-failed` | A B-spline that can't be interpolated or approximated through the points |
+| `modeling.no-history` | A warning, not a failure: `Select.New` or `Select.Last` asked of an object with no record of the operation that made it, which then selects nothing (what was made is unknown, not none) |
 | `kernel.invalid-argument` | An argument the kernel refused, said in context (unit 10M1) |
 
 The layer knows an argument the kernel refused by the exception's type: every argument exception the kernel throws is
