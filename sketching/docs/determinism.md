@@ -30,7 +30,7 @@ In everything solved (the equations, their derivatives, the linear algebra, the 
 ## Projected geometry: where the promise starts (19D3)
 
 Points and edges projected from a solid (`Project`, `ProjectEdges`, `OnFace`) come from Kerf.Modeling's geometry, which
-isn't arithmetic alone. The boundary is the projection's output (decision 32903):
+isn't arithmetic alone. The boundary is the projection's output (decision 2602):
 
 - **The projection is before the solve,** and its result is the sketch's input, as drawn positions are: the solve given
   the same projected numbers gives the same bits everywhere, by the rules above.

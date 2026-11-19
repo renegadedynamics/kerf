@@ -90,7 +90,7 @@ public class DeterminismTests
     /// A sketch on projected geometry (unit 19D3): on the plane z = 10, the top edges of a 40 × 30 × 10 plate and its hole's
     /// rim projected, then a 10 × 5 tab in the corner at (40, 30) and a ring about the hole, held by them alone. The
     /// projection uses Kerf.Modeling's geometry, whose numbers may differ in the last bits between platforms
-    /// (decision 32903); here every projected number is exact (whole millimetres on a plane of unit axes), so the input
+    /// (decision 2602); here every projected number is exact (whole millimetres on a plane of unit axes), so the input
     /// is the same everywhere and so are the solved bits, as for a sketch drawn.
     /// </summary>
     internal static ConstrainedSketch ProjectedSketch()

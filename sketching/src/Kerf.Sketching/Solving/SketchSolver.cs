@@ -262,7 +262,7 @@ internal static partial class SketchSolver
     }
 
     /// <summary>
-    /// The outcome with reference geometry exactly where it was projected (decision 32902): its rows hold it within the
+    /// The outcome with reference geometry exactly where it was projected (decision 2601): its rows hold it within the
     /// tolerance, and where a step left it a rounding away, it is put back and the residuals are evaluated there.
     /// </summary>
     private static Outcome Pinned(SketchSystem system, Outcome outcome)

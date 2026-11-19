@@ -120,7 +120,7 @@ public sealed partial class ConstrainedSketch
 
     /// <summary>
     /// Projecting points and edges onto a sketch's plane: only + − × ÷ and √ (and Kerf's own angles), each sum in a fixed
-    /// order, on the numbers Kerf.Modeling gives (decision 32903).
+    /// order, on the numbers Kerf.Modeling gives (decision 2602).
     /// </summary>
     private static class Projection
     {
@@ -215,7 +215,7 @@ public sealed partial class ConstrainedSketch
                 return (new SketchLine(id, start, end), $"'{id}', a {(whole ? "circle" : "circular arc")} seen edge-on, is the line it covers");
             }
 
-            // At an angle: an ellipse, of semi-axes r and r·|cos θ| (decision 32904: 19D1's ellipses are where it would go)
+            // At an angle: an ellipse, of semi-axes r and r·|cos θ| (decision 2603: 19D1's ellipses are where it would go)
             double tilt = KerfAngles.Atan2Degrees(Math.Sqrt(Math.Max(0, 1 - cos * cos)), absCos);
             throw new ArgumentException(
                 $"'{id}' can't be projected yet: its circle (radius {r.ToString("G6", CultureInfo.InvariantCulture)} mm) is at "

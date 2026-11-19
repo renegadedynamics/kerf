@@ -82,7 +82,7 @@ internal sealed class SketchSystem
         {
             // Reference geometry's own rows, which hold it where it was projected as a Fix would, so it counts no freedoms
             // and a constraint moving it conflicts with them; they belong to the entity, as an arc's equation does, so no
-            // search for a conflict leaves them out (decision 32901)
+            // search for a conflict leaves them out (decision 2600)
             if (e.IsReference)
                 AddFix(Owner(e.Id), e.Id, e);
 

@@ -69,7 +69,7 @@ entity (`Coincident`, `On`, `Distance`, `Tangent`, `Concentric`, `Collinear` and
   the last bits between platforms ([determinism.md](determinism.md)).
 
 It is held by equations of its own, the rows a `Fix` of it would have, belonging to the entity as an arc's own equation
-does, and is put back exactly where it was projected after the solve (decisions 32901 and 32902).
+does, and is put back exactly where it was projected after the solve (decisions 2600 and 2601).
 
 ## Ids
 

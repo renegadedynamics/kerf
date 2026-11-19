@@ -694,7 +694,7 @@ internal static class SketchDiagnostics
 
     /// <summary>
     /// The reference geometry the rows of the constraints <paramref name="set"/> read, by id (ordinal): projected, and held
-    /// by rows of its own that no search removes, so named with a conflict as a fix would be (decision 32901).
+    /// by rows of its own that no search removes, so named with a conflict as a fix would be (decision 2600).
     /// </summary>
     private static string[] Projected(Context context, List<int> set)
     {
