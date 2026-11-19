@@ -256,6 +256,9 @@ public class ProjectionTests
         Assert.True(fixedToo.IsSuccess);
         var redundant = Assert.Single(fixedToo.Value.Issues, i => i.Code == SketchCodes.Redundant);
         Assert.Equal("f", redundant.Ids[0]);
+        var level = new ConstrainedSketch(Plane.XY).Project("e", Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(5, 1, 0))).Horizontal("h", "e").Solve();
+        Assert.True(level.IsSuccess);
+        Assert.Equal(["h", "e"], Assert.Single(level.Value.Issues).Ids.ToArray());
 
         var frame = Solved(sketch).Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("p", new Point2D(10, 10))] });
         Assert.True(frame.IsSuccess);

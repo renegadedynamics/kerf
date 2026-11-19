@@ -37,6 +37,40 @@ to end, in [0°, 360°), by Kerf's own atan2 ([determinism.md](determinism.md)).
 
 A circle's radius must be more than zero when it is drawn.
 
+## Reference geometry: points and edges projected from a solid (19D3)
+
+"Sketch on this face, lined up with that edge": a sketch can hold geometry projected from a Kerf.Modeling shape onto
+its plane, along the plane's normal, as **reference geometry** (`SketchEntity.IsReference`). It is fixed where it was
+projected, never moved by a solve, and counts no freedoms; constraints refer to it by its id and points as to any other
+entity (`Coincident`, `On`, `Distance`, `Tangent`, `Concentric`, `Collinear` and the rest). Its ids are the caller's.
+
+| Projected | Made by | Becomes |
+|---|---|---|
+| A point or a vertex | `Project(id, point)`, `Project(id, vertex)` | a fixed `SketchPoint` |
+| A straight edge | `Project(id, edge)` | a fixed `SketchLine`, from the edge's start to its end as the edge runs |
+| A circular edge, its circle parallel to the plane | `Project(id, edge)` | a fixed `SketchCircle` (a whole circle) or `SketchArc` (counter-clockwise seen from the plane's normal, whichever way the edge's circle turns) |
+| Several edges | `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… in the order given |
+
+- **`ConstrainedSketch.OnFace(face, xDir)`** is a sketch in a planar face's plane, `new Plane(face, xDir)`: at the face's
+  centre of mass, normal to it (outwards from a solid), x along its surface's x direction. `OnFace(top).ProjectEdges("top", top.Edges())`
+  projects its boundary.
+- **What degenerates is kept, and said:** a straight edge seen end-on (projected no longer than the tolerance) is a point;
+  a circle or arc seen edge-on (its projection no wider than the tolerance) is the line it covers. Each solve of the sketch
+  then warns, `sketching.projection-degenerate`, naming them. A circle counts as parallel when tilting it moves its
+  projection by no more than the tolerance, r·(1 − cos θ) ≤ 10⁻⁷ mm, and as edge-on when r·|cos θ| ≤ 10⁻⁷ mm.
+- **What can't be projected yet throws an `ArgumentException`** saying why, as an entity of the wrong kind does: a circle
+  at an angle to the plane (it projects to an ellipse), an ellipse, a B-spline, a Bézier or another curve.
+- **It isn't the profile:** `SketchSolution.Edges()` leaves reference geometry out; `Edges(includeReferences: true)` puts it
+  in. `Entities` has it all, with `IsReference` set.
+- **It doesn't move:** `WithPoint` and `WithRadius` on it are misuse; a drag of its point leaves it where it is; a `Fix` of it
+  is redundant; a constraint that would move it conflicts with it ([diagnostics.md](diagnostics.md)). `Remove` takes it out.
+- **`Reference(id)`** makes a drawn entity reference geometry, fixed where it is drawn: the numbers of a projection, saved,
+  make the same sketch again to the bit, where projecting again goes through Kerf.Modeling, whose numbers may differ in
+  the last bits between platforms ([determinism.md](determinism.md)).
+
+It is held by equations of its own, the rows a `Fix` of it would have, belonging to the entity as an arc's own equation
+does, and is put back exactly where it was projected after the solve (decisions 32901 and 32902).
+
 ## Ids
 
 Every entity and every constraint has an id the caller chooses. Ids are:
@@ -123,7 +157,8 @@ A success carries a `SketchSolution`:
   there;
 - `Entities`, `Entity(id)`, `Position(point)`: the solved geometry by id, as numbers;
 - `Edges()`: the lines, circles and arcs as Kerf edges in the plane, in the order added, each with its id, for
-  `Operations.MakeFace` and `Operations.MakeRegions`; `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
+  `Operations.MakeFace` and `Operations.MakeRegions`, reference geometry left out (`Edges(true)` includes it); `Edge(id)`
+  for one; `GlobalPoint(point)` for a point in space;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
   `Iterations`;
@@ -150,6 +185,7 @@ warnings, in `Result.Diagnostics` and in `Issues`. No solve reports success for 
 | `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
 | `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
 | `sketching.ambiguous` | Two tangencies touch a curve at the same point with no point held there (17E), or constraints only just hold together where curves touch or cross (17F): the positions there are less precise, and where curves cross the degrees of freedom and redundancy can't be judged for certain (a warning) | 17E, 17F |
+| `sketching.projection-degenerate` | Reference geometry whose projection degenerated: a straight edge seen end-on is a point, a circle or arc seen edge-on a line (a warning, from every solve of the sketch) | 19D3 |
 
 A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no
 length) is reported as `sketching.conflicting`, not `sketching.degenerate`.
