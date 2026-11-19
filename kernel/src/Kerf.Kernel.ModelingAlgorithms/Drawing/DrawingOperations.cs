@@ -31,6 +31,10 @@ public static class DrawingOperations
     /// <c>drawing.faces-not-meshed</c>.</summary>
     public static DiagnosticCode FacesNotMeshed { get; } = new("drawing.faces-not-meshed");
 
+    /// <summary>The code of a drawing the sight-line check found wrong: a line drawn visible with the shapes in front of
+    /// it, or hidden with nothing in front (<see cref="DrawingOptions.CheckVisibility"/>): <c>drawing.visibility-wrong</c>.</summary>
+    public static DiagnosticCode VisibilityWrong { get; } = new("drawing.visibility-wrong");
+
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>
@@ -80,7 +84,15 @@ public static class DrawingOperations
         {
             if (options.Method == HiddenLineMethod.Exact)
             {
-                return new LineDrawing(camera, Exact(inputs, projector, options, options.Tolerance ?? size / 2000, cancellationToken));
+                double tolerance = options.Tolerance ?? size / 2000;
+                List<SightSample>? samples = options.CheckVisibility ? [] : null;
+                var drawing = new LineDrawing(camera, Exact(inputs, projector, options, tolerance, samples, cancellationToken));
+                if (samples is not null && SightLines.Wrong(inputs, camera, samples, size, 2 * tolerance, cancellationToken) is { } wrong)
+                {
+                    return Result<LineDrawing>.Invalid(drawing, wrong);
+                }
+
+                return drawing;
             }
 
             return Polygonal(inputs, camera, projector, options, size, cancellationToken);
@@ -120,7 +132,7 @@ public static class DrawingOperations
         [(LineKind.Sharp, 5), (LineKind.Smooth, 3), (LineKind.Sewn, 4), (LineKind.Outline, 2), (LineKind.IsoLine, 1)];
 
     private static List<DrawnEdge> Exact(List<Shape> shapes, AlgorithmProjector projector, DrawingOptions options, double tolerance,
-                                         CancellationToken cancellationToken)
+                                         List<SightSample>? samples, CancellationToken cancellationToken)
     {
         var algo = new HiddenLineAlgo();
         foreach (Shape s in shapes)
@@ -140,7 +152,7 @@ public static class DrawingOperations
             return edges;
         }
 
-        var collector = new ExactCollector(ds, new SubShapes(shapes, algo), tolerance, edges);
+        var collector = new ExactCollector(ds, new SubShapes(shapes, algo), tolerance, edges, samples);
         ds.Projector().Scaled(true);
         try
         {
@@ -215,7 +227,7 @@ public static class DrawingOperations
 
     /// <summary>HLRBRep_HLRToShape's selection of edges by kind, with each part's source and its curve as a public 2D
     /// curve rather than an edge.</summary>
-    private sealed class ExactCollector(HiddenLineData ds, SubShapes known, double tolerance, List<DrawnEdge> edges)
+    private sealed class ExactCollector(HiddenLineData ds, SubShapes known, double tolerance, List<DrawnEdge> edges, List<SightSample>? samples)
     {
         public void Collect(LineKind kind, int type, bool visible)
         {
@@ -337,6 +349,16 @@ public static class DrawingOperations
         {
             if (ProjectedCurves.Make(ec, u1, u2, tolerance) is { } curve)
             {
+                // The sight-line check's sample: the middle of the part (its parameters are the 3D curve's), and the
+                // direction it is drawn in there, while the projector is scaled as the drawing is
+                if (samples is not null)
+                {
+                    double um = (u1 + u2) / 2, h = (u2 - u1) * 1e-3;
+                    Point2D a = ec.Value(ec.Parameter2d(um - h)), b = ec.Value(ec.Parameter2d(um + h));
+                    samples.Add(new SightSample(edges.Count, ec.Value3D(um), b - a, ec.Value(ec.Parameter2d(u1)).DistanceTo(ec.Value(ec.Parameter2d(u2))),
+                                                visible));
+                }
+
                 edges.Add(new DrawnEdge(curve, kind, visible, source));
             }
         }

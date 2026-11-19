@@ -367,16 +367,29 @@ internal static class DSFiller
                                             MultiBSpCurve appVal = approx.Value(1);
                                             NCollection_Array1<Point3D> poles3d = new(1, appVal.NbPoles());
                                             appVal.Curve(1, poles3d);
-                                            c = new BSplineCurve3D(poles3d, appVal.Knots(), appVal.Multiplicities(),
-                                                                      appVal.Degree());
+                                            BSplineCurve3D fit = new(poles3d, appVal.Knots(), appVal.Multiplicities(),
+                                                                     appVal.Degree());
 
-                                            MultiBSpCurve appVal2 = approx.Value(2);
-                                            NCollection_Array1<Point2D> poles2d = new(1, appVal2.NbPoles());
-                                            appVal2.Curve(2, poles2d);
-                                            c2d = new BSplineCurve2D(poles2d, appVal2.Knots(),
-                                                                          appVal2.Multiplicities(), appVal2.Degree());
-                                            first = c2d.FirstParameter;
-                                            last = c2d.LastParameter;
+                                            if (FollowsLine(fit, points, tol3d))
+                                            {
+                                                c = fit;
+                                                MultiBSpCurve appVal2 = approx.Value(2);
+                                                NCollection_Array1<Point2D> poles2d = new(1, appVal2.NbPoles());
+                                                appVal2.Curve(2, poles2d);
+                                                c2d = new BSplineCurve2D(poles2d, appVal2.Knots(),
+                                                                              appVal2.Multiplicities(), appVal2.Degree());
+                                                first = c2d.FirstParameter;
+                                                last = c2d.LastParameter;
+                                            }
+                                            else
+                                            {
+                                                // Kerf (unit 19K; OCCT #1699): a fit that runs back on itself or
+                                                // leaves the walked line is OCCT's own fallback, the polyline
+                                                c = appC;
+                                                c2d = appC2d;
+                                                first = 1;
+                                                last = nbp;
+                                            }
                                         }
                                     }
                                 }
@@ -464,6 +477,105 @@ internal static class DSFiller
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the fit of a walked line follows it (Kerf, unit 19K; OCCT #1699): sampled four times a span, each point
+    /// is within the line's tolerance of the polyline through the walked points, widened by the sagitta its turn allows,
+    /// and never further back along it than the tolerance allows. <c>BRepApprox_Approx</c> fits within the tolerance
+    /// at the walked points, but between them the fit can run back on itself and leave the surface, still done.
+    /// </summary>
+    internal static bool FollowsLine(BSplineCurve3D fit, NCollection_Array1<Point3D> points, double tol3d)
+    {
+        int lo = points.Lower(), n = points.Length();
+        if (n < 2)
+        {
+            return true;
+        }
+
+        // The polyline's spans: their lengths, their distance along it at their starts, and the room each allows
+        Span<double> length = n <= 512 ? stackalloc double[n - 1] : new double[n - 1];
+        Span<double> along = n <= 512 ? stackalloc double[n - 1] : new double[n - 1];
+        Span<double> room = n <= 512 ? stackalloc double[n - 1] : new double[n - 1];
+        double total = 0;
+        for (int i = 0; i < n - 1; i++)
+        {
+            along[i] = total;
+            length[i] = points[lo + i].DistanceTo(points[lo + i + 1]);
+            total += length[i];
+        }
+
+        for (int i = 0; i < n - 1; i++)
+        {
+            // A chord of a curve that turns by an angle t at its ends is within about L t / 8 of the curve; twice that
+            double turn = Math.Max(Turn(points, lo, i - 1, length), Turn(points, lo, i + 1, length));
+            room[i] = 4 * tol3d + 0.25 * length[i] * turn;
+        }
+
+        double back = 4 * tol3d;
+        double first = fit.FirstParameter, last = fit.LastParameter;
+        int samples = 4 * (n - 1), at = 0;
+        double furthest = 0;
+        for (int k = 0; k <= samples; k++)
+        {
+            Point3D q = fit.Value(first + (last - first) * k / samples);
+            int span = Nearest(q, points, lo, length, Math.Max(0, at - 4), Math.Min(n - 2, at + 32), out double distance, out double t);
+            if (distance > room[span])
+            {
+                span = Nearest(q, points, lo, length, 0, n - 2, out distance, out t);
+                if (distance > room[span])
+                {
+                    return false;
+                }
+            }
+
+            double position = along[span] + t * length[span];
+            if (position < furthest - back)
+            {
+                return false;
+            }
+
+            furthest = Math.Max(furthest, position);
+            at = span;
+        }
+
+        return true;
+    }
+
+    // The angle the polyline turns at the start of span i (0 at its ends)
+    private static double Turn(NCollection_Array1<Point3D> points, int lo, int i, ReadOnlySpan<double> length)
+    {
+        if (i <= 0 || i >= length.Length || length[i - 1] <= 0 || length[i] <= 0)
+        {
+            return 0;
+        }
+
+        Vector3D a = new(points[lo + i - 1], points[lo + i]), b = new(points[lo + i], points[lo + i + 1]);
+        double cos = a.Dot(b) / (length[i - 1] * length[i]);
+        return Math.Acos(Math.Clamp(cos, -1, 1));
+    }
+
+    // The span from i0 to i1 nearest to q, with the distance and the fraction along it of q's foot
+    private static int Nearest(Point3D q, NCollection_Array1<Point3D> points, int lo, ReadOnlySpan<double> length, int i0, int i1,
+                               out double distance, out double t)
+    {
+        int best = i0;
+        distance = double.MaxValue;
+        t = 0;
+        for (int i = i0; i <= i1; i++)
+        {
+            Point3D a = points[lo + i];
+            Vector3D ab = new(a, points[lo + i + 1]), aq = new(a, q);
+            double l2 = length[i] * length[i];
+            double f = l2 > 0 ? Math.Clamp(aq.Dot(ab) / l2, 0, 1) : 0;
+            double d = q.DistanceTo(a.Translated(ab * f));
+            if (d < distance)
+            {
+                (best, distance, t) = (i, d, f);
+            }
+        }
+
+        return best;
     }
 
     /// <summary>The vertex of a contour point: the face's vertex, a vertex inserted on the arc it lies on, or a new vertex.</summary>

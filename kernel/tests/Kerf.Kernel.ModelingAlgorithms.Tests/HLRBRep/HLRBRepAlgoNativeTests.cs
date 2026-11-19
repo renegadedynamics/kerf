@@ -77,7 +77,14 @@ public class HLRBRepAlgoNativeTests(ITestOutputHelper output)
     {
         public int Cases, Results, Identical, FreeMasked, Canonical, Empty, NotFrozen, InputsChanged;
         public readonly List<string> Differences = [];
+        public readonly List<string> Deliberate = [];
     }
+
+    // Kerf's deliberate differences from native (unit 19M, decision 2658): bus1 from the front has two pairs of
+    // coincident outlines (the axles' tops at depths 0 and -90, a wheel's side and its rim at x = -17) drawn by OCCT with
+    // the far one's pieces visible like the near one's; Kerf hides the far one under the near one, so these results'
+    // texts differ from native's and are counted, not compared
+    private static readonly HashSet<string> s_deliberate = ["exact bus1 front 0"];
 
     private static void CompareText(Tally theTally, string theWhat, string theNative, in Shape thePort)
     {
@@ -295,6 +302,17 @@ public class HLRBRepAlgoNativeTests(ITestOutputHelper output)
             for (int k = 0; k < aNative.Count; k++)
             {
                 Assert.Equal(aNative[k].Kind, aPort[k].Kind);
+                if (s_deliberate.Contains(aCase) && !aPort[k].Shape.IsNull && aNative[k].Text.Length > 0
+                    && !BRepTextComparison.Compare(aNative[k].Text, Text(aPort[k].Shape).TrimEnd('\n') + "\n").IsIdentical)
+                {
+                    int anEdges = 0;
+                    for (Explorer anEx = new(aPort[k].Shape, ShapeType.Edge); anEx.More(); anEx.Next())
+                    {
+                        anEdges++;
+                    }
+                    aTally.Deliberate.Add($"{aCase} {aNative[k].Kind}: {anEdges} edges");
+                    continue;
+                }
                 CompareText(aTally, $"{aCase} {aNative[k].Kind}", aNative[k].Text, aPort[k].Shape);
             }
             for (int k = 0; k < aShapes.Count; k++)
@@ -347,6 +365,9 @@ public class HLRBRepAlgoNativeTests(ITestOutputHelper output)
         Tally aTally = Run(h => h[1] == "exact" && !s_primitives.Contains(h[2]));
         Assert.Equal(17, aTally.Cases);
         Assert.Empty(aTally.Differences);
+        // The deliberate differences (s_deliberate): the visible and hidden outlines and the visible 3D edges; native
+        // has 34, 50 and 104 edges in these: the far axle's top had two visible pieces and three hidden, now one hidden
+        Assert.Equal(["exact bus1 front 0 VO: 32 edges", "exact bus1 front 0 HO: 48 edges", "exact bus1 front 0 VO3d: 102 edges"], aTally.Deliberate);
     }
 
     [Fact]
