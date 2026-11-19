@@ -9,7 +9,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// The bound that tells a piece of a curve beside a piece of a surface from one that may touch it (unit 15Y2, decision
-/// 32801): it never calls apart two pieces that come within the clearance, it does tell an edge beside a narrow strip
+/// 2282): it never calls apart two pieces that come within the clearance, it does tell an edge beside a narrow strip
 /// from the strip at once, and it says nothing of what it can't bound.
 /// </summary>
 public class SampleSeparationTests
