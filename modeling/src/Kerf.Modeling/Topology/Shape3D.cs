@@ -40,7 +40,8 @@ public static partial class Shape3DExtensions
         /// <see cref="Timeout.InfiniteTimeSpan"/>) or is over 49 days.</exception>
         /// <exception cref="InvalidOperationException">
         /// The chamfer can't be made: the shorthand's failure; <see cref="Operations.Chamfer(IEnumerable{Edge},
-        /// double, double?, double?, Face?, Operations.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>.
+        /// double, double?, double?, Face?, Operations.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
+        /// or <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
         /// </exception>
         public Shape Chamfer(double length, double? length2, IEnumerable<Edge> edgeList, Face? face = null, Operations.ChamferOptions? options = null)
         {
@@ -48,6 +49,11 @@ public static partial class Shape3DExtensions
             if (options?.TimeLimit is { } timeLimit && timeLimit != Timeout.InfiniteTimeSpan
                 && (timeLimit <= TimeSpan.Zero || timeLimit > TimeSpan.FromMilliseconds(uint.MaxValue - 1.0)))
                 throw new ArgumentOutOfRangeException(nameof(options), timeLimit, "A chamfer's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
+            // Edges or a face from another copy of the shape have no faces in this one, and the kernel would refuse them anyway
+            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to chamfer") is { } foreignEdges)
+                throw foreignEdges;
+            if (face is { } reference && Failures.Foreign(self.Faces().Select(f => (Shape)f), [reference], "face", "to measure the chamfer on") is { } foreignFace)
+                throw foreignFace;
             if (face is { } onFace)
             {
                 var faceEdges = onFace.Edges();
@@ -123,11 +129,15 @@ public static partial class Shape3DExtensions
         /// <exception cref="InvalidOperationException">
         /// The fillet can't be made: the shorthand's failure, whose message says which edges failed and why.
         /// <see cref="Operations.Fillet(IEnumerable{Edge}, double)"/> returns it as a result, with the code
-        /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics.
+        /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
+        /// when an edge isn't this shape's own.
         /// </exception>
         public Shape Fillet(double radius, IEnumerable<Edge> edgeList)
         {
             var edges = edgeList.Select(e => e).ToList();
+            // As a chamfer's: said as the selection's fault, not as an argument the kernel refused
+            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to fillet") is { } foreign)
+                throw foreign;
             var filleted = self.AsShape().Fillet(edges, radius);
             if (!filleted.TryGetValue(out var built))
             {

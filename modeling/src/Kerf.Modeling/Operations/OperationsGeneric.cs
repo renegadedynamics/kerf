@@ -136,6 +136,11 @@ public static partial class Operations
     /// No edges are given, they weren't taken from a 3D object, both <paramref name="length2"/> and <paramref name="angle"/>
     /// are given, or <paramref name="reference"/> is given without either.
     /// </exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> when the chamfer can't be built,
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own (taken
+    /// from another copy of it), carrying them.
+    /// </returns>
     public static Result<Part> Chamfer(IEnumerable<Edge> edges, double length, double? length2 = null, double? angle = null, Face? reference = null,
                                        ChamferOptions? options = null) =>
         Failures.Try(() => (Part)ChamferCore(TargetOf(edges, "chamfer"), edges.Select(e => (Shape)e), length, length2, angle, reference, options));
@@ -160,6 +165,10 @@ public static partial class Operations
     /// No vertices are given, they weren't taken from a 1D, 2D or sheet object, both <paramref name="length2"/> and
     /// <paramref name="angle"/> are given, or <paramref name="reference"/> is given without either.
     /// </exception>
+    /// <returns>
+    /// The object chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces
+    /// or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
     public static Result<ModelShape> Chamfer(IEnumerable<Vertex> vertices, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
         Failures.Try(() => ChamferCore(TargetOf(vertices, "chamfer"), vertices.Select(v => (Shape)v), length, length2, angle, reference));
 
@@ -232,9 +241,16 @@ public static partial class Operations
                 return EditCurve(target, objectList, (wire, inWire) => wire.Chamfer2D(length, distance2, inWire, referenceEdge));
             }
             default:
-                throw new ArgumentException("Invalid object dimension");
+                throw DimensionFailure("chamfer", target);
         }
     }
+
+    // A target a fillet or chamfer can't work on: a sketch's faces with loose points beside them, or points alone
+    // (failures), or no shape at all (misuse, as before)
+    private static Exception DimensionFailure(string what, Shape target) =>
+        target.IsNull ? new ArgumentException("Invalid object dimension")
+        : target.Dim is null ? Failures.MixedDimensions(what, target)
+        : Failures.NoFaces(what, [target], "no faces or curves were given");
 
     // ---- fillet ----
 
@@ -245,6 +261,11 @@ public static partial class Operations
     /// that suits it.
     /// </remarks>
     /// <exception cref="ArgumentException">No edges are given, or they weren't taken from a 3D object.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> when the fillet can't be built,
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own (taken from another copy of
+    /// it), carrying them.
+    /// </returns>
     public static Result<Part> Fillet(IEnumerable<Edge> edges, double radius) =>
         Failures.Try(() => (Part)FilletCore(TargetOf(edges, "fillet"), edges.Select(e => (Shape)e), radius));
 
@@ -260,6 +281,10 @@ public static partial class Operations
     /// the vertices filleted. The vertices at the ends of an open wire are skipped.
     /// </summary>
     /// <exception cref="ArgumentException">No vertices are given, or they weren't taken from a 1D, 2D or sheet object.</exception>
+    /// <returns>
+    /// The object filleted, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces or
+    /// curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
     public static Result<ModelShape> Fillet(IEnumerable<Vertex> vertices, double radius) =>
         Failures.Try(() => FilletCore(TargetOf(vertices, "fillet"), vertices.Select(v => (Shape)v), radius));
 
@@ -312,7 +337,7 @@ public static partial class Operations
                 return EditCurve(target, objectList, (wire, inWire) => wire.Fillet2D(radius, inWire));
             }
             default:
-                throw new ArgumentException("Invalid object dimension");
+                throw DimensionFailure("fillet", target);
         }
     }
 
@@ -446,7 +471,11 @@ public static partial class Operations
     /// <param name="objects">Edges, wires, faces, solids or compounds of them.</param>
     /// <param name="amount">The offset distance: positive outwards, negative inwards.</param>
     /// <param name="options">Faces left open, the corners, the side and closing of an edge's offset; null for the defaults.</param>
-    /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
+    /// <returns>
+    /// A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound. A failure,
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/>, when an opening isn't a face of the objects (taken from another
+    /// copy of the part), carrying it.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="objects"/> is null.</exception>
     /// <exception cref="ArgumentException">One of the objects can't be offset.</exception>
     public static Result<ModelShape> Offset(IEnumerable<Shape> objects, double amount, OffsetOptions? options = null) =>
@@ -556,6 +585,9 @@ public static partial class Operations
         }
 
         var openingList = openings?.ToList() ?? [];
+        // An opening from another copy of the part would be in none of its solids, and the solid offset closed without a word
+        if (Failures.Foreign(objectList.SelectMany(o => o.Faces()).Select(f => (Shape)f), openingList, "face", "to leave open") is { } foreign)
+            throw foreign;
         var newSolids = new List<Shape>();
         foreach (var solid in solids)
         {
@@ -753,7 +785,10 @@ public static partial class Operations
     /// <param name="sections">The cross sections.</param>
     /// <param name="path">The path to follow: an edge, wire or curve.</param>
     /// <param name="options">One solid through all sections, the frame, corners, a normal or binormal, and the clean.</param>
-    /// <returns>A Part for face sections, otherwise a Sketch.</returns>
+    /// <returns>
+    /// A Part for face sections, otherwise a Sketch; or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the
+    /// sections have neither faces nor edges but aren't all empty (a sketch of points), carrying what they have.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">The path is empty, or there are no sections.</exception>
     public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, Shape path, SweepOptions? options = null) =>
@@ -847,6 +882,10 @@ public static partial class Operations
             else
                 faceList.AddRange(sec.Faces());
         }
+
+        // Sections that are something but have no faces or edges (points) would sweep to nothing
+        if (faceList.Count == 0 && edgeList.Count == 0)
+            throw Failures.NoFaces("sweep", sectionList, "no faces or curves were given");
 
         // Sweep to create solids
         var newSolids = new List<Shape>();

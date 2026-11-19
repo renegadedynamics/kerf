@@ -156,6 +156,76 @@ internal static class Failures
     }
 
     /// <summary>
+    /// The failure <see cref="ModelingDiagnostics.ForeignSelection"/> for those of <paramref name="given"/> that aren't among
+    /// <paramref name="own"/> (a null one isn't), carrying them; or null if every one is. <paramref name="kind"/> and
+    /// <paramref name="purpose"/> name one, as "edge" and "to chamfer".
+    /// </summary>
+    internal static ModelingException? Foreign<T>(IEnumerable<Shape> own, IReadOnlyList<T> given, string kind, string purpose) where T : IShape
+    {
+        var owned = new HashSet<Shape>(own, ShapeComparer.Same);
+        Shape[] foreign = [.. given.Select(g => g.AsShape()).Where(g => g.IsNull || !owned.Contains(g))];
+        if (foreign.Length == 0)
+            return null;
+        // A selection made on another copy of the part (before it was rebuilt, or moved) is the usual cause
+        bool one = foreign.Length == 1;
+        string which = given.Count == 1 ? $"The {kind} {purpose}"
+            : foreign.Length == given.Count ? $"The {given.Count} {Plural(kind)} {purpose}"
+            : $"{foreign.Length} of the {given.Count} {Plural(kind)} {purpose}";
+        string message = $"{which} {(one ? "isn't" : "aren't")} the shape's own: {(one ? "it was" : "they were")} taken from "
+                         + $"another shape, or from another copy of this one. Select {(one ? "it" : "them")} from the shape itself.";
+        return Expected(ModelingDiagnostics.ForeignSelection, message, shapes: foreign);
+    }
+
+    /// <summary>
+    /// The failure <see cref="ModelingDiagnostics.NoFaces"/> for an operation that makes something of faces given none, only
+    /// the shapes of <paramref name="given"/> (vertices, edges or wires), which it carries. <paramref name="what"/> says what
+    /// there is nothing to do, as "extrude"; <paramref name="where"/>, if given, replaces "no faces were given".
+    /// </summary>
+    internal static ModelingException NoFaces(string what, IEnumerable<Shape> given, string? where = null)
+    {
+        Shape[] shapes = [.. given.Where(g => !g.IsNull).SelectMany(TopoUtil.TopLevelShapes)];
+        return Expected(ModelingDiagnostics.NoFaces,
+                        $"There's nothing to {what}: {where ?? "no faces were given"}, only {Contents(shapes)}.", shapes: shapes);
+    }
+
+    /// <summary>
+    /// The failure <see cref="ModelingDiagnostics.MixedDimensions"/> for an operation that works on a shape of one dimension
+    /// (<paramref name="what"/>, as "fillet") given <paramref name="target"/>, which mixes them, carrying its shapes of the
+    /// lower dimensions.
+    /// </summary>
+    internal static ModelingException MixedDimensions(string what, Shape target)
+    {
+        var shapes = TopoUtil.TopLevelShapes(target);
+        var highest = shapes.Max(s => TopoUtil.Dim(s) ?? 0);
+        Shape[] main = [.. shapes.Where(s => TopoUtil.Dim(s) == highest)];
+        Shape[] others = [.. shapes.Where(s => TopoUtil.Dim(s) != highest)];
+        return Expected(ModelingDiagnostics.MixedDimensions,
+                        $"Can't {what} a shape that mixes {Contents(main)} with {Contents(others)}: a {what} works on shapes of one "
+                        + $"dimension. {char.ToUpperInvariant(what[0])}{what[1..]} the {Plural(KindOf(main[0]))} on their own.",
+                        shapes: others);
+    }
+
+    // "1 face", "2 edges and 3 vertices": how many there are of each kind, in the order first met
+    private static string Contents(IEnumerable<Shape> shapes)
+    {
+        var counts = shapes.GroupBy(KindOf).Select(g => $"{g.Count()} {(g.Count() == 1 ? g.Key : Plural(g.Key))}").ToList();
+        return counts.Count <= 1 ? string.Concat(counts) : $"{string.Join(", ", counts[..^1])} and {counts[^1]}";
+    }
+
+    private static string KindOf(Shape shape) => shape.Type switch
+    {
+        ShapeType.Vertex => "vertex",
+        ShapeType.Edge => "edge",
+        ShapeType.Wire => "wire",
+        ShapeType.Face => "face",
+        ShapeType.Shell => "shell",
+        ShapeType.Solid => "solid",
+        _ => "shape",
+    };
+
+    private static string Plural(string kind) => kind == "vertex" ? "vertices" : $"{kind}s";
+
+    /// <summary>
     /// A failure the modelling layer detects from a kernel result: as <see cref="Expected(DiagnosticCode, string, ImmutableArray{Diagnostic}, Exception?, ReadOnlySpan{Shape})"/>,
     /// or, if the kernel made something invalid, the kernel's <c>result.invalid</c> with this advice after it, carrying the shape
     /// (decision 1742).

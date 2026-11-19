@@ -79,6 +79,27 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode ObjectFailed { get; } = new("modeling.object-failed");
 
+    /// <summary>
+    /// An operation that makes something of faces (<c>Extrude</c>,
+    /// <c>Revolve</c>, <c>Sweep</c>, <c>Thicken</c>, a section of <c>Loft</c>), or a 2D fillet or chamfer, was given
+    /// something with none: a sketch of points, a curve. The vertices, edges and wires it was given are the diagnostic's
+    /// shapes: <c>modeling.no-faces</c>. Nothing at all (an empty sketch) still gives nothing.
+    /// </summary>
+    public static DiagnosticCode NoFaces { get; } = new("modeling.no-faces");
+
+    /// <summary>
+    /// A fillet or chamfer was given a shape that mixes dimensions (a sketch's faces with loose vertices beside them), and
+    /// works on one; the shapes of the lower dimensions are the diagnostic's: <c>modeling.mixed-dimensions</c>.
+    /// </summary>
+    public static DiagnosticCode MixedDimensions { get; } = new("modeling.mixed-dimensions");
+
+    /// <summary>
+    /// Edges or faces given to an operation on a shape (to fillet, chamfer or draft, a chamfer's reference face, an offset's
+    /// openings) aren't the shape's own: taken from another shape, or from another copy of it, as a selection made before
+    /// the part was rebuilt or moved is. They are the diagnostic's shapes: <c>modeling.foreign-selection</c>.
+    /// </summary>
+    public static DiagnosticCode ForeignSelection { get; } = new("modeling.foreign-selection");
+
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");
 
