@@ -324,6 +324,9 @@ them following:
 | `modeling.thicken-failed` | A face or shell that can't be thickened (unit 10M3: it was an `InvalidOperationException`) |
 | `modeling.draft-failed` | A draft a face can't take (the face is the diagnostic's shape), or a drafted solid that fails |
 | `modeling.spline-failed` | A B-spline that can't be interpolated or approximated through the points |
+| `modeling.no-faces` | An extrusion, revolution, sweep, thickening or loft section, or a 2D fillet or chamfer, given something with no faces (a sketch of points, a curve); what it was given is the diagnostic's shapes. Nothing at all still gives nothing |
+| `modeling.mixed-dimensions` | A fillet or chamfer of a shape that mixes dimensions, such as a sketch's faces with loose points beside them; the shapes of the lower dimensions are the diagnostic's |
+| `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face or an offset's openings that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
 | `kernel.invalid-argument` | An argument the kernel refused, said in context (unit 10M1) |
 
 The layer knows an argument the kernel refused by the exception's type: every argument exception the kernel throws is
