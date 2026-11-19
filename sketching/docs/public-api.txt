@@ -34,6 +34,10 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Parallel(string id, string first, string second)
   public ConstrainedSketch Perpendicular(string id, string first, string second)
   public ConstrainedSketch Point(string id, Point2D position)
+  public ConstrainedSketch Project(string id, Edge edge)
+  public ConstrainedSketch Project(string id, Point3D point)
+  public ConstrainedSketch Project(string id, Vertex vertex)
+  public ConstrainedSketch ProjectEdges(string prefix, IEnumerable<Edge> edges)
   public ConstrainedSketch Radius(string id, string curve)
   public ConstrainedSketch Radius(string id, string curve, double value)
   public ConstrainedSketch Remove(string id)
@@ -55,6 +59,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public SketchConstraint Constraint(string id)
   public SketchEntity Entity(string id)
   public bool Contains(string id)
+  public static ConstrainedSketch OnFace(Face face, Vector3D? xDir = default)
 public sealed record Kerf.Sketching.SketchArc : SketchEntity, IEquatable<SketchArc>, IEquatable<SketchEntity>
   public Point2D Center { get; }
   public Point2D End { get; }
@@ -70,6 +75,7 @@ public static class Kerf.Sketching.SketchCodes
   public static DiagnosticCode Degenerate { get; }
   public static DiagnosticCode Flipped { get; }
   public static DiagnosticCode NotConverged { get; }
+  public static DiagnosticCode ProjectionDegenerate { get; }
   public static DiagnosticCode Redundant { get; }
   public static DiagnosticCode Unsatisfied { get; }
 public sealed record Kerf.Sketching.SketchConstraint : IEquatable<SketchConstraint>
@@ -114,6 +120,7 @@ public sealed record Kerf.Sketching.SketchEdge : IEquatable<SketchEdge>
   public Edge Edge { get; init; }
   public string Id { get; init; }
 public abstract record Kerf.Sketching.SketchEntity : IEquatable<SketchEntity>
+  public bool IsReference { get; }
   public string Id { get; }
 public sealed record Kerf.Sketching.SketchFreeEntity : IEquatable<SketchFreeEntity>
   public SketchFreeEntity(string Id, ImmutableArray<string> Coordinates)
@@ -153,6 +160,7 @@ public sealed class Kerf.Sketching.SketchSolution
   public int Iterations { get; }
   public Edge Edge(string curve)
   public ImmutableArray<SketchEdge> Edges()
+  public ImmutableArray<SketchEdge> Edges(bool includeReferences)
   public Point2D Position(string point)
   public Point3D GlobalPoint(string point)
   public SketchEntity Entity(string id)

@@ -41,7 +41,7 @@ namespace Kerf.Sketching;
 /// Sketch face = Operations.MakeFace(solved.Value.Edges().Select(e => e.Edge));   // 800 mm²
 /// </code>
 /// </example>
-public sealed class ConstrainedSketch
+public sealed partial class ConstrainedSketch
 {
     /// <summary>
     /// The solve's tolerance, in millimetres: a constraint holds when each of its residuals (sketching/docs/equations.md,
@@ -406,10 +406,12 @@ public sealed class ConstrainedSketch
     // ---- Changes ----
 
     /// <summary>A sketch with a point drawn at <paramref name="position"/> instead (<c>"bottom.start"</c>, or a point entity's id).</summary>
+    /// <exception cref="ArgumentException">The point is projected geometry's (<see cref="SketchEntity.IsReference"/>), which doesn't move.</exception>
     public ConstrainedSketch WithPoint(string point, Point2D position)
     {
         var (entity, index) = ResolvePoint(point, nameof(point));
         CheckFinite(position, nameof(position));
+        CheckNotReference(entity, nameof(point));
         Span<double> c = stackalloc double[7];
         int count = Coordinates(entity, c);
         c[2 * index] = position.X;
@@ -418,11 +420,13 @@ public sealed class ConstrainedSketch
     }
 
     /// <summary>A sketch with a circle drawn with radius <paramref name="radius"/> instead.</summary>
+    /// <exception cref="ArgumentException">The circle is projected geometry (<see cref="SketchEntity.IsReference"/>), which doesn't move.</exception>
     public ConstrainedSketch WithRadius(string circle, double radius)
     {
         var entity = ResolveEntity<SketchCircle>(circle, nameof(circle), "a circle");
         if (!double.IsFinite(radius) || radius <= 0)
             throw new ArgumentOutOfRangeException(nameof(radius), radius, "A circle's radius must be finite and more than zero.");
+        CheckNotReference(entity, nameof(circle));
         return Replace(entity, new SketchCircle(entity.Id, entity.Center, radius));
     }
 

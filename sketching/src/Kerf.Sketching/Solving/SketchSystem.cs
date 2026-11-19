@@ -80,6 +80,12 @@ internal sealed class SketchSystem
 
         foreach (var e in Entities)
         {
+            // Reference geometry's own rows, which hold it where it was projected as a Fix would, so it counts no freedoms
+            // and a constraint moving it conflicts with them; they belong to the entity, as an arc's equation does, so no
+            // search for a conflict leaves them out (decision 32901)
+            if (e.IsReference)
+                AddFix(Owner(e.Id), e.Id, e);
+
             if (e is SketchArc)
             {
                 // The arc's own equation: |start − centre| = |end − centre|
