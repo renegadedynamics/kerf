@@ -71,6 +71,15 @@ public sealed record DrawingOptions
     /// <summary>The mesh of the polygonal algorithm; null for a mesh whose deflection is a thousandth of the shapes'
     /// size.</summary>
     public MeshOptions? Mesh { get; init; }
+
+    /// <summary>
+    /// Whether the exact algorithm's drawing is checked by sight lines (unit 19K): from the middle of each line towards
+    /// the eye, against the exact shapes. A line drawn visible that the shapes' faces cover, or hidden that none covers,
+    /// on its sight line and on the two beside it two tolerances either side, makes the drawing a failure that carries
+    /// it (<see cref="DrawingOperations.VisibilityWrong"/>; <c>TryGetInvalid</c>). False by default: it adds a fifth to
+    /// a drawing's time and two fifths to its allocations. The polygonal algorithm isn't checked.
+    /// </summary>
+    public bool CheckVisibility { get; init; }
 }
 
 /// <summary>
