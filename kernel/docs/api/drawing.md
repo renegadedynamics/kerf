@@ -55,6 +55,16 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
   gives the same drawing, on any thread.
 - **Results:** an engine failure is `drawing.failed` (or the engine's code); a polygonal mesh missing faces gives the
   warning `drawing.faces-not-meshed`. Nothing to draw is an empty drawing. Cancellation throws.
+- **The sight-line check** (`CheckVisibility`, off by default; decisions 2648 to 2652): OCCT's exact hiding can draw a
+  line visible behind the part, or hidden with nothing in front (OCCT #575; a fillet's outline in a counterbore, seen
+  from the side). With the check on, the middle of each line is joined to the eye and intersected with the exact
+  faces; where that sight line and the two beside it (two tolerances either side in the view) agree that the line is
+  drawn wrong, the drawing is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` gives it. A line under a
+  visible edge in front, behind a face seen edge on, is hidden by rule (a box's bottom edges from above) and passes.
+  It costs about a fifth more time and two fifths more allocation on ordinary drawings, hence off. Polygonal drawings
+  aren't checked.
+- **Outlines** walked on a curved face are fitted by a spline, or are the polyline through the walked points where
+  the spline would turn back or leave them (OCCT #1699; decision 2647).
 - `new LineDrawing(camera, edges)` makes or completes a drawing by hand (title blocks, dimensions, another source).
 
 ## SVG

@@ -1784,12 +1784,14 @@ public sealed class Kerf.Drawing.DrawingNote
 public static class Kerf.Drawing.DrawingOperations
   public static DiagnosticCode FacesNotMeshed { get; }
   public static DiagnosticCode ProjectionFailed { get; }
+  public static DiagnosticCode VisibilityWrong { get; }
   public static Result<LineDrawing> ProjectLines(IEnumerable<Shape> shapes, Camera camera, DrawingOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<LineDrawing> ProjectLines<TShape>(this TShape shape, Camera camera, DrawingOptions? options = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Drawing.DrawingOptions : IEquatable<DrawingOptions>
   public DrawingOptions()
   public HiddenLineMethod Method { get; init; }
   public MeshOptions? Mesh { get; init; }
+  public bool CheckVisibility { get; init; }
   public bool IncludeHidden { get; init; }
   public double? Tolerance { get; init; }
   public int IsoLineCount { get; init; }

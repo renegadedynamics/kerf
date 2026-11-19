@@ -2515,6 +2515,21 @@ Found by unit 12J:
 | `BRepFill_OffsetWire::MakeWires` and `FixHoles`, a closed result (upstream `8f817f5da5`) | A wire reaching a vertex with one edge goes on round it, as for an open result, and is marked closed though it isn't; `FixHoles` closes a wire with an edge from its first vertex to its last, against the wire | `offset_wire_018.brep` (`B4`, `TODO OCC23068` and `OCC23748`) inwards at 1% to 7.5% of its length: a wire open by up to 3.1, done, a success through `Offset2D` | Fixed, as upstream (decision 2442) |
 | `BRepOffsetAPI_MakeOffset::Perform`, a wire whose edges aren't in order (upstream `8f817f5da5`'s `CollapsedOffsetReportsFailure`) | The parallel inwards past the width of a thin triangle whose third edge runs against the wire is the one outwards, done | 8.0.1 | Fixed in Kerf's way: a closed offset's loop on the wrong side of the wire is refused, `offset.wrong-side` (decision 2443); upstream's own mend not found |
 
+## Found by unit 19K
+
+| Where | What | Seen | State |
+|---|---|---|---|
+| `HLRTopoBRep_DSFiller::InsertFace`, a walked contour line of more than five points (OCCT #1699) | Keeps `BRepApprox_Approx`'s fit whenever it is done, and its Bézier branch is done whatever tolerance it reached; the fallback to the polyline through the walked points is taken only when it isn't | On #1699's face along -X two outlines run back on themselves and leave the surface by up to 3.4e-2, a success | fixed (decision 2647): the fit is checked against the polyline and is the polyline where it runs back or leaves it |
+| `HLRAlgo_EdgeStatus::Hide` with `OnFace`, through `HLRBRep_Hider` (OCCT #575) | A part of an edge under a face's boundary in the view is never hidden by that face, and faces are hidden against one at a time | An edge behind another edge between two faces, coincident with it in the view, is drawn visible though both faces cover it | leave (decision 2649); found by `DrawingOptions.CheckVisibility` |
+| `HLRBRep_Data::Classify`, through `HLRBRep_Intersector::Perform(gp_Lin, P)` (OCCT #575) | The sight line is intersected with a polyhedron of the surface's samples (at most 10 × 10, and 5 × 5 for a surface that asks for more, by the 7Q1 row's sign), and crossings within a hundredth of the scene of an outline's own face are dropped | Crossings of a wavy B-spline face are missed and outline parts behind it drawn visible | touch (decision 2649) |
+| `HLRBRep_Hider`, a simple hiding face, an edge that meets its boundary tangentially at its end | The transition there comes out entering, so the edge before it counts as outside the face | A fillet's outline inside a counterbore is drawn visible through the plate (decision 2651) | touch |
+
+## Found by unit 19L
+
+| Where | What | Seen | State |
+|---|---|---|---|
+| `math_GlobOptMin::ComputeInitialValues`, through `Extrema_GGenExtCC::Perform` (OCCT #305) | Unlocked, the Lipschitz constant is measured along 13 samples of the box's diagonal, and where the measure is under a tenth of the constant given, the search takes a tenth of the measure: under the function's own slope, so the steps along each line pass over a minimum's dip. `Extrema_GGenExtCC` gives 100 unlocked where a curve's `Resolution` is the default (an offset curve), so the distance between two curves is searched with about a tenth of its slope | #305's two offset ellipse arcs: the constant 0.567 against a slope of 6.81, one crossing of two, natively and in the port (`GeomAPI_ExtremaCurveCurve`, `BRepExtrema_DistShapeShape`); arcs of offset circles crossing twice, one; a circle and an ellipse crossing four times, two; a circle touching an ellipse twice, one | Fixed in the port for the edges' distance (`BRepExtrema_ExtCC`, so `DistShapeShape`): where the constant was cut, the places the minimum may be reached are bounded by the curves' speeds and each the search didn't reach is searched, its minimum added after OCCT's solutions (decision 2643). This differs from native where native misses a place; no Oracle recording or corpus case reaches it (decision 2644). `Extrema_ExtCC`'s other callers and `Extrema_ECC2d` keep OCCT's search (decision 2646) |
+
 ## Found by unit 19J
 
 | Where | What | Seen | State |

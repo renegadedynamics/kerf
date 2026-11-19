@@ -549,6 +549,10 @@ string front = Svg.WriteToString(part.Shape.ProjectLines(Camera.Front).Value,
   `PageHeight`, `Scale`, `Unit`, `VisibleStyle`, `HiddenStyle`, `Background`).
 - `DrawingOptions` chooses the method (exact, or the faster polygonal one) and whether hidden lines are computed at all.
 - `DrawingOperations.ProjectLines(shapes, camera)` draws several shapes together, each hiding the others' lines.
+- OCCT's exact hiding occasionally draws a line visible behind the part or hidden with nothing in front.
+  `new DrawingOptions { CheckVisibility = true }` checks each line by its sight line to the eye; a drawing it finds
+  wrong is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` still gives you the drawing. It is off by
+  default because it adds about a fifth to a drawing's time.
 
 ### DXF: for other CAD programs and laser cutters
 
