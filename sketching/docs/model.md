@@ -44,7 +44,7 @@ minor radius a variable of its own as a circle's radius is. Its major radius is 
 axis is a quarter turn counter-clockwise from the major. **An elliptical arc** is an arc of such an ellipse,
 counter-clockwise from its start to its end, as an arc is (decision 2481), with two equations of its own, its start and
 end on the ellipse: seven freedoms. Drawn, the start and end may be off the ellipse; the solve puts them on it. Why
-this form, and not angles or a major vector, is decision 32701. Drawn, the axis's end must differ from the centre and
+this form, and not angles or a major vector, is decision 2612. Drawn, the axis's end must differ from the centre and
 the minor radius be more than zero. The solve doesn't keep the minor radius the smaller: one made the larger is the same
 ellipse with its axes' roles swapped, its edge made so, and a flip ([diagnostics.md](diagnostics.md)) where it was drawn
 the smaller.
@@ -93,7 +93,7 @@ line's direction (`Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Collin
 A line is tangent to an ellipse or elliptical arc anywhere, on the side drawn, as to a circle. **An ellipse and a circle,
 an arc or another ellipse are tangent only at a point the constraints hold on both** (ends joined, or a point `On`
 both): no equation of + − × ÷ and √ says where an ellipse touches a circle otherwise, so without such a point the solve
-fails, `sketching.unsatisfied`, naming the tangency and saying why (decision 32705). The middle of an elliptical arc is
+fails, `sketching.unsatisfied`, naming the tangency and saying why (decision 2616). The middle of an elliptical arc is
 halfway by the ellipse's parameter: where the line from the centre through the middle of its chord meets it.
 
 **Either way gives the same sketch** (unit 17E). Where the two curves have a point in common by the constraints (an end

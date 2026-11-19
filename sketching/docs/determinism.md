@@ -67,7 +67,7 @@ change results by platform. The question, for each place Kerf runs:
 
 The ellipse's rows ([equations.md](equations.md), "Ellipses") are longer than the others, and their second derivatives,
 which the Newton phases need, would be long to write out by hand. They are taken by forward differentiation instead
-(decision 32706): each row is written once over a number type (`Numerics/Jet.cs`), `Real` for its residual, `Dual` for
+(decision 2617): each row is written once over a number type (`Numerics/Jet.cs`), `Real` for its residual, `Dual` for
 its gradient, `Jet` for its Hessian, over the row's variables (at most 14), and each operation is + − × ÷ or √ on the
 value and the same on its derivatives, in the order the code writes them, so the value is the same bits in all three
 and the rules above hold for them as for the rest. They are checked against central differences with the other rows
