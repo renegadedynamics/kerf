@@ -53,8 +53,10 @@ public class OperationsPartTests
     public void DraftFacesFromMultipleSolids()
     {
         var box2 = new Box(5, 5, 5).SingleSolid();
-        var e = Assert.Throws<ArgumentException>(() => Draft(_box, [Sides[0], box2.Faces()[0]], NeutralPlane, 5));
-        Assert.Contains("same topological parent", e.Message);
+        // build123d raises "same topological parent"; here a failure names the face that isn't the box's (Swarf's request 12)
+        var r = Draft(_box, [Sides[0], box2.Faces()[0]], NeutralPlane, 5);
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, r.Error!.Code);
+        Assert.StartsWith("1 of the 2 faces to draft isn't the shape's own", r.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

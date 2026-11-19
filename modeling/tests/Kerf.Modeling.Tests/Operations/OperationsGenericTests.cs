@@ -267,8 +267,11 @@ public class OperationsGenericTests
     {
         // A parent compound of mixed dimension has no dimension to dispatch on
         var mixed = Compound.Make([new Box(1, 1, 1).SingleSolid(), Edge.MakeLine(new Point3D(5, 0, 0), new Point3D(6, 0, 0))]);
-        var e = Assert.Throws<ArgumentException>(() => Chamfer(mixed, mixed.Edges()[0], length: 0.1));
-        Assert.Contains("Invalid object dimension", e.Message);
+        // build123d raises "Invalid object dimension"; here it's a failure saying so, carrying the edge (Swarf's request 12)
+        var r = Chamfer(mixed, mixed.Edges()[0], length: 0.1);
+        Assert.Equal(ModelingDiagnostics.MixedDimensions, r.Error!.Code);
+        Assert.Equal("Can't chamfer a shape that mixes 1 solid with 1 edge: a chamfer works on shapes of one dimension. Chamfer the solids on their own.", r.Error.Message);
+        Assert.Single(r.Error.Shapes);
     }
 
     [Fact]
@@ -354,8 +357,9 @@ public class OperationsGenericTests
     public void FilletInvalidDimension()
     {
         var mixed = Compound.Make([new Box(1, 1, 1).SingleSolid(), Edge.MakeLine(new Point3D(5, 0, 0), new Point3D(6, 0, 0))]);
-        var e = Assert.Throws<ArgumentException>(() => Fillet(mixed, mixed.Edges()[0], radius: 0.1));
-        Assert.Contains("Invalid object dimension", e.Message);
+        var r = Fillet(mixed, mixed.Edges()[0], radius: 0.1);
+        Assert.Equal(ModelingDiagnostics.MixedDimensions, r.Error!.Code);
+        Assert.StartsWith("Can't fillet a shape that mixes 1 solid with 1 edge:", r.Error.Message, StringComparison.Ordinal);
     }
 
     // ---- MirrorTests ----

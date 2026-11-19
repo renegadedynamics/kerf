@@ -241,6 +241,12 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 - `MakeFace` fails, with `modeling.curves-left-out`, when an edge it was given isn't part of the face it makes;
   build123d's `make_face` takes the first wire the edges join into and drops the rest without a word, so which face
   comes out depends on the order. An edge given twice, or lying along the loop, isn't left out (decision 2471).
+- `Extrude`, `Revolve`, `Sweep` and `Thicken` of something that has no faces but isn't empty (a sketch of points, a
+  curve) fail with `modeling.no-faces`, and `Loft` with a section of that kind, where build123d gives an empty part
+  (its loft, as Kerf's did, says more than one wire is required); a `fillet` or `chamfer` of a shape of mixed
+  dimensions fails with `modeling.mixed-dimensions` where build123d raises "Invalid object dimension"; and edges or
+  faces given to `Fillet`, `Chamfer` or `Draft`, or as `Offset`'s openings, that aren't the shape's own fail with
+  `modeling.foreign-selection`, where build123d's offset leaves such an opening out without a word (Swarf's request 12).
 - A 1D `fillet` or `chamfer` of a curve of several separate pieces edits each piece at its own vertices; build123d
   edits the first wire and drops the others (decision 2471).
 - A `Vertex` given as a constrained-arc target or centre is its point. build123d adds the vertex's

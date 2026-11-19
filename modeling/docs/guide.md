@@ -1314,6 +1314,13 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 - **`==` on points is exact.** Use `a.IsNear(b)` to compare with a tolerance.
 - **A fillet or chamfer without its part:** `Fillet(edges, r)` works only when the edges came from one part; pass the
   part first.
+- **Edges or faces from another copy of the part.** A selection belongs to the shape it was taken from: an equal box
+  made again, or the part moved or rebuilt, has edges of its own. `Fillet`, `Chamfer`, `Draft` and `Offset`'s
+  `Openings` given another copy's fail with `modeling.foreign-selection`, carrying them; select again from the part.
+- **Extruding a sketch with no faces.** `Extrude`, `Revolve`, `Sweep`, `Thicken` and `Loft` of a sketch of points, or
+  a curve, fail with `modeling.no-faces` ("There's nothing to extrude: no faces were given, only 1 vertex."); a fillet
+  or chamfer of a sketch whose faces have loose points beside them fails with `modeling.mixed-dimensions`. An empty
+  sketch still gives an empty part.
 - **Angles are degrees** in objects and operations (`Rotation`, `Revolve`, `Taper`), as in build123d; mesh angular
   deflections are radians.
 - **Not ported yet:** builder mode, `import_svg`. SVG drawings come from `Kerf.Drawing`, DXF from `ExportDxf`

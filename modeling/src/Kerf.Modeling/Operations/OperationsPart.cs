@@ -30,9 +30,12 @@ public static partial class Operations
     /// <paramref name="neutralPlane"/>.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// A face isn't a plane, cylinder or cone, or the faces aren't all taken from the same single solid.
+    /// A face isn't a plane, cylinder or cone, or the faces' shape isn't a single solid.
     /// </exception>
-    /// <returns>The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made.</returns>
+    /// <returns>
+    /// The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made, or
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> if a face isn't the target's own.
+    /// </returns>
     public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
         Failures.Try(() => DraftOrThrow(TargetOf(faces, "draft"), faces, neutralPlane, angle));
 
@@ -45,16 +48,17 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         var faceList = faces.ToList();
 
+        // Faces from another copy of the part are a selection's failure, as for a fillet or chamfer
+        if (Failures.Foreign(target.Faces().Select(f => (Shape)f), faceList, "face", "to draft") is { } foreign)
+            throw foreign;
+
         GeomType[] validGeomTypes = [GeomType.Plane, GeomType.Cylinder, GeomType.Cone];
         var unsupported = faceList.Where(f => !validGeomTypes.Contains(f.GeomType)).ToList();
         if (unsupported.Count > 0)
             throw new ArgumentException("Draft not supported on face(s) with geometry: "
                                         + string.Join(", ", unsupported.Select(f => f.GeomType.ToString().ToUpperInvariant()).Distinct()));
 
-        // Check that all the faces are of the one Solid
-        var targetFaces = target.Faces();
-        if (faceList.Any(f => !targetFaces.Contains(f, ShapeComparer<Face>.Same)))
-            throw new ArgumentException("All faces must share the same topological parent (a Solid)");
+        // Check that the faces are of the one Solid
         var parentSolids = target.Solids();
         if (parentSolids.Count != 1)
             throw new ArgumentException("Topological parent must be a single Solid");
@@ -82,6 +86,10 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="toExtrude"/> is null.</exception>
     /// <exception cref="ArgumentException">A face is non-planar and no direction is given.</exception>
     /// <exception cref="InvalidOperationException">The tapered solid can't be built, as when the taper collapses the face.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toExtrude"/> has no faces but
+    /// isn't empty (a sketch of points, a curve), carrying what it has. An empty one gives an empty part.
+    /// </returns>
     public static Result<Part> Extrude(Shape toExtrude, double amount, ExtrudeOptions? options = null) =>
         Failures.Try(() => ExtrudeOrThrow(toExtrude, amount, options));
 
@@ -89,7 +97,16 @@ public static partial class Operations
     {
         // Phase 5: in builder mode the faces default to the pending faces (on their pending planes), and the result is
         // combined with mode
-        return ExtrudeCore(toExtrude.Faces(), amount, null, null, options ?? ExtrudeOptions.Default);
+        return ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ExtrudeOptions.Default);
+    }
+
+    // A face's or sketch's faces, which must be some if it isn't empty: a sketch of points would extrude to nothing
+    private static ShapeList<Face> FacesToExtrude(Shape toExtrude)
+    {
+        var faces = toExtrude.Faces();
+        if (faces.Count == 0 && !toExtrude.IsEmpty)
+            throw Failures.NoFaces("extrude", [toExtrude]);
+        return faces;
     }
 
     /// <inheritdoc cref="Extrude(Shape, double, ExtrudeOptions?)"/>
@@ -115,12 +132,13 @@ public static partial class Operations
     /// <exception cref="ArgumentException">
     /// A face is non-planar and no direction is given, the target is empty, or the extrusion doesn't reach it.
     /// </exception>
+    /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> as for the extrusion by an amount.</returns>
     public static Result<Part> Extrude(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options = null) =>
         Failures.Try(() => ExtrudeOrThrow(toExtrude, until, target, options));
 
     internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options)
     {
-        return ExtrudeCore(toExtrude.Faces(), null, until, target, options ?? ExtrudeOptions.Default);
+        return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ExtrudeOptions.Default);
     }
 
     /// <inheritdoc cref="Extrude(Shape, Until, Shape, ExtrudeOptions?)"/>
@@ -215,6 +233,10 @@ public static partial class Operations
     /// There are no sections, a vertex isn't first or last, or the sections have different numbers of holes.
     /// </exception>
     /// <exception cref="InvalidOperationException">The loft is invalid and can't be recovered.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when a section that isn't a vertex or empty has no
+    /// faces (a sketch of points, a curve), saying which, carrying what it has.
+    /// </returns>
     public static Result<Part> Loft(IEnumerable<Shape> sections, bool ruled = false, bool clean = true) =>
         Failures.Try(() => LoftOrThrow(sections, ruled, clean));
 
@@ -238,6 +260,12 @@ public static partial class Operations
             if (inputSections.Skip(1).SkipLast(1).Any(s => s.IsVertex()))
                 throw new ArgumentException("Vertices must be the first, last, or first and last elements");
         }
+
+        // A section that is something but has no faces (points, a curve) has nothing to loft through; left out, it would
+        // leave too few sections, or loft past it silently
+        for (int i = 0; i < sectionList.Count; i++)
+            if (!sectionList[i].IsEmpty && !sectionList[i].IsVertex() && sectionList[i].Faces().Count == 0)
+                throw Failures.NoFaces("loft through", [sectionList[i]], $"section {i + 1} of {sectionList.Count} has no faces");
 
         // Normalize all input into outer wires and collect the corresponding holes
         var loftSections = new List<Shape>();
@@ -376,6 +404,10 @@ public static partial class Operations
     /// Axis.Z). The axis is usually in the plane of the profile, but needn't be. A whole number of turns is a full one.
     /// </summary>
     /// <exception cref="ArgumentException">No profiles are given, or the arc is zero.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the profiles have no faces but aren't all
+    /// empty (a sketch of points, a curve), carrying what they have.
+    /// </returns>
     public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) =>
         Failures.Try(() => RevolveOrThrow(profiles, axis, revolutionArc, clean));
 
@@ -396,6 +428,9 @@ public static partial class Operations
         if (profileList.Count == 0)
             throw new ArgumentException("No profiles provided");
         var profileFaces = new ShapeList<Shape>(profileList).Faces();
+        // Profiles that are something but have no faces (points, a curve) would revolve to nothing
+        if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
+            throw Failures.NoFaces("revolve", profileList);
 
         var revolveAxis = axis ?? Axis.Z;
         var newSolids = profileFaces.Select(p => (Shape)Solid.Revolve(p, angle, revolveAxis)).ToList();
@@ -451,6 +486,10 @@ public static partial class Operations
     /// says which way is up.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="toThicken"/> is null.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toThicken"/> has no faces but
+    /// isn't empty, carrying what it has.
+    /// </returns>
     public static Result<Part> Thicken(Shape toThicken, double amount, ThickenOptions? options = null) =>
         Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
 
@@ -458,7 +497,10 @@ public static partial class Operations
     {
         // Phase 5: in builder mode the faces default to the pending faces, and the result is combined with mode.
         // Phase 7: a sheet Shell with SheetMetalParameters (and BuildSheet's pending sheets) is thickened as sheet material
-        return ThickenCore(toThicken.Faces(), amount, options ?? ThickenOptions.Default);
+        var faces = toThicken.Faces();
+        if (faces.Count == 0 && !toThicken.IsEmpty)
+            throw Failures.NoFaces("thicken", [toThicken]);
+        return ThickenCore(faces, amount, options ?? ThickenOptions.Default);
     }
 
     /// <inheritdoc cref="Thicken(Shape, double, ThickenOptions?)"/>

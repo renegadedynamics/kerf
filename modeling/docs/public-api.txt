@@ -781,11 +781,14 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }
   public static DiagnosticCode FilletFailed { get; }
+  public static DiagnosticCode ForeignSelection { get; }
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode KernelInvalidArgument { get; }
   public static DiagnosticCode LimitNotReached { get; }
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
+  public static DiagnosticCode MixedDimensions { get; }
+  public static DiagnosticCode NoFaces { get; }
   public static DiagnosticCode NoHistory { get; }
   public static DiagnosticCode NoRegions { get; }
   public static DiagnosticCode NoSolution { get; }
