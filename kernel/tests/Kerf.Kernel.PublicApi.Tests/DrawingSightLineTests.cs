@@ -1,7 +1,9 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Drawing;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Topology;
@@ -73,5 +75,78 @@ public class DrawingSightLineTests
 
         // 2.8e-3 measured, the walked points' chords; the fit natively 2.1e-2
         Assert.True(worst < 5e-3, $"an outline is {worst} off the silhouette");
+    }
+
+    private static readonly Camera[] Axes =
+    [
+        Camera.Along(new Direction3D(1, 0, 0), Direction3D.UnitZ), Camera.Along(new Direction3D(-1, 0, 0), Direction3D.UnitZ),
+        Camera.Along(new Direction3D(0, 1, 0), Direction3D.UnitZ), Camera.Along(new Direction3D(0, -1, 0), Direction3D.UnitZ),
+        Camera.Along(new Direction3D(0, 0, 1), Direction3D.UnitY), Camera.Along(new Direction3D(0, 0, -1), Direction3D.UnitY),
+        Camera.Isometric, Camera.Along(new Direction3D(1, 1, -1), Direction3D.UnitZ),
+    ];
+
+    private static readonly DrawingOptions Checked = new() { CheckVisibility = true };
+
+    [Fact]
+    public void OCCT_575_a_line_drawn_visible_behind_the_part_fails_the_check_and_carries_the_drawing()
+    {
+        // OCCT #575's part (its attachment's 1sample.brep), seen along +X: the exact algorithm draws visible an edge on
+        // the far side of the part, 12 behind its other side (behind its mirror image, which it coincides with in the
+        // view), and an edge more; the sight-line check sees them and the drawing is a failure that carries it
+        Shape part = Fixtures.Named("occt575-part");
+        Camera camera = Axes[0];
+        Result<LineDrawing> checkedDrawing = part.ProjectLines(camera, Checked);
+        Assert.True(checkedDrawing.IsFailure);
+        Assert.Equal(DrawingOperations.VisibilityWrong, checkedDrawing.Error!.Code);
+        Assert.True(checkedDrawing.TryGetInvalid(out LineDrawing? drawing));
+
+        // Unchecked (the default) it is the same drawing, a success, as before 19K
+        Result<LineDrawing> plain = part.ProjectLines(camera);
+        Assert.True(plain.IsSuccess);
+        Assert.Equal(plain.Value!.Edges.Select(e => (e.Kind, e.IsVisible, e.Start, e.End)),
+                     drawing!.Edges.Select(e => (e.Kind, e.IsVisible, e.Start, e.End)));
+    }
+
+    [Fact]
+    public void OCCT_472_the_issue_part_passes_the_check_in_eight_views()
+    {
+        // OCCT #472's part (cutshapeForSplit): 19G's sight lines found pieces drawn hidden with nothing in front along -X
+        // and -Y; each lies under a visible edge in front, behind a face seen edge on, and is hidden as a box's bottom
+        // edges are under its top's from above. The check, which asks the sight lines beside a line too, agrees
+        Shape part = Fixtures.Named("occt472-part");
+        Assert.All(Axes, camera => Assert.True(part.ProjectLines(camera, Checked).IsSuccess));
+    }
+
+    [Fact]
+    public void A_fillet_in_a_counterbore_drawn_visible_through_the_plate_fails_the_check()
+    {
+        // Bento's example 10 (a plate with a hole whose top edge is filleted), from the front: the fillet's outline, a
+        // quarter circle inside the hole, is drawn visible with 30 of the plate in front of it, natively too (unit 19K)
+        Solid plate = Primitives.Box(80, 60, 10, new Frame3D(new Point3D(-40, -30, -5), Direction3D.UnitZ)).Value.Shape;
+        Solid hole = Primitives.Cylinder(15, 10, new Frame3D(new Point3D(0, 0, -5), Direction3D.UnitZ)).Value.Shape;
+        Shape cut = plate.Cut(hole).Value.Shape;
+        Edge rim = cut.AllEdges().Single(e => e.ToCurve().TryGetCircle(out Circle3D c) && c.Position.Location.Z > 4.9);
+        Shape part = cut.Fillet([rim], 2).Value.Shape;
+        Camera front = Axes[2];
+        Assert.True(part.ProjectLines(front).IsSuccess);
+        Result<LineDrawing> checkedDrawing = part.ProjectLines(front, Checked);
+        Assert.Equal(DrawingOperations.VisibilityWrong, checkedDrawing.Error?.Code);
+    }
+
+    [Fact]
+    public void Ordinary_drawings_pass_the_check()
+    {
+        // A plate with a hole, and one forty times thinner: its hidden edges 0.25 behind the face in front
+        Solid plate = Primitives.Box(60, 40, 10).Value.Shape;
+        Solid thin = Primitives.Box(60, 40, 0.25).Value.Shape;
+        Solid hole = Primitives.Cylinder(8, 10, new Frame3D(new Point3D(30, 20, 0), Direction3D.UnitZ)).Value.Shape;
+        foreach (Solid s in new[] { plate, thin })
+        {
+            Shape cut = s.Cut(hole).Value.Shape;
+            Assert.All(Axes, camera => Assert.True(cut.ProjectLines(camera, Checked).IsSuccess));
+        }
+
+        Assert.All(Axes, camera => Assert.True(Fixtures.Cylinder().ProjectLines(camera, Checked).IsSuccess));
+        Assert.All(Axes, camera => Assert.True(Fixtures.Box().ProjectLines(camera, Checked).IsSuccess));
     }
 }
