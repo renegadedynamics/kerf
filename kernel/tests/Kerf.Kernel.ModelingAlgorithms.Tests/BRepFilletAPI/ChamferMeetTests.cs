@@ -11,6 +11,7 @@ using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
+using Kerf.Tests.Shared;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
@@ -503,25 +504,45 @@ public class ChamferMeetTests
 
     // A chamfer whose construction runs past the caller's limit stops there: the operation fails with fillet.time-limit, whose
     // message names the limit and how to change it, and ChFi3d's own failure after it (decisions 2180, 2185). No chamfer
-    // known takes the default 20 s any more (the loft's near 0.01 did, before unit 15Y), so the limit is set short here
+    // known takes the default 20 s any more (the loft's near 0.01 did, before unit 15Y), so the limit is set short here. The
+    // limit is read on a clock that says it has passed at the construction's first look and whose timers never fire, as where
+    // every thread-pool thread is busy: there the limit's timer once came seconds late or not at all, and the loft's chamfer
+    // was built past it, or stopped seconds after it, as the machine allowed. Now the construction reads the clock at each
+    // look, so it stops at the first, whatever the machine
     [Fact]
     public void A_chamfer_past_its_time_limit_stops_there_and_says_so()
     {
         Shape loft = Loft();
-        TimeSpan limit = TimeSpan.FromSeconds(1);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        Result<Built<Shape>> chamfered = loft.Chamfer(loft.AllEdges(), 0.05, new ChamferOptions { TimeLimit = limit });
-        watch.Stop();
+        var clock = LimitClock.PastAtFirstLook();
+        Result<Built<Shape>> chamfered;
+        using (ChamferMeet.ClockScope(clock))
+        {
+            chamfered = loft.Chamfer(loft.AllEdges(), 0.05, new ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+        }
         Assert.False(chamfered.IsSuccess);
         Assert.Equal(FilletOperations.TimeLimit, chamfered.Error!.Code);
         Assert.Contains("limit of 1 s (ChamferOptions.TimeLimit; Timeout.InfiniteTimeSpan for none)", chamfered.Error.Message, StringComparison.Ordinal);
         Assert.True(chamfered.Diagnostics.Length > 1); // ChFi3d's own failure, or its invalid result's, after it
-        Assert.True(watch.Elapsed < limit + Margin, $"{watch.Elapsed}");
+
+        // Read as the construction started and at its first look, where it stopped: it went no further
+        Assert.Equal(2, clock.Readings);
     }
 
-    // ChFi3d's part of the loft's chamfer, and the construction's slowest step between two looks at its token, with room for
-    // a loaded machine
-    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(5);
+    // Where the limit hasn't passed by the clock, it doesn't stop the construction, though its timer never fires: the loft's
+    // chamfer is built as without a limit
+    [Fact]
+    public void A_chamfer_within_its_time_limit_is_built()
+    {
+        Shape loft = Loft();
+        var clock = LimitClock.Still();
+        Result<Built<Shape>> chamfered;
+        using (ChamferMeet.ClockScope(clock))
+        {
+            chamfered = loft.Chamfer(loft.AllEdges(), 0.05, new ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+        }
+        Assert.True(chamfered.IsSuccess, chamfered.Error?.ToString());
+        Assert.True(clock.Readings > 2);
+    }
 
     // The default is the owner's 20 s (decision 2179), named in the message; a short limit is given to the millisecond
     [Fact]
@@ -551,15 +572,37 @@ public class ChamferMeetTests
         KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Chamfer(box.AllEdges(), 1, new ChamferOptions { TimeLimit = limit }));
     }
 
-    // The caller's own cancellation still stops the construction, and as a cancellation, not the limit
+    // The caller's own cancellation still stops the construction, and as a cancellation, not the limit. The caller cancels
+    // as the construction first looks at its limit, so the construction has started and is stopped on any machine (a timer
+    // of 3 s asked the construction to take longer than that, and the timer to fire on time)
     [Fact]
     public void A_callers_cancellation_stops_the_construction_before_its_limit()
     {
         Shape loft = Loft();
-        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.ThrowsAny<OperationCanceledException>(() => loft.Chamfer(loft.AllEdges(), 0.0105, cancellationToken: cancel.Token));
-        Assert.True(watch.Elapsed < ChamferOptions.Default.TimeLimit, $"{watch.Elapsed}");
+        using var cancel = new CancellationTokenSource();
+        var clock = new CancellingClock(cancel);
+        using (ChamferMeet.ClockScope(clock))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => loft.Chamfer(loft.AllEdges(), 0.0105, cancellationToken: cancel.Token));
+        }
+        Assert.Equal(2, clock.Readings);
+    }
+
+    // A clock that stands still, and cancels the caller's token when it's read the second time: at the construction's first look
+    private sealed class CancellingClock(CancellationTokenSource caller) : TimeProvider
+    {
+        private int _readings;
+
+        public int Readings => Volatile.Read(ref _readings);
+
+        public override long GetTimestamp()
+        {
+            if (Interlocked.Increment(ref _readings) == 2)
+            {
+                caller.Cancel();
+            }
+            return 0;
+        }
     }
 
     // The volume proof's sections along an edge (unit 15V) against Pappus: a cylinder's top rim chamfered by d takes off a

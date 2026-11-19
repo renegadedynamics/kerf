@@ -235,16 +235,18 @@ internal static partial class ChamferMeet
 
         // The limit is a deadline joined to the token in force, so a caller's own cancellation still stops it, and as itself
         CancellationToken caller = Cancellation.Current;
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(caller);
-        if (options.TimeLimit != Timeout.InfiniteTimeSpan)
-        {
-            deadline.CancelAfter(options.TimeLimit);
-        }
+        using var deadline = new Deadline(options.TimeLimit, ClockInForce.Value ?? TimeProvider.System);
+        using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, deadline.Token);
+        Deadline? outer = DeadlineInForce.Value;
+        DeadlineInForce.Value = deadline;
         try
         {
-            using (Cancellation.Use(deadline.Token))
+            using (Cancellation.Use(joined.Token))
             {
                 EngineOutcome? built = Attempts(shape, chamfer, specs, referenceFaces, share, ref unproved);
+
+                // Finished past the limit with no look since it passed: late all the same, as the limit says
+                Look();
                 if (built is not null)
                 {
                     unproved = null;
@@ -257,6 +259,85 @@ internal static partial class ChamferMeet
             late = true;
             return null;
         }
+        finally
+        {
+            DeadlineInForce.Value = outer;
+        }
+    }
+
+    // The limit of the construction running on this flow, which its looks read (Look), and the clock it's read on, which
+    // only tests change (ClockScope)
+    private static readonly AsyncLocal<Deadline?> DeadlineInForce = new();
+
+    private static readonly AsyncLocal<TimeProvider?> ClockInForce = new();
+
+    /// <summary>
+    /// For tests: while set, the time limits of constructions started from this execution flow are read on
+    /// <paramref name="clock"/>, not the system's, so a test says when a limit has passed rather than waiting for it. It
+    /// flows as <see cref="Cancellation"/> does. Dispose the returned scope to restore the previous clock.
+    /// </summary>
+    internal static IDisposable ClockScope(TimeProvider clock)
+    {
+        TimeProvider? previous = ClockInForce.Value;
+        ClockInForce.Value = clock;
+        return new ClockRestorer(previous);
+    }
+
+    private sealed class ClockRestorer(TimeProvider? previous) : IDisposable
+    {
+        public void Dispose() => ClockInForce.Value = previous;
+    }
+
+    // A look at the limit and at the token in force, between the construction's steps: throws OperationCanceledException if
+    // either says stop
+    private static void Look()
+    {
+        DeadlineInForce.Value?.Check();
+        Cancellation.ThrowIfRequested();
+    }
+
+    /// <summary>
+    /// The construction's time limit. Its timer cancels the token that the engine's checks deep inside a step read; but a
+    /// timer's callback runs on a thread-pool thread, and with every one busy (the suites side by side, or a host's own
+    /// parallel work) it came seconds late, or after the construction had finished and been returned. So each look of the
+    /// construction also reads the clock, and cancels the token itself once the limit has passed.
+    /// </summary>
+    private sealed class Deadline : IDisposable
+    {
+        private readonly TimeSpan _limit;
+        private readonly TimeProvider _clock;
+        private readonly long _start;
+        private readonly CancellationTokenSource _source;
+
+        public Deadline(TimeSpan limit, TimeProvider clock)
+        {
+            _limit = limit;
+            _clock = clock;
+            _start = clock.GetTimestamp();
+            _source = limit == Timeout.InfiniteTimeSpan ? new CancellationTokenSource() : new CancellationTokenSource(limit, clock);
+        }
+
+        public CancellationToken Token => _source.Token;
+
+        // Cancels the token once the limit has passed by the clock, whether or not the timer has fired
+        public void Check()
+        {
+            if (_limit != Timeout.InfiniteTimeSpan && !_source.IsCancellationRequested && _clock.GetElapsedTime(_start) >= _limit)
+            {
+                _source.Cancel();
+            }
+        }
+
+        public void Dispose() => _source.Dispose();
+    }
+
+    // The progress given to a step that reports as it goes (the fuse): each report is a look at the limit, so the step's own
+    // checks of its range see it
+    private sealed class LimitProgress : IProgress<double>
+    {
+        public static LimitProgress Instance { get; } = new();
+
+        public void Report(double value) => DeadlineInForce.Value?.Check();
     }
 
     // Kerf's own bands for ChFi3d's stripes that are off the chamfer's distance first, and if that isn't built, ChFi3d's (unless
@@ -278,7 +359,7 @@ internal static partial class ChamferMeet
             catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
             {
             }
-            Cancellation.ThrowIfRequested();
+            Look();
             if (!anyOff || offGuide)
             {
                 break;
@@ -291,7 +372,7 @@ internal static partial class ChamferMeet
         try
         {
             MakeChamfer nearer = AlongItsEdges(shape, chamfer, specs, referenceFaces);
-            Cancellation.ThrowIfRequested();
+            Look();
             return Built(shape, nearer, specs, referenceFaces, false, ref anyOff, ref offGuide, share, ref unproved);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
@@ -418,7 +499,7 @@ internal static partial class ChamferMeet
         var off = new List<Stripe>();
         foreach (Stripe stripe in stripes)
         {
-            Cancellation.ThrowIfRequested();
+            Look();
             if (chains.Any(c => c.Stripes.Contains(stripe)))
             {
                 continue;
@@ -749,7 +830,7 @@ internal static partial class ChamferMeet
         result.MakeShell(ref shell);
         foreach (Face piece in fuse.Shape().AllFaces())
         {
-            Cancellation.ThrowIfRequested();
+            Look();
             Point3D p = default;
             Point2D uv = default;
             if (!InFace(piece, ref p, ref uv, context) || Tool.Surface(piece) is not { } surface)
@@ -851,8 +932,8 @@ internal static partial class ChamferMeet
         fuse.SetArguments(arguments);
         fuse.SetToFillHistory(true);
         fuse.SetRunParallel(false);
-        fuse.Build(new ProgressIndicator().Start());
-        Cancellation.ThrowIfRequested();
+        fuse.Build(new ProgressIndicator(progress: LimitProgress.Instance).Start());
+        Look();
         return fuse;
     }
 

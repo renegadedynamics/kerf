@@ -29,7 +29,9 @@ public class UserCasesTests
         Assert.False(ReferenceEquals(first, second), "the second run gave the first run's object");
         if (first is List<(string, Part)> a && second is List<(string, Part)> b)
             Assert.DoesNotContain(a.Zip(b), p => ReferenceEquals(p.First.Item2, p.Second.Item2));
-        Assert.True(c.Read(first).Matches(c.Expected), $"first run: {c.Read(first).Summary()}");
-        Assert.True(c.Read(second).Matches(c.Expected), $"second run: {c.Read(second).Summary()}");
+        // Each shape's measures, to the bit, so a failure says which shape differs and how (the shaft gauges' second run
+        // once gave a face fewer in all, on a macOS runner, and the summary couldn't say which gauge)
+        Assert.True(c.Read(first).Matches(c.Expected), $"first run: {c.Read(first).Exact()}");
+        Assert.True(c.Read(second).Matches(c.Expected), $"second run: {c.Read(second).Exact()}");
     }
 }

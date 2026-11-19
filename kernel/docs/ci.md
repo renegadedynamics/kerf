@@ -63,8 +63,7 @@ run, for want of runners. The tests below are left out of the suites that otherw
 |---|---|---|---|
 | `Foundation: Standard_StreamInputTests.Atoi_is_the_C_runtimes` | out | out | compares with Windows' C runtime's `atoi`, called in `ucrtbase.dll`, which only Windows has |
 | `ModelingData: AdvApp2Var_ApproxAFunc2VarTests.SinCos_C0_ReproducesOcctsUnderestimatedError` | out | out | approximates sin(u)cos(v); the maximum error recorded is Windows' (1.0346934213069106E-05; Linux gives …3022869E-05) |
-| `Kerf.Modeling: ReliabilityTests.A_lofts_chamfer_that_OCCT_cant_build_is_built` | out | out | the volume differs in the fourth decimal: 740.85236 on Linux and macOS, 740.8526 on Windows |
-| `Kerf.Modeling: ReliabilityTests.A_lofts_chamfer_past_its_time_limit_fails_saying_so` | out | out | follows from the one above |
+| `Kerf.Modeling: ReliabilityTests.A_lofts_chamfer_that_OCCT_cant_build_is_built` | out | out | the volume differs in the fourth decimal: 740.85236 on Linux and macOS, 740.8526 on Windows. Off Windows ChFi3d builds this chamfer itself (a limit passed at the construction's first look doesn't stop it on macOS), where on Windows it fails at the loft's top corners and Kerf's own construction builds it |
 | `Kerf.Modeling: ConstructorFailureTests.A_large_triangle_finds_its_sides` | runs | out | on macOS a 3e10 x 4e10 x 5e10 mm triangle fails, "Face can only be created with closed wires" |
 | `Kerf.Modeling: FilletRimSweepTests.Within_tolerance_of_a_limit_is_the_limit_and_it_is_built` | runs | out | at size 10000, a fillet at its limit is refused on macOS as past it |
 | `Kerf.Modeling: FilletRimSweepTests.A_fine_sweep_either_side_changes_outcome_once` | runs | out | the same limit |
@@ -72,16 +71,21 @@ run, for want of runners. The tests below are left out of the suites that otherw
 The three macOS-only differences are real outcomes, not last bits: a triangle 50,000 km across and fillets
 exactly at their limit, so they matter little in practice, but they are recorded (decision 2591).
 
-## Seen to fail once on Windows
+## Tests that failed now and then, and why they no longer can
 
-`Kerf.Modeling: ReliabilityTests.A_lofts_chamfer_past_its_time_limit_fails_saying_so` failed on `windows-latest` in one
-of four runs (16 November 2026; the chamfer succeeded where a 1 s limit should have stopped it) and passed when the job
-was run again. Its sibling's comment gives the chamfer 11 to 14 s on Windows, built by Kerf's own construction after
-ChFi3d fails at the loft's top corners; the limit applies only to that construction, so a run in which ChFi3d builds the
-chamfer has no limit to pass. On Linux and macOS the chamfer is built in 141 ms with a volume of 740.85236, which
-suggests ChFi3d builds it there (inferred, not traced). Which way ChFi3d goes at those tangent corners depends on last bits, and on one Windows runner it went the other way: perhaps
-another processor, whose vector instructions the kernel's SIMD paths use differently (not verified). Rerun the job;
-if it recurs, the test wants a shape that ChFi3d fails on everywhere (decision 2591).
+- **The chamfer's time limit** (`ChamferMeetTests.A_chamfer_past_its_time_limit_stops_there_and_says_so` on Windows, three
+  times in a day; its modelling-layer twin `ReliabilityTests.A_lofts_chamfer_past_its_time_limit_fails_saying_so` once).
+  The limit was a timer on the construction's token, and a timer's callback runs on a thread-pool thread: with every one
+  busy, as when the suites run side by side on a runner of four, it came seconds late (the construction stopped after 6
+  to 8 s against a limit of 1 s) or not before the construction had finished, and the chamfer was built past its limit
+  (8 and 14 s). Reproduced on macOS by holding every pool thread: built in 4.9 s with a limit of 1 s. Now each look of the
+  construction reads the clock as well (decision 7501), and the tests read the limit on a clock of their own that says it
+  has passed, whose timers never fire, so they no longer depend on the machine (decision 7502). The twin chamfers at
+  0.0105, where ChFi3d fails off Windows too, so it runs on all three again (at 0.05 ChFi3d builds the chamfer on macOS
+  and Linux, and no limit applies).
+- **`OSD_ParallelAdditionsTest.A_loop_does_not_wait_for_a_busy_thread_pool`** (macOS and Linux, once). It read the pool's
+  own count of queued items, which other tests' items move too. It now counts the requests for a helper that its own
+  thread left queued (decision 7503).
 
 ## Time and runners
 
