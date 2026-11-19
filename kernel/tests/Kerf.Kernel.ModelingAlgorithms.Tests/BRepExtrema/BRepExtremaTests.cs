@@ -1,12 +1,15 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine.Collections;
+using Kerf.Engine.Extrema;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -662,5 +665,32 @@ public class BRepExtremaTests
         Assert.Equal(global::Kerf.Engine.Foundation.Precision.Infinite(), aProx.Tolerance());
         aProx.Perform();
         Assert.Equal(0.5, aProx.Tolerance(), Tol);
+    }
+    // OCCT #305's curves: arcs of ellipses, as the issue's GC_MakeArcOfEllipse makes them, offset by 1.358370
+    private static Edge Issue305Edge(Point3D centre, double angle, double major, double minor, double u1, double u2)
+    {
+        Direction3D z = new(0, 0, 1);
+        Frame3D frame = new Frame3D(centre, z).Rotated(new Axis3D(centre, z), angle);
+        TrimmedCurve3D arc = GeometryOperations.Arc(new Ellipse3D(frame, major, minor), u1, u2).Value;
+        return global::Kerf.Topology.Edge.FromCurve(new OffsetCurve3D(arc, 1.358370, z)).Value;
+    }
+
+    [Fact]
+    public void OcctIssue305_ExtCC_finds_one_crossing_and_the_edges_distance_both()
+    {
+        // Decision 2643: Extrema_ExtCC keeps OCCT's solutions unless asked for every place; DistanceExtCC asks
+        Edge a = Issue305Edge(new Point3D(-10.1267, -3.83438, 0), 3.05018, 3.28231, 3.22419, 3.74954, 8.81587);
+        Edge b = Issue305Edge(new Point3D(-4.28788, -4.29777, 0), 0.179513, 3.7124, 3.54058, 3.42763, 8.6199);
+        var aNative = new ExtCC(new EdgeCurveAdaptor(a), new EdgeCurveAdaptor(b));
+        Assert.True(aNative.IsDone);
+        Assert.Equal(1, aNative.ExtCount);
+        aNative.Points(1, out POnCurv aP1, out _);
+        Assert.Equal(8.46060153031102, aP1.Parameter(), 1e-12);
+
+        var anEdges = new DistanceExtCC(a, b);
+        Assert.Equal(2, anEdges.ExtCount);
+        Assert.Equal(8.46060153031102, anEdges.ParameterOnE1(1), 1e-12); // the one OCCT finds stays first
+        Assert.InRange(anEdges.ParameterOnE1(2), 3.749540, 4.256173);
+        Assert.True(anEdges.SquareDistance(2) < 1e-18);
     }
 }
