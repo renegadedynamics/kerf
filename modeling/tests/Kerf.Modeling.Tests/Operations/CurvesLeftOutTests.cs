@@ -295,4 +295,45 @@ public class CurvesLeftOutTests
         Assert.DoesNotContain(face.Edges(), e => curves.Any(c => c.Edges().Any(g => g.IsSame(e))));
         Assert.Equal(4, face.Edges().Count);
     }
+
+    // A closed loop that touches itself bounds no single face (decision 2631): it fails saying where, where the fix's
+    // "isn't valid: Bad orientation of subshape" said only that something was wrong; MakeRegions gives each region
+    [Theory]
+    [InlineData("one polyline")]
+    [InlineData("two triangles")]
+    public void ABowTieTouchingAtACornerFailsSayingWhere(string given)
+    {
+        Shape[] curves = given == "one polyline"
+            ? [new Polyline([P(0, 0), P(10, 5), P(10, -5), P(0, 0), P(-10, 5), P(-10, -5)], close: true)]
+            : [new Polyline([P(0, 0), P(10, 5), P(10, -5)], close: true), new Polyline([P(0, 0), P(-10, 5), P(-10, -5)], close: true)];
+        var e = Assert.Throws<ModelingException>(() => MakeFace(curves));
+        Assert.Equal(ModelingDiagnostics.LoopTouchesItself, e.Error.Code);
+        Assert.Equal("modeling.loop-touches-itself", e.Error.Code.ToString());
+        Assert.Contains("MakeFace makes one face from one closed loop, and this loop touches itself at (0, 0, 0)", e.Message);
+        Assert.Contains("MakeRegions", e.Message);
+        Assert.Equal(6, e.Error.Shapes.Length);
+        var regions = MakeRegions(curves).Value;
+        Assert.Equal(2, regions.Faces().Count);
+        Check.AlmostEqual(100, regions.Area, 9);
+    }
+
+    [Fact]
+    public void ANotchReachingTheFarSideFailsSayingWhere()
+    {
+        // The notch's tip touches the bottom side in its middle, not at a corner
+        var e = Assert.Throws<ModelingException>(() => MakeFace([new Polyline([P(0, 0), P(10, 0), P(10, 10), P(6, 10), P(5, 0), P(4, 10), P(0, 10)], close: true)]));
+        Assert.Equal(ModelingDiagnostics.LoopTouchesItself, e.Error.Code);
+        Assert.Contains("touches itself at (5, 0, 0)", e.Message);
+    }
+
+    [Fact]
+    public void AHoleTouchingTheOutsideAtACornerIsStillOneFace()
+    {
+        // The loop runs round the square and the triangle inside it through their shared corner: a valid face, the square
+        // less the triangle, as before
+        var face = MakeFace([new Polyline([P(0, 0), P(10, 0), P(10, 10), P(0, 10)], close: true), new Polyline([P(0, 0), P(5, 2), P(2, 5)], close: true)]);
+        Assert.Single(face.Faces());
+        Assert.True(face.IsValid);
+        Check.AlmostEqual(89.5, face.Area, 9);
+    }
 }

@@ -13,7 +13,8 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// <summary>
 /// A periodic B-spline with a corner at its seam reads C1, its continuity being its inner knots' as OCCT's (decision
 /// 2440). The public operations that read it, run on it and on the same curve clamped (whose corner is a vertex and
-/// whose continuity is right): each gives the clamped curve's result, or fails as the clamped one does.
+/// whose continuity is right): each gives the clamped curve's result, or fails as the clamped one does. The prism's offset
+/// inwards fails with a result (decision 2634).
 /// </summary>
 public class PeriodicSeamCornerTests
 {
@@ -72,6 +73,24 @@ public class PeriodicSeamCornerTests
         {
             var anOptions = new SweepOptions { MakeSolid = true, Transition = aMode };
             Assert.Equal(Sweeps.Sweep(aProfile, aClampedFace.OuterWire, anOptions).IsSuccess, Sweeps.Sweep(aProfile, aFace.OuterWire, anOptions).IsSuccess);
+        }
+    }
+
+    [Fact]
+    public void The_prisms_offset_inwards_fails_with_a_result_where_it_threw()
+    {
+        // OCCT's join is done and leaves no shape, for either curve: a failure, checked or not (decision 2634), where the check
+        // threw InvalidOperationException ("the shape is null") on it
+        foreach (BSplineCurve3D aCurve in new[] { Periodic(), Periodic().WithNotPeriodic() })
+        {
+            Shape aSolid = FaceOf(aCurve).Extrude(new Vector3D(0, 0, 3)).Value.Shape;
+            foreach (OffsetOptions anOptions in new[] { OffsetOptions.Default, OffsetOptions.Default with { CheckResult = false } })
+            {
+                Result<Built<Shape>> anOffset = aSolid.Offset(-0.3, anOptions);
+                Assert.False(anOffset.IsSuccess);
+                Assert.Equal(OffsetOperations.Failed, anOffset.Error!.Code);
+                Assert.Contains("made no shape", anOffset.Error.Message);
+            }
         }
     }
 

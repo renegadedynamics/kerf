@@ -62,6 +62,13 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode CurvesLeftOut { get; } = new("modeling.curves-left-out");
 
+    /// <summary>
+    /// The closed loop given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> touches itself (two lobes meeting at a
+    /// corner, a notch reaching the far side), so it bounds no single face; <c>MakeRegions</c> gives a face for each region.
+    /// The loop's edges are the diagnostic's shapes: <c>modeling.loop-touches-itself</c>.
+    /// </summary>
+    public static DiagnosticCode LoopTouchesItself { get; } = new("modeling.loop-touches-itself");
+
     /// <summary>An arc or line meant to end at a limit, or at another curve, never meets it: <c>modeling.limit-not-reached</c>.</summary>
     public static DiagnosticCode LimitNotReached { get; } = new("modeling.limit-not-reached");
 

@@ -99,4 +99,19 @@ public class OffsetCloseUpTests
         // inwards: it grows
         Assert.Equal(38 * 18 - Math.PI * 25, Offset(plate, -1).Value.Area, 6);
     }
+
+    // OCCT's join is done and leaves no shape: the kernel's offset.failed ("it made no shape", decision 2634) after the
+    // modelling layer's, where the kernel's check threw on the null shape and it came out as engine.null-object
+    [Theory]
+    [InlineData("cylinder", -5.0)]
+    [InlineData("cylinder", -6.0)]
+    [InlineData("holed box", 4.0)]
+    public void A_solid_offset_that_makes_no_shape_fails_saying_so(string what, double amount)
+    {
+        Part part = what == "cylinder" ? new Cylinder(5, 10) : new Box(20, 20, 10) - new Cylinder(3, 10);
+        var made = Offset(part, amount);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.OffsetFailed, made.Error!.Code);
+        Assert.Contains(made.Diagnostics, d => d.Code.ToString() == "offset.failed" && d.Message.Contains("it made no shape"));
+    }
 }
