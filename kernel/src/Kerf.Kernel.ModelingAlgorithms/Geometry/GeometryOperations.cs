@@ -386,12 +386,18 @@ public static partial class GeometryOperations
                 for (int i = 1; i <= intersection.NbPoints(); i++)
                 {
                     var hit = intersection.Intersector().Point(i);
-                    hits.Add(new CurveCurveHit2D(hit.Value(), hit.ParamOnFirst(), hit.ParamOnSecond()));
+                    var found = new CurveCurveHit2D(hit.Value(), hit.ParamOnFirst(), hit.ParamOnSecond());
+                    // Kerf (OCCT #402, decision 33103): one crossing found twice, at parameters apart where a curve's parameter is slow, is
+                    // one hit: the two points within the tolerance, and each curve within it of them between their parameters
+                    if (!hits.Any(h => SameCrossing(first, other, h, found, tolerance)))
+                    {
+                        hits.Add(found);
+                    }
                 }
                 ImmutableArray<Diagnostic> warnings = intersection.NbSegments() > 0
                     ? [Diagnostic.Warning(new DiagnosticCode("geometry.curves-overlap"), $"The curves overlap along {intersection.NbSegments()} stretch(es), which aren't points.")]
                     : [];
-                return Result<ImmutableArray<CurveCurveHit2D>>.Success(hits.MoveToImmutable(), warnings);
+                return Result<ImmutableArray<CurveCurveHit2D>>.Success(hits.ToImmutable(), warnings);
             });
         }
 
@@ -515,6 +521,13 @@ public static partial class GeometryOperations
         ErrorType.NullAngle or ErrorType.BadAngle => "The angles don't make an arc.",
         _ => $"The curve can't be constructed ({FailureDiagnostics.Kebab(status.ToString())}).",
     };
+
+    // Two hits that are one crossing: their points within the tolerance, and each curve's point halfway between their
+    // parameters within it too, which a curve passing the same point twice (a loop) isn't
+    private static bool SameCrossing(Curve2D first, Curve2D other, CurveCurveHit2D a, CurveCurveHit2D b, double tolerance)
+        => a.Point.DistanceTo(b.Point) <= tolerance
+           && first.Value(0.5 * (a.FirstParameter + b.FirstParameter)).DistanceTo(a.Point) <= tolerance
+           && other.Value(0.5 * (a.SecondParameter + b.SecondParameter)).DistanceTo(a.Point) <= tolerance;
 
     // The engine's failures inside a geometry operation as a failed result (decision 1369's step 2, for values)
     private static Result<T> Guarded<T>(DiagnosticCode code, Func<Result<T>> run)

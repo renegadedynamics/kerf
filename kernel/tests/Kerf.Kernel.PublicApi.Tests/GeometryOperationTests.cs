@@ -151,6 +151,29 @@ public class GeometryOperationTests
     }
 
     [Fact]
+    public void A_crossing_at_a_polylines_knot_is_one_hit_and_a_loop_through_one_point_is_two()
+    {
+        // OCCT #402 (decision 33103): a straight degree-1 B-spline of 900 poles, as the issue's, crossed by a line at its knot
+        // 873 was found twice, at 872.99997 and 873, 1.7e-11 apart, from the spans either side
+        var poles = Enumerable.Range(0, 900).Select(i => new Point2D(0.10435236871426513, i * 0.0005000000037149125)).ToArray();
+        var knots = Enumerable.Range(0, 900).Select(i => (double)i).ToArray();
+        var multiplicities = Enumerable.Range(0, 900).Select(i => i is 0 or 899 ? 2 : 1).ToArray();
+        var polyline = new BSplineCurve2D(poles, knots, multiplicities, 1);
+        var line = new LineCurve2D(new Point2D(0.9630922579838493, 0.43736918812354864), new Direction2D(-0.9999994877436186, -0.0010121820490842327));
+        var hits = polyline.Intersect(line).Value;
+        Assert.Single(hits);
+        Assert.Equal(873, hits[0].FirstParameter, 4);
+
+        // A curve through the same point twice keeps both: the curve between them is far from the point
+        var loop = new BSplineCurve2D([new(0, 0), new(4, 4), new(4, -4), new(0, 0)], [0.0, 1.0], [4, 4], 3);
+        var across = new LineCurve2D(new Point2D(0, -1), new Direction2D(0, 1));
+        var both = loop.Intersect(across).Value;
+        Assert.Equal(2, both.Length);
+        Assert.Equal(0, Math.Min(both[0].FirstParameter, both[1].FirstParameter), 9);
+        Assert.Equal(1, Math.Max(both[0].FirstParameter, both[1].FirstParameter), 9);
+    }
+
+    [Fact]
     public void A_surface_says_whether_it_is_planar()
     {
         Assert.True(new PlaneSurface(XY).TryGetPlane(Tolerances.Confusion, out Plane3D plane));
