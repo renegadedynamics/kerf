@@ -134,6 +134,8 @@ public class NumericsTests
             .Line("l1", new(0.3, -0.2), new(9.7, 1.4)).Line("l2", new(1.1, 4.8), new(8.2, 7.3))
             .Circle("c1", new(2.2, 9.1), 3.3).Arc("a1", new(12.1, 3.2), new(15.4, 2.9), new(11.6, 6.8))
             .Arc("a2", new(20.3, -4.1), new(23.2, -3.3), new(18.4, -1.2)).Point("p", new(4.4, 2.6)).Point("q", new(-3.1, 5.5));
+        var e = b.Ellipse("e1", new(-6.2, -3.3), new(-1.4, -1.1), 2.1)
+                 .EllipseArc("e2", new(3.1, 11.2), new(4.3, 15.9), 2.4, new(6.1, 12.4), new(0.6, 13.1));
         return new()
         {
             ["coincident"] = b.Coincident("k", "p", "l1.end"),
@@ -158,6 +160,19 @@ public class NumericsTests
                              .HorizontalDistance("k4", "p", "q", 1).VerticalDistance("k5", "q", "p", 2),
             ["length radius diameter"] = b.Length("k", "l1", 4).Radius("k2", "c1", 2).Radius("k3", "a1", 2).Diameter("k4", "a2", 3),
             ["angle and sweep"] = b.Angle("k", "l1", "l2", 37).Sweep("k2", "a1", 123),
+            ["on ellipse"] = e.On("k", "p", "e1").On("k2", "q", "e2"),
+            ["elliptical arc's own"] = e,
+            ["tangent line ellipse"] = e.Tangent("k", "l1", "e1").Tangent("k2", "e2", "l2"),
+            ["tangent line ellipse at a point"] = e.Coincident("j", "l1.end", "e2.start").Tangent("k", "l1", "e2"),
+            ["tangent at elliptical ends"] = e.Tangent("k", "l1.end", "e2.start").Tangent("k2", "e2.end", "a1.start").Tangent("k3", "a2.end", "e2.start"),
+            ["tangent ellipses at a point"] = e.On("j", "p", "e1").On("j2", "p", "e2").Tangent("k", "e1", "e2")
+                                               .On("j3", "q", "e1").On("j4", "q", "c1").Tangent("k2", "c1", "e1"),
+            ["ellipse axis"] = e.Horizontal("k", "e1").Vertical("k2", "e2").Angle("k3", "l1", "e1", 25).Parallel("k4", "e2", "l2"),
+            ["ellipse radii"] = e.MajorRadius("k", "e1", 4).MinorRadius("k2", "e2", 1.5),
+            ["concentric ellipses"] = e.Concentric("k", "e1", "c1").Concentric("k2", "e2", "e1"),
+            ["midpoint of an elliptical arc"] = e.Midpoint("k", "p", "e2"),
+            ["symmetric about an ellipse"] = e.Symmetric("k", "p", "q", "e1"),
+            ["fix ellipses"] = e.Fix("k", "e1").Fix("k2", "e2").WithPoint("e2.end", new(1, 13)).WithPoint("e1.major", new(-2, 2)),
         };
     }
 }

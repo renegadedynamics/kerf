@@ -26,6 +26,37 @@ internal enum TermKind : byte
 
     /// <summary>dot(P − (S + E)/2, S − E)/|S − E|: P's signed distance from the perpendicular bisector of SE. P, S, E at <c>I0..I2</c>.</summary>
     Bisector,
+
+    /// <summary>
+    /// A point on an ellipse (unit 19D1): |P'| − a, P' the point in the ellipse's frame stretched to a circle of radius a.
+    /// P at <c>I0</c>; the ellipse's centre at <c>I1</c> (its major axis's end following), its minor radius at <c>I2</c>.
+    /// </summary>
+    EllipseOn,
+
+    /// <summary>
+    /// A line tangent to an ellipse, in its stretched frame: s·cross(A', B')/|B' − A'| − a. A, B at <c>I0</c>, <c>I1</c>;
+    /// the ellipse's centre at <c>I2</c>, its minor radius at <c>I3</c>; s in <c>D0</c>.
+    /// </summary>
+    EllipseLine,
+
+    /// <summary>
+    /// A line along an ellipse's tangent at P: −dot(w, B − A)/|B − A|, w the ellipse's normal there. P at <c>I0</c>; the
+    /// ellipse's centre at <c>I1</c>, its minor radius at <c>I1</c> + <c>D0</c>; A, B at <c>I2</c>, <c>I3</c>.
+    /// </summary>
+    EllipseNormal,
+
+    /// <summary>
+    /// Two curves' normals in line at P₁ and P₂: cross(w₁, w₂)/|w₂|. P₁ at <c>I0</c> on the ellipse of centre <c>I1</c>
+    /// and minor radius at <c>I1</c> + <c>D0</c>; P₂ at <c>I2</c> on the ellipse of centre <c>I3</c> and minor radius at
+    /// <c>I3</c> + <c>D1</c>, or, if <c>D1</c> is -1, the circle or arc of centre <c>I3</c> (w₂ = P₂ − c₂).
+    /// </summary>
+    EllipseCross,
+
+    /// <summary>
+    /// P's signed distance from the bisector of an elliptical arc, in the stretched frame: dot(P' − (S' + E')/2, S' − E')/|S' − E'|.
+    /// P, S, E at <c>I0..I2</c>; the ellipse's centre at <c>I3</c>, its minor radius at <c>I3</c> + <c>D0</c>.
+    /// </summary>
+    EllipseBisector,
 }
 
 /// <summary>
@@ -43,6 +74,20 @@ internal readonly record struct Term(TermKind Kind, int I0 = -1, int I1 = -1, in
     public static Term Angle(int a1, int b1, int a2, int b2, double cos, double sin) => new(TermKind.Angle, a1, b1, a2, b2, cos, sin);
 
     public static Term Bisector(int p, int s, int e) => new(TermKind.Bisector, p, s, e);
+
+    // An ellipse is given by its centre's index c (its major axis's end at c + 2) and its minor radius's index b; where a
+    // term has no index left for b, it keeps b − c, a small whole number, exactly, in a coefficient (so a term stays four
+    // indices and three coefficients, and a row the size it was before ellipses)
+    public static Term EllipseOn(int p, int c, int b) => new(TermKind.EllipseOn, p, c, b);
+
+    public static Term EllipseLine(int a, int bEnd, int c, int b, double side) => new(TermKind.EllipseLine, a, bEnd, c, b, side);
+
+    public static Term EllipseNormal(int p, int c, int b, int a, int bEnd) => new(TermKind.EllipseNormal, p, c, a, bEnd, b - c);
+
+    public static Term EllipseCross(int p1, int c1, int b1, int p2, int c2, int b2) =>
+        new(TermKind.EllipseCross, p1, c1, p2, c2, b1 - c1, b2 < 0 ? -1 : b2 - c2);
+
+    public static Term EllipseBisector(int p, int s, int e, int c, int b) => new(TermKind.EllipseBisector, p, s, e, c, b - c);
 }
 
 /// <summary>
@@ -221,6 +266,9 @@ internal static partial class Equations
 
                 return dot / length;
             }
+
+            case >= TermKind.EllipseOn:
+                return EllipseTerm(t, x, g);
 
             default:
                 return 0;

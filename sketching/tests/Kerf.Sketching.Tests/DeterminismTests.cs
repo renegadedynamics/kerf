@@ -9,7 +9,7 @@ namespace Kerf.Sketching.Tests;
 /// </summary>
 public class DeterminismTests
 {
-    public static TheoryData<string> Names => ["rectangle", "slot", "L bracket", "hexagon", "rounded rectangle"];
+    public static TheoryData<string> Names => ["rectangle", "slot", "L bracket", "hexagon", "rounded rectangle", "tangent to an ellipse", "elliptical slot"];
 
     private static ConstrainedSketch Sketch(string name) => name switch
     {
@@ -17,6 +17,8 @@ public class DeterminismTests
         "slot" => ClassicSketches.SlotSketch(),
         "L bracket" => ClassicSketches.LBracket(),
         "hexagon" => ClassicSketches.Hexagon(),
+        "tangent to an ellipse" => EllipseTests.TangentToEllipse(),
+        "elliptical slot" => EllipseTests.EllipticalSlot(),
         _ => ClassicSketches.RoundedRectangle(),
     };
 
@@ -73,6 +75,7 @@ public class DeterminismTests
     /// The solved numbers, recorded on Windows x64 (.NET 10, RyuJIT): a hash of their bits. A change here is a change of
     /// results, to be meant and recorded (the browser check prints the same hashes). Unit 17C's sparse solve and Newton
     /// nearest-point phase changed them all (decision 2511): the same positions to within 10⁻¹² mm, other last bits.
+    /// The two ellipse sketches are unit 19D1's (EllipseTests), whose rows' derivatives come from <c>Jet</c>.
     /// </summary>
     [Theory]
     [InlineData("rectangle", "c80239da8deb6d9d")]
@@ -80,6 +83,8 @@ public class DeterminismTests
     [InlineData("L bracket", "bfb9fd82eadd0b04")]
     [InlineData("hexagon", "f9cb60fdcdabde94")]
     [InlineData("rounded rectangle", "03f8bb868756c894")]
+    [InlineData("tangent to an ellipse", "4c9c4e6f2096c517")]
+    [InlineData("elliptical slot", "d08b6f3b3c50a76e")]
     public void The_solved_bits_are_those_recorded(string name, string hash)
     {
         Assert.Equal(hash, Hash(Bits(Solved(Sketch(name)))));

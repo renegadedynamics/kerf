@@ -10,7 +10,9 @@ namespace Kerf.Sketching.Tests;
 public class SparseNumericsTests
 {
     // Every kind of term with second derivatives, over 16 variables (eight points)
-    public static TheoryData<string> Terms => ["distance", "point-line", "point-line midpoint", "angle", "angle 30", "bisector", "sum"];
+    public static TheoryData<string> Terms => ["distance", "point-line", "point-line midpoint", "angle", "angle 30", "bisector", "sum",
+                                               "ellipse on", "ellipse line", "ellipse normal", "ellipse cross", "ellipse cross circle",
+                                               "ellipse bisector", "ellipse shared", "ellipse sum"];
 
     private static Row RowOf(string name) => name switch
     {
@@ -20,7 +22,16 @@ public class SparseNumericsTests
         "angle" => new Row(0, Term.Angle(0, 2, 4, 6, 0, 1)),
         "angle 30" => new Row(0, Term.Angle(8, 10, 12, 14, Math.Sqrt(3) / 2, 0.5)),
         "bisector" => new Row(0, Term.Bisector(4, 0, 2)),
-        _ => new Row(0, Term.Distance(0, 2), Term.Angle(0, 2, 4, 6, 1, 0), Term.Linear(3, 2, 5, -1), 0.25),
+        "sum" => new Row(0, Term.Distance(0, 2), Term.Angle(0, 2, 4, 6, 1, 0), Term.Linear(3, 2, 5, -1), 0.25),
+        // Ellipses (unit 19D1): the centre at c, its major axis's end at c + 2, the minor radius at b
+        "ellipse on" => new Row(0, Term.EllipseOn(0, 2, 6)),
+        "ellipse line" => new Row(0, Term.EllipseLine(0, 2, 4, 8, -1)),
+        "ellipse normal" => new Row(0, Term.EllipseNormal(0, 2, 6, 8, 10)),
+        "ellipse cross" => new Row(0, Term.EllipseCross(0, 2, 6, 8, 10, 14)),
+        "ellipse cross circle" => new Row(0, Term.EllipseCross(0, 2, 6, 8, 10, -1)),
+        "ellipse bisector" => new Row(0, Term.EllipseBisector(0, 8, 10, 2, 6)),
+        "ellipse shared" => new Row(0, Term.EllipseCross(0, 2, 6, 0, 8, 12)),   // one point on both, as a point On two ellipses
+        _ => new Row(0, Term.EllipseOn(4, 0, 15), Term.EllipseNormal(8, 0, 15, 10, 12), Term.Distance(0, 2), 0.5),
     };
 
     private struct DenseSink(double[,] h) : IHessianSink

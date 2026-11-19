@@ -25,7 +25,7 @@ public static partial class SketchCodes
 
     /// <summary>
     /// The solved geometry has collapsed (an error): <c>sketching.degenerate</c>. A line of no length, a circle or arc of
-    /// no radius, an arc whose ends meet; no edge can be made of it.
+    /// no radius, an arc whose ends meet, an ellipse of no major or minor radius; no edge can be made of it.
     /// </summary>
     public static DiagnosticCode Degenerate { get; } = new("sketching.degenerate");
 }
@@ -133,11 +133,14 @@ public sealed partial class SketchSolution
     }
 
     /// <summary>
-    /// The solved lines, circles and arcs as Kerf edges in the sketch's plane, in the order they were added, each with its
-    /// entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c> take. The edges are made on each
-    /// call, through the kernel (whose arithmetic may differ in the last bits between platforms, unlike the solved
-    /// numbers). A circle is a whole circle; an arc runs counter-clockwise from its start to its end, which are its solved
-    /// points exactly. In a failure's solution, entities that have collapsed are left out.
+    /// The solved lines, circles, arcs, ellipses and elliptical arcs as Kerf edges in the sketch's plane, in the order they
+    /// were added, each with its entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c> take. The
+    /// edges are made on each call, through the kernel (whose arithmetic may differ in the last bits between platforms,
+    /// unlike the solved numbers). A circle is a whole circle; an arc runs counter-clockwise from its start to its end,
+    /// which are its solved points exactly. An ellipse is <c>Edge.MakeEllipse</c>'s, centred on its centre with its x
+    /// axis along the major axis; an elliptical arc is the same ellipse's, counter-clockwise from the ellipse's point at
+    /// its start's parameter to its end's, which are its solved points within the solve's residual. In a failure's
+    /// solution, entities that have collapsed are left out.
     /// </summary>
     public ImmutableArray<SketchEdge> Edges()
     {
@@ -151,8 +154,8 @@ public sealed partial class SketchSolution
         return edges.ToImmutable();
     }
 
-    /// <summary>One solved line, circle or arc as a Kerf edge, as <see cref="Edges"/> makes it.</summary>
-    /// <exception cref="ArgumentException"><paramref name="curve"/> isn't a line, circle or arc of the sketch.</exception>
+    /// <summary>One solved line, circle, arc, ellipse or elliptical arc as a Kerf edge, as <see cref="Edges"/> makes it.</summary>
+    /// <exception cref="ArgumentException"><paramref name="curve"/> isn't a curve of the sketch.</exception>
     /// <exception cref="InvalidOperationException">The curve has collapsed (in a failure's solution).</exception>
     public Edge Edge(string curve)
     {
@@ -172,6 +175,10 @@ public sealed partial class SketchSolution
                 return Kerf.Topology.Edge.MakeLine(Global(Plane, line.Start), Global(Plane, line.End));
             case SketchCircle circle:
                 return Kerf.Topology.Edge.MakeCircle(circle.Radius, Plane.WithOrigin(Global(Plane, circle.Center)));
+            case SketchEllipse ellipse:
+                return MakeEllipse(ellipse, null);
+            case SketchEllipseArc ellipseArc:
+                return MakeEllipse(ellipseArc, ellipseArc);
             default:
             {
                 // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise
@@ -182,6 +189,27 @@ public sealed partial class SketchSolution
                 var middle = new Point2D(arc.Center.X + r * qy / chord, arc.Center.Y - r * qx / chord);
                 return Kerf.Topology.Edge.MakeThreePointArc(Global(Plane, arc.Start), Global(Plane, middle), Global(Plane, arc.End));
             }
+        }
+    }
+
+    // Edge.MakeEllipse in the plane at the centre with its x axis along the major axis (it turns the ellipse a quarter
+    // turn itself if the minor radius is the larger); an arc from its start's parameter to its end's, counter-clockwise,
+    // the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes
+    private Edge MakeEllipse(IEllipse ellipse, SketchEllipseArc? arc)
+    {
+        double mx = ellipse.Major.X - ellipse.Center.X, my = ellipse.Major.Y - ellipse.Center.Y;
+        double a = Math.Sqrt(mx * mx + my * my), b = ellipse.MinorRadius;
+        var xDir = Plane.XDir * (mx / a) + Plane.YDir * (my / a);
+        var plane = new Plane(Global(Plane, ellipse.Center), xDir, Plane.ZDir);
+        if (arc is null)
+            return Kerf.Topology.Edge.MakeEllipse(a, b, plane);
+        return Kerf.Topology.Edge.MakeEllipse(a, b, plane, Parameter(arc.Start), Parameter(arc.End));
+
+        double Parameter(Point2D p)
+        {
+            double dx = p.X - ellipse.Center.X, dy = p.Y - ellipse.Center.Y;
+            double x = (dx * mx + dy * my) / a, y = (mx * dy - my * dx) / a;
+            return Math.Atan2(y / b, x / a) * (180 / Math.PI);
         }
     }
 

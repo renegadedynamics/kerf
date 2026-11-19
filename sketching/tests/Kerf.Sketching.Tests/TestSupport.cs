@@ -47,6 +47,18 @@ internal static class TestSupport
                     Add(a.Start);
                     Add(a.End);
                     break;
+                case SketchEllipse el:
+                    Add(el.Center);
+                    Add(el.Major);
+                    bits.Add(BitConverter.DoubleToInt64Bits(el.MinorRadius));
+                    break;
+                case SketchEllipseArc ea:
+                    Add(ea.Center);
+                    Add(ea.Major);
+                    Add(ea.Start);
+                    Add(ea.End);
+                    bits.Add(BitConverter.DoubleToInt64Bits(ea.MinorRadius));
+                    break;
             }
         }
 

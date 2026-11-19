@@ -10,7 +10,7 @@ internal static partial class Equations
     /// <summary>The variables <paramref name="row"/> reads, sorted and distinct.</summary>
     public static int[] Variables(in Row row)
     {
-        Span<int> buffer = stackalloc int[24];
+        Span<int> buffer = stackalloc int[3 * 2 * Numerics.Jet.Capacity];
         int count = 0;
         Collect(row.T1, buffer, ref count);
         Collect(row.T2, buffer, ref count);
@@ -59,6 +59,9 @@ internal static partial class Equations
                 Point(t.I0, into, ref count);
                 Point(t.I1, into, ref count);
                 Point(t.I2, into, ref count);
+                break;
+            case >= TermKind.EllipseOn:
+                CollectEllipse(t, into, ref count);
                 break;
         }
 
@@ -128,6 +131,10 @@ internal static partial class Equations
                     return;
                 break;
             }
+
+            case >= TermKind.EllipseOn:
+                EllipseHessian(t, weight, x, ref sink);
+                return;
 
             case TermKind.Bisector:
             {

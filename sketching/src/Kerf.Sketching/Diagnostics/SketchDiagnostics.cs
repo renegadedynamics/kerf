@@ -92,10 +92,10 @@ internal static class SketchDiagnostics
                     maxY = Math.Max(maxY, y);
                 }
 
-                if (entity is SketchCircle)
+                if (entity.ScalarCount > 0)
                 {
                     int r = o + 2 * names.Length;
-                    Labels[r] = entity.Id + ".radius";
+                    Labels[r] = entity.Id + (entity is IEllipse ? ".minor" : ".radius");
                     EntityOf[r] = e;
                     radius = Math.Max(radius, system.Start[r]);
                 }
@@ -424,7 +424,40 @@ internal static class SketchDiagnostics
                 case TermKind.Bisector:
                     Length(x, t.I1, t.I2, ref rho);
                     break;
+                case TermKind.EllipseOn:
+                    Ellipse(x, t.I1, t.I2, ref rho);
+                    break;
+                case TermKind.EllipseLine:
+                    Length(x, t.I0, t.I1, ref rho);
+                    Ellipse(x, t.I2, t.I3, ref rho);
+                    break;
+                case TermKind.EllipseNormal:
+                    Ellipse(x, t.I1, Equations.Minor(t.I1, t.D0), ref rho);
+                    Length(x, t.I2, t.I3, ref rho);
+                    break;
+                case TermKind.EllipseCross:
+                    Ellipse(x, t.I1, Equations.Minor(t.I1, t.D0), ref rho);
+                    if (t.D1 >= 0)
+                        Ellipse(x, t.I3, Equations.Minor(t.I3, t.D1), ref rho);
+                    else
+                        Length(x, t.I3, t.I2, ref rho);
+                    break;
+                case TermKind.EllipseBisector:
+                    Length(x, t.I1, t.I2, ref rho);
+                    Ellipse(x, t.I3, Equations.Minor(t.I3, t.D0), ref rho);
+                    break;
             }
+        }
+
+        // An ellipse's least radius of curvature, b²/a at the ends of its major axis (a²/b at its minor's, if b > a)
+        static void Ellipse(double[] x, int c, int b, ref double rho)
+        {
+            double mx = x[c + 2] - x[c], my = x[c + 3] - x[c + 1];
+            double major = Math.Sqrt(mx * mx + my * my), minor = Math.Abs(x[b]);
+            double small = Math.Min(major, minor), large = Math.Max(major, minor);
+            double least = large == 0 ? 0 : small * small / large;
+            if (least > ConstrainedSketch.Tolerance && least < rho)
+                rho = least;
         }
 
         static void Length(double[] x, int p, int q, ref double rho)
@@ -815,7 +848,7 @@ internal static class SketchDiagnostics
         foreach (var e in system.Entities)
         {
             int o = system.Offset(e.Id);
-            int count = e is SketchCircle ? 3 : 2 * e.PointNames.Length;
+            int count = e.CoordinateCount;
             if (SketchSolver.IsDegenerate(e.With(x.AsSpan(o, count)), out _))
                 return true;
         }
@@ -1185,6 +1218,8 @@ internal static class SketchDiagnostics
     {
         var first = sketch.Entity(tangent.First);
         var second = sketch.Entity(tangent.Second);
+        if (first is SketchLine tangentLine && second is IEllipse ellipse)
+            return EllipseGeometry.LineTouch(ellipse, tangentLine.Start, tangentLine.End);
         if (first is SketchLine line)
         {
             var (c, _) = Round(second);
@@ -1240,6 +1275,23 @@ internal static class SketchDiagnostics
         // Arcs: which side of the chord the centre is on, less or more than a half turn
         foreach (var entity in drawn.Entities.OrderBy(e => e.Id, StringComparer.Ordinal))
         {
+            if (entity is SketchEllipseArc beforeArc)
+            {
+                var afterArc = (SketchEllipseArc)solved.Entity(entity.Id);
+                if (Differ(Bulge(beforeArc.Center, beforeArc.Start, beforeArc.End), Bulge(afterArc.Center, afterArc.Start, afterArc.End)))
+                    Flip($"'{entity.Id}' bulges the other way (more or less than half its ellipse, the reverse of the drawing)", null, entity.Id);
+            }
+
+            if (entity is IEllipse beforeEllipse)
+            {
+                // An ellipse whose minor radius has become the larger: the same ellipse, its axes' roles swapped (unit 19D1)
+                var afterEllipse = (IEllipse)solved.Entity(entity.Id);
+                double b = SketchEntity.Distance(beforeEllipse.Center, beforeEllipse.Major) - beforeEllipse.MinorRadius;
+                double a = SketchEntity.Distance(afterEllipse.Center, afterEllipse.Major) - afterEllipse.MinorRadius;
+                if (Differ(b, a))
+                    Flip($"'{entity.Id}' has its minor radius {(a < 0 ? "the larger, drawn the smaller" : "the smaller, drawn the larger")}: its major axis is now its minor", null, entity.Id);
+            }
+
             if (entity is not SketchArc before)
                 continue;
             var after = (SketchArc)solved.Entity(entity.Id);
@@ -1265,8 +1317,8 @@ internal static class SketchDiagnostics
                 case SketchConstraintKind.Horizontal or SketchConstraintKind.Vertical when refs.Length == 1:
                 {
                     int axis = k.Kind == SketchConstraintKind.Horizontal ? 0 : 1;
-                    var l0 = (SketchLine)drawn.Entity(refs[0]);
-                    var l1 = (SketchLine)solved.Entity(refs[0]);
+                    var l0 = SketchEntity.Axis(drawn.Entity(refs[0]));
+                    var l1 = SketchEntity.Axis(solved.Entity(refs[0]));
                     double b = axis == 0 ? l0.End.X - l0.Start.X : l0.End.Y - l0.Start.Y;
                     double a = axis == 0 ? l1.End.X - l1.Start.X : l1.End.Y - l1.Start.Y;
                     if (Differ(b, a))
@@ -1297,7 +1349,7 @@ internal static class SketchDiagnostics
                     break;
                 }
 
-                case SketchConstraintKind.Symmetric when !refs[2].Contains('.') && drawn.Entity(refs[2]) is SketchLine:
+                case SketchConstraintKind.Symmetric when !refs[2].Contains('.') && drawn.Entity(refs[2]) is SketchLine or IEllipse:
                 {
                     if (Differ(SideOf(drawn, refs[0], refs[2]), SideOf(solved, refs[0], refs[2])))
                         Flip($"'{k.Id}' has '{refs[0]}' and '{refs[1]}' swapped across '{refs[2]}'", k.Id, EntityId(refs[0]), EntityId(refs[1]), refs[2]);
@@ -1323,10 +1375,12 @@ internal static class SketchDiagnostics
     }
 
     // cross(S − c, E − c)/|E − c|: positive for less than a half turn
-    private static double Bulge(SketchArc arc)
+    private static double Bulge(SketchArc arc) => Bulge(arc.Center, arc.Start, arc.End);
+
+    private static double Bulge(Point2D center, Point2D start, Point2D end)
     {
-        double ux = arc.Start.X - arc.Center.X, uy = arc.Start.Y - arc.Center.Y;
-        double vx = arc.End.X - arc.Center.X, vy = arc.End.Y - arc.Center.Y;
+        double ux = start.X - center.X, uy = start.Y - center.Y;
+        double vx = end.X - center.X, vy = end.Y - center.Y;
         double length = Math.Sqrt(vx * vx + vy * vy);
         return length == 0 ? 0 : (ux * vy - uy * vx) / length;
     }
@@ -1359,8 +1413,8 @@ internal static class SketchDiagnostics
     // dot(d₁, d₂)/|d₂| or cross(d₁, d₂)/|d₂| of two lines
     private static double PairSign(ConstrainedSketch sketch, ImmutableArray<string> refs, bool dot)
     {
-        var l1 = (SketchLine)sketch.Entity(refs[0]);
-        var l2 = (SketchLine)sketch.Entity(refs[1]);
+        var l1 = SketchEntity.Axis(sketch.Entity(refs[0]));
+        var l2 = SketchEntity.Axis(sketch.Entity(refs[1]));
         double ux = l1.End.X - l1.Start.X, uy = l1.End.Y - l1.Start.Y, vx = l2.End.X - l2.Start.X, vy = l2.End.Y - l2.Start.Y;
         double length = Math.Sqrt(vx * vx + vy * vy);
         if (length == 0)
@@ -1368,7 +1422,8 @@ internal static class SketchDiagnostics
         return (dot ? ux * vx + uy * vy : ux * vy - uy * vx) / length;
     }
 
-    // At end points: a line and an arc, cross(P − c, d)/|d|; two arcs, dot(P₁ − c₁, P₂ − c₂)/|P₂ − c₂|
+    // At end points: a line and an arc, cross(P − c, d)/|d|; two arcs, dot(P₁ − c₁, P₂ − c₂)/|P₂ − c₂|; an elliptical
+    // arc's normal at its end in place of P − c
     private static double TangentSign(ConstrainedSketch sketch, string first, string second)
     {
         var (ea, ia) = sketch.ResolvePoint(first, nameof(first));
@@ -1376,23 +1431,29 @@ internal static class SketchDiagnostics
         if (ea is SketchLine || eb is SketchLine)
         {
             var (line, arc, index) = ea is SketchLine ? ((SketchLine)ea, eb, ib) : ((SketchLine)eb, ea, ia);
-            Point2D p = arc.PointAt(index), c = arc.PointAt(0);
+            var (nx, ny) = Outward(arc, index);
             double dx = line.End.X - line.Start.X, dy = line.End.Y - line.Start.Y;
             double length = Math.Sqrt(dx * dx + dy * dy);
-            return length == 0 ? 0 : ((p.X - c.X) * dy - (p.Y - c.Y) * dx) / length;
+            return length == 0 ? 0 : (nx * dy - ny * dx) / length;
         }
 
-        Point2D p1 = ea.PointAt(ia), c1 = ea.PointAt(0), p2 = eb.PointAt(ib), c2 = eb.PointAt(0);
-        double wx = p2.X - c2.X, wy = p2.Y - c2.Y;
+        var (ux, uy) = Outward(ea, ia);
+        var (wx, wy) = Outward(eb, ib);
         double w = Math.Sqrt(wx * wx + wy * wy);
-        return w == 0 ? 0 : ((p1.X - c1.X) * wx + (p1.Y - c1.Y) * wy) / w;
+        return w == 0 ? 0 : (ux * wx + uy * wy) / w;
+
+        static (double X, double Y) Outward(SketchEntity curve, int index)
+        {
+            Point2D p = curve.PointAt(index), c = curve.PointAt(0);
+            return curve is IEllipse ellipse ? EllipseGeometry.Normal(ellipse, p) : (p.X - c.X, p.Y - c.Y);
+        }
     }
 
     // A point's signed distance from a line, left positive
     private static double SideOf(ConstrainedSketch sketch, string point, string line)
     {
         var p = sketch.Position(point);
-        var l = (SketchLine)sketch.Entity(line);
+        var l = SketchEntity.Axis(sketch.Entity(line));
         double dx = l.End.X - l.Start.X, dy = l.End.Y - l.Start.Y;
         double length = Math.Sqrt(dx * dx + dy * dy);
         return length == 0 ? 0 : (dx * (p.Y - l.Start.Y) - dy * (p.X - l.Start.X)) / length;

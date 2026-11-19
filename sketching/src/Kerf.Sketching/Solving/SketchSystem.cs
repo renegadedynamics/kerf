@@ -26,12 +26,26 @@ internal enum CheckKind : byte
     /// first the larger as drawn (S = 1) or the smaller (S = −1).
     /// </summary>
     TangentTouch,
+
+    /// <summary>
+    /// A tangency of an ellipse and a curve written at their shared point (unit 19D1), outside each other (C = −1) or one
+    /// inside the other (C = 1) as drawn: C·dot(w₁, w₂) &gt; 0, w the curves' outward normals at P₁ (I0) and P₂ (I3); the
+    /// ellipse's centre at I1 and minor radius at I2; the second's centre at I4 and minor radius at I5, or -1 for a circle
+    /// or arc.
+    /// </summary>
+    NormalTouch,
+
+    /// <summary>
+    /// A tangency of an ellipse and a curve with no point in common by the constraints (unit 19D1): no equation of + − × ÷
+    /// and √ says where they touch, so it isn't written, and never holds.
+    /// </summary>
+    Unwritable,
 }
 
 /// <summary>A tangency between curves written as a distance (no point in common by the constraints), as drawn: outside each other or not.</summary>
 internal readonly record struct CurveTangent(int Owner, string First, string Second, bool Outside);
 
-internal readonly record struct Check(int Owner, CheckKind Kind, int I0, int I1, int I2, int I3 = -1, double C = 0, double S = 0);
+internal readonly record struct Check(int Owner, CheckKind Kind, int I0, int I1, int I2, int I3 = -1, double C = 0, double S = 0, int I4 = -1, int I5 = -1);
 
 /// <summary>
 /// A sketch as equations: its variables, in a canonical order, and its residual rows (decision 2482). The order is
@@ -54,7 +68,7 @@ internal sealed class SketchSystem
         Sketch = sketch;
         Entities = [.. sketch.Entities.OrderBy(e => e.Id, StringComparer.Ordinal)];
         int n = 0;
-        Span<double> c = stackalloc double[7];
+        Span<double> c = stackalloc double[9];
         var start = new List<double>();
         foreach (var e in Entities)
         {
@@ -86,6 +100,14 @@ internal sealed class SketchSystem
                 int owner = Owner(e.Id);
                 int o = _offsets[e.Id];
                 _rows.Add(new Row(owner, Term.Distance(o, o + 2), Term.Distance(o, o + 4, -1)));
+            }
+            else if (e is SketchEllipseArc)
+            {
+                // An elliptical arc's own equations: its start and end on its ellipse (unit 19D1)
+                int owner = Owner(e.Id);
+                int o = _offsets[e.Id];
+                _rows.Add(new Row(owner, Term.EllipseOn(o + 4, o, o + 8)));
+                _rows.Add(new Row(owner, Term.EllipseOn(o + 6, o, o + 8)));
             }
         }
 
@@ -140,8 +162,14 @@ internal sealed class SketchSystem
         return (o, o + 2);
     }
 
-    // A circle's or arc's centre index
+    // A circle's, arc's or ellipse's centre index (an ellipse's major axis's end follows it)
     private int Center(string id) => _offsets[id];
+
+    // An ellipse's or elliptical arc's minor radius's index: its last variable
+    private int Minor(string id) => _offsets[id] + EntityOf(id).CoordinateCount - 1;
+
+    // An elliptical arc's start's index (its end follows it)
+    private static int EllipseArcStart(int center) => center + 4;
 
     // c·radius of a circle (its variable) or an arc (|start − centre|)
     private Term Radius(string id, double c)
@@ -197,6 +225,15 @@ internal sealed class SketchSystem
                         Add(owner, Term.PointLine(p, a, b));
                         if (k.WithinEnds)
                             _checks.Add(new Check(owner, CheckKind.WithinSegment, p, a, b));
+                        break;
+                    }
+
+                    case IEllipse:
+                    {
+                        int c = Center(refs[1]);
+                        Add(owner, Term.EllipseOn(p, c, Minor(refs[1])));
+                        if (k.WithinEnds)
+                            _checks.Add(new Check(owner, CheckKind.InSweep, p, c, EllipseArcStart(c), EllipseArcStart(c) + 2));
                         break;
                     }
 
@@ -281,6 +318,15 @@ internal sealed class SketchSystem
                     Add(owner, Term.Linear(p, 1, a, -0.5, b, -0.5));
                     Add(owner, Term.Linear(p + 1, 1, a + 1, -0.5, b + 1, -0.5));
                 }
+                else if (EntityOf(refs[1]) is SketchEllipseArc)
+                {
+                    // On the ellipse, and on the line from the centre through the chord's middle: the bisector of the
+                    // chord in the stretched frame (unit 19D1)
+                    int c = Center(refs[1]), s = EllipseArcStart(c), b = Minor(refs[1]);
+                    Add(owner, Term.EllipseOn(p, c, b));
+                    Add(owner, Term.EllipseBisector(p, s, s + 2, c, b));
+                    _checks.Add(new Check(owner, CheckKind.InSweep, p, c, s, s + 2));
+                }
                 else
                 {
                     int c = Center(refs[1]);
@@ -296,7 +342,7 @@ internal sealed class SketchSystem
             {
                 int p = P(refs[0]), q = P(refs[1]);
                 string about = refs[2];
-                if (!about.Contains('.') && EntityOf(about) is SketchLine)
+                if (!about.Contains('.') && EntityOf(about) is SketchLine or IEllipse)
                 {
                     var (a, b) = L(about);
                     Add(owner, Term.PointLine(p, a, b, 1, q));         // the middle of PQ on the line
@@ -390,6 +436,17 @@ internal sealed class SketchSystem
                 _checks.Add(new Check(owner, CheckKind.AngleSense, c, c + 2, c, c + 4, cos, sin));
                 break;
             }
+
+            case SketchConstraintKind.MajorRadius:
+            {
+                int c = Center(refs[0]);
+                Add(owner, Term.Distance(c, c + 2), -k.Value!.Value);
+                break;
+            }
+
+            case SketchConstraintKind.MinorRadius:
+                Add(owner, Term.Linear(Minor(refs[0]), 1), -k.Value!.Value);
+                break;
         }
     }
 
@@ -404,11 +461,22 @@ internal sealed class SketchSystem
             var (eb, ib) = Sketch.ResolvePoint(second, nameof(second));
             if (ea is SketchLine || eb is SketchLine)
             {
-                // The line along the arc's tangent at the arc's end: (P − c)·d = 0, scaled by |d| to |P − c|·cos
+                // The line along the arc's tangent at the arc's end: (P − c)·d = 0, scaled by |d| to |P − c|·cos; for an
+                // elliptical arc, w·d = 0, w its normal there
                 var (line, arc, arcIndex) = ea is SketchLine ? (ea, eb, ib) : (eb, ea, ia);
                 var (a, b) = L(line.Id);
                 int c = Center(arc.Id);
-                Add(owner, Term.Angle(c, c + 2 * arcIndex, a, b, 0, 1));
+                if (arc is SketchEllipseArc)
+                    Add(owner, Term.EllipseNormal(c + 2 * arcIndex, c, Minor(arc.Id), a, b));
+                else
+                    Add(owner, Term.Angle(c, c + 2 * arcIndex, a, b, 0, 1));
+            }
+            else if (ea is SketchEllipseArc || eb is SketchEllipseArc)
+            {
+                // The two normals through the end points in line, the elliptical arc's first: cross(w₁, w₂)/|w₂|
+                var (f1, i1, f2, i2) = ea is SketchEllipseArc ? (ea, ia, eb, ib) : (eb, ib, ea, ia);
+                int c1 = Center(f1.Id), c2 = Center(f2.Id);
+                Add(owner, Term.EllipseCross(c1 + 2 * i1, c1, Minor(f1.Id), c2 + 2 * i2, c2, f2 is SketchEllipseArc ? Minor(f2.Id) : -1));
             }
             else
             {
@@ -422,6 +490,12 @@ internal sealed class SketchSystem
 
         var e1 = EntityOf(first);
         var e2 = EntityOf(second);
+        if (e1 is IEllipse || e2 is IEllipse)
+        {
+            AddEllipseTangent(owner, first, second);
+            return;
+        }
+
         if (e1 is SketchLine || e2 is SketchLine)
         {
             // The centre at a radius from the line, on the side drawn
@@ -464,6 +538,66 @@ internal sealed class SketchSystem
             _rows.Add(new Row(owner, Term.Distance(k1, k2), Radius(first, -1), Radius(second, -1), 0));
         else
             _rows.Add(new Row(owner, Term.Distance(k1, k2), Radius(first, -s), Radius(second, s), 0));
+    }
+
+    // A tangency with an ellipse or elliptical arc (unit 19D1): with a line, as a circle's, the distance written in the
+    // ellipse's stretched frame, where it is a circle, or at a shared point; with another curve, only at a shared point
+    private void AddEllipseTangent(int owner, string first, string second)
+    {
+        var e1 = EntityOf(first);
+        var e2 = EntityOf(second);
+        if (e1 is SketchLine || e2 is SketchLine)
+        {
+            var (line, ellipse) = e1 is SketchLine ? (first, second) : (second, first);
+            var (a, b) = L(line);
+            int c = Center(ellipse);
+            double side = Side(DrawnCross(c, a, b));
+            if (Shared(line, ellipse, out _, out int onEllipse))
+            {
+                // The line along the ellipse's tangent at the shared point; the side drawn checked once the equations hold
+                Add(owner, Term.EllipseNormal(onEllipse, c, Minor(ellipse), a, b));
+                _checks.Add(new Check(owner, CheckKind.TangentSide, c, a, b, C: side));
+                return;
+            }
+
+            Add(owner, Term.EllipseLine(a, b, c, Minor(ellipse), side));
+            _curveTangents.Add(new CurveTangent(owner, line, ellipse, true));
+            return;
+        }
+
+        // An ellipse and a curve: the normals in line at a point the two share, the ellipse's first; with none, nothing can
+        // be written, and the solve fails saying so
+        var (f, g) = e1 is IEllipse ? (first, second) : (second, first);
+        if (!Shared(f, g, out int p1, out int p2))
+        {
+            _checks.Add(new Check(owner, CheckKind.Unwritable, -1, -1, -1));
+            return;
+        }
+
+        int k1 = Center(f), k2 = Center(g);
+        int b1 = Minor(f), b2 = EntityOf(g) is IEllipse ? Minor(g) : -1;
+        Add(owner, Term.EllipseCross(p1, k1, b1, p2, k2, b2));
+        var (u1, v1) = NormalAt(Start, p1, k1, b1);
+        var (u2, v2) = NormalAt(Start, p2, k2, b2);
+        double outside = u1 * u2 + v1 * v2 <= 0 ? -1 : 1;   // the normals opposite: outside each other, as drawn
+        _checks.Add(new Check(owner, CheckKind.NormalTouch, p1, k1, b1, p2, outside, I4: k2, I5: b2));
+    }
+
+    /// <summary>
+    /// A curve's outward normal at the point P (at <paramref name="p"/>): an ellipse's (s/a²)·m + (t/b²)·m⊥, its centre at
+    /// <paramref name="c"/> and minor radius at <paramref name="b"/>; a circle's or arc's P − c, if <paramref name="b"/> is -1.
+    /// </summary>
+    internal static (double X, double Y) NormalAt(ReadOnlySpan<double> x, int p, int c, int b)
+    {
+        double dx = x[p] - x[c], dy = x[p + 1] - x[c + 1];
+        if (b < 0)
+            return (dx, dy);
+        double mx = x[c + 2] - x[c], my = x[c + 3] - x[c + 1];
+        double a2 = mx * mx + my * my, b2 = x[b] * x[b];
+        if (a2 == 0 || b2 == 0)
+            return (0, 0);
+        double u = (dx * mx + dy * my) / a2, v = (mx * dy - my * dx) / b2;
+        return (u * mx - v * my, u * my + v * mx);
     }
 
     // ---- Points held together, and points held on curves (unit 17E) ----
@@ -547,6 +681,10 @@ internal sealed class SketchSystem
                 points.Add(o + 2);
                 points.Add(o + 4);
                 break;
+            case SketchEllipseArc:
+                points.Add(EllipseArcStart(o));
+                points.Add(EllipseArcStart(o) + 2);
+                break;
         }
 
         if (_heldOn.TryGetValue(curve, out var held))
@@ -620,7 +758,37 @@ internal sealed class SketchSystem
 
                 break;
             }
+
+            case SketchEllipse ellipse:
+                FixPoint(owner, o, ellipse.Center);
+                FixPoint(owner, o + 2, ellipse.Major);
+                Add(owner, Term.Linear(o + 4, 1), -ellipse.MinorRadius);
+                break;
+            case SketchEllipseArc arc:
+                // The ellipse, and the start and end each along the ellipse's tangent there: the arc's own equations hold
+                // the rest, so the fix is as many equations as the arc's seven freedoms
+                FixPoint(owner, o, arc.Center);
+                FixPoint(owner, o + 2, arc.Major);
+                Add(owner, Term.Linear(o + 8, 1), -arc.MinorRadius);
+                FixAlongTangent(owner, arc, o + 4, arc.Start);
+                FixAlongTangent(owner, arc, o + 6, arc.End);
+                break;
         }
+    }
+
+    // A point of an elliptical arc held along the ellipse's tangent at where it is fixed
+    private void FixAlongTangent(int owner, SketchEllipseArc arc, int p, Point2D at)
+    {
+        var (wx, wy) = EllipseGeometry.Normal(arc, at);
+        double w = Math.Sqrt(wx * wx + wy * wy);
+        if (w == 0)
+        {
+            FixPoint(owner, p, at);
+            return;
+        }
+
+        double tx = -wy / w, ty = wx / w;
+        Add(owner, Term.Linear(p, tx, p + 1, ty), -(tx * at.X + ty * at.Y));
     }
 
     private void FixPoint(int owner, int p, Point2D at)
