@@ -5,5 +5,5 @@
 5 extruded 5 and fused: volume 12501.327, 1 solid (guide: 12501.327, 1)
 6 sketching.conflicting: The constraint 'far' conflicts with the projected geometry 'back' and 'hole', which doesn't move: they can't all hold. Where the projected geometry stays, 'far' is 3 mm from holding and can't be brought nearer; remove or change 'far'.
 7 SketchPoint; sketching.projection-degenerate: Projected geometry degenerated: 'post', a straight edge seen end-on, is a point.
-8 refused: 't' can't be projected yet: its circle (radius 5 mm) is at 45° to the sketch's plane, so it projects to an ellipse, which Kerf.Sketching can't hold yet; a circle parallel to the plane, or seen edge-on, can be projected. (Parameter 'edge')
+8 the tilted circle: SketchEllipse, radii 5.000000 and 2.500000, major axis's end (5.000000, 0.000000) (guide: 5, 2.5; (5, 0))
 exit 0

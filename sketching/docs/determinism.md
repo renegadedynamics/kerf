@@ -37,8 +37,9 @@ isn't arithmetic alone. The boundary is the projection's output (decision 2602):
 - **The projection is before the solve,** and its result is the sketch's input, as drawn positions are: the solve given
   the same projected numbers gives the same bits everywhere, by the rules above.
 - **The projection's own arithmetic keeps the rules:** local x = (p − origin)·x and y = (p − origin)·y in + − × in a fixed
-  order; the tests for parallel and edge-on circles are products and differences; an edge-on arc's extent uses Kerf's
-  atan2.
+  order; the tests for parallel and edge-on circles and ellipses are products and differences; an edge-on arc's extent
+  uses Kerf's atan2; an inclined circle's ellipse is its radius and r·|cos θ| along z × n, and an ellipse's projection
+  its radii and axis from a 2 × 2 eigenproblem in closed form, + − × ÷ and √ (19D1).
 - **The numbers it starts from may differ in the last bits between platforms** ([kernel/docs/ci.md](../../kernel/docs/ci.md),
   decision 2588: `Math`'s sine, cosine and their kin call each platform's C runtime). An arc's ends are its curve
   evaluated at its parameters, by cosine and sine; `OnFace`'s origin is the face's centre of mass, a numerical

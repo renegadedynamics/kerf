@@ -1215,6 +1215,7 @@ sketch in a planar face's plane, `new Plane(face)`.
 | `Project(id, vertex)` or `Project(id, point)` | a fixed point |
 | `Project(id, edge)`, a straight edge | a fixed line, from the edge's start to its end |
 | `Project(id, edge)`, a circular edge parallel to the plane | a fixed circle, or an arc running counter-clockwise seen from the plane |
+| `Project(id, edge)`, a circular edge at an angle, or an elliptical edge | a fixed ellipse or elliptical arc: a circle of radius r tilted by θ is an ellipse of radii r and r·\|cos θ\| |
 | `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… |
 
 A ring about a plate's hole and a tab in its corner, placed by the projected edges alone, then extruded onto the plate:
@@ -1255,9 +1256,10 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 - **What degenerates is kept, and said:** a straight edge seen end-on is a point, a circle seen edge-on the line it
   covers, and every solve warns, `sketching.projection-degenerate`: "Projected geometry degenerated: 'post', a straight
   edge seen end-on, is a point."
-- **Not yet:** a circle at an angle to the plane projects to an ellipse, which Kerf.Sketching can't hold, and is refused
-  with an `ArgumentException` saying so ("its circle (radius 5 mm) is at 45° to the sketch's plane…"), as are ellipses
-  and splines.
+- **At an angle:** a circle tilted from the sketch's plane projects to an ellipse, and is one: its major axis the
+  circle's diameter along the line the two planes share, its minor radius r·|cos θ| (radius 5 at 60°: 5 and 2.5). An
+  arc of it is an elliptical arc, and an elliptical edge the ellipse or arc it projects to; seen edge-on, either is the
+  line it covers. **Not yet:** splines and other curves are refused with an `ArgumentException` saying so.
 - **The same numbers everywhere, from the projection on:** the solve given the projected numbers is the same on every
   platform, but the projection starts from Kerf.Modeling's geometry, whose last bits may differ between platforms (an
   arc's ends, `OnFace`'s origin, which is a centre of mass). To rebuild a sketch to the bit anywhere, save the projected

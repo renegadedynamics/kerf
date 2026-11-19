@@ -72,17 +72,19 @@ entity (`Coincident`, `On`, `Distance`, `Tangent`, `Concentric`, `Collinear` and
 | A point or a vertex | `Project(id, point)`, `Project(id, vertex)` | a fixed `SketchPoint` |
 | A straight edge | `Project(id, edge)` | a fixed `SketchLine`, from the edge's start to its end as the edge runs |
 | A circular edge, its circle parallel to the plane | `Project(id, edge)` | a fixed `SketchCircle` (a whole circle) or `SketchArc` (counter-clockwise seen from the plane's normal, whichever way the edge's circle turns) |
+| A circular edge at an angle to the plane | `Project(id, edge)` | a fixed `SketchEllipse` or `SketchEllipseArc` (counter-clockwise, as above): centred on the centre's projection, its major axis the circle's diameter along the line the two planes share (radius r, not foreshortened), its minor radius r·\|cos θ\| |
+| An elliptical edge | `Project(id, edge)` | a fixed `SketchEllipse` or `SketchEllipseArc`: itself if parallel to the plane; at an angle, the ellipse its conjugate semi-diameters project to |
 | Several edges | `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… in the order given |
 
 - **`ConstrainedSketch.OnFace(face, xDir)`** is a sketch in a planar face's plane, `new Plane(face, xDir)`: at the face's
   centre of mass, normal to it (outwards from a solid), x along its surface's x direction. `OnFace(top).ProjectEdges("top", top.Edges())`
   projects its boundary.
 - **What degenerates is kept, and said:** a straight edge seen end-on (projected no longer than the tolerance) is a point;
-  a circle or arc seen edge-on (its projection no wider than the tolerance) is the line it covers. Each solve of the sketch
+  a circle, ellipse or arc of one seen edge-on (its projection no wider than the tolerance) is the line it covers. Each solve of the sketch
   then warns, `sketching.projection-degenerate`, naming them. A circle counts as parallel when tilting it moves its
   projection by no more than the tolerance, r·(1 − cos θ) ≤ 10⁻⁷ mm, and as edge-on when r·|cos θ| ≤ 10⁻⁷ mm.
-- **What can't be projected yet throws an `ArgumentException`** saying why, as an entity of the wrong kind does: a circle
-  at an angle to the plane (it projects to an ellipse), an ellipse, a B-spline, a Bézier or another curve.
+- **What can't be projected yet throws an `ArgumentException`** saying why, as an entity of the wrong kind does: a
+  B-spline, a Bézier or another curve.
 - **It isn't the profile:** `SketchSolution.Edges()` leaves reference geometry out; `Edges(includeReferences: true)` puts it
   in. `Entities` has it all, with `IsReference` set.
 - **It doesn't move:** `WithPoint` and `WithRadius` on it are misuse; a drag of its point leaves it where it is; a `Fix` of it

@@ -54,21 +54,22 @@ public sealed partial class ConstrainedSketch
     /// A sketch with an edge projected onto its plane, along the plane's normal, as reference geometry
     /// (<see cref="SketchEntity.IsReference"/>): fixed where it was projected, never moved by the solve, left out of
     /// <see cref="SketchSolution.Edges()"/>, and referred to by constraints as any entity is (its points
-    /// <c>id.start</c>, <c>id.end</c>, <c>id.center</c>). A straight edge becomes a line, from its start to its end as the
-    /// edge runs; a circular edge whose circle is parallel to the plane a circle (whole) or an arc (counter-clockwise, as
-    /// every arc). What degenerates is kept and said, by a <see cref="SketchCodes.ProjectionDegenerate"/> warning from
-    /// each solve: a straight edge seen end-on becomes a point, a circular one seen edge-on the line it covers.
+    /// <c>id.start</c>, <c>id.end</c>, <c>id.center</c>, <c>id.major</c>). A straight edge becomes a line, from its start to
+    /// its end as the edge runs; a circular edge whose circle is parallel to the plane a circle (whole) or an arc
+    /// (counter-clockwise, as every arc); a circular edge at an angle to the plane an ellipse or an elliptical arc, its major
+    /// axis the circle's diameter along the line the two planes share, its minor radius r·|cos θ|; an elliptical edge the
+    /// ellipse or elliptical arc it projects to. What degenerates is kept and said, by a
+    /// <see cref="SketchCodes.ProjectionDegenerate"/> warning from each solve: a straight edge seen end-on becomes a point,
+    /// a circular or elliptical one seen edge-on the line it covers.
     /// </summary>
     /// <remarks>
     /// A circle is parallel when tilting it changes its projection by no more than <see cref="Tolerance"/> (r·(1 − cos θ)),
-    /// and seen edge-on when its projection is no wider than that (r·|cos θ|). The projection is arithmetic on the edge's
-    /// points, centre and directions as Kerf.Modeling gives them, which may differ in the last bits between platforms
-    /// (sketching/docs/determinism.md); the solve given the projected numbers is the same everywhere.
+    /// and seen edge-on when its projection is no wider than that (r·|cos θ|); an ellipse likewise, by its major radius and
+    /// its projection's minor radius. The projection is arithmetic on the edge's points, centre, radii and directions as
+    /// Kerf.Modeling gives them, which may differ in the last bits between platforms (sketching/docs/determinism.md); the
+    /// solve given the projected numbers is the same everywhere.
     /// </remarks>
-    /// <exception cref="ArgumentException">
-    /// The edge can't be held yet: a circle at an angle to the plane (it projects to an ellipse), an ellipse, a B-spline
-    /// or another curve.
-    /// </exception>
+    /// <exception cref="ArgumentException">The edge can't be held yet: a B-spline, a Bézier or another curve.</exception>
     public ConstrainedSketch Project(string id, Edge edge)
     {
         CheckNewId(id);
@@ -150,14 +151,16 @@ public sealed partial class ConstrainedSketch
             if (curve.TryGetCircle(out var circle))
                 return Circle(plane, id, edge, curve, circle);
 
+            if (curve.TryGetEllipse(out var ellipse))
+                return Ellipse(plane, id, edge, curve, ellipse);
+
             string kind = curve.Kind switch
             {
-                CurveKind.Ellipse => "an ellipse, which Kerf.Sketching can't hold yet",
                 CurveKind.BSplineCurve => "a B-spline, which Kerf.Sketching can't hold yet",
                 CurveKind.BezierCurve => "a Bézier curve, which Kerf.Sketching can't hold yet",
                 _ => $"a curve of kind {curve.Kind}, which Kerf.Sketching can't hold",
             };
-            throw new ArgumentException($"'{id}' can't be projected: the edge is {kind}; a straight or circular edge can.", nameof(edge));
+            throw new ArgumentException($"'{id}' can't be projected: the edge is {kind}; a straight, circular or elliptical edge can.", nameof(edge));
         }
 
         private static (SketchEntity, string?) Circle(Plane plane, string id, Edge edge, EdgeCurve curve, Circle3D circle)
@@ -184,43 +187,131 @@ public sealed partial class ConstrainedSketch
                 return (new SketchArc(id, c, Local(plane, s), Local(plane, e)), null);
             }
 
+            var (ex, ey, ez) = Across(z, n);
             if (r * absCos <= Tolerance)
             {
                 // Edge-on: the line the circle (or the arc) covers, along e = z × n, in the plane of both
-                double ex = z.Y * n.Z - z.Z * n.Y, ey = z.Z * n.X - z.X * n.Z, ez = z.X * n.Y - z.Y * n.X;
-                double length = Math.Sqrt(ex * ex + ey * ey + ez * ez);
-                ex /= length;
-                ey /= length;
-                ez /= length;
-                double lo, hi;
-                if (whole)
-                {
-                    (lo, hi) = (-r, r);
-                }
-                else
-                {
-                    double a = Along(first, center, ex, ey, ez), b = Along(last, center, ex, ey, ez);
-                    (lo, hi) = (Math.Min(a, b), Math.Max(a, b));
-                    double sweep = Turn(n, center, first, last);
-                    if (Turn(n, center, first, Offset(center, r, ex, ey, ez)) <= sweep)
-                        hi = r;
-                    if (Turn(n, center, first, Offset(center, -r, ex, ey, ez)) <= sweep)
-                        lo = -r;
-                }
-
-                var start = Local(plane, Offset(center, lo, ex, ey, ez));
-                var end = Local(plane, Offset(center, hi, ex, ey, ez));
-                if (SketchEntity.Distance(start, end) <= Tolerance)
-                    return (new SketchPoint(id, start), $"'{id}', an arc seen edge-on and end-on, is a point");
-                return (new SketchLine(id, start, end), $"'{id}', a {(whole ? "circle" : "circular arc")} seen edge-on, is the line it covers");
+                return EdgeOn(plane, id, whole, n, center, first, last, ex, ey, ez, r,
+                              Offset(center, r, ex, ey, ez), Offset(center, -r, ex, ey, ez), whole ? "a circle" : "a circular arc");
             }
 
-            // At an angle: an ellipse, of semi-axes r and r·|cos θ| (decision 2603: 19D1's ellipses are where it would go)
-            double tilt = KerfAngles.Atan2Degrees(Math.Sqrt(Math.Max(0, 1 - cos * cos)), absCos);
-            throw new ArgumentException(
-                $"'{id}' can't be projected yet: its circle (radius {r.ToString("G6", CultureInfo.InvariantCulture)} mm) is at "
-                + $"{tilt.ToString("G4", CultureInfo.InvariantCulture)}° to the sketch's plane, so it projects to an ellipse, which Kerf.Sketching "
-                + "can't hold yet; a circle parallel to the plane, or seen edge-on, can be projected.", nameof(edge));
+            // At an angle: an ellipse (unit 19D1), centred on the centre's projection, its major axis r along e = z × n,
+            // which lies in both planes and so isn't foreshortened, and its minor radius r·|cos θ| (decision 32716)
+            var major = Local(plane, Offset(center, r, ex, ey, ez));
+            return (Elliptical(plane, id, whole, cos, Local(plane, center), major, r * absCos, first, last), null);
+        }
+
+        // An ellipse edge: parallel to the plane, itself; at an angle, the ellipse it projects to; edge-on, the line it
+        // covers (decision 32716)
+        private static (SketchEntity, string?) Ellipse(Plane plane, string id, Edge edge, EdgeCurve curve, Ellipse3D ellipse)
+        {
+            var z = plane.ZDir;
+            var n = ellipse.Axis.Direction;
+            var xd = ellipse.Position.XDirection;
+            var yd = ellipse.Position.YDirection;
+            double big = ellipse.MajorRadius, small = ellipse.MinorRadius;
+            double cos = n.X * z.X + n.Y * z.Y + n.Z * z.Z;
+            double absCos = Math.Abs(cos);
+            var center = ellipse.Location;
+            bool whole = edge.IsClosed;
+            var range = curve.Range;
+            var first = curve.Evaluate(range.Min);
+            var last = curve.Evaluate(range.Max);
+            var c = Local(plane, center);
+
+            if (big * (1 - absCos) <= Tolerance)
+            {
+                // Parallel: the same ellipse, its centre and its major axis's end projected
+                var end = Local(plane, Offset(center, big, xd.X, xd.Y, xd.Z));
+                return (Elliptical(plane, id, whole, cos, c, end, small, first, last), null);
+            }
+
+            // Its conjugate semi-diameters projected, p = A·x and q = B·y in the plane's coordinates: the projection is the
+            // ellipse c + cos t·p + sin t·q, whose semi-axes are the square roots of the eigenvalues of S = p·pᵀ + q·qᵀ
+            var x = plane.XDir;
+            var y = plane.YDir;
+            double px = big * (xd.X * x.X + xd.Y * x.Y + xd.Z * x.Z), py = big * (xd.X * y.X + xd.Y * y.Y + xd.Z * y.Z);
+            double qx = small * (yd.X * x.X + yd.Y * x.Y + yd.Z * x.Z), qy = small * (yd.X * y.X + yd.Y * y.Y + yd.Z * y.Z);
+            double s11 = px * px + qx * qx, s12 = px * py + qx * qy, s22 = py * py + qy * qy;
+            double half = (s11 - s22) / 2;
+            double lambda = (s11 + s22) / 2 + Math.Sqrt(half * half + s12 * s12);
+            double a = Math.Sqrt(lambda);
+            double b = Math.Abs(px * qy - py * qx) / a;   // |det| = a·b: steadier than the smaller eigenvalue's root
+
+            var (ex, ey, ez) = Across(z, n);
+            if (b <= Tolerance)
+            {
+                // Edge-on: the line it covers, along e = z × n; its extremes along e are c ± (A·α·x + B·β·y)/L, with
+                // α = A·(x·e), β = B·(y·e) and L = √(α² + β²) how far they are from the centre
+                double alpha = big * (xd.X * ex + xd.Y * ey + xd.Z * ez), beta = small * (yd.X * ex + yd.Y * ey + yd.Z * ez);
+                double extent = Math.Sqrt(alpha * alpha + beta * beta);
+                double fx = (big * alpha * xd.X + small * beta * yd.X) / extent;
+                double fy = (big * alpha * xd.Y + small * beta * yd.Y) / extent;
+                double fz = (big * alpha * xd.Z + small * beta * yd.Z) / extent;
+                return EdgeOn(plane, id, whole, n, center, first, last, ex, ey, ez, extent,
+                              new Point3D(center.X + fx, center.Y + fy, center.Z + fz), new Point3D(center.X - fx, center.Y - fy, center.Z - fz),
+                              whole ? "an ellipse" : "an elliptical arc");
+            }
+
+            // The major axis along the eigenvector of the larger eigenvalue, (λ − s22, s12) or (s12, λ − s11), whichever is
+            // the longer; where both vanish the projection is a circle, and p's direction serves
+            double ux = lambda - s22, uy = s12, wx = s12, wy = lambda - s11;
+            if (wx * wx + wy * wy > ux * ux + uy * uy)
+                (ux, uy) = (wx, wy);
+            double u = Math.Sqrt(ux * ux + uy * uy);
+            if (!(u > Tolerance * a))
+                (ux, uy, u) = (px, py, Math.Sqrt(px * px + py * py));
+            var major = new Point2D(c.X + a * ux / u, c.Y + a * uy / u);
+            return (Elliptical(plane, id, whole, cos, c, major, b, first, last), null);
+        }
+
+        // An ellipse, or the arc of it between the projections of the edge's first and last points, counter-clockwise seen
+        // from the plane's normal: from its last point to its first when the curve's axis is opposite the normal
+        private static SketchEntity Elliptical(Plane plane, string id, bool whole, double cos, Point2D center, Point2D major, double minor,
+                                               Point3D first, Point3D last)
+        {
+            if (whole)
+                return new SketchEllipse(id, center, major, minor);
+            var (s, e) = cos > 0 ? (first, last) : (last, first);
+            return new SketchEllipseArc(id, center, major, minor, Local(plane, s), Local(plane, e));
+        }
+
+        // e = z × n, normalised: the direction a curve's plane and the sketch's share
+        private static (double X, double Y, double Z) Across(Direction3D z, Direction3D n)
+        {
+            double ex = z.Y * n.Z - z.Z * n.Y, ey = z.Z * n.X - z.X * n.Z, ez = z.X * n.Y - z.Y * n.X;
+            double length = Math.Sqrt(ex * ex + ey * ey + ez * ez);
+            return (ex / length, ey / length, ez / length);
+        }
+
+        // A curve seen edge-on, its plane holding the normal: the line it covers along e, from lo to hi from its centre: a
+        // whole curve from −extent to extent; an arc between its ends' projections, widened to an extreme it passes (plus,
+        // at extent, or minus, at −extent)
+        private static (SketchEntity, string?) EdgeOn(Plane plane, string id, bool whole, Direction3D n, Point3D center, Point3D first,
+                                                      Point3D last, double ex, double ey, double ez, double extent, Point3D plus,
+                                                      Point3D minus, string what)
+        {
+            double lo, hi;
+            if (whole)
+            {
+                (lo, hi) = (-extent, extent);
+            }
+            else
+            {
+                double a = Along(first, center, ex, ey, ez), b = Along(last, center, ex, ey, ez);
+                (lo, hi) = (Math.Min(a, b), Math.Max(a, b));
+                double sweep = Turn(n, center, first, last);
+                if (Turn(n, center, first, plus) <= sweep)
+                    hi = extent;
+                if (Turn(n, center, first, minus) <= sweep)
+                    lo = -extent;
+            }
+
+            var start = Local(plane, Offset(center, lo, ex, ey, ez));
+            var end = Local(plane, Offset(center, hi, ex, ey, ez));
+            if (SketchEntity.Distance(start, end) <= Tolerance)
+                return (new SketchPoint(id, start), $"'{id}', an arc seen edge-on and end-on, is a point");
+            return (new SketchLine(id, start, end), $"'{id}', {what} seen edge-on, is the line it covers");
         }
 
         // (p − c)·e

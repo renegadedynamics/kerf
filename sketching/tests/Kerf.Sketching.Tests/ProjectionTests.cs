@@ -190,24 +190,188 @@ public class ProjectionTests
     }
 
     [Fact]
-    public void A_circle_at_an_angle_or_a_spline_is_refused_loudly()
+    public void A_spline_is_refused_loudly_and_a_circle_tilted_by_less_than_the_tolerance_is_a_circle()
     {
-        var tilted = Edge.MakeCircle(5, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)));
-        var e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Plane.XY).Project("t", tilted));
-        Assert.StartsWith("'t' can't be projected yet: its circle (radius 5 mm) is at 45° to the sketch's plane, so it projects to an ellipse", e.Message);
-
         var spline = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(5, 3, 0), new Point3D(10, 0, 0)]);
-        e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Plane.XY).Project("s", spline));
+        var e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Plane.XY).Project("s", spline));
         Assert.StartsWith("'s' can't be projected: the edge is a B-spline, which Kerf.Sketching can't hold yet", e.Message);
-
-        var ellipse = Edge.MakeEllipse(6, 3);
-        e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Plane.XY).Project("el", ellipse));
-        Assert.StartsWith("'el' can't be projected: the edge is an ellipse", e.Message);
 
         // A circle tilted by less than the tolerance allows is a circle
         double tiny = 1e-5;   // r·(1 − cos θ) ≈ 5·θ²/2 ≈ 2.5e-10 mm
         var almost = Edge.MakeCircle(5, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -tiny, 1)));
         Assert.IsType<SketchCircle>(new ConstrainedSketch(Plane.XY).Project("a", almost).Entity("a"));
+    }
+
+    // ---- At an angle: ellipses (19D1's, met in the merge; decision 32716) ----
+
+    // A plane through (1, 2, 3) whose x axis is the world's and whose normal is tilted from z by 'degrees' about x
+    private static Plane Tilted(double degrees, double flip = 1)
+    {
+        double t = degrees * Math.PI / 180;
+        return new Plane(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, -Math.Sin(t) * flip, Math.Cos(t) * flip));
+    }
+
+    // Every point of the edge, projected onto the sketch's plane, on the sketch's ellipse: X²/a² + Y²/b² = 1 along its axes
+    private static void OnProjection(ConstrainedSketch sketch, string id, Edge edge, double tolerance)
+    {
+        var e = sketch.Entity(id);
+        var (c, m, b) = e switch
+        {
+            SketchEllipse el => (el.Center, el.Major, el.MinorRadius),
+            SketchEllipseArc ea => (ea.Center, ea.Major, ea.MinorRadius),
+            _ => throw new InvalidOperationException(id + " isn't elliptical"),
+        };
+        double mx = m.X - c.X, my = m.Y - c.Y, a = Math.Sqrt(mx * mx + my * my);
+        var curve = edge.ToCurve();
+        for (int i = 0; i <= 64; i++)
+        {
+            var q = sketch.Plane.ToLocalCoords(curve.Evaluate(curve.Range.Min + (curve.Range.Max - curve.Range.Min) * i / 64));
+            double dx = q.X - c.X, dy = q.Y - c.Y;
+            double x = (dx * mx + dy * my) / a, y = (mx * dy - my * dx) / a;
+            Near(1, x * x / (a * a) + y * y / (b * b), tolerance);
+        }
+    }
+
+    [Fact]
+    public void A_circle_of_radius_5_tilted_60_degrees_projects_to_an_ellipse_of_semi_axes_5_and_2_5()
+    {
+        // The circle's plane meets the sketch's along x, so its diameter along x keeps its length, 5 each side; across, it is
+        // foreshortened by cos 60° to 2.5. Its face is π·5·2.5 = 39.270 mm²
+        var circle = Edge.MakeCircle(5, Tilted(60));
+        var sketch = new ConstrainedSketch(Plane.XY).Project("t", circle);
+        var ellipse = Assert.IsType<SketchEllipse>(sketch.Entity("t"));
+        Assert.True(ellipse.IsReference);
+        Assert.Equal(new Point2D(1, 2), ellipse.Center);
+        At(Solved(sketch), "t.major", 6, 2, 1e-12);
+        Near(5, ellipse.MajorRadius, 1e-12);
+        Near(2.5, ellipse.MinorRadius, 1e-12);
+        OnProjection(sketch, "t", circle, 1e-12);
+
+        var solution = Solved(sketch);
+        Assert.Equal(0, solution.DegreesOfFreedom);
+        Assert.Same(ellipse, solution.Entity("t"));
+        Assert.Empty(solution.Edges());
+        var face = Operations.MakeFace([(Shape)Assert.Single(solution.Edges(includeReferences: true)).Edge]);
+        Near(Math.PI * 5 * 2.5, face.Area, 1e-9);
+
+        // At 45°, 5/√2 across
+        var at45 = (SketchEllipse)new ConstrainedSketch(Plane.XY).Project("u", Edge.MakeCircle(5, Tilted(45))).Entity("u");
+        Near(5 / Math.Sqrt(2), at45.MinorRadius, 1e-12);
+        Near(5, at45.MajorRadius, 1e-12);
+    }
+
+    [Fact]
+    public void An_arc_at_an_angle_projects_to_an_elliptical_arc_counter_clockwise_seen_from_the_plane()
+    {
+        // A quarter of the tilted circle, from its x axis (1 + 5, 2, 3) to its y axis, (0, cos 60°, sin 60°)·5 from the
+        // centre: seen from above, (6, 2) to (1, 4.5), a quarter of the ellipse counter-clockwise
+        var quarter = Edge.MakeCircle(5, Tilted(60), 0, 90);
+        var sketch = new ConstrainedSketch(Plane.XY).Project("q", quarter);
+        var arc = Assert.IsType<SketchEllipseArc>(sketch.Entity("q"));
+        Near(6, arc.Start.X, 1e-12);
+        Near(2, arc.Start.Y, 1e-12);
+        Near(1, arc.End.X, 1e-12);
+        Near(4.5, arc.End.Y, 1e-12);
+        Near(2.5, arc.MinorRadius, 1e-12);
+        OnProjection(sketch, "q", quarter, 1e-12);
+
+        // Its normal turned away from the sketch's, the same quarter runs the other way round: from (1, −0.5) to (6, 2)
+        var turned = (SketchEllipseArc)new ConstrainedSketch(Plane.XY).Project("r", Edge.MakeCircle(5, Tilted(60, flip: -1), 0, 90)).Entity("r");
+        Near(1, turned.Start.X, 1e-12);
+        Near(-0.5, turned.Start.Y, 1e-12);
+        Near(6, turned.End.X, 1e-12);
+        Near(2, turned.End.Y, 1e-12);
+
+        // A point on it within its ends, at x = 4: on the ellipse, (4 − 1)²/25 + (y − 2)²/6.25 = 1, y = 2 + 2.5·0.8
+        var placed = Solved(sketch.Point("p", new(4.2, 3.9)).On("on", "p", "q", withinEnds: true).HorizontalDistance("h", "q.center", "p", 3));
+        At(placed, "p", 4, 4, 1e-9);
+        Assert.Equal(0, placed.DegreesOfFreedom);
+    }
+
+    [Fact]
+    public void An_ellipse_edge_projects_as_itself_parallel_and_to_another_ellipse_at_an_angle()
+    {
+        // Parallel, above the plane: itself, to the bit
+        var flat = (SketchEllipse)new ConstrainedSketch(Plane.XY).Project("f", Edge.MakeEllipse(6, 3, Plane.XY.Offset(4))).Entity("f");
+        Assert.Equal((0.0, 0.0, 6.0, 0.0, 3.0), (flat.Center.X, flat.Center.Y, flat.Major.X, flat.Major.Y, flat.MinorRadius));
+
+        // Tilted 60° about its major axis: its minor radius foreshortened, 3·cos 60° = 1.5
+        var aboutMajor = Edge.MakeEllipse(6, 3, Tilted(60));
+        var sketch = new ConstrainedSketch(Plane.XY).Project("m", aboutMajor);
+        var m = (SketchEllipse)sketch.Entity("m");
+        Near(6, m.MajorRadius, 1e-12);
+        Near(1.5, m.MinorRadius, 1e-12);
+        OnProjection(sketch, "m", aboutMajor, 1e-12);
+
+        // Tilted 60° about its minor axis: its major radius foreshortened to 6·cos 60° = 3, as long as its minor, a circle
+        var aboutMinor = Edge.MakeEllipse(6, 3, new Plane(new Point3D(1, 2, 3), new Vector3D(0.5, 0, -Math.Sqrt(3) / 2), new Vector3D(Math.Sqrt(3) / 2, 0, 0.5)));
+        sketch = new ConstrainedSketch(Plane.XY).Project("n", aboutMinor);
+        var n = (SketchEllipse)sketch.Entity("n");
+        Near(3, n.MajorRadius, 1e-12);
+        Near(3, n.MinorRadius, 1e-12);
+        OnProjection(sketch, "n", aboutMinor, 1e-12);
+
+        // Tilted about an oblique axis: whichever axes it projects to, every point of it is on them, and its area is
+        // π·6·3·cos θ, θ its tilt
+        var normal = new Vector3D(1, 2, 4);
+        var oblique = Edge.MakeEllipse(6, 3, new Plane(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal));
+        sketch = new ConstrainedSketch(Plane.XY).Project("o", oblique);
+        var o = (SketchEllipse)sketch.Entity("o");
+        OnProjection(sketch, "o", oblique, 1e-12);
+        Near(Math.PI * 6 * 3 * 4 / Math.Sqrt(21), Math.PI * o.MajorRadius * o.MinorRadius, 1e-9);
+        Assert.True(o.MinorRadius <= o.MajorRadius);
+
+        // An arc of it, counter-clockwise seen from above as its normal is upward
+        var arc = Edge.MakeEllipse(6, 3, new Plane(new Point3D(1, 2, 3), new Vector3D(4, 0, -1), normal), 30, 160);
+        sketch = new ConstrainedSketch(Plane.XY).Project("oa", arc);
+        var oa = Assert.IsType<SketchEllipseArc>(sketch.Entity("oa"));
+        OnProjection(sketch, "oa", arc, 1e-12);
+        var curve = arc.ToCurve();
+        var start = sketch.Plane.ToLocalCoords(curve.Evaluate(curve.Range.Min));
+        Near(start.X, oa.Start.X, 1e-12);
+        Near(start.Y, oa.Start.Y, 1e-12);
+        Assert.Equal(0, Solved(sketch).DegreesOfFreedom);
+    }
+
+    [Fact]
+    public void An_ellipse_seen_edge_on_is_the_line_it_covers()
+    {
+        // In the plane y = 0, seen from above: the line from x = −6 to 6 (its major axis along x)
+        var upright = Edge.MakeEllipse(6, 3, Plane.XZ);
+        var sketch = new ConstrainedSketch(Plane.XY).Project("u", upright);
+        var line = Assert.IsType<SketchLine>(sketch.Entity("u"));
+        Assert.Equal((-6.0, 6.0), (Math.Min(line.Start.X, line.End.X), Math.Max(line.Start.X, line.End.X)), new Tolerance());
+        Near(0, line.Start.Y, 1e-12);
+        var warning = Assert.Single(Solved(sketch).Issues);
+        Assert.Equal(SketchCodes.ProjectionDegenerate, warning.Code);
+        Assert.Contains("'u', an ellipse seen edge-on, is the line it covers", warning.Message);
+
+        // Its axis along z, seen from above: x = ±√(6²·cos²φ + 3²·sin²φ) at the widest, for its major axis turned φ from x
+        // in its plane; turned 90°, its minor radius, 3, each side
+        var turned = Edge.MakeEllipse(6, 3, new Plane(new Point3D(0, 0, 0), new Vector3D(0, 0, 1), new Vector3D(0, -1, 0)));
+        var across = (SketchLine)new ConstrainedSketch(Plane.XY).Project("t", turned).Entity("t");
+        Assert.Equal((-3.0, 3.0), (Math.Min(across.Start.X, across.End.X), Math.Max(across.Start.X, across.End.X)), new Tolerance());
+
+        // A quarter of the first, from its major axis's end (6, 0, 0) to its minor's (0, 0, 3): x from 0 to 6
+        var quarter = Edge.MakeEllipse(6, 3, Plane.XZ, 0, 90);
+        var part = (SketchLine)new ConstrainedSketch(Plane.XY).Project("q", quarter).Entity("q");
+        Assert.Equal((0.0, 6.0), (Math.Min(part.Start.X, part.End.X), Math.Max(part.Start.X, part.End.X)), new Tolerance());
+        Assert.Contains("an elliptical arc seen edge-on", Assert.Single(Solved(new ConstrainedSketch(Plane.XY).Project("q", quarter)).Issues).Message);
+    }
+
+    [Fact]
+    public void A_constraint_that_would_move_a_projected_ellipse_conflicts_and_a_point_on_it_keeps_one_freedom()
+    {
+        var sketch = new ConstrainedSketch(Plane.XY).Project("t", Edge.MakeCircle(5, Tilted(60)));
+        var free = Solved(sketch.Point("p", new(4, 4)).On("on", "p", "t"));
+        Assert.Equal(1, free.DegreesOfFreedom);
+        Assert.Equal("p", Assert.Single(free.FreeEntities).Id);
+
+        var r = sketch.MinorRadius("b", "t", 3).Solve();
+        Assert.Equal(SketchCodes.Conflicting, r.Error!.Code);
+        Assert.True(r.TryGetInvalid(out var s));
+        Assert.Equal(["b", "t"], s.Issues[0].Ids.ToArray());
+        Assert.Throws<ArgumentException>(() => sketch.WithMinorRadius("t", 3));
     }
 
     // ---- It doesn't move ----

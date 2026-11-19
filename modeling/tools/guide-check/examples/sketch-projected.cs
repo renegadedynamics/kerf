@@ -55,7 +55,7 @@ Edge post = plate.Edges().Where(GeomType.Line).ParallelTo(Axis.Z).OrderBy(Axis.X
 var below = new ConstrainedSketch(Plane.XY).Project("post", post);
 Console.WriteLine($"7 {below.Entity("post").GetType().Name}; " + string.Join("; ", below.Solve().Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
 
-// A circle at an angle projects to an ellipse, which Kerf.Sketching can't hold yet
-var tilted = Edge.MakeCircle(5, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)));
-try { new ConstrainedSketch(Plane.XY).Project("t", tilted); Console.WriteLine("8 ACCEPTED the tilted circle"); }
-catch (ArgumentException e) { Console.WriteLine($"8 refused: {e.Message}"); }
+// A circle at an angle projects to an ellipse: radius 5 tilted 60° about x, radii 5 along x and 2.5 across
+var tilted = Edge.MakeCircle(5, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -Math.Sqrt(3), 1)));
+var seen = (SketchEllipse)new ConstrainedSketch(Plane.XY).Project("t", tilted).Entity("t");
+Console.WriteLine($"8 the tilted circle: {seen.GetType().Name}, radii {seen.MajorRadius:F6} and {seen.MinorRadius:F6}, major axis's end ({seen.Major.X:F6}, {seen.Major.Y:F6}) (guide: 5, 2.5; (5, 0))");
