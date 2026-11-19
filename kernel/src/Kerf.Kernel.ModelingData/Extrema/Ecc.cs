@@ -104,6 +104,11 @@ internal class Ecc
 
     public bool GetSingleSolutionFlag() => _isFindSingleSolution;
 
+    /// <summary>Asks for every place the minimum is reached: where the search's Lipschitz constant was under the curves'
+    /// own bound, the places the minimum may be reached are bounded with it and each the search didn't reach is
+    /// searched (Kerf, decision 33501; off by default, as OCCT).</summary>
+    public bool CompleteSolutions { get; set; }
+
     /// <summary>Computes the minimal distances.</summary>
     public void Perform()
     {
@@ -294,6 +299,7 @@ internal class Ecc
         math_Vector secondBorderInterval = new(1, 2);
         double f = RealLast();
         double currF = RealLast();
+        double leastC = RealLast();
         for (i = 1; i <= nbInter[0]; i++)
         {
             for (j = 1; j <= nbInter[1]; j++)
@@ -305,6 +311,7 @@ internal class Ecc
 
                 finder.SetLocalParams(firstBorderInterval, secondBorderInterval);
                 finder.Perform(GetSingleSolutionFlag());
+                leastC = Min(leastC, finder.LipschitzConstant);
 
                 currF = finder.GetF();
                 if (currF >= f + sameTol * valueTol)
@@ -347,6 +354,13 @@ internal class Ecc
             }
         }
 
+        List<Xy>? added = null;
+        if (CompleteSolutions && !GetSingleSolutionFlag() && pnts.Count != 0)
+        {
+            added = Extrema_GGenExtCC_Complete(func, intervals1, intervals2, nbInter[0], nbInter[1], continuity,
+                leastC, discTol, sameTol, sameTol * valueTol, cellSize, ref f, pnts);
+        }
+
         int nbSol = pnts.Count;
         if (nbSol == 0)
         {
@@ -361,6 +375,7 @@ internal class Ecc
             Xy aSol = pnts[0];
             _points1.Append(aSol.X());
             _points2.Append(aSol.Y());
+            AppendAdded(added);
             return;
         }
 
@@ -458,7 +473,313 @@ internal class Ecc
                 _points1.Append(aSol.X());
                 _points2.Append(aSol.Y());
             }
+            AppendAdded(added);
         }
+    }
+
+    // The solutions Extrema_GGenExtCC_Complete found apart from those kept, after them, so that those kept are first and
+    // in their order (Kerf, decision 33501).
+    private void AppendAdded(List<Xy>? added)
+    {
+        if (added is null)
+        {
+            return;
+        }
+        foreach (Xy aSol in added)
+        {
+            _points1.Append(aSol.X());
+            _points2.Append(aSol.Y());
+        }
+    }
+
+    // Kerf (unit 19L, decision 33501): math_GlobOptMin estimates its Lipschitz constant from 13 samples and, where the
+    // estimate is under a tenth of the constant it was given, searches with a tenth of the estimate, under the
+    // distance's true slope; its steps then pass over a second place the minimum is reached (OCCT #305: two offset
+    // ellipse arcs crossing twice, one crossing found). Where the constant searched with is under the curves' own bound
+    // L, the square root of the sum of their greatest squared speeds (sampled, with a margin), the parameter box is cut
+    // into 64 by 64 cells, by halves, and a cell is dropped where the distance at its centre less L times its half
+    // diagonal is over the minimum and the tolerance: no point of it can be at the minimum. The cells left, taken
+    // together where they touch, are the places the minimum may be reached. One that holds a solution found is
+    // accounted for; in each other one the minimum is looked for again, by Newton's method from its least cell and,
+    // where that doesn't reach the minimum, by the search over its box with L, locked. A minimum found there at the
+    // same value is returned where the distance halfway between it and each solution isn't the minimum (so a stretch
+    // of parallel curves stays one), to be put after those found, which aren't moved; one lower by more than the
+    // tolerance replaces them, in pnts, and nothing is returned.
+    private List<Xy>? Extrema_GGenExtCC_Complete(GlobOptFuncCcc2 func, NCollection_HArray1<double> intervals1,
+        NCollection_HArray1<double> intervals2, int nbInter1, int nbInter2, Continuity continuity, double leastC,
+        double discTol, double sameTol, double valueTol, double cellSize, ref double f, List<Xy> pnts)
+    {
+        const double margin = 1.5;
+        const double maxLC = 10000.0;
+        double speed1 = margin * Math.Sqrt(Extrema_GGenExtCC_SquareMaxSpeed(_c[0]!, intervals1, nbInter1));
+        double speed2 = margin * Math.Sqrt(Extrema_GGenExtCC_SquareMaxSpeed(_c[1]!, intervals2, nbInter2));
+        double bound = Math.Sqrt(speed1 * speed1 + speed2 * speed2);
+        if (!(leastC < bound))
+        {
+            return null;
+        }
+        bound = Min(bound, maxLC);
+
+        // The cells left, by their index (i * nbCells + j), with the distance at their centres
+        const int nbCells = 64;
+        double u0 = _lowBorder[1], v0 = _lowBorder[2];
+        double du = (_uppBorder[1] - u0) / nbCells, dv = (_uppBorder[2] - v0) / nbCells;
+        double cellSpan = Min(speed1 * du + speed2 * dv, bound * Math.Sqrt(du * du + dv * dv));
+        double best = f, level = f + valueTol;
+        List<(int Cell, double Value)> left = new();
+        math_Vector x = new(1, 2);
+        void Cut(int i0, int j0, int size)
+        {
+            x[1] = u0 + (i0 + size * 0.5) * du;
+            x[2] = v0 + (j0 + size * 0.5) * dv;
+            func.Value(x, out double value);
+            if (value - 0.5 * size * cellSpan > level)
+            {
+                return;
+            }
+            if (size == 1)
+            {
+                left.Add((i0 * nbCells + j0, value));
+                return;
+            }
+            int half = size / 2;
+            Cut(i0, j0, half);
+            Cut(i0 + half, j0, half);
+            Cut(i0, j0 + half, half);
+            Cut(i0 + half, j0 + half, half);
+        }
+        Cut(0, 0, nbCells);
+        left.Sort(static (a, b) => a.Cell.CompareTo(b.Cell));
+        int IndexOf(int cell)
+        {
+            int lo = 0, hi = left.Count - 1;
+            while (lo <= hi)
+            {
+                int m = (lo + hi) >> 1;
+                int c = left[m].Cell;
+                if (c == cell)
+                {
+                    return m;
+                }
+                if (c < cell)
+                {
+                    lo = m + 1;
+                }
+                else
+                {
+                    hi = m - 1;
+                }
+            }
+            return -1;
+        }
+        int CellOf(double t, double t0, double dt) => Math.Clamp((int)Math.Floor((t - t0) / dt), 0, nbCells - 1);
+
+        // The places: the cells left, taken together where they touch (sides or corners); those holding no solution
+        // found, with their boxes and least cells
+        List<(int IMin, int IMax, int JMin, int JMax, int Least)> places = new();
+        bool[] seen = new bool[left.Count];
+        Stack<int> toVisit = new();
+        for (int start = 0; start < left.Count; start++)
+        {
+            if (seen[start])
+            {
+                continue;
+            }
+            seen[start] = true;
+            bool isFound = false;
+            int iMin = nbCells, iMax = -1, jMin = nbCells, jMax = -1, least = start;
+            toVisit.Push(start);
+            while (toVisit.Count != 0)
+            {
+                int at = toVisit.Pop();
+                int cell = left[at].Cell;
+                int ci = cell / nbCells, cj = cell % nbCells;
+                foreach (Xy p in pnts)
+                {
+                    isFound |= CellOf(p.X(), u0, du) == ci && CellOf(p.Y(), v0, dv) == cj;
+                }
+                if (left[at].Value < left[least].Value)
+                {
+                    least = at;
+                }
+                iMin = Math.Min(iMin, ci);
+                iMax = Math.Max(iMax, ci);
+                jMin = Math.Min(jMin, cj);
+                jMax = Math.Max(jMax, cj);
+                for (int ni = Math.Max(ci - 1, 0); ni <= Math.Min(ci + 1, nbCells - 1); ni++)
+                {
+                    for (int nj = Math.Max(cj - 1, 0); nj <= Math.Min(cj + 1, nbCells - 1); nj++)
+                    {
+                        int next = IndexOf(ni * nbCells + nj);
+                        if (next >= 0 && !seen[next])
+                        {
+                            seen[next] = true;
+                            toVisit.Push(next);
+                        }
+                    }
+                }
+            }
+            if (!isFound)
+            {
+                places.Add((iMin, iMax, jMin, jMax, left[least].Cell));
+            }
+        }
+        if (places.Count == 0)
+        {
+            return null;
+        }
+
+        // The minimum looked for in each place not accounted for, over its box and a cell around it
+        List<Xy> added = new();
+        bool isLower = false;
+        math_Vector low = new(1, 2), upp = new(1, 2), sol = new(1, 2), mid = new(1, 2);
+        math_Vector boxLow = new(1, 2), boxUpp = new(1, 2);
+
+        // A minimum found in a place: kept if apart from each solution, or in place of them if lower
+        void Keep(double value, math_Vector point)
+        {
+            if (value <= level - 2.0 * valueTol)
+            {
+                // Lower than what was found: those found aren't the minimum
+                best = value;
+                level = value + valueTol;
+                isLower = true;
+                pnts.Clear();
+                added.Clear();
+            }
+            List<Xy> kept = isLower ? pnts : added;
+            foreach (Xy p in isLower ? pnts : pnts.Concat(added))
+            {
+                if (Math.Abs(p.X() - point[1]) <= cellSize && Math.Abs(p.Y() - point[2]) <= cellSize)
+                {
+                    return;
+                }
+                mid[1] = (p.X() + point[1]) * 0.5;
+                mid[2] = (p.Y() + point[2]) * 0.5;
+                func.Value(mid, out double val);
+                if (Math.Abs(val - best) < global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    return;
+                }
+            }
+            kept.Add(new Xy(point[1], point[2]));
+        }
+
+        // A point a local search reached, kept if it is at the minimum and in the box
+        bool IsLocalMinimum(math_Vector point)
+        {
+            if (point[1] < boxLow[1] || point[1] > boxUpp[1] || point[2] < boxLow[2] || point[2] > boxUpp[2]
+                || !func.Value(point, out double value) || value >= level)
+            {
+                return false;
+            }
+            Keep(value, point);
+            return true;
+        }
+
+        NewtonMinimum? newton = null;
+        foreach ((int iMin, int iMax, int jMin, int jMax, int leastCell) in places)
+        {
+            boxLow[1] = Max(u0 + (iMin - 1) * du, _lowBorder[1]);
+            boxUpp[1] = Min(u0 + (iMax + 2) * du, _uppBorder[1]);
+            boxLow[2] = Max(v0 + (jMin - 1) * dv, _lowBorder[2]);
+            boxUpp[2] = Min(v0 + (jMax + 2) * dv, _uppBorder[2]);
+
+            // Newton's method from the least cell, then BFGS, as math_GlobOptMin's local search; the search over the box
+            // where neither reaches the minimum
+            x[1] = u0 + (leastCell / nbCells + 0.5) * du;
+            x[2] = v0 + (leastCell % nbCells + 0.5) * dv;
+            newton ??= new NewtonMinimum(func);
+            newton.Reset();
+            newton.SetBoundary(boxLow, boxUpp);
+            newton.Perform(func, x);
+            if (newton.IsDone)
+            {
+                newton.Location(sol);
+                if (IsLocalMinimum(sol))
+                {
+                    continue;
+                }
+            }
+            Bfgs bfgs = new(2);
+            bfgs.SetBoundary(boxLow, boxUpp);
+            bfgs.Perform(func, x);
+            if (bfgs.IsDone)
+            {
+                bfgs.Location(sol);
+                if (IsLocalMinimum(sol))
+                {
+                    continue;
+                }
+            }
+
+            GlobOptMin finder = new(func, boxLow, boxUpp, bound);
+            finder.SetLipConstState(true);
+            finder.SetContinuity(continuity == global::Kerf.Geometry.Continuity.C2 ? 2 : 1);
+            finder.SetTol(discTol, sameTol);
+            finder.SetFunctionalMinimalValue(0.0);
+            for (int i = 1; i <= nbInter1; i++)
+            {
+                low[1] = Max(intervals1.Value(i), boxLow[1]);
+                upp[1] = Min(intervals1.Value(i + 1), boxUpp[1]);
+                if (low[1] >= upp[1])
+                {
+                    continue;
+                }
+                for (int j = 1; j <= nbInter2; j++)
+                {
+                    low[2] = Max(intervals2.Value(j), boxLow[2]);
+                    upp[2] = Min(intervals2.Value(j + 1), boxUpp[2]);
+                    if (low[2] >= upp[2])
+                    {
+                        continue;
+                    }
+                    finder.SetLocalParams(low, upp);
+                    finder.Perform(false);
+                }
+            }
+
+            double placeF = finder.GetF();
+            if (placeF >= level)
+            {
+                // Where no search reaches the minimum and the least cell's centre is at it, that point is the place's
+                sol[1] = u0 + (leastCell / nbCells + 0.5) * du;
+                sol[2] = v0 + (leastCell % nbCells + 0.5) * dv;
+                if (func.Value(sol, out double centre) && centre < level)
+                {
+                    Keep(centre, sol);
+                }
+                continue;
+            }
+            for (int k = 1; k <= finder.ExtremaCount; k++)
+            {
+                finder.Points(k, sol);
+                Keep(placeF, sol);
+            }
+        }
+        if (isLower)
+        {
+            f = best;
+        }
+        return isLower ? null : added;
+    }
+
+    // The greatest squared speed of the curve, sampled at 17 points of each interval.
+    private static double Extrema_GGenExtCC_SquareMaxSpeed(CurveAdaptorBase c, NCollection_HArray1<double> intervals,
+        int nbInter)
+    {
+        const int nbSamples = 16;
+        double max = 0.0;
+        for (int i = 1; i <= nbInter; i++)
+        {
+            double t0 = intervals.Value(i), dt = (intervals.Value(i + 1) - t0) / nbSamples;
+            for (int k = 0; k <= nbSamples; k++)
+            {
+                c.D1(t0 + k * dt, out _, out Vector3D d1);
+                max = Max(max, d1.SquareMagnitude);
+            }
+        }
+        return max;
     }
 
     /// <summary>True if the distances are found.</summary>
