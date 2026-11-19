@@ -100,9 +100,15 @@ public class DeterminismTests
             e.GeomType == GeomType.Line && Math.Abs(e.StartPoint().Z - 10) < 1e-9 && Math.Abs(e.EndPoint().Z - 10) < 1e-9
             && Math.Abs(Math.Min(e.StartPoint().X, e.EndPoint().X) - x0) < 1e-9 && Math.Abs(Math.Max(e.StartPoint().X, e.EndPoint().X) - x1) < 1e-9
             && Math.Abs(Math.Min(e.StartPoint().Y, e.EndPoint().Y) - y0) < 1e-9 && Math.Abs(Math.Max(e.StartPoint().Y, e.EndPoint().Y) - y1) < 1e-9);
-        return new ConstrainedSketch(Plane.XY.Offset(10))
+        return Profile(new ConstrainedSketch(Plane.XY.Offset(10))
             .Project("back", Side(0, 30, 40, 30)).Project("right", Side(40, 0, 40, 30))
-            .Project("hole", plate.Edges().Single(e => e.GeomType == GeomType.Circle && Math.Abs(e.ArcCenter.Z) < 1e-9))
+            .Project("hole", plate.Edges().Single(e => e.GeomType == GeomType.Circle && Math.Abs(e.ArcCenter.Z) < 1e-9)));
+    }
+
+    /// <summary>The tab and ring of <see cref="ProjectedSketch"/>, on its references "back", "right" and "hole".</summary>
+    private static ConstrainedSketch Profile(ConstrainedSketch references)
+    {
+        return references
             .Circle("outer", new(21, 16), 7).Circle("inner", new(20.5, 15), 3)
             .Concentric("k1", "outer", "hole").Concentric("k2", "inner", "hole").Equal("e", "inner", "hole").Diameter("d", "outer", 16)
             .Line("a", new(31, 29), new(39, 29)).Line("b", new(39, 29), new(39, 26))
@@ -130,6 +136,22 @@ public class DeterminismTests
         Assert.Equal(0, solution.DegreesOfFreedom);
         Assert.Equal(Bits(solution), Bits(Solved(sketch)));
         Assert.Equal("e8ff18d7a2513501", Hash(Bits(solution)));
+    }
+
+    [Fact]
+    public void Projected_numbers_saved_make_the_same_sketch_again_to_the_bit()
+    {
+        var projected = ProjectedSketch();
+        var back = (SketchLine)projected.Entity("back");
+        var right = (SketchLine)projected.Entity("right");
+        var hole = (SketchCircle)projected.Entity("hole");
+        var rebuilt = Profile(new ConstrainedSketch(projected.Plane)
+            .Line("back", back.Start, back.End).Reference("back")
+            .Line("right", right.Start, right.End).Reference("right")
+            .Circle("hole", hole.Center, hole.Radius).Reference("hole"));
+        Assert.Equal(projected.Entities.ToArray(), rebuilt.Entities.ToArray());
+        Assert.Equal(Bits(Solved(projected)), Bits(Solved(rebuilt)));
+        Assert.Same(rebuilt, rebuilt.Reference("hole"));
     }
 
     /// <summary>FNV-1a over the bits' bytes, as hex.</summary>

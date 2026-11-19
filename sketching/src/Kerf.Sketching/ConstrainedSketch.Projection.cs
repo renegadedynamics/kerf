@@ -96,6 +96,22 @@ public sealed partial class ConstrainedSketch
         return sketch;
     }
 
+    /// <summary>
+    /// A sketch with the entity <paramref name="id"/> made reference geometry, fixed where it is drawn, as projected
+    /// geometry is (<see cref="SketchEntity.IsReference"/>). A projection's numbers, saved, make the same sketch again to the
+    /// bit on any platform, where projecting again uses Kerf.Modeling's geometry, which may differ in the last bits
+    /// (sketching/docs/determinism.md): <c>Line("edge", start, end).Reference("edge")</c> is the projected line.
+    /// </summary>
+    /// <exception cref="ArgumentException">No entity has that id.</exception>
+    public ConstrainedSketch Reference(string id)
+    {
+        var entity = ResolveEntity(id, nameof(id));
+        if (entity.IsReference)
+            return this;
+        var reference = entity.AsReference(null);
+        return new(Plane, Entities.Replace(entity, reference), Constraints, _entityById.SetItem(id, reference), _constraintById);
+    }
+
     private static void CheckNotReference(SketchEntity entity, string parameter)
     {
         if (entity.IsReference)

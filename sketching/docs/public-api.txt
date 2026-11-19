@@ -40,6 +40,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch ProjectEdges(string prefix, IEnumerable<Edge> edges)
   public ConstrainedSketch Radius(string id, string curve)
   public ConstrainedSketch Radius(string id, string curve, double value)
+  public ConstrainedSketch Reference(string id)
   public ConstrainedSketch Remove(string id)
   public ConstrainedSketch Sweep(string id, string arc)
   public ConstrainedSketch Sweep(string id, string arc, double degrees)
