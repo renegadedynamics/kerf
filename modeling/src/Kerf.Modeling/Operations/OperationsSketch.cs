@@ -228,6 +228,8 @@ public static partial class Operations
     /// ("Face can only be created with closed wires").</exception>
     /// <exception cref="ModelingException">Edges given aren't part of the closed loop, <c>modeling.curves-left-out</c>: the
     /// message says how many and where the first is, and the error's shapes are those edges.</exception>
+    /// <exception cref="ModelingException">The loop touches itself (two lobes meeting at a corner), so it bounds no single
+    /// face, <c>modeling.loop-touches-itself</c>: the message says where, and the error's shapes are the loop's edges.</exception>
     public static Sketch MakeFace(IEnumerable<Shape> edges)
     {
         // Phase 5: in builder mode the edges default to the pending edges, and the face is combined with mode
@@ -248,7 +250,20 @@ public static partial class Operations
         // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
         // that what's left out is said whatever the order (unit 16F)
         var loop = wires.Count == 1 && wires[0].IsClosed ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
-        var pendingFace = Face.Make(loop);
+        Face pendingFace;
+        try
+        {
+            pendingFace = Face.Make(loop);
+        }
+        catch (ModelingException e) when (TouchOf(loop) is { } touch)
+        {
+            // A loop that touches itself (two lobes meeting at a corner, a notch reaching the far side) makes no valid face
+            // (decision 33101): said so, where the fix's "isn't valid" said only that something was wrong
+            throw Failures.Expected(ModelingDiagnostics.LoopTouchesItself,
+                $"MakeFace makes one face from one closed loop, and this loop touches itself at {Point(touch)}, so it bounds no "
+                + "single face. Use MakeRegions for a face for each region it encloses.",
+                e.Diagnostics, e, [.. loop.Edges().Select(x => (Shape)x)]);
+        }
         var leftOut = EdgesLeftOut(outerEdges, pendingFace);
         if (leftOut.Count > 0)
             throw CurvesLeftOut(leftOut, outerEdges.Count);
@@ -290,6 +305,26 @@ public static partial class Operations
         bool Met(int index, Point3D point) =>
             ends.Where((_, j) => j != index).Any(o => o.Start.IsNear(point) || o.End.IsNear(point));
     }
+
+    // Where a closed loop touches itself: a point where more than two of its edges' ends meet, or an end of one lying on
+    // another edge that doesn't end there; null if it doesn't. Only asked once the face has failed
+    private static Point3D? TouchOf(Wire loop)
+    {
+        var edges = loop.Edges();
+        var ends = edges.SelectMany(e => new[] { e.PositionAt(0), e.PositionAt(1) }).ToList();
+        foreach (var point in ends)
+        {
+            if (ends.Count(p => p.IsNear(point)) > 2)
+                return point;
+            foreach (var edge in edges)
+                if (!edge.PositionAt(0).IsNear(point) && !edge.PositionAt(1).IsNear(point) && edge.DistanceTo(point) <= Constants.Tolerance)
+                    return point;
+        }
+        return null;
+    }
+
+    private static string Point(Point3D p) =>
+        $"({Formatting.Component(p.X, null)}, {Formatting.Component(p.Y, null)}, {Formatting.Component(p.Z, null)})";
 
     // Whether two edges run between the same ends (either way) through the same middle
     private static bool Coincident(Edge a, Edge b)
@@ -338,9 +373,6 @@ public static partial class Operations
             $"MakeFace makes one face from one closed loop, and {count} part of it ({where}). "
             + "Leave out what isn't the loop, or use MakeRegions for faces from any set of curves.",
             shapes: [.. leftOut.Select(e => (Shape)e)]);
-
-        static string Point(Point3D p) =>
-            $"({Formatting.Component(p.X, null)}, {Formatting.Component(p.Y, null)}, {Formatting.Component(p.Z, null)})";
     }
 
     /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>
