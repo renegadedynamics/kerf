@@ -2598,11 +2598,11 @@ bytes. **15F is closed** (decision 2577). The times, and the release bench again
 
 ## The pivot construction at re-entrant corners (unit 19F)
 
-*19 November 2026, decisions 33201 to 33204. Other helpers shared the machine: **times here are from a loaded machine**,
+*19 November 2026, decisions 2639 to 2642. Other helpers shared the machine: **times here are from a loaded machine**,
 interleaved in one process, and the quiet window's are `quiet-19f.sh`'s (kerf-tools `work/wt-19f-quiet`). Bytes on every
 thread, the median of 5 after 2 warm runs on 4 processors; shares from EventPipe allocation ticks and CPU samples.*
 
-**Where it goes** (decision 33201): one Boolean of the shape with every edge's tool, 92% to 95% of the bytes and 80% to
+**Where it goes** (decision 2639): one Boolean of the shape with every edge's tool, 92% to 95% of the bytes and 80% to
 85% of the threads' time; the proof against the planes 2% of the bytes and 5% to 6% of the time; ChFi3d's build first
 2% to 4%; the balls' own tools 8.5% where there are ten. Nothing runs twice: one construction, one Boolean, one result an
 operation. Inside the Boolean the profile is flat (the pave filler 70%, the builder 22%, no site over 4.3%).
@@ -2616,8 +2616,8 @@ operation. Inside the Boolean the profile is flat (the pave filler 70%, the buil
 | T, every edge but the concave ones | | 318.0 | 324.3 (+2.0%) | 345.3 | 227.7 (−34%) |
 | Open box's rim at 0.5 | 2.79 | 91.4 | 93.9 (+2.8%) | 81.5 | 65.8 (−19%) |
 
-**What changed** (decision 33202): the construction's cut and fuse run as parallel Booleans, which give the serial ones'
+**What changed** (decision 2640): the construction's cut and fuse run as parallel Booleans, which give the serial ones'
 results bit for bit (decision 580); each case's BRep was compared byte for byte. On 2 processors −23% to −29%; on 1,
-nothing. **Left** (decision 33203): ChFi3d's build first, the Boolean's options, smaller tools (not identical to the
+nothing. **Left** (decision 2641): ChFi3d's build first, the Boolean's options, smaller tools (not identical to the
 bit), the balls' tools in parallel, and the ellipses' projections inside the Boolean (9% of the bytes at most, the
 engine's general work).
