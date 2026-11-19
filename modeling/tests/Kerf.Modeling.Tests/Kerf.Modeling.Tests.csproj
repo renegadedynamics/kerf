@@ -19,6 +19,7 @@
   <ItemGroup>
     <None Include="Reference\**" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\..\kernel\tests\Shared\NativeStepText.cs" Link="Shared\NativeStepText.cs" />
+    <Compile Include="..\..\..\kernel\tests\Shared\LimitClock.cs" Link="Shared\LimitClock.cs" />
   </ItemGroup>
 
   <ItemGroup>

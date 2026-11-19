@@ -55,13 +55,23 @@ public class ReliabilityTests
         Assert.Equal(740.8526, chamfered.Volume, 3);
     }
 
-    // The same chamfer with a limit of a second: the layer's failure names the limit and how to change it, and carries the
-    // kernel's fillet.time-limit
+    // The loft's chamfer at 0.0105, with a limit of a second: the layer's failure names the limit and how to change it, and
+    // carries the kernel's fillet.time-limit. The limit is read on a clock that says it has passed at the construction's first
+    // look, and whose timers never fire, so the test is the same on any machine (on the real clock a busy runner's thread
+    // pool once let the construction run on past the limit, and the chamfer was built). At 0.05, the test's length until
+    // then, ChFi3d builds the chamfer itself on macOS and Linux, where no construction runs and no limit applies; at 0.0105
+    // it fails, and the construction runs, on all three
     [Fact]
     public void A_lofts_chamfer_past_its_time_limit_fails_saying_so()
     {
         Kerf.Topology.Shape shape = Loft();
-        var made = Ops.Chamfer(shape, shape.Edges(), 0.05, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+        var clock = LimitClock.PastAtFirstLook();
+        Result<Part> made;
+        using (Kerf.Fillets.ChamferMeet.ClockScope(clock))
+        {
+            made = Ops.Chamfer(shape, shape.Edges(), 0.0105, options: new Ops.ChamferOptions { TimeLimit = TimeSpan.FromSeconds(1) });
+        }
+        Assert.Equal(2, clock.Readings); // as the construction started, and at its first look, where it stopped
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
         Assert.Contains("time limit of 1 s; try another length, or a longer limit (ChamferOptions.TimeLimit", made.Error.Message, StringComparison.Ordinal);
