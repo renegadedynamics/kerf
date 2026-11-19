@@ -94,6 +94,12 @@ internal static class OsdParallel
     private static int LoopDegree() => ThreadSupport.LoopDegree(MaxDegree.Value, Environment.ProcessorCount, WaitsMayBeForbidden);
 
     /// <summary>
+    /// For tests: the requests for a helper that loops started on this thread have left queued to the pool, which no pool
+    /// thread has taken yet. However many loops the thread has run, it is at most one for each loop it is in.
+    /// </summary>
+    internal static int HelpRequestsWaiting => Ticket.WaitingHere;
+
+    /// <summary>
     /// True if loops started from this execution flow run as plain loops: no threads, a test scope, or a thread that may
     /// not block (a browser's thread serving a synchronous call from JavaScript, decision 2475).
     /// </summary>
@@ -333,6 +339,21 @@ internal static class OsdParallel
         private object _loop;
 
         private Ticket(Loop loop) => _loop = loop;
+
+        /// <summary>The requests this thread has queued that no pool thread has taken yet.</summary>
+        internal static int WaitingHere
+        {
+            get
+            {
+                int count = 0;
+                foreach (Ticket ticket in s_tWaiting ?? [])
+                {
+                    count += ReferenceEquals(Volatile.Read(ref ticket._loop), Taken) ? 0 : 1;
+                }
+
+                return count;
+            }
+        }
 
         internal static void Offer(Loop loop)
         {

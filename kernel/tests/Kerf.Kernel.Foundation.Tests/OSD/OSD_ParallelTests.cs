@@ -229,9 +229,9 @@ public class OSD_ParallelAdditionsTest
             // (other tests may hold some of its threads: then the rest are held here, and theirs are busy anyway)
             SpinWait.SpinUntil(() => Volatile.Read(ref aBlocked) >= Environment.ProcessorCount, TimeSpan.FromSeconds(5));
 
-            long aQueued = ThreadPool.PendingWorkItemCount;
             int[] aVisits = new int[64];
             int aLoops = 0;
+            int aWaiting = -1;
             Thread aCaller = new(() =>
             {
                 for (int i = 0; i < 50; ++i)
@@ -240,15 +240,16 @@ public class OSD_ParallelAdditionsTest
                     OsdParallel.ForEach(Enumerable.Range(0, aVisits.Length), theIndex => Interlocked.Increment(ref aVisits[theIndex]));
                     ++aLoops;
                 }
+                aWaiting = OsdParallel.HelpRequestsWaiting;
             });
             aCaller.Start();
             // while the pool is still held: on Parallel.For each loop waited for the pool to add a thread
             Assert.True(aCaller.Join(TimeSpan.FromSeconds(60)), $"{aLoops} of 50 rounds done with the pool busy");
             Assert.All(aVisits, theCount => Assert.Equal(100, theCount));
-            // and the 100 loops left the pool a request for a helper or two, not one each. Only the rise is the loops':
-            // while the pool is held it adds threads, which take other tests' queued items as well as the blockers, so
-            // the count may fall by more than the blockers (by 10 against 8 on a 4-processor CI runner), never below none
-            Assert.InRange(ThreadPool.PendingWorkItemCount - aQueued, -aQueued, 20);
+            // and the 100 loops left the pool one request for a helper at most, not one each: counted on the caller's
+            // thread, as the requests it queued that no pool thread has taken. (The pool's own count of queued items,
+            // which this read before, moves with other tests' items too: it fell by 10 where this test's blockers were 8)
+            Assert.InRange(aWaiting, 0, 1);
         }
         finally
         {
