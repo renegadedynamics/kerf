@@ -512,8 +512,10 @@ internal static partial class FilletLimits
         return Checked(shape, result.Value.AllSolids()[0], made ?? new History(), cuts);
     }
 
-    // The arguments, less or with the tools; null if it fails. Never parallel: this runs inside one operation, on its thread
-    private static Shape? Boolean(BooleanOperation operation, in Shape shape, IEnumerable<Shape> tools, out History? history, bool simplify = false)
+    // The arguments, less or with the tools; null if it fails. Serial unless asked: this runs inside one operation, on its thread.
+    // A parallel Boolean gives the serial one's result, bit for bit (decision 580), and its loops carry the cancellation in force
+    private static Shape? Boolean(BooleanOperation operation, in Shape shape, IEnumerable<Shape> tools, out History? history, bool simplify = false,
+                                  bool parallel = false)
     {
         history = null;
         var toolList = new NCollection_List<Shape>();
@@ -527,7 +529,7 @@ internal static partial class FilletLimits
         operation.SetTools(toolList);
         operation.SetNonDestructive(true);
         operation.SetToFillHistory(true);
-        operation.SetRunParallel(false);
+        operation.SetRunParallel(parallel);
         operation.Build(default);
         if (!operation.IsDone || operation.HasErrors)
         {
