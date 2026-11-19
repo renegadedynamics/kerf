@@ -1149,6 +1149,70 @@ var frame = withoutHeight.Solve(new SketchSolveOptions { Drag = [new SketchDrag(
   conflict's smallest set. `Diagnose = false` leaves out every diagnostic (`DegreesOfFreedom` is -1), for the cheapest
   frames; solve once more without the drag when it ends.
 
+### Sketching on a solid: projected geometry
+
+*New after Kerf.Sketching 0.8.0, for its next release; the example below (`sketch-projected` in the guide check) was run
+on the development build.*
+
+To sketch on a face of a part, lined up with its edges, project them into the sketch. A projected vertex, edge or point is
+**reference geometry**: fixed where it was projected, never moved by the solve, counting no freedoms, and left out of
+`Edges()`, but referred to by constraints as any entity is, by the id you give it. `ConstrainedSketch.OnFace(face)` is a
+sketch in a planar face's plane, `new Plane(face)`.
+
+| Projected | Becomes |
+|---|---|
+| `Project(id, vertex)` or `Project(id, point)` | a fixed point |
+| `Project(id, edge)`, a straight edge | a fixed line, from the edge's start to its end |
+| `Project(id, edge)`, a circular edge parallel to the plane | a fixed circle, or an arc running counter-clockwise seen from the plane |
+| `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… |
+
+A ring about a plate's hole and a tab in its corner, placed by the projected edges alone, then extruded onto the plate:
+
+```csharp
+Shape plate = Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Plane.XY.WithOrigin(new Point3D(20, 15, 0))));
+Face top = plate.Faces().OrderBy(Axis.Z).Last();
+Edge rim = plate.Edges().Where(GeomType.Circle).OrderBy(Axis.Z).First();   // the hole's rim, underneath
+Edge back = top.Edges().Where(GeomType.Line).OrderBy(Axis.Y).Last();
+Edge right = top.Edges().Where(GeomType.Line).OrderBy(Axis.X).Last();
+
+var sketch = ConstrainedSketch.OnFace(top)                                  // origin at the face's centre, (20, 15, 10)
+    .Project("hole", rim).Project("back", back).Project("right", right)
+    .Circle("outer", new(1, 1), 7).Circle("inner", new(0.5, 0), 3)
+    .Concentric("k1", "outer", "hole").Concentric("k2", "inner", "hole")
+    .Equal("e", "inner", "hole").Diameter("d", "outer", 16)
+    .Line("a", new(11, 14), new(19, 14)).Line("b", new(19, 14), new(19, 11))
+    .Line("c", new(19, 11), new(11, 11)).Line("dd", new(11, 11), new(11, 14))
+    .Coincident("j1", "a.end", "b.start").Coincident("j2", "b.end", "c.start")
+    .Coincident("j3", "c.end", "dd.start").Coincident("j4", "dd.end", "a.start")
+    .Collinear("on1", "a", "back").Collinear("on2", "b", "right")
+    .Parallel("p1", "c", "back").Parallel("p2", "dd", "right")
+    .Length("w", "a", 10).Length("h", "b", 5);
+
+SketchSolution solution = sketch.Solve().Value;          // DegreesOfFreedom 0; a.end at (40, 30, 10) in space
+// solution.Edges(): outer, inner, a, b, c, dd (Edges(includeReferences: true) adds the three projected)
+Sketch regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Plane).Value;   // 50, 50.265, 150.796
+var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
+var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);
+Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                                       // 12501.327, one solid
+```
+
+- **It doesn't move.** A constraint that would move it conflicts with it, as with a fix:
+  `sketch.Distance("far", "hole.center", "back", 12)` fails, `sketching.conflicting`: "The constraint 'far' conflicts with
+  the projected geometry 'back' and 'hole', which doesn't move: they can't all hold. Where the projected geometry stays,
+  'far' is 3 mm from holding and can't be brought nearer; remove or change 'far'." `WithPoint` on it is misuse, and a
+  drag leaves it where it is.
+- **What degenerates is kept, and said:** a straight edge seen end-on is a point, a circle seen edge-on the line it
+  covers, and every solve warns, `sketching.projection-degenerate`: "Projected geometry degenerated: 'post', a straight
+  edge seen end-on, is a point."
+- **Not yet:** a circle at an angle to the plane projects to an ellipse, which Kerf.Sketching can't hold, and is refused
+  with an `ArgumentException` saying so ("its circle (radius 5 mm) is at 45° to the sketch's plane…"), as are ellipses
+  and splines.
+- **The same numbers everywhere, from the projection on:** the solve given the projected numbers is the same on every
+  platform, but the projection starts from Kerf.Modeling's geometry, whose last bits may differ between platforms (an
+  arc's ends, `OnFace`'s origin, which is a centre of mass). To rebuild a sketch to the bit anywhere, save the projected
+  numbers and make them again, `Line("back", start, end).Reference("back")`: `Reference(id)` makes a drawn entity
+  reference geometry.
+
 ## 11. Common mistakes
 
 - **Not checking a `Result`.** `.Value` on a failure throws; use `IsFailure` or `TryGetValue` and print `Error`.

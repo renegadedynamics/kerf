@@ -662,6 +662,7 @@ internal static class SketchDiagnostics
         set.Sort();
         var system = context.System;
         string[] ids = [.. set.Select(k => system.Owners[k])];
+        string[] projected = Projected(context, set);
 
         // First: a member that, where the others hold, can't come nearer to holding (its rows depend on theirs)
         foreach (int c in set)
@@ -671,23 +672,56 @@ internal static class SketchDiagnostics
             {
                 string cid = system.Owners[c];
                 string[] rest = [.. others.Select(k => system.Owners[k])];
-                string message = $"The constraints {Names(ids)} conflict: they can't all hold. Where {Names(rest)} {(rest.Length == 1 ? "holds" : "hold")}, "
-                                 + $"'{cid}' is {Mm(residual)} from holding and can't be brought nearer without breaking {(rest.Length == 1 ? "it" : "them")}; "
-                                 + "remove or change one of them.";
-                return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [cid, .. rest]);
+                string message = projected.Length == 0
+                    ? $"The constraints {Names(ids)} conflict: they can't all hold. Where {Names(rest)} {(rest.Length == 1 ? "holds" : "hold")}, "
+                      + $"'{cid}' is {Mm(residual)} from holding and can't be brought nearer without breaking {(rest.Length == 1 ? "it" : "them")}; "
+                      + "remove or change one of them."
+                    : $"{WithProjected(ids, projected)}: they can't all hold. Where "
+                      + (rest.Length == 0 ? "" : $"{Names(rest)} {(rest.Length == 1 ? "holds" : "hold")} and ")
+                      + $"the projected geometry stays, '{cid}' is {Mm(residual)} from holding and can't be brought nearer; "
+                      + (ids.Length == 1 ? $"remove or change '{cid}'." : "remove or change one of the constraints.");
+                return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [cid, .. rest, .. projected]);
             }
         }
 
         // Then: the set's own least-squares end is a minimum of its residuals, not a saddle the solve stopped on
         if (set.Count > 1 && Minimum(context, set, out var furthest, out double far))
         {
-            string[] ordered = [system.Owners[furthest], .. ids.Where(id => id != system.Owners[furthest])];
-            string message = $"The constraints {Names(ids)} conflict: they can't all hold near the drawing. The nearest they come leaves "
+            string[] ordered = [system.Owners[furthest], .. ids.Where(id => id != system.Owners[furthest]), .. projected];
+            string message = (projected.Length == 0 ? $"The constraints {Names(ids)} conflict" : WithProjected(ids, projected))
+                             + ": they can't all hold near the drawing. The nearest they come leaves "
                              + $"'{system.Owners[furthest]}' {Mm(far)} from holding; remove or change one of them.";
             return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [.. ordered]);
         }
 
         return null;
+    }
+
+    // "The constraints … conflict with the projected geometry …, which doesn't move"
+    private static string WithProjected(string[] ids, string[] projected) =>
+        $"{(ids.Length == 1 ? "The constraint" : "The constraints")} {Names(ids)} {(ids.Length == 1 ? "conflicts" : "conflict")} "
+        + $"with the projected geometry {Names(projected)}, which doesn't move";
+
+    /// <summary>
+    /// The reference geometry the rows of the constraints <paramref name="set"/> read, by id (ordinal): projected, and held
+    /// by rows of its own that no search removes, so named with a conflict as a fix would be (decision 2600).
+    /// </summary>
+    private static string[] Projected(Context context, List<int> set)
+    {
+        var system = context.System;
+        var inSet = new bool[system.Owners.Length];
+        foreach (int k in set)
+            inSet[k] = true;
+        var read = new bool[system.Entities.Length];
+        for (int i = 0; i < system.Rows.Length; i++)
+        {
+            if (!inSet[system.Rows[i].Owner])
+                continue;
+            foreach (int v in context.RowVariables[i])
+                read[context.EntityOf[v]] = true;
+        }
+
+        return [.. Enumerable.Range(0, read.Length).Where(e => read[e] && system.Entities[e].IsReference).Select(e => system.Entities[e].Id)];
     }
 
     /// <summary>The most rings of neighbours the candidates for the search grow by before it runs over every constraint.</summary>

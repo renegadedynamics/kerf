@@ -29,6 +29,30 @@ In everything solved (the equations, their derivatives, the linear algebra, the 
    `Plane`'s transforms, which use `Math`, and may differ in their last bits between platforms. The solved numbers
    (`Entities`, `Position`, `Measure`, `DrivenValues`, `Residuals`) don't.
 
+## Projected geometry: where the promise starts (19D3)
+
+Points and edges projected from a solid (`Project`, `ProjectEdges`, `OnFace`) come from Kerf.Modeling's geometry, which
+isn't arithmetic alone. The boundary is the projection's output (decision 2602):
+
+- **The projection is before the solve,** and its result is the sketch's input, as drawn positions are: the solve given
+  the same projected numbers gives the same bits everywhere, by the rules above.
+- **The projection's own arithmetic keeps the rules:** local x = (p − origin)·x and y = (p − origin)·y in + − × in a fixed
+  order; the tests for parallel and edge-on circles are products and differences; an edge-on arc's extent uses Kerf's
+  atan2.
+- **The numbers it starts from may differ in the last bits between platforms** ([kernel/docs/ci.md](../../kernel/docs/ci.md),
+  decision 2588: `Math`'s sine, cosine and their kin call each platform's C runtime). An arc's ends are its curve
+  evaluated at its parameters, by cosine and sine; `OnFace`'s origin is the face's centre of mass, a numerical
+  integral; a plane or a solid moved by a rotation has directions from cosine and sine; a model read from STEP or built
+  by a Boolean has whatever the kernel computed. Projected again on another platform, such a sketch's input, and so its
+  solved bits, may differ there in the last places.
+- **Where the input is exact, so is everything:** whole or binary-fraction coordinates of a box's vertices, line edges
+  evaluated as origin + t·direction along an axis, a circle's centre and radius as made, on a plane whose origin and
+  axes are exact (`Plane.XY.Offset(10)`). `DeterminismTests.A_sketch_on_projected_geometry_is_exact_input_and_gives_the_bits_recorded`
+  checks such a sketch's input is those numbers, then its hash, on every platform the suite runs on.
+- **To have the same bits everywhere whatever the model,** save the projected numbers and make them again with
+  `Line(…)`, `Circle(…)` and the rest, then `Reference(id)`: that is the same sketch, entity for entity, and the same
+  solved bits (`DeterminismTests.Projected_numbers_saved_make_the_same_sketch_again_to_the_bit`).
+
 ## Fused multiply-add: can the compilers fuse `a * b + c` on their own?
 
 A fused multiply-add rounds once where `a * b + c` rounds twice, so a compiler that contracted one into the other would
