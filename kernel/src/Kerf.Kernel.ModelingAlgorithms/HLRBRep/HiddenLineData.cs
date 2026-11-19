@@ -2021,7 +2021,15 @@ internal class HiddenLineData : Transient
             }
         }
 
-        switch (tr1.TransitionType())
+        TypeTrans type1 = tr1.TransitionType();
+        if (_le != _fe && (type1 == TypeTrans.In || type1 == TypeTrans.Out) && tr1.PositionOnCurve() != Position2D.Middle
+            && tr2.PositionOnCurve() == Position2D.Middle)
+        {
+            // Kerf (unit 19M; decision 2651): at an end of the edge meeting the boundary almost tangentially
+            type1 = EndTransition(type1, p1, p2, tr1.PositionOnCurve() == Position2D.Head);
+        }
+
+        switch (type1)
         { // compute the transition
             case TypeTrans.In:
                 orie = (_feOri == Reversed ? Reversed : Forward);
@@ -2204,6 +2212,55 @@ internal class HiddenLineData : Transient
         _intf.BoundaryTransition(boundOri);
         _intf.ChangeBoundary().Set2D(_fe, p2);
         return false;
+    }
+
+    // Below this sine of the angle between the edge and the boundary edge, a crossing at the edge's end is checked
+    private const double EndNearTangent = 1.0e-2;
+
+    /// <summary>
+    /// The transition of the current edge at its head or end, where it meets the boundary edge at p2 almost
+    /// tangentially, as the side of the boundary the edge lies on just inside its end gives it (Kerf, unit 19M;
+    /// decision 2651).
+    /// </summary>
+    /// <remarks>
+    /// OCCT takes the transition from the sign of the tangents' cross product, which at a tangential end is the sign of
+    /// the edge's fitting error: Bento's example 10's fillet outline, a fit ending on the plate's top edge, overshoots
+    /// it by a hair and comes back down, its end tangent 3.6e-5 below the edge, so its end reads as entering the face
+    /// and the outline before it as outside. Here, where the edge's end meets the boundary edge in its middle and the
+    /// sine of the angle is under <see cref="EndNearTangent"/>, the edge is sampled 1/256 and 1/64 of its range inside
+    /// the end, and the first sample further than a millionth of the scene from the boundary's osculating circle there
+    /// decides: the part of the edge before an end on the boundary's left leaves to the right (Out), and the part after
+    /// a head on the left enters from the right (In). No sample that far (an edge running along the boundary, not
+    /// leaving it as a tangential end does), a crossing not almost tangential, or one at an end of the boundary edge
+    /// keeps OCCT's transition.
+    /// </remarks>
+    private TypeTrans EndTransition(TypeTrans type, double p1, double p2, bool head)
+    {
+        _leGeom!.D1(p1, out _, out Vector2D t1);
+        _feGeom!.D2(p2, out Point2D f, out Vector2D t2, out Vector2D a2);
+        double n1 = t1.Magnitude, n2 = t2.Magnitude;
+        if (n1 <= DERIVEE_PREMIERE_NULLE || n2 <= DERIVEE_PREMIERE_NULLE || Abs(t1.Crossed(t2)) >= EndNearTangent * n1 * n2)
+        {
+            return type;
+        }
+
+        // the boundary's left normal and signed curvature (positive turning left) at the meeting point
+        Vector2D left = new(-t2.Y / n2, t2.X / n2);
+        double kappa = t2.Crossed(a2) / (n2 * n2 * n2);
+        double range = _leGeom.Parameter3d(_leGeom.LastParameter()) - _leGeom.Parameter3d(_leGeom.FirstParameter());
+        double tol = _bigSize * 1.0e-6;
+        for (double fraction = 1.0 / 256; fraction <= 1.0 / 64; fraction *= 4)
+        {
+            Vector2D d = _leGeom.Value(head ? p1 + range * fraction : p1 - range * fraction) - f;
+
+            // the signed distance from the osculating circle, positive on the left; d . left for a straight boundary
+            double side = (2 * d.Dot(left) - kappa * d.SquareMagnitude) / (1 + (d * kappa - left).Magnitude);
+            if (Abs(side) > tol)
+            {
+                return (side > 0) != head ? TypeTrans.Out : TypeTrans.In;
+            }
+        }
+        return type;
     }
 
     /// <summary>True if the vertex at the head (h1) or end of the current edge is the head (h2) or end of the boundary edge.</summary>

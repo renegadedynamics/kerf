@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Drawing;
@@ -118,19 +119,38 @@ public class DrawingSightLineTests
     }
 
     [Fact]
-    public void A_fillet_in_a_counterbore_drawn_visible_through_the_plate_fails_the_check()
+    public void A_fillet_in_a_counterbore_is_hidden_behind_the_plate()
     {
-        // Bento's example 10 (a plate with a hole whose top edge is filleted), from the front: the fillet's outline, a
-        // quarter circle inside the hole, is drawn visible with 30 of the plate in front of it, natively too (unit 19K)
+        // Bento's example 10 (a plate with a hole whose top edge is filleted), from the front and the right. Natively, and
+        // in Kerf before 19M, the fillet's outline, a quarter circle inside the hole, was drawn visible with 30 (front)
+        // and 40 (right) of the plate in front of it: the outline's fit ends on the plate's top edge tangentially, its
+        // end tangent tilted 3.6e-5 into the face, and that end read as entering the face (decision 2651)
         Solid plate = Primitives.Box(80, 60, 10, new Frame3D(new Point3D(-40, -30, -5), Direction3D.UnitZ)).Value.Shape;
         Solid hole = Primitives.Cylinder(15, 10, new Frame3D(new Point3D(0, 0, -5), Direction3D.UnitZ)).Value.Shape;
         Shape cut = plate.Cut(hole).Value.Shape;
         Edge rim = cut.AllEdges().Single(e => e.ToCurve().TryGetCircle(out Circle3D c) && c.Position.Location.Z > 4.9);
         Shape part = cut.Fillet([rim], 2).Value.Shape;
-        Camera front = Axes[2];
-        Assert.True(part.ProjectLines(front).IsSuccess);
-        Result<LineDrawing> checkedDrawing = part.ProjectLines(front, Checked);
-        Assert.Equal(DrawingOperations.VisibilityWrong, checkedDrawing.Error?.Code);
+        foreach ((Camera camera, double near, int quarters) in new[] { (Axes[2], 30.0, 1), (Axes[0], 40.0, 2) })
+        {
+            LineDrawing drawing = part.ProjectLines(camera, Checked).Value;
+            DrawnEdge[] outlines = [.. drawing.Edges.Where(e => e.Kind == LineKind.Outline)];
+            Assert.All(outlines, e => Assert.False(e.IsVisible));
+            DrawnEdge[] fillet = [.. outlines.Where(e => Math.Abs(Math.Abs(e.End.X) - 17) < 1e-6 && Math.Abs(e.End.Y - 5) < 1e-6)];
+            Assert.Equal(quarters, fillet.Length);
+
+            // Each quarter circle's middle (in the plane through the hole's axis, depth 0) has the plate's near face in
+            // front of it, 30 or 40 towards the eye, by a sight line cast here
+            Frame3D f = camera.ViewFrame;
+            Vector3D z = new(f.Direction.X, f.Direction.Y, f.Direction.Z);
+            foreach (DrawnEdge e in fillet)
+            {
+                Point2D p = e.Curve.Evaluate((e.Curve.FirstParameter + e.Curve.LastParameter) / 2);
+                Point3D at = f.Location + new Vector3D(f.XDirection.X, f.XDirection.Y, f.XDirection.Z) * p.X
+                                        + new Vector3D(f.YDirection.X, f.YDirection.Y, f.YDirection.Z) * p.Y;
+                ImmutableArray<LineHit> hits = part.Intersect(new Line3D(at - z * 100, f.Direction));
+                Assert.Contains(hits, h => Math.Abs(new Vector3D(h.Point.X, h.Point.Y, h.Point.Z).Dot(z) - near) < 1e-6);
+            }
+        }
     }
 
     [Fact]
