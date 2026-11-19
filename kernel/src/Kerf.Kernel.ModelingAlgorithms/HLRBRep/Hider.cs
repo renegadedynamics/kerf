@@ -34,6 +34,89 @@ internal sealed class Hider
                or ArgumentOutOfRangeException
                or DivideByZeroException);
 
+    // Kerf (unit 19M): the part of each edge along the hiding faces' boundaries whose sides faces were found to cover,
+    // left (1) and right (2) in the view
+    private readonly Dictionary<int, (int Sides, double Head, double End)> _covered = [];
+
+    /// <summary>
+    /// Whether the face's interferences with the edge are only touches at its two ends (Kerf, unit 19M; OCCT #575): the
+    /// edge then lies along the face's boundary in the view, between pHead and pEnd.
+    /// </summary>
+    private static bool EndTouches(NCollection_List<Interference> ilHidden, NCollection_List<Interference> ilOn,
+                                   out double pHead, out double pEnd)
+    {
+        pHead = RealLast();
+        pEnd = -pHead;
+        if (!ilOn.IsEmpty() || ilHidden.Extent() < 2)
+        {
+            return false;
+        }
+        bool head = false, end = false;
+        for (NCollection_List<Interference>.Iterator it = new(ilHidden); it.More(); it.Next())
+        {
+            Interference i = it.Value();
+            Orientation at = i.Intersection().Orientation();
+            if ((i.Transition() != Internal && i.Transition() != External) || at == Internal || at == External)
+            {
+                return false;
+            }
+            head |= at == Forward;
+            end |= at == Reversed;
+            pHead = Math.Min(pHead, i.Intersection().Parameter());
+            pEnd = Math.Max(pEnd, i.Intersection().Parameter());
+        }
+        return head && end && pEnd > pHead;
+    }
+
+    /// <summary>
+    /// Tests the lines of sight beside the middle of the part [pHead, pEnd] of an edge against the face, and hides the
+    /// part once faces have covered both its sides (Kerf, unit 19M; OCCT #575, decision 2649); true if it tested them.
+    /// </summary>
+    /// <remarks>
+    /// OCCT hides by one face at a time, and a part of an edge along a face's boundary in the view is hidden by that
+    /// face only as its interferences there read, which for an edge coincident with the boundary are noise: #575's
+    /// far edge, under its mirror image on the boundary between two faces in front of it, is hidden by neither. Such a
+    /// part (one the face meets only by touches at its two ends, or one the face would hide but whose middle the face's
+    /// line of sight misses by a hair) has the lines of sight a ten-thousandth of the scene either side of its middle
+    /// tested against the face. The sides it covers in front of the part are kept, and once both are covered, by this
+    /// face or others, the part is hidden; a part kept with one side covered has the side missing tested against each
+    /// face after (<paramref name="pending"/>). A part along a fold of the view (two faces on the same side of their
+    /// edge), or behind a face seen edge on, has one side covered and stays as OCCT draws it.
+    /// </remarks>
+    private bool Beside(int e, HiddenLineEdgeData ed, double pHead, double pEnd, bool pending)
+    {
+        int had = 0;
+        if (_covered.TryGetValue(e, out (int Sides, double Head, double End) kept)
+            && Math.Abs(kept.Head - pHead) <= 1.0e-6 * (pEnd - pHead) && Math.Abs(kept.End - pEnd) <= 1.0e-6 * (pEnd - pHead))
+        {
+            had = kept.Sides;
+        }
+        else if (pending)
+        {
+            return false;
+        }
+        double middle = (pHead + pEnd) / 2;
+        int sides = had;
+        if ((had & 1) == 0 && _ds.CoversBeside(ed, middle, true))
+        {
+            sides |= 1;
+        }
+        if ((had & 2) == 0 && _ds.CoversBeside(ed, middle, false))
+        {
+            sides |= 2;
+        }
+        if (sides == 3)
+        {
+            ed.Status().Hide(pHead, ed.Tolerance(), pEnd, ed.Tolerance(), false, false);
+            _covered.Remove(e);
+        }
+        else if (sides != had)
+        {
+            _covered[e] = (sides, pHead, pEnd);
+        }
+        return true;
+    }
+
     /// <summary>Hides the selected edges of the data structure by the face FI; MST caches the faces' adaptors.</summary>
     public void Hide(int fi, Dictionary<Shape, AdaptorTool> mst)
     {
@@ -99,6 +182,7 @@ internal sealed class Hider
             try
             {
                 bool hasOut = false;
+                bool besideTested = false;
                 NCollection_List<Interference> ilHidden = new();
                 NCollection_List<Interference> ilOn = new();
                 eit.LoadEdge();
@@ -131,6 +215,9 @@ internal sealed class Hider
                         }
                     }
                 }
+
+                // Kerf (unit 19M; OCCT #575): an edge the face meets only by touches at its two ends
+                bool endTouches = EndTouches(ilHidden, ilOn, out double pHead, out double pEnd);
 
                 //-- ============================================================
                 bool modif;
@@ -595,6 +682,10 @@ internal sealed class Hider
                                 testState = _ds.Classify(e, ed, true, ref tmplevel, (p1 + p2) / 2.0);
                             }
 
+                            if (testState == Out)
+                            {
+                                besideTested |= Beside(e, ed, p1, p2, false); // Kerf (unit 19M; OCCT #575)
+                            }
                             if (testState != Out)
                             {
                                 es.Hide(p1, tol1, p2, tol2,
@@ -801,6 +892,16 @@ internal sealed class Hider
                             eb.NextEdge();
                         }
                     }
+                }
+
+                // Kerf (unit 19M; OCCT #575): the edge along the boundary between faces that cover it from both sides
+                if (endTouches && myEData[e].Status().AllVisible())
+                {
+                    besideTested |= Beside(e, myEData[e], pHead, pEnd, false);
+                }
+                if (!besideTested && _covered.Count > 0 && _covered.TryGetValue(e, out (int Sides, double Head, double End) pending))
+                {
+                    Beside(e, myEData[e], pending.Head, pending.End, true);
                 }
             }
             catch (Exception exception) when (IsCaught(exception))
