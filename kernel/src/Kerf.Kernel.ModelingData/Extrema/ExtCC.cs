@@ -379,6 +379,14 @@ internal class ExtCC
 
     public bool GetSingleSolutionFlag() => _isFindSingleSolution;
 
+    /// <summary>Asks the global optimisation for every place the minimum is reached (Kerf, decision 2643; off by
+    /// default, as OCCT).</summary>
+    public bool CompleteSolutions
+    {
+        get => _ecc.CompleteSolutions;
+        set => _ecc.CompleteSolutions = value;
+    }
+
     // Clears all found extremas.
     // This method does not change any flags (e.g. Done or IsParallel)
     protected void ClearSolutions()
