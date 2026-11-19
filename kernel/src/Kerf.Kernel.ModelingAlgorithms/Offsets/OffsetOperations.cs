@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Offsets;
 using Kerf.Engine.Offsets.Api;
@@ -275,7 +276,7 @@ public static class OffsetOperations
             var offset = new MakeOffsetShape();
             offset.PerformByJoin(s, distance, options.Tolerance, options.Mode, options.Intersection, options.SelfIntersection,
                                  options.Join, options.RemoveInternalEdges, range);
-            return MakerOutcome.Done(offset, [s], () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error()));
+            return Made(offset, s, () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The offset's result" : null);
 
     // OCCT's thick solid, of the type asked for: a hollow solid is a solid, a thick solid whatever OCCT makes
@@ -287,8 +288,17 @@ public static class OffsetOperations
             var thick = new MakeThickSolid();
             thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, options.Mode, options.Intersection,
                                        options.SelfIntersection, options.Join, options.RemoveInternalEdges, range);
-            return MakerOutcome.Done(thick, [s], () => StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
+            return Made(thick, s, () => StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
+
+    // What an offset or thick solid left. OCCT's join can be done and leave no shape (a prism whose one side face meets itself at
+    // a corner, decision 33104): that fails, saying so, where it was a success holding a null shape
+    private static EngineOutcome Made(MakeShape maker, Shape s, Func<Diagnostic?> status) =>
+        maker.IsDone && maker.Shape().IsNull
+            ? new EngineOutcome(false, static () => default, Failure: status() ?? NoShape)
+            : MakerOutcome.Done(maker, [s], status);
+
+    private static readonly Diagnostic NoShape = Diagnostic.Error(Failed, "The offset couldn't be built: it made no shape.");
 
     // Round joins at an apex can fail, or give nonsense, where mitres give the right solid (decision 1938): the options to try again
     // with, or null. Moved inwards, past a convex edge, the two joins make the same solid.
