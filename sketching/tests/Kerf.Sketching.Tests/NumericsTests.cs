@@ -158,6 +158,10 @@ public class NumericsTests
                              .HorizontalDistance("k4", "p", "q", 1).VerticalDistance("k5", "q", "p", 2),
             ["length radius diameter"] = b.Length("k", "l1", 4).Radius("k2", "c1", 2).Radius("k3", "a1", 2).Diameter("k4", "a2", 3),
             ["angle and sweep"] = b.Angle("k", "l1", "l2", 37).Sweep("k2", "a1", 123),
+            ["on a spline"] = b.Spline("s", [new(1, 1), new(4, 6), new(9, -2), new(13, 3), new(17, 0.5)]).On("k", "p", "s").On("k2", "q", "s"),
+            ["tangent at a spline's ends"] = b.Spline("s", [new(9.9, 1.2), new(12, 4), new(15, 0), new(15.6, 3.1)])
+                .Spline("s2", [new(15.2, 2.8), new(18, 7), new(22, 5)], degree: 2)
+                .Tangent("k", "s.start", "l1.end").Tangent("k2", "s.end", "a1.start").Tangent("k3", "s2.start", "s.end"),
         };
     }
 }

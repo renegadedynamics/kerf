@@ -47,6 +47,10 @@ internal static class TestSupport
                     Add(a.Start);
                     Add(a.End);
                     break;
+                case SketchSpline sp:
+                    foreach (var p in sp.ControlPoints)
+                        Add(p);
+                    break;
             }
         }
 
