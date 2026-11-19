@@ -116,4 +116,59 @@ public class ChamferApexTests
         double volume = 4 * (zc * zc * zc / (3 * k1 * k1) + Math.Pow(6 - zc, 3) / (3 * k2 * k2));
         AtAndAbout(pyramid, foot, 5, volume, 8);
     }
+
+    // Unit 19E: corners of three that aren't square, filled as ChFi3d fills them below the limit. No volume is derived here: each is held
+    // to ChFi3d's own results below the limit, carried on to it by the quadratic through three lengths short of it, as the limit sweep
+    // checks, and must be valid, the same within the tolerance either way, of the faces expected, and refused past the limit
+    private static void CarriesOn(Part part, IEnumerable<Edge> edges, double limit, int faces)
+    {
+        Edge[] own = [.. edges];
+        double[] below = [.. new[] { 1e-2, 5e-3, 1e-3 }.Select(h => Chamfer(part, own, limit - h).Value.Volume)];
+        double carried = below[0] * (5e-3 * 1e-3) / ((-1e-2 + 5e-3) * (-1e-2 + 1e-3)) + below[1] * (1e-2 * 1e-3) / ((-5e-3 + 1e-2) * (-5e-3 + 1e-3))
+                         + below[2] * (1e-2 * 5e-3) / ((-1e-3 + 1e-2) * (-1e-3 + 5e-3));
+        Assert.Equal(carried, Chamfer(part, own, limit).Value.Volume, 1e-5);
+        AtAndAbout(part, own, limit, Chamfer(part, own, limit).Value.Volume, faces);
+    }
+
+    private static Edge[] AtCorner(Part part)
+    {
+        Vertex corner = part.Vertices().OrderBy(v => v.X + v.Y + v.Z).Last();
+        return [.. part.Edges().Where(e => e.Vertices().Any(v => v.IsSame(corner)))];
+    }
+
+    [Fact]
+    public void A_hexagonal_or_pentagonal_prisms_corner_of_three_is_filled_by_a_plane_at_the_limit()
+    {
+        // Its upright edge is ChFi3d's pivot, across from the top's wider angle, and the fill between the top edges' ends is a plane:
+        // the corner at its upright edge's limit, the side faces' width, and every edge at half that
+        Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
+        CarriesOn(hex, AtCorner(hex), 5, 10);
+        CarriesOn(hex, hex.Edges(), 2.5, 20);
+        Part pentagon = Extrude(new RegularPolygon(5, 5), 8).Value;
+        CarriesOn(pentagon, AtCorner(pentagon), 5.877852523, 9);
+        CarriesOn(pentagon, pentagon.Edges(), 2.938926261, 27);
+    }
+
+    [Fact]
+    public void A_pyramids_or_tapered_boxs_corner_of_three_is_filled_by_a_plane_at_the_limit()
+    {
+        // The pyramid's base corner: its sloping edge is the pivot, across from the base's square corner. The tapered box's top corner:
+        // its two top edges tie as the pivot, and either way the fill is the triangle of the points where the contacts meet
+        Part pyramid = Pyramid();
+        CarriesOn(pyramid, pyramid.Edges().Where(e => e.Vertices().Any(v => Math.Abs(v.X - 5) < 1e-9 && Math.Abs(v.Y - 5) < 1e-9 && Math.Abs(v.Z) < 1e-9)), 4.05230065, 7);
+        Part tapered = Extrude(new Rectangle(12, 10), 6, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = Math.Atan(2.0 / 6) * 180 / Math.PI }).Value;
+        CarriesOn(tapered, AtCorner(tapered), 6, 9);
+        CarriesOn(tapered, tapered.Edges(), 3, 25);
+    }
+
+    [Fact]
+    public void A_corner_of_three_that_ChFi3d_fills_with_a_surface_still_fails_at_the_limit()
+    {
+        // The acute triangular prism's corner: its two side faces tie as the widest, and the fill isn't a plane
+        Part prism = Extrude(new Polygon([new(0, 0, 0), new(10, 0, 0), new(2, 8, 0)]), 6).Value;
+        Result<Part> made = Chamfer(prism, AtCorner(prism), 4.08999633);
+        Assert.True(made.IsFailure);
+        Assert.False(made.TryGetInvalid(out _));
+        Assert.Contains("this case can't be built yet", made.Error!.Message, StringComparison.Ordinal);
+    }
 }

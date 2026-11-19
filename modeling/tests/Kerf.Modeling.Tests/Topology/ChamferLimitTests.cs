@@ -53,14 +53,15 @@ public class ChamferLimitTests
     [Fact]
     public void A_broken_result_says_the_chamfer_couldnt_be_built_at_its_length()
     {
-        // Not past a bend, so left to the check: a square pyramid's corner of three at its limit, where ChFi3d makes something not
-        // closed (a cube's top at 5 was this, and is built now: unit 18C)
+        // Not past a bend, so left to the check: a square pyramid's corner of three at its limit, its two lengths a hair apart, where
+        // ChFi3d makes something not closed (a cube's top at 5 was this, and is built now: unit 18C; and the pyramid's corner at one
+        // length, by its planes too: unit 19E)
         Part pyramid = ChamferApexTests.Pyramid();
         Edge[] corner = [.. pyramid.Edges().Where(e => e.Vertices().Any(v => Math.Abs(v.X - 5) < 1e-9 && Math.Abs(v.Y - 5) < 1e-9 && Math.Abs(v.Z) < 1e-9))];
         double limit = pyramid.AsShape().ChamferLimit(corner)!.Value;
-        Result<Part> made = Chamfer(pyramid, corner, limit);
+        Result<Part> made = Chamfer(pyramid, corner, limit, limit - 1e-8);
         Assert.True(made.TryGetInvalid(out _));
-        Assert.EndsWith($"isn't valid: Not closed. The chamfer couldn't be built at a length of {limit:G6}: try a smaller one.", made.Error!.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"isn't valid: Not closed. The chamfer couldn't be built at these lengths, the longest {limit:G6}: try a smaller one.", made.Error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

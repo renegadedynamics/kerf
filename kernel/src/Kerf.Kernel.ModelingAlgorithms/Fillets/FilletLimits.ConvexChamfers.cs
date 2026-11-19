@@ -220,12 +220,13 @@ internal static partial class FilletLimits
     // The plane across a corner of three chamfered edges, square to each other: through the point on each face where its two edges'
     // contacts meet, the length in from each, facing the vertex. ChFi3d ends each chamfer there with its section square to its edge,
     // the length from the vertex, and fills between those ends: at a square corner the ends meet in pairs at those three points, and
-    // the fill is this plane. At any other corner they don't (a hexagonal prism's corner leaves a four-sided fill), and that isn't
-    // built here
+    // the fill is this plane. At any other corner they don't, and ChFi3d's own rule is followed where it gives a plane (unit 19E)
     private static HalfSpace? CornerPlane(Neighbours neighbours, Vertex vertex, double length)
     {
         Point3D at = Tool.Pnt(vertex);
         var meets = new List<Point3D>(3);
+        var sides = new List<(Edge One, Edge Two, Vector3D U1, Vector3D U2)>(3);
+        bool square = true;
         foreach (Face face in neighbours.Faces(vertex))
         {
             Edge[] two = [.. neighbours.Edges(face).Where(e => e.AllVertices().Any(v => v.IsSame(vertex)))];
@@ -234,11 +235,13 @@ internal static partial class FilletLimits
                 return null;
             }
             Vector3D u1 = Away(two[0], vertex, at), u2 = Away(two[1], vertex, at);
-            if (Math.Abs(u1.Dot(u2)) > 1e-9)
-            {
-                return null;
-            }
+            square &= Math.Abs(u1.Dot(u2)) <= 1e-9;
+            sides.Add((two[0], two[1], u1, u2));
             meets.Add(at.Translated((u1 + u2) * length));
+        }
+        if (!square)
+        {
+            return PivotCornerPlane(sides, at, length);
         }
         Vector3D normal = new Vector3D(meets[0], meets[1]).Crossed(new Vector3D(meets[0], meets[2]));
         if (normal.Magnitude <= 1e-12)
@@ -251,6 +254,117 @@ internal static partial class FilletLimits
             normal *= -1;
         }
         return new HalfSpace(normal, meets[0]);
+    }
+
+    // A corner of three convex chamfers that isn't square, as ChFi3d makes it (ChFi3d_ChBuilder::PerformThreeCorner): its pivot is the
+    // chamfer the other two meet further from the vertex than they meet each other, which is the edge across from the face of the
+    // widest angle at the vertex. The other two end at their sections through where they meet the pivot (P1, P2 on the pivot's two faces), and
+    // the corner fills between those sections' ends: P1, P2 and their other ends Q1, Q2 on the widest face. Where Q1 and Q2 are close
+    // (under 0.3 of the larger of Q2P1 and Q1P2) the fill is the triangle P1, P2 and the point on that face where the two contacts
+    // meet; otherwise the four points, a plane where they're coplanar by ChFi3d's own test and a surface it fills where they aren't,
+    // which isn't built here (an acute triangular prism's corner). Where two faces tie for the widest angle ChFi3d takes the first in
+    // its own order, so the fill is built only if each would give the same plane (a tapered box's top corner, whose fill is the
+    // triangle of the three points where the contacts meet either way). The fill's edges lie on the pivot's plane, the two others' and
+    // the widest face, so on a convex solid the half-space is the fill exactly
+    private static HalfSpace? PivotCornerPlane(List<(Edge One, Edge Two, Vector3D U1, Vector3D U2)> sides, in Point3D at, double length)
+    {
+        double[] angles = [.. sides.Select(static s => Math.Acos(Math.Clamp(s.U1.Dot(s.U2), -1, 1)))];
+        double cotWidest = 1 / Math.Tan(angles.Max() / 2);
+        HalfSpace? found = null;
+        for (int widest = 0; widest < 3; widest++)
+        {
+            // Each face that could be ChFi3d's widest: the sections' meetings along each edge, a length times cot(angle / 2) from the
+            // vertex, within well over ChFi3d's tolerance on them, 1e-5, of the widest's
+            if ((1 / Math.Tan(angles[widest] / 2) - cotWidest) * length > 1e-4)
+            {
+                continue;
+            }
+            if (PivotCornerPlane(sides, angles, widest, at, length) is not { } plane)
+            {
+                return null;
+            }
+            if (found is { } other && (other.Normal.Dot(plane.Normal) < 1 - 1e-12 || Math.Abs(other.Height(plane.On)) > Tolerance))
+            {
+                return null;
+            }
+            found ??= plane;
+        }
+        return found;
+    }
+
+    // The fill with the pivot across from this face
+    private static HalfSpace? PivotCornerPlane(List<(Edge One, Edge Two, Vector3D U1, Vector3D U2)> sides, double[] angles, int widest, in Point3D at, double length)
+    {
+        (Edge deb, Edge fin, Vector3D uDeb, Vector3D uFin) = sides[widest];
+        double alongDeb = 0, alongFin = 0;
+        Point3D p1 = default, p2 = default;
+        bool foundDeb = false, foundFin = false;
+        for (int i = 0; i < 3; i++)
+        {
+            if (i == widest)
+            {
+                continue;
+            }
+            (Edge one, Edge two, Vector3D u1, Vector3D u2) = sides[i];
+            double sin = Math.Sin(angles[i]);
+            if (sin <= 1e-9)
+            {
+                return null;
+            }
+            Point3D meet = at.Translated((u1 + u2) * (length / sin));
+            double along = length / Math.Tan(angles[i] / 2);
+            if (one.IsSame(deb) || two.IsSame(deb))
+            {
+                (p1, alongDeb, foundDeb) = (meet, along, true);
+            }
+            else if (one.IsSame(fin) || two.IsSame(fin))
+            {
+                (p2, alongFin, foundFin) = (meet, along, true);
+            }
+        }
+        if (!foundDeb || !foundFin)
+        {
+            return null;
+        }
+
+        // Each one's contact on the widest face, the length in from it, at its section through P1 or P2
+        static Vector3D InFace(in Vector3D u, in Vector3D other)
+        {
+            Vector3D n = other - u * u.Dot(other);
+            return n * (1 / n.Magnitude);
+        }
+        Point3D q1 = at.Translated(uDeb * alongDeb + InFace(uDeb, uFin) * length);
+        Point3D q2 = at.Translated(uFin * alongFin + InFace(uFin, uDeb) * length);
+        double sinWidest = Math.Sin(angles[widest]);
+        if (sinWidest <= 1e-9)
+        {
+            return null;
+        }
+        Point3D meets = at.Translated((uDeb + uFin) * (length / sinWidest));
+        Point3D a, b, c;
+        if (q1.DistanceTo(q2) < 0.3 * Math.Max(q2.DistanceTo(p1), q1.DistanceTo(p2)))
+        {
+            (a, b, c) = (meets, p2, p1);
+        }
+        else if (Kerf.Engine.Fillets.ChBuilder_C3.CoPlanar(q1, p2, p1, q2))
+        {
+            (a, b, c) = (q1, p2, p1);
+        }
+        else
+        {
+            return null;
+        }
+        Vector3D normal = new Vector3D(a, b).Crossed(new Vector3D(a, c));
+        if (normal.Magnitude <= 1e-12)
+        {
+            return null;
+        }
+        normal *= 1 / normal.Magnitude;
+        if (normal.Dot(new Vector3D(a, at)) < 0)
+        {
+            normal *= -1;
+        }
+        return new HalfSpace(normal, a);
     }
 
     // The unit direction along a straight edge away from one of its ends
@@ -311,15 +425,19 @@ internal static partial class FilletLimits
         }
 
         /// <summary>It as a solid of planar faces, its corners merged where they're within a millionth of the tolerance of each other,
-        /// and faces that close to a line or a point left out.</summary>
-        public static Shape? Solid(IReadOnlyList<HalfSpace> planes, in Point3D low, in Point3D high)
+        /// and faces that close to a line or a point left out; where that leaves edges shorter than the tolerance, which can't be made,
+        /// merged within the tolerance. A limit given to nine places (decision 2523's band) can stop short of where two chamfers' contacts
+        /// meet by less than a nanometre, as on a pentagonal prism's side face at half its width (unit 19E).</summary>
+        public static Shape? Solid(IReadOnlyList<HalfSpace> planes, in Point3D low, in Point3D high) =>
+            Solid(planes, low, high, 1e-6 * Tolerance) ?? Solid(planes, low, high, Tolerance);
+
+        private static Shape? Solid(IReadOnlyList<HalfSpace> planes, in Point3D low, in Point3D high, double merge)
         {
             if (Clip(planes, low, high) is not { } polygons)
             {
                 return null;
             }
             Point3D middle = Middle(low, high);
-            double merge = 1e-6 * Tolerance;
             var points = new List<Vector3D>();
             var faces = new List<(Plane3D Plane, int[] Corners)>();
             foreach ((Vector3D normal, List<Vector3D> polygon) in polygons)

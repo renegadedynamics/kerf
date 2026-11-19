@@ -67,6 +67,8 @@ public class ChamferConvexTests
 
     internal static Shape AcuteTriangle => Prism(6, (0, 0), (10, 0), (2, 8));
 
+    internal static Shape Pentagon => Prism(8, [.. Enumerable.Range(0, 5).Select(static i => (5 * Math.Cos(i * 2 * Math.PI / 5), 5 * Math.Sin(i * 2 * Math.PI / 5)))]);
+
     internal static Edge[] Top(Shape shape)
     {
         double top = shape.AllVertices().Max(static v => v.Point.Z);
@@ -80,12 +82,18 @@ public class ChamferConvexTests
     {
         { "cube all", 2 }, { "cube all", 4.5 }, { "cube top", 4.5 }, { "cube 3", 9 }, { "cube 2", 9 },
         { "hex top", 4 }, { "hex 2", 3 }, { "hex 2", 4.3 }, { "tri top", 2.5 }, { "box all", 2.5 }, { "frustum top", 2 }, { "frustum 2", 3 },
+
+        // Corners of three that aren't square, filled by a plane as ChFi3d fills them (unit 19E)
+        { "hex 3", 1 }, { "hex 3", 2 }, { "hex 3", 4 }, { "hex 3", 4.9 }, { "hex all", 1 }, { "hex all", 2 }, { "hex all", 2.4 },
+        { "pentagon 3", 1 }, { "pentagon 3", 3 }, { "pentagon 3", 5.5 }, { "pentagon all", 1 }, { "pentagon all", 2.5 }, { "pentagon all", 2.9 },
+        { "pyramid 3", 1 }, { "pyramid 3", 2.5 }, { "pyramid 3", 4 },
+        { "frustum 3", 0.5 }, { "frustum 3", 2 }, { "frustum 3", 4 }, { "frustum all", 0.5 }, { "frustum all", 2 }, { "frustum all", 2.9 },
     };
 
     internal static (Shape Shape, Edge[] Edges) Case(string name)
     {
         Shape cube = Box(10, 10, 10);
-        Shape hex = Hexagon, tri = AcuteTriangle, box = Box(20, 10, 6), frustum = Frustum, pyramid = Pyramid;
+        Shape hex = Hexagon, pentagon = Pentagon, tri = AcuteTriangle, box = Box(20, 10, 6), frustum = Frustum, pyramid = Pyramid;
         return name switch
         {
             "cube all" => (cube, [.. cube.AllEdges()]),
@@ -99,6 +107,12 @@ public class ChamferConvexTests
             "frustum 2" => (frustum, AtCorner(frustum, new Point3D(4, 3, 6), 3).Where(e => !e.AllVertices().All(v => v.Point.Z > 5.9)).Take(1)
                                                                    .Concat(Top(frustum).Where(e => e.AllVertices().Any(v => v.Point.DistanceTo(new Point3D(4, 3, 6)) < 1e-9)).Take(1)).ToArray()),
             "hex 3" => (hex, AtCorner(hex, new Point3D(5, 0, 8), 3)),
+            "hex all" => (hex, [.. hex.AllEdges()]),
+            "pentagon 3" => (pentagon, AtCorner(pentagon, new Point3D(5, 0, 8), 3)),
+            "pentagon all" => (pentagon, [.. pentagon.AllEdges()]),
+            "pyramid 3" => (pyramid, AtCorner(pyramid, new Point3D(5, 5, 0), 3)),
+            "frustum 3" => (frustum, AtCorner(frustum, new Point3D(4, 3, 6), 3)),
+            "frustum all" => (frustum, [.. frustum.AllEdges()]),
             "tri top" => (tri, Top(tri)),
             "box all" => (box, [.. box.AllEdges()]),
             "box top" => (box, Top(box)),
@@ -192,16 +206,44 @@ public class ChamferConvexTests
         Assert.All(whole.AllVertices(), v => Assert.Single(octahedron.History.Generated(v)));
     }
 
-    [Fact]
-    public void A_corner_of_three_that_isnt_square_still_fails_at_the_limit_saying_why()
+    // A corner of three that isn't square, at the limit, where ChFi3d fails: each case's volume carries on from ChFi3d's below it, by the
+    // quadratic through three lengths short of the limit, as the limit sweep checks (unit 19E)
+    public static TheoryData<string> CornersAtTheLimit => new() { "hex 3", "hex all", "pentagon 3", "pentagon all", "pyramid 3", "frustum 3", "frustum all" };
+
+    [Theory]
+    [MemberData(nameof(CornersAtTheLimit))]
+    public void A_corner_of_three_that_isnt_square_is_built_at_the_limit_as_ChFi3d_fills_it_below(string name)
     {
-        // ChFi3d fills a hexagonal prism's corner of three with four sides, not this construction's plane: the side faces close at 5,
-        // the vertical edge's limit, and that is still a failure, as is every edge of the prism at 2.5
-        (Shape hex, Edge[] corner) = Case("hex 3");
-        Result<Built<Shape>> made = hex.Chamfer(corner, 5);
+        (Shape shape, Edge[] edges) = Case(name);
+        double limit = shape.ChamferLimit(edges)!.Value;
+        double[] below = [.. new[] { 1e-2, 5e-3, 1e-3 }.Select(h => shape.Chamfer(edges, limit - h).Value.Shape.IntegrateVolume())];
+        double carried = below[0] * (5e-3 * 1e-3) / ((-1e-2 + 5e-3) * (-1e-2 + 1e-3)) + below[1] * (1e-2 * 1e-3) / ((-5e-3 + 1e-2) * (-5e-3 + 1e-3))
+                         + below[2] * (1e-2 * 5e-3) / ((-1e-3 + 1e-2) * (-1e-3 + 5e-3));
+        double? at = null;
+        foreach (double length in new[] { limit, limit - 1e-9, limit + 1e-9 })
+        {
+            Result<Built<Shape>> made = shape.Chamfer(edges, length);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.True(new Kerf.Engine.Healing.Checks.Analyzer(made.Value.Shape).IsValid());
+            double volume = made.Value.Shape.IntegrateVolume();
+            Assert.Equal(carried, volume, 1e-5);
+            Assert.Equal(at ??= volume, volume, 1e-9);
+        }
+        Assert.Equal(FilletOperations.TooLarge, shape.Chamfer(edges, limit + 0.01).Error!.Code);
+    }
+
+    [Fact]
+    public void A_corner_of_three_that_ChFi3d_fills_with_a_surface_still_fails_at_the_limit_saying_why()
+    {
+        // The acute triangular prism's corner: two side faces tie for the widest angle, so ChFi3d's pivot is the first in its own order,
+        // and its four points aren't coplanar, a surface it fills; at the limit that still fails, loudly
+        Shape tri = AcuteTriangle;
+        Edge[] corner = AtCorner(tri, new Point3D(10, 0, 6), 3);
+        double limit = tri.ChamferLimit(corner)!.Value;
+        Result<Built<Shape>> made = tri.Chamfer(corner, limit);
         Assert.True(made.IsFailure);
-        Assert.Contains("uses up the whole width of a face beside these 3 edges, and this case can't be built yet", made.Error!.Message, StringComparison.Ordinal);
-        Assert.Null(FilletLimits.ConvexChamfer(hex, corner, 5, meeting: true));
+        Assert.Contains("and this case can't be built yet", made.Error!.Message, StringComparison.Ordinal);
+        Assert.Null(FilletLimits.ConvexChamfer(tri, corner, limit, meeting: true));
     }
 
     [Fact]
