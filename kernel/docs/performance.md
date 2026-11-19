@@ -2595,3 +2595,29 @@ validity checks, which are proofs; `CurveOnPlane`'s key, whose chain lets moved 
 callers that keep the curve; the validity analyzer's locks (0.8% of time); the collections' share, which follows the
 bytes. **15F is closed** (decision 2577). The times, and the release bench against 0.8.0's, are for a quiet window:
 `quiet-19c.sh` in kerf-tools `work/wt-19c-quiet`.
+
+## The pivot construction at re-entrant corners (unit 19F)
+
+*19 November 2026, decisions 2639 to 2642. Other helpers shared the machine: **times here are from a loaded machine**,
+interleaved in one process, and the quiet window's are `quiet-19f.sh`'s (kerf-tools `work/wt-19f-quiet`). Bytes on every
+thread, the median of 5 after 2 warm runs on 4 processors; shares from EventPipe allocation ticks and CPU samples.*
+
+**Where it goes** (decision 2639): one Boolean of the shape with every edge's tool, 92% to 95% of the bytes and 80% to
+85% of the threads' time; the proof against the planes 2% of the bytes and 5% to 6% of the time; ChFi3d's build first
+2% to 4%; the balls' own tools 8.5% where there are ten. Nothing runs twice: one construction, one Boolean, one result an
+operation. Inside the Boolean the profile is flat (the pave filler 70%, the builder 22%, no site over 4.3%).
+
+| Case | ChFi3d alone, MB | Before, MB | After, MB | Before, ms | After, ms |
+|---|---:|---:|---:|---:|---:|
+| L, top loop at 1 | 2.08 | 53.0 | 55.5 (+4.6%) | 78.6 | 50.9 (−35%) |
+| L, top and bottom loops at 1 | 3.85 | 99.5 | 103.0 (+3.5%) | 120.9 | 61.2 (−49%) |
+| L, every edge but the concave one | 4.15 | 245.7 | 251.1 (+2.2%) | 274.2 | 183.4 (−33%) |
+| T, top loop at 1 | 2.86 | 76.2 | 78.5 (+3.0%) | 72.8 | 41.8 (−43%) |
+| T, every edge but the concave ones | | 318.0 | 324.3 (+2.0%) | 345.3 | 227.7 (−34%) |
+| Open box's rim at 0.5 | 2.79 | 91.4 | 93.9 (+2.8%) | 81.5 | 65.8 (−19%) |
+
+**What changed** (decision 2640): the construction's cut and fuse run as parallel Booleans, which give the serial ones'
+results bit for bit (decision 580); each case's BRep was compared byte for byte. On 2 processors −23% to −29%; on 1,
+nothing. **Left** (decision 2641): ChFi3d's build first, the Boolean's options, smaller tools (not identical to the
+bit), the balls' tools in parallel, and the ellipses' projections inside the Boolean (9% of the bytes at most, the
+engine's general work).

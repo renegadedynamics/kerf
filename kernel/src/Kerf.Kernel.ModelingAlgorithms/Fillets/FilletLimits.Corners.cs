@@ -474,14 +474,16 @@ internal static partial class FilletLimits
             return Checked(shape, new MakeSphere(balls.Values.First().Centre, r).Shape().AllSolids()[0], gone, volume, area, all, ownSize: true);
         }
 
-        // All that's cut, then all that's added, as they stand on what the other left
+        // All that's cut, then all that's added, as they stand on what the other left. These two Booleans are nearly all of the
+        // construction's cost (over 90% of its bytes where the ball pivots, unit 19F), so they run in parallel, which gives the same
+        // result; a corner's tool is small, and is made serially
         Shape[] cuts = [.. prisms.Where(static p => !p.IsEmpty && p.Cut.Corner.IsConvex).Select(static p => p.Tool()), .. balls.Values.Select(static b => b.Tool()), .. pivots.Values.Select(static p => p.Tool())];
         Shape[] adds = [.. prisms.Where(static p => !p.IsEmpty && !p.Cut.Corner.IsConvex).Select(static p => p.Tool())];
         Shape result = shape;
         History history = new();
         if (cuts.Length > 0)
         {
-            if (Boolean(new Kerf.Engine.Booleans.Api.Cut(), result, cuts, out History? cutting) is not { } after)
+            if (Boolean(new Kerf.Engine.Booleans.Api.Cut(), result, cuts, out History? cutting, parallel: true) is not { } after)
             {
                 return null;
             }
@@ -490,7 +492,7 @@ internal static partial class FilletLimits
         }
         if (adds.Length > 0)
         {
-            if (Boolean(new Kerf.Engine.Booleans.Api.Fuse(), result, adds, out History? adding, simplify: true) is not { } after)
+            if (Boolean(new Kerf.Engine.Booleans.Api.Fuse(), result, adds, out History? adding, simplify: true, parallel: true) is not { } after)
             {
                 return null;
             }
