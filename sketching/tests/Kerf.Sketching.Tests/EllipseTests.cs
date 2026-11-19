@@ -520,6 +520,109 @@ public class EllipseTests
         Near(0, bounds.Max.Y - bounds.Min.Y, 1e-6);
     }
 
+    // ---- With splines and reference geometry (19D2's and 19D3's, met in the merge) ----
+
+    [Fact]
+    public void A_spline_s_start_tangent_at_an_elliptical_arc_s_end_leaves_along_the_ellipse_s_tangent()
+    {
+        // The arc of x²/100 + y²/16 = 1 ends at (5, 2√3), where its normal is (x/a², y/b²) = (0.05, √3/8) and its
+        // counter-clockwise tangent the normal turned a quarter: the spline's first leg, 5 long, runs along it
+        double y0 = 3.4641016151377544, nx = 5.0 / 100, ny = y0 / 16, n = Math.Sqrt(nx * nx + ny * ny);
+        var sketch = new ConstrainedSketch().EllipseArc("ea", new(0, 0), new(10, 0), 4, new(10, 0), new(5, y0)).Fix("fe", "ea")
+            .Spline("s", [new(5.1, 3.4), new(0.3, 4.4), new(-3, 6), new(-6, 5)])
+            .Coincident("c", "ea.end", "s.start").Tangent("t", "ea.end", "s.start").Distance("leg", "s.start", "s.p1", 5)
+            .Fix("f2", "s.p2").Fix("f3", "s.end");
+        var s = Solved(sketch);
+        At(s, "s.start", 5, y0);
+        At(s, "s.p1", 5 - 5 * ny / n, y0 + 5 * nx / n);
+        Assert.Equal(0, s.DegreesOfFreedom);
+        Assert.Empty(s.Issues);
+
+        // Its start at the arc's start, (10, 0), where the tangent is vertical: the leg runs straight down the x = 10 line
+        var atStart = Solved(new ConstrainedSketch().EllipseArc("ea", new(0, 0), new(10, 0), 4, new(10, 0), new(5, y0)).Fix("fe", "ea")
+            .Spline("s", [new(10.2, 0.1), new(10.3, -3.8), new(13, -8), new(16, -9)])
+            .Coincident("c", "ea.start", "s.start").Tangent("t", "s.start", "ea.start").Distance("leg", "s.start", "s.p1", 4)
+            .Fix("f2", "s.p2").Fix("f3", "s.end"));
+        At(atStart, "s.p1", 10, -4);
+        Assert.Empty(atStart.Issues);
+    }
+
+    [Fact]
+    public void A_point_on_both_a_spline_and_an_ellipse_is_where_they_cross()
+    {
+        // A straight spline along y = 2 crosses x²/100 + y²/16 = 1 at x = ±10·√(1 − 4/16) = ±5√3; the point's parameter on
+        // the spline is a variable after every entity's coordinates, the ellipse's minor radius among them
+        var sketch = FixedEllipse().Spline("s", [new(-12, 2), new(-4, 2), new(4, 2), new(12, 2)]).Fix("fs", "s")
+            .Point("p", new(8, 2.5)).On("k1", "p", "s").On("k2", "p", "e");
+        var system = new Solving.SketchSystem(sketch);
+        Assert.Equal(["k1"], system.Parameters);
+        Assert.Equal(2 + 2 + 2 + 1 + 8, system.FirstParameter);   // e's centre, major and minor radius; p; s's four points
+        var s = Solved(sketch);
+        At(s, "p", 5 * Math.Sqrt(3), 2);
+        Assert.Equal(0, s.DegreesOfFreedom);
+    }
+
+    [Fact]
+    public void An_ellipse_made_reference_is_fixed_with_its_minor_radius_and_a_point_on_it_keeps_its_one_freedom()
+    {
+        var sketch = new ConstrainedSketch().Ellipse("e", new(0, 0), new(10, 0), 4).Reference("e")
+            .Point("p", new(6, 3.4)).On("on", "p", "e").MinorRadius("b", "e").MajorRadius("a", "e");
+        Assert.True(sketch.Entity("e").IsReference);
+        Assert.Throws<ArgumentException>(() => sketch.WithMinorRadius("e", 5));
+        Assert.Throws<ArgumentException>(() => sketch.WithPoint("e.major", new(12, 0)));
+        var s = Solved(sketch);
+        Assert.Equal(1, s.DegreesOfFreedom);
+        Assert.Equal("p", Assert.Single(s.FreeEntities).Id);
+        Assert.Same(sketch.Entity("e"), s.Entity("e"));
+        OnEllipse(s, "p", 10, 4);
+        Assert.Equal(4, s.Measure("b"));
+        Assert.Equal(10, s.Measure("a"));
+        Assert.DoesNotContain(s.Edges(), e => e.Id == "e");
+        Assert.Contains(s.Edges(includeReferences: true), e => e.Id == "e");
+
+        // Its fix's rows are its own, a Fix of it is redundant, and a drag of its axis's end leaves it
+        var fixedToo = sketch.Fix("f", "e").Solve();
+        Assert.True(fixedToo.IsSuccess);
+        Assert.Equal("f", Assert.Single(fixedToo.Value.Issues, i => i.Code == SketchCodes.Redundant).Ids[0]);
+        var frame = s.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("e.major", new Point2D(8, 6))] });
+        Assert.True(frame.IsSuccess);
+        Assert.Equal(new Point2D(10, 0), frame.Value.Position("e.major"));
+    }
+
+    [Fact]
+    public void A_point_on_a_reference_elliptical_arc_within_its_ends()
+    {
+        var sketch = new ConstrainedSketch().EllipseArc("ea", new(0, 0), new(10, 0), 4, new(10, 0), new(0, 4)).Reference("ea")
+            .Point("p", new(7.2, 2.9)).On("on", "p", "ea", withinEnds: true).HorizontalDistance("x", "ea.center", "p", 6);
+        var s = Solved(sketch);
+        At(s, "p", 6, 3.2);   // 4·√(1 − 36/100)
+        Assert.Equal(0, s.DegreesOfFreedom);
+        var beyond = sketch.WithPoint("p", new(6.1, -3)).Solve();   // drawn below, it lands at (6, −3.2), off the arc
+        Assert.False(beyond.IsSuccess);
+        Assert.Equal(SketchCodes.Unsatisfied, beyond.Error!.Code);
+    }
+
+    [Fact]
+    public void A_constraint_that_would_move_a_reference_ellipse_conflicts_with_it()
+    {
+        var reference = new ConstrainedSketch().Ellipse("e", new(0, 0), new(10, 0), 4).Reference("e");
+
+        // Its minor radius, pinned as its points are
+        var minor = reference.MinorRadius("b", "e", 5).Solve();
+        Assert.False(minor.IsSuccess);
+        Assert.Equal(SketchCodes.Conflicting, minor.Error!.Code);
+        Assert.True(minor.TryGetInvalid(out var s));
+        Assert.Equal(["b", "e"], s.Issues[0].Ids.ToArray());
+        Assert.Equal(4, ((SketchEllipse)s.Entity("e")).MinorRadius);
+
+        // Its major axis, made vertical
+        var vertical = reference.Vertical("v", "e").Solve();
+        Assert.Equal(SketchCodes.Conflicting, vertical.Error!.Code);
+        Assert.True(vertical.TryGetInvalid(out var v));
+        Assert.Equal(["v", "e"], v.Issues[0].Ids.ToArray());
+        Assert.Equal(new Point2D(10, 0), v.Position("e.major"));
+    }
+
     /// <summary>
     /// Two half-ellipses (a = 6 across, b = 5 up) joined by two lines tangent at their minor axes' ends, the centres 20
     /// apart: 20 × 10 + π·6·5 = 294.248 mm².

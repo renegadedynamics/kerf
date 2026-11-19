@@ -31,6 +31,7 @@ it moves as little as it can.
 | `SketchArc` | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` | `Center`, `Start`, `End`; `Radius`, `SweepAngle` |
 | `SketchEllipse` | `Ellipse(id, center, major, minorRadius)` | `id.center`, `id.major` | `Center`, `Major`, `MinorRadius` (a variable of its own); `MajorRadius` |
 | `SketchEllipseArc` | `EllipseArc(id, center, major, minorRadius, start, end)` | `id.center`, `id.major`, `id.start`, `id.end` | `Center`, `Major`, `MinorRadius`, `Start`, `End`; `MajorRadius` |
+| `SketchSpline` | `Spline(id, controlPoints, degree = 3)` | `id.start`, `id.p1`, …, `id.p`{n − 2}, `id.end` | `ControlPoints`, `Degree`, `Knots`, `Spans`, `Start`, `End`; `Evaluate(t)` |
 
 An arc runs counter-clockwise from its start to its end (decision 2481): three ordinary points and one equation of its
 own, |start − centre| = |end − centre|, so its radius and sweep are measured, not held. Drawn, the two distances may
@@ -48,6 +49,52 @@ this form, and not angles or a major vector, is decision 2612. Drawn, the axis's
 the minor radius be more than zero. The solve doesn't keep the minor radius the smaller: one made the larger is the same
 ellipse with its axes' roles swapped, its edge made so, and a flip ([diagnostics.md](diagnostics.md)) where it was drawn
 the smaller.
+
+**A spline** (unit 19D2) is a non-rational B-spline of its control points, clamped, so it starts at the first and ends
+at the last, leaving and arriving along its control polygon's first and last legs, with uniform knots: 0 repeated
+degree + 1 times, then 1, 2, …, spans − 1, then the spans repeated degree + 1 times, spans being the control points less
+the degree. Its parameter runs from 0 at the start to the spans at the end. The degree is 3 (a cubic) unless given, from
+1 to 9, with at least degree + 1 control points. Its control points are ordinary points of the sketch, two variables
+each and nothing else: n control points are 2n freedoms, and every point constraint applies to them. Its edge
+(`SketchSolution.Edges()`) is the kernel's B-spline of the same control points, knots and degree: the same curve,
+exactly. Only control-point splines are made, not splines through fit points (decision 2592), and only open ones: a
+spline's start may be made coincident with its end, which closes it with a corner there, but not tangent to it.
+
+## Reference geometry: points and edges projected from a solid (19D3)
+
+"Sketch on this face, lined up with that edge": a sketch can hold geometry projected from a Kerf.Modeling shape onto
+its plane, along the plane's normal, as **reference geometry** (`SketchEntity.IsReference`). It is fixed where it was
+projected, never moved by a solve, and counts no freedoms; constraints refer to it by its id and points as to any other
+entity (`Coincident`, `On`, `Distance`, `Tangent`, `Concentric`, `Collinear` and the rest). Its ids are the caller's.
+
+| Projected | Made by | Becomes |
+|---|---|---|
+| A point or a vertex | `Project(id, point)`, `Project(id, vertex)` | a fixed `SketchPoint` |
+| A straight edge | `Project(id, edge)` | a fixed `SketchLine`, from the edge's start to its end as the edge runs |
+| A circular edge, its circle parallel to the plane | `Project(id, edge)` | a fixed `SketchCircle` (a whole circle) or `SketchArc` (counter-clockwise seen from the plane's normal, whichever way the edge's circle turns) |
+| Several edges | `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… in the order given |
+
+- **`ConstrainedSketch.OnFace(face, xDir)`** is a sketch in a planar face's plane, `new Plane(face, xDir)`: at the face's
+  centre of mass, normal to it (outwards from a solid), x along its surface's x direction. `OnFace(top).ProjectEdges("top", top.Edges())`
+  projects its boundary.
+- **What degenerates is kept, and said:** a straight edge seen end-on (projected no longer than the tolerance) is a point;
+  a circle or arc seen edge-on (its projection no wider than the tolerance) is the line it covers. Each solve of the sketch
+  then warns, `sketching.projection-degenerate`, naming them. A circle counts as parallel when tilting it moves its
+  projection by no more than the tolerance, r·(1 − cos θ) ≤ 10⁻⁷ mm, and as edge-on when r·|cos θ| ≤ 10⁻⁷ mm.
+- **What can't be projected yet throws an `ArgumentException`** saying why, as an entity of the wrong kind does: a circle
+  at an angle to the plane (it projects to an ellipse), an ellipse, a B-spline, a Bézier or another curve.
+- **It isn't the profile:** `SketchSolution.Edges()` leaves reference geometry out; `Edges(includeReferences: true)` puts it
+  in. `Entities` has it all, with `IsReference` set.
+- **It doesn't move:** `WithPoint` and `WithRadius` on it are misuse; a drag of its point leaves it where it is; a `Fix` of it
+  is redundant; a constraint that would move it conflicts with it ([diagnostics.md](diagnostics.md)). `Remove` takes it out.
+- **`Reference(id)`** makes a drawn entity reference geometry, fixed where it is drawn (an ellipse's minor radius with
+  its points): the numbers of a projection, saved,
+  make the same sketch again to the bit, where projecting again goes through Kerf.Modeling, whose numbers may differ in
+  the last bits between platforms ([determinism.md](determinism.md)).
+
+It is held by equations of its own, the rows a `Fix` of it would have, belonging to the entity as an arc's own equation
+does, and is put back exactly where it was projected after the solve (decisions 2600 and 2601).
+
 ## Ids
 
 Every entity and every constraint has an id the caller chooses. Ids are:
@@ -57,7 +104,8 @@ Every entity and every constraint has an id the caller chooses. Ids are:
 - non-empty, not only white space, and without a `.`.
 
 An entity's points are addressed by the entity's id, a `.`, and the point's name: `start` and `end` for a line;
-`center` for a circle; `center`, `start` and `end` for an arc (`"bottom.start"`, `"arc1.center"`). A point entity is
+`center` for a circle; `center`, `start` and `end` for an arc (`"bottom.start"`, `"arc1.center"`); `start`, `p1`, `p2`,
+…, `end` for a spline's control points, `p`k the one k after the start (`"top.p1"`). A point entity is
 addressed by its id alone. The names are Kerf's identifiers (`Center`, as Kerf.Modeling and the kernel spell it), so
 `"arc1.center"`, not `"arc1.centre"`. A reference with a `.` is always a point; one without names an entity, or a point
 entity where a point is wanted.
@@ -72,10 +120,10 @@ Each is added by a method of the sketch named for it, taking its id first, then 
 | Kind | Method | References |
 |---|---|---|
 | Coincident | `Coincident(id, point, point)` | two points |
-| On | `On(id, point, curve, withinEnds = false)` | a point and a line (its infinite line), a circle, an arc (its circle), an ellipse, or an elliptical arc (its ellipse); `withinEnds` also requires the point between a line's or arc's ends |
+| On | `On(id, point, curve, withinEnds = false)` | a point and a line (its infinite line), a circle, an arc (its circle), an ellipse, or an elliptical arc (its ellipse); `withinEnds` also requires the point between a line's or arc's ends; or a point and a spline, always between its ends |
 | Horizontal, Vertical | `Horizontal(id, line)`, `Horizontal(id, point, point)` (and `Vertical`) | a line, or an ellipse's major axis; or two points (same y, or same x) |
 | Parallel, Perpendicular, Collinear | `Parallel(id, line, line)`… | two lines, or ellipses' major axes; parallel either way round |
-| Tangent | `Tangent(id, a, b)` | a line and a curve, or two curves (by their ids: circles, arcs, ellipses, elliptical arcs); or the end points of a line and an arc, or of two arcs (`"top.end"`, `"arc1.start"`), elliptical arcs among them |
+| Tangent | `Tangent(id, a, b)` | a line and a curve, or two curves (by their ids: circles, arcs, ellipses, elliptical arcs); or the end points of a line and an arc, or of two arcs (`"top.end"`, `"arc1.start"`), elliptical arcs among them; or a spline's end point and a line's, an arc's, an elliptical arc's or another spline's end point |
 | Equal | `Equal(id, a, b)` | two lines (lengths), or two circles or arcs (radii) |
 | Concentric | `Concentric(id, a, b)` | two circles, arcs, ellipses or elliptical arcs |
 | Midpoint | `Midpoint(id, point, curve)` | a point and a line, an arc or an elliptical arc |
@@ -86,7 +134,15 @@ Each is added by a method of the sketch named for it, taking its id first, then 
 is drawn on, and two circles stay outside each other, or one inside the other, whichever the drawing is nearer.
 **Tangency at end points** says the curves are tangent there: the line along the arc's tangent at the arc's end point,
 or two arcs' radii through their end points in line. Add `Coincident` for the end points to meet; the two together are
-what a slot or a sketch fillet needs.
+what a slot or a sketch fillet needs. **A spline is tangent at its ends only:** its end leg (from its end control point
+to the next) along the line, along the arc's tangent at the arc's end, or along the other spline's end leg; it isn't
+tangent along its length to anything, and `Tangent` given a spline's id is refused, saying so.
+
+**A point on a spline** is found where along the spline as well as where: its parameter on the spline is one more
+unknown of the solve, so a point held `On` a spline has the one freedom a point on a line has. The parameter is no
+entity's, so `FreeEntities` names the point, not it. Once the equations hold, the solve checks the parameter is between
+0 and the spans, the spline's ends: past them the point would be on the last span's polynomial carried on, not on the
+spline, and the solve fails with `sketching.unsatisfied`.
 
 **With an ellipse** (unit 19D1), its major axis is a line from its centre to `id.major` wherever a constraint takes a
 line's direction (`Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Collinear`, `Angle`, `Symmetric`'s mirror).
@@ -130,7 +186,9 @@ first it is drawn. Their measured values are never negative. An angle keeps its 
 
 Misuse throws an `ArgumentException` (or its `ArgumentNullException` and `ArgumentOutOfRangeException`), as Kerf.Modeling
 does: a null; an id that is empty, has a `.` or is taken; a reference to no entity or point; an entity of the wrong kind
-(a circle where a line is needed, a circle's "ends"); a constraint between a thing and itself; a value that isn't finite,
+(a circle where a line is needed, a circle's "ends", a spline where only lines, circles or arcs are taken: `Equal`,
+`Concentric`, `Midpoint`, `Length`, `Radius` and the other dimensions, `Tangent` along a spline, or at a spline's inner
+control point); a constraint between a thing and itself; a spline of a degree outside 1 to 9 or with too few control points; a value that isn't finite,
 a negative length, a sweep outside (0°, 360°); removing an entity that constraints still name (`Remove` them first).
 
 Anything a maker's sketch can cause is the `Result<SketchSolution>` of `Solve()`, never an exception.
@@ -142,8 +200,9 @@ A success carries a `SketchSolution`:
 - `Sketch`: the sketch with every entity where the solve put it, the same constraints; solving it again starts from
   there;
 - `Entities`, `Entity(id)`, `Position(point)`: the solved geometry by id, as numbers;
-- `Edges()`: the lines, circles, arcs, ellipses and elliptical arcs as Kerf edges in the plane, in the order added, each with its id, for
-  `Operations.MakeFace` and `Operations.MakeRegions`; `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
+- `Edges()`: the lines, circles, arcs, ellipses, elliptical arcs and splines as Kerf edges in the plane, in the order
+  added, each with its id, for `Operations.MakeFace` and `Operations.MakeRegions`, reference geometry left out
+  (`Edges(true)` includes it); `Edge(id)` for one; `GlobalPoint(point)` for a point in space;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
   `Iterations`;
@@ -165,11 +224,12 @@ warnings, in `Result.Diagnostics` and in `Issues`. No solve reports success for 
 |---|---|---|
 | `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far, and the fewest the solver can't meet together | 17A, 17B |
 | `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them, a tangency written at a shared point met on the other side from the one drawn (17E), a tangency of an ellipse and a curve with no point held on both (19D1) | 17A |
-| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet, an ellipse of no major or minor radius | 17A |
+| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet, an ellipse of no major or minor radius (19D1), a spline whose first or last leg has no length (19D2) | 17A |
 | `sketching.conflicting` | The smallest set of constraints found that can't all hold, named, the one that can't be met given the others first (an error) | 17B |
 | `sketching.redundant` | A constraint that follows from others, named with those it follows from; of a dependent set, the last by id (a warning: the sketch is solved) | 17B |
 | `sketching.flipped` | The solution reached a configuration other than the one drawn: an arc bulging the other way, a corner turning the other way, a tangency at end points on the other side, a line reversed (a warning) | 17B |
 | `sketching.ambiguous` | Two tangencies touch a curve at the same point with no point held there (17E), or constraints only just hold together where curves touch or cross (17F): the positions there are less precise, and where curves cross the degrees of freedom and redundancy can't be judged for certain (a warning) | 17E, 17F |
+| `sketching.projection-degenerate` | Reference geometry whose projection degenerated: a straight edge seen end-on is a point, a circle or arc seen edge-on a line (a warning, from every solve of the sketch) | 19D3 |
 
 A sketch whose collapse comes from constraints that conflict (horizontal, vertical and at 80°, met by a line of no
 length) is reported as `sketching.conflicting`, not `sketching.degenerate`.

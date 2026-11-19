@@ -21,6 +21,7 @@ Each row is a sum of up to three terms and a constant:
 | Point–line | s·cross(B − A, X − A)/\|B − A\|, X a point or the middle of two: X's signed distance from the line AB |
 | Angle | (cos θ·cross(u, v) − sin θ·dot(u, v))/\|v\|, u = B₁ − A₁, v = B₂ − A₂: \|u\|·sin(φ − θ), φ the angle from u to v |
 | Bisector | dot(P − (S + E)/2, S − E)/\|S − E\|: P's signed distance from the perpendicular bisector of SE |
+| Spline point | Σₖ Nₖ(t)·Qₖ, one coordinate of a spline's point at its parameter t, itself a variable (below) |
 
 Where a term divides by a length that is zero (a line of no length), it and its derivatives are taken as zero; the
 solve then reports the geometry degenerate, as a zero-length line can't be anything else.
@@ -43,6 +44,10 @@ solve then reports the geometry degenerate, as a zero-length line can't be anyth
 | Tangent(K₁, K₂), one inside the other | \|c₂ − c₁\| − s·(r₁ − r₂), s the sign of r₁ − r₂ as drawn; at a shared point, as outside |
 | Tangent(line end, arc end P) | −dot(P − c, d)/\|d\| |
 | Tangent(arc end P₁, arc end P₂) | cross(P₁ − c₁, P₂ − c₂)/\|P₂ − c₂\| |
+| Tangent(spline end, line end) | cross(d, w)/\|w\|, w the spline's end leg (below) |
+| Tangent(spline end, arc end P) | −dot(P − c, w)/\|w\| |
+| Tangent(spline end, elliptical arc end P) | −dot(n, w)/\|w\|, n the ellipse's normal at P (its w in "Ellipses", below) |
+| Tangent(spline end, spline end) | cross(w₂, w₁)/\|w₁\| |
 | Equal(L₁, L₂) | \|d₁\| − \|d₂\| |
 | Equal(K₁, K₂) | r₁ − r₂ |
 | Concentric(K₁, K₂) | c₁ₓ − c₂ₓ; c₁_y − c₂_y |
@@ -53,6 +58,8 @@ solve then reports the geometry degenerate, as a zero-length line can't be anyth
 | Fix(point) at (x₀, y₀) | Pₓ − x₀; P_y − y₀ |
 | Fix(line) | both its points, as above |
 | Fix(circle) | its centre, as above; r − r₀ |
+| Fix(spline) | each control point, as above |
+| On(P, spline) | Σₖ Nₖ(t)·Qₖₓ − Pₓ; Σₖ Nₖ(t)·Qₖ_y − P_y, t the point's parameter (below) |
 | Fix(arc) | its centre and start, as above; and its end along the arc's tangent there, t·E − t·E₀ with t = perp(E₀ − c₀)/\|E₀ − c₀\|: the arc's own equation holds the rest, so the fix is as many equations as the arc's freedoms |
 | Distance(P, Q) = v | \|Q − P\| − v; for v = 0, a coincidence's two rows (below) |
 | Distance(P, line) = v | s·cross(d, P − A)/\|d\| − v, s as drawn |
@@ -68,7 +75,34 @@ solve then reports the geometry degenerate, as a zero-length line can't be anyth
 cos θ and sin θ are Kerf's own, from the value in degrees, exact at multiples of 90° ([determinism.md](determinism.md)).
 Driven dimensions have no rows.
 
-## Ellipses (19D1)
+## Splines
+
+A spline (unit 19D2) of control points Q₀ … Qₙ₋₁ and degree p is C(t) = Σₖ Nₖ(t)·Qₖ, the Nₖ its B-spline basis on the
+clamped uniform knots u = 0, …, 0, 1, 2, …, s − 1, s, …, s (0 and s = n − p each p + 1 times): whole numbers, exact. The
+basis is the Cox–de Boor recursion, Nᵢ,₀ = 1 on its span and
+
+&nbsp;&nbsp;&nbsp;&nbsp;Nᵢ,d(t) = (t − uᵢ)/(uᵢ₊d − uᵢ)·Nᵢ,d−1(t) + (uᵢ₊d₊₁ − t)/(uᵢ₊d₊₁ − uᵢ₊₁)·Nᵢ₊₁,d−1(t),
+
+a term dropped where its knots coincide; its derivatives N′ᵢ,d = d·(Nᵢ,d−1/(uᵢ₊d − uᵢ) − Nᵢ₊₁,d−1/(uᵢ₊d₊₁ − uᵢ₊₁)),
+twice for the second. Only + − × ÷, in the order written, and only the p + 1 functions of t's span, found by `Math.Floor`
+(exact): t in [k, k + 1) is span k, and before 0 or from s on the first or last span's polynomial is carried on, so a
+row stays smooth while a solve passes the ends. Clamped, C(0) = Q₀, C(s) = Qₙ₋₁, and the curve leaves Q₀ along Q₁ − Q₀
+and arrives at Qₙ₋₁ along Qₙ₋₁ − Qₙ₋₂: the **end legs**, w = Q₁ − Q₀ at the start and Qₙ₋₁ − Qₙ₋₂ at the end, the
+directions a tangency at an end is written with. The rows are those of a line along w: parallel to a line, perpendicular
+to an arc's radius at its end, parallel to the other spline's leg, each a length (|d|·sin, r·cos, |w₂|·sin); along an
+elliptical arc's tangent at its end, the line's row with the ellipse's normal there for the radius ("Ellipses", below).
+
+**A point on a spline** has a parameter t of its own: a variable after every entity's coordinates, one for each `On` of
+a point and a spline, in the order of the constraints' ids, so the variables don't depend on the order the sketch was
+built in. Its rows are C(t) − P, a coordinate each, linear in the control points and the point; by t they have
+C′(t), and their second derivatives are C″(t) by t twice and N′ₖ(t) by t and Qₖ, none between coordinates. Each row reads
+every control point's coordinate on its axis, whichever span t is in, so its pattern doesn't depend on t. t starts at
+the drawn point's nearest point on the drawn spline: the nearest of 16 samples in each span, then up to eight Newton
+steps on (C(t) − P)·C′(t) = 0 within [0, s]. In the nearest-point phase t is one more coordinate of the distance
+measured from the start, a unit of t (one span) counting as a millimetre: for spans of the usual few millimetres or more
+it changes little which nearest solution is found, and keeps every variable's weight 1 (decision 2595).
+
+## Ellipses
 
 An ellipse is its centre C, the end M of its major axis and its minor radius b, a variable; m = M − C, a = |m|. A point
 P is seen in the ellipse's own frame through s = dot(P − C, m) and t = cross(m, P − C), which are a·X and a·Y for X and
@@ -154,12 +188,14 @@ fails with `sketching.unsatisfied`, naming them, if any doesn't hold:
 - **Midpoint of an arc:** the point within the arc's sweep, not at the opposite point of its circle.
 - **On, within ends:** for a line, the point's projection between its ends, within the tolerance; for an arc, the
   point within its sweep, or within the tolerance of an end.
+- **On a spline:** the point's parameter in [0, s], always.
 - **Tangency written at a shared point** (above): a line and a circle or arc with the centre on the side of the line
   drawn, s·cross(d, c − A) > 0; two circles or arcs outside each other as drawn, dot(P₁ − c₁, P₂ − c₂) < 0, or one inside
   the other, > 0, with the one drawn the larger still the larger.
 
 Then every entity is checked for collapse (`sketching.degenerate`): a line no longer than the tolerance, a circle or arc
-of radius no more than it, an arc whose ends are no further apart than it.
+of radius no more than it, an arc whose ends are no further apart than it, a spline whose first or last leg is no
+longer than it (its tangent there would be undefined, and a tangency there met by nothing).
 
 ## Measured values
 

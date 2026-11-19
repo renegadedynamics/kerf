@@ -1,0 +1,362 @@
+using Kerf.Modeling;
+using static Kerf.Modeling.Operations;
+using static Kerf.Sketching.Tests.TestSupport;
+
+namespace Kerf.Sketching.Tests;
+
+/// <summary>
+/// Points and edges projected from a solid onto a sketch's plane, as fixed reference geometry (unit 19D3): "sketch on
+/// this face, lined up with that edge".
+/// </summary>
+public class ProjectionTests
+{
+    /// <summary>A 40 × 30 × 10 plate from the origin, with a hole of radius 4 through it at (20, 15).</summary>
+    internal static Shape Plate() =>
+        Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Plane.XY.WithOrigin(new Point3D(20, 15, 0))));
+
+    /// <summary>The plate's face whose normal is <paramref name="normal"/>.</summary>
+    internal static Face FaceTowards(Shape solid, Vector3D normal) =>
+        solid.Faces().Single(f => f.IsPlanar is not null && new Plane(f).ZDir.Dot(normal.ToDirection()) > 0.999);
+
+    // The plate's circular edge at height z
+    private static Edge Rim(Shape solid, double z) =>
+        solid.Edges().Single(e => e.GeomType == GeomType.Circle && Math.Abs(e.ArcCenter.Z - z) < 1e-9);
+
+    // The plate's straight edge from a to b (either way)
+    private static Edge StraightEdge(Shape solid, Point3D a, Point3D b) =>
+        solid.Edges().Single(e => e.GeomType == GeomType.Line
+                                  && ((Close(e.StartPoint(), a) && Close(e.EndPoint(), b)) || (Close(e.StartPoint(), b) && Close(e.EndPoint(), a))));
+
+    private static bool Close(Point3D p, Point3D q) => (p - q).Magnitude < 1e-9;
+
+    // ---- What is projected ----
+
+    [Fact]
+    public void A_holes_circle_from_below_projects_onto_the_top_face_as_a_fixed_circle()
+    {
+        var plate = Plate();
+        var top = FaceTowards(plate, new Vector3D(0, 0, 1));
+        var sketch = ConstrainedSketch.OnFace(top).Project("hole", Rim(plate, 0));
+
+        // The top face's plane: at its centre of mass, (20, 15, 10), its normal +z
+        Assert.Equal(10, sketch.Plane.Origin.Z, 12);
+        Assert.Equal(1, sketch.Plane.ZDir.Z, 12);
+        var hole = Assert.IsType<SketchCircle>(sketch.Entity("hole"));
+        Assert.True(hole.IsReference);
+        Assert.Equal(4, hole.Radius);
+        var centre = sketch.Plane.FromLocalCoords(new Point3D(hole.Center.X, hole.Center.Y, 0));
+        Assert.True(Close(centre, new Point3D(20, 15, 10)), $"the centre is at {centre}");
+
+        // On a plane whose numbers are exact, so is the projection
+        var exact = new ConstrainedSketch(Plane.XY.Offset(10)).Project("hole", Rim(plate, 0));
+        var circle = (SketchCircle)exact.Entity("hole");
+        Assert.Equal((20.0, 15.0, 4.0), (circle.Center.X, circle.Center.Y, circle.Radius));
+
+        // Nothing to solve: it is fixed, no freedoms, and it stays to the bit
+        var solution = Solved(exact);
+        Assert.Equal(0, solution.DegreesOfFreedom);
+        Assert.Same(circle, solution.Entity("hole"));
+        Assert.Empty(solution.Edges());
+        Assert.Single(solution.Edges(includeReferences: true));
+    }
+
+    [Fact]
+    public void A_straight_edge_projects_as_a_line_from_its_start_to_its_end_and_a_vertex_as_a_point()
+    {
+        var plate = Plate();
+        var front = StraightEdge(plate, new Point3D(0, 0, 0), new Point3D(40, 0, 0));
+        var sketch = new ConstrainedSketch(Plane.XY.Offset(10))
+            .Project("front", front)
+            .Project("corner", plate.Vertices().Single(v => Close(v.Point, new Point3D(40, 30, 0))))
+            .Project("p", new Point3D(1.5, -2.25, 99));
+        var line = Assert.IsType<SketchLine>(sketch.Entity("front"));
+        var ends = new[] { line.Start, line.End }.OrderBy(p => p.X).ToArray();
+        Assert.Equal([new Point2D(0, 0), new Point2D(40, 0)], ends);
+        Assert.Equal(new Point2D(40, 30), ((SketchPoint)sketch.Entity("corner")).Position);
+        Assert.Equal(new Point2D(1.5, -2.25), ((SketchPoint)sketch.Entity("p")).Position);
+        Assert.True(sketch.Entities.All(e => e.IsReference));
+
+        // An arc from a face whose normal is opposite the sketch's still runs counter-clockwise, seen from the sketch
+        var quarter = Edge.MakeCircle(5, Plane.XY.WithOrigin(new Point3D(1, 2, -3)), 0, 90);
+        var arc = (SketchArc)new ConstrainedSketch(Plane.XY).Project("a", quarter).Entity("a");
+        Assert.Equal(90, arc.SweepAngle, 12);
+        var flipped = (SketchArc)new ConstrainedSketch(Plane.Bottom).Project("a", quarter).Entity("a");
+        Assert.Equal(90, flipped.SweepAngle, 12);
+        Assert.Equal(new Point2D(1, -2), flipped.Center);
+    }
+
+    // ---- Constraints refer to it ----
+
+    [Fact]
+    public void A_line_coincident_with_a_projected_vertex_starts_there_and_the_vertex_stays()
+    {
+        var plate = Plate();
+        var sketch = new ConstrainedSketch(Plane.XY.Offset(10))
+            .Project("corner", plate.Vertices().Single(v => Close(v.Point, new Point3D(40, 30, 10))))
+            .Line("l", new(38.5, 31), new(29, 33))
+            .Coincident("c", "l.start", "corner")
+            .Horizontal("h", "l").Length("len", "l", 12);
+        var solution = Solved(sketch);
+        At(solution, "l.start", 40, 30, 1e-12);
+        At(solution, "l.end", 28, 30, 1e-12);
+        Assert.Equal(new Point2D(40, 30), solution.Position("corner"));
+        Assert.Equal(0, solution.DegreesOfFreedom);
+        Assert.Empty(solution.Issues);
+    }
+
+    [Fact]
+    public void A_distance_from_a_projected_edge_holds_and_the_edge_stays()
+    {
+        var plate = Plate();
+        var front = StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(40, 0, 10));
+        var left = StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(0, 30, 10));
+        var sketch = new ConstrainedSketch(Plane.XY.Offset(10)).Project("front", front).Project("left", left)
+            .Point("p", new(7, 4))
+            .Distance("dy", "p", "front", 6).Distance("dx", "p", "left", 9);
+        var solution = Solved(sketch);
+        At(solution, "p", 9, 6, 1e-12);
+        Assert.Same(sketch.Entity("front"), solution.Entity("front"));
+        Assert.Equal(0, solution.DegreesOfFreedom);
+    }
+
+    [Fact]
+    public void A_circle_tangent_to_two_projected_edges_sits_in_their_corner()
+    {
+        // A circle of radius 5 in the corner of the plate's top face, tangent to its front and left edges
+        var plate = Plate();
+        var sketch = new ConstrainedSketch(Plane.XY.Offset(10))
+            .Project("front", StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(40, 0, 10)))
+            .Project("left", StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(0, 30, 10)))
+            .Circle("c", new(6, 4), 3)
+            .Tangent("t1", "front", "c").Tangent("t2", "left", "c").Radius("r", "c", 5);
+        var solution = Solved(sketch);
+        At(solution, "c.center", 5, 5, 1e-12);
+        Assert.Equal(0, solution.DegreesOfFreedom);
+    }
+
+    // ---- What degenerates, and what can't be projected ----
+
+    [Fact]
+    public void An_edge_seen_end_on_is_a_point_and_the_solve_says_so()
+    {
+        var plate = Plate();
+        var upright = StraightEdge(plate, new Point3D(40, 30, 0), new Point3D(40, 30, 10));
+        var sketch = new ConstrainedSketch(Plane.XY).Project("post", upright)
+            .Line("l", new(41, 29), new(50, 29)).Coincident("c", "l.start", "post");
+        var point = Assert.IsType<SketchPoint>(sketch.Entity("post"));
+        Assert.Equal(new Point2D(40, 30), point.Position);
+        Assert.True(point.IsReference);
+
+        var result = sketch.Solve();
+        Assert.True(result.IsSuccess);
+        var warning = Assert.Single(result.Value.Issues, i => i.Code == SketchCodes.ProjectionDegenerate);
+        Assert.Equal(["post"], warning.Ids.ToArray());
+        Assert.Equal("Projected geometry degenerated: 'post', a straight edge seen end-on, is a point.", warning.Message);
+        Assert.Contains(result.Diagnostics, d => d.Code == SketchCodes.ProjectionDegenerate && d.Severity == Severity.Warning);
+        At(result.Value, "l.start", 40, 30, 1e-12);
+
+        // Referred to as a line, it is refused: it is a point
+        Assert.Throws<ArgumentException>(() => sketch.Horizontal("h", "post"));
+    }
+
+    [Fact]
+    public void A_circle_seen_edge_on_is_the_line_it_covers()
+    {
+        var plate = Plate();
+
+        // From the front (XZ, normal -y): the hole's bottom rim is the line from x = 16 to x = 24 at z = 0
+        var sketch = new ConstrainedSketch(Plane.XZ).Project("rim", Rim(plate, 0));
+        var line = Assert.IsType<SketchLine>(sketch.Entity("rim"));
+        Assert.Equal((16.0, 24.0), (Math.Min(line.Start.X, line.End.X), Math.Max(line.Start.X, line.End.X)));
+        Assert.Equal((0.0, 0.0), (line.Start.Y, line.End.Y));
+        var warning = Assert.Single(Solved(sketch).Issues);
+        Assert.Equal(SketchCodes.ProjectionDegenerate, warning.Code);
+        Assert.Contains("'rim', a circle seen edge-on, is the line it covers", warning.Message);
+
+        // A half circle on the far side covers the whole width; a quarter from its start only half
+        var half = Edge.MakeCircle(4, Plane.XY.WithOrigin(new Point3D(20, 15, 0)), 0, 180);
+        var cover = (SketchLine)new ConstrainedSketch(Plane.XZ).Project("h", half).Entity("h");
+        Assert.Equal((16.0, 24.0), (Math.Min(cover.Start.X, cover.End.X), Math.Max(cover.Start.X, cover.End.X)), new Tolerance());
+        var quarter = Edge.MakeCircle(4, Plane.XY.WithOrigin(new Point3D(20, 15, 0)), 0, 90);
+        var part = (SketchLine)new ConstrainedSketch(Plane.XZ).Project("q", quarter).Entity("q");
+        Assert.Equal((20.0, 24.0), (Math.Min(part.Start.X, part.End.X), Math.Max(part.Start.X, part.End.X)), new Tolerance());
+    }
+
+    private sealed class Tolerance : IEqualityComparer<(double, double)>
+    {
+        public bool Equals((double, double) a, (double, double) b) => Math.Abs(a.Item1 - b.Item1) < 1e-12 && Math.Abs(a.Item2 - b.Item2) < 1e-12;
+
+        public int GetHashCode((double, double) obj) => 0;
+    }
+
+    [Fact]
+    public void A_circle_at_an_angle_or_a_spline_is_refused_loudly()
+    {
+        var tilted = Edge.MakeCircle(5, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)));
+        var e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Plane.XY).Project("t", tilted));
+        Assert.StartsWith("'t' can't be projected yet: its circle (radius 5 mm) is at 45° to the sketch's plane, so it projects to an ellipse", e.Message);
+
+        var spline = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(5, 3, 0), new Point3D(10, 0, 0)]);
+        e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Plane.XY).Project("s", spline));
+        Assert.StartsWith("'s' can't be projected: the edge is a B-spline, which Kerf.Sketching can't hold yet", e.Message);
+
+        var ellipse = Edge.MakeEllipse(6, 3);
+        e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Plane.XY).Project("el", ellipse));
+        Assert.StartsWith("'el' can't be projected: the edge is an ellipse", e.Message);
+
+        // A circle tilted by less than the tolerance allows is a circle
+        double tiny = 1e-5;   // r·(1 − cos θ) ≈ 5·θ²/2 ≈ 2.5e-10 mm
+        var almost = Edge.MakeCircle(5, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -tiny, 1)));
+        Assert.IsType<SketchCircle>(new ConstrainedSketch(Plane.XY).Project("a", almost).Entity("a"));
+    }
+
+    // ---- It doesn't move ----
+
+    [Fact]
+    public void A_constraint_that_would_move_projected_geometry_conflicts_with_it_as_with_a_fix()
+    {
+        var plate = Plate();
+        var sketch = new ConstrainedSketch(Plane.XY.Offset(10))
+            .Project("front", StraightEdge(plate, new Point3D(0, 0, 10), new Point3D(40, 0, 10)))
+            .Project("corner", plate.Vertices().Single(v => Close(v.Point, new Point3D(40, 30, 10))));
+
+        // The corner is 30 from the front edge, not 25
+        var result = sketch.Distance("d", "corner", "front", 25).Solve();
+        Assert.False(result.IsSuccess);
+        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.True(result.TryGetInvalid(out var reached));
+        var issue = reached.Issues[0];
+        Assert.Equal(["d", "corner", "front"], issue.Ids.ToArray());
+        Assert.Equal("The constraint 'd' conflicts with the projected geometry 'corner' and 'front', which doesn't move: they can't all hold. "
+                     + "Where the projected geometry stays, 'd' is 5 mm from holding and can't be brought nearer; remove or change 'd'.", issue.Message);
+        Assert.Equal(new Point2D(40, 30), reached.Position("corner"));
+
+        // As a fix would: the same with the geometry drawn and fixed names the fixes
+        var drawn = new ConstrainedSketch(Plane.XY.Offset(10)).Line("front", new(0, 0), new(40, 0)).Point("corner", new(40, 30))
+            .Fix("f1", "front").Fix("f2", "corner").Distance("d", "corner", "front", 25).Solve();
+        Assert.Equal(SketchCodes.Conflicting, drawn.Error!.Code);
+
+        // A projected line made horizontal when it isn't
+        var slanted = new ConstrainedSketch(Plane.XY).Project("s", Edge.MakeLine(new Point3D(0, 0, 5), new Point3D(10, 3, 5)))
+            .Horizontal("h", "s").Solve();
+        Assert.Equal(SketchCodes.Conflicting, slanted.Error!.Code);
+        Assert.True(slanted.TryGetInvalid(out var s));
+        Assert.Equal(["h", "s"], s.Issues[0].Ids.ToArray());
+    }
+
+    [Fact]
+    public void Projected_geometry_can_be_fixed_redundantly_but_not_redrawn_and_a_drag_leaves_it()
+    {
+        var sketch = new ConstrainedSketch(Plane.XY).Project("p", new Point3D(3, 4, 5)).Project("c", Edge.MakeCircle(2, Plane.XY))
+            .Line("l", new(3, 4), new(9, 5)).Coincident("k", "l.start", "p");
+        Assert.Throws<ArgumentException>(() => sketch.WithPoint("p", new(1, 1)));
+        Assert.Throws<ArgumentException>(() => sketch.WithRadius("c", 3));
+
+        var fixedToo = sketch.Fix("f", "p").Solve();
+        Assert.True(fixedToo.IsSuccess);
+        var redundant = Assert.Single(fixedToo.Value.Issues, i => i.Code == SketchCodes.Redundant);
+        Assert.Equal("f", redundant.Ids[0]);
+        var level = new ConstrainedSketch(Plane.XY).Project("e", Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(5, 1, 0))).Horizontal("h", "e").Solve();
+        Assert.True(level.IsSuccess);
+        Assert.Equal(["h", "e"], Assert.Single(level.Value.Issues).Ids.ToArray());
+
+        var frame = Solved(sketch).Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("p", new Point2D(10, 10))] });
+        Assert.True(frame.IsSuccess);
+        Assert.Equal(new Point2D(3, 4), frame.Value.Position("p"));
+
+        // The free line: its end's two coordinates
+        Assert.Equal(2, Solved(sketch).DegreesOfFreedom);
+        Assert.Equal(["l"], Solved(sketch).FreeEntities.Select(f => f.Id));
+    }
+
+    // ---- End to end ----
+
+    [Fact]
+    public void A_sketch_on_the_plates_top_constrained_to_its_edges_extrudes_and_fuses_onto_it()
+    {
+        var plate = Plate();
+        var top = FaceTowards(plate, new Vector3D(0, 0, 1));
+
+        // The top face's boundary projected (its four sides and the hole's rim), then a ring about the hole and a 10 × 5
+        // tab in the corner at (40, 30), each held by the projected edges alone
+        var onTop = ConstrainedSketch.OnFace(top).ProjectEdges("top", top.Edges());
+        Assert.Equal(5, onTop.Entities.Length);
+        string hole = onTop.Entities.Single(e => e is SketchCircle).Id;
+        string[] sides = [.. onTop.Entities.Where(e => e is SketchLine).Select(e => e.Id)];
+        var local = (Point3D p) => onTop.Plane.ToLocalCoords(p);
+        string Side(Point3D a, Point3D b) => sides.Single(id =>
+        {
+            var l = (SketchLine)onTop.Entity(id);
+            var (pa, pb) = (local(a), local(b));
+            return Close2D(l.Start, pa) && Close2D(l.End, pb) || Close2D(l.Start, pb) && Close2D(l.End, pa);
+        });
+        string back = Side(new Point3D(0, 30, 10), new Point3D(40, 30, 10));
+        string right = Side(new Point3D(40, 0, 10), new Point3D(40, 30, 10));
+        var corner = local(new Point3D(40, 30, 10));
+        var c = new Point2D(corner.X, corner.Y);
+
+        var sketch = onTop
+            .Circle("outer", new(1, 1), 7).Circle("inner", new(0.5, 0), 3)
+            .Concentric("k1", "outer", hole).Concentric("k2", "inner", hole).Equal("e", "inner", hole).Diameter("d", "outer", 16)
+            .Line("a", new(c.X - 9, c.Y - 1), new(c.X - 1, c.Y - 1)).Line("b", new(c.X - 1, c.Y - 1), new(c.X - 1, c.Y - 4))
+            .Line("cc", new(c.X - 1, c.Y - 4), new(c.X - 9, c.Y - 4)).Line("dd", new(c.X - 9, c.Y - 4), new(c.X - 9, c.Y - 1))
+            .Coincident("j1", "a.end", "b.start").Coincident("j2", "b.end", "cc.start")
+            .Coincident("j3", "cc.end", "dd.start").Coincident("j4", "dd.end", "a.start")
+            .Collinear("on1", "a", back).Collinear("on2", "b", right).Parallel("p1", "cc", back).Parallel("p2", "dd", right)
+            .Length("w", "a", 10).Length("h", "b", 5);
+        var solution = Solved(sketch);
+        Assert.Equal(0, solution.DegreesOfFreedom);
+        At(solution, "a.end", c.X, c.Y, 1e-9);
+        At(solution, "cc.start", c.X, c.Y - 5, 1e-9);
+
+        // The profile leaves the projected edges out
+        Assert.Equal(["outer", "inner", "a", "b", "cc", "dd"], solution.Edges().Select(e => e.Id));
+        var regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Plane).Value;
+        double[] areas = [.. regions.Faces().Select(f => f.Area).Order()];
+        Near(50, areas[0], 1e-9);
+        Near(16 * Math.PI, areas[1], 1e-9);
+        Near(48 * Math.PI, areas[2], 1e-9);
+
+        // The ring and the tab, 5 high, on the plate: 12000 − 160π (the hole) + 240π + 250
+        var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
+        var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);
+        var bosses = Extrude([ring, tab], 5).Value;
+        var whole = plate.Fuse(bosses);
+        Near(12250 + 80 * Math.PI, whole.Volume, 1e-6);
+        Assert.Single(whole.Solids());
+        Near(15, whole.Bounds().Max.Z, 1e-9);
+    }
+
+    private static bool Close2D(Point2D p, Point3D q) => Math.Abs(p.X - q.X) < 1e-9 && Math.Abs(p.Y - q.Y) < 1e-9;
+
+    // ---- With splines (19D2's, met in the merge) ----
+
+    [Fact]
+    public void A_spline_made_reference_stays_where_it_is_drawn_and_a_point_on_it_keeps_its_one_freedom()
+    {
+        // The cubic of SplineTests' Greville points, x(t) = 15t: as reference geometry it is held as a Fix would hold it,
+        // so a point On it has one freedom, it comes back as drawn (the same object), and Edges() leaves it out
+        Point2D[] greville = [new(0, 0), new(5, 10), new(15, -5), new(25, 8), new(30, 0)];
+        var drawn = new ConstrainedSketch().Spline("s", greville);
+        var sketch = drawn.Reference("s").Point("p", new(15, 4)).On("on", "p", "s");
+        var s = Solved(sketch);
+        Assert.Equal(1, s.DegreesOfFreedom);
+        Assert.Equal("p", Assert.Single(s.FreeEntities).Id);
+        Assert.Same(sketch.Entity("s"), s.Entity("s"));
+        var p = s.Position("p");
+        Near(((SketchSpline)s.Entity("s")).Evaluate(p.X / 15).Y, p.Y, 1e-9);
+        Assert.DoesNotContain(s.Edges(), e => e.Id == "s");
+        Assert.Contains(s.Edges(includeReferences: true), e => e.Id == "s");
+    }
+
+    [Fact]
+    public void A_constraint_that_would_move_a_reference_splines_control_point_conflicts_with_it()
+    {
+        Point2D[] greville = [new(0, 0), new(5, 10), new(15, -5), new(25, 8), new(30, 0)];
+        var sketch = new ConstrainedSketch().Spline("s", greville).Reference("s")
+            .Point("q", new(0, 3)).Fix("fq", "q").Coincident("c", "s.start", "q");
+        var r = sketch.Solve();
+        Assert.False(r.IsSuccess);
+        Assert.Equal(SketchCodes.Conflicting, r.Error!.Code);
+    }
+}

@@ -263,6 +263,15 @@ be reported as conflicting; the "near the drawing" condition and the stall keep 
 
 A degenerate failure caused by one constraint alone (a length of 0) stays degenerate.
 
+**Projected geometry (19D3).** Reference geometry is held by rows of its own, belonging to the entity as an arc's equation
+does, so the search keeps them in every subset, as it keeps the arcs', and a certificate counts them with the others'
+rows. A set whose rows read reference geometry names it, after the constraints, as a conflict with fixes names the fixes:
+"The constraint 'd' conflicts with the projected geometry 'corner' and 'front', which doesn't move: they can't all hold.
+Where the projected geometry stays, 'd' is 5 mm from holding and can't be brought nearer; remove or change 'd'." (a
+distance of 25 from a projected corner to a projected edge 30 away). The issue's ids are the constraints, the one that
+can't be met first, then the reference geometry by id. A constraint that follows from reference geometry alone (a `Fix`
+of it, `Horizontal` on a projected horizontal edge) is redundant, as one following from fixes is.
+
 ## Not converged
 
 17A's message gives the steps taken, how many constraints are still more than the tolerance from holding, the furthest
@@ -288,6 +297,7 @@ only where it is more than the tolerance both drawn and solved:
 | `Perpendicular` | cross(d₁, d₂)/\|d₂\| | "'b' turns the other way from 'a'" |
 | `Tangent` at end points, a line and an arc | cross(P − c, d)/\|d\| (for an elliptical arc, its normal w there for P − c) | "'t' joins 'l' and 'a' on the other side (a cusp where the drawing was smooth, or the reverse)" |
 | `Tangent` at end points, two arcs | dot(P₁ − c₁, P₂ − c₂)/\|P₂ − c₂\| (the same) | the same |
+| `Tangent` at end points, a spline (19D2) | its end leg l, in the curve's direction, with a line, dot(d, l)/\|l\|; an arc, cross(P − c, l)/\|l\| (an elliptical arc's normal w for P − c); another spline's end leg v, dot(v, l)/\|l\| | the same |
 | `Symmetric` about a line | the first point's side of the line | "'s' has 'p' and 'q' swapped across 'axis'" |
 
 Tangency between curves, signed distances and angles keep their side or sense by their equations (decision 2486), so

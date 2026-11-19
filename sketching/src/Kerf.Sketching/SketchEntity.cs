@@ -4,10 +4,10 @@ namespace Kerf.Sketching;
 
 /// <summary>
 /// An entity of a <see cref="ConstrainedSketch"/>: a <see cref="SketchPoint"/>, <see cref="SketchLine"/>,
-/// <see cref="SketchCircle"/>, <see cref="SketchArc"/>, <see cref="SketchEllipse"/> or <see cref="SketchEllipseArc"/>, in
-/// the sketch plane's 2D coordinates (millimetres), with an id
-/// the caller chose. In a sketch its coordinates are where it is drawn, the solve's starting point; in a
-/// <see cref="SketchSolution"/> they are where the solve put it.
+/// <see cref="SketchCircle"/>, <see cref="SketchArc"/>, <see cref="SketchEllipse"/>, <see cref="SketchEllipseArc"/> or
+/// <see cref="SketchSpline"/>, in the sketch plane's 2D coordinates (millimetres), with an id the caller chose. In a sketch
+/// its coordinates are where it is drawn, the solve's starting point; in a <see cref="SketchSolution"/> they are where the
+/// solve put it.
 /// </summary>
 /// <remarks>
 /// An entity's points are addressed as <c>id.start</c>, <c>id.end</c>, <c>id.center</c> and <c>id.major</c>, as each
@@ -19,6 +19,19 @@ public abstract record SketchEntity
 
     /// <summary>The id the caller gave it: unique in its sketch among entities and constraints, with no '.'.</summary>
     public string Id { get; }
+
+    /// <summary>
+    /// Whether it is reference geometry, projected from a solid (<see cref="ConstrainedSketch.Project(string, Kerf.Topology.Edge)"/>):
+    /// fixed where it was projected, never moved by the solve, and not part of the profile (<see cref="SketchSolution.Edges()"/>
+    /// leaves it out unless asked). Constraints refer to it as to any other entity.
+    /// </summary>
+    public bool IsReference { get; private init; }
+
+    // How a reference's projection degenerated (an edge seen end-on, a circle edge-on), said as a warning by each solve; null if it didn't
+    internal string? Degenerated { get; private init; }
+
+    // This entity as reference geometry, with what its projection degenerated to
+    internal SketchEntity AsReference(string? degenerated) => this with { IsReference = true, Degenerated = degenerated };
 
     // Its points' names (as written after "id.") and positions, in a fixed order; a point entity's one point has no name
     internal abstract ReadOnlySpan<string> PointNames { get; }

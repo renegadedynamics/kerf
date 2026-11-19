@@ -808,6 +808,8 @@ solve starts there and moves them as little as it can.
 | Arc | `Arc(id, center, start, end)` | `id.center`, `id.start`, `id.end` |
 | Ellipse (0.9.0) | `Ellipse(id, center, major, minorRadius)` | `id.center`, `id.major` (the minor radius is a variable of its own) |
 | Elliptical arc (0.9.0) | `EllipseArc(id, center, major, minorRadius, start, end)` | `id.center`, `id.major`, `id.start`, `id.end` |
+| Spline (0.9.0) | `Spline(id, controlPoints, degree = 3)` | `id.start`, `id.p1`, `id.p2`, …, `id.end` (below) |
+| Reference geometry (0.9.0) | `Project(id, edge)`, `ProjectEdges(prefix, edges)`, `Project(id, point)`; `Reference(id)` of any of the above | those of the entity it is, fixed (below, "Sketching on a solid") |
 
 - **An arc runs counter-clockwise from its start to its end.** It is three ordinary points kept at one radius, so its
   radius and sweep are measured, not held: draw the ends roughly and the solve evens them out.
@@ -822,10 +824,10 @@ Each is a method named for it, taking its own id first, then the ids it concerns
 | Constraint | Takes |
 |---|---|
 | `Coincident(id, point, point)` | two points |
-| `On(id, point, curve, withinEnds: false)` | a point on a line (its infinite line), circle or arc (its circle); `withinEnds: true` also keeps it between a line's or arc's ends |
+| `On(id, point, curve, withinEnds: false)` | a point on a line (its infinite line), circle or arc (its circle); `withinEnds: true` also keeps it between a line's or arc's ends; or on a spline, always between its ends |
 | `Horizontal(id, line)`, `Vertical(id, line)` | a line; or two points, level or one above the other |
 | `Parallel`, `Perpendicular`, `Collinear` | two lines |
-| `Tangent(id, a, b)` | a line and a circle or arc, or two circles or arcs; or **at end points**: `Tangent("t1", "bottom.end", "right.start")` |
+| `Tangent(id, a, b)` | a line and a circle or arc, or two circles or arcs; or **at end points**: `Tangent("t1", "bottom.end", "right.start")`, a spline's among them |
 | `Equal(id, a, b)` | two lines (lengths), or two circles or arcs (radii) |
 | `Concentric(id, a, b)` | two circles or arcs |
 | `Midpoint(id, point, curve)` | a point at the middle of a line or arc |
@@ -1063,8 +1065,8 @@ Part bar = Extrude(face, 3).Value;                                     // 882.74
 ```
 
 - **What takes them:** `On` (a point on the ellipse; with `withinEnds`, between an arc's ends); `Tangent` with a line,
-  anywhere (on the side drawn) or at a shared point; `Tangent` at end points with a line, an arc or another elliptical
-  arc; `Coincident` at an arc's ends; `Fix`; `Concentric` with circles, arcs and ellipses; `Midpoint` of an elliptical
+  anywhere (on the side drawn) or at a shared point; `Tangent` at end points with a line, an arc, another elliptical
+  arc or a spline (its end leg along the ellipse's tangent there); `Coincident` at an arc's ends; `Fix`; `Concentric` with circles, arcs and ellipses; `Midpoint` of an elliptical
   arc (halfway by the ellipse's parameter); and **the major axis as a line**, from the centre to `id.major`, for
   `Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Collinear`, `Angle` and `Symmetric`.
 - **Dimensions:** `MajorRadius(id, ellipse[, value])` and `MinorRadius(id, ellipse[, value])`, driving or driven.
@@ -1081,6 +1083,51 @@ Part bar = Extrude(face, 3).Value;                                     // 882.74
 - **A minor radius made larger than the major** is the same ellipse with its axes' roles swapped: its edge is made so,
   and the solve warns (`sketching.flipped`) where it was drawn the other way round.
 
+### Splines
+
+`Spline(id, controlPoints, degree = 3)`, new in Kerf.Sketching 0.9.0, adds a spline controlled by its points, as a CAD sketcher's control-point
+spline: a B-spline of degree 3 (a cubic) unless given otherwise, from 1 to 9, clamped, so it starts at the first
+control point and ends at the last, leaving and arriving along the first and last legs of its control polygon, with
+uniform knots. Its control points are ordinary points of the sketch, `id.start`, `id.p1`, `id.p2`, …, `id.end`: the
+solve moves them, and every point constraint takes them (`Coincident`, `Fix`, `Distance`, `Horizontal`, `On` a line…).
+Its edge is the kernel's B-spline of the same control points, knots and degree, so it goes into `MakeFace`,
+`MakeRegions` and `Extrude` as the other curves do. Here a rectangle's top is a spline tangent to its sides, its inner
+control points 10 above its ends, with a point on it halfway across:
+
+```csharp
+var sketch = new ConstrainedSketch(Plane.XY)
+    .Line("bottom", new(0, 0), new(39, 1))
+    .Line("right", new(39, 1), new(40, 19))
+    .Spline("top", [new(40, 19), new(41, 31), new(-1, 29), new(1, 21)])
+    .Line("left", new(1, 21), new(0, 0))
+    .Coincident("c1", "bottom.end", "right.start").Coincident("c2", "right.end", "top.start")
+    .Coincident("c3", "top.end", "left.start").Coincident("c4", "left.end", "bottom.start")
+    .Horizontal("h", "bottom").Vertical("v1", "right").Vertical("v2", "left")
+    .Length("width", "bottom", 40).Length("height", "left", 20).Length("height2", "right", 20)
+    .Tangent("t1", "top.start", "right.end").Tangent("t2", "top.end", "left.start")
+    .Distance("rise1", "top.start", "top.p1", 10).Distance("rise2", "top.end", "top.p2", 10)
+    .Fix("origin", "bottom.start")
+    .Point("peak", new(19, 28)).On("on", "peak", "top").HorizontalDistance("middle", "bottom.start", "peak", 20);
+
+SketchSolution solution = sketch.Solve().Value;
+var top = (SketchSpline)solution.Entity("top");   // (40, 20), (40, 30), (0, 30), (0, 20); knots 0 0 0 0 1 1 1 1
+Point2D peak = solution.Position("peak");          // (20, 27.5): the top's middle, 20 + 30·t(1 − t) at t = ½
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));   // 1040 mm²: 800 and 240 under the curve
+Part block = Extrude(face, 10).Value;                                   // 10400 mm³
+```
+
+- **Tangent at its ends:** `Tangent("t1", "top.start", "right.end")` lays the spline's end leg along the line, along an
+  arc's or elliptical arc's tangent at its end, or along another spline's end leg. Add `Coincident` for the ends to meet, as for an
+  arc. A spline isn't tangent along its length: `Tangent` given a spline's id throws, saying so.
+- **On a spline,** a point's place along it is found too: its parameter is one more unknown, so the point keeps the one
+  freedom a point on a line has, and it must end between the spline's ends (else `sketching.unsatisfied`).
+- **Freedoms:** two for each control point; `Fix("f", "top")` fixes them all. `FreeEntities` names a spline's free
+  control points' coordinates (`top.p1.y`). Dragging a control point drags it, as any point.
+- **Not supported**, refused when the sketch is built: splines through fit points (draw the control points instead),
+  a spline closed smoothly on itself (its start may be `Coincident` with its end, a corner there), dimensions of a
+  spline (its length, a distance to it) and `Equal`, `Midpoint` or `Concentric` with one. A spline whose first or last
+  leg collapses to nothing fails as `sketching.degenerate`.
+
 ### When a sketch can't be solved
 
 Misuse throws an `ArgumentException`, as in the rest of Kerf: a null, an id that is empty, has a `.` or is taken, a
@@ -1094,7 +1141,7 @@ an application can show how far it got and where:
 | `sketching.conflicting` | Some constraints can't all hold: the smallest such set is named, with how near they come |
 | `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict among them is certain; the furthest are named, with how far |
 | `sketching.unsatisfied` | Every equation holds, but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint at the opposite point, a point that must be within ends left beyond them, a tangency on the other side from the drawing |
-| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius |
+| `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, a spline's end leg of none |
 
 ```csharp
 Result<SketchSolution> conflict = sketch.Length("topLength", "top", 41).Solve();   // the bottom is 40
@@ -1152,6 +1199,70 @@ var frame = withoutHeight.Solve(new SketchSolveOptions { Drag = [new SketchDrag(
 - A drag frame reports the degrees of freedom, what's free, redundancy and flips; it leaves out the search for a
   conflict's smallest set. `Diagnose = false` leaves out every diagnostic (`DegreesOfFreedom` is -1), for the cheapest
   frames; solve once more without the drag when it ends.
+
+### Sketching on a solid: projected geometry
+
+*New after Kerf.Sketching 0.8.0, for its next release; the example below (`sketch-projected` in the guide check) was run
+on the development build.*
+
+To sketch on a face of a part, lined up with its edges, project them into the sketch. A projected vertex, edge or point is
+**reference geometry**: fixed where it was projected, never moved by the solve, counting no freedoms, and left out of
+`Edges()`, but referred to by constraints as any entity is, by the id you give it. `ConstrainedSketch.OnFace(face)` is a
+sketch in a planar face's plane, `new Plane(face)`.
+
+| Projected | Becomes |
+|---|---|
+| `Project(id, vertex)` or `Project(id, point)` | a fixed point |
+| `Project(id, edge)`, a straight edge | a fixed line, from the edge's start to its end |
+| `Project(id, edge)`, a circular edge parallel to the plane | a fixed circle, or an arc running counter-clockwise seen from the plane |
+| `ProjectEdges(prefix, edges)` | each as above, with the ids `prefix0`, `prefix1`… |
+
+A ring about a plate's hole and a tab in its corner, placed by the projected edges alone, then extruded onto the plate:
+
+```csharp
+Shape plate = Solid.MakeBox(40, 30, 10).Cut(Solid.MakeCylinder(4, 10, Plane.XY.WithOrigin(new Point3D(20, 15, 0))));
+Face top = plate.Faces().OrderBy(Axis.Z).Last();
+Edge rim = plate.Edges().Where(GeomType.Circle).OrderBy(Axis.Z).First();   // the hole's rim, underneath
+Edge back = top.Edges().Where(GeomType.Line).OrderBy(Axis.Y).Last();
+Edge right = top.Edges().Where(GeomType.Line).OrderBy(Axis.X).Last();
+
+var sketch = ConstrainedSketch.OnFace(top)                                  // origin at the face's centre, (20, 15, 10)
+    .Project("hole", rim).Project("back", back).Project("right", right)
+    .Circle("outer", new(1, 1), 7).Circle("inner", new(0.5, 0), 3)
+    .Concentric("k1", "outer", "hole").Concentric("k2", "inner", "hole")
+    .Equal("e", "inner", "hole").Diameter("d", "outer", 16)
+    .Line("a", new(11, 14), new(19, 14)).Line("b", new(19, 14), new(19, 11))
+    .Line("c", new(19, 11), new(11, 11)).Line("dd", new(11, 11), new(11, 14))
+    .Coincident("j1", "a.end", "b.start").Coincident("j2", "b.end", "c.start")
+    .Coincident("j3", "c.end", "dd.start").Coincident("j4", "dd.end", "a.start")
+    .Collinear("on1", "a", "back").Collinear("on2", "b", "right")
+    .Parallel("p1", "c", "back").Parallel("p2", "dd", "right")
+    .Length("w", "a", 10).Length("h", "b", 5);
+
+SketchSolution solution = sketch.Solve().Value;          // DegreesOfFreedom 0; a.end at (40, 30, 10) in space
+// solution.Edges(): outer, inner, a, b, c, dd (Edges(includeReferences: true) adds the three projected)
+Sketch regions = MakeRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Plane).Value;   // 50, 50.265, 150.796
+var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
+var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);
+Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                                       // 12501.327, one solid
+```
+
+- **It doesn't move.** A constraint that would move it conflicts with it, as with a fix:
+  `sketch.Distance("far", "hole.center", "back", 12)` fails, `sketching.conflicting`: "The constraint 'far' conflicts with
+  the projected geometry 'back' and 'hole', which doesn't move: they can't all hold. Where the projected geometry stays,
+  'far' is 3 mm from holding and can't be brought nearer; remove or change 'far'." `WithPoint` on it is misuse, and a
+  drag leaves it where it is.
+- **What degenerates is kept, and said:** a straight edge seen end-on is a point, a circle seen edge-on the line it
+  covers, and every solve warns, `sketching.projection-degenerate`: "Projected geometry degenerated: 'post', a straight
+  edge seen end-on, is a point."
+- **Not yet:** a circle at an angle to the plane projects to an ellipse, which Kerf.Sketching can't hold, and is refused
+  with an `ArgumentException` saying so ("its circle (radius 5 mm) is at 45° to the sketch's plane…"), as are ellipses
+  and splines.
+- **The same numbers everywhere, from the projection on:** the solve given the projected numbers is the same on every
+  platform, but the projection starts from Kerf.Modeling's geometry, whose last bits may differ between platforms (an
+  arc's ends, `OnFace`'s origin, which is a centre of mass). To rebuild a sketch to the bit anywhere, save the projected
+  numbers and make them again, `Line("back", start, end).Reference("back")`: `Reference(id)` makes a drawn entity
+  reference geometry.
 
 ## 11. Common mistakes
 

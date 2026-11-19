@@ -26,7 +26,7 @@ public enum SketchConstraintKind
     /// <summary>Two lines on one infinite line.</summary>
     Collinear,
 
-    /// <summary>A line and a curve, or two curves, tangent (circles, arcs, ellipses and elliptical arcs; an ellipse and a curve at a point they share); or a line and an arc, or two arcs, tangent at their given end points (arcs or elliptical arcs).</summary>
+    /// <summary>A line and a curve, or two curves, tangent (circles, arcs, ellipses and elliptical arcs; an ellipse and a curve at a point they share); or a line and an arc, or two arcs, tangent at their given end points (arcs or elliptical arcs), or a spline's end and a line's, an arc's or another spline's.</summary>
     Tangent,
 
     /// <summary>Two lines of equal length, or two circles or arcs of equal radius.</summary>

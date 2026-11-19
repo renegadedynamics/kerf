@@ -7,10 +7,10 @@ prints with the last release's. Needs bash (Git Bash on Windows) and the .NET SD
 
 - `examples/` holds the current examples, one file each, with `#:package Kerf.Modeling@<version>` (or
   `Kerf.Sketching`). The version written there doesn't matter: `run.sh` sets it to the packages'. `bracket`,
-  `hexagon`, `rectangle`, `regions`, `rounded`, `slot`, `trouble`, `diagnose` and `sketch-ellipse` are section 10's
-  constrained sketches (Kerf.Sketching); the rest take examples from the guide's other sections by topic (`tour`, `shapes`,
-  `svg`, `text`, ...), and those releases added (`new`, `new070`). A release adds examples for what it adds to the
-  guide.
+  `hexagon`, `rectangle`, `regions`, `rounded`, `slot`, `trouble`, `diagnose`, `sketch-ellipse`, `sketch-spline` and
+  `sketch-projected` are section 10's constrained sketches (Kerf.Sketching); the rest take examples from the guide's
+  other sections by topic (`tour`, `shapes`, `svg`, `text`, ...), and those releases added (`new`, `new070`). A release
+  adds examples for what it adds to the guide.
 - `expected/<release>/` holds what each printed on that release's packages (`<example>.out`, ending with its exit
   code), the last release's alone; earlier ones are in the history. A compiler warning's line there names the example's
   file without its folder.

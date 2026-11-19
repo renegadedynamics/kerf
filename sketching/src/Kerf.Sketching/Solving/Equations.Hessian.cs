@@ -10,7 +10,9 @@ internal static partial class Equations
     /// <summary>The variables <paramref name="row"/> reads, sorted and distinct.</summary>
     public static int[] Variables(in Row row)
     {
-        Span<int> buffer = stackalloc int[3 * 2 * Numerics.Jet.Capacity];
+        // Room on the stack for any row of three terms but a long spline's (Width)
+        int width = Width(row);
+        Span<int> buffer = width <= 3 * Numerics.Jet.Capacity ? stackalloc int[3 * Numerics.Jet.Capacity] : new int[width];
         int count = 0;
         Collect(row.T1, buffer, ref count);
         Collect(row.T2, buffer, ref count);
@@ -60,6 +62,9 @@ internal static partial class Equations
                 Point(t.I1, into, ref count);
                 Point(t.I2, into, ref count);
                 break;
+            case TermKind.SplinePoint:
+                CollectSpline(t, into, ref count);
+                break;
             case >= TermKind.EllipseOn:
                 CollectEllipse(t, into, ref count);
                 break;
@@ -91,6 +96,12 @@ internal static partial class Equations
     // points, and so v. Its Hessian in (uₓ, u_y, vₓ, v_y), h, maps to the variables as Σ cₐ·c_b·h over the pairs.
     private static void TermHessian<TSink>(in Term t, double weight, ReadOnlySpan<double> x, ref TSink sink) where TSink : struct, IHessianSink
     {
+        if (t.Kind == TermKind.SplinePoint)
+        {
+            SplineHessian(t, weight, x, ref sink);
+            return;
+        }
+
         Span<double> h = stackalloc double[16];
         var u = default(Combination);
         var v = default(Combination);

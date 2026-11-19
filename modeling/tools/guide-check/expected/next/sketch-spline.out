@@ -1,0 +1,6 @@
+1 top (40.000000, 20.000000) (40.000000, 30.000000) (-0.000000, 30.000000) (-0.000000, 20.000000) (guide: (40, 20) (40, 30) (0, 30) (0, 20))
+2 degree 3, knots 0 0 0 0 1 1 1 1, degrees of freedom 0 (guide: 3; 0 0 0 0 1 1 1 1; 0)
+3 peak (20.000000, 27.500000) (guide: 20, 27.5)
+4 face 1040.000, volume 10400.000 (guide: 1040, 10400)
+5 A spline is tangent only at its ends, not along it: name its end point ('top.start' or 'top.end') and the other curve's end point. (Parameter 'first')
+exit 0

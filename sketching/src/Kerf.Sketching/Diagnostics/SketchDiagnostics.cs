@@ -101,6 +101,13 @@ internal static class SketchDiagnostics
                 }
             }
 
+            // A point's parameter on a spline belongs to no entity: the point itself moves if it does (unit 19D2)
+            for (int k = 0; k < system.Parameters.Length; k++)
+            {
+                Labels[system.FirstParameter + k] = system.Parameters[k] + ".t";
+                EntityOf[system.FirstParameter + k] = -1;
+            }
+
             // The sketch's extent, as drawn: the larger side of its points' bounding box, or its largest circle, at least 1 mm
             double size = 1;
             if (maxX >= minX)
@@ -554,6 +561,9 @@ internal static class SketchDiagnostics
                 current = context.EntityOf[j];
             }
 
+            if (current < 0)
+                continue;   // a parameter on a spline, of no entity
+
             if (complement[j] > context.RankTolerance)
                 moving.Add(context.Labels[j]);
         }
@@ -685,6 +695,7 @@ internal static class SketchDiagnostics
         set.Sort();
         var system = context.System;
         string[] ids = [.. set.Select(k => system.Owners[k])];
+        string[] projected = Projected(context, set);
 
         // First: a member that, where the others hold, can't come nearer to holding (its rows depend on theirs)
         foreach (int c in set)
@@ -694,23 +705,56 @@ internal static class SketchDiagnostics
             {
                 string cid = system.Owners[c];
                 string[] rest = [.. others.Select(k => system.Owners[k])];
-                string message = $"The constraints {Names(ids)} conflict: they can't all hold. Where {Names(rest)} {(rest.Length == 1 ? "holds" : "hold")}, "
-                                 + $"'{cid}' is {Mm(residual)} from holding and can't be brought nearer without breaking {(rest.Length == 1 ? "it" : "them")}; "
-                                 + "remove or change one of them.";
-                return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [cid, .. rest]);
+                string message = projected.Length == 0
+                    ? $"The constraints {Names(ids)} conflict: they can't all hold. Where {Names(rest)} {(rest.Length == 1 ? "holds" : "hold")}, "
+                      + $"'{cid}' is {Mm(residual)} from holding and can't be brought nearer without breaking {(rest.Length == 1 ? "it" : "them")}; "
+                      + "remove or change one of them."
+                    : $"{WithProjected(ids, projected)}: they can't all hold. Where "
+                      + (rest.Length == 0 ? "" : $"{Names(rest)} {(rest.Length == 1 ? "holds" : "hold")} and ")
+                      + $"the projected geometry stays, '{cid}' is {Mm(residual)} from holding and can't be brought nearer; "
+                      + (ids.Length == 1 ? $"remove or change '{cid}'." : "remove or change one of the constraints.");
+                return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [cid, .. rest, .. projected]);
             }
         }
 
         // Then: the set's own least-squares end is a minimum of its residuals, not a saddle the solve stopped on
         if (set.Count > 1 && Minimum(context, set, out var furthest, out double far))
         {
-            string[] ordered = [system.Owners[furthest], .. ids.Where(id => id != system.Owners[furthest])];
-            string message = $"The constraints {Names(ids)} conflict: they can't all hold near the drawing. The nearest they come leaves "
+            string[] ordered = [system.Owners[furthest], .. ids.Where(id => id != system.Owners[furthest]), .. projected];
+            string message = (projected.Length == 0 ? $"The constraints {Names(ids)} conflict" : WithProjected(ids, projected))
+                             + ": they can't all hold near the drawing. The nearest they come leaves "
                              + $"'{system.Owners[furthest]}' {Mm(far)} from holding; remove or change one of them.";
             return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [.. ordered]);
         }
 
         return null;
+    }
+
+    // "The constraints … conflict with the projected geometry …, which doesn't move"
+    private static string WithProjected(string[] ids, string[] projected) =>
+        $"{(ids.Length == 1 ? "The constraint" : "The constraints")} {Names(ids)} {(ids.Length == 1 ? "conflicts" : "conflict")} "
+        + $"with the projected geometry {Names(projected)}, which doesn't move";
+
+    /// <summary>
+    /// The reference geometry the rows of the constraints <paramref name="set"/> read, by id (ordinal): projected, and held
+    /// by rows of its own that no search removes, so named with a conflict as a fix would be (decision 2600).
+    /// </summary>
+    private static string[] Projected(Context context, List<int> set)
+    {
+        var system = context.System;
+        var inSet = new bool[system.Owners.Length];
+        foreach (int k in set)
+            inSet[k] = true;
+        var read = new bool[system.Entities.Length];
+        for (int i = 0; i < system.Rows.Length; i++)
+        {
+            if (!inSet[system.Rows[i].Owner])
+                continue;
+            foreach (int v in context.RowVariables[i])
+                read[context.EntityOf[v]] = true;
+        }
+
+        return [.. Enumerable.Range(0, read.Length).Where(e => read[e] && system.Entities[e].IsReference).Select(e => system.Entities[e].Id)];
     }
 
     /// <summary>The most rings of neighbours the candidates for the search grow by before it runs over every constraint.</summary>
@@ -828,7 +872,7 @@ internal static class SketchDiagnostics
     {
         var system = context.System;
         var keep = new HashSet<string>(owners.Select(k => system.Owners[k]), StringComparer.Ordinal);   // membership only
-        return new SketchSystem(system.Sketch.Keeping(c => c.IsDriven || keep.Contains(c.Id)));
+        return new SketchSystem(system.Sketch.Keeping(c => c.IsDriven || keep.Contains(c.Id)), system);
     }
 
     private static double MaxAbs(double[] r)
@@ -1423,11 +1467,37 @@ internal static class SketchDiagnostics
     }
 
     // At end points: a line and an arc, cross(P − c, d)/|d|; two arcs, dot(P₁ − c₁, P₂ − c₂)/|P₂ − c₂|; an elliptical
-    // arc's normal at its end in place of P − c
+    // arc's normal at its end in place of P − c; a spline's end leg l (in the curve's direction) and a line, dot(d, l)/|l|,
+    // an arc or elliptical arc, cross(P − c, l)/|l| (its normal for P − c), or another's end leg v, dot(v, l)/|l|
     private static double TangentSign(ConstrainedSketch sketch, string first, string second)
     {
         var (ea, ia) = sketch.ResolvePoint(first, nameof(first));
         var (eb, ib) = sketch.ResolvePoint(second, nameof(second));
+        if (ea is SketchSpline || eb is SketchSpline)
+        {
+            var (spline, index, other, otherIndex) = ea is SketchSpline ? ((SketchSpline)ea, ia, eb, ib) : ((SketchSpline)eb, ib, ea, ia);
+            var (lx, ly) = EndLeg(spline, index);
+            double leg = Math.Sqrt(lx * lx + ly * ly);
+            if (leg == 0)
+                return 0;
+            switch (other)
+            {
+                case SketchLine line:
+                    return ((line.End.X - line.Start.X) * lx + (line.End.Y - line.Start.Y) * ly) / leg;
+                case SketchSpline otherSpline:
+                {
+                    var (vx, vy) = EndLeg(otherSpline, otherIndex);
+                    return (vx * lx + vy * ly) / leg;
+                }
+
+                default:
+                {
+                    var (nx, ny) = Outward(other, otherIndex);
+                    return (nx * ly - ny * lx) / leg;
+                }
+            }
+        }
+
         if (ea is SketchLine || eb is SketchLine)
         {
             var (line, arc, index) = ea is SketchLine ? ((SketchLine)ea, eb, ib) : ((SketchLine)eb, ea, ia);
@@ -1447,6 +1517,14 @@ internal static class SketchDiagnostics
             Point2D p = curve.PointAt(index), c = curve.PointAt(0);
             return curve is IEllipse ellipse ? EllipseGeometry.Normal(ellipse, p) : (p.X - c.X, p.Y - c.Y);
         }
+    }
+
+    // A spline's end leg at its first or last control point, in the curve's direction
+    private static (double X, double Y) EndLeg(SketchSpline spline, int index)
+    {
+        var points = spline.ControlPoints;
+        var (from, to) = index == 0 ? (points[0], points[1]) : (points[index - 1], points[index]);
+        return (to.X - from.X, to.Y - from.Y);
     }
 
     // A point's signed distance from a line, left positive

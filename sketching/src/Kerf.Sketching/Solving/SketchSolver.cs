@@ -214,13 +214,15 @@ internal static partial class SketchSolver
 
     private static Result<SketchSolution> Assemble(SketchSystem system, Outcome outcome, DiagnosticsDepth depth)
     {
-        // The solved entities, in the sketch's order
+        outcome = Pinned(system, outcome);
+
+        // The solved entities, in the sketch's order; reference geometry as it was given
         var solvedById = new Dictionary<string, SketchEntity>(StringComparer.Ordinal);
         foreach (var e in system.Entities)
         {
             int o = system.Offset(e.Id);
             int count = e.CoordinateCount;
-            solvedById.Add(e.Id, e.With(outcome.X.AsSpan(o, count)));
+            solvedById.Add(e.Id, e.IsReference ? e : e.With(outcome.X.AsSpan(o, count)));
         }
 
         var solved = system.Sketch.WithEntities([.. system.Sketch.Entities.Select(e => solvedById[e.Id])]);
@@ -249,17 +251,59 @@ internal static partial class SketchSolver
         // 17B's diagnostics (sketching/docs/diagnostics.md): freedom, redundancy and flips; a conflict named on failure
         var diagnosis = SketchDiagnostics.Analyse(system, outcome, solved, Diagnose(system, outcome, largest, solved), depth);
         var issue = diagnosis.Error;
-        ImmutableArray<SketchIssue> issues = issue is null ? diagnosis.Warnings : [issue, .. diagnosis.Warnings];
+        ImmutableArray<SketchIssue> said = Degenerated(system.Sketch) is { } degenerated ? [.. diagnosis.Warnings, degenerated] : diagnosis.Warnings;
+        ImmutableArray<SketchIssue> issues = issue is null ? said : [issue, .. said];
         var solution = new SketchSolution(solved, driven.ToImmutable(), residuals.MoveToImmutable(), outcome.Steps, issues,
                                           diagnosis.DegreesOfFreedom, diagnosis.FreeEntities);
-        ImmutableArray<Diagnostic> warnings = [.. diagnosis.Warnings.Select(w => Diagnostic.Warning(w.Code, w.Message))];
+        ImmutableArray<Diagnostic> warnings = [.. said.Select(w => Diagnostic.Warning(w.Code, w.Message))];
         return issue is null
             ? Result<SketchSolution>.Success(solution, warnings)
             : Result<SketchSolution>.Invalid(solution, Diagnostic.Error(issue.Code, issue.Message), warnings);
     }
 
+    /// <summary>
+    /// The outcome with reference geometry exactly where it was projected (decision 2601): its rows hold it within the
+    /// tolerance, and where a step left it a rounding away, it is put back and the residuals are evaluated there.
+    /// </summary>
+    private static Outcome Pinned(SketchSystem system, Outcome outcome)
+    {
+        double[]? x = null;
+        foreach (var e in system.Entities)
+        {
+            if (!e.IsReference)
+                continue;
+            int o = system.Offset(e.Id);
+            int count = e.CoordinateCount;
+            for (int j = o; j < o + count; j++)
+            {
+                if (BitConverter.DoubleToInt64Bits(outcome.X[j]) != BitConverter.DoubleToInt64Bits(system.Start[j]))
+                {
+                    x ??= (double[])outcome.X.Clone();
+                    x[j] = system.Start[j];
+                }
+            }
+        }
+
+        if (x is null)
+            return outcome;
+        var r = new double[outcome.Residuals.Length];
+        Evaluate(system, x, r, []);
+        return outcome with { X = x, Residuals = r };
+    }
+
+    // The warning that reference geometry's projection degenerated, naming the entities in the sketch's order; null if none did
+    private static SketchIssue? Degenerated(ConstrainedSketch sketch)
+    {
+        var degenerated = sketch.Entities.Where(e => e.Degenerated is not null).ToArray();
+        if (degenerated.Length == 0)
+            return null;
+        string message = "Projected geometry degenerated: " + string.Join("; ", degenerated.Select(e => e.Degenerated)) + ".";
+        return new SketchIssue(Severity.Warning, SketchCodes.ProjectionDegenerate, message, [.. degenerated.Select(e => e.Id)]);
+    }
+
     private static SketchIssue? Diagnose(SketchSystem system, Outcome outcome, double[] largest, ConstrainedSketch solved)
     {
+
         // Not converged: the owners furthest from holding, the furthest first (ties in the solver's order)
         int[] far = [.. Enumerable.Range(0, largest.Length).Where(k => !(largest[k] <= ConstrainedSketch.Tolerance))
                                   .OrderByDescending(k => double.IsNaN(largest[k]) ? double.PositiveInfinity : largest[k]).ThenBy(k => k)];
@@ -333,6 +377,12 @@ internal static partial class SketchSolver
             case SketchEllipseArc arc when !(SketchEntity.Distance(arc.Start, arc.End) > tolerance):
                 why = "is an elliptical arc whose start and end meet";
                 return true;
+            case SketchSpline spline when !(SketchEntity.Distance(spline.ControlPoints[0], spline.ControlPoints[1]) > tolerance):
+                why = "is a spline whose first leg has no length (its tangent at its start is undefined)";
+                return true;
+            case SketchSpline spline when !(SketchEntity.Distance(spline.ControlPoints[^2], spline.ControlPoints[^1]) > tolerance):
+                why = "is a spline whose last leg has no length (its tangent at its end is undefined)";
+                return true;
             default:
                 why = "";
                 return false;
@@ -363,6 +413,14 @@ internal static partial class SketchSolver
                     return true;
                 double sweep = Angle(cx, cy, sx, sy, ex, ey), toPoint = Angle(cx, cy, sx, sy, px, py);
                 return toPoint <= sweep;
+            }
+
+            case CheckKind.WithinSpline:
+            {
+                // The parameter within [0, spans], the spline's own ends (unit 19D2)
+                double t = x[check.I0];
+                why = "has its point beyond the spline's ends";
+                return t >= 0 && t <= check.C;
             }
 
             case CheckKind.TangentSide:

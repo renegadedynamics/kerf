@@ -54,7 +54,7 @@ public sealed record SketchEdge(string Id, Edge Edge);
 
 /// <summary>
 /// A solved sketch: every entity where the solve put it, as numbers (<see cref="Entities"/>, <see cref="Position"/>) and
-/// as Kerf geometry (<see cref="Edges"/>, <see cref="GlobalPoint"/>), and each driven dimension's value. A failed solve
+/// as Kerf geometry (<see cref="Edges()"/>, <see cref="GlobalPoint"/>), and each driven dimension's value. A failed solve
 /// may carry one too (<see cref="Result{T}.TryGetInvalid"/>), holding the last positions reached, to look at.
 /// </summary>
 public sealed partial class SketchSolution
@@ -133,28 +133,36 @@ public sealed partial class SketchSolution
     }
 
     /// <summary>
-    /// The solved lines, circles, arcs, ellipses and elliptical arcs as Kerf edges in the sketch's plane, in the order they
-    /// were added, each with its entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c> take. The
-    /// edges are made on each call, through the kernel (whose arithmetic may differ in the last bits between platforms,
-    /// unlike the solved numbers). A circle is a whole circle; an arc runs counter-clockwise from its start to its end,
-    /// which are its solved points exactly. An ellipse is <c>Edge.MakeEllipse</c>'s, centred on its centre with its x
-    /// axis along the major axis; an elliptical arc is the same ellipse's, counter-clockwise from the ellipse's point at
-    /// its start's parameter to its end's, which are its solved points within the solve's residual. In a failure's
-    /// solution, entities that have collapsed are left out.
+    /// The solved lines, circles, arcs, ellipses, elliptical arcs and splines as Kerf edges in the sketch's plane, in the
+    /// order they were added, each with its entity's id: what <c>Operations.MakeFace</c> and <c>Operations.MakeRegions</c>
+    /// take. The edges are made on each call, through the kernel (whose arithmetic may differ in the last bits between
+    /// platforms, unlike the solved numbers). A circle is a whole circle; an arc runs counter-clockwise from its start to its
+    /// end, which are its solved points exactly. An ellipse is <c>Edge.MakeEllipse</c>'s, centred on its centre with its x
+    /// axis along the major axis; an elliptical arc is the same ellipse's, counter-clockwise from the ellipse's point at its
+    /// start's parameter to its end's, which are its solved points within the solve's residual. A spline is the kernel's
+    /// B-spline of its solved control points, knots and degree. In a failure's solution, entities that have collapsed are
+    /// left out. Reference geometry (<see cref="SketchEntity.IsReference"/>) isn't the profile and is left out:
+    /// <see cref="Edges(bool)"/> includes it.
     /// </summary>
-    public ImmutableArray<SketchEdge> Edges()
+    public ImmutableArray<SketchEdge> Edges() => Edges(includeReferences: false);
+
+    /// <summary>
+    /// The solved curves as Kerf edges, as <see cref="Edges()"/> makes them, with reference geometry too
+    /// when <paramref name="includeReferences"/> is true.
+    /// </summary>
+    public ImmutableArray<SketchEdge> Edges(bool includeReferences)
     {
         var edges = ImmutableArray.CreateBuilder<SketchEdge>();
         foreach (var entity in Entities)
         {
-            if (entity is not SketchPoint && !Solving.SketchSolver.IsDegenerate(entity, out _))
+            if (entity is not SketchPoint && (includeReferences || !entity.IsReference) && !Solving.SketchSolver.IsDegenerate(entity, out _))
                 edges.Add(new SketchEdge(entity.Id, MakeEdge(entity)));
         }
 
         return edges.ToImmutable();
     }
 
-    /// <summary>One solved line, circle, arc, ellipse or elliptical arc as a Kerf edge, as <see cref="Edges"/> makes it.</summary>
+    /// <summary>One solved line, circle, arc, ellipse, elliptical arc or spline as a Kerf edge, as <see cref="Edges()"/> makes it.</summary>
     /// <exception cref="ArgumentException"><paramref name="curve"/> isn't a curve of the sketch.</exception>
     /// <exception cref="InvalidOperationException">The curve has collapsed (in a failure's solution).</exception>
     public Edge Edge(string curve)
@@ -179,6 +187,9 @@ public sealed partial class SketchSolution
                 return MakeEllipse(ellipse, null);
             case SketchEllipseArc ellipseArc:
                 return MakeEllipse(ellipseArc, ellipseArc);
+            case SketchSpline spline:
+                // The kernel's B-spline of the same control points, knots and degree: the same curve (unit 19D2)
+                return Kerf.Topology.Edge.MakeBSpline(spline.ControlPoints.Select(p => Global(Plane, p)), spline.Knots, spline.Degree);
             default:
             {
                 // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise

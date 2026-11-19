@@ -59,6 +59,10 @@ internal static class TestSupport
                     Add(ea.End);
                     bits.Add(BitConverter.DoubleToInt64Bits(ea.MinorRadius));
                     break;
+                case SketchSpline sp:
+                    foreach (var p in sp.ControlPoints)
+                        Add(p);
+                    break;
             }
         }
 

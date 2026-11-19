@@ -28,6 +28,12 @@ internal enum TermKind : byte
     Bisector,
 
     /// <summary>
+    /// c·Σₖ Nₖ(t)·x[I0 + 2k]: one coordinate of a spline's point at the parameter t (unit 19D2). <c>I0</c> the first control
+    /// point's x or y, <c>I1</c> the count of control points, <c>I2</c> the degree, <c>I3</c> t's index; c in <c>D0</c>.
+    /// </summary>
+    SplinePoint,
+
+    /// <summary>
     /// A point on an ellipse (unit 19D1): |P'| − a, P' the point in the ellipse's frame stretched to a circle of radius a.
     /// P at <c>I0</c>; the ellipse's centre at <c>I1</c> (its major axis's end following), its minor radius at <c>I2</c>.
     /// </summary>
@@ -74,6 +80,8 @@ internal readonly record struct Term(TermKind Kind, int I0 = -1, int I1 = -1, in
     public static Term Angle(int a1, int b1, int a2, int b2, double cos, double sin) => new(TermKind.Angle, a1, b1, a2, b2, cos, sin);
 
     public static Term Bisector(int p, int s, int e) => new(TermKind.Bisector, p, s, e);
+
+    public static Term SplinePoint(int first, int count, int degree, int parameter, double c = 1) => new(TermKind.SplinePoint, first, count, degree, parameter, c);
 
     // An ellipse is given by its centre's index c (its major axis's end at c + 2) and its minor radius's index b; where a
     // term has no index left for b, it keeps b − c, a small whole number, exactly, in a coefficient (so a term stays four
@@ -266,6 +274,9 @@ internal static partial class Equations
 
                 return dot / length;
             }
+
+            case TermKind.SplinePoint:
+                return SplineTerm(t, x, g);
 
             case >= TermKind.EllipseOn:
                 return EllipseTerm(t, x, g);

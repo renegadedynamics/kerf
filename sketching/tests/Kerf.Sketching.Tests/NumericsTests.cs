@@ -160,6 +160,10 @@ public class NumericsTests
                              .HorizontalDistance("k4", "p", "q", 1).VerticalDistance("k5", "q", "p", 2),
             ["length radius diameter"] = b.Length("k", "l1", 4).Radius("k2", "c1", 2).Radius("k3", "a1", 2).Diameter("k4", "a2", 3),
             ["angle and sweep"] = b.Angle("k", "l1", "l2", 37).Sweep("k2", "a1", 123),
+            ["on a spline"] = b.Spline("s", [new(1, 1), new(4, 6), new(9, -2), new(13, 3), new(17, 0.5)]).On("k", "p", "s").On("k2", "q", "s"),
+            ["tangent at a spline's ends"] = b.Spline("s", [new(9.9, 1.2), new(12, 4), new(15, 0), new(15.6, 3.1)])
+                .Spline("s2", [new(15.2, 2.8), new(18, 7), new(22, 5)], degree: 2)
+                .Tangent("k", "s.start", "l1.end").Tangent("k2", "s.end", "a1.start").Tangent("k3", "s2.start", "s.end"),
             ["on ellipse"] = e.On("k", "p", "e1").On("k2", "q", "e2"),
             ["elliptical arc's own"] = e,
             ["tangent line ellipse"] = e.Tangent("k", "l1", "e1").Tangent("k2", "e2", "l2"),
@@ -173,6 +177,11 @@ public class NumericsTests
             ["midpoint of an elliptical arc"] = e.Midpoint("k", "p", "e2"),
             ["symmetric about an ellipse"] = e.Symmetric("k", "p", "q", "e1"),
             ["fix ellipses"] = e.Fix("k", "e1").Fix("k2", "e2").WithPoint("e2.end", new(1, 13)).WithPoint("e1.major", new(-2, 2)),
+            // Splines and ellipses together: a spline's parameter after the ellipses' minor radii, and a spline's end leg
+            // along an elliptical arc's tangent at its ends
+            ["on a spline and an ellipse"] = e.Spline("s", [new(-4, -1), new(-1, 3), new(2, -2), new(5, 1)]).On("k", "p", "s").On("k2", "p", "e1"),
+            ["tangent at a spline's and an elliptical arc's ends"] = e.Spline("s", [new(9.9, 1.2), new(12, 4), new(7.5, 10.1), new(6.3, 12.9)])
+                .Tangent("k", "s.end", "e2.start").Tangent("k2", "e2.end", "s.start"),
         };
     }
 }
