@@ -1,4 +1,4 @@
-// OCCT #305 (kernel decision 33501): two edges on offset ellipse arcs that cross twice. The kernel's distance now gives
+// OCCT #305 (kernel decision 2643): two edges on offset ellipse arcs that cross twice. The kernel's distance now gives
 // both crossings among its solutions; Kerf.Modeling's distance and closest points read its value and first solution,
 // which are as they were.
 using Kerf.Construction;

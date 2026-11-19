@@ -678,7 +678,7 @@ public class BRepExtremaTests
     [Fact]
     public void OcctIssue305_ExtCC_finds_one_crossing_and_the_edges_distance_both()
     {
-        // Decision 33501: Extrema_ExtCC keeps OCCT's solutions unless asked for every place; DistanceExtCC asks
+        // Decision 2643: Extrema_ExtCC keeps OCCT's solutions unless asked for every place; DistanceExtCC asks
         Edge a = Issue305Edge(new Point3D(-10.1267, -3.83438, 0), 3.05018, 3.28231, 3.22419, 3.74954, 8.81587);
         Edge b = Issue305Edge(new Point3D(-4.28788, -4.29777, 0), 0.179513, 3.7124, 3.54058, 3.42763, 8.6199);
         var aNative = new ExtCC(new EdgeCurveAdaptor(a), new EdgeCurveAdaptor(b));

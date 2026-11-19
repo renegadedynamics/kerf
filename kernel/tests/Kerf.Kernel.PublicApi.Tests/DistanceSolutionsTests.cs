@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A distance's <c>Solutions</c> hold each place the minimum is reached (decision 33501, OCCT #305): two edges on
+/// A distance's <c>Solutions</c> hold each place the minimum is reached (decision 2643, OCCT #305): two edges on
 /// curves whose distance has more than one minimum, at 0 (crossings and touches) and above it. Every curve here goes
 /// to the curve–curve global search (an offset curve's or an ellipse's), where OCCT's search can step past a minimum.
 /// </summary>

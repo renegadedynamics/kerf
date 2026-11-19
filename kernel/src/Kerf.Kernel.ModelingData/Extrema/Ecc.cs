@@ -106,7 +106,7 @@ internal class Ecc
 
     /// <summary>Asks for every place the minimum is reached: where the search's Lipschitz constant was under the curves'
     /// own bound, the places the minimum may be reached are bounded with it and each the search didn't reach is
-    /// searched (Kerf, decision 33501; off by default, as OCCT).</summary>
+    /// searched (Kerf, decision 2643; off by default, as OCCT).</summary>
     public bool CompleteSolutions { get; set; }
 
     /// <summary>Computes the minimal distances.</summary>
@@ -478,7 +478,7 @@ internal class Ecc
     }
 
     // The solutions Extrema_GGenExtCC_Complete found apart from those kept, after them, so that those kept are first and
-    // in their order (Kerf, decision 33501).
+    // in their order (Kerf, decision 2643).
     private void AppendAdded(List<Xy>? added)
     {
         if (added is null)
@@ -492,7 +492,7 @@ internal class Ecc
         }
     }
 
-    // Kerf (unit 19L, decision 33501): math_GlobOptMin estimates its Lipschitz constant from 13 samples and, where the
+    // Kerf (unit 19L, decision 2643): math_GlobOptMin estimates its Lipschitz constant from 13 samples and, where the
     // estimate is under a tenth of the constant it was given, searches with a tenth of the estimate, under the
     // distance's true slope; its steps then pass over a second place the minimum is reached (OCCT #305: two offset
     // ellipse arcs crossing twice, one crossing found). Where the constant searched with is under the curves' own bound

@@ -65,7 +65,7 @@ internal sealed class DistanceExtCC
         // If we enable SetSingleSolutionFlag Extrema will run much quicker on almost parallel curves
         // (e.g. bug 27665), however some solutions will be lost, e.g. see bug 28183.
         // myExtCC.SetSingleSolutionFlag(true);
-        // Kerf (decision 33501): every place the minimum is reached, where OCCT's search can step past one (#305).
+        // Kerf (decision 2643): every place the minimum is reached, where OCCT's search can step past one (#305).
         _extCC.CompleteSolutions = true;
         _extCC.Perform();
     }

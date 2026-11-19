@@ -783,6 +783,6 @@ internal class GlobOptMin
     public int ExtremaCount => _solCount;
 
     /// <summary>The Lipschitz constant the last <see cref="Perform"/> searched with: the one given if it is locked,
-    /// else the one estimated from it (Kerf, decision 33501).</summary>
+    /// else the one estimated from it (Kerf, decision 2643).</summary>
     public double LipschitzConstant => _c;
 }

@@ -379,7 +379,7 @@ internal class ExtCC
 
     public bool GetSingleSolutionFlag() => _isFindSingleSolution;
 
-    /// <summary>Asks the global optimisation for every place the minimum is reached (Kerf, decision 33501; off by
+    /// <summary>Asks the global optimisation for every place the minimum is reached (Kerf, decision 2643; off by
     /// default, as OCCT).</summary>
     public bool CompleteSolutions
     {

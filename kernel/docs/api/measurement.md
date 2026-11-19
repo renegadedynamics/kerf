@@ -62,7 +62,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   two edges whose curves go to OCCT's curve–curve search (an offset curve, an ellipse against anything but a line or
   circle, a B-spline), that search can step past a place (OCCT #305: two crossings, one found); where it may have,
   the places the minimum could still be reached are bounded by the curves' speeds and each one it didn't reach is
-  searched again, its minimum added after those found (decision 33501). Where the minimum is reached all along a
+  searched again, its minimum added after those found (decision 2643). Where the minimum is reached all along a
   stretch (parallel edges), the stretch's ends or one point of it stand for it, as natively.
 - An area or volume with a `Tolerance` (the default, 1e-6) is right to it on every face: each face that isn't a plane,
   cylinder, cone, sphere or torus is integrated again ten times finer and the finer kept where they differ by more than the tolerance (or 1e-10, where that's finer), and the
