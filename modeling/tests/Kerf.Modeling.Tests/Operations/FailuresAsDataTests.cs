@@ -74,4 +74,28 @@ public class FailuresAsDataTests
                      mixed.Error.Message);
         Assert.Equal(GeomType.Sphere, ((Face)Assert.Single(mixed.Error.Shapes)).GeomType);
     }
+
+    [Fact]
+    public void A_loft_through_sections_with_different_numbers_of_holes_fails_naming_them()
+    {
+        // Threw ArgumentException "All sections must have the same number of inner wires"
+        var holed = new Rectangle(20, 20) - new Circle(3);
+        var r = Loft([holed, new Pos(0, 0, 10) * new Rectangle(20, 20)]);
+        Assert.Equal(Kerf.Construction.Sweeps.LoftSectionsDiffer, r.Error!.Code);
+        Assert.Equal("construction.loft-sections-differ", r.Error.Code.Value);
+        Assert.Equal("The sections have different numbers of holes (section 1 has 1, section 2 has 0): every section must have the same "
+                     + "number to loft through.", r.Error.Message);
+        Assert.Equal(2, r.Error.Shapes.Length);
+        Assert.Single(((Face)r.Error.Shapes[0]).InnerWires());
+
+        // A section of two faces names each; an empty section keeps its place in the count
+        var two = new Sketch([.. holed.Faces().Select(f => (Shape)f), .. (new Pos(30, 0) * holed).Faces().Select(f => (Shape)f)]);
+        var three = Loft([two, new Sketch(), new Pos(0, 0, 10) * (new Rectangle(20, 20) + new Pos(30, 0) * new Rectangle(20, 20))]);
+        Assert.Equal(Kerf.Construction.Sweeps.LoftSectionsDiffer, three.Error!.Code);
+        Assert.Contains("(section 1's face 1 has 1, section 1's face 2 has 1, section 3's face 1 has 0, section 3's face 2 has 0)", three.Error.Message);
+        Assert.Equal(4, three.Error.Shapes.Length);
+
+        // The same numbers loft as before
+        Assert.True(Loft([holed, new Pos(0, 0, 10) * holed]).IsSuccess);
+    }
 }

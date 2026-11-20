@@ -1733,6 +1733,7 @@ public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
 public static class Kerf.Construction.Sweeps
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixTolerance { get; }
+  public static DiagnosticCode LoftSectionsDiffer { get; }
   public static DiagnosticCode NoVolume { get; }
   public static DiagnosticCode NotSolid { get; }
   public static DiagnosticCode SweepFailed { get; }

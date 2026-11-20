@@ -329,7 +329,8 @@ public class OperationsPartTests
     {
         var lowerSection = new Rectangle(10, 10) - new Pos(-2.5) * new Circle(1) - new Pos(2.5) * new Circle(1.5);
         var upperSection = new Pos(0, 0, 5) * Face.MakeRect(10, 10);
-        Assert.Throws<ArgumentException>(() => Loft([lowerSection, upperSection]));
+        // build123d raises ValueError, as Kerf threw ArgumentException; a failure names the sections (Swarf's request 14)
+        Assert.Equal(Kerf.Construction.Sweeps.LoftSectionsDiffer, Loft([lowerSection, upperSection]).Error!.Code);
     }
 
     // ---- TestProjectWorkplane ----

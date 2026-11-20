@@ -234,13 +234,13 @@ public static partial class Operations
     /// <param name="sections">The slices to loft through.</param>
     /// <param name="ruled">Join the sections with ruled surfaces.</param>
     /// <param name="clean">Remove extraneous internal structure.</param>
-    /// <exception cref="ArgumentException">
-    /// There are no sections, a vertex isn't first or last, or the sections have different numbers of holes.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">The loft is invalid and can't be recovered.</exception>
+    /// <exception cref="ArgumentException">There are no sections, or a vertex isn't first or last.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when a section that isn't a vertex or empty has no
-    /// faces (a sketch of points, a curve), saying which, carrying what it has.
+    /// faces (a sketch of points, a curve), saying which, carrying what it has;
+    /// <see cref="Kerf.Construction.Sweeps.LoftSectionsDiffer"/> when the sections have different numbers of holes, saying how
+    /// many each has, carrying the sections' faces; <c>result.invalid</c>, carrying it, when the loft is invalid and can't be
+    /// recovered.
     /// </returns>
     public static Result<Part> Loft(IEnumerable<Shape> sections, bool ruled = false, bool clean = true) =>
         Failures.Try(() => LoftOrThrow(sections, ruled, clean));
@@ -275,8 +275,13 @@ public static partial class Operations
         // Normalize all input into outer wires and collect the corresponding holes
         var loftSections = new List<Shape>();
         var faces = new List<Face>();
-        foreach (var s in inputSections)
+        // Each face's section, from 1, as the caller numbers them (an empty section counts, as for NoFaces above)
+        var sectionOf = new List<int>();
+        for (int i = 0; i < sectionList.Count; i++)
         {
+            var s = sectionList[i];
+            if (s.IsEmpty)
+                continue;
             if (s.TryAs<Vertex>(out _))
                 loftSections.Add(s);
             else
@@ -284,12 +289,20 @@ public static partial class Operations
                 {
                     loftSections.Add(face.OuterWire());
                     faces.Add(face);
+                    sectionOf.Add(i + 1);
                 }
         }
 
+        // Sections that differ are the caller's to put right, said as a failure naming them (Swarf's request 14)
         var holeCounts = faces.Select(f => f.InnerWires().Count).ToList();
         if (holeCounts.Any(c => c != 0) && holeCounts.Distinct().Count() != 1)
-            throw new ArgumentException("All sections must have the same number of inner wires");
+        {
+            var counts = string.Join(", ", holeCounts.Select((c, i) =>
+                $"section {sectionOf[i]}{(sectionOf.Count(k => k == sectionOf[i]) > 1 ? $"'s face {sectionOf.Take(i + 1).Count(k => k == sectionOf[i])}" : "")} has {c}"));
+            throw Failures.Expected(Kerf.Construction.Sweeps.LoftSectionsDiffer,
+                                    $"The sections have different numbers of holes ({counts}): every section must have the same number to loft through.",
+                                    shapes: [.. faces.Select(f => (Shape)f)]);
+        }
 
         // Match holes between sections by minimizing the distance between their centers. This is needed because the
         // order of inner_wires is not guaranteed to be consistent between faces.
