@@ -4222,6 +4222,7 @@ Kerf.Engine.Offsets.MedialAxis.Tool2d MAT2d_Tool2d
 Kerf.Engine.Offsets.Offset BRepOffset_Offset
 Kerf.Engine.Offsets.OffsetInterval BRepOffset_Interval
 Kerf.Engine.Offsets.OffsetMakeLoops BRepOffset_MakeLoops
+Kerf.Engine.Offsets.OffsetMode BRepOffset_Mode
 Kerf.Engine.Offsets.OffsetStatus BRepOffset_Status
 Kerf.Engine.Offsets.OffsetTool BRepOffset_Tool
 Kerf.Engine.Offsets.SimpleOffset BRepOffset_SimpleOffset
@@ -4380,7 +4381,6 @@ Kerf.Geometry.TrimmedCurve3D Geom_TrimmedCurve
 Kerf.Geometry.TrimmedSurface Geom_RectangularTrimmedSurface
 Kerf.Geometry.Vector2D gp_Vec2d
 Kerf.Geometry.Vector3D gp_Vec
-Kerf.Offsets.OffsetMode BRepOffset_Mode
 Kerf.Topology.CompSolid TopoDS_CompSolid
 Kerf.Topology.Compound TopoDS_Compound
 Kerf.Topology.Containment TopAbs_State
@@ -6121,6 +6121,9 @@ Kerf.Engine.Offsets.Error.UnknownError BRepOffset_UnknownError
 Kerf.Engine.Offsets.Error.UserBreak BRepOffset_UserBreak
 Kerf.Engine.Offsets.MedialAxis.MedialSide.Left MAT_Left
 Kerf.Engine.Offsets.MedialAxis.MedialSide.Right MAT_Right
+Kerf.Engine.Offsets.OffsetMode.Pipe BRepOffset_Pipe
+Kerf.Engine.Offsets.OffsetMode.RectoVerso BRepOffset_RectoVerso
+Kerf.Engine.Offsets.OffsetMode.Skin BRepOffset_Skin
 Kerf.Engine.Offsets.OffsetStatus.Degenerated BRepOffset_Degenerated
 Kerf.Engine.Offsets.OffsetStatus.Good BRepOffset_Good
 Kerf.Engine.Offsets.OffsetStatus.Reversed BRepOffset_Reversed
@@ -6202,9 +6205,6 @@ Kerf.Geometry.TransformForm.PointMirror gp_PntMirror
 Kerf.Geometry.TransformForm.Rotation gp_Rotation
 Kerf.Geometry.TransformForm.Scale gp_Scale
 Kerf.Geometry.TransformForm.Translation gp_Translation
-Kerf.Offsets.OffsetMode.Pipe BRepOffset_Pipe
-Kerf.Offsets.OffsetMode.RectoVerso BRepOffset_RectoVerso
-Kerf.Offsets.OffsetMode.Skin BRepOffset_Skin
 Kerf.Topology.Containment.In TopAbs_IN
 Kerf.Topology.Containment.On TopAbs_ON
 Kerf.Topology.Containment.Out TopAbs_OUT

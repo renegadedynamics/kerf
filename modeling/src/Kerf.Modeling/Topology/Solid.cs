@@ -642,9 +642,7 @@ public static partial class SolidExtensions
         var options = new OffsetOptions
         {
             Tolerance = 1.0e-5,
-            Mode = OffsetMode.Skin,
             Intersection = true,
-            SelfIntersection = false,
             Join = JoinKind.Intersection,
             RemoveInternalEdges = true,
         };

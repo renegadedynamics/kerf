@@ -45,7 +45,7 @@ internal class MakeThickSolid : MakeOffsetShape
     /// <see cref="MakeOffsetShape.PerformByJoin"/>.
     /// </summary>
     public void MakeThickSolidByJoin(in Shape s, NCollection_List<Shape> closingFaces, double offset,
-                                     double tol, global::Kerf.Offsets.OffsetMode mode = global::Kerf.Offsets.OffsetMode.Skin, bool intersection = false,
+                                     double tol, global::Kerf.Engine.Offsets.OffsetMode mode = global::Kerf.Engine.Offsets.OffsetMode.Skin, bool intersection = false,
                                      bool selfInter = false, JoinKind Join = Arc,
                                      bool removeIntEdges = false, ProgressRange range = default)
     {

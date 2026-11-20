@@ -851,7 +851,7 @@ type T:Occt.BRepOffset_Interval Kerf.Engine.Offsets.OffsetInterval  # engine (10
 type T:Occt.BRepOffset_MakeLoops Kerf.Engine.Offsets.OffsetMakeLoops  # 10E: settled by hand (its name is also another type's: a reference with both namespaces imported would be ambiguous)
 type T:Occt.BRepOffset_MakeOffset Kerf.Engine.Offsets.MakeOffset  # engine (10D)
 type T:Occt.BRepOffset_MakeSimpleOffset Kerf.Engine.Offsets.MakeSimpleOffset  # engine (10D)
-type T:Occt.BRepOffset_Mode Kerf.Offsets.OffsetMode  # engine (10D); 10L2: public API (kerf-10l2.map)
+type T:Occt.BRepOffset_Mode Kerf.Engine.Offsets.OffsetMode  # engine (10D); public in 10L2 (kerf-10l2.map), engine again since the options offer no mode: only the skin is built
 type T:Occt.BRepOffset_Offset Kerf.Engine.Offsets.Offset  # engine (10D)
 type T:Occt.BRepOffset_SimpleOffset Kerf.Engine.Offsets.SimpleOffset  # engine (10D)
 type T:Occt.BRepOffset_Status Kerf.Engine.Offsets.OffsetStatus  # 10E: settled by hand (its name is also another type's: a reference with both namespaces imported would be ambiguous)

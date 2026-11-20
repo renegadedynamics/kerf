@@ -54,7 +54,7 @@ public class LoftOffsetTests
     private static MakeThickSolid Made(Shape theLoft, double theOffset)
     {
         var anAlgo = new MakeThickSolid();
-        anAlgo.MakeThickSolidByJoin(theLoft, new NCollection_List<Shape>(), theOffset, 1.0e-4, global::Kerf.Offsets.OffsetMode.Skin,
+        anAlgo.MakeThickSolidByJoin(theLoft, new NCollection_List<Shape>(), theOffset, 1.0e-4, global::Kerf.Engine.Offsets.OffsetMode.Skin,
                                     true, false, Arc, true);
         Assert.True(anAlgo.IsDone, anAlgo.MakeOffset().Error().ToString());
         return anAlgo;
