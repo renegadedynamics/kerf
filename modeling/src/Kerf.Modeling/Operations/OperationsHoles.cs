@@ -10,8 +10,9 @@ namespace Kerf.Modeling;
 //
 // What a hole is (decision 9901): its location gives a start plane, through the location's origin and normal to its Z,
 // and an axis down its -Z. Ahead of that plane the hole removes everything inside its outline, to its depth or through
-// the part. Behind it, it removes only the piece of the part the start point sits on: the sliver of a tilted or curved
-// start face between the plane and the surface, inside the outline. Nothing else behind the plane is touched.
+// the part. Behind it, it removes only what lies between the plane and the surface of the face it starts on, on the
+// material side of that surface, inside the outline: the wedge of a tilted or curved start face. That is decided by the
+// face, not by what the start point touches, so nothing standing proud of the face (a boss, a riser, a far wall) is cut.
 public static partial class Operations
 {
     /// <summary>
@@ -26,17 +27,27 @@ public static partial class Operations
     /// may be at any angle to the face short of lying along it.
     /// </para>
     /// <para>
-    /// <b>Ahead of the start plane</b> the hole removes everything inside its outline, to its depth, or with no depth
-    /// through all of the part along its axis: on through any gap or cavity and the material past it, to the far side.
-    /// <b>Behind the start plane</b> it removes only the piece of the part the start point is on: the sliver of a tilted
-    /// or curved start face that stands between the plane and the face inside the hole's outline. Nothing else behind the
-    /// plane is cut: not an opposite wall across a slot, not a boss beside the hole. On a flat face square to the axis the
-    /// cut starts cleanly at the face, under a boss beside it as other CAD programs cut. A start on an edge or at a corner
-    /// cuts the half or the quarter of the hole that is there.
+    /// <b>The start face</b> is the face of the part whose surface passes through the start and which the hole's outline
+    /// meets there. The start needn't be on the face's material: in the mouth of an existing hole the face's surface still
+    /// passes through it, so a hole can be enlarged or counterbored from its own location, tilted or not. A start through
+    /// which no face's surface passes fails.
     /// </para>
     /// <para>
-    /// A start in the air is refused unless the hole's outline at the start plane touches the part, as it does in the
-    /// mouth of an existing hole, which can be enlarged or counterbored so.
+    /// <b>Ahead of the start plane</b> the hole removes everything inside its outline, to its depth, or with no depth
+    /// through all of the part along its axis: on through any gap or cavity and the material past it, to the far side.
+    /// <b>Behind the start plane</b> it removes only what lies between the plane and the start face's surface, on the
+    /// material side of that surface, inside the outline: the wedge of a tilted or curved start face. Whatever stands
+    /// proud of the face (a boss or a riser beside the hole, the far wall across a slot or a bore) is on the other side of
+    /// that surface and is left alone, as on a flat face square to the axis, where the cut starts cleanly at the face,
+    /// under a boss beside it as other CAD programs cut. The wedge is cut on flat, cylindrical and spherical faces, and on
+    /// a cone where nothing but the cone stands behind the start plane; on another kind (a torus, a free-form face) a hole
+    /// whose start plane has some of the part behind it inside its outline fails.
+    /// </para>
+    /// <para>
+    /// <b>On an edge or at a corner</b> the faces must meet convexly (the top and a side, or a chamfer), and what is cut
+    /// behind the plane is what lies under all of them, so a hole square to the top on its edge cuts the half of the hole
+    /// that is there, and at a corner the quarter. A start in a concave corner (the foot of a boss or a riser), or where
+    /// one face runs smoothly into another (unless square to both), has no one face, and fails.
     /// </para>
     /// <para>
     /// The holes are cut by one <see cref="Part.Subtract(IEnumerable{Shape})"/>, so the result's
@@ -51,9 +62,10 @@ public static partial class Operations
     /// <param name="depth">How deep each hole goes from its start plane; null for right through the part.</param>
     /// <returns>
     /// The drilled part, or the failure <see cref="ModelingDiagnostics.HoleFailed"/> saying which hole and why: a size
-    /// that isn't a positive number, no locations, a hole starting inside the part or in the air off it, a Z lying along
-    /// the face or pointing into the part, a hole that would remove nothing, or holes that remove all of the part. A
-    /// failure of the cut itself keeps the kernel's code.
+    /// that isn't a positive number, no locations, a hole starting inside the part or on no face's surface, in a concave
+    /// corner, on a face of a kind whose wedge can't be told with some of the part behind its start plane, or from a bore
+    /// too narrow for it at its angle; a Z lying along the face or pointing into the part, a hole that would remove
+    /// nothing, or holes that remove all of the part. A failure of the cut itself keeps the kernel's code.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
     public static Result<Part> CutHole(Part part, IEnumerable<Location> at, double radius, double? depth = null)
@@ -73,12 +85,14 @@ public static partial class Operations
     /// is null, under a counterbore of <paramref name="counterBoreRadius"/> and <paramref name="counterBoreDepth"/>.
     /// </summary>
     /// <remarks>Where the holes start, what they remove and what the result records are as for <see cref="CutHole"/>,
-    /// with the counterbore's radius as the hole's outline. The counterbore's floor must land on material: partly is
-    /// enough (near an edge), but a counterbore as deep as the material at its start, or deeper, is refused.</remarks>
+    /// with the counterbore's radius as the hole's outline. The counterbore needs a floor to seat a screw's head: a flat face
+    /// of the result in the floor's plane, facing the start, within the floor's ring, whole or in part (near an edge). A
+    /// counterbore as deep as the material at its start, or deeper, or one whose floor falls in a hole as wide as it
+    /// already there, is refused, the message saying which.</remarks>
     /// <returns>
     /// The drilled part, or the failure <see cref="ModelingDiagnostics.HoleFailed"/>, as for <see cref="CutHole"/>; and
-    /// also for a counterbore no wider than the hole, a blind hole no deeper than its counterbore, or a counterbore whose
-    /// floor lands on no material.
+    /// also for a counterbore no wider than the hole, a blind hole no deeper than its counterbore, or a counterbore with
+    /// no floor.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
     public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Location> at, double radius, double counterBoreRadius,
@@ -99,7 +113,7 @@ public static partial class Operations
                               "Give a deeper hole or a shallower counterbore.");
             return Cut(part, locations, "counterbored hole", counterBoreRadius, depth,
                        (length, back) => Shaft(radius, length, back).Fuse(Shaft(counterBoreRadius, counterBoreDepth, back)),
-                       new HeadSeat("counterbore's floor", counterBoreDepth, [radius, counterBoreRadius],
+                       new HeadSeat("counterbore's floor", counterBoreDepth, radius, Cone: false,
                                     "Give a shallower counterbore, or start the hole where the material is thicker."));
         });
     }
@@ -112,12 +126,13 @@ public static partial class Operations
     /// </summary>
     /// <remarks>Where the holes start, what they remove and what the result records are as for <see cref="CutHole"/>,
     /// with the countersink's radius as the hole's outline. The countersink is a whole cone, to its tip, as
-    /// <see cref="CounterSinkHole"/>'s is. The ring where it narrows to the hole must land on material: a countersink
-    /// that goes right through the material at its start is refused.</remarks>
+    /// <see cref="CounterSinkHole"/>'s is. The countersink needs a seat: some of its cone's face in the result, with the
+    /// hole carrying on below the cone's lower end, its own wall or the wall of a wider hole already there, which the cone
+    /// meets. A countersink whose cone ends on the far side of the material, a knife edge, is refused.</remarks>
     /// <returns>
     /// The drilled part, or the failure <see cref="ModelingDiagnostics.HoleFailed"/>, as for <see cref="CutHole"/>; and
     /// also for a countersink no wider than the hole, an angle not between 0 and 180, a blind hole shallower than the
-    /// countersink's cone, whose tip would poke out below its floor, or a countersink whose ring lands on no material.
+    /// countersink's cone, whose tip would poke out below its floor, or a countersink with no seat.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
     public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Location> at, double radius, double counterSinkRadius,
@@ -144,7 +159,7 @@ public static partial class Operations
                        (length, back) => back > 0
                            ? Shaft(radius, length, back).Fuse(Solid.MakeCone(counterSinkRadius, 0.0, cone, down), Shaft(counterSinkRadius, 0, back))
                            : Shaft(radius, length, 0).Fuse(Solid.MakeCone(counterSinkRadius, 0.0, cone, down)),
-                       new HeadSeat("countersink's ring (where it narrows to the hole)", (counterSinkRadius - radius) / slope, [radius],
+                       new HeadSeat("countersink's ring (where it narrows to the hole)", (counterSinkRadius - radius) / slope, radius, Cone: true,
                                     "Give a smaller countersink or a larger angle, or start the hole where the material is thicker."));
         });
     }
@@ -165,9 +180,9 @@ public static partial class Operations
     private static Shape Shaft(double radius, double depth, double back) =>
         Solid.MakeCylinder(radius, depth + back, new Plane(new Point3D(0, 0, back), zDir: new Vector3D(0, 0, -1)));
 
-    // Where a counterbore's or countersink's head must meet material: the circles (radii about the axis) at a depth ahead
-    // of the start plane, at least one of which must be an edge of the drilled part
-    private sealed record HeadSeat(string What, double Depth, double[] Radii, string Advice);
+    // Where a counterbore's or countersink's head must sit: a counterbore's floor, at its depth from the start plane between
+    // the hole's radius and the head's, or a countersink's cone, which narrows to the hole's radius at its ring's depth
+    private sealed record HeadSeat(string What, double Depth, double Inner, bool Cone, string Advice);
 
     // One hole's start (its origin and axes) and how a message names it
     private sealed record Start(string Where, Point3D Origin, Vector3D Z, Vector3D X);
@@ -216,72 +231,103 @@ public static partial class Operations
                 switch (Beside(shape, p, z, diagonal, tolerance))
                 {
                     case Containment.In:
-                        throw Refused($"{where} has its Z pointing into the part: just behind its start is material. A hole's Z points out " +
-                                      "of the part (a face's LocationAt gives one), and the hole cuts down its -Z; reverse the Z.");
+                        throw IntoThePart(where, "just behind its start is material");
                     case Containment.On:
-                        // Along the face it starts on, or along a wall beside the start in a corner
-                        throw Refused($"{where} has its Z lying along a face at its start, so it would cut a groove along the face, not " +
-                                      "a hole into it. Give a Z that points out of the part (a face's LocationAt gives one), and start it clear " +
-                                      "of any wall beside it.");
+                        throw AlongAFace(where);
                 }
             }
-            else
+
+            // The face the hole starts on: on the part, the faces the start is on; in the air (an existing hole's mouth),
+            // the faces whose surfaces pass through the start and which its outline meets. More than one only on an edge
+            // or at a corner, which must be convex
+            var within = Math.Max(10 * tolerance, 1e-12 * (Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z) + widest));
+            var faces = StartFaces(shape, plane, p, widest, onPart == Containment.On, within);
+            // On the part by its classifier's tolerance but on no face by the faces' own: the faces through the start
+            if (faces.Count == 0 && onPart == Containment.On)
+                faces = StartFaces(shape, plane, p, widest, false, within);
+            if (faces.Count == 0 && onPart == Containment.On)
+                throw Refused($"{where} starts on the part's surface, but no face of the part could be found through its start. Start it " +
+                              "on a face, clear of its edges (a face's LocationAt gives a location there).");
+            if (faces.Count == 0)
+                throw Refused($"{where} starts in the air, {N(shape.DistanceTo(p))} from the part, on no face of it: no face's surface passes " +
+                              $"through its start with its outline (radius {N(widest)}) meeting the face there. A hole starts on a face, on its " +
+                              "material or in the mouth of a hole already in it; a face's LocationAt gives a location there.");
+            if (onPart == Containment.Out)
             {
-                // In the air: the hole's widest outline at the start plane must touch the part, as it does in the mouth of a
-                // hole already there; off the part, it would start wherever the part happens to begin along its axis
-                var disc = Face.Make(Wire.MakeCircle(widest, plane));
-                var gap = shape.DistanceTo(disc);
-                if (gap > tolerance)
-                    throw Refused($"{where} starts in the air, {N(gap)} from the part: its outline at the start, radius {N(widest)}, " +
-                                  "doesn't touch the part. Start it on the face to drill (a face's LocationAt gives a location there).");
+                // Off the material, there is nothing just behind the start to test, so the Z is tested against the faces
+                // themselves: it must point out of at least one of them
+                var outwards = faces.Select(f => f.Normal.Dot(z)).ToList();
+                if (outwards.All(d => d < -1e-9))
+                    throw IntoThePart(where, "the face it starts on faces the other way");
+                if (outwards.All(d => d <= 1e-9))
+                    throw AlongAFace(where);
             }
+            // Where every face there is square to the axis and nothing of any stands behind the plane (a flat face running
+            // smoothly into a fillet, the start on the line where they meet), how they meet doesn't matter: there's no wedge
+            if (!faces.All(f => Flush(f, z, widest, tolerance)))
+                faces = Convex(faces, p, widest, within, where);
 
             var length = depth ?? Math.Max(reachAhead, 0) + margin;
             var tool = ahead(length, 0).Moved(at);
 
-            // Behind the start plane, only the piece the start point is on: the part within the outline carried back as far
-            // as the part reaches, in pieces, of which those the start is on are cut with the hole. On a flat face square to
-            // the axis there's none; on a tilted or curved one, the sliver between the plane and the face
-            var behind = new List<Shape>();
-            var others = false;
+            // Behind the start plane the hole removes only what lies between that plane and the start face's surface, on the
+            // material side of the surface, inside the outline: the wedge, so that nothing standing proud of the face (a boss,
+            // a riser, a far wall) is cut. On a flat face square to the axis, or a face square to it that curves away from it,
+            // there is none, and the cut begins cleanly at the plane
+            Shape? wedge = null;
+            var whole = true;
+            var pieces = 0;
             if (reachBehind > tolerance)
             {
                 var back = Solid.MakeCylinder(widest, reachBehind + margin, plane);
-                var pieces = Failures.Get(part.Common(back), () => $"the part behind the {which}'s start").Solids();
-                foreach (var piece in pieces)
+                var behind = Failures.Get(part.Common(back), () => $"the part behind the {which}'s start").Solids();
+                pieces = behind.Count;
+                if (pieces > 0)
                 {
-                    if (piece.ClassifyPoint(p, tolerance) != Containment.Out)
-                        behind.Add(piece);
-                    else
-                        others = true;
-                }
-                // From the air (an existing hole's mouth, say) the start is on no piece, so a piece touching the start
-                // plane inside the outline can't be told from a boss beside the hole: refused, not guessed
-                if (onPart == Containment.Out && others)
-                {
-                    var disc = Face.Make(Wire.MakeCircle(widest, plane));
-                    if (pieces.Any(piece => piece.DistanceTo(disc) <= tolerance))
-                        throw Refused($"{where} starts in the air, with some of the part behind its start plane touching its outline there, " +
-                                      "which can't be told from the face to drill or something beside the hole. Start it on the face to drill.");
+                    var flush = faces.Any(f => Flush(f, z, widest, tolerance));
+                    var quadric = faces.All(f => f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere);
+                    if (!flush && !quadric)
+                        throw Refused($"{where} starts on a {Kind(faces.First(f => !(f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere)).Kind)} " +
+                                      "face, and some of the part stands behind its start plane inside its outline. What lies between the plane and " +
+                                      "a face of that kind can't be told soundly, so a hole on one is cut only where nothing stands there, as when " +
+                                      "square to a face that curves away from it. Start the hole square to the face, or on a flat, cylindrical, conical " +
+                                      "or spherical face.");
+                    // What the part has behind the plane is all wedge if every face of it lies on the start face's surface, the
+                    // plane or the tool's own wall: a line along the axis crosses such a surface at most twice, so a piece
+                    // bounded by nothing else is what lies between the plane and the face, on its material side. Then the tool
+                    // reaches back past the part whole, cutting just the wedge there and starting clear of the face, so the
+                    // rims where it meets the part are new edges (Select.New), as for a hole cut by hand. If anything else
+                    // stands there, the tool starts at the plane, with the wedge built from the surface beside it
+                    var proud = flush || behind.Any(piece => piece.Faces().Any(face => !Bounding(face, faces, p, z, widest, within)));
+                    if (proud)
+                    {
+                        if (!flush && !faces.All(f => f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Sphere))
+                            throw Refused($"{where} starts on a conical face, tilted to it, and something other than the face itself stands behind " +
+                                          "its start plane inside its outline. What lies between the plane and a cone can't be built soundly, so " +
+                                          "nothing there is cut. Start the hole square to the face, clear of what stands beside it, or on a flat, " +
+                                          "cylindrical or spherical face.");
+                        if (!flush)
+                            wedge = Wedge(back, faces, p, z, widest, reachBehind + margin + widest, where);
+                        whole = false;
+                    }
                 }
             }
-            // Where nothing behind the start but the start's own sliver (if any) lies inside the outline, the tool reaches
-            // back past the part whole: it cuts just the sliver there, and starts clear of the face, so the rims where it
-            // meets the part are new edges (Select.New), as for a hole cut by hand. Where something else stands behind (a
-            // boss, a far wall), the tool starts at the plane, with the sliver pieces beside it
-            if (!others)
+            if (whole)
                 tools.Add(ahead(length, Math.Max(reachBehind, 0) + margin).Moved(at));
             else
             {
                 tools.Add(tool);
-                tools.AddRange(behind);
+                if (wedge is not null)
+                    tools.Add(wedge.Value);
             }
 
             // A hole that would remove nothing: decided by what it removes, not by its axis, which may run through an
-            // existing hole. Material just ahead of the start, along the axis, proves it removes some; else the cut of the
-            // tool with the part is asked for, which a tiny hole in a huge part still has
-            if (behind.Count == 0 && !(onPart == Containment.On && Beside(shape, p, minus, diagonal, tolerance) == Containment.In)
-                && Failures.Get(part.Common(tool), () => $"the part the {which} would remove").Solids().Count == 0)
+            // existing hole. Material behind the plane that is all wedge, or just ahead of the start along the axis, proves it
+            // removes some; else the cut of the tool (and the wedge) with the part is asked for, which a tiny hole in a huge
+            // part still has
+            if (!(whole && pieces > 0) && !(onPart == Containment.On && Beside(shape, p, minus, diagonal, tolerance) == Containment.In)
+                && Failures.Get(part.Common(tool), () => $"the part the {which} would remove").Solids().Count == 0
+                && (wedge is null || Failures.Get(part.Common(wedge.Value), () => $"the part the {which} would remove").Solids().Count == 0))
                 throw Refused($"{where} would remove nothing: inside its outline{(depth is { } d ? $", to its depth of {N(d)}," : "")} ahead " +
                               "of its start there is none of the part. Move it onto the face to drill, its Z pointing out of the part.");
         }
@@ -294,7 +340,7 @@ public static partial class Operations
             foreach (var start in starts)
                 if (!Seated(cut.Shape, start, head, widest))
                     throw Refused($"{start.Where} has nowhere for its head to sit: its {head.What}, {N(head.Depth)} from its start, would land " +
-                                  $"on no material, as {Thickness(shape, start, head, widest, diagonal, tolerance)}. {head.Advice}");
+                                  $"on no material, as {NoSeat(shape, start, head, widest, diagonal, tolerance)}. {head.Advice}");
 
         SayChangedSolids(part, cut, kind, locations.Count);
         return cut;
@@ -317,49 +363,449 @@ public static partial class Operations
 
     private static double Along(Point3D c, Point3D p, Vector3D d) => (c.X - p.X) * d.X + (c.Y - p.Y) * d.Y + (c.Z - p.Z) * d.Z;
 
-    // Whether the head's floor or ring is on the drilled part: an edge of it, whole or in part, on one of the head's
-    // circles. A floor that lands on material leaves its rims as edges; one in the air, or on the far face, leaves none
+    // Whether the head has somewhere to sit on the drilled part. A counterbore's seat is a face: a flat face of the result in
+    // the floor's plane, facing the start, some of it within the floor's ring. A countersink's is some of its cone's face,
+    // ending lower down where the hole carries on (a coaxial wall, the hole's own or a wider one already there), not on
+    // the outside of the part, which would leave a knife edge. An edge on the head's circle is not enough: a counterbore as
+    // deep as the plate leaves one on the far face, and so does the seam where it meets a hole from the other side
     private static bool Seated(Shape cut, Start start, HeadSeat head, double widest)
     {
         var (p, z) = (start.Origin, start.Z);
-        var centre = new Point3D(p.X - head.Depth * z.X, p.Y - head.Depth * z.Y, p.Z - head.Depth * z.Z);
-        // Rounding in placing the circle grows with its distance from the origin and its size
+        // Rounding in placing the head grows with its distance from the origin and its size
         var within = Math.Max(Constants.Tolerance, 1e-9 * (widest + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)));
-        bool OnCircle(Point3D q, double radius)
+        var faces = cut.Faces();
+        if (!head.Cone)
         {
-            var (dx, dy, dz) = (q.X - centre.X, q.Y - centre.Y, q.Z - centre.Z);
-            var height = dx * z.X + dy * z.Y + dz * z.Z;
-            var across = Math.Sqrt(Math.Max(0, dx * dx + dy * dy + dz * dz - height * height));
-            return Math.Abs(height) <= within && Math.Abs(across - radius) <= within;
+            var centre = At(p, z, -head.Depth);
+            Shape? ring = null;
+            foreach (var face in faces)
+            {
+                var surface = face.ToSurface();
+                if (surface.Kind != SurfaceKind.Plane || !surface.TryGetPlane(out var flat) || Math.Abs(flat.SignedDistance(centre)) > within)
+                    continue;
+                if (face.NormalAt().Dot(z) < 1 - 1e-9)
+                    continue;
+                // Points across the ring, all round it, nearly always find the floor; only where none is on the face is the
+                // face's part within the ring measured, so that a sliver of floor between the points still counts
+                var y = z.Crossed(start.X);
+                for (var i = 0; i < 4; i++)
+                    for (var k = 0; k < 32; k++)
+                    {
+                        var across = head.Inner + (widest - head.Inner) * (2 * i + 1) / 8;
+                        var angle = k * Math.PI / 16;
+                        if (face.IsInside(At(At(centre, start.X, across * Math.Cos(angle)), y, across * Math.Sin(angle)), within))
+                            return true;
+                    }
+                // The ring as a thin solid, so that the face's part within it is a common of a face and a solid
+                ring ??= Failures.Get(new Part(Solid.MakeCylinder(widest, 2 * within, new Plane(At(centre, z, within), xDir: start.X, zDir: -z)))
+                                     .Subtract(Solid.MakeCylinder(head.Inner, 4 * within, new Plane(At(centre, z, 2 * within), xDir: start.X, zDir: -z))),
+                                      () => "the counterbore's floor").Shape;
+                var area = face.AsShape().Intersect([ring.Value]).Faces().Sum(f => f.Area);
+                if (area > 1e-9 * Math.PI * widest * widest)
+                    return true;
+            }
+            return false;
         }
-        foreach (var edge in cut.Edges())
+
+        var slope = (widest - head.Inner) / head.Depth;
+        bool OnCone(Point3D q)
         {
-            if (edge.GeomType != GeomType.Circle)
+            var h = -Along(q, p, z);
+            var across = Distance(q, p, z);
+            return Math.Abs(across - (widest - h * slope)) <= 1e3 * within;
+        }
+        bool Coaxial(Face face)
+        {
+            var surface = face.ToSurface();
+            Axis3D axis;
+            if (surface.TryGetCylinder(out var cylinder))
+                axis = cylinder.Axis;
+            else if (surface.TryGetCone(out var cone))
+                axis = cone.Axis;
+            else
+                return false;
+            var a = new Vector3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
+            return Math.Abs(a.Dot(z)) >= 1 - 1e-9 && Distance(axis.Location, p, z) <= 1e3 * within;
+        }
+        foreach (var cone in faces)
+        {
+            if (cone.ToSurface().Kind != SurfaceKind.Cone || !new[] { 0.25, 0.5, 0.75 }.All(v => OnCone(cone.PositionAt(0.5, v))))
                 continue;
-            Point3D[] points = [edge.PositionAt(0), edge.PositionAt(0.5), edge.PositionAt(1)];
-            if (head.Radii.Any(r => points.All(q => OnCircle(q, r))))
-                return true;
+            foreach (var edge in cone.Edges())
+            {
+                if (edge.GeomType != GeomType.Circle || edge.Radius >= widest - 1e3 * within)
+                    continue;
+                foreach (var other in faces)
+                    if (!other.IsSame(cone) && other.Edges().Any(e => e.IsSame(edge)) && Coaxial(other))
+                        return true;
+            }
         }
         return false;
     }
 
-    // How thick the material at a hole's start is, for a head with nowhere to sit: along the axis if it starts in
-    // material, else along a line through the middle of the head's outline
-    private static string Thickness(Shape shape, Start start, HeadSeat head, double widest, double diagonal, double tolerance)
+    // Why a head has nowhere to sit, in words that are true: the material at the start is too thin, along the axis or under
+    // the head; or, under the head, the part is already cut away at the head's depth (an existing hole as wide as it, or a
+    // gap)
+    private static string NoSeat(Shape shape, Start start, HeadSeat head, double widest, double diagonal, double tolerance)
     {
         var (p, z, x) = (start.Origin, start.Z, start.X);
-        var minus = new Vector3D(-z.X, -z.Y, -z.Z);
-        var middle = (head.Radii[0] + widest) / 2;
-        foreach (var (from, words) in new[] { (p, "along its axis"), (new Point3D(p.X + middle * x.X, p.Y + middle * x.Y, p.Z + middle * x.Z), "under its head") })
+        var minus = -z;
+        var y = z.Crossed(x);
+        var depth = head.Depth;
+        var slack = Math.Max(tolerance, 1e-9 * depth);
+        if (Beside(shape, p, minus, diagonal, tolerance) == Containment.In && Crossings(shape, p, minus, tolerance) is { Count: > 0 } along
+            && along[0] <= depth + slack)
+            return $"the material at its start is only {N(along[0])} thick along its axis";
+        // Lines along the axis through the middle of the head's ring, all round it
+        var middle = (head.Inner + widest) / 2;
+        double thickest = 0;
+        var thin = true;
+        double? begins = null;
+        for (var k = 0; k < 8; k++)
         {
-            if (Beside(shape, from, minus, diagonal, tolerance) != Containment.In)
-                continue;
-            var through = Crossings(shape, from, minus, tolerance);
-            if (through.Count > 0)
-                return $"the material at its start is only {N(through[0])} thick {words}";
+            var angle = k * Math.PI / 4;
+            var from = At(At(p, x, middle * Math.Cos(angle)), y, middle * Math.Sin(angle));
+            var crossings = Crossings(shape, from, minus, tolerance);
+            var inside = Beside(shape, from, minus, diagonal, tolerance) == Containment.In;
+            // The first stretch of material along the line, from the start plane
+            double start0 = inside ? 0 : crossings.Count > 0 ? crossings[0] : double.PositiveInfinity;
+            var next = crossings.Where(t => t > start0 + slack).ToList();
+            double end0 = double.IsPositiveInfinity(start0) ? start0 : inside ? (crossings.Count > 0 ? crossings[0] : double.PositiveInfinity)
+                                                                              : (next.Count > 0 ? next[0] : double.PositiveInfinity);
+            if (start0 <= slack)
+            {
+                thickest = Math.Max(thickest, end0);
+                if (end0 > depth + slack)
+                    thin = false;
+            }
+            else
+            {
+                thin = false;
+                if (start0 > depth - slack)
+                    begins = Math.Min(begins ?? double.PositiveInfinity, start0);
+            }
         }
-        return "the head goes right through the material at its start";
+        if (thin)
+            return $"the material at its start is only {N(thickest)} thick under its head";
+        if (begins is { } b)
+            return "under its head the part is already cut away at that depth, as by a hole as wide as the head already there: " +
+                   (double.IsPositiveInfinity(b) ? "there is no material under the head at all" : $"the material under the head begins only {N(b)} from its start");
+        return "nothing is left at that depth for it to sit on";
     }
+
+    // ---- The face a hole starts on ----
+
+    // A face the hole starts on: its kind of surface and its outward normal at the start; for a cylinder or a sphere, its
+    // centre (on the axis, level with the start), axis and radius, and whether the material is inside it (Convex)
+    private sealed record StartFace(Face Face, SurfaceKind Kind, Vector3D Normal, Point3D Centre, Vector3D Axis, double Radius, bool Convex);
+
+    // The faces the hole starts on. On the part, those the start is on. In the air (in an existing hole's mouth), those whose
+    // surfaces pass through the start and which the hole's outline meets there
+    private static List<StartFace> StartFaces(Shape shape, Plane plane, Point3D p, double widest, bool on, double within)
+    {
+        Face? disc = null;
+        var found = new List<StartFace>();
+        foreach (var face in shape.Faces())
+        {
+            var box = face.Bounds();
+            var gap = Math.Sqrt(Sq(Outside(p.X, box.Min.X, box.Max.X)) + Sq(Outside(p.Y, box.Min.Y, box.Max.Y)) + Sq(Outside(p.Z, box.Min.Z, box.Max.Z)));
+            if (gap > (on ? within : widest + within))
+                continue;
+            if (Through(face, p, within) is not { } start)
+                continue;
+            if (on ? !face.IsInside(p, within) : face.DistanceTo(disc ??= Face.Make(Wire.MakeCircle(widest, plane))) > within)
+                continue;
+            found.Add(start);
+        }
+        return found;
+    }
+
+    // The face as a start face, if its surface passes through p
+    private static StartFace? Through(Face face, Point3D p, double within)
+    {
+        var surface = face.ToSurface();
+        switch (surface.Kind)
+        {
+            case SurfaceKind.Plane:
+            {
+                surface.TryGetPlane(out var flat);
+                return Math.Abs(flat.SignedDistance(p)) > within ? null : new StartFace(face, SurfaceKind.Plane, face.NormalAt(), p, default, 0, true);
+            }
+            case SurfaceKind.Cylinder:
+            case SurfaceKind.Sphere:
+            {
+                Point3D origin;
+                double radius;
+                Vector3D axis = default;
+                var cylinder = surface.Kind == SurfaceKind.Cylinder;
+                if (cylinder)
+                {
+                    surface.TryGetCylinder(out var c);
+                    origin = c.Axis.Location;
+                    axis = new Vector3D(c.Axis.Direction.X, c.Axis.Direction.Y, c.Axis.Direction.Z);
+                    radius = c.Radius;
+                }
+                else
+                {
+                    surface.TryGetSphere(out var s);
+                    origin = s.Location;
+                    radius = s.Radius;
+                }
+                Vector3D Radial(Point3D q) => cylinder ? Perpendicular(Between(origin, q), axis) : Between(origin, q);
+                var outwards = Radial(p);
+                if (Math.Abs(outwards.Magnitude - radius) > within)
+                    return null;
+                // Which side the material is on, from the face's own normal in its middle, clear of a sphere's poles
+                var convex = face.NormalAt(0.5, 0.5).Dot(Radial(face.PositionAt(0.5, 0.5))) > 0;
+                var centre = cylinder ? At(origin, axis, Between(origin, p).Dot(axis)) : origin;
+                return new StartFace(face, surface.Kind, outwards / outwards.Magnitude * (convex ? 1 : -1), centre, axis, radius, convex);
+            }
+            default:
+            {
+                if (!face.AsSurface().TryProjectNearest(p, out var nearest) || nearest.Distance > within)
+                    return null;
+                Vector3D normal;
+                try
+                {
+                    normal = face.NormalAt(nearest.Point);
+                }
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+                {
+                    throw Refused($"The hole starts at ({N(p.X)}, {N(p.Y)}, {N(p.Z)}), where its face has no normal (the tip of a cone, say). " +
+                                  "Start it clear of that point.");
+                }
+                // A cone's material is inside it (convex) where its normal points away from its axis
+                var convex = false;
+                if (surface.TryGetCone(out var cone))
+                {
+                    var axis = new Vector3D(cone.Axis.Direction.X, cone.Axis.Direction.Y, cone.Axis.Direction.Z);
+                    convex = normal.Dot(Perpendicular(Between(cone.Axis.Location, nearest.Point), axis)) > 0;
+                }
+                return new StartFace(face, surface.Kind, normal, nearest.Point, default, 0, convex);
+            }
+        }
+    }
+
+    // Whether a face of the part behind the start plane bounds only the wedge: it lies on the start plane, on the back
+    // cylinder's wall, or on a start face's surface, as three points of it show (a face lies on one surface throughout)
+    private static bool Bounding(Face face, List<StartFace> faces, Point3D p, Vector3D z, double widest, double within)
+    {
+        Point3D[] points = [face.PositionAt(0.5, 0.5), face.PositionAt(0.3, 0.6), face.PositionAt(0.7, 0.4)];
+        return points.All(q => Math.Abs(Along(q, p, z)) <= within)
+               || points.All(q => Math.Abs(Distance(q, p, z) - widest) <= within)
+               || faces.Any(f => points.All(q => Math.Abs(Side(f, q)) <= within));
+    }
+
+    // How far q is from a start face's surface, positive on the air side, negative on the material side; NaN if it can't be
+    // told
+    private static double Side(StartFace f, Point3D q)
+    {
+        switch (f.Kind)
+        {
+            case SurfaceKind.Plane:
+                return Between(f.Centre, q).Dot(f.Normal);
+            case SurfaceKind.Cylinder:
+            case SurfaceKind.Sphere:
+            {
+                var across = (f.Kind == SurfaceKind.Cylinder ? Perpendicular(Between(f.Centre, q), f.Axis) : Between(f.Centre, q)).Magnitude;
+                return f.Convex ? across - f.Radius : f.Radius - across;
+            }
+            default:
+                try
+                {
+                    if (!f.Face.AsSurface().TryProjectNearest(q, out var nearest))
+                        return double.NaN;
+                    return Between(nearest.Point, q).Dot(f.Face.NormalAt(nearest.Point));
+                }
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+                {
+                    return double.NaN;
+                }
+        }
+    }
+
+    // On an edge or at a corner, the faces must meet convexly, each lying on the material side of the others, so that the
+    // material is under all of them and the wedge is what lies under all; in a concave corner (the foot of a boss or a
+    // riser) or a smooth join, the start has no one face, and fails. Each face is sampled near the start, within the
+    // outline, nearest first; faces of one surface (a face split in two) count once
+    private static List<StartFace> Convex(List<StartFace> faces, Point3D p, double widest, double within, string where)
+    {
+        if (faces.Count < 2)
+            return faces;
+        var repeats = new HashSet<int>();
+        for (var i = 0; i < faces.Count; i++)
+            for (var j = 0; j < faces.Count; j++)
+            {
+                if (i == j)
+                    continue;
+                switch (Against(faces[i], faces[j], p, widest, within))
+                {
+                    case Meeting.Concave:
+                        throw Refused($"{where} starts where faces of the part meet in a corner that isn't convex (the foot of a wall or a boss, " +
+                                      "or where one face runs smoothly into another), with material behind both, so it has no one face to start on. " +
+                                      "Start it on one face or the other, clear of where they meet.");
+                    case Meeting.Unknown:
+                        throw Refused($"{where} starts where faces of the part meet, and whether they meet convexly or in a corner couldn't be " +
+                                      "told. Start it on one face, clear of where they meet.");
+                    case Meeting.Same when j < i:
+                        repeats.Add(i);
+                        break;
+                }
+            }
+        return [.. faces.Where((_, i) => !repeats.Contains(i))];
+    }
+
+    private enum Meeting { Convex, Concave, Same, Unknown }
+
+    // How face i lies against face j's surface, from points of face i near the start
+    private static Meeting Against(StartFace i, StartFace j, Point3D p, double widest, double within)
+    {
+        var n = i.Normal;
+        var e1 = Perpendicular(Math.Abs(n.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0), n);
+        e1 /= e1.Magnitude;
+        var e2 = n.Crossed(e1);
+        var found = false;
+        foreach (var fraction in new[] { 1.0 / 64, 1.0 / 16, 0.25, 0.5, 1.0 })
+        {
+            var off = false;
+            for (var k = 0; k < 24; k++)
+            {
+                var angle = k * Math.PI / 12;
+                var q = At(At(p, e1, fraction * widest * Math.Cos(angle)), e2, fraction * widest * Math.Sin(angle));
+                if (i.Kind != SurfaceKind.Plane)
+                {
+                    if (!i.Face.AsSurface().TryProjectNearest(q, out var nearest))
+                        continue;
+                    q = nearest.Point;
+                }
+                if (!i.Face.IsInside(q, within))
+                    continue;
+                found = true;
+                var side = Side(j, q);
+                if (double.IsNaN(side))
+                    return Meeting.Unknown;
+                if (side > within)
+                    return Meeting.Concave;
+                if (side < -within)
+                    off = true;
+            }
+            if (off)
+                return Meeting.Convex;
+        }
+        return found ? Meeting.Same : Meeting.Unknown;
+    }
+
+    // Whether nothing of a start face stands behind the start plane: the face is square to the axis there and flat, or curves
+    // away from the plane (a rod's, a ball's or a cone's outside), so the wedge is empty
+    private static bool Flush(StartFace f, Vector3D z, double widest, double tolerance)
+    {
+        var dot = f.Normal.Dot(z);
+        if (!(dot > 0) || widest * Math.Sqrt(Math.Max(0, 1 - dot * dot)) > tolerance)
+            return false;
+        return f.Kind == SurfaceKind.Plane || (f.Kind is SurfaceKind.Cylinder or SurfaceKind.Sphere or SurfaceKind.Cone && f.Convex);
+    }
+
+    // What lies behind the start plane inside the outline (`back`) and on the material side of every start face, between the
+    // plane and the face: for a plane, under it; for a cylinder or sphere with the material inside (a rod, a ball), inside
+    // it; with the material outside (a bore), outside it but short of the line through its middle, so that the wall across
+    // the bore is not taken. Null if there is none. `reach` bounds how far from the start anything of `back` lies
+    private static Shape? Wedge(Shape back, List<StartFace> faces, Point3D p, Vector3D z, double widest, double reach, string where)
+    {
+        var running = new Part(back);
+        foreach (var f in faces)
+        {
+            Result<Part> next;
+            switch (f.Kind)
+            {
+                case SurfaceKind.Plane:
+                    next = running.Common(HalfSpace(f.Centre, f.Normal, 2 * reach));
+                    break;
+                case SurfaceKind.Cylinder or SurfaceKind.Sphere when f.Convex:
+                    next = running.Common(Round(f, 2 * (reach + f.Radius)));
+                    break;
+                default:
+                {
+                    // Lines along the axis from the start plane enter the bore and leave it; what lies before they enter is
+                    // between the plane and the face, and the middle of each line's chord is on the plane through the bore's
+                    // middle square to the axis's slant across it. Every line must cross the bore, or what lies "between" is
+                    // not defined
+                    var cylinder = f.Kind == SurfaceKind.Cylinder;
+                    var slant = cylinder ? Perpendicular(z, f.Axis) : z;
+                    if (slant.Magnitude < 1e-9)
+                        throw TooWide(where, f, widest);
+                    var e = slant / slant.Magnitude;
+                    var offset = cylinder ? Math.Abs(Between(f.Centre, p).Dot(f.Axis.Crossed(e))) : Perpendicular(Between(f.Centre, p), z).Magnitude;
+                    if (offset + widest >= f.Radius * (1 - 1e-9))
+                        throw TooWide(where, f, widest);
+                    var size = 2 * (reach + f.Radius);
+                    next = running.Common(HalfSpace(f.Centre, e, size));
+                    if (next.IsSuccess && !next.Value.IsEmpty)
+                        next = next.Value.Subtract(Round(f, size));
+                    break;
+                }
+            }
+            running = Failures.Get(next, () => "what lies behind the hole's start, under its face");
+            if (running.IsEmpty || running.Solids().Count == 0)
+                return null;
+        }
+        return running.Shape;
+    }
+
+    private static ModelingException TooWide(string where, StartFace f, double widest) =>
+        Refused($"{where} starts on the inside of a {(f.Kind == SurfaceKind.Cylinder ? "bore" : "spherical hollow")} of radius {N(f.Radius)}, " +
+                $"which its outline (radius {N(widest)}) is too wide for, at this angle and place: some of the hole would start beyond the bore's " +
+                "side, where what lies between its start and the face isn't defined. Give a smaller radius, or start it square to the face.");
+
+    // A box standing on the plane through o, square to n, on the side away from n, reaching `size` from o every way
+    private static Solid HalfSpace(Point3D o, Vector3D n, double size)
+    {
+        var x = Perpendicular(Math.Abs(n.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0), n);
+        x /= x.Magnitude;
+        var y = n.Crossed(x);
+        var corner = At(At(At(o, x, -size), y, -size), n, -size);
+        return Solid.MakeBox(2 * size, 2 * size, size, new Plane(corner, xDir: x, zDir: n));
+    }
+
+    // A start face's cylinder or sphere as a solid, reaching `size` along a cylinder's axis either side of the start
+    private static Solid Round(StartFace f, double size) =>
+        f.Kind == SurfaceKind.Cylinder
+            ? Solid.MakeCylinder(f.Radius, 2 * size, new Plane(At(f.Centre, f.Axis, -size), zDir: f.Axis))
+            : Solid.MakeSphere(f.Radius, new Plane(f.Centre));
+
+    private static string Kind(SurfaceKind kind) => kind switch
+    {
+        SurfaceKind.Cone => "conical",
+        SurfaceKind.Torus => "toroidal",
+        SurfaceKind.SurfaceOfRevolution => "revolved",
+        SurfaceKind.SurfaceOfExtrusion => "extruded",
+        _ => "free-form",
+    };
+
+    private static ModelingException IntoThePart(string where, string why) =>
+        Refused($"{where} has its Z pointing into the part: {why}. A hole's Z points out " +
+                "of the part (a face's LocationAt gives one), and the hole cuts down its -Z; reverse the Z.");
+
+    // Along the face it starts on, or along a wall beside the start in a corner
+    private static ModelingException AlongAFace(string where) =>
+        Refused($"{where} has its Z lying along a face at its start, so it would cut a groove along the face, not " +
+                "a hole into it. Give a Z that points out of the part (a face's LocationAt gives one), and start it clear " +
+                "of any wall beside it.");
+
+    // ---- Small vector sums ----
+
+    private static Point3D At(Point3D p, Vector3D d, double s) => new(p.X + s * d.X, p.Y + s * d.Y, p.Z + s * d.Z);
+
+    private static Vector3D Between(Point3D from, Point3D to) => new(to.X - from.X, to.Y - from.Y, to.Z - from.Z);
+
+    // The part of v square to the unit vector a
+    private static Vector3D Perpendicular(Vector3D v, Vector3D a) => v - a * v.Dot(a);
+
+    // How far q is from the line through p along the unit vector z
+    private static double Distance(Point3D q, Point3D p, Vector3D z) => Perpendicular(Between(p, q), z).Magnitude;
+
+    private static double Outside(double v, double min, double max) => v < min ? min - v : v > max ? v - max : 0;
+
+    private static double Sq(double v) => v * v;
 
     // A cut that takes away a whole solid of the part, or splits one, is said: the maker may have meant it (a hole through
     // a tab to cut it off), but the result shouldn't be taken for a part merely drilled

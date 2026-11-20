@@ -14,8 +14,9 @@ using Kerf.Modeling;
 /// </summary>
 /// <remarks>
 /// What a hole removes (decision 9901): ahead of its start plane (through the location, square to its Z) everything
-/// inside its outline, to its depth or through; behind it, only the piece of the part the start point is on (the sliver of
-/// a tilted or curved start face). Volumes are worked by hand in the comments, as multiples of pi where they are.
+/// inside its outline, to its depth or through; behind it, only what lies between the plane and the surface of the face it
+/// starts on, on that surface's material side (the wedge of a tilted or curved start face), never what stands proud of the
+/// face. Volumes are worked by hand in the comments, as multiples of pi where they are.
 /// </remarks>
 public class HoleTests
 {
@@ -117,7 +118,7 @@ public class HoleTests
         Cut(CutHole(Channel, [At(0, 0, 5)], 2), 10500 - 20 * Math.PI);
     }
 
-    // ---- At an angle: the sliver of the tilted face behind the start plane is cut, whatever the angle ----
+    // ---- At an angle: the wedge of the tilted face behind the start plane is cut, whatever the angle ----
 
     // A plate 200 x 30 x 10, long enough that a hole tilted towards -x from x = 30 enters and leaves through its top and
     // bottom at every angle below (at 80 degrees it runs 10 tan 80 = 56.7 along x, its mouths 2 / cos 80 = 11.5 long)
@@ -202,7 +203,7 @@ public class HoleTests
         return sum * hr / 3;
     }
 
-    // ---- Behind the start: only the start's own sliver, never a neighbour ----
+    // ---- Behind the start: only the start face's wedge, never a neighbour ----
 
     [Fact]
     public void A_hole_from_inside_a_slot_leaves_the_far_arm_alone()
@@ -298,14 +299,16 @@ public class HoleTests
     }
 
     [Fact]
-    public void A_start_in_the_air_beside_something_standing_behind_it_fails()
+    public void A_counterbore_from_an_existing_holes_mouth_beside_a_boss_leaves_the_boss_alone()
     {
-        // The plate with a hole of radius 2 and a boss whose face is at x = 3: counterbored 4 across from the hole's mouth,
-        // the start is in the air and on no piece of the part, so the boss's foot inside the outline, behind the start
-        // plane, can't be told from a tilted face's sliver. Refused, not guessed either way
-        var (part, _) = WithBoss(3);
-        var holed = CutHole(part, [Top], 2).Value;
-        Fails(CutCounterBoreHole(holed, [Top], 2, 4, 3), "can't be told from the face to drill");
+        // The plate with a hole of radius 2 and a boss whose face is at x = 3, counterbored 4 across and 3 deep from the
+        // hole's mouth. The start is in the air, but the top's surface passes through it, so the top is the face it starts
+        // on, square to the axis: the cut begins at the plane, under the boss's edge, as from the top's material. 40 pi and
+        // then 36 pi more, the boss's 1000 untouched. Decided by what the start touched, this was refused, as the boss's foot
+        // couldn't be told from a tilted face's sliver
+        var (part, boss) = WithBoss(3);
+        var holed = Cut(CutHole(part, [Top], 2), 13000 - 40 * Math.PI);
+        Near(1000, Within(Cut(CutCounterBoreHole(holed, [Top], 2, 4, 3), 13000 - 76 * Math.PI), boss));
     }
 
     [Fact]
@@ -375,6 +378,246 @@ public class HoleTests
         Assert.True(reversed > 0, "the plate has no reversed face to try");
     }
 
+    // ---- Behind a tilted start: only what lies between the plane and the start face's surface ----
+
+    private static readonly double Cos30 = Math.Cos(Math.PI / 6);
+
+    [Theory]
+    [InlineData(2.5)]
+    [InlineData(2)]
+    public void A_tilted_hole_beside_a_boss_leaves_the_boss_alone(double face)
+    {
+        // A hole of radius 2 at the top's centre, tilted 30 degrees towards a boss whose face is at x = 2.5 or 2, which stands
+        // behind the tilted start plane inside the outline. The hole removes what the plate (z -5 to 5) has inside the
+        // slanted cylinder, 40 pi / cos 30 by Cavalieri (it leaves through the bottom at x = -5.8). Of that, the wedge
+        // between the start plane and the top, behind the plane, is tan 30 times the integral of u over the half of the
+        // disc where the top is behind it, tan 30 * 2 * 2^3 / 3 = 3.079; at x = 2 the hole's mouth (2 / cos 30 = 2.31 across)
+        // runs under the boss, and the wedge with it. The boss stands proud of the top and is left whole: decided by what
+        // the start touched, the boss at x = 2 was joined to the wedge, and a tunnel was bored up through it (94.75)
+        var (part, boss) = WithBoss(face);
+        var holed = Cut(CutHole(part, [At(0, 0, 5, zx: 0.5, zz: Cos30)], 2), 13000 - 40 * Math.PI / Cos30);
+        Near(1000, Within(holed, boss));
+    }
+
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(-1)]
+    public void A_tilted_hole_on_a_steps_lower_level_leaves_the_riser_alone(double x)
+    {
+        // The step (a base z 0 to 10, and a block x 0 to 20, z 10 to 20 on it) with a hole of radius 2 from the lower level at
+        // x, tilted 30 degrees towards the riser at x = 0, so the block stands behind the start plane inside the outline. The
+        // hole removes what the base has inside the slanted cylinder, 40 pi / cos 30 (it leaves through the bottom at
+        // x - 5.8), the wedge under the lower level included, which from x = -1 runs on under the block. The block, 6000, is
+        // untouched from both (from x = -1 it lost 116.8)
+        var block = new Pos(10, 0, 15) * new Box(20, 30, 10);
+        var stepped = new Box(40, 30, 10, align: new(Align.Center, Align.Center, Align.Min)) + block;
+        var holed = Cut(CutHole(stepped, [At(x, 0, 10, zx: 0.5, zz: Cos30)], 2), 18000 - 40 * Math.PI / Cos30);
+        Near(6000, Within(holed, block));
+    }
+
+    [Fact]
+    public void A_start_in_a_concave_corner_fails()
+    {
+        // At the boss's foot, (3, 0, 5), tilted 20 degrees away from the boss: the top and the boss's face both pass through
+        // the start and meet with material behind both, so it has no one face. Cut from the piece the start touched, the boss
+        // lost 16.6 here and 1.94 from 1e-4 nearer the origin
+        var (part, _) = WithBoss(3);
+        var away = 20 * Math.PI / 180;
+        Fails(CutHole(part, [At(3, 0, 5, zx: -Math.Sin(away), zz: Math.Cos(away))], 2), "corner that isn't convex");
+    }
+
+    [Fact]
+    public void A_start_where_the_top_runs_smoothly_into_a_fillet_is_cut_square_and_refused_tilted()
+    {
+        // The plate with its top edge at x = 20 filleted to radius 2: 12000 - (4 - pi) 30. Square to the top on the line
+        // x = 18 where the fillet meets it, nothing of either face stands behind the start plane, so how they meet doesn't
+        // matter: a hole of radius 1 through removes 10 over its disc, less, over the half beyond x = 18, the fillet's drop
+        // below the top, 2 - sqrt(4 - u^2) at u past the line
+        var edge = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
+        var filleted = Fillet(Plate.Shape, edge, 2).Value;
+        var drop = Polar((rho, angle) => rho * Math.Cos(angle) is var u && u > 0 ? 2 - Math.Sqrt(4 - u * u) : 0, 0, 1);
+        Cut(CutHole(filleted, [At(18, 0, 5)], 1), 12000 - (4 - Math.PI) * 30 - 10 * Math.PI + drop, 1e-6);
+        // Tilted, one face's wedge would be the other's air: the start has no one face, and fails as a smooth join
+        Fails(CutHole(filleted, [At(18, 0, 5, zx: -0.5, zz: Cos30)], 1), "where one face runs smoothly into another");
+    }
+
+    [Fact]
+    public void A_start_on_a_convex_edge_cuts_what_is_under_both_faces()
+    {
+        // On the edge of the top and the side x = 20, tilted 30 degrees from the top's normal. Slice the plate at height z:
+        // the slanted cylinder's section is an ellipse of semi-axes a = 2 / cos 30 (along x) and b = 2, its centre on the axis,
+        // cut by the side x = 20 at s = (distance to the side) / a across it; the unit disc's part with X <= s is
+        // g(s) = pi - acos s + s sqrt(1 - s^2).
+        // Tilted away from the side, the axis runs into the plate, x = 20 - (5 - z) tan 30, so s = (5 - z) / 4: half the
+        // ellipse at the top, the whole of it from z = 1 down. Nothing of the plate is behind the start plane. The volume is
+        // ab (4 * integral of g over 0 to 1 + 6 pi) = (4 / cos 30)(4 (pi - 2/3) + 6 pi) = (4 / cos 30)(10 pi - 8/3)
+        Cut(CutHole(Plate, [At(20, 0, 5, zx: 0.5, zz: Cos30)], 2), 12000 - 4 / Cos30 * (10 * Math.PI - 8.0 / 3));
+        // Tilted towards the side, its Z beyond the side's plane: the axis runs out through the side, x = 20 + (5 - z) tan 30,
+        // s = -(5 - z) / 4, and nothing is cut below z = 1. Most of what is cut lies behind the start plane, under both the
+        // top and the side: ab * 4 * integral of g over -1 to 0 = (4 / cos 30) * 4 * (pi - (pi - 1) - 1/3) = 32 / (3 cos 30)
+        Cut(CutHole(Plate, [At(20, 0, 5, zx: -0.5, zz: Cos30)], 2), 12000 - 32 / (3 * Cos30));
+    }
+
+    [Fact]
+    public void A_tilted_existing_hole_can_be_enlarged_or_counterbored_from_its_own_location()
+    {
+        // A hole of radius 2 at 30 degrees through the long plate, then at the same location, in its mouth: enlarged to
+        // radius 3, 90 pi / cos 30 in all (59673.516 left); or counterbored (2, 4, 3), the same as counterboring the plate
+        // there, as the hole already there is the counterbore's own: 4 pi * 10 / cos 30 + 36 pi. Both were refused, the start
+        // in the air with the part behind its plane touching its outline
+        var holed = Cut(CutHole(LongPlate, [Tilted(30)], 2), 60000 - 40 * Math.PI / Cos30);
+        Cut(CutHole(holed, [Tilted(30)], 3), 60000 - 90 * Math.PI / Cos30);
+        Cut(CutCounterBoreHole(holed, [Tilted(30)], 2, 4, 3), 60000 - 4 * Math.PI * 10 / Cos30 - 36 * Math.PI);
+    }
+
+    [Fact]
+    public void A_hole_from_a_tubes_bore_can_be_enlarged_from_its_own_location()
+    {
+        // The tube of radii 10 and 5 with a hole of radius 1 out through its wall from the bore at (5, 0, 10), then enlarged
+        // to 1.5 from there, in the hole's mouth: the bore's surface passes through the start, so the bore is the face it
+        // starts on. What the tube has inside the radius 1.5: over its cross-section, between the bore and the outside,
+        // the integral of 2 sqrt(1.5^2 - y^2) (sqrt(100 - y^2) - sqrt(25 - y^2)), with y = 1.5 s
+        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Min)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Min));
+        var start = At(5, 0, 10, zx: -1, zz: 0);
+        double Removed(double r) => Integrate(s => r * r * 2 * Math.Sqrt(1 - s * s) * (Math.Sqrt(100 - r * r * s * s) - Math.Sqrt(25 - r * r * s * s)), -1, 1);
+        var holed = Cut(CutHole(tube, [start], 1), 1500 * Math.PI - Removed(1), 1e-6);
+        Cut(CutHole(holed, [start], 1.5), 1500 * Math.PI - Removed(1.5), 1e-6);
+    }
+
+    [Fact]
+    public void A_start_on_no_faces_surface_fails()
+    {
+        // Inside an existing hole of radius 2, 2 below the top: in the air, 2 from the hole's wall, and no face's surface
+        // passes through the start
+        var holed = CutHole(Plate, [Top], 2).Value;
+        Fails(CutHole(holed, [At(0, 0, 3)], 3), "starts in the air, 2 from the part, on no face of it");
+    }
+
+    [Fact]
+    public void A_hole_on_a_sphere_square_or_tilted_is_cut()
+    {
+        // A ball of radius 10: 4000 pi / 3. A hole of radius 1 square to it at (10, 0, 0) leaves the napkin ring,
+        // 4 pi / 3 (100 - 1)^(3/2)
+        var ball = new Part(Solid.MakeSphere(10));
+        Cut(CutHole(ball, [At(10, 0, 0, zx: 1, zz: 0)], 1), 4 * Math.PI / 3 * Math.Pow(99, 1.5), 1e-6);
+        // Tilted 30 degrees, its axis passes 10 sin 30 = 5 from the centre; behind the start plane the ball stands up under
+        // it, which is cut too, so it removes all the ball has inside the cylinder: over the disc, the chord
+        // 2 sqrt(100 - d^2), d the line's distance from the centre
+        var removed = Polar((rho, angle) => 2 * Math.Sqrt(100 - Math.Pow(5 + rho * Math.Cos(angle), 2) - Math.Pow(rho * Math.Sin(angle), 2)), 0, 1);
+        Cut(CutHole(ball, [At(10, 0, 0, zx: Cos30, zz: 0.5)], 1), 4000 * Math.PI / 3 - removed, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    public void A_hole_on_a_cone_square_or_tilted_is_cut(double degrees)
+    {
+        // A cone of base radius 10 and height 20 (radius (20 - z) / 2): 2000 pi / 3. A hole of radius 1 at (5, 0, 10) on its
+        // side, whose outward normal is (2, 0, 1) / sqrt 5 (26.57 degrees above the x axis), square to it or tilted 30 degrees
+        // further up. Square, the face curves away from the start plane and nothing stands behind it; tilted, the cone stands
+        // behind the plane inside the outline, and all of that is between the plane and the face, which is cut. Either way the
+        // hole removes all the cone has inside the cylinder: over the disc, the chord of each line through the cone (out
+        // through the far side square, through the base tilted)
+        var cone = new Part(Solid.MakeCone(10, 0, 20));
+        var tilt = Math.Atan2(1, 2) + degrees * Math.PI / 180;
+        var z = new Vector3D(Math.Cos(tilt), 0, Math.Sin(tilt));
+        var across = new Vector3D(Math.Sin(tilt), 0, -Math.Cos(tilt));
+        var removed = Polar((rho, angle) => ConeChord(new Point3D(5 + rho * Math.Cos(angle) * across.X, rho * Math.Sin(angle), 10 + rho * Math.Cos(angle) * across.Z),
+                                                      -z, 0.5, 20), 0, 1);
+        Cut(CutHole(cone, [At(5, 0, 10, zx: z.X, zz: z.Z)], 1), 2000 * Math.PI / 3 - removed, 1e-6);
+    }
+
+    [Fact]
+    public void A_hole_on_a_torus_is_cut_square_and_refused_tilted()
+    {
+        // A torus of radii 10 and 3 about z: 2 pi^2 * 10 * 9 = 180 pi^2. A hole of radius 1 square to its outside at
+        // (13, 0, 0), along -x, through all: through the near side of the tube, across the middle and through the far side.
+        // A line along x at (y, z) is in the tube where sqrt(x^2 + y^2) is within w = sqrt(9 - z^2) of 10: twice
+        // sqrt((10 + w)^2 - y^2) - sqrt((10 - w)^2 - y^2), integrated over the disc
+        var torus = new Part(Solid.MakeTorus(10, 3));
+        var removed = Polar((rho, angle) =>
+        {
+            var (y, z) = (rho * Math.Cos(angle), rho * Math.Sin(angle));
+            var w = Math.Sqrt(9 - z * z);
+            return 2 * (Math.Sqrt(Math.Pow(10 + w, 2) - y * y) - Math.Sqrt(Math.Pow(10 - w, 2) - y * y));
+        }, 0, 1);
+        Cut(CutHole(torus, [At(13, 0, 0, zx: 1, zz: 0)], 1), 180 * Math.PI * Math.PI - removed, 1e-6);
+        // Tilted 30 degrees, the tube stands behind the start plane inside the outline, and on a torus what lies between them
+        // can't be told soundly (a line can cross it four times): refused
+        Fails(CutHole(torus, [At(13, 0, 0, zx: Cos30, zz: 0.5)], 1), "starts on a toroidal face");
+    }
+
+    // The length of the line o + t d inside the cone x^2 + y^2 <= (k (h - z))^2, 0 <= z <= h, which is convex: between the
+    // roots of the quadratic, within the slab
+    private static double ConeChord(Point3D o, Vector3D d, double k, double h)
+    {
+        var (lo, hi) = ((0 - o.Z) / d.Z, (h - o.Z) / d.Z);
+        if (lo > hi)
+            (lo, hi) = (hi, lo);
+        var w = h - o.Z;
+        var a = k * k * d.Z * d.Z - d.X * d.X - d.Y * d.Y;
+        var b = -2 * k * k * w * d.Z - 2 * o.X * d.X - 2 * o.Y * d.Y;
+        var c = k * k * w * w - o.X * o.X - o.Y * o.Y;
+        Assert.True(a < 0);
+        var disc = b * b - 4 * a * c;
+        if (disc <= 0)
+            return 0;
+        var (r1, r2) = ((-b + Math.Sqrt(disc)) / (2 * a), (-b - Math.Sqrt(disc)) / (2 * a));
+        return Math.Max(0, Math.Min(hi, Math.Max(r1, r2)) - Math.Max(lo, Math.Min(r1, r2)));
+    }
+
+    // ---- A head's seat is a face ----
+
+    [Fact]
+    public void A_counterbore_as_deep_as_the_plate_has_nowhere_to_sit()
+    {
+        // (2, 4, 10) in the plate 10 thick: its floor would be the far face, and the result a plain hole of radius 4 right
+        // through (12000 - 160 pi = 11497.345), which passed as seated on the counterbore's rim on the far face
+        Fails(CutCounterBoreHole(Plate, [Top], 2, 4, 10), "the material at its start is only 10 thick along its axis");
+        // A hair shallower, 9.999, leaves a floor 0.001 thick: 16 pi * 9.999 + 4 pi * 0.001
+        Cut(CutCounterBoreHole(Plate, [Top], 2, 4, 9.999), 12000 - Math.PI * (16 * 9.999 + 4 * 0.001));
+    }
+
+    [Fact]
+    public void A_counterbore_meeting_a_wide_hole_from_the_far_side_has_nowhere_to_sit()
+    {
+        // A blind hole of radius 4, 7 deep from the bottom (16 pi * 7, its floor at z = 2), then a counterbore (2, 4, 3) from
+        // the top, its floor at z = 2 too: the seam where the walls meet is no floor, facing away from the start, and the
+        // result would be a hole of radius 4 right through
+        var blind = Cut(CutHole(Plate, [At(0, 0, -5, zz: -1)], 4, depth: 7), 12000 - 112 * Math.PI);
+        Fails(CutCounterBoreHole(blind, [Top], 2, 4, 3), "the material at its start is only 3 thick along its axis");
+    }
+
+    [Fact]
+    public void A_counterbore_in_an_existing_hole_as_wide_as_it_fails_saying_so()
+    {
+        // A blind hole of radius 4, 5 deep (80 pi), then a counterbore (2, 4, 3) in its mouth: the floor would be inside the
+        // hole already there, where the material under the head begins only 5 down
+        var blind = Cut(CutHole(Plate, [Top], 4, depth: 5), 12000 - 80 * Math.PI);
+        Fails(CutCounterBoreHole(blind, [Top], 2, 4, 3), "as by a hole as wide as the head already there: the material under the head begins only 5 from its start");
+    }
+
+    [Fact]
+    public void A_countersink_whose_ring_is_on_the_far_face_has_nowhere_to_sit()
+    {
+        // (2, 4, 90) narrows to the hole 2 down: on a plate 2 thick its ring is on the far face, a knife edge
+        Fails(CutCounterSinkHole(new Box(40, 30, 2), [At(0, 0, 1)], 2, 4, 90), "the material at its start is only 2 thick along its axis");
+        // On one 2.5 thick the hole carries on 0.5 below the cone: the frustum from radius 4 to 2 over 2,
+        // pi 2 / 3 (16 + 8 + 4) = 56 pi / 3, and the hole's 4 pi * 0.5
+        Cut(CutCounterSinkHole(new Box(40, 30, 2.5), [At(0, 0, 1.25)], 2, 4, 90), 3000 - 56 * Math.PI / 3 - 2 * Math.PI);
+    }
+
+    [Fact]
+    public void A_countersink_in_a_wider_existing_hole_sits_where_its_cone_meets_the_wall()
+    {
+        // The plate with a hole of radius 3 (90 pi), then a countersink (2, 5, 90): the cone, radius 5 - h at depth h, meets
+        // the wall at radius 3, 2 down. It removes the frustum from 5 to 3 over 2, pi 2 / 3 (25 + 15 + 9) = 98 pi / 3, less
+        // the 9 pi * 2 of it already gone: 44 pi / 3. The hole of radius 2 is inside the one there. This failed, saying the
+        // material was only 10 thick, more than the 3 the ring was from the start
+        var holed = Cut(CutHole(Plate, [Top], 3), 12000 - 90 * Math.PI);
+        Cut(CutCounterSinkHole(holed, [Top], 2, 5, 90), 12000 - 90 * Math.PI - 44 * Math.PI / 3);
+    }
+
     // ---- What the result records ----
 
     [Fact]
@@ -432,8 +675,9 @@ public class HoleTests
         // A counterbore from there came out a plain hole, as a success; a countersink from 1 above, cut short (42.33 pi)
         Fails(CutCounterBoreHole(Plate, [At(0, 0, 20)], 2, 4, 3), "starts in the air, 15 from the part");
         Fails(CutCounterSinkHole(Plate, [At(0, 0, 6)], 2, 4, 90), "starts in the air, 1 from the part");
-        // Off to the side (100 - 20 - 2 = 78 off), and the second of two, named
-        Fails(CutHole(Plate, [At(100, 0, 5)], 2), "starts in the air, 78 from the part");
+        // Off to the side, the start 100 - 20 = 80 off (the top's plane passes through it, but the top is beyond its outline),
+        // and the second of two, named
+        Fails(CutHole(Plate, [At(100, 0, 5)], 2), "starts in the air, 80 from the part, on no face of it");
         Fails(CutHole(Plate, [Top, At(100, 0, 5)], 2), "The hole 2,");
         // Below the plate, Z up: 15 off
         Fails(CutHole(Plate, [At(0, 0, -20)], 2), "starts in the air, 15 from the part");
@@ -476,6 +720,9 @@ public class HoleTests
         Fails(CutHole(Plate, [At(0, 0, 5, zz: -1)], 2), "Z pointing into the part");
         // On the top with Z along it, which cut a groove 44 pi long the top as a success
         Fails(CutHole(Plate, [At(0, 0, 5, zx: 1, zz: 0)], 2), "Z lying along a face at its start");
+        // In an existing hole's mouth with Z down: the start is in the air, and the top it starts on faces the other way
+        var holed = CutHole(Plate, [Top], 2).Value;
+        Fails(CutHole(holed, [At(0, 0, 5, zz: -1)], 3), "Z pointing into the part: the face it starts on faces the other way");
     }
 
     [Theory]
