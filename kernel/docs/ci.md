@@ -79,13 +79,13 @@ exactly at their limit, so they matter little in practice, but they are recorded
   busy, as when the suites run side by side on a runner of four, it came seconds late (the construction stopped after 6
   to 8 s against a limit of 1 s) or not before the construction had finished, and the chamfer was built past its limit
   (8 and 14 s). Reproduced on macOS by holding every pool thread: built in 4.9 s with a limit of 1 s. Now each look of the
-  construction reads the clock as well (decision 7501), and the tests read the limit on a clock of their own that says it
-  has passed, whose timers never fire, so they no longer depend on the machine (decision 7502). The twin chamfers at
+  construction reads the clock as well (decision 2662), and the tests read the limit on a clock of their own that says it
+  has passed, whose timers never fire, so they no longer depend on the machine (decision 2663). The twin chamfers at
   0.0105, where ChFi3d fails off Windows too, so it runs on all three again (at 0.05 ChFi3d builds the chamfer on macOS
   and Linux, and no limit applies).
 - **`OSD_ParallelAdditionsTest.A_loop_does_not_wait_for_a_busy_thread_pool`** (macOS and Linux, once). It read the pool's
   own count of queued items, which other tests' items move too. It now counts the requests for a helper that its own
-  thread left queued (decision 7503).
+  thread left queued (decision 2664).
 
 ## Time and runners
 

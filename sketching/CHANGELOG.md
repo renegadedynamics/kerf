@@ -6,6 +6,70 @@ may break the API.
 
 ## Unreleased
 
+## 0.9.0
+
+- **Ellipses and elliptical arcs, splines, and points and edges projected from a solid** as fixed reference geometry
+  ("sketch on this face, lined up with that edge"), with their constraints, dimensions and diagnostics. The solve stays
+  arithmetic alone, the same bits on every platform, now checked on Windows, Linux and macOS.
+
+
+- **Ellipses and elliptical arcs** (unit 19D1): `ConstrainedSketch.Ellipse(id, center, major, minorRadius)`, an ellipse
+  of centre `id.center` whose major axis runs to `id.major`, its minor radius a variable of its own (five freedoms), and
+  `EllipseArc(id, center, major, minorRadius, start, end)`, an arc of one, counter-clockwise from `id.start` to `id.end`,
+  which the solve keeps on the ellipse (seven freedoms); the new entities `SketchEllipse` and `SketchEllipseArc`
+  (`Center`, `Major`, `MajorRadius`, `MinorRadius`, and an arc's `Start` and `End`), and `WithMinorRadius`. The solve
+  stays + − × ÷ and √ alone, the same bits on every platform.
+- **Constraints with them:** `On` (within an elliptical arc's ends, too); `Tangent` with a line anywhere, on the side
+  drawn, and at shared or given end points with lines, arcs and elliptical arcs; `Tangent` between an ellipse and a
+  circle, arc or ellipse at a point the constraints hold on both (ends joined, or a point `On` both), and, with none,
+  a failure, `sketching.unsatisfied`, saying so; `Coincident` at an arc's ends; `Fix`; `Concentric` with circles, arcs
+  and ellipses; `Midpoint` of an elliptical arc, halfway by the ellipse's parameter; and the major axis as a line for
+  `Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Collinear`, `Angle` and `Symmetric`.
+- **Dimensions `MajorRadius` and `MinorRadius`**, driving with a value and driven without, and their kinds
+  `SketchConstraintKind.MajorRadius` and `MinorRadius`.
+- **Degrees of freedom, `FreeEntities`, redundancy, conflicts, flips, dragging and the edges** take ellipses as they do
+  circles: an ellipse's free minor radius is `"e.minor"`; a flip warns of an elliptical arc bulging the other way and of
+  an ellipse whose minor radius has become the larger; `Edges()` gives `Edge.MakeEllipse`'s ellipses and arcs of them,
+  so a face of one extrudes to an elliptical cylinder of volume π·a·b·h.
+- **With splines and reference geometry:** a spline's end is `Tangent` to an elliptical arc's end, its end leg along
+  the ellipse's tangent there; a point can be `On` a spline and an ellipse at once; and `Reference(id)` makes an ellipse
+  or elliptical arc reference geometry, its minor radius fixed with its points, so a dimension or constraint that would
+  change it fails as `sketching.conflicting`, and `WithMinorRadius` on it throws.
+- **A circle at an angle to the sketch's plane is projected as an ellipse** (`Project(id, edge)`), where it was refused:
+  its major axis the circle's diameter along the line the two planes share, its minor radius r·|cos θ| (a circle of
+  radius 5 tilted 60° is an ellipse of radii 5 and 2.5); an arc of one as an elliptical arc, counter-clockwise; and an
+  elliptical edge as the ellipse or elliptical arc it projects to. A circle or ellipse seen edge-on is still the line it
+  covers, with its `sketching.projection-degenerate` warning; splines and other curves are still refused.
+- **Splines** (unit 19D2): `ConstrainedSketch.Spline(id, controlPoints, degree = 3)` adds a `SketchSpline`, a clamped,
+  non-rational B-spline of its control points with uniform knots (`ControlPoints`, `Degree`, `Knots`, `Spans`, `Start`,
+  `End`, `Evaluate(t)`), degree 1 to 9. Its control points are sketch points, `id.start`, `id.p1`, …, `id.end`, which
+  every point constraint takes; the spline takes `On` (a point's place along it is solved for, and must be between its
+  ends), `Fix`, and `Tangent` at its ends to a line's, an arc's or another spline's end. Its edge in `Edges()` is the
+  kernel's B-spline of the same control points, knots and degree, for `MakeFace`, `MakeRegions` and `Extrude`. Degrees
+  of freedom, free coordinates, redundancy, conflicts, flips at a tangent end and dragging all cover splines. A spline
+  whose first or last leg collapses fails as `sketching.degenerate`. Not supported, and refused as misuse: splines
+  through fit points, closing a spline smoothly on itself, dimensions of a spline, and `Equal`, `Concentric`,
+  `Midpoint` or `Tangent` along one (decisions 2592 to 2599).
+- **Points and edges projected from a solid, as fixed reference geometry: "sketch on this face, lined up with that
+  edge"** (Swarf's requirements, "Later"). `ConstrainedSketch.Project(id, vertex)` (or a `Point3D`) is a fixed point;
+  `Project(id, edge)` a straight edge as a fixed line, a circular edge whose circle is parallel to the plane as a fixed
+  circle or arc (counter-clockwise, as every arc); `ProjectEdges(prefix, edges)` a list, as `prefix0`, `prefix1`…;
+  `ConstrainedSketch.OnFace(face)` a sketch in a planar face's plane (`new Plane(face)`). Reference geometry
+  (`SketchEntity.IsReference`) never moves and counts no freedoms; constraints refer to it as to any entity
+  (`Coincident`, `On`, `Distance`, `Tangent`, `Collinear`…), and the solution has it exactly where it was projected.
+  `SketchSolution.Edges()` leaves it out of the profile; `Edges(includeReferences: true)` puts it in.
+- **A constraint that would move projected geometry fails as `sketching.conflicting`,** naming the geometry after the
+  constraints: "The constraint 'd' conflicts with the projected geometry 'corner' and 'front', which doesn't move: they
+  can't all hold. Where the projected geometry stays, 'd' is 5 mm from holding and can't be brought nearer; remove or
+  change 'd'." A `Fix` of it is redundant; `WithPoint` and `WithRadius` on it throw; a drag leaves it.
+- **What degenerates is kept and said:** a straight edge seen end-on is a fixed point, a circle or arc seen edge-on the
+  line it covers, and every solve warns with the new `sketching.projection-degenerate` (`SketchCodes.ProjectionDegenerate`).
+  A circle at an angle to the plane (it projects to an ellipse), an ellipse, a B-spline or another curve is refused
+  with an `ArgumentException` saying why.
+- **`ConstrainedSketch.Reference(id)`** makes a drawn entity reference geometry, fixed where it is drawn: saved projected
+  numbers make the same sketch again, and the same solved bits, on any platform. The solve is the same bits everywhere
+  given the projected numbers; the numbers projected from a solid come from Kerf.Modeling and may differ in their last
+  bits between platforms (sketching/docs/determinism.md).
 ## 0.8.0
 
 - **The first release of Kerf.Sketching, a 2D constraint solver,** versioned with Kerf (Swarf's request 10): points,

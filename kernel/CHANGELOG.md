@@ -5,6 +5,111 @@ version may break the API.
 
 ## Unreleased
 
+## 0.9.0
+
+- **Silent wrong answers fixed:** a public `Cut` of a long threaded part that left material behind as a success
+  (OCCT #1671); a distance between edges that missed a second place of its minimum (#305); a curved face thickened past
+  its centre, which gave a wrong solid (Swarf's request 11); hidden-line outlines that ran back on themselves (#1699),
+  and edges drawn visible behind material (#575, a fillet's outline in a counterbore).
+- **New:** `DrawingOptions.CheckVisibility`, off by default, checks a drawing by sight lines and fails one it finds
+  wrong. Chamfers at their limit are built at non-square corners of three edges.
+- **Quicker or leaner:** fillets round a re-entrant corner about a third quicker on 4 processors (their bytes up to
+  14% more on 24); fillets and chamfers next to curved faces allocate less (the shaft gauge's chamfer 54% less). A
+  Boolean's clean takes longer, about 6% of a complex Boolean, to give joined spline edges true tolerances.
+- **Checked on Windows, Linux and macOS** on every pull request (`kernel/docs/ci.md`).
+
+
+- **Fillets and chamfers next to curved faces allocate less,** with the same results: ChFi3d's test of tangency no
+  longer makes new objects at every sample of an edge. A chamfer of 96 rims running into fillets (the shaft gauge's)
+  allocates 54% less, and the whole gauge build 4% less. Booleans of solids allocate 1% to 2% less, no longer mapping
+  their solids' vertices and edges for internal shapes when there are none, and a parallel Boolean's threads no
+  longer queue on the progress indicator when nothing listens to it (kernel decisions 2570 to 2573).
+- **Chamfers at their limit on a convex solid of flat faces are built at corners of three edges that aren't square,
+  where OCCT fills the corner with a plane,** as below the limit: a hexagonal or pentagonal prism's corner of an upright
+  and two top edges, and every edge at half its sides' width; a square pyramid's base corner, where OCCT made something
+  not closed; a tapered box's top corner and every edge. Each is valid and carries on from OCCT's results below it. A
+  corner OCCT fills with a curved surface (a triangular prism's, a rhombic prism's acute one) and a vertex of four
+  chamfered edges still fail at the limit, saying the case can't be built yet. Of the limit sweep's 28 refused cases, 7
+  are built and 21 still refused, each with its cause (kernel decisions 2628 to 2630).
+- **Fillets round a re-entrant corner build about a third quicker on 4 processors,** with the same results to the bit:
+  where two straight edges meet round the inner corner of a plane (an L's top loop), Kerf builds the fillet itself
+  (decision 2559), and its two Booleans now run in parallel. An L's top loop at 1 took 79 ms and now 51 on 4
+  processors, for 2% to 5% more bytes; on 1 processor nothing changes. The same holds where Kerf builds corners and
+  slanted ends once ChFi3d has failed (kernel decisions 2639 to 2642).
+- **An offset that OCCT's join leaves without a shape fails with a result, where it threw.** `Offset` of a prism over a
+  periodic B-spline with a corner at its seam, inwards, threw `InvalidOperationException` ("Something needed is
+  missing: the shape is null") out of the result's check, as did a cylinder offset inwards by its radius and a box with
+  a hole offset outwards past the hole's radius. Now these, and a hollow solid the same way, fail with `offset.failed`: "The offset couldn't be built: it made no shape.", with the check on or off (kernel
+  decision 2634).
+- **`Curve2D.Intersect` gives a crossing once where it gave it twice** (OCCT #402). A straight degree-1 B-spline crossed
+  by a line at one of its knots gave two hits 1.7e-11 apart, one from each span; now hits within the tolerance of each
+  other, with each curve within it between them, are one. A curve that passes through the same point twice still gives
+  both (kernel decision 2633).
+- **A curved face thickened past the centre it curves about is refused, saying the most that fits, where it gave a
+  wrong solid without a word** (Swarf's request 11). A cylinder's round face of radius 5 thickened inwards by 6 came out
+  as the tube of 4 inwards, valid; now `Thicken` fails with the new `offset.too-large` (`OffsetOperations.TooLarge`):
+  "The thickness of 6 is too large for the cylindrical face of radius 5: the most that fits is less than 5, where it
+  closes up on its axis." Cylinders (a hole's wall into the hole too), spheres and a torus's tube are refused at their
+  radius and past it; a cone's narrow end and a torus's inside (outwards, at R − r) only past it, as the limit builds;
+  a freeform face past the tightest bend found at points across it. An `Offset`, `ThickSolid` or `Hollow` of a solid,
+  or a shell of several faces thickened, that keeps a face moved past its centre fails with `offset.too-large`,
+  carrying what was made: a cylinder hollowed inwards by more than its radius did; offsets that rightly lose such a
+  face, as a rounded box's edges inwards past their radius, build as before. Within 1e-7 of a cylinder's, sphere's or
+  tube's radius is now at it, and refused (kernel decisions 2578 to 2584).
+- **A Cut of a long threaded part no longer leaves material behind as a success** (OCCT #1671). A rod with a ridge swept
+  along 17 to 18 turns of a helix, its two flats cut along it: at one of twelve phases over a pitch the `Cut` was a
+  success that left one flat's material in place (1963.408 for 1901.671) and the `Common` was half what it should be,
+  so the two agreed and the volume check passed; at five more the cut failed with `result.invalid`. The section of the
+  rod's cylinder with the ridge's flanks was walked with steps of a thousandth of the flank's range, 0.33 apart on a
+  flank 330 long, and came out 1.1e-4 off its faces. Now, against a cylinder, a surface that isn't elementary is walked
+  no further a step than a twentieth of the cylinder's radius along its longest isoline: the sections are within
+  2.2e-7, and every phase's cut and common are successes, right to the volumes worked by hand. On a face of ordinary size
+  OCCT's own step is the shorter, and is kept. The same step mends OCC27950: `Surface.Intersect` of a cylinder and a long offset surface gave 5 to 10 lines where 4 were right at five of eight trims, and now gives 4 at every trimmed one (kernel decision 2653).
+- **A Boolean's or `Unify`'s result no longer has edges further from their faces than their tolerance where spline edges
+  were joined.** Joining a chain of spline edges into one, as a Boolean's result is simplified and as `Unify` does with
+  `ConcatBSplines`, gave the joined edge curves on its faces whose distance from its curve was measured at sample points
+  only: on the threaded rod above, edges of tolerance 1e-7 were up to 1e-5 off a face, invalid to `Validate` with
+  `Exact`. Each joined edge's tolerance is now raised to the distance measured as the exact check does, where that's more
+  (kernel decision 2654).
+- **A hidden-line outline no longer runs back on itself or leaves its face** (OCCT #1699). The exact method fitted each
+  outline it walked on a curved face with a spline that could double back between the walked points and leave the
+  surface, and kept it: on the issue's face seen along -X two outlines turned back and were 2.1e-2 off the silhouette.
+  Now a fit that doesn't follow the walked points is the polyline through them, OCCT's own fallback; the corpus's
+  drawings keep every fit they made (decision 2647).
+- **`DrawingOptions.CheckVisibility` checks an exact drawing by sight lines; off by default.** With it on, the middle of
+  each line is joined to the eye and intersected with the shapes' faces; a line drawn visible that a face covers, or
+  hidden that none covers, by its sight line and the two beside it, makes the drawing a failure,
+  `DrawingOperations.VisibilityWrong` (`drawing.visibility-wrong`), that carries the drawing (`TryGetInvalid`). It finds
+  OCCT #575's part wrong along +X and a fillet in a counterbore drawn visible through its plate. It adds about a fifth
+  to a drawing's time and two fifths to its allocations, so it is off until the owner decides (decisions 2648 to
+  2652).
+- **A distance between two edges gives each place the minimum is reached; fixes a silent incomplete answer** (OCCT
+  #305). Two edges on offset ellipse arcs that cross twice gave 0 with one solution, the other crossing missing, as
+  natively: the curve–curve search estimated its Lipschitz constant at a tenth of the curves' slope and stepped past
+  it. Now, where that happens, the places the distance could still reach its minimum are found by a bound on the
+  curves' speeds, and the minimum is looked for in each one the search didn't reach. `Distance`'s `Solutions` gain the
+  places that were missing, after those given before, which are unchanged, as is `Value`: both crossings there, the
+  two touches of a circle inside an ellipse, all four crossings of a circle and an ellipse. Only edges whose curves go
+  to that search (an offset curve, an ellipse against anything but a line or circle, a B-spline) can change, and only
+  where the search's constant was cut (kernel decision 2643).
+- **A fillet's outline ending tangentially on a face's edge is hidden behind the face** (decision 2657). The exact
+  hiding read the end of an outline fitted to a quarter circle, which overshoots the face's edge by a hair, as entering
+  the face, and drew the outline visible with the face in front of it: Bento's example 10 (a plate whose hole's top
+  edge is filleted) from the front, the right and four other side views showed the fillet through 30 to 40 of plate,
+  natively too. Now, where an edge ends on a face's edge almost tangentially, the side of that edge it lies on just
+  inside its end decides.
+- **An edge under the boundary between two faces that both cover it is hidden** (OCCT #575, decision 2658). OCCT
+  hides by one face at a time, and neither face hid an edge lying exactly under their common edge in the view: #575's
+  part, symmetric about x = 0, drew its far edges visible behind 11 to 12.5 of the part, on top of their mirror images.
+  Now the lines of sight either side of such an edge are tested against each face, and the edge is hidden once both
+  sides are covered; the picture is the same, the visible and hidden lines right. Of native OCCT's recorded hlr
+  drawings, one changes this way (bus1 from the front: the far axle's top under the near one's). #575's short outline
+  stubs on its wavy faces are still drawn visible a little behind the part (decision 2659).
+- **A chamfer's time limit holds with the thread pool busy** (decision 2662). `ChamferOptions.TimeLimit` was kept by a
+  timer, whose callback needs a free thread-pool thread: with every one busy (other parallel work in the same process),
+  the construction ran seconds past its limit, or finished and was returned as a success where the option says it fails
+  with `fillet.time-limit`. Kerf's own construction now also reads the clock at each of its steps, and stops at the first
+  past the limit. Chamfers that finish within their limit are unchanged.
 ## 0.8.0
 
 - **Fillets and chamfers at their limiting sizes:** a size within tolerance of its limit is the limit, for chamfers as
