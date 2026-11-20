@@ -5,6 +5,106 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 
 ## Unreleased
 
+## 0.9.0
+
+- **Wrong results fixed:** a `Cut` of a long threaded part could keep material as a success (OCCT #1671); `Thicken`
+  past a curved face's centre gave a wrong solid and now fails saying the most that fits (Swarf's request 11);
+  `ProjectLines` drew some outlines doubling back (#1699) and some edges visible behind the part (#575).
+- **`Select.New` and `Select.Last`** answer for extrusions, revolutions, offsets, mirrors and the objects.
+- **Failures in place of throws or empty successes:** an extrusion of nothing, a fillet of mixed dimensions, edges of
+  another copy, a loop touching itself, an offset the kernel can't make (Swarf's request 12), each with its own code.
+- **Breaking:** `Select.New` and `Select.Last` on an object with no record select nothing with `modeling.no-history`,
+  where they threw; `Extrude`, `Revolve`, `Sweep` and `Thicken` of nothing fail, where they gave an empty part.
+
+
+- **Fillets and chamfers next to curved faces, and Booleans, allocate less,** with the same results: the shaft gauge's
+  chamfer of 96 rims 54% less, the gauge built whole 4% less, the enclosure 1.5% less (kernel decisions 2570 to
+  2573).
+- **`Chamfer` at a limit builds at corners of three edges that aren't square, where OCCT fills the corner with a
+  plane,** as below the limit: a hexagonal prism of radius 5 and height 8 chamfered at a top corner by 5 (333.364334) or
+  on every edge by 2.5 (276.149726), a pentagonal prism likewise, a square pyramid's base corner, a tapered box's top
+  corner and every edge. They failed, saying the case can't be built yet. A triangular prism's corner, which OCCT fills
+  with a curved surface, still fails so (kernel decisions 2628 to 2630).
+- **Fillets round a re-entrant corner build about a third quicker on 4 processors,** with the same results to the bit:
+  where two straight edges meet round the inner corner of a plane (an L's top loop), Kerf builds the fillet itself
+  (decision 2559), and its two Booleans now run in parallel. An L's top loop at 1 took 79 ms and now 51 on 4
+  processors, for 2% to 5% more bytes; on 1 processor nothing changes. The same holds where Kerf builds corners and
+  slanted ends once ChFi3d has failed (kernel decisions 2639 to 2642).
+- **`MakeFace` on a loop that touches itself fails saying where, with the new `modeling.loop-touches-itself`**
+  (`ModelingDiagnostics.LoopTouchesItself`). Two triangles meeting at a corner, given as one polyline or two, or a
+  notch whose tip reaches the far side, failed with "fix face failed: The fixed face isn't valid: Bad orientation of
+  subshape"; now "MakeFace makes one face from one closed loop, and this loop touches itself at (0, 0, 0), so it bounds
+  no single face. Use MakeRegions for a face for each region it encloses.", the loop's edges as the error's shapes.
+  `MakeRegions` gives the two triangles. A triangle inside a square sharing one of its corners is still one face, the
+  square less the triangle (kernel decision 2631).
+- **An `Offset` that the kernel leaves without a shape fails with `modeling.offset-failed`**, the kernel's
+  `offset.failed` ("it made no shape") after it, where it failed with `engine.null-object` ("something needed is
+  missing: the shape is null"): a cylinder offset inwards by its radius or more, a box with a hole offset outwards past
+  the hole's radius (kernel decision 2634).
+- **`Thicken` refuses a curved face thickened past the centre it curves about, saying the most that fits, where it
+  gave a wrong solid without a word** (Swarf's request 11). A cylinder of radius 5, its round face thickened by −6, was
+  the tube of −4, valid; now it fails with `modeling.thicken-failed` (the kernel's `offset.too-large` after it): "thicken
+  failed: The thickness of 6 is too large for the cylindrical face of radius 5: the most that fits is less than 5, where
+  it closes up on its axis." The same for a hole's wall thickened into the hole, spheres, a torus's tube (its minor
+  radius) and inside (R − r, outwards), a cone towards its axis (past its narrow end's radius over the cosine of its
+  half-angle), and freeform faces past the tightest bend found on them. `Offset` with `Openings` (a shell) or of a solid
+  that keeps a face moved past its centre, as a cylinder hollowed inwards by 6 did (772.8, valid), fails with
+  `offset.too-large`, carrying the shape; a rounded box offset inwards past its edges' radius builds as before. Within
+  1e-7 of a cylinder's, sphere's or tube's radius is now at it, and refused (kernel decisions 2578 to 2584).
+- **A `Cut` of a long threaded part no longer leaves material behind as a success** (OCCT #1671). A rod with a thread
+  swept along 17 to 18 turns of a helix, its flats cut along it, could keep one flat's material, a success, with its
+  `Common` half what it should be; at other phases it failed. The kernel's section of the rod's cylinder with the
+  thread's flanks was walked with steps too long for so long a face, and now isn't, so every phase's cut and common are
+  right (kernel decision 2653).
+- **A Boolean's clean no longer leaves joined spline edges further from their faces than their tolerance**, which only
+  `Validate` with `Exact` saw: each joined edge's tolerance now covers its distance from its faces (kernel decision
+  2654).
+- **A hidden-line outline no longer runs back on itself or leaves its face** (OCCT #1699): a spline the exact method
+  fitted to an outline is now the polyline through the outline's walked points where the spline doubled back or left
+  them (kernel decision 2647).
+- **`DrawingOptions.CheckVisibility`** (off by default) checks a drawing from `ProjectLines` by sight lines and makes
+  it a failure, `drawing.visibility-wrong`, carrying the drawing, where a line is drawn visible behind the part or
+  hidden with nothing in front; the guide's drawing section says how (kernel decisions 2648 to 2652).
+- **The kernel's distance between edges now gives each place the minimum is reached** (OCCT #305, kernel decision
+  2643): two edges on offset ellipse arcs that cross twice had only one crossing among its solutions. `Distance`,
+  `DistanceTo`, `ClosestPoints` and `DistanceToWithClosestPoints` read its value and first solution, which are as they
+  were; the places that were missing come after it, in the kernel's `DistanceResult.Solutions`.
+- **`Select.New` and `Select.Last` answer for extrusions, revolutions, a solid's offset, mirrors and the objects, and no
+  longer throw** (Swarf's request for a "made by this operation" rule). `Extrude` (one way, both ways and up to a face),
+  `Revolve`, `Offset` of a solid with no openings and `Mirror` now keep the kernel's record of what they did in
+  `History`, as the Booleans, `Fillet`, `Chamfer`, `Draft` and `Loft` did: `Extrude(new Rectangle(10, 20), 5).Value
+  .Faces(Select.New)` is the four sides and the top, not the profile; a revolution's start is a copy of its profile, so
+  isn't new; a mirror makes nothing new, each face being one of its input's mirrored (`History.Modified`). The objects
+  (`Box`, `Rectangle`, `Line` and the rest) record that everything in them is new.
+- **Breaking: `Select.New` and `Select.Last` on an object with no record select nothing, with the new warning
+  `modeling.no-history` (`ModelingDiagnostics.NoHistory`), where they threw `InvalidOperationException`.** The empty
+  list then means "unknown", not "none": check `History`, which is null for those objects. A tapered `Extrude`,
+  `Sweep`, `Thicken`, `Offset` with openings or of a sketch or curve, and a `Loft` with `clean: false` still record
+  nothing, as their kernel algorithms keep parts of the input as copies they don't name, which would be called new.
+- **`Extrude`, `Revolve`, `Sweep` and `Thicken` of something with no faces fail, where they gave an empty part as a
+  success** (Swarf's request 12). **A behaviour change:** a sketch holding only a point, extruded by 5, was a success of
+  volume 0 with no diagnostic; it now fails with the new `modeling.no-faces` (`ModelingDiagnostics.NoFaces`): "There's
+  nothing to extrude: no faces were given, only 1 vertex.", carrying the vertex. The same for a curve given to
+  `Extrude` or `Thicken`, and for points given to `Revolve` or `Sweep` (a curve still sweeps into a face). `Loft` with
+  such a section fails the same way ("There's nothing to loft through: section 2 of 2 has no faces, only 1 vertex."),
+  where it threw `ArgumentException` "More than one wire is required". Nothing at all (an empty sketch, no faces in a
+  list) still gives an empty part, and a sketch's faces with loose points beside them extrude as before, the points
+  left out.
+- **A fillet or chamfer of a shape that mixes dimensions fails, where it threw `ArgumentException` "Invalid object
+  dimension"** (Swarf's request 12): the corners of a sketch's faces with a loose point beside them fail with the new
+  `modeling.mixed-dimensions` (`ModelingDiagnostics.MixedDimensions`), "Can't fillet a shape that mixes 1 face with 1
+  vertex: a fillet works on shapes of one dimension. Fillet the faces on their own.", carrying the point; a sketch of
+  points alone fails with `modeling.no-faces`.
+- **Edges or faces from another copy of the part fail with the new `modeling.foreign-selection`
+  (`ModelingDiagnostics.ForeignSelection`), carrying them.** `Chamfer` threw `InvalidOperationException` "Sequence
+  contains no elements"; it now fails with "The 12 edges to chamfer aren't the shape's own: they were taken from
+  another shape, or from another copy of this one. Select them from the shape itself.", and the same for a reference
+  face. **Behaviour changes:** `Fillet` failed with `kernel.invalid-argument`, "operation failed: An edge isn't one of
+  the shape's.", and now fails with this code and message (the shape's own `Fillet` method throws `ModelingException`,
+  an `InvalidOperationException`, where it threw an `ArgumentException`); `Draft` threw `ArgumentException` "All faces
+  must share the same topological parent (a Solid)", and now fails; and `Offset` with an opening that isn't a face of
+  the objects offset, which it left out without a word (a box offset by −1 came back closed, 512 where it should have
+  been open, 424), now fails.
 ## 0.8.0
 
 - **`Fillet` and `Chamfer` at their limiting sizes,** as a novice expects: a cube filleted 5 on every edge is a ball, and
