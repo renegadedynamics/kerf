@@ -315,7 +315,8 @@ internal static partial class FilletLimits
             {
                 Edge edge = corner.Edge;
                 return Diagnostic.Error(FilletOperations.TooLarge,
-                    $"The chamfer with a length of {length:G6} is too large for {Edges([edge])}: the face it's measured on is {width:G6} wide.").WithShapes([edge]);
+                    $"The chamfer with a length of {length:G6} is too large for {Edges([edge])}: the face it's measured on is {width:G6} wide.").WithShapes([edge])
+                    .WithValue(DiagnosticValue.Limit, width);
             }
         }
         return null;
@@ -333,14 +334,16 @@ internal static partial class FilletLimits
             string where = fit.Inset ? "its edge on a face beside them closes to a point" : "it uses up the whole width of a face beside the edge";
             return Diagnostic.Error(FilletOperations.TooLarge,
                 $"The {what} with a {size} of {asked} is too large for {Edges(edges)}: the most that fits is {most}, where {where}.")
-                .WithShapes(fit.Over.Select(e => (Shape)e));
+                .WithShapes(fit.Over.Select(e => (Shape)e))
+                .WithValue(DiagnosticValue.Limit, fit.Limit);
         }
         if (fit.AtLimit)
         {
             string does = fit.Inset ? $"closes its edge on a face beside {Edges(edges)} to a point" : $"uses up the whole width of a face beside {Edges(edges)}";
             return Diagnostic.Error(FilletOperations.TooLarge,
                 $"The {what} with a {size} of {fit.Limit:G6} {does}, and this case can't be built yet: try a slightly smaller {size}.")
-                .WithShapes(edges.Select(e => (Shape)e));
+                .WithShapes(edges.Select(e => (Shape)e))
+                .WithValue(DiagnosticValue.Limit, fit.Limit);
         }
         return null;
     }

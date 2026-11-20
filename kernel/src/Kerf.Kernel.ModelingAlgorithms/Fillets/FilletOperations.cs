@@ -137,7 +137,12 @@ public static class FilletOperations
     /// <summary>The fillet or chamfer failed without saying why: <c>fillet.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("fillet.failed");
 
-    /// <summary>The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case can't yet be built: <c>fillet.too-large</c>.</summary>
+    /// <summary>
+    /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
+    /// can't yet be built: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
+    /// <see cref="DiagnosticValue.Limit"/> value where the message gives it (a size above it can't fit; one at it may not
+    /// be buildable either, as <c>MaxFillet</c> finds).
+    /// </summary>
     public static DiagnosticCode TooLarge { get; } = new("fillet.too-large");
 
     /// <summary>

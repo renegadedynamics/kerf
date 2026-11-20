@@ -49,6 +49,9 @@ public class ChamferBendTests
         Assert.False(made.TryGetInvalid(out _));
         Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
         Assert.Contains($"the most that fits is {most}, ", made.Error.Message, StringComparison.Ordinal);
+        // And as a number, for a program (Swarf's request 14)
+        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(double.Parse(most, System.Globalization.CultureInfo.InvariantCulture), limit);
     }
 
     [Fact]
@@ -83,6 +86,8 @@ public class ChamferBendTests
             Assert.Equal(FilletOperations.TooLarge, at.Error!.Code);
             Assert.Contains("with a length of 1.7 brings its edge on a face beside these 8 edges to a point", at.Error.Message, StringComparison.Ordinal);
             Assert.Contains("try a slightly smaller length", at.Error.Message, StringComparison.Ordinal);
+            Assert.True(at.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
+            Assert.Equal(R, limit);
         }
         Assert.Equal(Expected(R - 1e-6, R - 1e-6), Prism.Chamfer(Loop, R - 1e-6).Value.Shape.IntegrateVolume(), 1e-6);
     }

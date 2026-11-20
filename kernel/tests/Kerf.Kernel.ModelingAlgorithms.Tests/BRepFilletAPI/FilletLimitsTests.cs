@@ -144,6 +144,36 @@ public class FilletLimitsTests
         Assert.Equal(8, failed.Error.Shapes.Length);
     }
 
+    [Fact]
+    public void The_most_that_fits_is_carried_as_a_number()
+    {
+        // It was only in the message's words (Swarf's request 14): "the most that fits is 10"
+        Solid box = Solid.Box(10, 10, 10).Value;
+        Diagnostic above = box.Fillet([box.AllEdges()[0]], 11).Error!;
+        Assert.True(above.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(10, limit);
+        // Where the size is the limit and can't be built yet, the limit is the size
+        Diagnostic at = box.Fillet([box.AllEdges()[0]], 10 + 1e-8, new FilletOptions { Shape = FilletShape.QuasiAngular }).Error!;
+        Assert.Contains("can't be built yet", at.Message, StringComparison.Ordinal);
+        Assert.True(at.TryGetValue(DiagnosticValue.Limit, out limit));
+        Assert.Equal(10, limit);
+        // A plate's thin sides: half their height, for a fillet on both edges of each
+        Solid plate = Solid.Box(20, 20, 2).Value;
+        Assert.True(plate.Fillet(plate.AllEdges(), 3).Error!.TryGetValue(DiagnosticValue.Limit, out limit));
+        Assert.Equal(1, limit);
+        // A chamfer of one length has the same limit
+        Assert.True(box.Chamfer([box.AllEdges()[0]], 11).Error!.TryGetValue(DiagnosticValue.Limit, out limit));
+        Assert.Equal(10, limit);
+        // Two lengths: the width of the face the longer is measured on
+        Edge edge = box.AllEdges()[0];
+        Face face = box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));
+        Diagnostic two = box.Chamfer([new ChamferSpec(edge, 11, 2, ReferenceFace: face)]).Error!;
+        Assert.Equal(FilletOperations.TooLarge, two.Code);
+        Assert.Contains("is 10 wide", two.Message, StringComparison.Ordinal);
+        Assert.True(two.TryGetValue(DiagnosticValue.Limit, out limit));
+        Assert.Equal(10, limit);
+    }
+
     [Theory]
     [InlineData(FilletShape.Polynomial)]
     [InlineData(FilletShape.QuasiAngular)]
