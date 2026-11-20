@@ -94,15 +94,24 @@ public static class OffsetOperations
     public static DiagnosticCode FacesMeet { get; } = new("offset.faces-meet");
 
     /// <summary>
-    /// The result left out a face's offset: moved inwards it keeps material nearer a face of the input than the distance, which
-    /// that face's offset takes away, or moved outwards it lacks such material, which the offset covers; a wall or a thickened
-    /// face or shell lacks material within the distance of a face: <c>offset.face-left-out</c>. It names those faces of the
-    /// input (and, for an offset, edges between two of them), carries what was made, and gives no size. Found by carrying
-    /// points of each face (and edge) along its normal by just under the distance, which no face of a right result crosses, so
-    /// a face that rightly goes (a rounded edge offset past its radius) isn't named; a pass proves nothing beyond those points.
+    /// The result left out a face's offset, or lost material an offset keeps: <c>offset.face-left-out</c>. Moved inwards it
+    /// keeps material nearer a face of the input than the distance, which that face's offset takes away, or lacks material
+    /// further than the distance from every face, which an offset keeps; moved outwards it lacks material within the distance
+    /// of a face, which the offset covers; a wall or a thickened face or shell has a face of its own within its thickness of
+    /// a face, or lacks one of the input's, or has material just behind a face. It names those faces of the input (and, for an
+    /// offset, edges between two of them), carries what was made, and gives no size. Found at points of each face (and edge)
+    /// carried along the normal (<see cref="OffsetVolumes.CheckFaces"/> says how), so a face that rightly goes (a rounded edge
+    /// offset past its radius) isn't named: a failure is a proof, a pass proves nothing beyond those points.
     /// <c>offset.faces-meet</c> goes ahead of it where two flat faces have met.
     /// </summary>
     public static DiagnosticCode FaceLeftOut { get; } = new("offset.face-left-out");
+
+    /// <summary>
+    /// A warning that the result of an offset, wall or thickening couldn't be checked for a face's offset left out
+    /// (<see cref="FaceLeftOut"/>), and why: the distance is too small beside the faces' tolerances, or no point of the input's
+    /// faces could be tried: <c>offset.unverified</c>. The result passed every other check; this one says nothing of it.
+    /// </summary>
+    public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
 
@@ -153,11 +162,20 @@ public static class OffsetOperations
             }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
             // A shell of several faces can lose one that closes up, but not keep it; and none may be left out short of the
             // thickness
-            return options.CheckResult && made.TryGetValue(out Built<Solid>? built)
-                   && ((faces.Length > 1 ? OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), "The thickened solid") : null)
-                       ?? OffsetReach.Check(s, thickness, built.Shape, [], OffsetReach.Kind.Thickening, "The thickened solid", cancellationToken)) is { } wrong
-                ? Result<Built<Solid>>.Invalid(built, wrong, made.Diagnostics)
-                : made;
+            if (!options.CheckResult || !made.TryGetValue(out Built<Solid>? built))
+            {
+                return made;
+            }
+            Diagnostic? wrong = (faces.Length > 1 ? OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), "The thickened solid") : null)
+                                ?? OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, "The thickened solid",
+                                                     cancellationToken);
+            return wrong switch
+            {
+                null => made,
+                { IsError: true } => Result<Built<Solid>>.Invalid(built, wrong, made.Diagnostics),
+                // Not checked, and said so
+                _ => Result<Built<Solid>>.Success(built, [.. made.Diagnostics, wrong]),
+            };
         }
 
         /// <summary>
@@ -275,17 +293,17 @@ public static class OffsetOperations
         {
             return made;
         }
-        Diagnostic? wrong = null;
-        if (made.TryGetValue(out Built<T>? built) && (wrong = Wrong(built, options.Join)) is null)
+        Diagnostic? wrong = null, unverified = null;
+        if (made.TryGetValue(out Built<T>? built) && (wrong = Wrong(built, options.Join, out unverified)) is null)
         {
-            return made;
+            return unverified is null ? made : Result<Built<T>>.Success(built, [.. made.Diagnostics, unverified]);
         }
         if (MitredInstead(input, options, cancellationToken) is { } mitred
             && build(mitred, null) is var retried
             && retried.TryGetValue(out Built<T>? other)
-            && Wrong(other, mitred.Join) is null)
+            && Wrong(other, mitred.Join, out Diagnostic? otherUnverified) is null)
         {
-            return Result<Built<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!)]);
+            return Result<Built<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified)]);
         }
         // Opposite faces moved inwards until they meet say why, where the measure that found it wrong (or nothing made) doesn't
         // (Swarf's request 14); a face moved past its centre keeps its own account
@@ -305,16 +323,34 @@ public static class OffsetOperations
         }
         return wrong is null ? made : Result<Built<T>>.Invalid(built!, wrong, made.Diagnostics);
 
-        Diagnostic? Wrong(Built<T> result, JoinKind join)
+        // The error if the result is wrong, or null, with the warning if it couldn't be checked for a face left out. That check
+        // is of solids: the offset of a face or shell is a face or shell, with no inside to check
+        Diagnostic? Wrong(Built<T> result, JoinKind join, out Diagnostic? notChecked)
         {
+            notChecked = null;
             Shape shape = result.Shape.AsShape();
             Shape outward = reversed ? shape.Reversed() : shape;
-            return OffsetVolumes.Check(input, distance, join, outward, what, isWall)
-                   ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what)
-                   ?? OffsetReach.Check(input, distance, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what,
-                                        cancellationToken);
+            if ((OffsetVolumes.Check(input, distance, join, outward, what, isWall)
+                 ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what)) is { } wrongBefore)
+            {
+                return wrongBefore;
+            }
+            if (input.AllSolids().Length == 0)
+            {
+                return null;
+            }
+            Diagnostic? reach = OffsetReach.Check(input, distance, join, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
+                                                  what, cancellationToken);
+            if (reach is { IsError: false })
+            {
+                notChecked = reach;
+                return null;
+            }
+            return reach;
         }
     }
+
+    private static ImmutableArray<Diagnostic> Warned(Diagnostic? warning) => warning is null ? [] : [warning];
 
     /// <summary>
     /// <paramref name="meet"/> among what a build that failed <paramref name="reported"/>: first only ahead of a failure that
