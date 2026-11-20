@@ -62,20 +62,23 @@ public class OffsetLimitTests
             Assert.Equal(OffsetOperations.TooLarge, hollow.Error!.Code);
             Assert.StartsWith("The hollow solid is wrong: the cylindrical face of radius 5 was moved", hollow.Error.Message, StringComparison.Ordinal);
             Assert.True(hollow.TryGetInvalid(out _));
-            Assert.True(hollow.Error.TryGetValue(DiagnosticValue.Limit, out double most));
-            Assert.Equal(5, most);
+            // No size as a value: a face that closes up can rightly go in a solid's offset, so its radius isn't where the
+            // operation stops working, only where this face turns inside out
+            Assert.Empty(hollow.Error.Values);
         }
     }
 
     // A box 40 × 30 × 20 from the origin
     private static Solid Box(double z = 20) => Solid.Box(40, 30, z).Value;
 
-    private static void Meet<T>(Result<T> made, double limit, double gap, bool opening)
+    // The faces meet at limit, carried by the name given (DiagnosticValue.Limit or Bound) and not the other
+    private static void Meet<T>(Result<T> made, double limit, double gap, bool opening, string name)
     {
         Assert.False(made.IsSuccess);
         Assert.Equal(OffsetOperations.FacesMeet, made.Error!.Code);
-        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.True(made.Error.TryGetValue(name, out double most), made.Error.Message);
         Assert.Equal(limit, most, 9);
+        Assert.Single(made.Error.Values);
         Assert.Equal(2, made.Error.Shapes.Length);
         // The two faces named are planes facing each other across the gap
         Face[] faces = [.. made.Error.Shapes.Select(s => s.As<Face>())];
@@ -91,13 +94,14 @@ public class OffsetLimitTests
         // and its volume is 24000 from 24000", naming no face. The sides 30 apart meet at 15
         Solid box = Box();
         var thick = box.ThickSolid([Top(box)], -16);
-        Meet(thick, 15, 30, opening: false);
-        Assert.Equal("The thick solid can't be made: moved inwards by 16, two faces facing each other 30 apart meet at 15, so the most that fits "
-                     + "is less than that.", thick.Error!.Message);
+        // Only a bound: the check of a wall can't see a cavity under a ten-thousandth of the volume, so 14.985 fails
+        Meet(thick, 15, 30, opening: false, DiagnosticValue.Bound);
+        Assert.Equal("The thick solid can't be made: moved inwards by 16, two faces facing each other 30 apart meet at 15, so no more than that "
+                     + "can fit, and less may not either.", thick.Error!.Message);
         // The measure that found it wrong follows, and the shape made is carried as before
         Assert.Equal(DiagnosticCode.InvalidResult, thick.Diagnostics[1].Code);
         Assert.True(thick.TryGetInvalid(out _));
-        Meet(box.Hollow([Top(box)], -16), 15, 30, opening: false);
+        Meet(box.Hollow([Top(box)], -16), 15, 30, opening: false, DiagnosticValue.Bound);
         Assert.True(box.Hollow([Top(box)], -14).IsSuccess);
     }
 
@@ -106,7 +110,8 @@ public class OffsetLimitTests
     {
         // 10 tall with its top open: the bottom reaches the opening at 10, before the sides meet at 15
         Solid box = Box(10);
-        Meet(box.ThickSolid([Top(box)], -11), 10, 10, opening: true);
+        // A bound: a wall's check of volume can't see a cavity under a ten-thousandth of it, so just under may fail
+        Meet(box.ThickSolid([Top(box)], -11), 10, 10, opening: true, DiagnosticValue.Bound);
         Assert.True(box.ThickSolid([Top(box)], -9).IsSuccess);
     }
 
@@ -116,9 +121,13 @@ public class OffsetLimitTests
         // It made nothing: "The offset couldn't be built: it made no shape."
         Solid box = Box();
         var shrunk = box.Offset(-11);
-        Meet(shrunk, 10, 20, opening: false);
+        // Every face flat, the box convex and holding a ball of radius 10 halfway between them: a limit, every smaller distance
+        // leaving a solid
+        Meet(shrunk, 10, 20, opening: false, DiagnosticValue.Limit);
+        Assert.Equal("The offset's result can't be made: moved inwards by 11, two faces facing each other 20 apart meet at 10, so the most that "
+                     + "fits is just under that.", shrunk.Error!.Message);
         Assert.Equal(OffsetOperations.Failed, shrunk.Diagnostics[1].Code);
-        Meet(box.ThickSolid([], -16), 10, 20, opening: false);
+        Meet(box.ThickSolid([], -16), 10, 20, opening: false, DiagnosticValue.Limit);
         Assert.True(box.Offset(-9).IsSuccess);
         // Outwards nothing meets
         Assert.True(box.Offset(11).IsSuccess);

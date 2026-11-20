@@ -13,8 +13,9 @@
 - **A shell too thick for the solid fails with the kernel's new `offset.faces-meet`** (decision 31405). **A behaviour
   change:** `Offset` by −16 of a box 20 tall with its top open failed with `result.invalid`, "its volume is 24000 from
   24000. The offset failed; another kind of join may work."; it now fails with `offset.faces-meet`, naming the two
-  sides 30 apart and carrying 15 as its `limit`. Closed, it failed with `modeling.offset-failed` ("it made no
-  shape"), and now fails with `offset.faces-meet` too, the top and bottom meeting at 10. `Hollow` throws it as a
+  sides 30 apart and carrying 15 as its `bound` (no more can fit; less may still fail, as 14.99 does). Closed, it
+  failed with `modeling.offset-failed` ("it made no shape"), and now fails with `offset.faces-meet` too, the top and
+  bottom meeting at 10, carried as its `limit` (9.999 builds). `Hollow` throws it as a
   `ModelingException`, where it threw one with `result.invalid` (openings) or a plain `InvalidOperationException`
   (none).
 - **Throws that are now failed results** (decisions 31406 and 31407). **Behaviour changes:** `Draft` of a face that

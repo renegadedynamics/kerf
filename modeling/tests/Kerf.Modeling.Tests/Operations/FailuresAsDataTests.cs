@@ -134,13 +134,16 @@ public class FailuresAsDataTests
         var box = new Box(40, 30, 20);
         var r = Offset(box, -16, new OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] });
         Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, r.Error!.Code);
-        Assert.True(r.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+        // A bound, not a limit: no more than 15 can fit, but the check of a wall fails 14.99 too (LimitAndBoundTests)
+        Assert.True(r.Error.TryGetValue(DiagnosticValue.Bound, out double most));
         Assert.Equal(15, most, 9);
+        Assert.False(r.Error.TryGetValue(DiagnosticValue.Limit, out _));
         Assert.Equal(2, r.Error.Shapes.Length);
         Assert.DoesNotContain("another kind of join", r.Error.Message, StringComparison.Ordinal);
         Assert.True(Offset(box, -14, new OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] }).IsSuccess);
 
-        // Closed, it made nothing ("offset.failed: it made no shape"); the top and bottom, 20 apart, meet at 10
+        // Closed, it made nothing ("offset.failed: it made no shape"); the top and bottom, 20 apart, meet at 10, a limit as the
+        // box is convex, every face flat, and holds a ball of radius 10 halfway between them
         var closed = Offset(box, -16);
         Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, closed.Error!.Code);
         Assert.True(closed.Error.TryGetValue(DiagnosticValue.Limit, out most));

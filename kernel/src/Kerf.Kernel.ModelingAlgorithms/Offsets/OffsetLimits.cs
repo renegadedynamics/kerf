@@ -194,8 +194,12 @@ internal static class OffsetLimits
                     : $"The thickness of {size} is too large for {bend.Face}: the most that fits is {most}, where {bend.Where}.";
         }
         var error = Diagnostic.Error(OffsetOperations.TooLarge, message).WithShapes([face]);
-        // The limit as a number where the surface's own geometry gives it; a freeform face's is only what the samples found
-        return bend.Exact ? error.WithValue(DiagnosticValue.Limit, bend.Radius) : error;
+        // Thickening is refused past the radius, and under it the face's offset stays the right way out: where the surface's
+        // own geometry gives the radius, it is the limit. A freeform face's is the least found at the points sampled, which a
+        // sharper bend between them can undercut, so only a bound; and a face that comes to a point fits nothing
+        return bend.Exact && bend.Radius > tolerance
+            ? error.WithValue(DiagnosticValue.Limit, bend.Radius)
+            : error.WithValue(DiagnosticValue.Bound, bend.Radius > tolerance ? bend.Radius : 0);
     }
 
     /// <summary>
@@ -220,33 +224,51 @@ internal static class OffsetLimits
                 string most = bend.Radius.ToString("G12", CultureInfo.CurrentCulture);
                 return Diagnostic.Error(OffsetOperations.TooLarge,
                     $"{what} is wrong: {bend.Face} was moved {asked.ToString("G6", CultureInfo.CurrentCulture)} towards its centre of curvature, past it, "
-                    + $"and is still there, turned inside out; the most that fits is {most}, where {bend.Where}.").WithShapes([face])
-                    .WithValue(DiagnosticValue.Limit, bend.Radius);
+                    + $"and is still there, turned inside out; the most that fits is {most}, where {bend.Where}.").WithShapes([face]);
+                // No size as a value: the face can rightly go, as a rounded box's edges do offset past their radius, so its
+                // radius isn't where the operation stops working, only where this face turns inside out
             }
         }
         return null;
     }
 
+    /// <summary>How far under the distance at which two faces meet a failure is still said to be theirs: a hundredth of it.</summary>
+    private const double NearlyMeet = 0.01;
+
     /// <summary>
     /// The error if moving <paramref name="input"/>'s faces inwards by <paramref name="distance"/> (negative) brings two planar
-    /// faces facing each other across the solid together, or one to an opening facing it, or null: the pair that meets first,
-    /// named, with where it meets as the <see cref="DiagnosticValue.Limit"/>. Two faces count only where they're opposite
-    /// (their outward normals opposed), the solid lies between them, and the centre of one, carried straight across, is on
-    /// the other: what is checked, not proved of every point, so it's said only of a result already found wrong.
+    /// faces facing each other across the solid together, or one to an opening facing it, or to within a hundredth of that, or
+    /// null: the pair that meets first, named. Two faces count only where they're opposite (their outward normals opposed),
+    /// the solid lies between them, and the centre of one, carried straight across, is on the other: what is checked, not
+    /// proved of every point, so it's said only of a result already found wrong or not made.
     /// </summary>
-    internal static Diagnostic? FacesMeet(Shape input, IReadOnlyCollection<Face> openings, double distance, string what)
+    /// <remarks>
+    /// Where they meet is a size the operation can't pass only if the whole solid lies between the two planes: then past it
+    /// nothing is left between them, and so nothing at all. That is carried as a <see cref="DiagnosticValue.Bound"/>; and as a
+    /// <see cref="DiagnosticValue.Limit"/> where the geometry proves that everything under it leaves a solid: a solid offset
+    /// (not a <paramref name="wall"/>, whose check of volume can't see a cavity under a ten-thousandth of it, so fails just
+    /// under), every face flat, the solid convex, and a ball of that radius halfway between the two faces inside every face's
+    /// plane. Where the solid goes on past the planes (an L's thin arm), the operation may go on past where they meet, so no
+    /// size is carried. Each pair costs a few products of vectors; the two classifications and the solid's extent are found
+    /// once each, for the pair that meets first, and the convexity, a product for each face and vertex, only for a limit.
+    /// </remarks>
+    internal static Diagnostic? FacesMeet(Shape input, IReadOnlyCollection<Face> openings, double distance, string what, bool wall,
+                                          CancellationToken cancellationToken)
     {
         if (distance >= 0 || input.AllSolids().Length == 0)
         {
             return null;
         }
+        cancellationToken = Cancellation.Effective(cancellationToken);
         double asked = -distance;
         var planes = new List<(Face Face, Point3D Centre, Direction3D Outward, bool Open, double Tolerance)>();
+        bool allPlanar = true;
         foreach (Face face in input.AllFaces())
         {
             var surface = new FaceSurfaceAdaptor(face);
             if (surface.GetType() != SurfaceKind.Plane)
             {
+                allPlanar = false;
                 continue;
             }
             Plane3D plane = surface.Plane();
@@ -256,9 +278,12 @@ internal static class OffsetLimits
                         Math.Max(Tolerances.Confusion, Tool.Tolerance(face))));
         }
 
-        (int A, int B, double Gap, double Limit)? first = null;
+        // The opposite pairs near enough to have met, by where they meet; their facing is checked after, in that order, so the
+        // classifications are made only until the first that faces
+        var pairs = new List<(int A, int B, double Gap, double Limit)>();
         for (int i = 0; i < planes.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int j = i + 1; j < planes.Count; j++)
             {
                 var (a, b) = (planes[i], planes[j]);
@@ -275,24 +300,111 @@ internal static class OffsetLimits
                 }
                 // Both move, and meet halfway; a face and an opening, which stays, meet at the opening
                 double limit = a.Open || b.Open ? gap : gap / 2;
-                if (asked < limit - tolerance || (first is { } found && limit >= found.Limit)
-                    || (!Facing(input, a.Centre, a.Outward, b.Face, gap, tolerance) && !Facing(input, b.Centre, b.Outward, a.Face, gap, tolerance)))
+                if (asked >= limit * (1 - NearlyMeet) - tolerance)
                 {
-                    continue;
+                    pairs.Add((i, j, gap, limit));
                 }
-                first = (i, j, gap, limit);
+            }
+        }
+        pairs.Sort(static (x, y) => x.Limit.CompareTo(y.Limit));
+        (int A, int B, double Gap, double Limit)? first = null;
+        foreach (var pair in pairs)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (a, b) = (planes[pair.A], planes[pair.B]);
+            double tolerance = a.Tolerance + b.Tolerance;
+            if (Facing(input, a.Centre, a.Outward, b.Face, pair.Gap, tolerance) || Facing(input, b.Centre, b.Outward, a.Face, pair.Gap, tolerance))
+            {
+                first = pair;
+                break;
             }
         }
         if (first is not { } meet)
         {
             return null;
         }
+
         var (one, two) = (planes[meet.A], planes[meet.B]);
-        string most = meet.Limit.ToString("G12", CultureInfo.CurrentCulture);
-        string message = one.Open || two.Open
-            ? $"{what} can't be made: moved inwards by {Number(asked)}, a face {Number(meet.Gap)} from the opening facing it reaches the opening, so the most that fits is less than {most}."
-            : $"{what} can't be made: moved inwards by {Number(asked)}, two faces facing each other {Number(meet.Gap)} apart meet at {most}, so the most that fits is less than that.";
-        return Diagnostic.Error(OffsetOperations.FacesMeet, message).WithShapes([one.Face, two.Face]).WithValue(DiagnosticValue.Limit, meet.Limit);
+        double slack = one.Tolerance + two.Tolerance;
+        bool opening = one.Open || two.Open;
+        bool met = asked >= meet.Limit - slack;
+        string at = meet.Limit.ToString("G12", CultureInfo.CurrentCulture);
+        // How far apart they are left, where they haven't quite met: both moved, or one to the opening
+        string left = Number(opening ? meet.Limit - asked : 2 * (meet.Limit - asked));
+        string happened = opening
+            ? met ? $"a face {Number(meet.Gap)} from the opening facing it reaches the opening at {at}"
+                  : $"a face {Number(meet.Gap)} from the opening facing it comes within {left} of it, too close to make (it reaches it at {at})"
+            : met ? $"two faces facing each other {Number(meet.Gap)} apart meet at {at}"
+                  : $"two faces facing each other {Number(meet.Gap)} apart come within {left} of each other, too close to make (they meet at {at})";
+        var error = Diagnostic.Error(OffsetOperations.FacesMeet, $"{what} can't be made: moved inwards by {Number(asked)}, {happened}")
+                              .WithShapes([one.Face, two.Face]);
+        if (!Between(input, one.Centre, one.Outward, meet.Gap, slack))
+        {
+            // The solid goes on past them, which can go on being offset after the material between them has gone
+            return error with { Message = error.Message + "." };
+        }
+        // A limit only where nothing else can close up first: a convex solid of flat faces, which holds the ball of that radius
+        // halfway between the two, holds it at every smaller distance too
+        Point3D halfway = one.Centre.Translated(new Vector3D(one.Outward) * (-meet.Gap / 2));
+        if (!wall && !opening && allPlanar && Holds(planes, input, halfway, meet.Limit, slack))
+        {
+            return (error with { Message = error.Message + ", so the most that fits is just under that." })
+                .WithValue(DiagnosticValue.Limit, meet.Limit);
+        }
+        return (error with { Message = error.Message + ", so no more than that can fit, and less may not either." })
+            .WithValue(DiagnosticValue.Bound, meet.Limit);
+    }
+
+    // Whether a convex solid of flat faces holds the ball of radius about centre, within tolerance: every vertex is behind every
+    // face's plane, so the solid is the planes' half-spaces, and the centre is that far behind each
+    private static bool Holds(List<(Face Face, Point3D Centre, Direction3D Outward, bool Open, double Tolerance)> planes, Shape input,
+                              Point3D centre, double radius, double tolerance)
+    {
+        Point3D[] corners = [.. input.AllVertices().Select(static v => v.Point)];
+        foreach (var plane in planes)
+        {
+            var outward = new Vector3D(plane.Outward);
+            if (new Vector3D(plane.Centre, centre).Dot(outward) > -(radius - tolerance)
+                || corners.Any(p => new Vector3D(plane.Centre, p).Dot(outward) > tolerance + plane.Tolerance))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Whether the whole of the solid lies between a face's plane and the one parallel to it gap behind, within tolerance: then
+    // past where they meet nothing of it is left. A straight edge's extremes are its vertices; a curved edge or face is held to
+    // its tight box's corners, which can only overstate it, so a curve that may reach past fails the test
+    private static bool Between(Shape input, Point3D onPlane, Direction3D outward, double gap, double tolerance)
+    {
+        var inward = new Vector3D(outward) * -1;
+        bool Within(Point3D p)
+        {
+            double depth = new Vector3D(onPlane, p).Dot(inward);
+            return depth >= -tolerance && depth <= gap + tolerance;
+        }
+        bool BoxWithin(BoundingBox box) =>
+            box.IsEmpty || (Within(box.Min) && Within(box.Max)
+                            && Within(new Point3D(box.Min.X, box.Min.Y, box.Max.Z)) && Within(new Point3D(box.Min.X, box.Max.Y, box.Min.Z))
+                            && Within(new Point3D(box.Max.X, box.Min.Y, box.Min.Z)) && Within(new Point3D(box.Max.X, box.Max.Y, box.Min.Z))
+                            && Within(new Point3D(box.Max.X, box.Min.Y, box.Max.Z)) && Within(new Point3D(box.Min.X, box.Max.Y, box.Max.Z)));
+        foreach (Edge edge in input.AllEdges())
+        {
+            bool straight = !edge.IsDegenerated && new EdgeCurveAdaptor(edge).GetType() == CurveKind.Line;
+            if (straight ? !edge.AllVertices().All(v => Within(v.Point)) : !BoxWithin(edge.BoundingBox(optimal: true)))
+            {
+                return false;
+            }
+        }
+        foreach (Face face in input.AllFaces())
+        {
+            if (new FaceSurfaceAdaptor(face).GetType() != SurfaceKind.Plane && !BoxWithin(face.BoundingBox(optimal: true)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Whether the centre of a face, carried across the gap against its outward normal, lands on the other face, with the solid

@@ -13,12 +13,19 @@ entry says. **Empty means not known which, never "none":** a failure that names 
 should show it without pointing at any part of the model rather than as a failure of nothing. Kerf doesn't fill an empty
 list with a guess (every edge given, say), since a program would draw innocent shapes as failing.
 
-**Values' names** have a code's form. Two are shared, as `DiagnosticValue`'s constants:
+**Values' names** have a code's form. Three are shared, as `DiagnosticValue`'s constants, and **a shared name makes one
+promise, the same for every code that carries it:**
 
 | Name | Meaning | Carried by |
 |---|---|---|
-| `limit` | The most a size can be: above it, it can't fit (at it, it may not be buildable either) | `fillet.too-large`, `offset.faces-meet`, `offset.too-large` (where the face's own geometry gives it, not a freeform face's samples) |
-| `step` | Which step of a sequence, from 0 | `modeling.selector-not-applicable` |
+| `limit` | Where the operation stops working: a size a thousandth under it builds, and no size beyond it can. At it exactly, the code says. Carried only where Kerf knows both sides, from the geometry, never as a guess | `fillet.too-large`; `offset.too-large` for a face thickened, where the surface's own geometry gives the radius; `offset.faces-meet` for a solid offset (not a wall) of a convex solid of flat faces that holds a ball of that radius halfway between the two |
+| `bound` | A size no more than which can work: beyond it the operation can't succeed, but less may still fail, as the real limit may be lower and isn't known. Offer less, never more, and don't present it as what fits | `offset.faces-meet` where the whole solid lies between the two faces' planes but `limit` isn't proved (a wall, whose check of volume can't see a cavity under a ten-thousandth of it; a curved face; a solid another face closes up in first); `offset.too-large` for a freeform face thickened (the least radius at the points sampled, which a sharper bend between them can undercut) |
+| `step` | Which step of a sequence, counted from 0: always a whole number, held as a double as every value is | `modeling.selector-not-applicable` |
+
+A code that carries neither `limit` nor `bound` gives no size it knows to be either, even where its message names one:
+`offset.too-large` on an offset or wall (the face could rightly have gone, as a rounded box's edges do offset past their
+radius), and `offset.faces-meet` where the solid goes on past the two faces (an L's thin arm, past which the block is
+offset on).
 
 **The form of a code:** lower case, dot-separated words of letters, digits and hyphens, the first word the area:
 `boolean.self-interfering-shape`, `construction.disconnected-wire`. `DiagnosticCode` refuses anything else.
@@ -299,15 +306,15 @@ own. Those a program is likely to test for are static properties of the operatio
 | `construction.transform-failed` | `ShapeTransforms` | The transformation couldn't be applied |
 | `construction.projection-empty` | `ShapeProjections` | The projection doesn't meet the shape |
 | `boolean.empty-result` | `BooleanOperations` (warning) | The result is empty |
-| `fillet.too-large` | `FilletOperations` (3D fillets and chamfers) | The size doesn't fit: more than the width of a face beside the edges, or than the tightest convex arc in one, or just that where it can't be built yet. It names the edges that don't fit and, where the message gives the most that fits, carries it as `limit` (`FilletOperations.TooLarge`; Swarf's request 14) |
+| `fillet.too-large` | `FilletOperations` (3D fillets and chamfers) | The size doesn't fit: more than the width of a face beside the edges, or than the tightest convex arc in one, or just that where it can't be built yet. It names the edges that don't fit (at the limit, those at it) and, where the message gives the most that fits, carries it as `limit`: tested built a thousandth under it and refused a thousandth over, at three sizes of part, against a face's width (one length or two), a convex face's inset and a convex arc (`FilletOperations.TooLarge`; Swarf's request 14) |
 | `fillet.<status>` | `Fillet2D`, `Chamfer2D` | `ChFi2d_ConstructionError` in kebab case (`fillet.computation-error`), with the corner |
 | `offset.not-planar` | `Offset2D` | The planar offset couldn't be built |
 | `offset.not-at-distance` | `Offset2D` | The planar offset was made but isn't at its distance from the wire everywhere, so it's refused (decisions 2279, 2281) |
 | `offset.crosses-itself` | `Offset2D` | The planar offset was made but crosses itself, or one of its loops crosses another, so it's refused; the message says where (decision 2422) |
 | `offset.wrong-side` | `Offset2D` | The planar offset of closed wires was made but a loop of it lies on the other side of the wires than asked (inside for outwards, outside for inwards), so it's refused; the message says where (decision 2443) |
 | `offset.join-changed` | `Offset`, `Hollow` (warning) | Round joins failed at an apex, so the result was made with mitred joins, and passed its checks |
-| `offset.faces-meet` | `Offset`, `ThickSolid`, `Hollow` | Faces moved inwards meet the faces facing them across the solid (two planar faces, at half the gap; a face and an opening facing it, at the gap): an offset, thick or hollow solid that was wrong or made nothing, where such a pair is found. It names the pair that meets first and carries where as `limit`; the measure's own error follows (`OffsetOperations.FacesMeet`; Swarf's request 14) |
-| `offset.too-large` | `Thicken`, `Offset`, `ThickSolid`, `Hollow` | A face would be moved past a centre it curves about (a cylinder's or cone's axis, a sphere's centre, a torus's tube or axis), where its offset turns inside out: a face thickened that far is refused, saying the most that fits; an offset, wall or shell's thickening that still holds a face moved past it fails, carrying what was made (decision 2582) |
+| `offset.faces-meet` | `Offset`, `ThickSolid`, `Hollow` | Faces moved inwards meet the faces facing them across the solid (two planar faces, at half the gap; a face and an opening facing it, at the gap), or come within a hundredth of it: an offset, thick or hollow solid that was wrong or made nothing, where such a pair is found. It names the pair that meets first. Where the whole solid lies between their planes it carries where they meet: as `limit` for a solid offset (not a wall) of a convex solid of flat faces holding a ball of that radius halfway between them, otherwise as `bound`; where the solid goes on past them, no size. It is the first error ahead of a result found wrong or not valid, or of `offset.failed`; after any other status the kernel gave (`OffsetOperations.FacesMeet`; Swarf's request 14) |
+| `offset.too-large` | `Thicken`, `Offset`, `ThickSolid`, `Hollow` | A face would be moved past a centre it curves about (a cylinder's or cone's axis, a sphere's centre, a torus's tube or axis), where its offset turns inside out: a face thickened that far is refused, saying the most that fits, carried as `limit` (as `bound` for a freeform face's sampled radius); an offset, wall or shell's thickening that still holds a face moved past it fails, carrying what was made and no size (decision 2582) |
 | `draft.face-failed` | `FeatureOperations.Draft` | A face can't be drafted, with the face |
 | `feature.failed` | `FeatureOperations` | A feature failed with no status |
 | `meshing.faces-not-meshed` | `Mesher` (warning) | Some faces couldn't be meshed: they have no triangles |

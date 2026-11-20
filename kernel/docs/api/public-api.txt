@@ -182,6 +182,7 @@ public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public override string ToString()
 public readonly record struct Kerf.DiagnosticValue : IEquatable<DiagnosticValue>
   public DiagnosticValue(string name, double value)
+  public const string Bound = "bound"
   public const string Limit = "limit"
   public const string Step = "step"
   public double Value { get; }

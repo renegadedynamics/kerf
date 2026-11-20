@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Offsets;
@@ -72,16 +73,23 @@ public static class OffsetOperations
 
     /// <summary>The distance passes a centre a face curves about, where its offset turns inside out: a face thickened towards
     /// its axis or centre by its radius or more (the message says the most that fits), or an offset or wall that still holds
-    /// such a face, carrying it: <c>offset.too-large</c>. Where the face's own geometry gives the most that fits (not a
-    /// freeform face's samples), it is the <see cref="DiagnosticValue.Limit"/> value.</summary>
+    /// such a face, carrying it: <c>offset.too-large</c>. A face thickened carries the radius as its
+    /// <see cref="DiagnosticValue.Limit"/> where the surface's own geometry gives it (thickening is refused past it, and builds
+    /// under it), and as its <see cref="DiagnosticValue.Bound"/> where only a freeform face's samples do. An offset or wall
+    /// carries no size: the face could rightly have gone, as a rounded box's edges do, so the radius is where that face turns
+    /// inside out, not where the operation stops working.</summary>
     public static DiagnosticCode TooLarge { get; } = new("offset.too-large");
 
     /// <summary>
-    /// Faces moved inwards meet the faces facing them across the solid, so nothing is left between them: a wall as thick as
-    /// half the gap between two opposite planar faces, or the whole gap from a face to an opening facing it, or a solid
-    /// shrunk that far: <c>offset.faces-meet</c>. The failure of an offset, thick or hollow solid inwards that was wrong or
-    /// made nothing, where two such faces are found; it names them, and carries where they meet as its
-    /// <see cref="DiagnosticValue.Limit"/> value: the most that fits is less than that.
+    /// Faces moved inwards meet the faces facing them across the solid, or come within a hundredth of it, so nothing (or too
+    /// little to make) is left between them: a wall as thick as half the gap between two opposite planar faces, or the whole
+    /// gap from a face to an opening facing it, or a solid shrunk that far: <c>offset.faces-meet</c>. The failure of an offset,
+    /// thick or hollow solid inwards that was wrong or made nothing, where two such faces are found; it names them. Where the
+    /// whole solid lies between their planes, so nothing is left past where they meet, it carries that distance: as its
+    /// <see cref="DiagnosticValue.Limit"/> where the geometry proves every smaller distance leaves a solid (an offset, not a wall,
+    /// of a convex solid of flat faces that holds a ball of that radius halfway between the two), otherwise as its
+    /// <see cref="DiagnosticValue.Bound"/>. Where the solid goes on past them, it carries no size. It is the first error ahead of
+    /// a result found wrong or of <see cref="Failed"/>; after any other failure the kernel reported, which stays first.
     /// </summary>
     public static DiagnosticCode FacesMeet { get; } = new("offset.faces-meet");
 
@@ -270,11 +278,16 @@ public static class OffsetOperations
         // (Swarf's request 14); a face moved past its centre keeps its own account
         if (wrong is not { } known || known.Code == DiagnosticCode.InvalidResult)
         {
-            if (OffsetLimits.FacesMeet(input, openings, distance, what) is { } meet)
+            if (OffsetLimits.FacesMeet(input, openings, distance, what, isWall, cancellationToken) is { } meet)
             {
-                return wrong is null
-                    ? Result<Built<T>>.Failure([meet, .. made.Diagnostics])
-                    : Result<Built<T>>.Invalid(built!, [meet, wrong, .. made.Diagnostics]);
+                if (wrong is not null)
+                {
+                    return Result<Built<T>>.Invalid(built!, [meet, wrong, .. made.Diagnostics]);
+                }
+                // A result the validity check refused still carries what was made
+                return made.TryGetInvalid(out Built<T>? invalid)
+                    ? Result<Built<T>>.Invalid(invalid, FacesMeetPlaced(meet, made.Diagnostics))
+                    : Result<Built<T>>.Failure(FacesMeetPlaced(meet, made.Diagnostics));
             }
         }
         return wrong is null ? made : Result<Built<T>>.Invalid(built!, wrong, made.Diagnostics);
@@ -286,6 +299,17 @@ public static class OffsetOperations
                    ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what);
         }
     }
+
+    /// <summary>
+    /// <paramref name="meet"/> among what a build that failed <paramref name="reported"/>: first only ahead of a failure that
+    /// says no more than that nothing was made (<see cref="Failed"/>: no shape, not done, or an unknown error) or that what was
+    /// made isn't valid (<c>result.invalid</c>, Kerf's own check, as for a result found wrong); any other status the kernel
+    /// gave says more, and stays the first error, this after it.
+    /// </summary>
+    internal static ImmutableArray<Diagnostic> FacesMeetPlaced(Diagnostic meet, ImmutableArray<Diagnostic> reported) =>
+        reported.FirstOrDefault(static d => d.IsError) is not { } first || first.Code == Failed || first.Code == DiagnosticCode.InvalidResult
+            ? [meet, .. reported]
+            : [.. reported, meet];
 
     // What became of a shape in an offset
     private static Func<Shape, IEnumerable<Shape>> Images(ShapeHistory history) => s => history.Generated(s).Concat(history.Modified(s));

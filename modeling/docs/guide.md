@@ -353,11 +353,16 @@ inwards by more than its radius did, fails with `offset.too-large`, carrying wha
 
 **A shell too thick for the solid.** Hollowing a box 20 tall and 30 wide by 16 with its top open makes walls that meet:
 the two sides 30 apart meet at 15. It fails with the kernel's `offset.faces-meet`, naming the two faces and carrying 15
-as its `limit` value ("… two faces facing each other 30 apart meet at 15, so the most that fits is less than that."),
-where it was a `result.invalid` about volumes. A face moved to an opening facing it (the bottom of a box 10 tall,
-hollowed by 11 with its top open) and a solid shrunk until its faces meet say the same. Only planar faces facing each
-other across the solid are looked for, and only once the result is known to be wrong, so a shell too thick for
-curved walls still fails as before.
+as its `bound` value ("… two faces facing each other 30 apart meet at 15, so no more than that can fit, and less may
+not either."), where it was a `result.invalid` about volumes. A bound, not a limit: no wall past 15 can be made, but
+the check of a wall can't see a cavity under a ten-thousandth of the volume, so 14.99 fails too (saying the faces "come
+within 0.02 of each other"). A face moved to an opening facing it (the bottom of a box 10 tall, hollowed by 11 with its
+top open) says the same. A box shrunk until its top and bottom meet (`Offset` by −11 of a box 20 tall) carries 10 as
+its `limit`: every face flat, the box convex and holding a ball of radius 10 between them, so every smaller distance
+leaves a solid (9.999 builds). Where the solid goes on past the two faces (an L's thin arm, past which its block is
+offset on) no size is carried at all, and with a curved face only a bound. Only planar faces facing each other across
+the solid are looked for, and only once the result is known to be wrong or not made, so a shell too thick for curved
+walls still fails as before.
 
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With
@@ -447,9 +452,12 @@ Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException,
   is stable, for code to test: `modeling.fillet-failed`, `modeling.offset-failed`, `meshing.failed` and so on.
 - **A program reads the code, the shapes and the values, not the words,** which may be reworded. `Shapes` are the
   sub-shapes concerned (here the edges that don't fit, on the layer's error and on the kernel's `fillet.too-large`
-  after it), and `Values` the numbers, by name: the most that fits is `limit` on `fillet.too-large` and
-  `offset.faces-meet`, the failing step's index is `step` on `modeling.selector-not-applicable`.
-  [diagnostics.md](../../kernel/docs/api/diagnostics.md) lists what each code carries.
+  after it), and `Values` the numbers, by name: `limit` where Kerf knows the most that fits (a size a thousandth
+  under it builds, none beyond it can: `fillet.too-large`, often `offset.faces-meet`), `bound` where it knows only that
+  nothing beyond can work (less may still fail: offer less, never present it as what fits), and the failing step's
+  index, a whole number, as `step` on `modeling.selector-not-applicable`. **Empty `Shapes` means not known which,**
+  never "none": Kerf names only what it knows. [diagnostics.md](../../kernel/docs/api/diagnostics.md) lists what each
+  code carries.
 
 ```csharp
 var tooLarge = tooBig.Diagnostics.First(d => d.Code == FilletOperations.TooLarge);
