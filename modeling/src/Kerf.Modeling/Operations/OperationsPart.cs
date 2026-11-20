@@ -29,12 +29,11 @@ public static partial class Operations
     /// The solid the faces were taken from, with a draft of <paramref name="angle"/> degrees applied to the faces about
     /// <paramref name="neutralPlane"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// A face isn't a plane, cylinder or cone, or the faces' shape isn't a single solid.
-    /// </exception>
+    /// <exception cref="ArgumentException">The faces' shape isn't a single solid.</exception>
     /// <returns>
-    /// The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made, or
-    /// <see cref="ModelingDiagnostics.ForeignSelection"/> if a face isn't the target's own.
+    /// The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made, a face
+    /// isn't a plane, cylinder or cone (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
+    /// face isn't the target's own.
     /// </returns>
     public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
         Failures.Try(() => DraftOrThrow(TargetOf(faces, "draft"), faces, neutralPlane, angle));
@@ -54,9 +53,15 @@ public static partial class Operations
 
         GeomType[] validGeomTypes = [GeomType.Plane, GeomType.Cylinder, GeomType.Cone];
         var unsupported = faceList.Where(f => !validGeomTypes.Contains(f.GeomType)).ToList();
+        // A face of another kind is the selection's failure, as one the kernel can't draft is, naming the faces (Swarf's request 14)
         if (unsupported.Count > 0)
-            throw new ArgumentException("Draft not supported on face(s) with geometry: "
-                                        + string.Join(", ", unsupported.Select(f => f.GeomType.ToString().ToUpperInvariant()).Distinct()));
+        {
+            var kinds = string.Join(", ", unsupported.Select(f => f.GeomType.ToString()).Distinct());
+            throw Failures.Expected(ModelingDiagnostics.DraftFailed,
+                                    faceList.Count == 1 ? $"The face to draft is a {kinds}: a draft takes planes, cylinders and cones only."
+                                    : $"{unsupported.Count} of the {faceList.Count} faces to draft {(unsupported.Count == 1 ? "is" : "are")} of a kind a draft doesn't take ({kinds}): it takes planes, cylinders and cones only.",
+                                    shapes: [.. unsupported.Select(f => (Shape)f)]);
+        }
 
         // Check that the faces are of the one Solid
         var parentSolids = target.Solids();

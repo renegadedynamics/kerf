@@ -35,7 +35,10 @@ public static class ModelingDiagnostics
     /// <summary>A loft was invalid and couldn't be recovered: <c>modeling.loft-failed</c>.</summary>
     public static DiagnosticCode LoftFailed { get; } = new("modeling.loft-failed");
 
-    /// <summary>A draft couldn't be added to a face, or the drafted solid failed; the face is the diagnostic's shape: <c>modeling.draft-failed</c>.</summary>
+    /// <summary>
+    /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
+    /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
+    /// </summary>
     public static DiagnosticCode DraftFailed { get; } = new("modeling.draft-failed");
 
     /// <summary>A spline couldn't be interpolated or approximated through the points: <c>modeling.spline-failed</c>.</summary>

@@ -54,4 +54,24 @@ public class FailuresAsDataTests
         Assert.Equal(third.Count, r.Error.Shapes.Length);
         Assert.True(r.Error.Shapes[0].IsSame(third[0]));
     }
+
+    [Fact]
+    public void A_draft_of_a_face_it_cant_take_fails_naming_the_faces()
+    {
+        // Threw ArgumentException "Draft not supported on face(s) with geometry: SPHERE", with no code and no face
+        var sphere = new Sphere(10);
+        var r = Draft(sphere, sphere.Faces(), Plane.XY, 5);
+        Assert.Equal(ModelingDiagnostics.DraftFailed, r.Error!.Code);
+        Assert.Equal("The face to draft is a Sphere: a draft takes planes, cylinders and cones only.", r.Error.Message);
+        Assert.Single(r.Error.Shapes);
+
+        // A box with a sphere on top: the sphere's face among the box's sides
+        Part ball = new Box(20, 20, 20) + new Pos(0, 0, 10) * new Sphere(5);
+        var faces = ball.Faces().Where(f => f.GeomType != GeomType.Plane || Math.Abs(f.NormalAt().Z) < 1e-9).ToList();
+        var mixed = Draft(ball, faces, Plane.XY, 5);
+        Assert.Equal(ModelingDiagnostics.DraftFailed, mixed.Error!.Code);
+        Assert.Equal($"1 of the {faces.Count} faces to draft is of a kind a draft doesn't take (Sphere): it takes planes, cylinders and cones only.",
+                     mixed.Error.Message);
+        Assert.Equal(GeomType.Sphere, ((Face)Assert.Single(mixed.Error.Shapes)).GeomType);
+    }
 }
