@@ -782,6 +782,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode DxfTextAsOutlines { get; }
   public static DiagnosticCode FilletFailed { get; }
   public static DiagnosticCode ForeignSelection { get; }
+  public static DiagnosticCode HoleChangedSolids { get; }
   public static DiagnosticCode HoleFailed { get; }
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode KernelInvalidArgument { get; }
@@ -913,7 +914,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Chamfer(Shape target, Edge edge, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
   public static Result<Part> Chamfer(Shape target, IEnumerable<Edge> edges, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
   public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Location> at, double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default)
-  public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Location> at, double radius, double counterSinkRadius, double? depth = default, double counterSinkAngle = 82)
+  public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Location> at, double radius, double counterSinkRadius, double counterSinkAngle, double? depth = default)
   public static Result<Part> CutHole(Part part, IEnumerable<Location> at, double radius, double? depth = default)
   public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle)
   public static Result<Part> Draft(Shape target, Face face, Plane neutralPlane, double angle)
