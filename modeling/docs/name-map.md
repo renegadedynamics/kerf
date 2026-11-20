@@ -238,10 +238,11 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
   given none, and Kerf has no builders, so a hole given none threw `ArgumentException` "No depth provided", as
   build123d's does outside a builder. A hole into a part, through or blind, is `CutHole`, `CutCounterBoreHole` or
   `CutCounterSinkHole`, which take the part and the holes' locations. Through, they cut all of the part ahead of the
-  start plane along the hole's axis, and behind it only the sliver of a tilted or curved start face the start is on,
-  where build123d's plain `Hole` reaches its builder's largest size both ways and its counterbore and countersink as far
-  behind; a hole that starts inside the part or in the air off it, points into it, removes nothing, has nowhere for its
-  head to sit or removes it all fails with `modeling.hole-failed`; and `CutCounterSinkHole`'s angle has no default and
+  start plane along the hole's axis, and behind it only what lies between the start plane and the surface of the face
+  it starts on (the wedge of a tilted or curved start face), where build123d's plain `Hole` reaches its builder's
+  largest size both ways and its counterbore and countersink as far behind; a hole that starts inside the part, on no
+  face's surface or in a concave corner, points into it, removes nothing, has no seat for its head or removes it all
+  fails with `modeling.hole-failed`; and `CutCounterSinkHole`'s angle has no default and
   comes before the depth, where build123d's `CounterSinkHole` defaults it to 82 after the depth (decision 9901).
 - `Wire.MakePolygon(…, close: true)` closes a polygon whose ends are 1e-7 to 1e-6 apart, which build123d leaves open
   (kernel decision 1994).
