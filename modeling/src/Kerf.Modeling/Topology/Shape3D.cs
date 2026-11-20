@@ -353,7 +353,7 @@ public static partial class Shape3DExtensions
                                          var outward = openings.Count == 0 && thickness > 0 ? repaired.Reversed() : repaired;
                                          // The repair can't put back a face's offset the kernel left out
                                          return OffsetVolumes.Check(shape, thickness, options.Join, outward, what, isWall: openings.Count > 0)
-                                                ?? OffsetVolumes.CheckFaces(shape, thickness, outward, openings, what);
+                                                ?? OffsetVolumes.CheckFaces(shape, thickness, options.Join, outward, openings, what);
                                      });
         if (made.IsSuccess)
             foreach (var warning in made.Diagnostics)

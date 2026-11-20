@@ -92,6 +92,29 @@ public class OffsetFaceLeftOutTests
     }
 
     [Fact]
+    public void A_pocket_and_a_boss_either_side_of_where_nothing_is_left()
+    {
+        // The pocket's box shrunk by d keeps its bottom corners, (±(20 - d), ±(15 - d), -10 + d), longest from the pocket grown by
+        // d: they are 15 - d, 10 - d and 12 - d from the pocket's corner, so something is left while (15 - d)² + (10 - d)² +
+        // (12 - d)² > d², up to d = (74 - √1724) / 4 = 8.1199. At 8.1 each corner keeps a sliver cut off by a sphere of radius
+        // 8.1 about the pocket's corner, 8.1505 from it: nearly a tetrahedron, δ³ / (6·nx·ny·nz) with δ = 0.0505 and n =
+        // (6.9, 1.9, 3.9) / 8.1505, 2.27e-4, a little more for the sphere's curve: about 9.1e-4 in four solids
+        Part pocket = new Box(40, 30, 20) - new Pos(0, 0, 6) * new Box(10, 10, 8);
+        var under = Offset(pocket, -8.1);
+        Assert.True(under.IsSuccess, under.Error?.Message);
+        Assert.Equal(4, under.Value.Solids().Count);
+        Assert.InRange(under.Value.Volume, 9.1e-4, 9.6e-4);
+        // Just past it nothing is left; Kerf gave 1201.35 at 8.15
+        Assert.True(LeftOut(Offset(pocket, -8.15)));
+        // Under the boss the axis is furthest from the outside: z + 5 above the bottom and √(9 + (5 - z)²) from the rim it
+        // stands on, equal at z = 0.45, so something is left up to d = 5.45. At 5.4 that is a lens from z = 0.4 to 0.51, at
+        // most 0.172 across, about 0.0034; Kerf gives 39.5, the lens inside the rim's round join, so it is loud on both sides
+        Part boss = new Box(40, 30, 10) + new Pos(0, 0, 7.5) * new Cylinder(3, 5);
+        Assert.True(LeftOut(Offset(boss, -5.4)));
+        Assert.True(LeftOut(Offset(boss, -5.5)));
+    }
+
+    [Fact]
     public void Faces_that_rightly_go_still_build()
     {
         // A box rounded at 2 on every edge, shrunk by 3: the rounds close up and go, leaving a box 34 × 24 × 14
