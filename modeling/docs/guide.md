@@ -362,7 +362,20 @@ its `limit`: every face flat, the box convex and holding a ball of radius 10 bet
 leaves a solid (9.999 builds). Where the solid goes on past the two faces (an L's thin arm, past which its block is
 offset on) no size is carried at all, and with a curved face only a bound. Only planar faces facing each other across
 the solid are looked for, and only once the result is known to be wrong or not made, so a shell too thick for curved
-walls still fails as before.
+walls still fails as before. Once a pair that holds the whole solid between it has met, that pair is named, as it says
+why nothing is left: the L by −11 names its block's faces 20 apart, carrying 10 as its `bound`, not its arm's.
+
+**An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
+valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along
+it, 4 below the middle, shrunk by 9, came back as the box shrunk to 22 × 12 × 2 with no hole, where the grown hole takes
+everything from about 7.88 on; a plate with 50 fins shrunk by 2.6 left 48 slivers where nothing should be. Each offset,
+shell and thickened face is now checked for this: points of every face of the input (and, for an offset, of every edge
+between two faces) are carried along the normal by just under the distance, and no face of a right result can cross
+that way. One that does fails with the kernel's `offset.face-left-out`, naming the faces or edges of the input whose
+offset was left out ("The thick solid is wrong: it keeps material 1.5 from a cylindrical face of radius 1.5, nearer
+than the 9 it was moved inwards, so that face's offset was left out."), carrying what was made and no size, behind
+`offset.faces-meet` where two flat faces have met too. A face that rightly goes, as a rounded box's edges do or a fin
+thinner than twice the distance, passes. Only those points are tried, so a pass isn't a proof.
 
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With
