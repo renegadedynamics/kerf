@@ -19,7 +19,9 @@
   nowhere else, and not hold the point behind the face. Every point found on the wrong side is classified again first,
   so a failure is a proof; a pass is not: a feature between the points tried, material missing near a freeform face or
   within the distance of a face, and material kept further than the distance outside an offset outwards can still pass.
-  A face that rightly goes (a rounded edge past its radius, a fin thinner than twice the distance) passes. It costs, on
+  A face that rightly goes (a rounded edge past its radius, a fin thinner than twice the distance) passes. Every
+  `OffsetMode` is checked by the same rules: the engine builds the skin whatever mode is asked (as OCCT does), which
+  tests show for `Pipe` and `RectoVerso`. It costs, on
   success in the cases measured, 1.3% to 11.8% of the operation's time and 0.8% to 54.7% more allocation (54.7% on a
   plate with 64 holes offset outwards by 1, a box's shell 11.8% of the time).
 - **A result that couldn't be checked so says, with the new warning `offset.unverified` (`OffsetOperations.Unverified`)**

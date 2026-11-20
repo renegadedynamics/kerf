@@ -24,7 +24,8 @@ public sealed record OffsetOptions
     /// <summary>The coincidence tolerance.</summary>
     public double Tolerance { get; init; } = 1e-4;
 
-    /// <summary>What is offset: the skin (the default), a pipe, or both sides.</summary>
+    /// <summary>What is offset: the skin (the default), a pipe, or both sides. As in OCCT, only the skin is built: the engine
+    /// takes the mode and doesn't use it, so a pipe or both sides gives the skin offset, and is checked as one.</summary>
     public OffsetMode Mode { get; init; } = OffsetMode.Skin;
 
     /// <summary>How the gaps between the offset faces are filled: arcs (pipes and spheres), or by extending and
