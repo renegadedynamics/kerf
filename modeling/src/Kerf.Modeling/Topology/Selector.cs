@@ -30,6 +30,11 @@ public sealed class Selector : IEquatable<Selector>
     public IReadOnlyList<Step> Steps { get; }
 
     /// <summary>The sub-shapes of <paramref name="shape"/> this selects.</summary>
+    /// <exception cref="ModelingException">
+    /// A step can't be applied to the shapes it was given (<see cref="ModelingDiagnostics.SelectorNotApplicable"/>): a group by
+    /// radius over straight edges, say, as when the model a selector was kept for has changed. The error names the step, as its
+    /// <see cref="DiagnosticValue.Step"/> value (from 0) and in words, and carries the shapes the step couldn't measure.
+    /// </exception>
     public ShapeList<Shape> Apply(Shape shape)
     {
         var selected = Of switch
@@ -38,9 +43,44 @@ public sealed class Selector : IEquatable<Selector>
             ShapeType.Edge => shape.Edges().Upcast(),
             _ => shape.Vertices().Upcast(),
         };
-        foreach (var step in Steps)
-            selected = step.Apply(selected);
+        for (int i = 0; i < Steps.Count; i++)
+        {
+            try
+            {
+                selected = Steps[i].Apply(selected);
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException || Failures.IsKernelFailure(e))
+            {
+                throw NotApplicable(i, selected, e);
+            }
+        }
         return selected;
+    }
+
+    // A step that threw, said as the selector's failure: which step, and which of the shapes it was given it can't measure, each
+    // tried alone (so only when it has failed)
+    private ModelingException NotApplicable(int index, ShapeList<Shape> given, Exception failure)
+    {
+        var step = Steps[index];
+        Shape[] unsuited = [.. given.Where(s =>
+        {
+            try
+            {
+                step.Apply(new ShapeList<Shape>([s]));
+                return false;
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException || Failures.IsKernelFailure(e))
+            {
+                return true;
+            }
+        })];
+        var kind = Of switch { ShapeType.Face => "face", ShapeType.Edge => "edge", _ => "vertex" };
+        var them = given.Count == 1 ? $"the {kind}" : $"{(unsuited.Length == given.Count ? "all" : unsuited.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))} of the {given.Count} {(kind == "vertex" ? "vertices" : kind + "s")}";
+        var error = Diagnostic.Error(ModelingDiagnostics.SelectorNotApplicable,
+                                     $"Step {index + 1} of {this}, {step}, can't be applied to {them} it was given: {failure.Message}")
+                              .WithShapes(unsuited)
+                              .WithValue(DiagnosticValue.Step, index);
+        return Failures.Failed([error], failure);
     }
 
     /// <summary>The selector as C#: <c>Faces().GroupBy(Axis.Z).Last()</c>.</summary>

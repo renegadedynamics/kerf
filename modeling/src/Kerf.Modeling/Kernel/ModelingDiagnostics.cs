@@ -114,6 +114,14 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode NotCleaned { get; } = new("modeling.not-cleaned");
 
+    /// <summary>
+    /// A step of a <see cref="Selector"/> can't be applied to the shapes it was given: a group by radius over straight edges,
+    /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> throws it as a
+    /// <see cref="ModelingException"/>, whose error carries the step's index, from 0, as its <see cref="DiagnosticValue.Step"/>
+    /// value, and the shapes the step couldn't measure: <c>modeling.selector-not-applicable</c>.
+    /// </summary>
+    public static DiagnosticCode SelectorNotApplicable { get; } = new("modeling.selector-not-applicable");
+
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");
 
