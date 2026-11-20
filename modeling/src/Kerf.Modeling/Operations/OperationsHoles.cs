@@ -287,11 +287,20 @@ public static partial class Operations
                     var flush = faces.Any(f => Flush(f, z, widest, tolerance));
                     var quadric = faces.All(f => f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere);
                     if (!flush && !quadric)
-                        throw Refused($"{where} starts on {Kind(faces.First(f => !(f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere)).Kind)} " +
-                                      "face, and some of the part stands behind its start plane inside its outline. What lies between the plane and " +
-                                      "a face of that kind can't be told soundly, so a hole on one is cut only where nothing stands there, as when " +
-                                      "square to a face that curves away from it. Start the hole square to the face, or on a flat, cylindrical, conical " +
-                                      "or spherical face.");
+                    {
+                        // On a torus or a free-form face a line along the axis can cross the surface more than twice, so a piece
+                        // behind the plane bounded by the face and nothing else may still be the far side of the same face (the
+                        // other side of a torus's ring), and what is wedge can't be told from what stands proud. A piece that
+                        // doesn't meet the start face at all is no part of its wedge, which the face bounds, and is left alone,
+                        // as behind a flat face (a far arm, a separate boss); any that meets it can't be decided, and fails
+                        var odd = faces.First(f => !(f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere));
+                        if (behind.Any(piece => faces.Any(f => piece.DistanceTo(f.Face.AsShape()) <= within)))
+                            throw Refused($"{where} starts on {Kind(odd.Kind)} face, and some of the part behind its start plane inside its outline " +
+                                          "meets that face. On a face of that kind a line can cross the surface more than twice, so what lies between " +
+                                          "the plane and the face can't be told soundly from what stands beyond it, and none of it is cut. Start the " +
+                                          "hole square to the face where it curves away from the start, or on a flat, cylindrical, conical or spherical face.");
+                        whole = false;
+                    }
                     else
                     {
                         // What the part has behind the plane is all wedge if every face of it lies on the start face's surface, the

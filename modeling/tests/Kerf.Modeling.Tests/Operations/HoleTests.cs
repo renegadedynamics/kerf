@@ -653,6 +653,40 @@ public class HoleTests
         Near(480, Within(Cut(CutHole(rod, [At(10, 0, 0, zx: 1, zz: 0)], 2), volume - removed, 1e-6), boss));
     }
 
+    // ---- A free-form start face ----
+
+    // A U bracket seen from above, 30 tall (z 0 to 30): a base y 0 to 10 across x -20 to 20, a far arm x 15 to 20 and a near
+    // arm x -20 to -15, both y 10 to 40, the near arm's inner face a spline through (-15, 10), (-13, 25) and (-15, 40),
+    // bulging towards the far arm, its normal +x at its middle by symmetry. And the far arm, to show it untouched
+    private static (Part Part, Part FarArm) SplineBracket()
+    {
+        Point3D P(double x, double y) => new(x, y, 0);
+        var profile = Wire.Make([Edge.MakeLine(P(-20, 0), P(20, 0)), Edge.MakeLine(P(20, 0), P(20, 40)), Edge.MakeLine(P(20, 40), P(15, 40)),
+                                 Edge.MakeLine(P(15, 40), P(15, 10)), Edge.MakeLine(P(15, 10), P(-15, 10)),
+                                 Edge.MakeSpline([P(-15, 10), P(-13, 25), P(-15, 40)]),
+                                 Edge.MakeLine(P(-15, 40), P(-20, 40)), Edge.MakeLine(P(-20, 40), P(-20, 0))]);
+        return (new Part(Solid.Extrude(Face.Make(profile), new Vector3D(0, 0, 30))), new Pos(17.5, 25, 15) * new Box(5, 30, 30));
+    }
+
+    [Fact]
+    public void A_hole_square_to_a_free_form_face_leaves_a_far_arm_alone()
+    {
+        // A hole of radius 2 square to the spline face at its middle, (-13, 25, 15), out through the near arm along -x. The
+        // face curves away from the start plane, so nothing of it is behind; the far arm is, inside the outline, but meets
+        // the face nowhere, and is left alone. This failed, the start on a free-form face with some of the part behind its
+        // plane. The hole removes what the near arm has inside the cylinder ahead of the start, by a Boolean of its own
+        var (bracket, farArm) = SplineBracket();
+        Assert.Contains(bracket.Faces(), f => f.ToSurface().Kind is not (SurfaceKind.Plane or SurfaceKind.Cylinder));
+        var at = At(-13, 25, 15, zx: 1, zz: 0);
+        var ahead = bracket.Common(Solid.MakeCylinder(2, 50, new Plane(new Point3D(-13, 25, 15), zDir: new Vector3D(-1, 0, 0)))).Value.Volume;
+        Assert.True(ahead > 4 * Math.PI * 5);
+        Near(4500, Within(Cut(CutHole(bracket, [at], 2), bracket.Volume - ahead), farArm));
+        // Tilted 30 degrees towards +y, the face rises behind the start plane on one side of the start: that piece of the
+        // part behind the plane meets the face, and on a free-form face what lies between the plane and it can't be told
+        // from what stands beyond it, so the hole fails
+        Fails(CutHole(bracket, [At(-13, 25, 15, zx: Cos30, zy: 0.5, zz: 0)], 2), "meets that face. On a face of that kind a line can cross the surface more than twice");
+    }
+
     // ---- A head's seat is a face ----
 
     [Fact]
