@@ -238,7 +238,8 @@ internal static class OffsetLimits
     /// <summary>
     /// The error if moving <paramref name="input"/>'s faces inwards by <paramref name="distance"/> (negative) brings two planar
     /// faces facing each other across the solid together, or one to an opening facing it, or to within a hundredth of that, or
-    /// null: the pair that meets first, named. Two faces count only where they're opposite (their outward normals opposed),
+    /// null: the pair that meets first, named, or a pair that has met with the whole solid between its planes, which says why
+    /// nothing is left. Two faces count only where they're opposite (their outward normals opposed),
     /// the solid lies between them, and the centre of one, carried straight across, is on the other: what is checked, not
     /// proved of every point, so it's said only of a result already found wrong or not made.
     /// </summary>
@@ -307,13 +308,25 @@ internal static class OffsetLimits
             }
         }
         pairs.Sort(static (x, y) => x.Limit.CompareTo(y.Limit));
+        // The pair that meets first, unless a pair that has met holds the whole solid between its planes, so that nothing is
+        // left: that says why, where the first may be a thin arm's, past which the rest goes on (an L shrunk until its block
+        // has gone, not only its arm)
         (int A, int B, double Gap, double Limit)? first = null;
         foreach (var pair in pairs)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (a, b) = (planes[pair.A], planes[pair.B]);
             double tolerance = a.Tolerance + b.Tolerance;
-            if (Facing(input, a.Centre, a.Outward, b.Face, pair.Gap, tolerance) || Facing(input, b.Centre, b.Outward, a.Face, pair.Gap, tolerance))
+            if (!Facing(input, a.Centre, a.Outward, b.Face, pair.Gap, tolerance) && !Facing(input, b.Centre, b.Outward, a.Face, pair.Gap, tolerance))
+            {
+                continue;
+            }
+            first ??= pair;
+            if (asked < pair.Limit - tolerance)
+            {
+                break;
+            }
+            if (Between(input, a.Centre, a.Outward, pair.Gap, tolerance))
             {
                 first = pair;
                 break;
