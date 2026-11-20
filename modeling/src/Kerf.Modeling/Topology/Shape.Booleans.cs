@@ -156,7 +156,7 @@ public static partial class ShapeExtensions
                 // Cleaning is only tidying, so a clean that spoils a good result is left out (unit 11R: 8 of the 600 cases
                 // of the Boolean suites)
                 if (report is { IsValid: false } && result.Validate().IsValid)
-                    Warnings.Warn("Boolean operation unable to clean: that would make its result invalid");
+                    Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
                 else
                 {
                     if (report is { IsValid: false })
@@ -167,7 +167,7 @@ public static partial class ShapeExtensions
             }
             else
             {
-                Warnings.Warn("Boolean operation unable to clean");
+                Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean");
                 if (made)
                     result = Failures.Valid(result, what);
             }
@@ -192,7 +192,7 @@ public static partial class ShapeExtensions
         {
             if (result.IsSame(uncleaned) || !proved && BooleanVolumes.Check(rule, arg, tool, uncleaned, options?.FuzzyValue ?? 0) is not null)
                 return (result, history, wrong);
-            Warnings.Warn("Boolean operation unable to clean: that would change its result's volume");
+            Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
             return (uncleaned, uncleanedHistory, null);
         }
 
@@ -214,7 +214,7 @@ public static partial class ShapeExtensions
                 double cleanedVolume = Unconfirmed(() => result.IntegrateVolume()), asMadeVolume = Unconfirmed(() => uncleaned.IntegrateVolume());
                 if (!(Math.Abs(cleanedVolume - asMadeVolume) <= 1e-6 * Math.Max(Math.Abs(cleanedVolume), Math.Abs(asMadeVolume))))
                 {
-                    Warnings.Warn("Boolean operation unable to clean: that would change its result's volume");
+                    Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
                     return (uncleaned, uncleanedHistory, null);
                 }
             }

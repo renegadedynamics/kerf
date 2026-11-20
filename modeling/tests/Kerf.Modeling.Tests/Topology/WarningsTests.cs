@@ -4,18 +4,22 @@ using Kerf.Modeling;
 
 public class WarningsTests
 {
+    private static readonly DiagnosticCode Test = new("test.warning");
+
+    private static void Warn(string message) => Warnings.Note(Test, message);
+
     [Fact]
     public void AScopeCollectsTheWarningsRaisedInIt()
     {
-        Warnings.Warn("before");
+        Warn("before");
         var outer = Warnings.Capture();
-        Warnings.Warn("one");
+        Warn("one");
         using (var inner = Warnings.Capture())
         {
-            Warnings.Warn("two");
+            Warn("two");
             Assert.Equal(["two"], inner.Messages);
         }
-        Warnings.Warn("three");
+        Warn("three");
         Assert.Equal(["one", "two", "three"], outer.Messages);
     }
 
@@ -23,7 +27,7 @@ public class WarningsTests
     public async Task AScopeFollowsItsAsyncFlow()
     {
         var scope = Warnings.Capture();
-        await Task.Run(() => Warnings.Warn("from a task"));
+        await Task.Run(() => Warn("from a task"));
         Assert.Equal(["from a task"], scope.Messages);
     }
 
@@ -36,7 +40,7 @@ public class WarningsTests
         {
             var scope = Warnings.Capture();
             barrier.SignalAndWait();   // every scope is open at once
-            Warnings.Warn($"cell {i}");
+            Warn($"cell {i}");
             barrier.SignalAndWait();
             results[i] = scope.Messages;
         });
@@ -45,5 +49,5 @@ public class WarningsTests
     }
 
     [Fact]
-    public void AWarningOutsideAnyScopeGoesOnlyToTheTrace() => Warnings.Warn("nobody is listening");
+    public void AWarningOutsideAnyScopeGoesOnlyToTheTrace() => Warn("nobody is listening");
 }

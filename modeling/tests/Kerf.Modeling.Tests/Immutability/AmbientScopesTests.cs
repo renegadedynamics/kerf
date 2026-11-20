@@ -14,7 +14,7 @@ public class AmbientScopesTests
     // A Boolean the clean changes: two boxes side by side fused, 6 faces cleaned, 10 not
     private static int FusedFaces() => (new Box(10, 10, 10) + new Pos(10, 0, 0) * new Box(10, 10, 10)).Faces().Count;
 
-    private static void Warn(string message) => Warnings.Warn(message);
+    private static void Warn(string message) => Warnings.Note(new DiagnosticCode("test.warning"), message);
 
     [Fact]
     public void CallersOnOtherThreadsDontSeeEachOthersScopes()

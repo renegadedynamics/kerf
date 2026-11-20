@@ -100,6 +100,13 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode ForeignSelection { get; } = new("modeling.foreign-selection");
 
+    /// <summary>
+    /// A warning: a result was kept as it was made, not cleaned (its faces and edges unified), because cleaning failed, or
+    /// would have made it invalid or changed its volume: <c>modeling.not-cleaned</c>. A shape that couldn't be cleaned is
+    /// the diagnostic's.
+    /// </summary>
+    public static DiagnosticCode NotCleaned { get; } = new("modeling.not-cleaned");
+
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");
 

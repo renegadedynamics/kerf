@@ -118,7 +118,7 @@ internal static class Failures
         var value = Get(result, what);
         foreach (var diagnostic in result.Diagnostics)
             if (!diagnostic.IsError)
-                Warnings.Warn(diagnostic.Message);
+                Warnings.Note(diagnostic);
         return value;
     }
 
@@ -350,7 +350,8 @@ internal static class Failures
 
     /// <summary>
     /// As <see cref="Try{T}"/>, with the warnings raised meanwhile (<see cref="Warnings"/>) on a successful result: each with
-    /// <paramref name="code"/>, or, if that's null, those with a code of their own (the kernel's), each with it.
+    /// <paramref name="code"/>, or, if that's null, those raised for results (<see cref="Warnings.Warn(Diagnostic)"/>), each
+    /// with its own, keeping their shapes.
     /// </summary>
     internal static Result<T> TryWarned<T>(DiagnosticCode? code, Func<T> operation)
     {
@@ -358,8 +359,9 @@ internal static class Failures
         var result = Try(operation);
         if (!result.TryGetValue(out var value))
             return result;
-        ImmutableArray<Diagnostic> raised = [.. warnings.Raised.Where(r => (code ?? r.Code) is not null)
-                                                       .Select(r => Diagnostic.Warning((code ?? r.Code)!.Value, r.Message))];
+        // Each keeps the shapes and values it was raised with
+        ImmutableArray<Diagnostic> raised = [.. warnings.RaisedWithKind.Where(r => code is not null || r.ForResults)
+                                                       .Select(r => code is { } given ? r.Warning with { Code = given } : r.Warning)];
         return raised.IsEmpty ? result : Result<T>.Success(value, raised);
     }
 
