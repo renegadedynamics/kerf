@@ -74,10 +74,24 @@ public sealed class Selector : IEquatable<Selector>
                 return true;
             }
         })];
-        var kind = Of switch { ShapeType.Face => "face", ShapeType.Edge => "edge", _ => "vertex" };
-        var them = given.Count == 1 ? $"the {kind}" : $"{(unsuited.Length == given.Count ? "all" : unsuited.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))} of the {given.Count} {(kind == "vertex" ? "vertices" : kind + "s")}";
+        return NotApplicable(ToString(), index, step, Of, given.Count, unsuited, failure);
+    }
+
+    /// <summary>
+    /// The failure of step <paramref name="index"/> of <paramref name="selector"/>, given <paramref name="given"/> shapes of
+    /// which <paramref name="unsuited"/> can't be measured alone. Where each can be alone but not all together, it says so and
+    /// names none: which are at fault isn't known.
+    /// </summary>
+    internal static ModelingException NotApplicable(string selector, int index, Step step, ShapeType of, int given, Shape[] unsuited, Exception failure)
+    {
+        var kind = of switch { ShapeType.Face => "face", ShapeType.Edge => "edge", _ => "vertex" };
+        var kinds = kind == "vertex" ? "vertices" : kind + "s";
+        var them = given == 1 ? $"the {kind} it was given"
+            : unsuited.Length == given ? $"all of the {given} {kinds} it was given"
+            : unsuited.Length > 0 ? $"{unsuited.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} of the {given} {kinds} it was given"
+            : $"the {given} {kinds} it was given together, though it can be to each alone";
         var error = Diagnostic.Error(ModelingDiagnostics.SelectorNotApplicable,
-                                     $"Step {index + 1} of {this}, {step}, can't be applied to {them} it was given: {failure.Message}")
+                                     $"Step {index + 1} of {selector}, {step}, can't be applied to {them}: {failure.Message}")
                               .WithShapes(unsuited)
                               .WithValue(DiagnosticValue.Step, index);
         return Failures.Failed([error], failure);

@@ -3,7 +3,8 @@
   warning now has a code: the new `modeling.not-cleaned` (`ModelingDiagnostics.NotCleaned`) for a result kept
   uncleaned, which had none, and the kernel's `construction.non-manifold-wire` for a wire that branches. Which
   warnings an operation's result carries is unchanged, but **a behaviour change:** those it carries now keep their
-  shapes, which they lost.
+  shapes, which they lost. Such a warning reaches the scopes open round the operation too, so a caller reading both
+  sees it twice: read the result's for the operation's own, the scope's for those no result carries.
 - **Failures say their numbers and shapes, not only in words** (decisions 31402 and 31404). The kernel's
   `fillet.too-large` after `modeling.fillet-failed` carries the most that fits as its `limit` value
   (`DiagnosticValue.Limit`): `Fillet(box, box.Edges(), 20)` on a box 40 × 30 × 20 gives 10. **A behaviour change:**
@@ -29,7 +30,8 @@
   change:** `Selector.Apply` with `GroupBy(ShapeKey.Radius)` over straight edges threw a plain
   `InvalidOperationException` "Shape could not be reduced to a circle"; it now throws `ModelingException` (still an
   `InvalidOperationException`) whose error names the step, in words and as its `step` value (`DiagnosticValue.Step`,
-  from 0), and carries the shapes it couldn't measure.
+  a whole number from 0), and carries the shapes it couldn't measure each alone; where it fails only on them
+  together, it says so and names none.
 - **Vertices from another copy of a sketch or curve, and `Hollow`'s, `MaxFillet`'s and `MaxChamfer`'s selections from
   another copy, fail with `modeling.foreign-selection`** (decision 31409). **Behaviour changes:** a 2D fillet or
   chamfer of another copy's vertices was a success that left the corners unchanged without a word; it now fails. A 1D

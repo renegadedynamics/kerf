@@ -113,6 +113,8 @@ public class FailuresAsDataTests
                      + "to all of the 5 edges it was given: Shape could not be reduced to a circle", e.Error.Message);
         Assert.True(e.Error.TryGetValue(DiagnosticValue.Step, out double step));
         Assert.Equal(1, step);
+        // An index, held as a double as every value is: always a whole number
+        Assert.True(double.IsInteger(step));
         Assert.Equal(5, e.Error.Shapes.Length);
 
         // Over the top face's edges, only the four straight ones can't be measured, not the hole's circle
@@ -124,6 +126,25 @@ public class FailuresAsDataTests
         // Where every shape suits it, it selects as before
         var circles = new Selector(ShapeType.Edge, [new Selector.OfGeomType(GeomType.Circle), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
         Assert.Equal(2, circles.Apply(plate).Count);
+    }
+
+    [Fact]
+    public void A_selector_step_that_fails_only_on_the_shapes_together_says_so_and_names_none()
+    {
+        // No step of today's fails on a list but on none of its shapes alone, but a measure across them could: it said "0 of the 5
+        // edges", with no shapes. Which are at fault isn't known, so it names none (empty is not known which, never none)
+        Part plate = new Box(20, 20, 5) - new Cylinder(3, 5);
+        var step = new Selector.GroupByKey(ShapeKey.Radius, 0);
+        var e = Selector.NotApplicable("Edges().GroupBy(ShapeKey.Radius).First()", 0, step, ShapeType.Edge, 5, [],
+                                       new InvalidOperationException("The keys can't be compared"));
+        Assert.Equal(ModelingDiagnostics.SelectorNotApplicable, e.Error.Code);
+        Assert.Equal("Step 1 of Edges().GroupBy(ShapeKey.Radius).First(), GroupBy(ShapeKey.Radius).First(), can't be applied to the 5 edges it was "
+                     + "given together, though it can be to each alone: The keys can't be compared", e.Error.Message);
+        Assert.Empty(e.Error.Shapes);
+        Assert.True(e.Error.TryGetValue(DiagnosticValue.Step, out double index) && index == 0);
+        // One shape, or all, or some: as before
+        Assert.Contains("can't be applied to the edge it was given:", Selector.NotApplicable("s", 0, step, ShapeType.Edge, 1, [plate.Edges()[0]], new InvalidOperationException("x")).Error.Message, StringComparison.Ordinal);
+        Assert.Contains("can't be applied to 2 of the 3 faces it was given:", Selector.NotApplicable("s", 0, step, ShapeType.Face, 3, [plate.Faces()[0], plate.Faces()[1]], new InvalidOperationException("x")).Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

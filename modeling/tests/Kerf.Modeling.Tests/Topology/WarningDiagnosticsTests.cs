@@ -58,6 +58,30 @@ public class WarningDiagnosticsTests
     }
 
     [Fact]
+    public void A_warning_a_result_carries_reaches_the_scope_too()
+    {
+        // As WarningScope.Diagnostics says: an operation that returns a result puts its warnings in it, and the scopes open
+        // round it collect them as well, so a caller reading both sees each twice; the copies are equal
+        var code = new DiagnosticCode("test.for-result");
+        using var warnings = Warnings.Capture();
+        var made = Failures.TryWarned(null, () =>
+        {
+            Warnings.Warn(Diagnostic.Warning(code, "went ahead").WithShapes(Vertex.Make(new Point3D(1, 2, 3))));
+            return 1;
+        });
+        var carried = Assert.Single(made.Diagnostics);
+        Assert.Equal(carried, Assert.Single(warnings.Diagnostics));
+        // A sweep's are given under its own code in the result, the kernel's in the scope
+        var swept = Failures.TryWarned(ModelingDiagnostics.SweepWarning, () =>
+        {
+            Warnings.Warn(Diagnostic.Warning(code, "swept"));
+            return 1;
+        });
+        Assert.Equal(ModelingDiagnostics.SweepWarning, Assert.Single(swept.Diagnostics).Code);
+        Assert.Equal(code, warnings.Diagnostics[1].Code);
+    }
+
+    [Fact]
     public void An_error_raised_as_a_warning_is_a_warning()
     {
         using var warnings = Warnings.Capture();

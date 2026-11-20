@@ -119,8 +119,9 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A step of a <see cref="Selector"/> can't be applied to the shapes it was given: a group by radius over straight edges,
     /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> throws it as a
-    /// <see cref="ModelingException"/>, whose error carries the step's index, from 0, as its <see cref="DiagnosticValue.Step"/>
-    /// value, and the shapes the step couldn't measure: <c>modeling.selector-not-applicable</c>.
+    /// <see cref="ModelingException"/>, whose error carries the step's index, from 0 (a whole number), as its
+    /// <see cref="DiagnosticValue.Step"/> value, and the shapes the step couldn't measure each alone: none where it fails only
+    /// on them together, which is then not known which: <c>modeling.selector-not-applicable</c>.
     /// </summary>
     public static DiagnosticCode SelectorNotApplicable { get; } = new("modeling.selector-not-applicable");
 

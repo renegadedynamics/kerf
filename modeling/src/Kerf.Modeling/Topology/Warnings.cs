@@ -100,6 +100,17 @@ public sealed class WarningScope : IDisposable
     /// <c>modeling.not-cleaned</c>…), its message, which is <see cref="Messages"/>' text, and the shapes it concerns:
     /// for a program to tell warnings apart without reading their words. diagnostics.md lists the codes.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A warning an operation's result carries reaches the scope too.</b> An operation that returns a
+    /// <see cref="Result{T}"/> (<c>Operations.Sweep</c>, a Boolean's <c>Add</c>, <c>Text</c>…) puts the warnings it raised
+    /// in the result's <c>Diagnostics</c>, and every scope open around it collects them as well, so a caller that reads
+    /// both sees each twice. Read the result's for the operation's own warnings, and the scope's for those no result
+    /// carries (the shorthands, <c>Select.New</c>, <c>Tessellate</c>). The two copies are equal (<c>Equals</c>), but for a
+    /// sweep's, which the result gives under <c>modeling.sweep-warning</c> and the scope under the kernel's own code; a
+    /// caller that reads both drops from the scope's those the result has.
+    /// </para>
+    /// </remarks>
     /// <example><code>
     /// using var warnings = Warnings.Capture();
     /// var part = Fillet(box, box.Edges(), 1).Value;
