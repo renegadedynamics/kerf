@@ -55,7 +55,8 @@ So on Linux those four suites run as a report: each job's summary lists the test
 they were 164 of the oracle's 383, 144 of ModelingAlgorithms' 6,529, 6 of DataExchange's 478 and 4 of DrawLite's
 16,191; DrawLite's come from two corpus cases, `lowalgos/intss/bug29910_2` and `bug567_1`, whose OCCT scripts have
 TODOs of their own for Linux and for Windows, as native OCCT's results differ between them too. (A second run had a
-fifth: `DrawCaseProcessTests.A_cycle_that_holds_on_to_what_it_made_fails`, a check of memory growth, once.) On macOS they don't
+fifth: `DrawCaseProcessTests.A_cycle_that_holds_on_to_what_it_made_fails`, a check of memory growth, once. That wasn't
+the platform's arithmetic but the heap reading, which failed the same way on Windows too; see below.) On macOS they don't
 run, for want of runners. The tests below are left out of the suites that otherwise pass off Windows, by name, in
 `ci.yml`'s `LINUX_FILTER` and `MACOS_FILTER`:
 
@@ -86,6 +87,14 @@ exactly at their limit, so they matter little in practice, but they are recorded
 - **`OSD_ParallelAdditionsTest.A_loop_does_not_wait_for_a_busy_thread_pool`** (macOS and Linux, once). It read the pool's
   own count of queued items, which other tests' items move too. It now counts the requests for a helper that its own
   thread left queued (decision 2664).
+- **`DrawCaseProcessTests.A_cycle_that_holds_on_to_what_it_made_fails`** (Linux once, Windows once, for a kept box). The
+  case it runs keeps a box every cycle and should fail `checktrend`; it passed. The failing Windows run's log has every
+  reading: a box survives as 12 kB a cycle, but seven of the thirty readings stood 8 to 10 kB above the trend, which
+  widened sigma past the mean. `meminfo h` was `GC.GetTotalMemory`, read after the collection, which reads more than
+  survived (on macOS, twice the growth). It is now the collector's own count of what survived, made during the
+  collection, and the box the test keeps no longer replaces one made before the loop. Every run of the four rows now
+  fails at the third reading, and a reading would have to be about 20 kB out early in the run to let one pass
+  (decision 9701).
 
 ## Time and runners
 

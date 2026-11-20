@@ -65,14 +65,19 @@ public sealed class DrawCaseProcessTests : IDisposable
     }
 
     [Theory]
-    [InlineData("box b$i 10 10 10", 256)] // a shape, what bug24863_1 asks about; about 15 kB a cycle
-    [InlineData("bop b1 b2; bopcut r$i", 100)] // the result of a Boolean, what bug7287 asks about; about 15 kB a cycle
-    // about the same again, as a plain string. Smaller ones are seen too (decision 1701), but less surely
+    // a shape, what bug24863_1 asks about; 12 kB a cycle. Named k$i: b$i would replace b1 and b2, made before the loop,
+    // so the first cycles would keep nothing new
+    [InlineData("box k$i 10 10 10", 256)]
+    [InlineData("bop b1 b2; bopcut r$i", 100)] // the result of a Boolean, what bug7287 asks about; 11 kB a cycle
+    // a plain string, 16 kB a cycle. Smaller ones are seen too, but less surely (decision 9701)
     [InlineData("box b 10 10 10; lappend keep [string repeat x 8000]", 256)]
     [InlineData("box b 10 10 10; lappend keep [string repeat x 8000]", 0)]
     public void A_cycle_that_holds_on_to_what_it_made_fails(string theCycle, int theTolerance)
     {
-        // thirty cycles, where the real cases have nine or ten: one passing step in a short run can widen sigma past the mean
+        // Each of these fails at the third reading, where the first two steps agree to a kilobyte or two. To pass, a
+        // reading would have to be about 20 kB from what survived, early in the run (decision 9701). The heap reading
+        // used to read more than survived, now and then 8 to 10 kB more, and a kept box passed a run on Windows that way.
+        // Thirty cycles, where the real cases have nine or ten, as before
         DrawCaseRun aRun = Run(Case("keeps", Trend(theCycle, theTolerance, theCycles: 30)));
         Assert.True(aRun.Status.StartsWith("FAILED", StringComparison.Ordinal) && aRun.Log.Contains("Memory leak detected", StringComparison.Ordinal),
                     aRun.Status + "\n" + aRun.Log);
