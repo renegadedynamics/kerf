@@ -156,10 +156,15 @@ public readonly struct Kerf.Color : IEquatable<Color>
   public string NearestName()
 public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public Diagnostic()
+  public ImmutableArray<DiagnosticValue> Values { get; init; }
   public bool IsError { get; }
   public required DiagnosticCode Code { get; init; }
   public required Severity Severity { get; init; }
   public required string Message { get; init; }
+  public Diagnostic WithValue(string name, double value)
+  public bool Equals(Diagnostic? other)
+  public bool TryGetValue(string name, out double value)
+  public override int GetHashCode()
   public override string ToString()
   public static Diagnostic Error(DiagnosticCode code, string message)
   public static Diagnostic FromException(Exception exception)
@@ -174,6 +179,14 @@ public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public static DiagnosticCode InvalidResult { get; }
   public static DiagnosticCode NotConverged { get; }
   public string Value { get; }
+  public override string ToString()
+public readonly record struct Kerf.DiagnosticValue : IEquatable<DiagnosticValue>
+  public DiagnosticValue(string name, double value)
+  public const string Bound = "bound"
+  public const string Limit = "limit"
+  public const string Step = "step"
+  public double Value { get; }
+  public string Name { get; }
   public override string ToString()
 public abstract class Kerf.Engine.Foundation.Transient
 public readonly struct Kerf.Geometry.Axis2D : IEquatable<Axis2D>
@@ -1721,6 +1734,7 @@ public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
 public static class Kerf.Construction.Sweeps
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixTolerance { get; }
+  public static DiagnosticCode LoftSectionsDiffer { get; }
   public static DiagnosticCode NoVolume { get; }
   public static DiagnosticCode NotSolid { get; }
   public static DiagnosticCode SweepFailed { get; }
@@ -2536,6 +2550,7 @@ public enum Kerf.Offsets.OffsetMode
   Pipe = 1
   RectoVerso = 2
 public static class Kerf.Offsets.OffsetOperations
+  public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode JoinChanged { get; }
   public static DiagnosticCode TooLarge { get; }

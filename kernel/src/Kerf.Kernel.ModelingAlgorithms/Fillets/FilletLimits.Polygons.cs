@@ -49,6 +49,7 @@ internal static partial class FilletLimits
         double band = 0;
         bool atLimit = false;
         var over = new List<Edge>();
+        var at = new List<Edge>();
         foreach (List<(Corner Corner, Side Side)> sides in byFace.Values)
         {
             Cancellation.ThrowIfRequested();
@@ -67,14 +68,18 @@ internal static partial class FilletLimits
             {
                 over.AddRange(polygon.Edges.Where(e => !over.Any(o => o.IsSame(e))));
             }
-            atLimit |= Math.Abs(size - polygon.Limit) * polygon.Fastest <= polygon.Tolerance;
+            if (Math.Abs(size - polygon.Limit) * polygon.Fastest <= polygon.Tolerance)
+            {
+                atLimit = true;
+                at.AddRange(polygon.Edges.Where(e => !at.Any(a => a.IsSame(e))));
+            }
         }
         if (largest is not { } limit)
         {
             return null;
         }
         double rounded = Math.Round(limit, 9);
-        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band);
+        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band, At: at);
     }
 
     private static PolygonFit? Polygon(Neighbours neighbours, Face face, List<(Corner Corner, Side Side)> selected, Func<Corner, double> contactPerSize)

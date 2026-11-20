@@ -162,7 +162,11 @@ public static partial class Shape3DExtensions
                     throw filleted.Error!.Code == DiagnosticCode.InvalidResult
                         ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with a radius of {Formatting.Number(radius)}", advice)
                         : Failures.Expected(ModelingDiagnostics.FilletFailed, advice, filleted);
-                throw Failures.Expected(ModelingDiagnostics.FilletFailed, message, filleted.Diagnostics, Failures.Failed(filleted.Diagnostics));
+                // The edges at fault, for a program to show: those of the contours the kernel says failed. Where it names none
+                // ("there are no suitable edges"), none: that the fillet concerns every edge given doesn't make each at fault, and a
+                // program would draw innocent edges as failing. Empty means not known which
+                throw Failures.Expected(ModelingDiagnostics.FilletFailed, message, filleted.Diagnostics, Failures.Failed(filleted.Diagnostics),
+                                        Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
             }
             var result = Shape3DExtensions.Make3DResult(built.Shape);
             return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
@@ -174,13 +178,17 @@ public static partial class Shape3DExtensions
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
         /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit.
         /// </summary>
-        /// <exception cref="InvalidOperationException">No value was found within <paramref name="maxIterations"/>.</exception>
+        /// <exception cref="InvalidOperationException">No value was found within <paramref name="maxIterations"/>; or, as a
+        /// <see cref="ModelingException"/> with <see cref="ModelingDiagnostics.ForeignSelection"/>, an edge isn't this shape's own.</exception>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
         public double MaxFillet(IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
         {
             if (!self.IsValid)
                 throw new ArgumentException("Invalid Shape");
             var edges = edgeList.Select(e => e).ToList();
+            // As Fillet's: the selection's failure, where the kernel refused the argument
+            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to fillet") is { } foreign)
+                throw foreign;
             return Shape3DExtensions.Largest(self.AsShape().FilletSizeLimit(edges), r => self.AsShape().Fillet(edges, r).IsSuccess,
                                              2 * self.Bounds().Diagonal, tolerance, maxIterations);
         }
@@ -192,13 +200,16 @@ public static partial class Shape3DExtensions
         /// otherwise found by the same binary search as <c>MaxFillet</c>, to within <paramref name="tolerance"/>, which doesn't try
         /// what the geometry says can't fit. build123d has no <c>max_chamfer</c>.
         /// </summary>
-        /// <exception cref="InvalidOperationException">No value was found within <paramref name="maxIterations"/>.</exception>
+        /// <exception cref="InvalidOperationException">No value was found within <paramref name="maxIterations"/>; or, as a
+        /// <see cref="ModelingException"/> with <see cref="ModelingDiagnostics.ForeignSelection"/>, an edge isn't this shape's own.</exception>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
         public double MaxChamfer(IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
         {
             if (!self.IsValid)
                 throw new ArgumentException("Invalid Shape");
             var edges = edgeList.Select(e => e).ToList();
+            if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to chamfer") is { } foreign)
+                throw foreign;
             return Shape3DExtensions.Largest(self.AsShape().ChamferSizeLimit(edges), d => self.AsShape().Chamfer(edges, d).IsSuccess,
                                              2 * self.Bounds().Diagonal, tolerance, maxIterations);
         }
@@ -208,18 +219,24 @@ public static partial class Shape3DExtensions
         /// open it; with no faces, a closed hollow solid.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is neither Kind.Arc nor Kind.Intersection.</exception>
-        /// <exception cref="InvalidOperationException">OCCT can't build the shell.</exception>
+        /// <exception cref="InvalidOperationException">OCCT can't build the shell; or, as a <see cref="ModelingException"/> with
+        /// <see cref="ModelingDiagnostics.ForeignSelection"/>, a face isn't this shape's own.</exception>
         public Shape Hollow(IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, Kind kind = Kind.Arc)
         {
             var faceList = faces?.ToList() ?? [];
             if (kind is not (Kind.Arc or Kind.Intersection))
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection.");
             var join = kind == Kind.Arc ? JoinKind.Arc : JoinKind.Intersection;
+            // As Offset's openings: the selection's failure, where the kernel refused the argument
+            if (Failures.Foreign(self.Faces().Select(f => (Shape)f), faceList, "face", "to leave open") is { } foreign)
+                throw foreign;
             // BRepOffsetAPI_MakeThickSolid by join, in skin mode, with intersections
             var options = new OffsetOptions { Tolerance = tolerance, Mode = OffsetMode.Skin, Intersection = true, SelfIntersection = false, Join = join };
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The hollow solid");
             if (made.TryGetInvalid(out _))
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "An alternative kind may resolve this error.", made);
+            if (made.IsFailure && PassedACentre(made))
+                throw Failures.Failed(made.Diagnostics);
             // OCCT can report success and still hand back a null shape
             if (!made.TryGetValue(out var thick) || thick.Shape.IsNull)
                 throw new InvalidOperationException("hollow Error, an alternative kind may resolve this error");
@@ -263,8 +280,11 @@ public static partial class Shape3DExtensions
                 RemoveInternalEdges = true,
             };
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The offset's result");
+            // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands
             if (!made.TryGetValue(out var thick))
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed; another kind of join may work.", made);
+                throw PassedACentre(made) && !made.TryGetInvalid(out _)
+                    ? Failures.Failed(made.Diagnostics)
+                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed; another kind of join may work.", made);
             var solid = thick.Shape;
             if (solid.IsNull)
                 throw new InvalidOperationException("offset Error, an alternative kind may resolve this error");
@@ -337,8 +357,9 @@ public static partial class Shape3DExtensions
         return made;
     }
 
-    // An offset that failed because a face was moved past a centre it curves about, whose message says what fits
-    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code == OffsetOperations.TooLarge;
+    // An offset that failed because a face was moved past a centre it curves about, or faces moved inwards met those facing them,
+    // whose message says what fits
+    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetOperations.TooLarge || code == OffsetOperations.FacesMeet);
 
     /// <summary>A 3D operation's result as topology rather than as the source's class: a Solid, or a Part of several.</summary>
     internal static Shape Make3DResult(Shape shape)
@@ -383,6 +404,16 @@ public static partial class Shape3DExtensions
                 return most.JustBelow;
         }
         return Search(0.0, windowMax, 0);
+    }
+
+    /// <summary>
+    /// The edges the kernel's errors name (each faulty contour's, tangent edges not selected among them), each once in the order
+    /// met: empty if they name none, which means the edges at fault aren't known, not that there are none.
+    /// </summary>
+    private static Shape[] EdgesAtFault(System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics)
+    {
+        var seen = new HashSet<Shape>(ShapeComparer.Same);
+        return [.. diagnostics.Where(d => d.IsError).SelectMany(d => d.Shapes).Where(s => s.Type == ShapeType.Edge && seen.Add(s))];
     }
 
     /// <summary>The kernel's own account of a fillet or chamfer that doesn't fit, which says more than a general failure can.</summary>

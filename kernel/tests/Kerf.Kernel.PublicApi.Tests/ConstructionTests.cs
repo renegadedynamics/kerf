@@ -336,6 +336,13 @@ public class ConstructionTests
         Assert.Equal("construction.loft-wrong-usage", apexInside.Error!.Code.Value);
         Assert.True(Sweeps.Loft([Square(10), triangle]).IsSuccess);
         KernelAssert.Throws<ArgumentException>(() => Sweeps.Loft([Square(1)]));
+
+        // A closed section and an open one: the sections differ, under the code a program can test for
+        Wire open = Wire.Polygon([new(0, 0, 5), new(1, 0, 5), new(0, 1, 5)], closed: false).Value;
+        var mixed = Sweeps.Loft([Square(10), open]);
+        Assert.False(mixed.IsSuccess);
+        Assert.Equal(Sweeps.LoftSectionsDiffer, mixed.Error!.Code);
+        Assert.Equal("construction.loft-sections-differ", Sweeps.LoftSectionsDiffer.Value);
     }
 
     [Fact]

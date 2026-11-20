@@ -247,7 +247,9 @@ public class PublicMemberTests
         Assert.True(MakeHull(Edge.MakeCircle(2)).Area > 12);
 
         Part flat = box;
-        Assert.True(Fillet(new Rectangle(2, 2), new Rectangle(2, 2).Vertices()[0], 0.2).IsSuccess);
+        // The rectangle's own vertex: another copy's left the corner as it was, and now fails (Swarf's request 14)
+        Sketch corner = new Rectangle(2, 2);
+        Assert.Equal(4 - 0.04 + Math.PI * 0.01, Fillet(corner, corner.Vertices()[0], 0.2).Value.Area, 6);
         Assert.Equal(8, flat.Volume, 6);
 
         var thicken = new Kerf.Modeling.Operations.ThickenOptions { Clean = true, NormalOverride = new Vector3D(0, 0, 1) };

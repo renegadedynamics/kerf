@@ -423,7 +423,7 @@ internal static class ShapeAlgebra
         var cleaned = result.Clean();
         if (cleaned.IsValid || !result.IsValid)
             return cleaned;
-        Warnings.Warn("Boolean operation unable to clean: that would make its result invalid");
+        Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would make its result invalid");
         return result;
     }
 

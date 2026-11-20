@@ -3,9 +3,29 @@
 *Unit 10F, 3 November 2026. The types are in [README.md](README.md), section 2; decision 1349 (question 61) made the
 codes strings.*
 
-A `Diagnostic` has a `Severity` (warning or error), a `Code`, a plain `Message` and the sub-shapes it concerns
-(`diagnostic.Shapes`, from Kerf.Kernel.ModelingData). The code is for programs and stays stable; the message is for
-people and may be reworded.
+A `Diagnostic` has a `Severity` (warning or error), a `Code`, a plain `Message`, the sub-shapes it concerns
+(`diagnostic.Shapes`, from Kerf.Kernel.ModelingData) and the numbers a program needs, by name (`Values`, read with
+`TryGetValue`; Swarf's request 14). The code, the shapes and the values are for programs and stay stable; the message
+is for people and may be reworded. A code that carries values says which below.
+
+**What `Shapes` holds** is only what the operation named: sub-shapes it knows the diagnostic concerns, as each code's
+entry says. **Empty means not known which, never "none":** a failure that names no shape didn't say where, and a program
+should show it without pointing at any part of the model rather than as a failure of nothing. Kerf doesn't fill an empty
+list with a guess (every edge given, say), since a program would draw innocent shapes as failing.
+
+**Values' names** have a code's form. Three are shared, as `DiagnosticValue`'s constants, and **a shared name makes one
+promise, the same for every code that carries it:**
+
+| Name | Meaning | Carried by |
+|---|---|---|
+| `limit` | Where the operation stops working: a size a thousandth under it builds, and no size beyond it can. At it exactly, the code says. Carried only where Kerf knows both sides, from the geometry, never as a guess | `fillet.too-large`; `offset.too-large` for a face thickened, where the surface's own geometry gives the radius; `offset.faces-meet` for a solid offset (not a wall) of a convex solid of flat faces that holds a ball of that radius halfway between the two |
+| `bound` | A size no more than which can work: beyond it the operation can't succeed, but less may still fail, as the real limit may be lower and isn't known. Offer less, never more, and don't present it as what fits | `offset.faces-meet` where the whole solid lies between the two faces' planes but `limit` isn't proved (a wall, whose check of volume can't see a cavity under a ten-thousandth of it; a curved face; a solid another face closes up in first); `offset.too-large` for a freeform face thickened (the least radius at the points sampled, which a sharper bend between them can undercut) |
+| `step` | Which step of a sequence, counted from 0: always a whole number, held as a double as every value is | `modeling.selector-not-applicable` |
+
+A code that carries neither `limit` nor `bound` gives no size it knows to be either, even where its message names one:
+`offset.too-large` on an offset or wall (the face could rightly have gone, as a rounded box's edges do offset past their
+radius), and `offset.faces-meet` where the solid goes on past the two faces (an L's thin arm, past which the block is
+offset on).
 
 **The form of a code:** lower case, dot-separated words of letters, digits and hyphens, the first word the area:
 `boolean.self-interfering-shape`, `construction.disconnected-wire`. `DiagnosticCode` refuses anything else.
@@ -176,7 +196,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `construction.plane-not-intersecting-guide` | `BRepBuilderAPI_PipeError::BRepBuilderAPI_PlaneNotIntersectGuide` | A section's plane doesn't meet the guide. |
 | `construction.impossible-contact` | `BRepBuilderAPI_PipeError::BRepBuilderAPI_ImpossibleContact` | The profile can't keep contact with the guide. |
 | `construction.loft-not-done` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotDone` | The loft couldn't be built. |
-| `construction.loft-sections-differ` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotSameTopology` | The sections don't have the same number of edges, or are mixed open and closed. |
+| `construction.loft-sections-differ` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotSameTopology` | The sections don't have the same number of edges, or are mixed open and closed. Also Kerf.Modeling's `Loft` of faces with different numbers of holes, naming them (`Sweeps.LoftSectionsDiffer`) |
 | `construction.loft-sections-inconsistent` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_ProfilesInconsistent` | The sections are inconsistent: a vertex is given where a wire is needed, or the reverse. |
 | `construction.loft-wrong-usage` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_WrongUsage` | A vertex section is allowed only first or last. |
 | `construction.loft-null-curve` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_Null3DCurve` | An edge of a section has no 3D curve. |
@@ -286,13 +306,15 @@ own. Those a program is likely to test for are static properties of the operatio
 | `construction.transform-failed` | `ShapeTransforms` | The transformation couldn't be applied |
 | `construction.projection-empty` | `ShapeProjections` | The projection doesn't meet the shape |
 | `boolean.empty-result` | `BooleanOperations` (warning) | The result is empty |
+| `fillet.too-large` | `FilletOperations` (3D fillets and chamfers) | The size doesn't fit: more than the width of a face beside the edges, or than the tightest convex arc in one, or just that where it can't be built yet. It names the edges that don't fit (at the limit, those at it) and, where the message gives the most that fits, carries it as `limit`: tested built a thousandth under it and refused a thousandth over, at three sizes of part, against a face's width (one length or two), a convex face's inset and a convex arc (`FilletOperations.TooLarge`; Swarf's request 14) |
 | `fillet.<status>` | `Fillet2D`, `Chamfer2D` | `ChFi2d_ConstructionError` in kebab case (`fillet.computation-error`), with the corner |
 | `offset.not-planar` | `Offset2D` | The planar offset couldn't be built |
 | `offset.not-at-distance` | `Offset2D` | The planar offset was made but isn't at its distance from the wire everywhere, so it's refused (decisions 2279, 2281) |
 | `offset.crosses-itself` | `Offset2D` | The planar offset was made but crosses itself, or one of its loops crosses another, so it's refused; the message says where (decision 2422) |
 | `offset.wrong-side` | `Offset2D` | The planar offset of closed wires was made but a loop of it lies on the other side of the wires than asked (inside for outwards, outside for inwards), so it's refused; the message says where (decision 2443) |
 | `offset.join-changed` | `Offset`, `Hollow` (warning) | Round joins failed at an apex, so the result was made with mitred joins, and passed its checks |
-| `offset.too-large` | `Thicken`, `Offset`, `ThickSolid`, `Hollow` | A face would be moved past a centre it curves about (a cylinder's or cone's axis, a sphere's centre, a torus's tube or axis), where its offset turns inside out: a face thickened that far is refused, saying the most that fits; an offset, wall or shell's thickening that still holds a face moved past it fails, carrying what was made (decision 2582) |
+| `offset.faces-meet` | `Offset`, `ThickSolid`, `Hollow` | Faces moved inwards meet the faces facing them across the solid (two planar faces, at half the gap; a face and an opening facing it, at the gap), or come within a hundredth of it: an offset, thick or hollow solid that was wrong or made nothing, where such a pair is found. It names the pair that meets first. Where the whole solid lies between their planes it carries where they meet: as `limit` for a solid offset (not a wall) of a convex solid of flat faces holding a ball of that radius halfway between them, otherwise as `bound`; where the solid goes on past them, no size. It is the first error ahead of a result found wrong or not valid, or of `offset.failed`; after any other status the kernel gave (`OffsetOperations.FacesMeet`; Swarf's request 14) |
+| `offset.too-large` | `Thicken`, `Offset`, `ThickSolid`, `Hollow` | A face would be moved past a centre it curves about (a cylinder's or cone's axis, a sphere's centre, a torus's tube or axis), where its offset turns inside out: a face thickened that far is refused, saying the most that fits, carried as `limit` (as `bound` for a freeform face's sampled radius); an offset, wall or shell's thickening that still holds a face moved past it fails, carrying what was made and no size (decision 2582) |
 | `draft.face-failed` | `FeatureOperations.Draft` | A face can't be drafted, with the face |
 | `feature.failed` | `FeatureOperations` | A feature failed with no status |
 | `meshing.faces-not-meshed` | `Mesher` (warning) | Some faces couldn't be meshed: they have no triangles |
@@ -317,16 +339,18 @@ them following:
 
 | Code | Where |
 |---|---|
-| `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner |
+| `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner. A 3D fillet that failed names the edges at fault the kernel named: the faulty contours' its errors after it name. Where they name none ("there are no suitable edges"), it names none: not known which (Swarf's request 14) |
 | `modeling.chamfer-failed` | A chamfer that fails or is invalid |
 | `modeling.offset-failed` | A 2D offset, or a face's, shell's or solid's offset (a solid's since unit 10M3) |
 | `modeling.loft-failed` | A loft that is invalid and can't be recovered (unit 10M3: it was an `InvalidOperationException`) |
 | `modeling.thicken-failed` | A face or shell that can't be thickened (unit 10M3: it was an `InvalidOperationException`) |
-| `modeling.draft-failed` | A draft a face can't take (the face is the diagnostic's shape), or a drafted solid that fails |
+| `modeling.draft-failed` | A draft a face can't take (the face is the diagnostic's shape), a face of a kind a draft doesn't take (not a plane, cylinder or cone; those faces are its shapes, where it threw `ArgumentException`), or a drafted solid that fails |
 | `modeling.spline-failed` | A B-spline that can't be interpolated or approximated through the points |
 | `modeling.no-faces` | An extrusion, revolution, sweep, thickening or loft section, or a 2D fillet or chamfer, given something with no faces (a sketch of points, a curve); what it was given is the diagnostic's shapes. Nothing at all still gives nothing |
 | `modeling.mixed-dimensions` | A fillet or chamfer of a shape that mixes dimensions, such as a sketch's faces with loose points beside them; the shapes of the lower dimensions are the diagnostic's |
-| `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face or an offset's openings that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
+| `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face, an offset's or `Hollow`'s openings, the edges `MaxFillet` or `MaxChamfer` measures, or a 2D or 1D fillet's or chamfer's vertices that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
+| `modeling.selector-not-applicable` | A `Selector`'s step can't be applied to the shapes it was given (a group by radius over straight edges): `Selector.Apply` throws it as a `ModelingException`, carrying the step's index as `step` (a whole number, from 0) and the shapes it couldn't measure each alone; where it fails only on them together, it says so and names none (not known which), where the measure's own `InvalidOperationException` escaped |
+| `modeling.not-cleaned` | A warning, not a failure: a result was kept as it was made, not cleaned, because cleaning failed or would have made it invalid or changed its volume. Raised to `Warnings` only, as before, not into a result's diagnostics |
 | `modeling.no-history` | A warning, not a failure: `Select.New` or `Select.Last` asked of an object with no record of the operation that made it, which then selects nothing (what was made is unknown, not none) |
 | `kernel.invalid-argument` | An argument the kernel refused, said in context (unit 10M1) |
 

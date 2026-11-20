@@ -111,7 +111,8 @@ public class OffsetCloseUpTests
         Part part = what == "cylinder" ? new Cylinder(5, 10) : new Box(20, 20, 10) - new Cylinder(3, 10);
         var made = Offset(part, amount);
         Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.OffsetFailed, made.Error!.Code);
+        // The cylinder's top and bottom, 10 apart, meet at 5, which the kernel now says first (Swarf's request 14)
+        Assert.Equal(what == "cylinder" ? Kerf.Offsets.OffsetOperations.FacesMeet : ModelingDiagnostics.OffsetFailed, made.Error!.Code);
         Assert.Contains(made.Diagnostics, d => d.Code.ToString() == "offset.failed" && d.Message.Contains("it made no shape"));
     }
 }

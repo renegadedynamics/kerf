@@ -318,7 +318,8 @@ internal static partial class FilletLimits
         {
             return Diagnostic.Error(FilletOperations.TooLarge,
                 $"The chamfer with a length of {tightest.Asked.ToString("G6", CultureInfo.CurrentCulture)} brings its edge on a face beside {Edges(named)} to a point, as that's {what}, and this case can't be built yet: try a slightly smaller length.")
-                .WithShapes(shapes);
+                .WithShapes(shapes)
+                .WithValue(DiagnosticValue.Limit, Math.Round(tightest.Radius, 9));
         }
 
         // To twelve figures, as for a fillet: given back, what this says fits is within tolerance of the limit
@@ -330,6 +331,7 @@ internal static partial class FilletLimits
         string length = oneLength ? $"with a length of {asked}" : $"with a length of {asked} on a face beside {them}";
         return Diagnostic.Error(FilletOperations.TooLarge,
             $"The chamfer {length} is too large for {Edges(named)}: the most that fits is {most}, {what}, where its edge on that face {(tightest.IsCircle ? "closes to a point" : "comes to a cusp")}.")
-            .WithShapes(shapes);
+            .WithShapes(shapes)
+            .WithValue(DiagnosticValue.Limit, limit);
     }
 }

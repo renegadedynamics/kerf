@@ -44,9 +44,13 @@ public class OperationsPartTests
     [Fact]
     public void DraftInvalidFaceType()
     {
+        // build123d raises "Draft not supported on face(s) with geometry: TORUS", as Kerf did; a failure names the face (Swarf's
+        // request 14)
         var torus = new Torus(5, 1).SingleSolid();
-        var e = Assert.Throws<ArgumentException>(() => Draft(torus, [torus.Faces()[0]], NeutralPlane, 5));
-        Assert.Equal("Draft not supported on face(s) with geometry: TORUS", e.Message);
+        var r = Draft(torus, [torus.Faces()[0]], NeutralPlane, 5);
+        Assert.Equal(ModelingDiagnostics.DraftFailed, r.Error!.Code);
+        Assert.Equal("The face to draft is a Torus: a draft takes planes, cylinders and cones only.", r.Error.Message);
+        Assert.True(Assert.Single(r.Error.Shapes).IsSame(torus.Faces()[0]));
     }
 
     [Fact]
@@ -325,7 +329,8 @@ public class OperationsPartTests
     {
         var lowerSection = new Rectangle(10, 10) - new Pos(-2.5) * new Circle(1) - new Pos(2.5) * new Circle(1.5);
         var upperSection = new Pos(0, 0, 5) * Face.MakeRect(10, 10);
-        Assert.Throws<ArgumentException>(() => Loft([lowerSection, upperSection]));
+        // build123d raises ValueError, as Kerf threw ArgumentException; a failure names the sections (Swarf's request 14)
+        Assert.Equal(Kerf.Construction.Sweeps.LoftSectionsDiffer, Loft([lowerSection, upperSection]).Error!.Code);
     }
 
     // ---- TestProjectWorkplane ----

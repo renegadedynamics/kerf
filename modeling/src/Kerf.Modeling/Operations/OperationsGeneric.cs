@@ -241,6 +241,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("2D chamfer operation takes only Vertices");
+                ThrowIfForeign(target, objectList, "to chamfer");
                 var newFaces = new List<Face>();
                 foreach (var face in target.Faces())
                 {
@@ -253,6 +254,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
+                ThrowIfForeign(target, objectList, "to chamfer");
                 return EditCurve(target, objectList, (wire, inWire) => wire.Chamfer2D(length, distance2, inWire, referenceEdge));
             }
             default:
@@ -337,6 +339,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("2D fillet operation takes only Vertices");
+                ThrowIfForeign(target, objectList, "to fillet");
                 var newFaces = new List<Face>();
                 foreach (var face in target.Faces())
                 {
@@ -349,6 +352,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
+                ThrowIfForeign(target, objectList, "to fillet");
                 return EditCurve(target, objectList, (wire, inWire) => wire.Fillet2D(radius, inWire));
             }
             default:
@@ -375,6 +379,7 @@ public static partial class Operations
         // build123d's messages name BuildSheet, which handles sheets in builder mode
         if (!objectList.All(o => o.IsVertex()))
             throw new ArgumentException($"A sheet's {operation} takes only vertices.");
+        ThrowIfForeign(target, objectList, $"to {operation}");
         var targetFaces = target.Faces();
         foreach (var vertex in objectList)
         {
@@ -391,6 +396,18 @@ public static partial class Operations
             newFaces.Add(inFace.Count > 0 ? edit(face, inFace) : face);
         }
         return newFaces;
+    }
+
+    /// <summary>
+    /// Fails with <see cref="ModelingDiagnostics.ForeignSelection"/> if any of the vertices isn't <paramref name="target"/>'s own,
+    /// as the 3D operations do for edges. A 2D edit finds a face's corners by identity, so it left another copy's corners as
+    /// they were without a word; a 1D one finds them by position, so it edited the corners of an equal copy and threw for a
+    /// moved one (Swarf's request 14).
+    /// </summary>
+    private static void ThrowIfForeign(Shape target, List<Shape> vertices, string purpose)
+    {
+        if (Failures.Foreign(target.Vertices().Select(v => (Shape)v), vertices, "vertex", purpose) is { } foreign)
+            throw foreign;
     }
 
     /// <summary>

@@ -247,6 +247,11 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
   dimensions fails with `modeling.mixed-dimensions` where build123d raises "Invalid object dimension"; and edges or
   faces given to `Fillet`, `Chamfer` or `Draft`, or as `Offset`'s openings, that aren't the shape's own fail with
   `modeling.foreign-selection`, where build123d's offset leaves such an opening out without a word (Swarf's request 12).
+- `draft` of a face that isn't a plane, cylinder or cone fails with `modeling.draft-failed`, naming the faces, where
+  build123d raises `ValueError` "Draft not supported on face(s) with geometry: SPHERE"; `loft` through sections with
+  different numbers of holes fails with `construction.loft-sections-differ`, naming them, where build123d raises
+  `ValueError`; a 2D or 1D `fillet` or `chamfer` of another copy's vertices fails with `modeling.foreign-selection`,
+  where build123d's 2D one leaves those corners as they were and its 1D one finds them by position (Swarf's request 14).
 - A 1D `fillet` or `chamfer` of a curve of several separate pieces edits each piece at its own vertices; build123d
   edits the first wire and drops the others (decision 2471).
 - A `Vertex` given as a constrained-arc target or centre is its point. build123d adds the vertex's

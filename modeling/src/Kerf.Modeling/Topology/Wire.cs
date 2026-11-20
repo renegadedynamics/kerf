@@ -512,7 +512,7 @@ public static partial class WireExtensions
             switch (made.Error!.Code.Value)
             {
                 case "construction.non-manifold-wire":
-                    Warnings.Warn("Wire is non manifold (e.g. branching, self intersecting)");
+                    Warnings.Note(made.Error! with { Severity = Severity.Warning, Message = "Wire is non manifold (e.g. branching, self intersecting)" });
                     break;
                 case "construction.empty-wire":
                     throw new InvalidOperationException("Wire is empty");

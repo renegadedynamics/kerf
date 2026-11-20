@@ -106,6 +106,82 @@ public class DiagnosticTests
     }
 }
 
+/// <summary>
+/// A diagnostic's named numbers (Swarf's request 14): the most a fillet can be, as a number a program reads, where it was
+/// only in the message's words.
+/// </summary>
+public class DiagnosticValueTests
+{
+    private static readonly Diagnostic TooLarge = Diagnostic.Error(new DiagnosticCode("fillet.too-large"), "The fillet is too large: the most that fits is 10.");
+
+    [Fact]
+    public void A_diagnostic_carries_numbers_by_name()
+    {
+        // Before, a diagnostic had a code, a message and shapes: nowhere to put a number
+        Assert.Empty(TooLarge.Values);
+        Assert.False(TooLarge.TryGetValue(DiagnosticValue.Limit, out double none));
+        Assert.Equal(0, none);
+
+        var withLimit = TooLarge.WithValue(DiagnosticValue.Limit, 10);
+        Assert.True(withLimit.TryGetValue("limit", out double most));
+        Assert.Equal(10, most);
+        Assert.Equal([new DiagnosticValue("limit", 10)], withLimit.Values.ToArray());
+        // The diagnostic it came from is unchanged, and the rest is kept
+        Assert.Empty(TooLarge.Values);
+        Assert.Equal(TooLarge.Message, withLimit.Message);
+        Assert.Equal(TooLarge.ToString(), withLimit.ToString());
+    }
+
+    [Fact]
+    public void A_value_of_the_same_name_is_replaced_and_others_keep_their_order()
+    {
+        var d = TooLarge.WithValue(DiagnosticValue.Step, 2).WithValue(DiagnosticValue.Limit, 10).WithValue(DiagnosticValue.Step, 3);
+        Assert.Equal([new DiagnosticValue("step", 3), new DiagnosticValue("limit", 10)], d.Values.ToArray());
+        Assert.Equal("step = 3", d.Values[0].ToString());
+        Assert.Equal(("step", 3.0), (d.Values[0].Name, d.Values[0].Value));
+    }
+
+    [Fact]
+    public void Values_take_part_in_equality()
+    {
+        Assert.Equal(TooLarge.WithValue("limit", 10), TooLarge.WithValue("limit", 10));
+        Assert.Equal(TooLarge.WithValue("limit", 10).GetHashCode(), TooLarge.WithValue("limit", 10).GetHashCode());
+        Assert.NotEqual(TooLarge.WithValue("limit", 10), TooLarge.WithValue("limit", 9));
+        Assert.NotEqual(TooLarge, TooLarge.WithValue("limit", 10));
+        Assert.Equal(TooLarge, TooLarge with { Values = [] });
+        Assert.True(TooLarge.Equals((object)(TooLarge with { Values = [] })));
+        Assert.False(TooLarge.Equals(null));
+        // Zero and minus zero are equal, as doubles are, so their hashes agree
+        Assert.Equal(TooLarge.WithValue("limit", 0), TooLarge.WithValue("limit", -0.0));
+        Assert.Equal(TooLarge.WithValue("limit", 0).GetHashCode(), TooLarge.WithValue("limit", -0.0).GetHashCode());
+    }
+
+    [Fact]
+    public void The_hash_tells_values_apart()
+    {
+        // It took only the number of values, so every diagnostic of a code and message with one limit hashed alike
+        int[] hashes = [.. Enumerable.Range(1, 50).Select(i => TooLarge.WithValue("limit", i).GetHashCode())];
+        Assert.True(hashes.Distinct().Count() > 45);
+        Assert.NotEqual(TooLarge.WithValue("limit", 1).GetHashCode(), TooLarge.WithValue("step", 1).GetHashCode());
+        // A diagnostic without values hashes as one given an empty list
+        Assert.Equal(TooLarge.GetHashCode(), (TooLarge with { Values = [] }).GetHashCode());
+    }
+
+    [Fact]
+    public void A_name_has_a_codes_form_and_a_value_is_finite()
+    {
+        KernelAssert.Throws<ArgumentException>(() => new DiagnosticValue("Limit", 1));
+        KernelAssert.Throws<ArgumentException>(() => new DiagnosticValue("", 1));
+        KernelAssert.Throws<ArgumentNullException>(() => new DiagnosticValue(null!, 1));
+        KernelAssert.Throws<ArgumentException>(() => new DiagnosticValue("limit", double.NaN));
+        KernelAssert.Throws<ArgumentException>(() => TooLarge.WithValue("limit", double.PositiveInfinity));
+        KernelAssert.Throws<ArgumentException>(() => TooLarge with { Values = [new DiagnosticValue("limit", 1), new DiagnosticValue("limit", 2)] });
+        KernelAssert.Throws<ArgumentException>(() => TooLarge with { Values = [default] });
+        KernelAssert.Throws<ArgumentNullException>(() => TooLarge.TryGetValue(null!, out _));
+        Assert.Equal("a-b.c2", new DiagnosticValue("a-b.c2", -1.5).Name);
+    }
+}
+
 public class ResultTests
 {
     private static readonly Diagnostic Bad = Diagnostic.Error(DiagnosticCode.InvalidInput, "Bad input.");

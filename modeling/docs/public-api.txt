@@ -792,9 +792,11 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode NoHistory { get; }
   public static DiagnosticCode NoRegions { get; }
   public static DiagnosticCode NoSolution { get; }
+  public static DiagnosticCode NotCleaned { get; }
   public static DiagnosticCode ObjectFailed { get; }
   public static DiagnosticCode OffsetFailed { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
+  public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SweepWarning { get; }
   public static DiagnosticCode TextFailed { get; }
@@ -1754,6 +1756,7 @@ public static class Kerf.Modeling.VertexOperators
   public static Vertex op_Subtraction(Vertex a, Vector3D b)
   public static Vertex op_Subtraction(Vertex a, Vertex b)
 public sealed class Kerf.Modeling.WarningScope : IDisposable
+  public IReadOnlyList<Diagnostic> Diagnostics { get; }
   public IReadOnlyList<string> Messages { get; }
   public void Dispose()
 public static class Kerf.Modeling.Warnings

@@ -39,6 +39,13 @@ public static class Sweeps
     /// sections in one plane: <c>construction.no-volume</c>.</summary>
     public static DiagnosticCode NoVolume { get; } = new("construction.no-volume");
 
+    /// <summary>
+    /// A loft's sections differ in a way it can't join: different numbers of edges, open mixed with closed (the engine's
+    /// status), or, in Kerf.Modeling's loft of faces, different numbers of holes, the sections its shapes:
+    /// <c>construction.loft-sections-differ</c>.
+    /// </summary>
+    public static DiagnosticCode LoftSectionsDiffer { get; } = new("construction.loft-sections-differ");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(SweepFailed, "The sweep couldn't be built.");
 
     /// <summary>

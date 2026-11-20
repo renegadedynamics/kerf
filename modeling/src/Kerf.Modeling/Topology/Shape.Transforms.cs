@@ -127,7 +127,7 @@ internal static class ShapeTransforms
     {
         if (!shape.Unify(ShapeExtensions.CleanOptions).TryGetValue(out var built))
         {
-            Warnings.Warn($"Unable to clean {shape.Describe()}");
+            Warnings.Note(Diagnostic.Warning(ModelingDiagnostics.NotCleaned, $"Unable to clean {shape.Describe()}").WithShapes(shape));
             return (shape, null);
         }
         return (TopoUtil.Downcast(built.Shape), ModelHistory.FromHistory(built.History));

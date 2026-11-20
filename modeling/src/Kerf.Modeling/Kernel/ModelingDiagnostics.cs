@@ -13,7 +13,12 @@ namespace Kerf.Modeling;
 /// </remarks>
 public static class ModelingDiagnostics
 {
-    /// <summary>A 3D or 2D fillet couldn't be built, or was invalid: <c>modeling.fillet-failed</c>.</summary>
+    /// <summary>
+    /// A 3D or 2D fillet couldn't be built, or was invalid: <c>modeling.fillet-failed</c>. For a 3D fillet that failed, its
+    /// shapes are the edges at fault the kernel named: those of the contours its errors after it name (tangent edges not
+    /// selected among them). Where the kernel names none, they are empty, which means not known which, not that no edge is
+    /// at fault.
+    /// </summary>
     public static DiagnosticCode FilletFailed { get; } = new("modeling.fillet-failed");
 
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
@@ -31,7 +36,10 @@ public static class ModelingDiagnostics
     /// <summary>A loft was invalid and couldn't be recovered: <c>modeling.loft-failed</c>.</summary>
     public static DiagnosticCode LoftFailed { get; } = new("modeling.loft-failed");
 
-    /// <summary>A draft couldn't be added to a face, or the drafted solid failed; the face is the diagnostic's shape: <c>modeling.draft-failed</c>.</summary>
+    /// <summary>
+    /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
+    /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
+    /// </summary>
     public static DiagnosticCode DraftFailed { get; } = new("modeling.draft-failed");
 
     /// <summary>A spline couldn't be interpolated or approximated through the points: <c>modeling.spline-failed</c>.</summary>
@@ -94,11 +102,28 @@ public static class ModelingDiagnostics
     public static DiagnosticCode MixedDimensions { get; } = new("modeling.mixed-dimensions");
 
     /// <summary>
-    /// Edges or faces given to an operation on a shape (to fillet, chamfer or draft, a chamfer's reference face, an offset's
-    /// openings) aren't the shape's own: taken from another shape, or from another copy of it, as a selection made before
-    /// the part was rebuilt or moved is. They are the diagnostic's shapes: <c>modeling.foreign-selection</c>.
+    /// Edges, faces or vertices given to an operation on a shape (to fillet, chamfer or draft, a chamfer's reference face, an
+    /// offset's or a hollow solid's openings, the edges <c>MaxFillet</c> or <c>MaxChamfer</c> measures, a 2D or 1D fillet's
+    /// or chamfer's vertices) aren't the shape's own: taken from another shape, or from another copy of it, as a selection
+    /// made before the part was rebuilt or moved is. They are the diagnostic's shapes: <c>modeling.foreign-selection</c>.
     /// </summary>
     public static DiagnosticCode ForeignSelection { get; } = new("modeling.foreign-selection");
+
+    /// <summary>
+    /// A warning: a result was kept as it was made, not cleaned (its faces and edges unified), because cleaning failed, or
+    /// would have made it invalid or changed its volume: <c>modeling.not-cleaned</c>. A shape that couldn't be cleaned is
+    /// the diagnostic's.
+    /// </summary>
+    public static DiagnosticCode NotCleaned { get; } = new("modeling.not-cleaned");
+
+    /// <summary>
+    /// A step of a <see cref="Selector"/> can't be applied to the shapes it was given: a group by radius over straight edges,
+    /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> throws it as a
+    /// <see cref="ModelingException"/>, whose error carries the step's index, from 0 (a whole number), as its
+    /// <see cref="DiagnosticValue.Step"/> value, and the shapes the step couldn't measure each alone: none where it fails only
+    /// on them together, which is then not known which: <c>modeling.selector-not-applicable</c>.
+    /// </summary>
+    public static DiagnosticCode SelectorNotApplicable { get; } = new("modeling.selector-not-applicable");
 
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");

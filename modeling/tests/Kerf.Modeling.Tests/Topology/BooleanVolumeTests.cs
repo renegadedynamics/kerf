@@ -75,6 +75,9 @@ public class BooleanVolumeTests
         Assert.Null(wrong);
         Assert.True(result.IsSame(made));
         Assert.Single(warnings.Raised);
+        // With a code of its own (Swarf's request 14), and still not one for a result's diagnostics
+        Assert.Equal(ModelingDiagnostics.NotCleaned, Assert.Single(warnings.Diagnostics).Code);
+        Assert.Null(warnings.Raised[0].Code);
     }
 
     [Fact]
