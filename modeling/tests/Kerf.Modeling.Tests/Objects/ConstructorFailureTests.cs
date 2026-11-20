@@ -255,7 +255,6 @@ public class ConstructorFailureTests
         Assert.Throws<ArgumentException>(() => new Wedge(-1, 10, 10, 2, 2, 8, 8));
         Assert.Throws<ArgumentException>(() => new RegularPolygon(1, 2));
         Assert.Throws<ArgumentException>(() => new Triangle(sideA: 1));
-        Assert.Throws<ArgumentException>(() => new Hole(1));
         Assert.Throws<ArgumentException>(() => new Polyline(new Point3D(0, 0, 0)));
         Assert.Throws<ArgumentException>(() => new Spline(new Point3D(0, 0, 0)));
         Assert.Throws<ArgumentException>(() => new Bezier(new Point3D(0, 0, 0)));

@@ -88,6 +88,15 @@ public static class ModelingDiagnostics
     public static DiagnosticCode ObjectFailed { get; } = new("modeling.object-failed");
 
     /// <summary>
+    /// A hole couldn't be cut into a part as asked (<see cref="Operations.CutHole"/>, <see cref="Operations.CutCounterBoreHole"/>,
+    /// <see cref="Operations.CutCounterSinkHole"/>): a size that isn't a positive number, a counterbore or countersink no
+    /// wider than its hole, a blind hole no deeper than its counterbore or countersink, a hole that starts inside the part
+    /// or points into it, one that misses the part or doesn't reach it, or holes that would remove all of it. The message
+    /// says which hole and what to change: <c>modeling.hole-failed</c>.
+    /// </summary>
+    public static DiagnosticCode HoleFailed { get; } = new("modeling.hole-failed");
+
+    /// <summary>
     /// An operation that makes something of faces (<c>Extrude</c>,
     /// <c>Revolve</c>, <c>Sweep</c>, <c>Thicken</c>, a section of <c>Loft</c>), or a 2D fillet or chamfer, was given
     /// something with none: a sketch of points, a curve. The vertices, edges and wires it was given are the diagnostic's
