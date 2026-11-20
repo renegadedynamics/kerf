@@ -2307,7 +2307,7 @@ ModelingAlgorithms	BRepOffset_Interval	struct	BRepOffset	engine	Offsets	Kerf.Eng
 ModelingAlgorithms	BRepOffset_MakeLoops	class	BRepOffset	engine	Offsets	Kerf.Engine.Offsets.MakeLoops			
 ModelingAlgorithms	BRepOffset_MakeOffset	class	BRepOffset	engine	Offsets	Kerf.Engine.Offsets.MakeOffset	named	OffsetOperations.Offset	
 ModelingAlgorithms	BRepOffset_MakeSimpleOffset	class	BRepOffset	engine	Offsets	Kerf.Engine.Offsets.MakeSimpleOffset			
-ModelingAlgorithms	BRepOffset_Mode	enum	BRepOffset	engine	Offsets	Kerf.Engine.Offsets.OffsetMode		Kerf.Offsets.OffsetMode (new)	
+ModelingAlgorithms	BRepOffset_Mode	enum	BRepOffset	engine	Offsets	Kerf.Engine.Offsets.OffsetMode			no public face: only the skin is built, so the options offer no mode
 ModelingAlgorithms	BRepOffset_Offset	class	BRepOffset	engine	Offsets	Kerf.Engine.Offsets.Offset			
 ModelingAlgorithms	BRepOffset_SimpleOffset	class	BRepOffset	engine	Offsets	Kerf.Engine.Offsets.SimpleOffset			
 ModelingAlgorithms	BRepOffset_Status	enum	BRepOffset	engine	Offsets	Kerf.Engine.Offsets.Status			

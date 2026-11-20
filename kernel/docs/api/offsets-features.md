@@ -6,8 +6,8 @@ LocOpe, Draft, BRepOffsetAPI_DraftAngle).*
 
 ## Main types
 
-New: `OffsetOperations`, `OffsetOptions`, `OffsetMode` (Skin, Pipe, RectoVerso), `JoinKind` (Arc, Tangent,
-Intersection; from `GeomAbs_JoinType`), `Offset2DOptions`; `FeatureOperations`, `DraftOptions`, `ExtrudeUntilOptions`,
+New: `OffsetOperations`, `OffsetOptions`, `JoinKind` (Arc, Tangent, Intersection; from `GeomAbs_JoinType`),
+`Offset2DOptions`; `FeatureOperations`, `DraftOptions`, `ExtrudeUntilOptions`,
 `SplitFacesOptions`.
 
 ```csharp
@@ -28,10 +28,8 @@ public sealed record OffsetOptions
 {
     public static OffsetOptions Default { get; } = new();
     public double Tolerance { get; init; } = 1e-4;
-    public OffsetMode Mode { get; init; } = OffsetMode.Skin;
     public JoinKind Join { get; init; } = JoinKind.Arc;
     public bool Intersection { get; init; }
-    public bool SelfIntersection { get; init; }
     public bool RemoveInternalEdges { get; init; }
 }
 
@@ -66,7 +64,7 @@ var thick = OffsetOperations.Thicken(surfaceFace, 1.5, new OffsetOptions { Join 
 ```
 
 ```csharp
-Shape outline = sketchFace.Offset2D(3, new Offset2DOptions { Join = JoinKind.Tangent }).Value;
+Shape outline = sketchFace.Offset2D(3, new Offset2DOptions { Join = JoinKind.Intersection }).Value;
 ```
 
 ```csharp
@@ -82,11 +80,12 @@ var boss = FeatureOperations.ExtrudeUntil(part, profileFace, sketchFace, taper: 
 
 | Today | Kerf |
 |---|---|
-| `BRepOffset_MakeOffset.Initialize(shape, amount, tol, BRepOffset_Skin, inter, selfInter, join…)`, `MakeOffsetShape()` | `OffsetOperations.Offset` with `OffsetOptions` |
+| `BRepOffset_MakeOffset.Initialize(shape, amount, tol, BRepOffset_Skin, inter, selfInter, join…)`, `MakeOffsetShape()` | `OffsetOperations.Offset` with `OffsetOptions`; no mode and no `selfInter`, which OCCT takes and doesn't use |
 | `BRepOffsetAPI_MakeThickSolid.MakeThickSolidByJoin(…)` | `Hollow`, or `ThickSolid` for any shape; both checked for size, as `Offset` is (`OffsetVolumes.Check`, decisions 1918 and 1947), for a face moved past the centre it curves about and kept (`offset.too-large`, decision 2581), and for a face whose offset was left out (`offset.face-left-out`, `OffsetVolumes.CheckFaces`, decision 7601) |
 | `BRepOffset_MakeOffset` with `MakeThickSolid` on a face | `Thicken`; a face thickened towards a centre it curves about by its radius or more is refused first, saying the most that fits (`offset.too-large`, decision 2578) |
 | `BRepOffsetAPI_MakeOffset` (`Init(join, open)`, `AddWire`, `Perform(amount)`) | `Offset2D` |
-| `BRepOffset_Mode`, `GeomAbs_JoinType` | `OffsetMode`, `JoinKind` |
+| `BRepOffset_Mode` | Nothing: only the skin is built (OCCT's offset takes a mode and uses none), so the options offer no mode; `OffsetMode` was public up to 0.9.0 (decision 9801) |
+| `GeomAbs_JoinType` | `JoinKind` |
 | `BRepOffsetAPI_DraftAngle` (`Add(face, dir, angle, plane)`, `Build`, `ProblematicShape`) | `FeatureOperations.Draft`; the failing face in the diagnostic |
 | `BRepFeat_MakeDPrism` (`Perform(until)`, `PerformUntilEnd`, `PerformThruAll`) | `ExtrudeUntil` with `ExtrudeUntilOptions` |
 | `BRepFeat_SplitShape` (`Add(wire, face)`, `Build`) | `SplitFaces` |
