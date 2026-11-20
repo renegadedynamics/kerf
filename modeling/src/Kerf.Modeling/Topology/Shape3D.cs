@@ -234,6 +234,8 @@ public static partial class Shape3DExtensions
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The hollow solid");
             if (made.TryGetInvalid(out _))
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "An alternative kind may resolve this error.", made);
+            if (made.IsFailure && PassedACentre(made))
+                throw Failures.Failed(made.Diagnostics);
             // OCCT can report success and still hand back a null shape
             if (!made.TryGetValue(out var thick) || thick.Shape.IsNull)
                 throw new InvalidOperationException("hollow Error, an alternative kind may resolve this error");
@@ -277,8 +279,11 @@ public static partial class Shape3DExtensions
                 RemoveInternalEdges = true,
             };
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The offset's result");
+            // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands
             if (!made.TryGetValue(out var thick))
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed; another kind of join may work.", made);
+                throw PassedACentre(made) && !made.TryGetInvalid(out _)
+                    ? Failures.Failed(made.Diagnostics)
+                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed; another kind of join may work.", made);
             var solid = thick.Shape;
             if (solid.IsNull)
                 throw new InvalidOperationException("offset Error, an alternative kind may resolve this error");
@@ -351,8 +356,9 @@ public static partial class Shape3DExtensions
         return made;
     }
 
-    // An offset that failed because a face was moved past a centre it curves about, whose message says what fits
-    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code == OffsetOperations.TooLarge;
+    // An offset that failed because a face was moved past a centre it curves about, or faces moved inwards met those facing them,
+    // whose message says what fits
+    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetOperations.TooLarge || code == OffsetOperations.FacesMeet);
 
     /// <summary>A 3D operation's result as topology rather than as the source's class: a Solid, or a Part of several.</summary>
     internal static Shape Make3DResult(Shape shape)

@@ -7,6 +7,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Properties;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Offsets;
@@ -221,6 +222,83 @@ internal static class OffsetLimits
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The error if moving <paramref name="input"/>'s faces inwards by <paramref name="distance"/> (negative) brings two planar
+    /// faces facing each other across the solid together, or one to an opening facing it, or null: the pair that meets first,
+    /// named, with where it meets as the <see cref="DiagnosticValue.Limit"/>. Two faces count only where they're opposite
+    /// (their outward normals opposed), the solid lies between them, and the centre of one, carried straight across, is on
+    /// the other: what is checked, not proved of every point, so it's said only of a result already found wrong.
+    /// </summary>
+    internal static Diagnostic? FacesMeet(Shape input, IReadOnlyCollection<Face> openings, double distance, string what)
+    {
+        if (distance >= 0 || input.AllSolids().Length == 0)
+        {
+            return null;
+        }
+        double asked = -distance;
+        var planes = new List<(Face Face, Point3D Centre, Direction3D Outward, bool Open, double Tolerance)>();
+        foreach (Face face in input.AllFaces())
+        {
+            var surface = new FaceSurfaceAdaptor(face);
+            if (surface.GetType() != SurfaceKind.Plane)
+            {
+                continue;
+            }
+            Plane3D plane = surface.Plane();
+            Direction3D normal = plane.Position.XDirection.Crossed(plane.Position.YDirection);
+            Direction3D outward = face.Orientation == Orientation.Reversed ? normal.Reversed() : normal;
+            planes.Add((face, face.CentreOfArea(), outward, openings.Any(o => o.IsSame(face)),
+                        Math.Max(Tolerances.Confusion, Tool.Tolerance(face))));
+        }
+
+        (int A, int B, double Gap, double Limit)? first = null;
+        for (int i = 0; i < planes.Count; i++)
+        {
+            for (int j = i + 1; j < planes.Count; j++)
+            {
+                var (a, b) = (planes[i], planes[j]);
+                if ((a.Open && b.Open) || a.Outward.Dot(b.Outward) > -1 + Tolerances.Angular)
+                {
+                    continue;
+                }
+                // The solid between them: b lies behind a, against a's outward normal
+                double gap = new Vector3D(b.Centre, a.Centre).Dot(new Vector3D(a.Outward));
+                double tolerance = a.Tolerance + b.Tolerance;
+                if (gap <= tolerance)
+                {
+                    continue;
+                }
+                // Both move, and meet halfway; a face and an opening, which stays, meet at the opening
+                double limit = a.Open || b.Open ? gap : gap / 2;
+                if (asked < limit - tolerance || (first is { } found && limit >= found.Limit)
+                    || (!Facing(input, a.Centre, a.Outward, b.Face, gap, tolerance) && !Facing(input, b.Centre, b.Outward, a.Face, gap, tolerance)))
+                {
+                    continue;
+                }
+                first = (i, j, gap, limit);
+            }
+        }
+        if (first is not { } meet)
+        {
+            return null;
+        }
+        var (one, two) = (planes[meet.A], planes[meet.B]);
+        string most = meet.Limit.ToString("G12", CultureInfo.CurrentCulture);
+        string message = one.Open || two.Open
+            ? $"{what} can't be made: moved inwards by {Number(asked)}, a face {Number(meet.Gap)} from the opening facing it reaches the opening, so the most that fits is less than {most}."
+            : $"{what} can't be made: moved inwards by {Number(asked)}, two faces facing each other {Number(meet.Gap)} apart meet at {most}, so the most that fits is less than that.";
+        return Diagnostic.Error(OffsetOperations.FacesMeet, message).WithShapes([one.Face, two.Face]).WithValue(DiagnosticValue.Limit, meet.Limit);
+    }
+
+    // Whether the centre of a face, carried across the gap against its outward normal, lands on the other face, with the solid
+    // between them at the halfway point
+    private static bool Facing(Shape input, Point3D centre, Direction3D outward, Face to, double gap, double tolerance)
+    {
+        Vector3D inward = new Vector3D(outward) * -1;
+        Point3D across = centre.Translated(inward * gap), halfway = centre.Translated(inward * (gap / 2));
+        return to.IsOnFace(across, tolerance) && input.ClassifyPoint(halfway, tolerance) == Containment.In;
     }
 
     // From a point to the nearest point of an axis

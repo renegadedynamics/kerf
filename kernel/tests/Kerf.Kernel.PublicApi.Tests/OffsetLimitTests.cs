@@ -61,4 +61,61 @@ public class OffsetLimitTests
             Assert.True(hollow.TryGetInvalid(out _));
         }
     }
+
+    // A box 40 × 30 × 20 from the origin
+    private static Solid Box(double z = 20) => Solid.Box(40, 30, z).Value;
+
+    private static void Meet<T>(Result<T> made, double limit, double gap, bool opening)
+    {
+        Assert.False(made.IsSuccess);
+        Assert.Equal(OffsetOperations.FacesMeet, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(limit, most, 9);
+        Assert.Equal(2, made.Error.Shapes.Length);
+        // The two faces named are planes facing each other across the gap
+        Face[] faces = [.. made.Error.Shapes.Select(s => s.As<Face>())];
+        Point3D one = faces[0].CentreOfArea(), two = faces[1].CentreOfArea();
+        Assert.Equal(gap, Math.Max(Math.Abs(one.X - two.X), Math.Max(Math.Abs(one.Y - two.Y), Math.Abs(one.Z - two.Z))), 9);
+        Assert.Contains(opening ? "reaches the opening" : "two faces facing each other", made.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_wall_as_thick_as_half_the_gap_between_two_faces_fails_naming_them()
+    {
+        // Swarf's request 14: hollowed by 16 with its top open, the box failed as result.invalid, "hollowed inwards it must hold less,
+        // and its volume is 24000 from 24000", naming no face. The sides 30 apart meet at 15
+        Solid box = Box();
+        var thick = box.ThickSolid([Top(box)], -16);
+        Meet(thick, 15, 30, opening: false);
+        Assert.Equal("The thick solid can't be made: moved inwards by 16, two faces facing each other 30 apart meet at 15, so the most that fits "
+                     + "is less than that.", thick.Error!.Message);
+        // The measure that found it wrong follows, and the shape made is carried as before
+        Assert.Equal(DiagnosticCode.InvalidResult, thick.Diagnostics[1].Code);
+        Assert.True(thick.TryGetInvalid(out _));
+        Meet(box.Hollow([Top(box)], -16), 15, 30, opening: false);
+        Assert.True(box.Hollow([Top(box)], -14).IsSuccess);
+    }
+
+    [Fact]
+    public void A_face_moved_to_the_opening_facing_it_fails_naming_both()
+    {
+        // 10 tall with its top open: the bottom reaches the opening at 10, before the sides meet at 15
+        Solid box = Box(10);
+        Meet(box.ThickSolid([Top(box)], -11), 10, 10, opening: true);
+        Assert.True(box.ThickSolid([Top(box)], -9).IsSuccess);
+    }
+
+    [Fact]
+    public void A_solid_shrunk_until_its_faces_meet_fails_naming_them()
+    {
+        // It made nothing: "The offset couldn't be built: it made no shape."
+        Solid box = Box();
+        var shrunk = box.Offset(-11);
+        Meet(shrunk, 10, 20, opening: false);
+        Assert.Equal(OffsetOperations.Failed, shrunk.Diagnostics[1].Code);
+        Meet(box.ThickSolid([], -16), 10, 20, opening: false);
+        Assert.True(box.Offset(-9).IsSuccess);
+        // Outwards nothing meets
+        Assert.True(box.Offset(11).IsSuccess);
+    }
 }

@@ -124,4 +124,31 @@ public class FailuresAsDataTests
         var circles = new Selector(ShapeType.Edge, [new Selector.OfGeomType(GeomType.Circle), new Selector.GroupByKey(ShapeKey.Radius, 0)]);
         Assert.Equal(2, circles.Apply(plate).Count);
     }
+
+    [Fact]
+    public void A_shell_too_thick_says_which_faces_meet_and_the_most_that_fits()
+    {
+        // Swarf's example: a box 20 tall hollowed by 16 with its top open failed as result.invalid, "its volume is 24000 from
+        // 24000. The offset failed; another kind of join may work.", with no shapes
+        var box = new Box(40, 30, 20);
+        var r = Offset(box, -16, new OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] });
+        Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, r.Error!.Code);
+        Assert.True(r.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(15, most, 9);
+        Assert.Equal(2, r.Error.Shapes.Length);
+        Assert.DoesNotContain("another kind of join", r.Error.Message, StringComparison.Ordinal);
+        Assert.True(Offset(box, -14, new OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] }).IsSuccess);
+
+        // Closed, it made nothing ("offset.failed: it made no shape"); the top and bottom, 20 apart, meet at 10
+        var closed = Offset(box, -16);
+        Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, closed.Error!.Code);
+        Assert.True(closed.Error.TryGetValue(DiagnosticValue.Limit, out most));
+        Assert.Equal(10, most, 9);
+
+        // The shorthand throws it
+        var e = Assert.Throws<ModelingException>(() => box.SingleSolid().Hollow([box.Faces().OrderBy(Axis.Z).Last()], -16));
+        Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, e.Error.Code);
+        var shut = Assert.Throws<ModelingException>(() => box.SingleSolid().Hollow([], -16));
+        Assert.Equal(Kerf.Offsets.OffsetOperations.FacesMeet, shut.Error.Code);
+    }
 }

@@ -2549,6 +2549,7 @@ public enum Kerf.Offsets.OffsetMode
   Pipe = 1
   RectoVerso = 2
 public static class Kerf.Offsets.OffsetOperations
+  public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode JoinChanged { get; }
   public static DiagnosticCode TooLarge { get; }

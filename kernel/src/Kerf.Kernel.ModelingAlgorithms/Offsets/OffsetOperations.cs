@@ -75,6 +75,15 @@ public static class OffsetOperations
     /// such a face, carrying it: <c>offset.too-large</c>.</summary>
     public static DiagnosticCode TooLarge { get; } = new("offset.too-large");
 
+    /// <summary>
+    /// Faces moved inwards meet the faces facing them across the solid, so nothing is left between them: a wall as thick as
+    /// half the gap between two opposite planar faces, or the whole gap from a face to an opening facing it, or a solid
+    /// shrunk that far: <c>offset.faces-meet</c>. The failure of an offset, thick or hollow solid inwards that was wrong or
+    /// made nothing, where two such faces are found; it names them, and carries where they meet as its
+    /// <see cref="DiagnosticValue.Limit"/> value: the most that fits is less than that.
+    /// </summary>
+    public static DiagnosticCode FacesMeet { get; } = new("offset.faces-meet");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
@@ -88,7 +97,7 @@ public static class OffsetOperations
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             NonZero(distance, nameof(distance));
-            return Checked(s, distance, options, "The offset's result", isWall: false, reversed: false,
+            return Checked(s, distance, options, "The offset's result", [], isWall: false, reversed: false,
                            (o, p) => OffsetShape(s, distance, o, p, cancellationToken), progress, cancellationToken);
         }
 
@@ -147,7 +156,7 @@ public static class OffsetOperations
             NonZero(thickness, nameof(thickness));
             NCollection_List<Shape> faces = Openings(s, openings);
             // With no openings it's the offset, turned inside out when outwards (OCCT's MakeThickSolid); with them, a wall
-            return Checked(s, thickness, options, "The thick solid", isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0,
+            return Checked(s, thickness, options, "The thick solid", [.. faces.Select(static f => (Face)f)], isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0,
                            (o, p) => Thick<Shape>(s, faces, thickness, o, "The thick solid", p, cancellationToken), progress, cancellationToken);
         }
 
@@ -225,7 +234,7 @@ public static class OffsetOperations
                 }
                 faces.Append(face);
             }
-            return Checked(s, thickness, options, "The hollow solid", isWall: true, reversed: false,
+            return Checked(s, thickness, options, "The hollow solid", [.. faces.Select(static f => (Face)f)], isWall: true, reversed: false,
                            (o, p) => Thick<Solid>(s, faces, thickness, o, "The hollow solid", p, cancellationToken), progress, cancellationToken);
         }
     }
@@ -234,7 +243,7 @@ public static class OffsetOperations
     // options, checked unless they say not to, and made again with mitred joins if round ones failed at an apex. The retry counts
     // only if it passes every check the first had; otherwise the first failure stands, holding its shape. Reversed: the result
     // is the offset turned inside out, so it's checked the right way out.
-    private static Result<Built<T>> Checked<T>(Shape input, double distance, OffsetOptions options, string what, bool isWall, bool reversed,
+    private static Result<Built<T>> Checked<T>(Shape input, double distance, OffsetOptions options, string what, Face[] openings, bool isWall, bool reversed,
                                                Func<OffsetOptions, IProgress<double>?, Result<Built<T>>> build,
                                                IProgress<double>? progress, CancellationToken cancellationToken)
         where T : struct, IShape<T>
@@ -255,6 +264,17 @@ public static class OffsetOperations
             && Wrong(other, mitred.Join) is null)
         {
             return Result<Built<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!)]);
+        }
+        // Opposite faces moved inwards until they meet say why, where the measure that found it wrong (or nothing made) doesn't
+        // (Swarf's request 14); a face moved past its centre keeps its own account
+        if (wrong is not { } known || known.Code == DiagnosticCode.InvalidResult)
+        {
+            if (OffsetLimits.FacesMeet(input, openings, distance, what) is { } meet)
+            {
+                return wrong is null
+                    ? Result<Built<T>>.Failure([meet, .. made.Diagnostics])
+                    : Result<Built<T>>.Invalid(built!, [meet, wrong, .. made.Diagnostics]);
+            }
         }
         return wrong is null ? made : Result<Built<T>>.Invalid(built!, wrong, made.Diagnostics);
 
