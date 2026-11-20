@@ -42,10 +42,10 @@ on constrained sketches ([modeling/docs/guide.md](modeling/docs/guide.md)).
 
 ## Status
 
-0.8.0 is the seventh release under the name Kerf, and Kerf.Sketching's first; pre-1.0, so minor versions may break the
+0.9.0 is the eighth release under the name Kerf, and Kerf.Sketching's second; pre-1.0, so minor versions may break the
 API. Kerf replaces the `OcctNet.*` and `Build123d` packages, which end at 0.1.0. Kerf diverges from OCCT and build123d,
 and isn't endorsed by either project. What's left after it is in
-[kernel/docs/phase18-plan.md](kernel/docs/phase18-plan.md#after-080), and the changes are in each package's CHANGELOG
+[kernel/docs/phase19-plan.md](kernel/docs/phase19-plan.md#after-090), and the changes are in each package's CHANGELOG
 ([kernel](kernel/CHANGELOG.md), [modeling](modeling/CHANGELOG.md), [sketching](sketching/CHANGELOG.md)).
 
 ## Building
