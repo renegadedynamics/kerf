@@ -362,7 +362,35 @@ its `limit`: every face flat, the box convex and holding a ball of radius 10 bet
 leaves a solid (9.999 builds). Where the solid goes on past the two faces (an L's thin arm, past which its block is
 offset on) no size is carried at all, and with a curved face only a bound. Only planar faces facing each other across
 the solid are looked for, and only once the result is known to be wrong or not made, so a shell too thick for curved
-walls still fails as before.
+walls still fails as before. Once a pair that holds the whole solid between it has met, that pair is named, as it says
+why nothing is left: the L by −11 names its block's faces 20 apart, carrying 10 as its `bound`, not its arm's.
+
+**An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
+valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along
+it, 4 below the middle, shrunk by 9, came back as the box shrunk to 22 × 12 × 2 with no hole, where the grown hole takes
+everything from about 7.88 on; a plate with 50 fins shrunk by 2.6 left 48 slivers where nothing should be. So each
+`Offset`, shell and thickening is checked at points of the input's faces (up to nine a face) and, for an offset, of the
+edges between faces (three an edge), along the normal from just behind the face to 2% short of the distance:
+
+- moved inwards, the result may have no face that close, nor hold the point just behind the face, and must hold a point a
+  little past the distance wherever that point is shown to be further than the distance from every face of the input
+  (with round joins; with mitred joins only on a solid with no concave edge, as a mitre rightly takes more at one). A plate
+  60 × 40 × 5 with four holes of 3.2 near its corners, shrunk by 2 with mitred joins, came back as one corner sliver of
+  0.44 where 1866.1 is right, and now fails;
+- moved outwards, the result may have no face that close, and must hold the point just behind the face;
+- a wall (`Hollow`, or `Offset` with openings) and a thickened face or shell must have its faces along that way where the
+  input has them and nowhere else, and not hold the point just behind the face. A shell folded at an acute angle is
+  crossed by its own other face, and that is right.
+
+A result found wrong fails with the kernel's `offset.face-left-out`, naming the faces or edges of the input concerned
+("The thick solid is wrong: it keeps material 4.5 from a cylindrical face of radius 1.5, nearer than the 9 it was moved
+inwards, so that face's offset was left out."), carrying what was made and no size, behind `offset.faces-meet` where two
+flat faces have met too. Every point found on the wrong side is classified again before that, so a failure is a proof. A
+pass is not: a feature between the points tried, material missing near a freeform face or within the distance of a face,
+and material kept further than the distance outside an offset outwards can still pass. A face that rightly goes, as a
+rounded box's edges do or a fin thinner than twice the distance, passes. Where nothing at all could be tried (a distance
+no more than about 120 times the faces' tolerance) the operation succeeds with the warning `offset.unverified`, raised
+in the warnings scope, rather than as if it had been checked.
 
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With

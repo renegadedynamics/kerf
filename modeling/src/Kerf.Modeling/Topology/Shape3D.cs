@@ -348,9 +348,13 @@ public static partial class Shape3DExtensions
         if (PassedACentre(thick))
             return thick;
         var made = TopoUtil.Repaired(thick,
-                                     repaired => OffsetVolumes.Check(shape, thickness, options.Join,
-                                                                     openings.Count == 0 && thickness > 0 ? repaired.Reversed() : repaired,
-                                                                     what, isWall: openings.Count > 0));
+                                     repaired =>
+                                     {
+                                         var outward = openings.Count == 0 && thickness > 0 ? repaired.Reversed() : repaired;
+                                         // The repair can't put back a face's offset the kernel left out
+                                         return OffsetVolumes.Check(shape, thickness, options.Join, outward, what, isWall: openings.Count > 0)
+                                                ?? OffsetVolumes.CheckFaces(shape, thickness, options.Join, outward, openings, what);
+                                     });
         if (made.IsSuccess)
             foreach (var warning in made.Diagnostics)
                 Warnings.Warn(warning);
@@ -359,7 +363,7 @@ public static partial class Shape3DExtensions
 
     // An offset that failed because a face was moved past a centre it curves about, or faces moved inwards met those facing them,
     // whose message says what fits
-    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetOperations.TooLarge || code == OffsetOperations.FacesMeet);
+    private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetOperations.TooLarge || code == OffsetOperations.FacesMeet || code == OffsetOperations.FaceLeftOut);
 
     /// <summary>A 3D operation's result as topology rather than as the source's class: a Solid, or a Part of several.</summary>
     internal static Shape Make3DResult(Shape shape)

@@ -55,6 +55,57 @@ public static class OffsetVolumes
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="result"/>, an offset of the solid <paramref name="input"/> by <paramref name="distance"/> with
+    /// <paramref name="join"/> joins and <paramref name="openings"/> (its own faces) left open, left out the offset of a face or
+    /// edge of it, or lost material an offset keeps: the error <c>offset.face-left-out</c> naming them
+    /// (<see cref="OffsetOperations.FaceLeftOut"/>); null if nothing was found; or, where nothing could be tried, the warning
+    /// <c>offset.unverified</c> (<see cref="OffsetOperations.Unverified"/>) saying why, never null.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>What is tried.</b> Each face of the input but the openings, at the points of a 3 × 3 grid of its parameters that
+    /// are inside it, and for an offset with no openings each edge between two faces at three points along it (along the sum of
+    /// the two faces' normals). From each point a segment runs along the normal, the way the faces move, from just behind the
+    /// face to a little short of the distance (by 2% of it, or a hundred times the faces' largest tolerance if that's more).</para>
+    /// <para><b>What makes it wrong.</b> An offset: a face of the result crossing a segment (inwards, material nearer a face than
+    /// the distance; outwards, a gap within it); the point just behind the face on the wrong side of the result (inside it
+    /// moved inwards, outside it moved outwards); and, moved inwards, a point a little past the distance along a face's normal
+    /// not in the result, where that point is shown to be further than the distance from every face of the input (by the
+    /// faces' boxes, and the distance to a plane, cylinder, cone, sphere or torus) with no face between it and the face: such a
+    /// point is in every offset inwards with round joins, and with mitred joins too where no edge of the input is concave
+    /// (inwards a mitre takes more only at a concave edge), so with mitred joins and a concave edge that part isn't tried. A
+    /// wall (some openings): its faces crossing a segment anywhere the input's don't, or not where they do, and the point just
+    /// behind the face inside it. A side is found from a ray's crossings out past the result's box, and confirmed by the solid
+    /// classifier before anything is called wrong.</para>
+    /// <para><b>What it can't see.</b> Only those points are tried, so a pass is no proof: a feature smaller than the spacing of
+    /// the grid, a face whose grid points all fall outside it, a point whose side is uncertain (a ray through an edge or
+    /// tangent to a face), material missing near a freeform face or within the distance of a face, and material kept further
+    /// than the distance outside an offset outwards all pass. A wall made outwards isn't tried within the distance of an
+    /// opening, where it ends.</para>
+    /// <para><b>Where nothing is tried</b> it says so, with <c>offset.unverified</c>: the input has no solid, the result has
+    /// none, the distance is no more than about 120 times the faces' largest tolerance (the edges' don't count: a repair can
+    /// make them large), or no point of any face could be tried.</para>
+    /// <para><b>Modes.</b> The rules are those of the skin offset. <see cref="OffsetOptions.Mode"/>'s pipe and both sides are
+    /// built as the skin (the engine doesn't use the mode), so their results are checked by the same rules, which hold for
+    /// them.</para>
+    /// <para>Public, as <see cref="Check"/> is, for Kerf.Modeling, which repairs an invalid offset and must check the repair.</para>
+    /// </remarks>
+    /// <param name="input">The solid.</param>
+    /// <param name="distance">How far: outwards when positive.</param>
+    /// <param name="join">The joins it was made with, which say what it must keep inwards.</param>
+    /// <param name="result">What came of it, the right way out.</param>
+    /// <param name="openings">The faces left open: none for an offset, some for a wall.</param>
+    /// <param name="what">What to call it.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="openings"/> is null.</exception>
+    public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what,
+                                         CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(openings);
+        return OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what,
+                                 cancellationToken);
+    }
+
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall)
     {
         if (input.Type != ShapeType.Solid && input.AllSolids().Length == 0)

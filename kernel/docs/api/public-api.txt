@@ -2550,10 +2550,12 @@ public enum Kerf.Offsets.OffsetMode
   Pipe = 1
   RectoVerso = 2
 public static class Kerf.Offsets.OffsetOperations
+  public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode JoinChanged { get; }
   public static DiagnosticCode TooLarge { get; }
+  public static DiagnosticCode Unverified { get; }
   public static Result<Built<Shape>> Offset2D(this Wire wire, double distance, Face plane, Offset2DOptions? options = default)
   public static Result<Built<Shape>> Offset2D<TShape>(this TShape shape, double distance, Offset2DOptions? options = default)
   public static Result<Built<Shape>> Offset<TShape>(this TShape shape, double distance, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
@@ -2572,6 +2574,7 @@ public sealed record Kerf.Offsets.OffsetOptions : IEquatable<OffsetOptions>
   public static OffsetOptions Default { get; }
 public static class Kerf.Offsets.OffsetVolumes
   public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall = false)
+  public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what, CancellationToken cancellationToken = default)
 
 assembly Kerf.Kernel.ModelingData
 public sealed record Kerf.Built<TShape> : IEquatable<Built<TShape>>

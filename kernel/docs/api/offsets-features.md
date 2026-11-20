@@ -83,7 +83,7 @@ var boss = FeatureOperations.ExtrudeUntil(part, profileFace, sketchFace, taper: 
 | Today | Kerf |
 |---|---|
 | `BRepOffset_MakeOffset.Initialize(shape, amount, tol, BRepOffset_Skin, inter, selfInter, join…)`, `MakeOffsetShape()` | `OffsetOperations.Offset` with `OffsetOptions` |
-| `BRepOffsetAPI_MakeThickSolid.MakeThickSolidByJoin(…)` | `Hollow`, or `ThickSolid` for any shape; both checked for size, as `Offset` is (`OffsetVolumes.Check`, decisions 1918 and 1947), and for a face moved past the centre it curves about and kept (`offset.too-large`, decision 2581) |
+| `BRepOffsetAPI_MakeThickSolid.MakeThickSolidByJoin(…)` | `Hollow`, or `ThickSolid` for any shape; both checked for size, as `Offset` is (`OffsetVolumes.Check`, decisions 1918 and 1947), for a face moved past the centre it curves about and kept (`offset.too-large`, decision 2581), and for a face whose offset was left out (`offset.face-left-out`, `OffsetVolumes.CheckFaces`, decision 7601) |
 | `BRepOffset_MakeOffset` with `MakeThickSolid` on a face | `Thicken`; a face thickened towards a centre it curves about by its radius or more is refused first, saying the most that fits (`offset.too-large`, decision 2578) |
 | `BRepOffsetAPI_MakeOffset` (`Init(join, open)`, `AddWire`, `Perform(amount)`) | `Offset2D` |
 | `BRepOffset_Mode`, `GeomAbs_JoinType` | `OffsetMode`, `JoinKind` |

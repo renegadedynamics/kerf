@@ -656,6 +656,10 @@ public static partial class SolidExtensions
                                         ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
                                         : "The surface can't be thickened.",
                                     thickened);
+        // A thickening that couldn't be checked says so (offset.unverified)
+        foreach (var warning in thickened.Diagnostics)
+            if (!warning.IsError)
+                Warnings.Warn(warning);
         return (solid.Shape);
     }
 }
