@@ -16,5 +16,9 @@
   `result.invalid` error after it. An `Offset` inwards that made nothing (`offset.failed`, "it made no shape") fails
   first with it too where two planar faces meet. Only planar faces facing each other across the solid, or a face and
   an opening facing it, are looked for, and only once the result is known to be wrong.
+- **`fillet.too-large` at its limit names only the edges at it** (decision 31404). **A behaviour change:** where the
+  size is the limit and the case can't be built yet, it named every edge given; it now names those whose size is at
+  their limit (a box 40 × 30 × 20 filleted all round at 10: the eight horizontal edges, not the four upright ones).
+  A diagnostic's `Shapes` holds only what Kerf named; empty means not known which (diagnostics.md).
 - **`Sweeps.LoftSectionsDiffer`**, a new property for the existing code `construction.loft-sections-differ`, which
   Kerf.Modeling's `Loft` now also gives for sections with different numbers of holes (decision 31407).

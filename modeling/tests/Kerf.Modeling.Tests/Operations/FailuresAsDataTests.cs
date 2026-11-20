@@ -41,9 +41,11 @@ public class FailuresAsDataTests
     }
 
     [Fact]
-    public void A_fillet_the_kernel_names_no_edge_for_names_those_given()
+    public void A_fillet_the_kernel_names_no_edge_for_names_none()
     {
-        // The same rounded corner, its second top edge filleted after the first: "there are no suitable edges", naming none
+        // The same rounded corner, its second top edge filleted after the first: "there are no suitable edges", naming none.
+        // Shapes holds only what the kernel named: where it named nothing, it's empty, which means not known which, never
+        // "none at fault". Listing the edges given in its place would have a program draw innocent edges as failing.
         Part box = new Box(10, 10, 10);
         Part a = Fillet(box, box.Edges().ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last(), 2).Value;
         Part b = Fillet(a, a.Edges().GroupBy(Axis.Z).Last().ParallelTo(Axis.X).GroupBy(Axis.Y).Last(), 2).Value;
@@ -51,8 +53,7 @@ public class FailuresAsDataTests
         var r = Fillet(b, third, 2);
         Assert.Equal(ModelingDiagnostics.FilletFailed, r.Error!.Code);
         Assert.All(r.Diagnostics.Skip(1), d => Assert.Empty(d.Shapes));
-        Assert.Equal(third.Count, r.Error.Shapes.Length);
-        Assert.True(r.Error.Shapes[0].IsSame(third[0]));
+        Assert.Empty(r.Error.Shapes);
     }
 
     [Fact]

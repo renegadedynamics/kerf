@@ -46,6 +46,7 @@ internal static partial class FilletLimits
         double band = 0;
         bool atLimit = false;
         var over = new List<Edge>();
+        var at = new List<Edge>();
         foreach (Face face in faces)
         {
             Cancellation.ThrowIfRequested();
@@ -66,7 +67,14 @@ internal static partial class FilletLimits
                 {
                     over.Add(edge);
                 }
-                atLimit |= Math.Abs(past) <= edgeBand;
+                if (Math.Abs(past) <= edgeBand)
+                {
+                    atLimit = true;
+                    if (!at.Any(e => e.IsSame(edge)))
+                    {
+                        at.Add(edge);
+                    }
+                }
             }
         }
         if (largest is not { } most)
@@ -74,7 +82,7 @@ internal static partial class FilletLimits
             return null;
         }
         double rounded = Math.Round(most, 9);
-        return new Fit(rounded > 0 ? rounded : most, over.Count > 0, atLimit && over.Count == 0, over, band, Inset: true);
+        return new Fit(rounded > 0 ? rounded : most, over.Count > 0, atLimit && over.Count == 0, over, band, Inset: true, At: at);
     }
 
     /// <summary>One face's inset limit: the least length at which a chamfered edge's line closes up, its band, and each chamfered
@@ -258,7 +266,9 @@ internal static partial class FilletLimits
         // A width that's the same limit as an inset says so, as it did before the insets were judged
         Fit less = a.Limit <= b.Limit ? a : b;
         Edge[] over = [.. a.Over, .. b.Over.Where(e => !a.Over.Any(o => o.IsSame(e)))];
+        IReadOnlyList<Edge> aAt = a.At ?? [], bAt = b.At ?? [];
+        Edge[] at = [.. aAt, .. bAt.Where(e => !aAt.Any(o => o.IsSame(e)))];
         bool above = a.Above || b.Above;
-        return new Fit(less.Limit, above, !above && less.AtLimit, over, less.Band, less.Inset, less.Strip);
+        return new Fit(less.Limit, above, !above && less.AtLimit, over, less.Band, less.Inset, less.Strip, at);
     }
 }

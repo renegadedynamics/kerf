@@ -174,6 +174,19 @@ public class FilletLimitsTests
         Assert.Equal(10, limit);
     }
 
+    [Fact]
+    public void At_the_limit_only_the_edges_at_it_are_named()
+    {
+        // A box 40 by 30 by 20, every edge: at 10 the eight horizontal edges use up their 20-high sides, while the four upright
+        // ones, on sides 40 and 30 wide, are under it. Every edge given was named, as if all were at the limit
+        Solid box = Solid.Box(40, 30, 20).Value;
+        Diagnostic at = box.Fillet(box.AllEdges(), 10, new FilletOptions { Shape = FilletShape.QuasiAngular }).Error!;
+        Assert.Equal(FilletOperations.TooLarge, at.Code);
+        Assert.Contains("can't be built yet", at.Message, StringComparison.Ordinal);
+        Assert.Equal(8, at.Shapes.Length);
+        Assert.All(at.Shapes, s => Assert.Equal(s.AllVertices()[0].Point.Z, s.AllVertices()[1].Point.Z, 9));
+    }
+
     [Theory]
     [InlineData(FilletShape.Polynomial)]
     [InlineData(FilletShape.QuasiAngular)]

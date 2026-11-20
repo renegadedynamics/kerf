@@ -14,7 +14,10 @@ public static class DiagnosticShapes
 {
     extension(Diagnostic diagnostic)
     {
-        /// <summary>The sub-shapes the diagnostic concerns: empty if it names none.</summary>
+        /// <summary>
+        /// The sub-shapes the diagnostic concerns, only those the operation named: empty if it names none, which means not known
+        /// which, never that none is concerned (docs/api/diagnostics.md).
+        /// </summary>
         public ImmutableArray<Shape> Shapes => diagnostic.ShapeData is SameShapes shapes ? shapes.Items : [];
 
         /// <summary>The diagnostic, concerning <paramref name="shapes"/> in place of any it named.</summary>

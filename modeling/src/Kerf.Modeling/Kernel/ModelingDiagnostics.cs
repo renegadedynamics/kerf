@@ -15,8 +15,9 @@ public static class ModelingDiagnostics
 {
     /// <summary>
     /// A 3D or 2D fillet couldn't be built, or was invalid: <c>modeling.fillet-failed</c>. For a 3D fillet that failed, its
-    /// shapes are the edges at fault: those of the contours the kernel's errors after it name (tangent edges not selected
-    /// among them), or every edge given where they name none.
+    /// shapes are the edges at fault the kernel named: those of the contours its errors after it name (tangent edges not
+    /// selected among them). Where the kernel names none, they are empty, which means not known which, not that no edge is
+    /// at fault.
     /// </summary>
     public static DiagnosticCode FilletFailed { get; } = new("modeling.fillet-failed");
 

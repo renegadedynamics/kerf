@@ -162,10 +162,11 @@ public static partial class Shape3DExtensions
                     throw filleted.Error!.Code == DiagnosticCode.InvalidResult
                         ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with a radius of {Formatting.Number(radius)}", advice)
                         : Failures.Expected(ModelingDiagnostics.FilletFailed, advice, filleted);
-                // The edges at fault, for a program to show: those of the contours the kernel says failed, or, where it names none
-                // ("there are no suitable edges"), every edge given, as the fillet is built on all of them or none
+                // The edges at fault, for a program to show: those of the contours the kernel says failed. Where it names none
+                // ("there are no suitable edges"), none: that the fillet concerns every edge given doesn't make each at fault, and a
+                // program would draw innocent edges as failing. Empty means not known which
                 throw Failures.Expected(ModelingDiagnostics.FilletFailed, message, filleted.Diagnostics, Failures.Failed(filleted.Diagnostics),
-                                        Shape3DExtensions.EdgesAtFault(filleted.Diagnostics, edges));
+                                        Shape3DExtensions.EdgesAtFault(filleted.Diagnostics));
             }
             var result = Shape3DExtensions.Make3DResult(built.Shape);
             return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
@@ -407,13 +408,12 @@ public static partial class Shape3DExtensions
 
     /// <summary>
     /// The edges the kernel's errors name (each faulty contour's, tangent edges not selected among them), each once in the order
-    /// met; or <paramref name="given"/> if they name none.
+    /// met: empty if they name none, which means the edges at fault aren't known, not that there are none.
     /// </summary>
-    private static Shape[] EdgesAtFault(System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics, List<Edge> given)
+    private static Shape[] EdgesAtFault(System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics)
     {
         var seen = new HashSet<Shape>(ShapeComparer.Same);
-        Shape[] named = [.. diagnostics.Where(d => d.IsError).SelectMany(d => d.Shapes).Where(s => s.Type == ShapeType.Edge && seen.Add(s))];
-        return named.Length > 0 ? named : [.. given.Select(e => (Shape)e)];
+        return [.. diagnostics.Where(d => d.IsError).SelectMany(d => d.Shapes).Where(s => s.Type == ShapeType.Edge && seen.Add(s))];
     }
 
     /// <summary>The kernel's own account of a fillet or chamfer that doesn't fit, which says more than a general failure can.</summary>

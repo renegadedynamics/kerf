@@ -189,7 +189,10 @@ internal static partial class FilletLimits
     /// sets it, over the contact's distance for each unit of size.</param>
     /// <param name="Inset">The limit is where an edge's contact on a convex face closes to a point (unit 18C), not a face's width.</param>
     /// <param name="Strip">The limit is an arm of a face that turns back into itself, a strip between parallel edges (unit 18E).</param>
-    public readonly record struct Fit(double Limit, bool Above, bool AtLimit, IReadOnlyList<Edge> Over, double Band, bool Inset = false, bool Strip = false);
+    /// <param name="At">The edges whose size is at their limit, within tolerance: those an error at the limit names, not every edge
+    /// given (Swarf's request 14: a diagnostic's shapes are only those it knows to be concerned).</param>
+    public readonly record struct Fit(double Limit, bool Above, bool AtLimit, IReadOnlyList<Edge> Over, double Band, bool Inset = false, bool Strip = false,
+                                      IReadOnlyList<Edge>? At = null);
 
     /// <summary>The upper limit on one radius for all these edges, from the straight ones between planes beside a rectangular
     /// face or a convex polygon: no tangent fillet fits above it. Null if none of the edges gives a limit.</summary>
@@ -255,6 +258,7 @@ internal static partial class FilletLimits
         double band = 0;
         bool atLimit = false, strip = false;
         var over = new List<Edge>();
+        var at = new List<Edge>();
         foreach ((Corner corner, Side side) in Sides(corners.Values))
         {
             if (side.Width is { } width)
@@ -271,6 +275,10 @@ internal static partial class FilletLimits
                     over.Add(corner.Edge);
                 }
                 bool here = Math.Abs(past) <= side.Tolerance;
+                if (here && !at.Any(e => e.IsSame(corner.Edge)))
+                {
+                    at.Add(corner.Edge);
+                }
                 atLimit |= here;
                 strip |= here && side.Strip;
             }
@@ -283,7 +291,7 @@ internal static partial class FilletLimits
 
         // Without the last bits of the tangent's rounding: well within the tolerance, and 10 reads as 10
         double rounded = Math.Round(limit, 9);
-        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band, Strip: strip && atLimit && over.Count == 0);
+        return new Fit(rounded > 0 ? rounded : limit, over.Count > 0, atLimit && over.Count == 0, over, band, Strip: strip && atLimit && over.Count == 0, At: at);
     }
 
     /// <summary>The error for a size that doesn't fit, or that only just does and couldn't be built; null for one below the limit.</summary>
@@ -342,7 +350,7 @@ internal static partial class FilletLimits
             string does = fit.Inset ? $"closes its edge on a face beside {Edges(edges)} to a point" : $"uses up the whole width of a face beside {Edges(edges)}";
             return Diagnostic.Error(FilletOperations.TooLarge,
                 $"The {what} with a {size} of {fit.Limit:G6} {does}, and this case can't be built yet: try a slightly smaller {size}.")
-                .WithShapes(edges.Select(e => (Shape)e))
+                .WithShapes((fit.At ?? []).Select(e => (Shape)e))
                 .WithValue(DiagnosticValue.Limit, fit.Limit);
         }
         return null;

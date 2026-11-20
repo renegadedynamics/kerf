@@ -8,6 +8,11 @@ A `Diagnostic` has a `Severity` (warning or error), a `Code`, a plain `Message`,
 `TryGetValue`; Swarf's request 14). The code, the shapes and the values are for programs and stay stable; the message
 is for people and may be reworded. A code that carries values says which below.
 
+**What `Shapes` holds** is only what the operation named: sub-shapes it knows the diagnostic concerns, as each code's
+entry says. **Empty means not known which, never "none":** a failure that names no shape didn't say where, and a program
+should show it without pointing at any part of the model rather than as a failure of nothing. Kerf doesn't fill an empty
+list with a guess (every edge given, say), since a program would draw innocent shapes as failing.
+
 **Values' names** have a code's form. Two are shared, as `DiagnosticValue`'s constants:
 
 | Name | Meaning | Carried by |
@@ -327,7 +332,7 @@ them following:
 
 | Code | Where |
 |---|---|
-| `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner. A 3D fillet that failed names the edges at fault: the faulty contours' the kernel's errors after it name, or every edge given where they name none (Swarf's request 14) |
+| `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner. A 3D fillet that failed names the edges at fault the kernel named: the faulty contours' its errors after it name. Where they name none ("there are no suitable edges"), it names none: not known which (Swarf's request 14) |
 | `modeling.chamfer-failed` | A chamfer that fails or is invalid |
 | `modeling.offset-failed` | A 2D offset, or a face's, shell's or solid's offset (a solid's since unit 10M3) |
 | `modeling.loft-failed` | A loft that is invalid and can't be recovered (unit 10M3: it was an `InvalidOperationException`) |

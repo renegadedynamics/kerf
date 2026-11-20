@@ -8,7 +8,8 @@
   `fillet.too-large` after `modeling.fillet-failed` carries the most that fits as its `limit` value
   (`DiagnosticValue.Limit`): `Fillet(box, box.Edges(), 20)` on a box 40 × 30 × 20 gives 10. **A behaviour change:**
   `modeling.fillet-failed` itself now names the edges at fault in its `Shapes` (the faulty contours' edges the kernel
-  names, or every edge given where it names none), where it named none.
+  names), where it named none. Where the kernel names none, `Shapes` stays empty, which means not known which, not
+  "none at fault": `Shapes` holds only what Kerf named, never every edge given in its place.
 - **A shell too thick for the solid fails with the kernel's new `offset.faces-meet`** (decision 31405). **A behaviour
   change:** `Offset` by −16 of a box 20 tall with its top open failed with `result.invalid`, "its volume is 24000 from
   24000. The offset failed; another kind of join may work."; it now fails with `offset.faces-meet`, naming the two
