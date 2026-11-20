@@ -491,6 +491,12 @@ public class HoleTests
         // passes through the start
         var holed = CutHole(Plate, [Top], 2).Value;
         Fails(CutHole(holed, [At(0, 0, 3)], 3), "starts in the air, 2 from the part, on no face of it");
+        // Level with the top but over a pocket 10 x 10 x 3 wider than the outline, as a hole placed from the stock's top
+        // before the pocket was cut: the top's plane passes through the start, but the top is beyond the outline, 3 above
+        // the floor. Started on the floor, it goes through the 7 left: 12000 - 300 - 28 pi
+        var pocketed = Plate - new Pos(0, 0, 3.5) * new Box(10, 10, 3);
+        Fails(CutHole(pocketed, [Top], 2), "starts in the air, 3 from the part, on no face of it");
+        Cut(CutHole(pocketed, [At(0, 0, 2)], 2), 12000 - 300 - 28 * Math.PI);
     }
 
     [Fact]

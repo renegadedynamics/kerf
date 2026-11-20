@@ -101,9 +101,18 @@ the face's material, so in the mouth of an existing hole the face round it is th
   along the face comes out whole. Whatever stands proud of the face is left alone: a boss or a riser beside the hole,
   even inside its mouth, the far arm across a slot or a U channel, the far wall across a tube's bore. On a flat face
   square to the axis there's no wedge, and the hole starts cleanly at the face, under the edge of a boss beside it, as
-  other CAD programs cut. The wedge is cut on flat, cylindrical and spherical faces, and on a cone where nothing but
-  the cone stands behind the start plane; on any other kind (a torus, a free-form face), a hole whose start plane has
-  some of the part behind it inside its outline fails, as what lies between can't be told soundly there.
+  other CAD programs cut.
+- **Which faces can be started on, and at what angle.** Flat, cylindrical and spherical faces are cut at any angle. A
+  cylindrical or spherical face narrower than the hole's outline (a fillet) is cut tilted where behind the start plane
+  there is only it and the faces it runs smoothly into, and the hole then removes all of the part inside its outline;
+  where something else stands there too, or a face beside it rises beyond its surface inside the outline (the foot of
+  a boss on a rod), the hole's mouth runs off the face it starts on, and it fails: start it on the larger face beside
+  it, or square to this one. A cone is cut where nothing but the cone stands behind the start plane, and square to its
+  outside whatever stands there.
+  A torus or a free-form face is cut where nothing of the part behind the start plane meets the face (square to it
+  where it curves away, with a far arm behind left alone), and fails where something does, tilted or where it curves
+  towards the plane, as on such a face what lies between the plane and the face can't be told soundly from what stands
+  beyond it.
 - **On a convex edge or corner** (the top and a side, or a chamfer), what lies under all the faces there: square to the
   top, the half or quarter of the hole that is there. A start in a concave corner (the foot of a boss or a riser), or
   where one face runs smoothly into another (unless square to both), has no one face to start on, and fails.
@@ -121,9 +130,12 @@ inside the part, or on no face's surface (in the air off it, saying how far); in
 the part or lies along the face (or along a wall beside the start, in a corner); it would remove nothing; its head has
 no seat (the message says why: how thick the material at the start is, or that a hole as wide as the head is already
 there); it would remove all of the part; or a size is wrong (a counterbore or countersink no wider than the hole, a
-blind hole no deeper than its counterbore or than its countersink's cone). Starting on a kind of face whose wedge can't
-be told, with some of the part behind the start plane, or from inside a bore too narrow for the hole at its angle,
-fails too. A cut that takes away a whole solid of the part (a pin a through hole passes over) or splits one in two
+blind hole no deeper than its counterbore or than its countersink's cone). Starting where the mouth runs off a curved
+face, on a torus or a free-form face with some of the part behind the start plane meeting it, or from inside a bore
+too narrow for the hole at its angle, fails too, as above. A start level with a face but over a pocket or an opening
+wider than the hole's outline is on no face, and fails, as a hole placed from the stock's top before the pocket was cut
+will: start it on the face it goes into, the pocket's floor (that face's `LocationAt` gives a location there). A cut
+that takes away a whole solid of the part (a pin a through hole passes over) or splits one in two
 succeeds with the warning `modeling.hole-changed-solids` in its result's diagnostics.
 
 A countersink's angle has no default (82° is usual for imperial screws, 90° for metric), and comes before the depth,

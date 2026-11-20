@@ -39,9 +39,13 @@ public static partial class Operations
     /// material side of that surface, inside the outline: the wedge of a tilted or curved start face. Whatever stands
     /// proud of the face (a boss or a riser beside the hole, the far wall across a slot or a bore) is on the other side of
     /// that surface and is left alone, as on a flat face square to the axis, where the cut starts cleanly at the face,
-    /// under a boss beside it as other CAD programs cut. The wedge is cut on flat, cylindrical and spherical faces, and on
-    /// a cone where nothing but the cone stands behind the start plane; on another kind (a torus, a free-form face) a hole
-    /// whose start plane has some of the part behind it inside its outline fails.
+    /// under a boss beside it as other CAD programs cut. The wedge is cut at any angle on flat, cylindrical and spherical
+    /// faces, and on a cone where nothing but the cone stands behind the start plane. A cylindrical or spherical face
+    /// narrower than the outline (a fillet) is cut tilted where behind the plane there is only it and the faces it runs
+    /// smoothly into; where something else stands there too, or a face beside it rises beyond its surface inside the
+    /// outline, the hole's mouth runs off the face, and it fails. On a torus or a free-form face, what behind the plane
+    /// doesn't meet the face (a far arm) is left alone, and a hole with any of the part behind its plane meeting the face
+    /// fails, so such a face is cut square to it where it curves away, but not tilted.
     /// </para>
     /// <para>
     /// <b>On an edge or at a corner</b> the faces must meet convexly (the top and a side, or a chamfer), and what is cut
@@ -62,10 +66,12 @@ public static partial class Operations
     /// <param name="depth">How deep each hole goes from its start plane; null for right through the part.</param>
     /// <returns>
     /// The drilled part, or the failure <see cref="ModelingDiagnostics.HoleFailed"/> saying which hole and why: a size
-    /// that isn't a positive number, no locations, a hole starting inside the part or on no face's surface, in a concave
-    /// corner, on a face of a kind whose wedge can't be told with some of the part behind its start plane, or from a bore
-    /// too narrow for it at its angle; a Z lying along the face or pointing into the part, a hole that would remove
-    /// nothing, or holes that remove all of the part. A failure of the cut itself keeps the kernel's code.
+    /// that isn't a positive number, no locations, a hole starting inside the part or on no face's surface (over a pocket
+    /// or an opening wider than its outline, say), in a concave corner, on a curved face narrower than its outline whose
+    /// mouth runs off the face, on a torus or a free-form face with some of the part behind its start plane meeting the
+    /// face, or from a bore too narrow for it at its angle; a Z lying along the face or pointing into the part, a hole
+    /// that would remove nothing, or holes that remove all of the part. A failure of the cut itself keeps the kernel's
+    /// code.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="part"/>, <paramref name="at"/> or one of its locations is null.</exception>
     public static Result<Part> CutHole(Part part, IEnumerable<Location> at, double radius, double? depth = null)
