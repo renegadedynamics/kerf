@@ -162,7 +162,10 @@ public static partial class Shape3DExtensions
                     throw filleted.Error!.Code == DiagnosticCode.InvalidResult
                         ? Failures.Invalid(invalid.Shape, invalid.Shape.Validate(), $"The fillet with a radius of {Formatting.Number(radius)}", advice)
                         : Failures.Expected(ModelingDiagnostics.FilletFailed, advice, filleted);
-                throw Failures.Expected(ModelingDiagnostics.FilletFailed, message, filleted.Diagnostics, Failures.Failed(filleted.Diagnostics));
+                // The edges at fault, for a program to show: those of the contours the kernel says failed, or, where it names none
+                // ("there are no suitable edges"), every edge given, as the fillet is built on all of them or none
+                throw Failures.Expected(ModelingDiagnostics.FilletFailed, message, filleted.Diagnostics, Failures.Failed(filleted.Diagnostics),
+                                        Shape3DExtensions.EdgesAtFault(filleted.Diagnostics, edges));
             }
             var result = Shape3DExtensions.Make3DResult(built.Shape);
             return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
@@ -383,6 +386,17 @@ public static partial class Shape3DExtensions
                 return most.JustBelow;
         }
         return Search(0.0, windowMax, 0);
+    }
+
+    /// <summary>
+    /// The edges the kernel's errors name (each faulty contour's, tangent edges not selected among them), each once in the order
+    /// met; or <paramref name="given"/> if they name none.
+    /// </summary>
+    private static Shape[] EdgesAtFault(System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics, List<Edge> given)
+    {
+        var seen = new HashSet<Shape>(ShapeComparer.Same);
+        Shape[] named = [.. diagnostics.Where(d => d.IsError).SelectMany(d => d.Shapes).Where(s => s.Type == ShapeType.Edge && seen.Add(s))];
+        return named.Length > 0 ? named : [.. given.Select(e => (Shape)e)];
     }
 
     /// <summary>The kernel's own account of a fillet or chamfer that doesn't fit, which says more than a general failure can.</summary>

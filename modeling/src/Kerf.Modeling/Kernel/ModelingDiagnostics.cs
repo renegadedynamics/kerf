@@ -13,7 +13,11 @@ namespace Kerf.Modeling;
 /// </remarks>
 public static class ModelingDiagnostics
 {
-    /// <summary>A 3D or 2D fillet couldn't be built, or was invalid: <c>modeling.fillet-failed</c>.</summary>
+    /// <summary>
+    /// A 3D or 2D fillet couldn't be built, or was invalid: <c>modeling.fillet-failed</c>. For a 3D fillet that failed, its
+    /// shapes are the edges at fault: those of the contours the kernel's errors after it name (tangent edges not selected
+    /// among them), or every edge given where they name none.
+    /// </summary>
     public static DiagnosticCode FilletFailed { get; } = new("modeling.fillet-failed");
 
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
