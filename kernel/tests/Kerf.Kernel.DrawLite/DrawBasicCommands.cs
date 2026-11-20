@@ -14,7 +14,8 @@ namespace Kerf.Kernel.DrawLite;
 /// Debug build (the corpus relaxes its time limits on that line, as for a Debug DRAWEXE), and the architecture and
 /// OS .NET runs on. The compiler line is OCCT's fallback, "Compiler: unrecognized": no C++ compiler built the port.</para>
 /// <para><c>meminfo</c> reads OSD_MemInfo's counters from the process (System.Diagnostics.Process); the heap counter,
-/// which OCCT sums from the C heap, is the managed heap's live bytes after a full collection (GC.GetTotalMemory), so
+/// which OCCT sums from the C heap, is the managed heap's live bytes after a full collection (the collector's own count of
+/// what survived it, GC.GetGCMemoryInfo), so
 /// that the corpus's leak checks compare what the commands keep alive.</para>
 /// </remarks>
 internal static class DrawBasicCommands
@@ -119,16 +120,33 @@ internal static class DrawBasicCommands
 
     // What the heap holds once everything unreachable and everything waiting on a finalizer has gone: two forced,
     // blocking, compacting collections about the finalizers, where GC.GetTotalMemory(true) stops when two figures come
-    // within 5% of each other, hundreds of kilobytes here. In a case's own process (DrawCaseProcess), to a multiple of
-    // HeapResolution: the list of readings a script keeps grows by 64 to 250 bytes a cycle, which OCCT's C heap hardly
-    // sees and which alone would fail the scripts whose tolerance is 0 to 100 bytes. Steps of this size pass checktrend
-    // unless most cycles take one, so that growth can't fail, and keeping 1.4 kB or more a cycle does (decision 1701).
+    // within 5% of each other, hundreds of kilobytes here. The figure is the collector's own count of what survived the
+    // second, made while everything else was stopped (decision 9701): GC.GetTotalMemory reads the heap after it, and
+    // reads more than survived. On macOS it counted the small-object heap twice, so a kept box read as 24 kB a cycle
+    // where 12 kB survived, and on Windows a reading now and then stood 8 to 10 kB above the next, enough to hide a kept
+    // box from checktrend. In a case's own process (DrawCaseProcess), to a multiple of HeapResolution: the list of
+    // readings a script keeps grows by 64 to 250 bytes a cycle, which OCCT's C heap hardly sees and which alone would
+    // fail the scripts whose tolerance is 0 to 100 bytes. Steps of this size pass checktrend unless most cycles take
+    // one, so that growth can't fail (decision 1701), and a shape or a Boolean's result kept each cycle does.
     private static long LiveHeapBytes()
     {
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
+        long aLastBefore = GC.GetGCMemoryInfo(GCKind.Any).Index;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
-        long aBytes = GC.GetTotalMemory(false);
+        GCMemoryInfo aCollection = GC.GetGCMemoryInfo(GCKind.FullBlocking);
+        // a record from before the collection just asked for would be a reading of something else: say so
+        if (aCollection.Index <= aLastBefore || !aCollection.Compacted)
+        {
+            throw new DrawException($"meminfo: the collector's record ({aCollection.Index}) isn't of the full, compacting collection just made (after {aLastBefore})");
+        }
+
+        long aBytes = 0;
+        foreach (GCGenerationInfo aGeneration in aCollection.GenerationInfo)
+        {
+            aBytes += aGeneration.SizeAfterBytes - aGeneration.FragmentationAfterBytes;
+        }
+
         return DrawCaseProcess.Own == DrawCaseProcess.Reading.Heap ? aBytes / HeapResolution * HeapResolution : aBytes;
     }
 
