@@ -72,7 +72,8 @@ public static class OffsetOperations
 
     /// <summary>The distance passes a centre a face curves about, where its offset turns inside out: a face thickened towards
     /// its axis or centre by its radius or more (the message says the most that fits), or an offset or wall that still holds
-    /// such a face, carrying it: <c>offset.too-large</c>.</summary>
+    /// such a face, carrying it: <c>offset.too-large</c>. Where the face's own geometry gives the most that fits (not a
+    /// freeform face's samples), it is the <see cref="DiagnosticValue.Limit"/> value.</summary>
     public static DiagnosticCode TooLarge { get; } = new("offset.too-large");
 
     /// <summary>

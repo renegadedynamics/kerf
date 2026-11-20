@@ -6,7 +6,8 @@
 - **`fillet.too-large` carries the most that fits as its `limit` value** (decision 31402), where it was only in the
   message's words: `box.Fillet([edge], 11).Error!.TryGetValue(DiagnosticValue.Limit, out double most)` gives 10 for a
   10 mm cube. Fillets and chamfers against a face's width or inset, chamfers at a convex arc, and a chamfer of two
-  lengths against the face it's measured on.
+  lengths against the face it's measured on. `offset.too-large` carries it too, where the face's own geometry gives it
+  (a cylinder's, cone's, sphere's or torus's radius), not where only a freeform face's samples do.
 - **An offset, thick solid or hollow solid moved inwards whose faces meet fails with the new `offset.faces-meet`
   (`OffsetOperations.FacesMeet`), naming the two faces and carrying where they meet as its `limit`** (decision 31405).
   **A behaviour change:** a box 40 × 30 × 20 given `ThickSolid` or `Hollow` by −16 with its top open failed with

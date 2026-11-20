@@ -12,7 +12,7 @@ is for people and may be reworded. A code that carries values says which below.
 
 | Name | Meaning | Carried by |
 |---|---|---|
-| `limit` | The most a size can be: above it, it can't fit (at it, it may not be buildable either) | `fillet.too-large`, `offset.faces-meet` |
+| `limit` | The most a size can be: above it, it can't fit (at it, it may not be buildable either) | `fillet.too-large`, `offset.faces-meet`, `offset.too-large` (where the face's own geometry gives it, not a freeform face's samples) |
 | `step` | Which step of a sequence, from 0 | `modeling.selector-not-applicable` |
 
 **The form of a code:** lower case, dot-separated words of letters, digits and hyphens, the first word the area:

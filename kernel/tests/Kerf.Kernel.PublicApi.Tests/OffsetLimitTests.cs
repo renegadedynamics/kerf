@@ -32,6 +32,9 @@ public class OffsetLimitTests
             Assert.Equal(OffsetOperations.TooLarge, thick.Error!.Code);
             Assert.Contains("the most that fits is less than 5,", thick.Error.Message, StringComparison.Ordinal);
             Assert.True(thick.Error.Shapes.Single().IsSame(round));
+            // And as a number (Swarf's request 14)
+            Assert.True(thick.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+            Assert.Equal(5, most);
         }
         // Outwards it curves away from its axis
         Assert.Equal(Math.PI * (36 - 25) * 10, round.Thicken(1).Value.Shape.IntegrateVolume(), 1e-6);
@@ -59,6 +62,8 @@ public class OffsetLimitTests
             Assert.Equal(OffsetOperations.TooLarge, hollow.Error!.Code);
             Assert.StartsWith("The hollow solid is wrong: the cylindrical face of radius 5 was moved", hollow.Error.Message, StringComparison.Ordinal);
             Assert.True(hollow.TryGetInvalid(out _));
+            Assert.True(hollow.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+            Assert.Equal(5, most);
         }
     }
 

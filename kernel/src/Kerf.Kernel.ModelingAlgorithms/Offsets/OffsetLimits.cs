@@ -193,7 +193,9 @@ internal static class OffsetLimits
                     ? $"The thickness of {size} is too large for {bend.Face}: the most that fits is less than {most}, where {bend.Where}."
                     : $"The thickness of {size} is too large for {bend.Face}: the most that fits is {most}, where {bend.Where}.";
         }
-        return Diagnostic.Error(OffsetOperations.TooLarge, message).WithShapes([face]);
+        var error = Diagnostic.Error(OffsetOperations.TooLarge, message).WithShapes([face]);
+        // The limit as a number where the surface's own geometry gives it; a freeform face's is only what the samples found
+        return bend.Exact ? error.WithValue(DiagnosticValue.Limit, bend.Radius) : error;
     }
 
     /// <summary>
@@ -218,7 +220,8 @@ internal static class OffsetLimits
                 string most = bend.Radius.ToString("G12", CultureInfo.CurrentCulture);
                 return Diagnostic.Error(OffsetOperations.TooLarge,
                     $"{what} is wrong: {bend.Face} was moved {asked.ToString("G6", CultureInfo.CurrentCulture)} towards its centre of curvature, past it, "
-                    + $"and is still there, turned inside out; the most that fits is {most}, where {bend.Where}.").WithShapes([face]);
+                    + $"and is still there, turned inside out; the most that fits is {most}, where {bend.Where}.").WithShapes([face])
+                    .WithValue(DiagnosticValue.Limit, bend.Radius);
             }
         }
         return null;
