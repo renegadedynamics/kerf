@@ -3,7 +3,7 @@
   (decision 7601). **Behaviour changes, each a success that is now a failure carrying what was made:** a box
   40 × 30 × 20 with a hole of radius 1.5 along it, 4 below the middle, offset (`ThickSolid` with no openings, as
   Kerf.Modeling offsets) by −7.9, −8 or −9, gave the box shrunk without its hole (1344 at −8, 528 at −9), where nothing
-  is left from about −7.88; it now fails, "The thick solid is wrong: it keeps material 1.5 from a cylindrical face of
+  is left from about −7.88; it now fails, "The thick solid is wrong: it keeps material 4.5 from a cylindrical face of
   radius 1.5, nearer than the 9 it was moved inwards, so that face's offset was left out.", naming the hole's face. A
   plate with 50 fins shrunk by 2.6 (48 slivers where nothing is left), a box with a pocket shrunk until the pocket covers
   it, and a box with a boss shrunk until only a sliver under the boss is left (a lens 20 times too big) fail the same

@@ -383,7 +383,7 @@ edges between faces (three an edge), along the normal from just behind the face 
   crossed by its own other face, and that is right.
 
 A result found wrong fails with the kernel's `offset.face-left-out`, naming the faces or edges of the input concerned
-("The thick solid is wrong: it keeps material 1.5 from a cylindrical face of radius 1.5, nearer than the 9 it was moved
+("The thick solid is wrong: it keeps material 4.5 from a cylindrical face of radius 1.5, nearer than the 9 it was moved
 inwards, so that face's offset was left out."), carrying what was made and no size, behind `offset.faces-meet` where two
 flat faces have met too. Every point found on the wrong side is classified again before that, so a failure is a proof. A
 pass is not: a feature between the points tried, material missing near a freeform face or within the distance of a face,
