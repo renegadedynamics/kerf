@@ -406,7 +406,7 @@ type BRepOffsetAPI_NormalProjection engine Construction/Api NormalProjection   #
 type BRepOffsetAPI_MiddlePath engine Construction/Api MiddlePath
 type BRepOffsetAPI_FindContigousEdges engine Healing FindContiguousEdges
 package BRepOffset  engine Offsets
-type BRepOffset_Mode engine Offsets OffsetMode => Kerf.Offsets.OffsetMode (new)
+type BRepOffset_Mode engine Offsets OffsetMode   # no public face: only the skin is built, so the options offer no mode
 type BRepOffset_MakeOffset engine Offsets MakeOffset => OffsetOperations.Offset
 package BRepOffsetSimple engine Offsets/Simple
 package BiTgte      engine Offsets/Blend

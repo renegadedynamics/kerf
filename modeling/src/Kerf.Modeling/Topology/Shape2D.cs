@@ -260,13 +260,11 @@ public static partial class Shape2DExtensions
         {
             if (amount == 0)
                 return self.AsShape();
-            // BRepOffset_MakeOffset in skin mode, not thickening
+            // BRepOffset_MakeOffset (the skin, the only mode it builds), not thickening
             var options = new OffsetOptions
             {
                 Tolerance = Constants.Tolerance,
-                Mode = OffsetMode.Skin,
                 Intersection = true,
-                SelfIntersection = false,
                 Join = JoinKind.Intersection,
                 RemoveInternalEdges = true,
             };

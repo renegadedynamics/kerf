@@ -85,9 +85,9 @@ public static class OffsetVolumes
     /// <para><b>Where nothing is tried</b> it says so, with <c>offset.unverified</c>: the input has no solid, the result has
     /// none, the distance is no more than about 120 times the faces' largest tolerance (the edges' don't count: a repair can
     /// make them large), or no point of any face could be tried.</para>
-    /// <para><b>Modes.</b> The rules are those of the skin offset. <see cref="OffsetOptions.Mode"/>'s pipe and both sides are
-    /// built as the skin (the engine doesn't use the mode), so their results are checked by the same rules, which hold for
-    /// them.</para>
+    /// <para><b>The skin only.</b> The rules are those of the skin offset, a side of the shape, which is the only offset Kerf
+    /// builds (OCCT's has no other): a result made another way, such as a pipe round an open shape or both sides of it, isn't
+    /// what they judge.</para>
     /// <para>Public, as <see cref="Check"/> is, for Kerf.Modeling, which repairs an invalid offset and must check the repair.</para>
     /// </remarks>
     /// <param name="input">The solid.</param>

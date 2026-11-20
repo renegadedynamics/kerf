@@ -157,9 +157,7 @@ public class OptionsDirectTests
         foreach (OffsetOptions anOptions in new[]
         {
             new OffsetOptions { Tolerance = 1e-5 },
-            new OffsetOptions { Mode = OffsetMode.Skin },
             new OffsetOptions { Intersection = true },
-            new OffsetOptions { SelfIntersection = true },
             new OffsetOptions { RemoveInternalEdges = true },
         })
         {
@@ -168,7 +166,7 @@ public class OptionsDirectTests
             Assert.Equal(aRounded, aGrown.Value.Shape.IntegrateVolume(), 5);
         }
         Assert.Equal(1e-5, new OffsetOptions { Tolerance = 1e-5 }.Tolerance);
-        Assert.True(new OffsetOptions { Intersection = true, SelfIntersection = true, RemoveInternalEdges = true } is { Intersection: true, SelfIntersection: true, RemoveInternalEdges: true });
+        Assert.True(new OffsetOptions { Intersection = true, RemoveInternalEdges = true } is { Intersection: true, RemoveInternalEdges: true });
     }
 
     [Theory]

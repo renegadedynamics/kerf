@@ -18,15 +18,14 @@ public sealed record OffsetOptions
     /// <summary>Check the result, and fail with <c>result.invalid</c>, carrying it, if it isn't valid: true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
-    /// <summary>The defaults: skin mode, arc joins.</summary>
+    /// <summary>The defaults: arc joins, only adjacent faces intersected.</summary>
     public static OffsetOptions Default { get; } = new();
 
     /// <summary>The coincidence tolerance.</summary>
     public double Tolerance { get; init; } = 1e-4;
 
-    /// <summary>What is offset: the skin (the default), a pipe, or both sides. As in OCCT, only the skin is built: the engine
-    /// takes the mode and doesn't use it, so a pipe or both sides gives the skin offset, and is checked as one.</summary>
-    public OffsetMode Mode { get; init; } = OffsetMode.Skin;
+    // No mode and no removal of self-intersections: OCCT's offset takes both and uses neither (it builds only the skin, a
+    // side of the shape, and removes nothing), so an option for either could only give something other than what was asked
 
     /// <summary>How the gaps between the offset faces are filled: arcs (pipes and spheres), or by extending and
     /// intersecting them.</summary>
@@ -34,9 +33,6 @@ public sealed record OffsetOptions
 
     /// <summary>Intersect every pair of offset faces, not only adjacent ones.</summary>
     public bool Intersection { get; init; }
-
-    /// <summary>Remove the self-intersections (not implemented by OCCT; kept for its signature).</summary>
-    public bool SelfIntersection { get; init; }
 
     /// <summary>Remove internal edges from the result.</summary>
     public bool RemoveInternalEdges { get; init; }
@@ -152,7 +148,8 @@ public static class OffsetOperations
             Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
             {
                 var offset = new MakeOffset();
-                offset.Initialize(s, thickness, options.Tolerance, options.Mode, options.Intersection, options.SelfIntersection,
+                // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
+                offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
                                   options.Join, thickening: true, options.RemoveInternalEdges);
                 offset.MakeOffsetShape(range);
                 if (!offset.IsDone)
@@ -372,7 +369,7 @@ public static class OffsetOperations
         EngineOperation.Run<Shape>(range =>
         {
             var offset = new MakeOffsetShape();
-            offset.PerformByJoin(s, distance, options.Tolerance, options.Mode, options.Intersection, options.SelfIntersection,
+            offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
                                  options.Join, options.RemoveInternalEdges, range);
             return Made(offset, s, () => StatusDiagnostics.ToDiagnostic(offset.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The offset's result" : null);
@@ -384,8 +381,8 @@ public static class OffsetOperations
         EngineOperation.Run<T>(range =>
         {
             var thick = new MakeThickSolid();
-            thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, options.Mode, options.Intersection,
-                                       options.SelfIntersection, options.Join, options.RemoveInternalEdges, range);
+            thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
+                                       selfInter: false, options.Join, options.RemoveInternalEdges, range);
             return Made(thick, s, () => StatusDiagnostics.ToDiagnostic(thick.MakeOffset().Error()));
         }, Failure, progress, cancellationToken, options.CheckResult ? what : null);
 

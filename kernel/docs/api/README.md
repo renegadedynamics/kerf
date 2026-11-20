@@ -484,7 +484,9 @@ Where the implementation departs from sections 4 to 6 and geometry.md/topology.m
   `ChamferMode`, `FilletShape`.
 - **Offsets and features,** `Kerf.Offsets` and `Kerf.Features`: `OffsetOperations.Offset`, `Thicken`, `Offset2D`,
   `solid.Hollow`; `FeatureOperations.Draft`, `ExtrudeUntil`, `SplitFaces`; `OffsetOptions`, `Offset2DOptions`,
-  `OffsetMode`, `ExtrudeUntilOptions`, `ExtrudeLimit` (not `Until`, the modelling layer's name).
+  `ExtrudeUntilOptions`, `ExtrudeLimit` (not `Until`, the modelling layer's name). `OffsetMode` was public up to 0.9.0 and is
+  the engine's again: only the skin is built, so the options offer no mode (nor OCCT's self-intersection flag,
+  which it never used).
 
 Where the implementation departs from the area reviews: no `RevolveOptions` or `DraftOptions` (nothing to hold);
 `Split` takes `BooleanOptions` (no `SplitOptions`); `Wire.FromEdges` takes no tolerance (OCCT's builder has none);

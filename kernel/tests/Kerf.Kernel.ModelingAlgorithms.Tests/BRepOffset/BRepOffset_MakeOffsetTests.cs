@@ -15,7 +15,7 @@ using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Kernel.ModelingData.Tests;
 using static Kerf.Engine.Offsets.Error;
-using static Kerf.Offsets.OffsetMode;
+using static Kerf.Engine.Offsets.OffsetMode;
 using static Kerf.Geometry.JoinKind;
 using static Kerf.Topology.ShapeType;
 
@@ -60,7 +60,7 @@ public class BRepOffset_MakeOffsetTests
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
 
         var anAlgo = new MakeOffset();
-        anAlgo.Initialize(aBox, 1.0, 1.0e-7, global::Kerf.Offsets.OffsetMode.Skin, false, false, Arc);
+        anAlgo.Initialize(aBox, 1.0, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, Arc);
         anAlgo.MakeOffsetShape();
 
         aSnap.AssertUnchanged(aBox);
@@ -83,7 +83,7 @@ public class BRepOffset_MakeOffsetTests
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
 
         var anAlgo = new MakeOffset();
-        anAlgo.Initialize(aBox, 1.0, 1.0e-7, global::Kerf.Offsets.OffsetMode.Skin, false, false, Intersection);
+        anAlgo.Initialize(aBox, 1.0, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, Intersection);
         anAlgo.MakeOffsetShape();
 
         aSnap.AssertUnchanged(aBox);
@@ -103,7 +103,7 @@ public class BRepOffset_MakeOffsetTests
         var anAlgo = new MakeThickSolid();
         var aClosing = new NCollection_List<Shape>();
         aClosing.Append(aTop);
-        anAlgo.MakeThickSolidByJoin(aBox, aClosing, -1.0, 1.0e-3, global::Kerf.Offsets.OffsetMode.Skin, false, false, Arc);
+        anAlgo.MakeThickSolidByJoin(aBox, aClosing, -1.0, 1.0e-3, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, Arc);
 
         aSnap.AssertUnchanged(aBox);
         Assert.True(anAlgo.IsDone);
@@ -130,6 +130,56 @@ public class BRepOffset_MakeOffsetTests
         }
     }
 
+    // OCCT's BRepOffset_MakeOffset::Initialize takes a mode and a flag to remove self-intersections and stores neither, so
+    // every offset, thick solid and thickening is the skin, whatever is passed. Shown here by the results' BRep text, the
+    // same to the character for a pipe, both sides and the flag as for the skin, on a solid, an open face and a thickening:
+    // this is why the public options offer neither (OffsetOptions)
+    [Fact]
+    public void Mode_and_self_intersection_change_nothing()
+    {
+        Shape aBox = new MakeBox(10, 20, 30).Shape();
+        Shape aFace = SubShapes(aBox, ShapeType.Face)[0];
+        var aClosing = new NCollection_List<Shape>();
+        aClosing.Append(SubShapes(aBox, ShapeType.Face)[5]);
+        foreach (Func<global::Kerf.Engine.Offsets.OffsetMode, bool, Shape> aMake in new Func<global::Kerf.Engine.Offsets.OffsetMode, bool, Shape>[]
+        {
+            (theMode, theSelfInter) => OffsetOf(aBox, 1.0, theMode, theSelfInter, thickening: false),
+            (theMode, theSelfInter) => OffsetOf(aFace, 1.0, theMode, theSelfInter, thickening: false),
+            (theMode, theSelfInter) => OffsetOf(aFace, 2.0, theMode, theSelfInter, thickening: true),
+            (theMode, theSelfInter) =>
+            {
+                var aThick = new MakeThickSolid();
+                aThick.MakeThickSolidByJoin(aBox, aClosing, -1.0, 1.0e-3, theMode, false, theSelfInter, Arc);
+                Assert.True(aThick.IsDone);
+                return aThick.Shape();
+            },
+        })
+        {
+            string aSkin = Text(aMake(Skin, false));
+            Assert.Equal(aSkin, Text(aMake(Skin, true)));
+            Assert.Equal(aSkin, Text(aMake(Pipe, false)));
+            Assert.Equal(aSkin, Text(aMake(RectoVerso, false)));
+            Assert.Equal(aSkin, Text(aMake(RectoVerso, true)));
+        }
+
+        static Shape OffsetOf(Shape theShape, double theOffset, global::Kerf.Engine.Offsets.OffsetMode theMode, bool theSelfInter, bool thickening)
+        {
+            var anAlgo = new MakeOffset();
+            anAlgo.Initialize(theShape, theOffset, 1.0e-7, theMode, false, theSelfInter, Arc, thickening);
+            anAlgo.MakeOffsetShape();
+            Assert.True(anAlgo.IsDone, anAlgo.Error().ToString());
+            return anAlgo.Shape();
+        }
+
+        static string Text(Shape theShape)
+        {
+            Assert.False(theShape.IsNull);
+            using var aWriter = new StringWriter();
+            BrepTools.Write(theShape, aWriter);
+            return aWriter.ToString();
+        }
+    }
+
     [Fact]
     public void Thicken_AFrozenFace_KeepsTheCallersFace_AndItsHistory()
     {
@@ -138,7 +188,7 @@ public class BRepOffset_MakeOffsetTests
         ShapeSnapshot aSnap = ShapeSnapshot.Of(aBox);
 
         var anAlgo = new MakeOffset();
-        anAlgo.Initialize(aFace, 2.0, 1.0e-5, global::Kerf.Offsets.OffsetMode.Skin, true, false, Intersection, true, true);
+        anAlgo.Initialize(aFace, 2.0, 1.0e-5, global::Kerf.Engine.Offsets.OffsetMode.Skin, true, false, Intersection, true, true);
         anAlgo.MakeOffsetShape();
 
         aSnap.AssertUnchanged(aBox);
@@ -165,10 +215,10 @@ public class BRepOffset_MakeOffsetTests
         Shape aBox = new MakeBox(10, 20, 30).Shape();
         Shape aCyl = new ApiMakeCylinder(5, 10).Shape();
         var anAlgo = new MakeOffset();
-        anAlgo.Initialize(aBox, 1.0, 1.0e-7, global::Kerf.Offsets.OffsetMode.Skin, false, false, Arc);
+        anAlgo.Initialize(aBox, 1.0, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, Arc);
         anAlgo.MakeOffsetShape();
         Shape aFirst = anAlgo.Shape();
-        anAlgo.Initialize(aCyl, -1.0, 1.0e-7, global::Kerf.Offsets.OffsetMode.Skin, false, false, Arc);
+        anAlgo.Initialize(aCyl, -1.0, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, Arc);
         anAlgo.MakeOffsetShape();
         Assert.True(anAlgo.IsDone);
         Assert.Equal(Math.PI * 16 * 8, Volume(anAlgo.Shape()), 4);
@@ -182,7 +232,7 @@ public class BRepOffset_MakeOffsetTests
         Shape aBox = new MakeBox(10, 20, 30).Shape();
         Face aTop = ShapeCasts.Face(SubShapes(aBox, ShapeType.Face)[5]);
         var anAlgo = new MakeOffset();
-        anAlgo.Initialize(aBox, -1.0, 1.0e-7, global::Kerf.Offsets.OffsetMode.Skin, false, false, Arc);
+        anAlgo.Initialize(aBox, -1.0, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, false, false, Arc);
         anAlgo.AddFace(aTop);
         anAlgo.MakeThickSolid();
         Assert.True(anAlgo.IsDone);
@@ -226,7 +276,7 @@ public class BRepOffset_MakeOffsetTests
         ShapeSnapshot aSnap = ShapeSnapshot.Of(anL);
 
         var anAlgo = new MakeOffset();
-        anAlgo.Initialize(anL, theOffset, 1.0e-7, global::Kerf.Offsets.OffsetMode.Skin, true, false, Intersection);
+        anAlgo.Initialize(anL, theOffset, 1.0e-7, global::Kerf.Engine.Offsets.OffsetMode.Skin, true, false, Intersection);
         anAlgo.MakeOffsetShape();
 
         aSnap.AssertUnchanged(anL);

@@ -2545,10 +2545,6 @@ public sealed record Kerf.Offsets.Offset2DOptions : IEquatable<Offset2DOptions>
   public bool CheckResult { get; init; }
   public bool Open { get; init; }
   public static Offset2DOptions Default { get; }
-public enum Kerf.Offsets.OffsetMode
-  Skin = 0
-  Pipe = 1
-  RectoVerso = 2
 public static class Kerf.Offsets.OffsetOperations
   public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
@@ -2565,11 +2561,9 @@ public static class Kerf.Offsets.OffsetOperations
 public sealed record Kerf.Offsets.OffsetOptions : IEquatable<OffsetOptions>
   public OffsetOptions()
   public JoinKind Join { get; init; }
-  public OffsetMode Mode { get; init; }
   public bool CheckResult { get; init; }
   public bool Intersection { get; init; }
   public bool RemoveInternalEdges { get; init; }
-  public bool SelfIntersection { get; init; }
   public double Tolerance { get; init; }
   public static OffsetOptions Default { get; }
 public static class Kerf.Offsets.OffsetVolumes

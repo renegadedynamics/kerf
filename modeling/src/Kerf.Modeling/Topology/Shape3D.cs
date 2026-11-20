@@ -230,8 +230,8 @@ public static partial class Shape3DExtensions
             // As Offset's openings: the selection's failure, where the kernel refused the argument
             if (Failures.Foreign(self.Faces().Select(f => (Shape)f), faceList, "face", "to leave open") is { } foreign)
                 throw foreign;
-            // BRepOffsetAPI_MakeThickSolid by join, in skin mode, with intersections
-            var options = new OffsetOptions { Tolerance = tolerance, Mode = OffsetMode.Skin, Intersection = true, SelfIntersection = false, Join = join };
+            // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections
+            var options = new OffsetOptions { Tolerance = tolerance, Intersection = true, Join = join };
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The hollow solid");
             if (made.TryGetInvalid(out _))
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "An alternative kind may resolve this error.", made);
@@ -269,13 +269,11 @@ public static partial class Shape3DExtensions
             if (kind is not (Kind.Arc or Kind.Intersection))
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection.");
             var join = kind == Kind.Arc ? JoinKind.Arc : JoinKind.Intersection;
-            // BRepOffsetAPI_MakeThickSolid by join, in skin mode, with intersections, internal edges removed
+            // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections, internal edges removed
             var options = new OffsetOptions
             {
                 Tolerance = tolerance,
-                Mode = OffsetMode.Skin,
                 Intersection = true,
-                SelfIntersection = false,
                 Join = join,
                 RemoveInternalEdges = true,
             };

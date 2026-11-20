@@ -420,7 +420,7 @@ internal sealed partial class MakeOffset
     //=================================================================================================
 
     /// <summary>Initializes the algorithm and makes the offset shape (<see cref="MakeOffsetShape"/>).</summary>
-    public MakeOffset(in Shape s, double offset, double tol, global::Kerf.Offsets.OffsetMode mode = global::Kerf.Offsets.OffsetMode.Skin,
+    public MakeOffset(in Shape s, double offset, double tol, global::Kerf.Engine.Offsets.OffsetMode mode = global::Kerf.Engine.Offsets.OffsetMode.Skin,
                                  bool inter = false, bool selfInter = false, global::Kerf.Geometry.JoinKind Join = Arc,
                                  bool thickening = false, bool removeIntEdges = false,
                                  ProgressRange range = default)
@@ -442,8 +442,12 @@ internal sealed partial class MakeOffset
 
     //=================================================================================================
 
-    /// <summary>Sets the arguments of the offset and clears the results of an earlier run.</summary>
-    public void Initialize(in Shape s, double offset, double tol, global::Kerf.Offsets.OffsetMode mode = global::Kerf.Offsets.OffsetMode.Skin,
+    /// <summary>
+    /// Sets the arguments of the offset and clears the results of an earlier run. As in OCCT, <paramref name="mode"/> and
+    /// <paramref name="selfInter"/> are taken and not stored: only the skin is built, and self-intersections aren't removed,
+    /// which is why the public options offer neither.
+    /// </summary>
+    public void Initialize(in Shape s, double offset, double tol, global::Kerf.Engine.Offsets.OffsetMode mode = global::Kerf.Engine.Offsets.OffsetMode.Skin,
                            bool inter = false, bool selfInter = false, global::Kerf.Geometry.JoinKind Join = Arc,
                            bool thickening = false, bool removeIntEdges = false)
     {

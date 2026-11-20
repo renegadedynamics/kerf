@@ -304,32 +304,34 @@ public class OffsetFaceLeftOutTests
         Assert.Equal(OffsetOperations.Unverified, none!.Code);
         Assert.EndsWith("it has no solid.", none.Message, StringComparison.Ordinal);
     }
-    [Theory]
-    // The engine takes OffsetOptions.Mode and drops it, as OCCT builds only the skin (BRepOffset_MakeOffset::Initialize stores
-    // nothing of it, and every offset, thick solid, hollow and thickening goes through it): a pipe or both sides asked for
-    // gives the skin offset, so it is judged as one. These show each mode's results are the skin's, by hand, and are checked
-    [InlineData(OffsetMode.Skin)]
-    [InlineData(OffsetMode.Pipe)]
-    [InlineData(OffsetMode.RectoVerso)]
-    public void Every_mode_builds_the_skin_offset_and_is_checked_as_one(OffsetMode mode)
+
+    [Fact]
+    public void Only_the_skin_is_built_and_only_it_can_be_asked_for()
     {
-        var options = AsTheLayer with { Mode = mode };
+        // OCCT builds only the skin and removes no self-intersections: BRepOffset_MakeOffset::Initialize takes a mode and a
+        // flag for them and stores neither, and every offset, thick solid, hollow and thickening goes through it. The options
+        // offered both, so a pipe, both sides or a cleaned result could be asked for and the skin given in silence; now they
+        // offer neither (the engine's own test, Mode_and_self_intersection_change_nothing, shows they did nothing)
+        Assert.Null(typeof(OffsetOptions).GetProperty("Mode"));
+        Assert.Null(typeof(OffsetOptions).GetProperty("SelfIntersection"));
+        Assert.DoesNotContain(typeof(OffsetOptions).Assembly.GetExportedTypes(), static t => t.Name == "OffsetMode");
+        // What is built, the skin, still passes at its volumes worked by hand
         Solid box = Solid.Box(new Point3D(-20, -15, -10), new Point3D(20, 15, 10)).Value.Shape;
         Face top = box.AllFaces().MaxBy(f => f.CentreOfArea().Z);
         // Shrunk by 2: 36 × 26 × 16 = 14976
-        Result<Built<Shape>> shrunk = box.ThickSolid([], -2, options);
+        Result<Built<Shape>> shrunk = box.ThickSolid([], -2, AsTheLayer);
         Assert.True(shrunk.IsSuccess, shrunk.Error?.Message);
         Assert.Empty(shrunk.Diagnostics);
         Assert.Equal(14976, shrunk.Value.Shape.IntegrateVolume(Measured), 1e-3);
         // Hollowed by 2 with its top open: 24000 less 36 × 26 × 18 = 7152
-        Result<Built<Solid>> wall = box.Hollow([top], -2, options);
+        Result<Built<Solid>> wall = box.Hollow([top], -2, AsTheLayer);
         Assert.True(wall.IsSuccess, wall.Error?.Message);
         Assert.Equal(7152, wall.Value.Shape.IntegrateVolume(Measured), 1e-3);
         // Two faces folded at 60°, thickened into the fold by 3: 444.115 (above)
-        Result<Built<Solid>> fold = Fold(60).Thicken(3, new OffsetOptions { Mode = mode });
+        Result<Built<Solid>> fold = Fold(60).Thicken(3);
         Assert.True(fold.IsSuccess, fold.Error?.Message);
         Assert.Equal(444.115, fold.Value.Shape.IntegrateVolume(Measured), 1e-3);
         // The plate whose hole should swallow it, shrunk by 9, is the bare box, and fails
-        Assert.Equal(OffsetOperations.FaceLeftOut, Plate().ThickSolid([], -9, options).Error!.Code);
+        Assert.Equal(OffsetOperations.FaceLeftOut, Plate().ThickSolid([], -9, AsTheLayer).Error!.Code);
     }
 }

@@ -277,10 +277,8 @@ public class TopologyDirectTests
     {
         OffsetOptions d = OffsetOptions.Default;
         Assert.Equal(1e-4, d.Tolerance);
-        Assert.Equal(OffsetMode.Skin, d.Mode);
         Assert.Equal(JoinKind.Arc, d.Join);
         Assert.False(d.Intersection);
-        Assert.False(d.SelfIntersection);
         Assert.False(d.RemoveInternalEdges);
 
         Offset2DOptions flat = Offset2DOptions.Default;
