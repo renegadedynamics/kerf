@@ -201,13 +201,13 @@ public enum Kerf.Modeling.Convexity
   Smooth = 2
   Saddle = 3
 public class Kerf.Modeling.CounterBoreHole : BaseHole, IEquatable<ModelShape>, IShape, IShape3D
-  public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default)
+  public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
   public double CounterBoreDepth { get; }
   public double CounterBoreRadius { get; }
   public double HoleDepth { get; }
   public double Radius { get; }
 public class Kerf.Modeling.CounterSinkHole : BaseHole, IEquatable<ModelShape>, IShape, IShape3D
-  public CounterSinkHole(double radius, double counterSinkRadius, double? depth = default, double counterSinkAngle = 82)
+  public CounterSinkHole(double radius, double counterSinkRadius, double depth, double counterSinkAngle = 82)
   public double CounterSinkAngle { get; }
   public double CounterSinkRadius { get; }
   public double HoleDepth { get; }
@@ -509,7 +509,7 @@ public class Kerf.Modeling.HexLocations : LocationList, IEnumerable, IEnumerable
   public int XCount { get; }
   public int YCount { get; }
 public class Kerf.Modeling.Hole : BaseHole, IEquatable<ModelShape>, IShape, IShape3D
-  public Hole(double radius, double? depth = default)
+  public Hole(double radius, double depth)
   public double HoleDepth { get; }
   public double Radius { get; }
 public class Kerf.Modeling.HyperbolicCenterArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
@@ -782,6 +782,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode DxfTextAsOutlines { get; }
   public static DiagnosticCode FilletFailed { get; }
   public static DiagnosticCode ForeignSelection { get; }
+  public static DiagnosticCode HoleChangedSolids { get; }
+  public static DiagnosticCode HoleFailed { get; }
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode KernelInvalidArgument { get; }
   public static DiagnosticCode LimitNotReached { get; }
@@ -911,6 +913,9 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Chamfer(IEnumerable<Edge> edges, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
   public static Result<Part> Chamfer(Shape target, Edge edge, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
   public static Result<Part> Chamfer(Shape target, IEnumerable<Edge> edges, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
+  public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Location> at, double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default)
+  public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Location> at, double radius, double counterSinkRadius, double counterSinkAngle, double? depth = default)
+  public static Result<Part> CutHole(Part part, IEnumerable<Location> at, double radius, double? depth = default)
   public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle)
   public static Result<Part> Draft(Shape target, Face face, Plane neutralPlane, double angle)
   public static Result<Part> Draft(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle)
@@ -926,10 +931,10 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> MakeBox(double length, double width, double height, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeCone(double bottomRadius, double topRadius, double height, double arcSize = 360, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeConvexPolyhedron(IEnumerable<Point3D> points, Rotation? rotation = default, Alignment? align = default)
-  public static Result<Part> MakeCounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default)
-  public static Result<Part> MakeCounterSinkHole(double radius, double counterSinkRadius, double? depth = default, double counterSinkAngle = 82)
+  public static Result<Part> MakeCounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
+  public static Result<Part> MakeCounterSinkHole(double radius, double counterSinkRadius, double depth, double counterSinkAngle = 82)
   public static Result<Part> MakeCylinder(double radius, double height, double arcSize = 360, Rotation? rotation = default, Alignment? align = default)
-  public static Result<Part> MakeHole(double radius, double? depth = default)
+  public static Result<Part> MakeHole(double radius, double depth)
   public static Result<Part> MakeSphere(double radius, double arcSize1 = -90, double arcSize2 = 90, double arcSize3 = 360, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeTorus(double majorRadius, double minorRadius, double minorStartAngle = 0, double minorEndAngle = 360, double majorAngle = 360, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeWedge(double xSize, double ySize, double zSize, double xMin, double zMin, double xMax, double zMax, Rotation? rotation = default, Alignment? align = default)

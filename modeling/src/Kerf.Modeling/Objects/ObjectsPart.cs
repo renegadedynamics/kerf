@@ -250,24 +250,28 @@ public class ConvexPolyhedron : BasePartObject
     }
 }
 
-/// <summary>The base of the hole operations, which cut into a builder's part.</summary>
+/// <summary>
+/// The base of the hole objects: tools of a given depth, to cut from a part placed at a location (<c>part - at * hole</c>).
+/// A hole right through a part needs the part, so is <see cref="Operations.CutHole"/>,
+/// <see cref="Operations.CutCounterBoreHole"/> or <see cref="Operations.CutCounterSinkHole"/>.
+/// </summary>
+/// <remarks>
+/// build123d's holes go through the builder's part when given no depth; Kerf has no builders, so its hole objects always
+/// take a depth, and the operations that cut into a part take the part.
+/// </remarks>
 public abstract class BaseHole : BasePartObject
 {
     private protected BaseHole(Shape part, Alignment? align) : base(part, null, align) { }
-
-    /// <summary>A depth that goes right through the builder's part; without a builder there is none.</summary>
-    /// <exception cref="ArgumentException">There is no builder (algebra mode), so a depth must be given.</exception>
-    private protected static double ThroughHoleDepth() => throw new ArgumentException("No depth provided");
 }
 
 /// <summary>A counterbored hole: a hole of <c>radius</c>, and a counterbore of a larger radius and a depth.</summary>
 public class CounterBoreHole : BaseHole
 {
-    /// <summary>A counterbored hole, down from the origin; through the builder's part if <paramref name="depth"/> is null.</summary>
-    public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double? depth = null)
-        : this(radius, counterBoreRadius, counterBoreDepth, depth ?? ThroughHoleDepth(), true) { }
-
-    private CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth, bool _)
+    /// <summary>
+    /// A counterbored hole down from the origin to <paramref name="depth"/>, its counterbore's cylinder reaching as far
+    /// above. For one right through a part, use <see cref="Operations.CutCounterBoreHole"/> with no depth.
+    /// </summary>
+    public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
         : base(Failures.Building(() => "counterbored hole", () => Make(radius, counterBoreRadius, counterBoreDepth, depth)), null)
     {
         (Radius, CounterBoreRadius, CounterBoreDepth, HoleDepth) = (radius, counterBoreRadius, counterBoreDepth, depth);
@@ -288,11 +292,11 @@ public class CounterBoreHole : BaseHole
 /// <summary>A countersunk hole: a hole of <c>radius</c>, and a countersink of a larger radius and a cone angle.</summary>
 public class CounterSinkHole : BaseHole
 {
-    /// <summary>A countersunk hole, down from the origin; through the builder's part if <paramref name="depth"/> is null.</summary>
-    public CounterSinkHole(double radius, double counterSinkRadius, double? depth = null, double counterSinkAngle = 82)
-        : this(radius, counterSinkRadius, depth ?? ThroughHoleDepth(), counterSinkAngle, true) { }
-
-    private CounterSinkHole(double radius, double counterSinkRadius, double depth, double counterSinkAngle, bool _)
+    /// <summary>
+    /// A countersunk hole down from the origin to <paramref name="depth"/>, a cylinder of the countersink's radius
+    /// reaching as far above. For one right through a part, use <see cref="Operations.CutCounterSinkHole"/> with no depth.
+    /// </summary>
+    public CounterSinkHole(double radius, double counterSinkRadius, double depth, double counterSinkAngle = 82)
         : base(Failures.Building(() => "countersunk hole", () => Make(radius, counterSinkRadius, depth, counterSinkAngle)), null)
     {
         (Radius, CounterSinkRadius, HoleDepth, CounterSinkAngle) = (radius, counterSinkRadius, depth, counterSinkAngle);
@@ -318,18 +322,14 @@ public class CounterSinkHole : BaseHole
 public class Hole : BaseHole
 {
     /// <summary>
-    /// A hole down from the origin. With <paramref name="depth"/> null it goes right through the builder's part, starting
-    /// above it.
+    /// A hole at the origin, cutting <paramref name="depth"/> down and as far up, as build123d's does (so it clears a
+    /// curved face it starts on). For one right through a part, use <see cref="Operations.CutHole"/> with no depth.
     /// </summary>
-    public Hole(double radius, double? depth = null)
-        : this(radius, 2 * (depth ?? ThroughHoleDepth()), depth is null) { }
-
-    private Hole(double radius, double holeDepth, bool through)
-        : base(Failures.Building(() => "hole", () => Solid.MakeCylinder(radius, holeDepth, new Plane(through ? new Point3D(0, 0, holeDepth / 2) : new Point3D(0, 0, 0),
-                                                                                         zDir: new Vector3D(0, 0, -1)))),
+    public Hole(double radius, double depth)
+        : base(Failures.Building(() => "hole", () => Solid.MakeCylinder(radius, 2 * depth, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(0, 0, -1)))),
                Centered)
     {
-        (Radius, HoleDepth) = (radius, holeDepth);
+        (Radius, HoleDepth) = (radius, 2 * depth);
     }
 
     /// <summary>The radius.</summary>

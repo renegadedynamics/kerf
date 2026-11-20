@@ -234,6 +234,16 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
   build123d makes a face of each of Qhull's triangles and cleans. A set with no volume throws `ModelingException`
   (`modeling.hull-failed`), where SciPy raises `QhullError`. `Operations.MakeConvexPolyhedron` gives the same as a
   `Result<Part>` (kernel decisions 1993, 1996 and 2013).
+- `Hole`, `CounterBoreHole` and `CounterSinkHole` always take a depth: build123d's go through the builder's part when
+  given none, and Kerf has no builders, so a hole given none threw `ArgumentException` "No depth provided", as
+  build123d's does outside a builder. A hole into a part, through or blind, is `CutHole`, `CutCounterBoreHole` or
+  `CutCounterSinkHole`, which take the part and the holes' locations. Through, they cut all of the part ahead of the
+  start plane along the hole's axis, and behind it only what lies between the start plane and the surface of the face
+  it starts on (the wedge of a tilted or curved start face), where build123d's plain `Hole` reaches its builder's
+  largest size both ways and its counterbore and countersink as far behind; a hole that starts inside the part, on no
+  face's surface or in a concave corner, points into it, removes nothing, has no seat for its head or removes it all
+  fails with `modeling.hole-failed`; and `CutCounterSinkHole`'s angle has no default and
+  comes before the depth, where build123d's `CounterSinkHole` defaults it to 82 after the depth (decision 9901).
 - `Wire.MakePolygon(…, close: true)` closes a polygon whose ends are 1e-7 to 1e-6 apart, which build123d leaves open
   (kernel decision 1994).
 - `Wire.MakeConvexHull` samples curves to a deflection, not 2 / tolerance points an edge, and makes each joining line

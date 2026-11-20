@@ -66,7 +66,7 @@ public static partial class Operations
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Part> MakeCounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth,
-                                                   double? depth = null) =>
+                                                   double depth) =>
         Failures.Try<Part>(() => new CounterBoreHole(radius, counterBoreRadius, counterBoreDepth, depth));
 
     /// <summary>
@@ -74,7 +74,7 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Part> MakeCounterSinkHole(double radius, double counterSinkRadius, double? depth = null,
+    public static Result<Part> MakeCounterSinkHole(double radius, double counterSinkRadius, double depth,
                                                    double counterSinkAngle = 82) =>
         Failures.Try<Part>(() => new CounterSinkHole(radius, counterSinkRadius, depth, counterSinkAngle));
 
@@ -83,7 +83,7 @@ public static partial class Operations
     /// constructor would throw as a <see cref="ModelingException"/>, with the same error.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Part> MakeHole(double radius, double? depth = null) =>
+    public static Result<Part> MakeHole(double radius, double depth) =>
         Failures.Try<Part>(() => new Hole(radius, depth));
 
     /// <summary>

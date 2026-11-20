@@ -87,6 +87,74 @@ Result<Part> checkedHull = MakeConvexPolyhedron(points);   // modeling.hull-fail
 Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
 ```
 
+**Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part, where each hole
+starts (a location on the part's surface, its Z out of the part, as `face.LocationAt(point)` gives), the hole's sizes
+and, last, its depth. A location gives the hole's **start plane**, through its origin and square to its Z, and its
+axis, down its −Z; depths (the hole's, a counterbore's) are measured from the start plane. The hole's **start face**
+is the face whose surface passes through the start and which the hole's outline meets there; the start needn't be on
+the face's material, so in the mouth of an existing hole the face round it is the start face. What a hole removes:
+
+- **Ahead of the start plane, everything inside its outline**, to its depth, or with no depth **through**: all of the
+  part along its axis, on past any gap or cavity and through the material beyond, to the far side.
+- **Behind the start plane, only what lies between the plane and the start face's surface**, on the material side of
+  that surface, inside the outline: the wedge of a tilted or curved start face, so a hole at any angle short of lying
+  along the face comes out whole. Whatever stands proud of the face is left alone: a boss or a riser beside the hole,
+  even inside its mouth, the far arm across a slot or a U channel, the far wall across a tube's bore. On a flat face
+  square to the axis there's no wedge, and the hole starts cleanly at the face, under the edge of a boss beside it, as
+  other CAD programs cut.
+- **Which faces can be started on, and at what angle.** Flat, cylindrical and spherical faces are cut at any angle. A
+  cylindrical or spherical face narrower than the hole's outline (a fillet) is cut tilted where behind the start plane
+  there is only it and the faces it runs smoothly into, and the hole then removes all of the part inside its outline;
+  where something else stands there too, or a face beside it rises beyond its surface inside the outline (the foot of
+  a boss on a rod), the hole's mouth runs off the face it starts on, and it fails: start it on the larger face beside
+  it, or square to this one. A cone is cut where nothing but the cone stands behind the start plane, and square to its
+  outside whatever stands there.
+  A torus or a free-form face is cut where nothing of the part behind the start plane meets the face (square to it
+  where it curves away, with a far arm behind left alone), and fails where something does, tilted or where it curves
+  towards the plane, as on such a face what lies between the plane and the face can't be told soundly from what stands
+  beyond it.
+- **On a convex edge or corner** (the top and a side, or a chamfer), what lies under all the faces there: square to the
+  top, the half or quarter of the hole that is there. A start in a concave corner (the foot of a boss or a riser), or
+  where one face runs smoothly into another (unless square to both), has no one face to start on, and fails.
+
+So a hole can be enlarged or counterbored from its own location, tilted or not, and a tube bored out from its end or a
+hole widened from inside its bore. Whether a hole misses is decided by what it would remove, not by where its axis
+goes. A head must have a **seat**: a counterbore a flat face of the result in its floor's plane, facing the start,
+within the floor's ring (partly is enough, near an edge); a countersink some of its cone's face, with the hole carrying
+on below the cone, its own wall or that of a wider hole already there, which the cone meets. A counterbore as deep as
+the plate, one meeting a hole as wide from the far side, and a countersink whose cone ends on the far face (a knife
+edge) have none.
+
+A hole that can't be cut as asked fails with `modeling.hole-failed`, saying which hole and what to change: it starts
+inside the part, or on no face's surface (in the air off it, saying how far); in a concave corner; its Z points into
+the part or lies along the face (or along a wall beside the start, in a corner); it would remove nothing; its head has
+no seat (the message says why: how thick the material at the start is, or that a hole as wide as the head is already
+there); it would remove all of the part; or a size is wrong (a counterbore or countersink no wider than the hole, a
+blind hole no deeper than its counterbore or than its countersink's cone). Starting where the mouth runs off a curved
+face, on a torus or a free-form face with some of the part behind the start plane meeting it, or from inside a bore
+too narrow for the hole at its angle, fails too, as above. A start level with a face but over a pocket or an opening
+wider than the hole's outline is on no face, and fails, as a hole placed from the stock's top before the pocket was cut
+will: start it on the face it goes into, the pocket's floor (that face's `LocationAt` gives a location there). A cut
+that takes away a whole solid of the part (a pin a through hole passes over) or splits one in two
+succeeds with the warning `modeling.hole-changed-solids` in its result's diagnostics.
+
+A countersink's angle has no default (82° is usual for imperial screws, 90° for metric), and comes before the depth,
+so `CutCounterSinkHole(part, at, 2, 4, 90)` is a 90° countersink through the part. The hole objects (`Hole`,
+`CounterBoreHole`, `CounterSinkHole`) are tools of a given depth to cut by hand; `Hole` cuts its depth both below and
+above its origin, as build123d's does.
+
+```csharp
+Part plate = new Box(40, 30, 10);                                   // 12000; its top at z = 5
+Location top = new(new Plane(new Point3D(0, 0, 5)));
+Result<Part> through = CutHole(plate, [top], 2);                    // 12000 - 40π: right through
+Result<Part> blind = CutHole(plate, [top], 2, depth: 4);            // 12000 - 16π
+Result<Part> bored = CutCounterBoreHole(plate, [top], 2, 4, 3);     // 12000 - 76π
+Result<Part> sunk = CutCounterSinkHole(plate, [top], 2, 4, 90);     // 12000 - 40π - 32π/3
+Result<Part> wider = CutHole(through.Value, [top], 3);              // 12000 - 90π: the hole enlarged from its mouth
+Result<Part> above = CutHole(plate, [new Pos(0, 0, 20)], 2);        // modeling.hole-failed: in the air, 15 from the part
+Result<Part> deep = CutCounterBoreHole(plate, [top], 2, 4, 11, depth: 15);  // modeling.hole-failed: only 10 thick
+```
+
 Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`, `RegularPolygon`, `Trapezoid`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
@@ -237,6 +305,10 @@ What each operation records:
 - **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
 - **`Fillet`, `Chamfer`, `Draft`, `Loft`**: the rounds, flats and drafted faces; a loft is all new.
 - **`Offset` of a solid with no openings**: all new.
+- **`CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`**: as the cut they are, through or blind: the holes' walls
+  and floors are last, the rims where they meet the part new (but for a countersink's rim, the cone's own edge, which
+  is last). Where something other than the start face's wedge stands behind the start inside the outline (a boss, a
+  far wall), the hole starts at its start plane, and its rim there is the tool's, so last.
 - **`Mirror`**: nothing new. Each face is one of the input's mirrored, which `History.Modified` gives.
 
 A tapered `Extrude`, `Sweep`, `Thicken`, `Offset` with openings (a shell) or of a sketch or curve, a `Loft` with
