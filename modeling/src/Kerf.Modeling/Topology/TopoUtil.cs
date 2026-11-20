@@ -1,6 +1,7 @@
 using Kerf.Booleans;
 using Kerf.Healing;
 using Kerf.Measurement;
+using Kerf.Offsets;
 
 namespace Kerf.Modeling;
 
@@ -148,14 +149,24 @@ internal static partial class TopoUtil
     /// <summary>
     /// A kernel result that failed because what it made isn't valid, with that fixed if fixing makes it valid and
     /// <paramref name="wrong"/> finds nothing wrong with the fix: the offsets, which ShapeFix can often put right, and whose
-    /// size the kernel checks (decision 1918), as the fix must pass too. Any other result is left as it is.
+    /// size the kernel checks (decision 1918), as the fix must pass too. Any other result is left as it is, but for a fix
+    /// that is valid yet left out the offset of a face (<c>offset.face-left-out</c>), which says more than that what was made
+    /// isn't valid: that fails first, carrying the fix.
     /// </summary>
     internal static Result<Built<Shape>> Repaired(Result<Built<Shape>> made, Func<Shape, Diagnostic?> wrong)
     {
         if (!made.TryGetInvalid(out var invalid))
             return made;
         var repaired = Fix(invalid.Shape);
-        return repaired.IsValid && wrong(repaired) is null ? Result<Built<Shape>>.Success(new Built<Shape>(repaired, invalid.History)) : made;
+        if (!repaired.IsValid)
+            return made;
+        return wrong(repaired) switch
+        {
+            null => Result<Built<Shape>>.Success(new Built<Shape>(repaired, invalid.History)),
+            { } leftOut when leftOut.Code == OffsetOperations.FaceLeftOut =>
+                Result<Built<Shape>>.Invalid(new Built<Shape>(repaired, invalid.History), [leftOut, .. made.Diagnostics]),
+            _ => made,
+        };
     }
 
     /// <summary>A compound of the given shapes (the kernel's empty compound for none), frozen.</summary>
