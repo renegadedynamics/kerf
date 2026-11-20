@@ -87,6 +87,26 @@ Result<Part> checkedHull = MakeConvexPolyhedron(points);   // modeling.hull-fail
 Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
 ```
 
+**Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part and where each hole
+starts (a location on the part's surface, its Z out of the part, as `face.LocationAt(point)` gives), and cuts down
+each location's −Z, at any angle to the face. With no depth a hole goes **through**: through all of the part beyond
+its start along its axis, on past any gap or cavity and through the material beyond, to the far side. Nothing behind
+the start is cut beyond a clearance of the hole's widest radius, which clears a curved face round the start, so a hole
+drilled into one arm of a U channel doesn't go on into the other. A hole that can't be cut as asked fails with
+`modeling.hole-failed`, saying which hole and what to change: it starts inside the part or points into it, misses the
+part or doesn't reach it, would remove all of it, or has a counterbore or countersink no wider than the hole or as deep
+as it. The hole objects (`Hole`, `CounterBoreHole`, `CounterSinkHole`) are tools of a given depth to cut by hand;
+`Hole` cuts its depth both below and above its origin, as build123d's does.
+
+```csharp
+Part plate = new Box(40, 30, 10);                                   // 12000; its top at z = 5
+Location top = new(new Plane(new Point3D(0, 0, 5)));
+Result<Part> through = CutHole(plate, [top], 2);                    // 12000 - 40π: right through
+Result<Part> blind = CutHole(plate, [top], 2, depth: 4);            // 12000 - 16π
+Result<Part> bored = CutCounterBoreHole(plate, [top], 2, 4, 3);     // 12000 - 76π
+Result<Part> missed = CutHole(plate, [new Pos(100, 0, 5)], 2);      // modeling.hole-failed: misses the part
+```
+
 Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`, `RegularPolygon`, `Trapezoid`,
 `Triangle`, the `Slot…` family, `Superellipse`. Curves: `Line`, `Polyline`, `CenterArc`, `ThreePointArc`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
@@ -237,6 +257,8 @@ What each operation records:
 - **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
 - **`Fillet`, `Chamfer`, `Draft`, `Loft`**: the rounds, flats and drafted faces; a loft is all new.
 - **`Offset` of a solid with no openings**: all new.
+- **`CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`**: as the cut they are, through or blind: the holes' walls
+  and floors are last, the rims where they meet the part new.
 - **`Mirror`**: nothing new. Each face is one of the input's mirrored, which `History.Modified` gives.
 
 A tapered `Extrude`, `Sweep`, `Thicken`, `Offset` with openings (a shell) or of a sketch or curve, a `Loft` with
