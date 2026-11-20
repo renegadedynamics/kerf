@@ -33,12 +33,15 @@ public static class Warnings
     public static WarningScope Capture() => Current.Value = new WarningScope(WarningScope.Live(Current.Value));
 
     /// <summary>
-    /// A warning of the layer's own, or a kernel's raised in words only: a scope's <see cref="WarningScope.Diagnostics"/>
-    /// has it with its code, but an operation that returns a result doesn't add it to the result's diagnostics.
+    /// A warning for the scopes open, which an operation that returns a result also adds to the result's diagnostics: a
+    /// kernel's, with its code and shapes, or one of the layer's own raised for that.
     /// </summary>
     internal static void Warn(Diagnostic warning) => Warn(warning, forResults: true);
 
-    /// <summary>A warning with its code, for a scope's <see cref="WarningScope.Diagnostics"/> only: see <see cref="Warn(Diagnostic)"/>.</summary>
+    /// <summary>
+    /// A warning for the scopes open only, which an operation that returns a result doesn't add to its diagnostics: those
+    /// the layer raised in words alone before they had codes, and a shorthand's kernel warnings.
+    /// </summary>
     internal static void Note(Diagnostic warning) => Warn(warning, forResults: false);
 
     /// <summary>As <see cref="Note(Diagnostic)"/>, a warning of <paramref name="code"/> with <paramref name="message"/>.</summary>
