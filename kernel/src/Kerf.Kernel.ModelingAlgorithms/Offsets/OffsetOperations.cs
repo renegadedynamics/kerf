@@ -93,6 +93,17 @@ public static class OffsetOperations
     /// </summary>
     public static DiagnosticCode FacesMeet { get; } = new("offset.faces-meet");
 
+    /// <summary>
+    /// The result left out a face's offset: moved inwards it keeps material nearer a face of the input than the distance, which
+    /// that face's offset takes away, or moved outwards it lacks such material, which the offset covers; a wall or a thickened
+    /// face or shell lacks material within the distance of a face: <c>offset.face-left-out</c>. It names those faces of the
+    /// input (and, for an offset, edges between two of them), carries what was made, and gives no size. Found by carrying
+    /// points of each face (and edge) along its normal by just under the distance, which no face of a right result crosses, so
+    /// a face that rightly goes (a rounded edge offset past its radius) isn't named; a pass proves nothing beyond those points.
+    /// <c>offset.faces-meet</c> goes ahead of it where two flat faces have met.
+    /// </summary>
+    public static DiagnosticCode FaceLeftOut { get; } = new("offset.face-left-out");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
@@ -140,10 +151,12 @@ public static class OffsetOperations
                 }
                 return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
             }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
-            // A shell of several faces can lose one that closes up, but not keep it
-            return options.CheckResult && faces.Length > 1 && made.TryGetValue(out Built<Solid>? built)
-                   && OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), "The thickened solid") is { } kept
-                ? Result<Built<Solid>>.Invalid(built, kept, made.Diagnostics)
+            // A shell of several faces can lose one that closes up, but not keep it; and none may be left out short of the
+            // thickness
+            return options.CheckResult && made.TryGetValue(out Built<Solid>? built)
+                   && ((faces.Length > 1 ? OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), "The thickened solid") : null)
+                       ?? OffsetReach.Check(s, thickness, built.Shape, [], OffsetReach.Kind.Thickening, "The thickened solid", cancellationToken)) is { } wrong
+                ? Result<Built<Solid>>.Invalid(built, wrong, made.Diagnostics)
                 : made;
         }
 
@@ -276,7 +289,7 @@ public static class OffsetOperations
         }
         // Opposite faces moved inwards until they meet say why, where the measure that found it wrong (or nothing made) doesn't
         // (Swarf's request 14); a face moved past its centre keeps its own account
-        if (wrong is not { } known || known.Code == DiagnosticCode.InvalidResult)
+        if (wrong is not { } known || known.Code == DiagnosticCode.InvalidResult || known.Code == FaceLeftOut)
         {
             if (OffsetLimits.FacesMeet(input, openings, distance, what, isWall, cancellationToken) is { } meet)
             {
@@ -295,8 +308,11 @@ public static class OffsetOperations
         Diagnostic? Wrong(Built<T> result, JoinKind join)
         {
             Shape shape = result.Shape.AsShape();
-            return OffsetVolumes.Check(input, distance, join, reversed ? shape.Reversed() : shape, what, isWall)
-                   ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what);
+            Shape outward = reversed ? shape.Reversed() : shape;
+            return OffsetVolumes.Check(input, distance, join, outward, what, isWall)
+                   ?? OffsetLimits.Remains(input, distance, shape, Images(result.History), what)
+                   ?? OffsetReach.Check(input, distance, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what,
+                                        cancellationToken);
         }
     }
 

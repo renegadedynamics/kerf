@@ -55,6 +55,28 @@ public static class OffsetVolumes
         }
     }
 
+    /// <summary>
+    /// The error if <paramref name="result"/>, an offset of the solid <paramref name="input"/> by <paramref name="distance"/>
+    /// with <paramref name="openings"/> (its own faces) left open, left out the offset of a face or edge of it, or null:
+    /// <c>offset.face-left-out</c>, naming them. Points of each face, and of each edge between two faces, are carried along
+    /// their normals by a little less than the distance, inwards or outwards as it says; no face of an offset may cross
+    /// the way, and a wall must hold what the input holds along it. A failure proves the result wrong; a pass doesn't prove it
+    /// right, as only those points are tried.
+    /// </summary>
+    /// <param name="input">The solid.</param>
+    /// <param name="distance">How far: outwards when positive.</param>
+    /// <param name="result">What came of it, the right way out.</param>
+    /// <param name="openings">The faces left open: none for an offset, some for a wall.</param>
+    /// <param name="what">What to call it.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    public static Diagnostic? CheckFaces(Shape input, double distance, Shape result, IReadOnlyCollection<Face> openings, string what,
+                                         CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(openings);
+        return OffsetReach.Check(input, distance, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what,
+                                 cancellationToken);
+    }
+
     private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall)
     {
         if (input.Type != ShapeType.Solid && input.AllSolids().Length == 0)
