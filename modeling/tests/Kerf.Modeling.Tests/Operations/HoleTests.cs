@@ -687,6 +687,73 @@ public class HoleTests
         Fails(CutHole(bracket, [At(-13, 25, 15, zx: Cos30, zy: 0.5, zz: 0)], 2), "meets that face. On a face of that kind a line can cross the surface more than twice");
     }
 
+    // ---- More cases behind a tilted start ----
+
+    [Fact]
+    public void A_start_just_off_a_bosss_foot_tilted_away_cuts_the_bosss_foot_ahead_of_its_plane()
+    {
+        // 1e-4 from the boss's foot, at (3 - 1e-4, 0, 5), tilted 20 degrees away from the boss (Z towards -x): the start is on
+        // the top alone. Ahead of the start plane the hole removes everything inside its outline, and the boss's foot is
+        // there: between the top (z = 5) and the plane, over the half of the disc on the boss's side, the plane rising above
+        // the top by u tan 20 at u across it. That is the wedge of a tilted start turned over, tan 20 * 2 * 2^3 / 3 =
+        // tan 20 * 16 / 3 = 1.941 (the 1e-4 between the start and the boss's face takes about 1e-8 from it). It is right that
+        // the boss loses it: it lies ahead of the plane, inside the outline, where the hole removes all, as the forward
+        // cylinder passes through the boss's corner; what stands behind the plane is left. The plate loses 40 pi / cos 20 by
+        // Cavalieri, its own wedge behind the plane included (the hole leaves through the bottom at x = 6.6)
+        var (part, boss) = WithBoss(3);
+        var away = 20 * Math.PI / 180;
+        var foot = Math.Tan(away) * 16 / 3;
+        var holed = Cut(CutHole(part, [At(3 - 1e-4, 0, 5, zx: -Math.Sin(away), zz: Math.Cos(away))], 2), 13000 - 40 * Math.PI / Math.Cos(away) - foot);
+        Near(1000 - foot, Within(holed, boss), 1e-6);
+    }
+
+    [Fact]
+    public void A_tilted_hole_from_a_reversed_face_leaves_a_boss_under_it_alone()
+    {
+        // The plate's bottom (z = -5), a reversed face, with a boss 10 x 10 x 10 under it, its face towards the origin at
+        // x = 2. A hole of radius 2 from the bottom's centre tilted 30 degrees towards the boss, Z (0.5, 0, -cos 30): the
+        // wedge between the start plane and the bottom is cut, as on the top, and the boss, behind the plane inside the
+        // outline, is left. 13000 - 40 pi / cos 30 = 12854.896, the boss's 1000 untouched
+        Assert.Equal(Kerf.Topology.Orientation.Reversed, Plate.Faces().Single(f => Math.Abs(f.Center().Z + 5) < 1e-9).AsShape().Orientation);
+        var boss = new Pos(7, 0, -10) * new Box(10, 10, 10);
+        var holed = Cut(CutHole(Plate + boss, [At(0, 0, -5, zx: 0.5, zz: -Cos30)], 2), 13000 - 40 * Math.PI / Cos30);
+        Near(12854.896, holed.Volume);
+        Near(1000, Within(holed, boss));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public void A_tilted_hole_from_a_tubes_bore_clears_its_wedge_and_leaves_the_far_wall(double along, double across)
+    {
+        // The tube of radii 10 and 5, 20 tall, and a hole of radius 1 from its bore at (5, 0, 10) out through its wall, tilted
+        // 20 degrees from the bore's normal (-1, 0, 0) along the tube's axis (towards +z) or across it (towards +y). It
+        // removes what the near wall (x > 0) has inside its cylinder, both behind the start plane, between it and the bore,
+        // and ahead; the far wall, across the bore at x < 0, is left. Against a Boolean of its own: the tube, the cylinder
+        // 100 either side of the start, and the half x > 0
+        var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Min)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Min));
+        var tilt = 20 * Math.PI / 180;
+        var at = At(5, 0, 10, zx: -Math.Cos(tilt), zy: across * Math.Sin(tilt), zz: along * Math.Sin(tilt));
+        var near = new Pos(50, 0, 10) * new Box(100, 100, 100);
+        var removed = tube.Common(Solid.MakeCylinder(1, 200, new Plane(new Point3D(0, 0, 100), zDir: new Vector3D(0, 0, -1))).Moved(at)).Value
+                          .Common(near.Shape).Value.Volume;
+        Assert.True(removed > 5 * Math.PI);
+        Cut(CutHole(tube, [at], 1), 1500 * Math.PI - removed);
+    }
+
+    [Fact]
+    public void A_counterbore_whose_floor_is_partly_cut_away_by_a_neighbouring_hole_is_seated()
+    {
+        // The plate with a hole of radius 3 through it at x = 5.5 (90 pi), then a counterbore (2, 4, 3) at the origin: the
+        // neighbouring hole takes a lens out of the counterbore's floor, but the rest of the floor is there to seat a head.
+        // Down to 3 the counterbore removes its disc of radius 4 less the lens it shares with the hole there; below, the
+        // hole of radius 2, which the other (from x = 2.5) doesn't meet, 4 pi * 7. The lens of circles of radii 4 and 3,
+        // 5.5 apart: 16 acos((5.5^2 + 16 - 9) / 44) + 9 acos((5.5^2 + 9 - 16) / 33) - sqrt(1.5 * 6.5 * 4.5 * 12.5) / 2
+        var lens = 16 * Math.Acos((5.5 * 5.5 + 16 - 9) / 44) + 9 * Math.Acos((5.5 * 5.5 + 9 - 16) / 33) - Math.Sqrt(1.5 * 6.5 * 4.5 * 12.5) / 2;
+        var holed = Cut(CutHole(Plate, [At(5.5, 0, 5)], 3), 12000 - 90 * Math.PI);
+        Cut(CutCounterBoreHole(holed, [Top], 2, 4, 3), 12000 - 90 * Math.PI - 3 * (16 * Math.PI - lens) - 28 * Math.PI);
+    }
+
     // ---- A head's seat is a face ----
 
     [Fact]
