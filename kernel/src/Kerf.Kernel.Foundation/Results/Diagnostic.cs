@@ -28,7 +28,7 @@ public readonly partial record struct DiagnosticCode
     public DiagnosticCode(string value)
     {
         KernelArgumentNullException.ThrowIfNull(value);
-        if (!IsPlainlyWellFormed(value) && !Format().IsMatch(value))
+        if (!IsWellFormed(value))
             throw new KernelArgumentException($"'{value}' isn't a diagnostic code: lower-case words of letters, digits and hyphens, separated by dots", nameof(value));
         Value = value;
     }
@@ -56,6 +56,9 @@ public readonly partial record struct DiagnosticCode
     /// <summary>The code's text.</summary>
     public override string ToString() => Value ?? "";
 
+    /// <summary>Whether <paramref name="value"/> has a code's form, as a value's name must too.</summary>
+    internal static bool IsWellFormed(string value) => IsPlainlyWellFormed(value) || Format().IsMatch(value);
+
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$")]
     private static partial Regex Format();
 
@@ -80,7 +83,8 @@ public readonly partial record struct DiagnosticCode
 /// <summary>
 /// Something an operation reports: a warning, or the error that made it fail. It has a stable <see cref="Code"/> for
 /// programs, a plain <see cref="Message"/> for people and, through Kerf.Kernel.ModelingData's <c>Shapes</c>, the
-/// sub-shapes it concerns.
+/// sub-shapes it concerns. Where a number matters to a program (the most a fillet's radius can be), it carries it by
+/// name in <see cref="Values"/>, besides saying it in words.
 /// </summary>
 public sealed record Diagnostic
 {
@@ -110,6 +114,79 @@ public sealed record Diagnostic
     /// <c>Shapes</c> and <c>WithShapes</c>: Foundation can't name shapes), or null.
     /// </summary>
     internal object? ShapeData { get; init; }
+
+    /// <summary>
+    /// The numbers the diagnostic carries, by name, in the order given: <c>limit</c> for a fillet that doesn't fit, say.
+    /// Each code's documentation says which it carries; most carry none. Read one with <see cref="TryGetValue"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">Two values have the same name.</exception>
+    public ImmutableArray<DiagnosticValue> Values
+    {
+        get => field.IsDefault ? [] : field;
+        init
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (value[i].Name is null)
+                    throw new KernelArgumentException("A value needs a name", nameof(value));
+                for (int j = 0; j < i; j++)
+                    if (value[j].Name == value[i].Name)
+                        throw new KernelArgumentException($"Two values are named '{value[i].Name}'", nameof(value));
+            }
+            // Empty is kept as default, so that a diagnostic given no values equals one given an empty list
+            field = value.IsDefaultOrEmpty ? default : value;
+        }
+    }
+
+    /// <summary>The number named <paramref name="name"/>, if the diagnostic carries it.</summary>
+    /// <example><code>
+    /// if (diagnostic.Code == FilletOperations.TooLarge &amp;&amp; diagnostic.TryGetValue(DiagnosticValue.Limit, out double most))
+    ///     Console.WriteLine($"At most {most} mm");
+    /// </code></example>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    public bool TryGetValue(string name, out double value)
+    {
+        KernelArgumentNullException.ThrowIfNull(name);
+        foreach (var named in Values)
+        {
+            if (named.Name == name)
+            {
+                value = named.Value;
+                return true;
+            }
+        }
+        value = 0;
+        return false;
+    }
+
+    /// <summary>The diagnostic, carrying <paramref name="value"/> by <paramref name="name"/>, in place of any value of that name.</summary>
+    /// <exception cref="ArgumentException"><paramref name="name"/> isn't of a code's form, or <paramref name="value"/> isn't
+    /// finite.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    public Diagnostic WithValue(string name, double value)
+    {
+        var named = new DiagnosticValue(name, value);
+        var values = Values;
+        for (int i = 0; i < values.Length; i++)
+            if (values[i].Name == name)
+                return this with { Values = values.SetItem(i, named) };
+        return this with { Values = values.Add(named) };
+    }
+
+    /// <summary>
+    /// Whether the two are the same diagnostic: the same severity, code and message, the same sub-shapes, and the same
+    /// values in the same order.
+    /// </summary>
+    public bool Equals(Diagnostic? other) =>
+        other is not null
+        && Severity == other.Severity
+        && Code == other.Code
+        && Message == other.Message
+        && Equals(ShapeData, other.ShapeData)
+        && Values.SequenceEqual(other.Values);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Severity, Code, Message, ShapeData, Values.Length);
 
     /// <summary>A diagnostic of <see cref="Severity.Error"/> severity.</summary>
     public static Diagnostic Error(DiagnosticCode code, string message) =>

@@ -163,6 +163,13 @@ extension members from ModelingData (`diagnostic.Shapes`, `diagnostic.WithShapes
 several diagnostics, `IsFailure` and `Diagnostic.Error`/`Warning` were added, and `KerfException`'s message is the
 first error's. [diagnostics.md](diagnostics.md) lists the codes.
 
+**Values (Swarf's request 14).** A diagnostic carries the numbers a program needs by name, in `Values`
+(`ImmutableArray<DiagnosticValue>`, each a `Name` of a code's form and a finite `Value`): `fillet.too-large` carries
+`limit`, the most that fits, which was only in the message's words. `diagnostic.TryGetValue(DiagnosticValue.Limit, out
+double most)` reads one, and `WithValue(name, value)` returns a copy carrying it. One general field rather than a
+property per code, so a code adds a number without a change to the type; each code's entry in diagnostics.md says which
+it carries. Values take part in a diagnostic's equality, in order.
+
 **Unit 10M3 removed `KerfException`** (the owner, 4 November 2026: "Let's get rid of that `KerfException`"), with `GetValueOrThrow` and `Result.ThrowIfFailed`. A failure is read, not caught: `IsSuccess`, `TryGetValue`,
 `Match`, `GetValueOrDefault`, or the combinators, which carry a failure through untouched. Reading `Value` of a failure
 is a programmer's error, as reading a null `Nullable<T>`'s is: it throws `InvalidOperationException`, whose message
