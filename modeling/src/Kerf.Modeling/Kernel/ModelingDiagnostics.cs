@@ -101,9 +101,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode MixedDimensions { get; } = new("modeling.mixed-dimensions");
 
     /// <summary>
-    /// Edges or faces given to an operation on a shape (to fillet, chamfer or draft, a chamfer's reference face, an offset's
-    /// openings) aren't the shape's own: taken from another shape, or from another copy of it, as a selection made before
-    /// the part was rebuilt or moved is. They are the diagnostic's shapes: <c>modeling.foreign-selection</c>.
+    /// Edges, faces or vertices given to an operation on a shape (to fillet, chamfer or draft, a chamfer's reference face, an
+    /// offset's or a hollow solid's openings, the edges <c>MaxFillet</c> or <c>MaxChamfer</c> measures, a 2D or 1D fillet's
+    /// or chamfer's vertices) aren't the shape's own: taken from another shape, or from another copy of it, as a selection
+    /// made before the part was rebuilt or moved is. They are the diagnostic's shapes: <c>modeling.foreign-selection</c>.
     /// </summary>
     public static DiagnosticCode ForeignSelection { get; } = new("modeling.foreign-selection");
 
