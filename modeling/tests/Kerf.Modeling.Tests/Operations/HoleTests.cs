@@ -566,6 +566,93 @@ public class HoleTests
         return Math.Max(0, Math.Min(hi, Math.Max(r1, r2)) - Math.Max(lo, Math.Min(r1, r2)));
     }
 
+    // ---- A curved start face narrower than the hole's mouth ----
+
+    // What the part has inside the cylinder of `radius` along the location's Z, 100 either side of it: a Boolean of its
+    // own, for a hole that is to remove all of the part inside its outline, behind its start plane as well as ahead
+    private static double Inside(Part part, Location at, double radius) =>
+        part.Common(Solid.MakeCylinder(radius, 200, new Plane(new Point3D(0, 0, 100), zDir: new Vector3D(0, 0, -1))).Moved(at)).Value.Volume;
+
+    // The plate with its top edge at x = 20 filleted to radius 2: the fillet's axis is y at (18, 3), and it meets the top
+    // on the line x = 18 and the side on z = 3
+    private static Part TopFilleted()
+    {
+        var edge = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
+        return Fillet(Plate.Shape, edge, 2).Value;
+    }
+
+    // On the fillet, halfway round it: (18 + sqrt 2, 0, 3 + sqrt 2), its normal (1, 0, 1) / sqrt 2, 45 degrees up from x;
+    // `tilt` more degrees towards the top
+    private static Location OnTheFillet(double tilt)
+    {
+        var angle = (45 + tilt) * Math.PI / 180;
+        return At(18 + Math.Sqrt(2), 0, 3 + Math.Sqrt(2), zx: Math.Cos(angle), zz: Math.Sin(angle));
+    }
+
+    [Fact]
+    public void A_tilted_start_where_the_top_meets_a_narrow_fillet_leaves_nothing_in_the_mouth()
+    {
+        // The plate with its vertical corner edge at (20, 15) filleted to radius 0.5 (12000 - 10 (0.25 - pi / 16)), and a
+        // hole of radius 2 starting on the edge where the top meets the fillet, (19.5 + 0.5 / sqrt 2, 14.5 + 0.5 / sqrt 2, 5),
+        // tilted 30 degrees towards the plate's inside. Behind the start plane, inside the outline, is only the plate's
+        // corner, under the top, the fillet and the two sides the fillet runs smoothly into, so the hole removes all the
+        // plate has inside its cylinder: 11992.521 left, by a Boolean of its own. Built from the fillet's surface, the wedge
+        // was only what lay within the fillet's cylinder, and 2.176 of the top's own material was left standing in the
+        // mouth (11994.697), with no word; from 0.01 onto the top, on the top alone, it was all cut, a jump of 2.18
+        var corner = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Y - 15) < 1e-9);
+        var filleted = Fillet(Plate.Shape, corner, 0.5).Value;
+        Near(12000 - 10 * (0.25 - Math.PI / 16), filleted.Volume);
+        var s = Math.Sin(Math.PI / 6) / Math.Sqrt(2);
+        foreach (var onto in new[] { 0.0, 0.01 })
+        {
+            var at = At(19.5 + Math.Sqrt(0.125) - onto, 14.5 + Math.Sqrt(0.125) - onto, 5, zx: -s, zy: -s, zz: Cos30);
+            var inside = Inside(filleted, at, 2);
+            Cut(CutHole(filleted, [at], 2), filleted.Volume - inside);
+        }
+    }
+
+    [Fact]
+    public void A_tilted_start_on_a_fillet_narrower_than_the_hole_leaves_nothing_in_the_mouth()
+    {
+        // A hole of radius 3 in the middle of the top edge's fillet of radius 2, tilted 30 degrees from its normal towards
+        // the top: behind the start plane inside the outline lie the fillet and the top it runs smoothly into, and nothing
+        // else, so the hole removes all the plate has inside its cylinder, by a Boolean of its own. Built from the fillet's
+        // surface alone, the wedge left 0.0916 of the top's material behind the plane in the mouth
+        var filleted = TopFilleted();
+        Near(12000 - (4 - Math.PI) * 30, filleted.Volume);
+        var at = OnTheFillet(30);
+        Cut(CutHole(filleted, [at], 3), filleted.Volume - Inside(filleted, at, 3));
+        // Square to the fillet the plate lies wholly ahead of the start plane (it is convex), and the hole removes all of it
+        // inside the cylinder, as before
+        Cut(CutHole(filleted, [OnTheFillet(0)], 3), filleted.Volume - Inside(filleted, OnTheFillet(0), 3));
+    }
+
+    [Fact]
+    public void A_tilted_start_on_a_narrow_fillet_with_something_standing_behind_it_fails()
+    {
+        // The same hole on the fillet with a boss 4 x 10 x 10 standing on the top at x 13 to 17, behind the start plane inside
+        // the outline: the mouth runs off the fillet onto the top, and what lies between the plane and them can't be built
+        // from the fillet's surface, which would leave the top's material standing in the mouth
+        var part = TopFilleted() + new Pos(15, 0, 10) * new Box(4, 10, 10);
+        Fails(CutHole(part, [OnTheFillet(30)], 3), "starts on a cylindrical face of radius 2 (a fillet, say), and behind its start plane the hole's " +
+                                                    "mouth (radius 3) runs off that face: it runs smoothly on into the faces beside it");
+        // A boss standing on a rod, inside a tilted hole's mouth: the boss's side rises beyond the rod's surface there, and
+        // what of the part in the mouth is the rod's own and what stands proud can't be told from the rod's surface. A rod of
+        // radius 10 along z, the boss at x 8 to 16, y 3 to 9, z -5 to 5; the hole of radius 2 at (10, 0, 0), tilted 30 degrees
+        // from the rod's normal towards the boss. The rod and boss: 4000 pi + 480, less the boss's part inside the rod, 10
+        // times the area between x = 8 and the circle over y from 3 to 6, F(6) - F(3) - 24 with F(y) = y sqrt(100 - y^2) / 2
+        // + 50 asin(y / 10). Square to the rod the hole is cut, the boss untouched: the rod's chord 2 sqrt(100 - y^2) over the
+        // disc, by Cavalieri
+        double F(double y) => y * Math.Sqrt(100 - y * y) / 2 + 50 * Math.Asin(y / 10);
+        var boss = new Pos(12, 6, 0) * new Box(8, 6, 10);
+        var rod = new Cylinder(10, 40) + boss;
+        var volume = 4000 * Math.PI + 480 - 10 * (F(6) - F(3) - 24);
+        Near(volume, rod.Volume);
+        Fails(CutHole(rod, [At(10, 0, 0, zx: Cos30, zy: 0.5, zz: 0)], 2), "a face beside it rises beyond its surface there");
+        var removed = Polar((rho, angle) => 2 * Math.Sqrt(100 - Math.Pow(rho * Math.Cos(angle), 2)), 0, 2);
+        Near(480, Within(Cut(CutHole(rod, [At(10, 0, 0, zx: 1, zz: 0)], 2), volume - removed, 1e-6), boss));
+    }
+
     // ---- A head's seat is a face ----
 
     [Fact]

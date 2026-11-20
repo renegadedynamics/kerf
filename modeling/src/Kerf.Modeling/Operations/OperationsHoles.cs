@@ -287,28 +287,50 @@ public static partial class Operations
                     var flush = faces.Any(f => Flush(f, z, widest, tolerance));
                     var quadric = faces.All(f => f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere);
                     if (!flush && !quadric)
-                        throw Refused($"{where} starts on a {Kind(faces.First(f => !(f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere)).Kind)} " +
+                        throw Refused($"{where} starts on {Kind(faces.First(f => !(f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere)).Kind)} " +
                                       "face, and some of the part stands behind its start plane inside its outline. What lies between the plane and " +
                                       "a face of that kind can't be told soundly, so a hole on one is cut only where nothing stands there, as when " +
                                       "square to a face that curves away from it. Start the hole square to the face, or on a flat, cylindrical, conical " +
                                       "or spherical face.");
-                    // What the part has behind the plane is all wedge if every face of it lies on the start face's surface, the
-                    // plane or the tool's own wall: a line along the axis crosses such a surface at most twice, so a piece
-                    // bounded by nothing else is what lies between the plane and the face, on its material side. Then the tool
-                    // reaches back past the part whole, cutting just the wedge there and starting clear of the face, so the
-                    // rims where it meets the part are new edges (Select.New), as for a hole cut by hand. If anything else
-                    // stands there, the tool starts at the plane, with the wedge built from the surface beside it
-                    var proud = flush || behind.Any(piece => piece.Faces().Any(face => !Bounding(face, faces, p, z, widest, within)));
-                    if (proud)
+                    else
                     {
-                        if (!flush && !faces.All(f => f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Sphere))
-                            throw Refused($"{where} starts on a conical face, tilted to it, and something other than the face itself stands behind " +
-                                          "its start plane inside its outline. What lies between the plane and a cone can't be built soundly, so " +
-                                          "nothing there is cut. Start the hole square to the face, clear of what stands beside it, or on a flat, " +
-                                          "cylindrical or spherical face.");
-                        if (!flush)
-                            wedge = Wedge(back, faces, p, z, widest, reachBehind + margin + widest, where);
-                        whole = false;
+                        // What the part has behind the plane is all wedge if every face of it lies on the start face's surface, the
+                        // plane or the tool's own wall: a line along the axis crosses such a surface at most twice, so a piece
+                        // bounded by nothing else is what lies between the plane and the face, on its material side. Then the tool
+                        // reaches back past the part whole, cutting just the wedge there and starting clear of the face, so the
+                        // rims where it meets the part are new edges (Select.New), as for a hole cut by hand. If anything else
+                        // stands there, the tool starts at the plane, with the wedge built from the surface beside it
+                        List<Face> known = [.. faces.Select(f => f.Face)];
+                        bool Proud() => behind.Any(piece => piece.Faces().Any(face => !Bounding(face, known, p, z, widest, within)));
+                        var proud = flush || Proud();
+                        if (proud && !flush)
+                        {
+                            if (!faces.All(f => f.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Sphere))
+                                throw Refused($"{where} starts on a conical face, tilted to it, and something other than the face itself stands behind " +
+                                              "its start plane inside its outline. What lies between the plane and a cone can't be built soundly, so " +
+                                              "nothing there is cut. Start the hole square to the face, clear of what stands beside it, or on a flat, " +
+                                              "cylindrical or spherical face.");
+                            // A curved start face narrower than the outline (a fillet) doesn't cover the hole's mouth: the wedge built
+                            // from its surface alone would leave the material of the faces it runs into standing in the mouth. Then
+                            // the pieces are the wedge only if they are bounded by those faces too, and the tool reaches back whole;
+                            // otherwise the hole fails
+                            if (Blends(shape, faces, back, reachBehind + margin + widest, widest, within, where) is ({ } narrow, { } blends))
+                            {
+                                known.AddRange(blends);
+                                if (Proud())
+                                    throw RunsOff(where, narrow, widest,
+                                                  "it runs smoothly on into the faces beside it, and something else of the part stands behind the plane " +
+                                                  "inside the outline too, so what lies between the plane and those faces can't be cut soundly from this " +
+                                                  "face's surface, and none of it is cut");
+                                proud = false;
+                            }
+                        }
+                        if (proud)
+                        {
+                            if (!flush)
+                                wedge = Wedge(back, faces, p, z, widest, reachBehind + margin + widest, where);
+                            whole = false;
+                        }
                     }
                 }
             }
@@ -587,14 +609,122 @@ public static partial class Operations
     }
 
     // Whether a face of the part behind the start plane bounds only the wedge: it lies on the start plane, on the back
-    // cylinder's wall, or on a start face's surface, as three points of it show (a face lies on one surface throughout)
-    private static bool Bounding(Face face, List<StartFace> faces, Point3D p, Vector3D z, double widest, double within)
+    // cylinder's wall, or on the surface of one of `known` (the start faces, and those a narrow one runs into). Decided from
+    // the surfaces themselves, as a face lies on one surface throughout
+    private static bool Bounding(Face face, IReadOnlyList<Face> known, Point3D p, Vector3D z, double widest, double within)
     {
-        Point3D[] points = [face.PositionAt(0.5, 0.5), face.PositionAt(0.3, 0.6), face.PositionAt(0.7, 0.4)];
-        return points.All(q => Math.Abs(Along(q, p, z)) <= within)
-               || points.All(q => Math.Abs(Distance(q, p, z) - widest) <= within)
-               || faces.Any(f => points.All(q => Math.Abs(Side(f, q)) <= within));
+        var surface = face.ToSurface();
+        if (surface.TryGetPlane(out var flat) && Parallel(Unit(flat.Axis.Direction), z) && Math.Abs(flat.SignedDistance(p)) <= within)
+            return true;
+        if (surface.TryGetCylinder(out var wall) && Parallel(Unit(wall.Axis.Direction), z) && Distance(wall.Axis.Location, p, z) <= within
+            && Math.Abs(wall.Radius - widest) <= within)
+            return true;
+        return known.Any(k => SameSurface(face, k, within));
     }
+
+    // Whether two faces lie on one surface: planes that are one plane, cylinders with one axis and radius, spheres with one
+    // centre and radius, cones with one axis, apex and angle. Of different kinds, they are taken to differ (so a face is
+    // counted as standing proud, which is never the quieter mistake), but for two kinds with no such test, compared by points
+    private static bool SameSurface(Face a, Face b, double within)
+    {
+        var (s, t) = (a.ToSurface(), b.ToSurface());
+        if (s.TryGetPlane(out var m))
+            return t.TryGetPlane(out var n) && Parallel(Unit(m.Axis.Direction), Unit(n.Axis.Direction)) && Math.Abs(n.SignedDistance(m.Location)) <= within;
+        if (s.TryGetCylinder(out var c))
+            return t.TryGetCylinder(out var d) && Parallel(Unit(c.Axis.Direction), Unit(d.Axis.Direction))
+                   && Distance(c.Axis.Location, d.Axis.Location, Unit(d.Axis.Direction)) <= within && Math.Abs(c.Radius - d.Radius) <= within;
+        if (s.TryGetSphere(out var e))
+            return t.TryGetSphere(out var f) && Between(e.Location, f.Location).Magnitude <= within && Math.Abs(e.Radius - f.Radius) <= within;
+        if (s.TryGetCone(out var g))
+            return t.TryGetCone(out var h) && Parallel(Unit(g.Axis.Direction), Unit(h.Axis.Direction)) && Between(g.Apex, h.Apex).Magnitude <= within
+                   && Math.Abs(Math.Abs(g.SemiAngle) - Math.Abs(h.SemiAngle)) <= 1e-9;
+        if (t.Kind is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Sphere or SurfaceKind.Cone)
+            return false;
+        // Five points of a, not in a line in its parameters, each on b's surface. That shows a meets b's surface at those
+        // points, not that it lies on it throughout: a face of another surface through the same five points would pass. It
+        // is used only for surfaces with no exact test (a torus, a free-form face), which the wedge is never built from
+        foreach (var (u, v) in new[] { (0.5, 0.5), (0.2, 0.2), (0.8, 0.3), (0.3, 0.8), (0.75, 0.7) })
+        {
+            var q = a.PositionAt(u, v);
+            if (!b.AsSurface().TryProjectNearest(q, out var nearest) || nearest.Distance > within)
+                return false;
+        }
+        return true;
+    }
+
+    // ---- A curved start face narrower than the hole's mouth ----
+
+    // A cylindrical or spherical start face covers the hole's mouth behind the start plane unless a face across its boundary
+    // reaches, inside the back cylinder, onto its air side: outside a rod's or a ball's surface, or inside a bore's or a
+    // hollow's. That is decided exactly, by the area of each such face within that region (a Boolean of the face and a
+    // solid), not by sampling. A face meeting it at a convex edge (a rod's end, the wall of a hole already in a bore) stays
+    // on its material side and doesn't reach. One that does is where the face runs smoothly into another (a fillet into
+    // the faces it rounds), whose material the wedge built from the face's surface would leave standing in the mouth, or the
+    // foot of something standing proud of it. Null if every curved start face covers the mouth; else the face that doesn't
+    // and the faces it runs smoothly into (tangent to it, by their surfaces). A face that reaches without running smoothly
+    // on, where what is the face's own and what stands proud can't be told, fails
+    private static (StartFace Narrow, List<Face> Blends)? Blends(Shape shape, List<StartFace> faces, Shape back, double reach, double widest,
+                                                                double within, string where)
+    {
+        (StartFace, List<Face>)? found = null;
+        var all = shape.Faces();
+        foreach (var f in faces.Where(f => f.Kind is SurfaceKind.Cylinder or SurfaceKind.Sphere))
+        {
+            var edges = f.Face.Edges();
+            var size = 2 * (reach + f.Radius);
+            var air = Failures.Get(f.Convex ? new Part(back).Subtract(Round(f, size)) : new Part(back).Common(Round(f, size)),
+                                   () => "what lies behind the hole's start, beyond its face's surface");
+            if (air.IsEmpty)
+                continue;
+            foreach (var g in all)
+            {
+                if (g.IsSame(f.Face) || !g.Edges().Any(e => edges.Any(fe => fe.IsSame(e))))
+                    continue;
+                var area = g.AsShape().Intersect([air.Shape]).Faces().Sum(a => a.Area);
+                if (!(area > 1e-9 * Math.PI * widest * widest))
+                    continue;
+                found ??= (f, []);
+                if (faces.Any(s => s.Face.IsSame(g)))
+                    continue;
+                if (!Tangent(f, g, within))
+                    throw RunsOff(where, f, widest,
+                                  "a face beside it rises beyond its surface there, and what of the part in the hole's mouth is the face's own " +
+                                  "and what stands proud of it can't be told from this face's surface, so none of it is cut");
+                found.Value.Item2.Add(g);
+            }
+        }
+        return found;
+    }
+
+    // Whether a face runs smoothly on from a cylindrical or spherical start face, by their surfaces: a plane parallel to a
+    // cylinder's axis at its radius from it, or at a sphere's radius from its centre; a cylinder parallel to another at the
+    // sum or difference of their radii; a sphere and a cylinder of one radius, its centre on the axis
+    private static bool Tangent(StartFace f, Face g, double within)
+    {
+        var s = g.ToSurface();
+        var cylinder = f.Kind == SurfaceKind.Cylinder;
+        if (s.TryGetPlane(out var m))
+            return (!cylinder || Math.Abs(Unit(m.Axis.Direction).Dot(f.Axis)) <= 1e-9) && Math.Abs(Math.Abs(m.SignedDistance(f.Centre)) - f.Radius) <= within;
+        if (s.TryGetCylinder(out var c))
+        {
+            var axis = Unit(c.Axis.Direction);
+            if (!cylinder)
+                return Distance(f.Centre, c.Axis.Location, axis) <= within && Math.Abs(c.Radius - f.Radius) <= within;
+            if (!Parallel(axis, f.Axis))
+                return false;
+            var apart = Distance(c.Axis.Location, f.Centre, f.Axis);
+            return Math.Abs(apart - (c.Radius + f.Radius)) <= within || Math.Abs(apart - Math.Abs(c.Radius - f.Radius)) <= within;
+        }
+        if (s.TryGetSphere(out var b))
+            return cylinder ? Distance(b.Location, f.Centre, f.Axis) <= within && Math.Abs(b.Radius - f.Radius) <= within
+                            : Between(b.Location, f.Centre).Magnitude <= within && Math.Abs(b.Radius - f.Radius) <= within;
+        return false;
+    }
+
+    private static ModelingException RunsOff(string where, StartFace f, double widest, string why) =>
+        Refused($"{where} starts on a {(f.Kind == SurfaceKind.Cylinder ? "cylindrical" : "spherical")} face of radius {N(f.Radius)} (a fillet, say), " +
+                $"and behind its start plane the hole's mouth (radius {N(widest)}) runs off that face: {why}. Start the hole on the larger face " +
+                "beside it, or square to this one.");
 
     // How far q is from a start face's surface, positive on the air side, negative on the material side; NaN if it can't be
     // told
@@ -772,13 +902,14 @@ public static partial class Operations
             ? Solid.MakeCylinder(f.Radius, 2 * size, new Plane(At(f.Centre, f.Axis, -size), zDir: f.Axis))
             : Solid.MakeSphere(f.Radius, new Plane(f.Centre));
 
+    // A kind of face, with its article
     private static string Kind(SurfaceKind kind) => kind switch
     {
-        SurfaceKind.Cone => "conical",
-        SurfaceKind.Torus => "toroidal",
-        SurfaceKind.SurfaceOfRevolution => "revolved",
-        SurfaceKind.SurfaceOfExtrusion => "extruded",
-        _ => "free-form",
+        SurfaceKind.Cone => "a conical",
+        SurfaceKind.Torus => "a toroidal",
+        SurfaceKind.SurfaceOfRevolution => "a revolved",
+        SurfaceKind.SurfaceOfExtrusion => "an extruded",
+        _ => "a free-form",
     };
 
     private static ModelingException IntoThePart(string where, string why) =>
@@ -796,6 +927,11 @@ public static partial class Operations
     private static Point3D At(Point3D p, Vector3D d, double s) => new(p.X + s * d.X, p.Y + s * d.Y, p.Z + s * d.Z);
 
     private static Vector3D Between(Point3D from, Point3D to) => new(to.X - from.X, to.Y - from.Y, to.Z - from.Z);
+
+    private static Vector3D Unit(Direction3D d) => new(d.X, d.Y, d.Z);
+
+    // Two unit vectors along one line, either way
+    private static bool Parallel(Vector3D a, Vector3D b) => a.Crossed(b).Magnitude <= 1e-9;
 
     // The part of v square to the unit vector a
     private static Vector3D Perpendicular(Vector3D v, Vector3D a) => v - a * v.Dot(a);
