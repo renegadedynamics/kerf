@@ -151,6 +151,20 @@ public class DiagnosticValueTests
         Assert.Equal(TooLarge, TooLarge with { Values = [] });
         Assert.True(TooLarge.Equals((object)(TooLarge with { Values = [] })));
         Assert.False(TooLarge.Equals(null));
+        // Zero and minus zero are equal, as doubles are, so their hashes agree
+        Assert.Equal(TooLarge.WithValue("limit", 0), TooLarge.WithValue("limit", -0.0));
+        Assert.Equal(TooLarge.WithValue("limit", 0).GetHashCode(), TooLarge.WithValue("limit", -0.0).GetHashCode());
+    }
+
+    [Fact]
+    public void The_hash_tells_values_apart()
+    {
+        // It took only the number of values, so every diagnostic of a code and message with one limit hashed alike
+        int[] hashes = [.. Enumerable.Range(1, 50).Select(i => TooLarge.WithValue("limit", i).GetHashCode())];
+        Assert.True(hashes.Distinct().Count() > 45);
+        Assert.NotEqual(TooLarge.WithValue("limit", 1).GetHashCode(), TooLarge.WithValue("step", 1).GetHashCode());
+        // A diagnostic without values hashes as one given an empty list
+        Assert.Equal(TooLarge.GetHashCode(), (TooLarge with { Values = [] }).GetHashCode());
     }
 
     [Fact]

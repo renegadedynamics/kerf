@@ -15,18 +15,55 @@ public static class DiagnosticShapes
     extension(Diagnostic diagnostic)
     {
         /// <summary>The sub-shapes the diagnostic concerns: empty if it names none.</summary>
-        public ImmutableArray<Shape> Shapes => diagnostic.ShapeData is ImmutableArray<Shape> shapes ? shapes : [];
+        public ImmutableArray<Shape> Shapes => diagnostic.ShapeData is SameShapes shapes ? shapes.Items : [];
 
         /// <summary>The diagnostic, concerning <paramref name="shapes"/> in place of any it named.</summary>
         public Diagnostic WithShapes(params ReadOnlySpan<Shape> shapes) =>
-            diagnostic with { ShapeData = shapes.IsEmpty ? null : ImmutableArray.Create(shapes) };
+            diagnostic with { ShapeData = shapes.IsEmpty ? null : new SameShapes(ImmutableArray.Create(shapes)) };
 
         /// <summary>The diagnostic, concerning <paramref name="shapes"/> in place of any it named.</summary>
         public Diagnostic WithShapes(IEnumerable<Shape> shapes)
         {
             KernelArgumentNullException.ThrowIfNull(shapes);
             var array = shapes.ToImmutableArray();
-            return diagnostic with { ShapeData = array.IsEmpty ? null : array };
+            return diagnostic with { ShapeData = array.IsEmpty ? null : new SameShapes(array) };
+        }
+    }
+
+    /// <summary>
+    /// A diagnostic's shapes as its <see cref="Diagnostic.ShapeData"/>: equal to another list of the same length whose shapes
+    /// are, one by one, the same shapes (<see cref="Shape.IsSame"/>), and hashed to agree, so that two diagnostics naming the
+    /// same edge, made apart, are equal as two carrying the same values are. Foundation can't name shapes, so it compares
+    /// these through <see cref="object.Equals(object?)"/>.
+    /// </summary>
+    private sealed class SameShapes(ImmutableArray<Shape> items)
+    {
+        public ImmutableArray<Shape> Items { get; } = items;
+
+        public override bool Equals(object? obj)
+        {
+            if (obj is not SameShapes other || other.Items.Length != Items.Length)
+            {
+                return false;
+            }
+            for (int i = 0; i < Items.Length; i++)
+            {
+                if (!Items[i].IsSame(other.Items[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            foreach (Shape shape in Items)
+            {
+                hash.Add(shape, ShapeComparer.Same);
+            }
+            return hash.ToHashCode();
         }
     }
 }

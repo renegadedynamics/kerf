@@ -110,8 +110,8 @@ public sealed record Diagnostic
     }
 
     /// <summary>
-    /// The sub-shapes concerned (an <c>ImmutableArray&lt;Shape&gt;</c>, read and set through Kerf.Kernel.ModelingData's
-    /// <c>Shapes</c> and <c>WithShapes</c>: Foundation can't name shapes), or null.
+    /// The sub-shapes concerned (Kerf.Kernel.ModelingData's holder of them, read and set through its <c>Shapes</c> and
+    /// <c>WithShapes</c>, which compares them by <c>IsSame</c>: Foundation can't name shapes), or null.
     /// </summary>
     internal object? ShapeData { get; init; }
 
@@ -119,7 +119,8 @@ public sealed record Diagnostic
     /// The numbers the diagnostic carries, by name, in the order given: <c>limit</c> for a fillet that doesn't fit, say.
     /// Each code's documentation says which it carries; most carry none. Read one with <see cref="TryGetValue"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">Two values have the same name.</exception>
+    /// <exception cref="ArgumentException">Two values have the same name, or a value is <c>default</c>, which has no name (a
+    /// value made with its constructor always has one).</exception>
     public ImmutableArray<DiagnosticValue> Values
     {
         get => field.IsDefault ? [] : field;
@@ -174,19 +175,35 @@ public sealed record Diagnostic
     }
 
     /// <summary>
-    /// Whether the two are the same diagnostic: the same severity, code and message, the same sub-shapes, and the same
-    /// values in the same order.
+    /// Whether the two are the same diagnostic: the same severity, code and message, the same sub-shapes in the same order,
+    /// each the same shape as the kernel judges it (<c>IsSame</c>: the same data and placement, either orientation), and the
+    /// same values in the same order (0 and -0 equal, as doubles are).
     /// </summary>
     public bool Equals(Diagnostic? other) =>
         other is not null
         && Severity == other.Severity
         && Code == other.Code
         && Message == other.Message
+        // ModelingData's holder of the shapes compares them by IsSame, which Foundation can't name
         && Equals(ShapeData, other.ShapeData)
         && Values.SequenceEqual(other.Values);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Severity, Code, Message, ShapeData, Values.Length);
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Severity);
+        hash.Add(Code);
+        hash.Add(Message);
+        hash.Add(ShapeData);
+        foreach (var named in Values)
+        {
+            hash.Add(named.Name);
+            // Equal values hash alike: 0 and -0 are equal but differ in their bits
+            hash.Add(named.Value == 0 ? 0.0 : named.Value);
+        }
+        return hash.ToHashCode();
+    }
 
     /// <summary>A diagnostic of <see cref="Severity.Error"/> severity.</summary>
     public static Diagnostic Error(DiagnosticCode code, string message) =>
