@@ -3,9 +3,17 @@
 *Unit 10F, 3 November 2026. The types are in [README.md](README.md), section 2; decision 1349 (question 61) made the
 codes strings.*
 
-A `Diagnostic` has a `Severity` (warning or error), a `Code`, a plain `Message` and the sub-shapes it concerns
-(`diagnostic.Shapes`, from Kerf.Kernel.ModelingData). The code is for programs and stays stable; the message is for
-people and may be reworded.
+A `Diagnostic` has a `Severity` (warning or error), a `Code`, a plain `Message`, the sub-shapes it concerns
+(`diagnostic.Shapes`, from Kerf.Kernel.ModelingData) and the numbers a program needs, by name (`Values`, read with
+`TryGetValue`; Swarf's request 14). The code, the shapes and the values are for programs and stay stable; the message
+is for people and may be reworded. A code that carries values says which below.
+
+**Values' names** have a code's form. Two are shared, as `DiagnosticValue`'s constants:
+
+| Name | Meaning | Carried by |
+|---|---|---|
+| `limit` | The most a size can be: above it, it can't fit (at it, it may not be buildable either) | `fillet.too-large`, `offset.faces-meet` |
+| `step` | Which step of a sequence, from 0 | `modeling.selector-not-applicable` |
 
 **The form of a code:** lower case, dot-separated words of letters, digits and hyphens, the first word the area:
 `boolean.self-interfering-shape`, `construction.disconnected-wire`. `DiagnosticCode` refuses anything else.
@@ -176,7 +184,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `construction.plane-not-intersecting-guide` | `BRepBuilderAPI_PipeError::BRepBuilderAPI_PlaneNotIntersectGuide` | A section's plane doesn't meet the guide. |
 | `construction.impossible-contact` | `BRepBuilderAPI_PipeError::BRepBuilderAPI_ImpossibleContact` | The profile can't keep contact with the guide. |
 | `construction.loft-not-done` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotDone` | The loft couldn't be built. |
-| `construction.loft-sections-differ` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotSameTopology` | The sections don't have the same number of edges, or are mixed open and closed. |
+| `construction.loft-sections-differ` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotSameTopology` | The sections don't have the same number of edges, or are mixed open and closed. Also Kerf.Modeling's `Loft` of faces with different numbers of holes, naming them (`Sweeps.LoftSectionsDiffer`) |
 | `construction.loft-sections-inconsistent` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_ProfilesInconsistent` | The sections are inconsistent: a vertex is given where a wire is needed, or the reverse. |
 | `construction.loft-wrong-usage` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_WrongUsage` | A vertex section is allowed only first or last. |
 | `construction.loft-null-curve` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_Null3DCurve` | An edge of a section has no 3D curve. |
@@ -286,12 +294,14 @@ own. Those a program is likely to test for are static properties of the operatio
 | `construction.transform-failed` | `ShapeTransforms` | The transformation couldn't be applied |
 | `construction.projection-empty` | `ShapeProjections` | The projection doesn't meet the shape |
 | `boolean.empty-result` | `BooleanOperations` (warning) | The result is empty |
+| `fillet.too-large` | `FilletOperations` (3D fillets and chamfers) | The size doesn't fit: more than the width of a face beside the edges, or than the tightest convex arc in one, or just that where it can't be built yet. It names the edges that don't fit and, where the message gives the most that fits, carries it as `limit` (`FilletOperations.TooLarge`; Swarf's request 14) |
 | `fillet.<status>` | `Fillet2D`, `Chamfer2D` | `ChFi2d_ConstructionError` in kebab case (`fillet.computation-error`), with the corner |
 | `offset.not-planar` | `Offset2D` | The planar offset couldn't be built |
 | `offset.not-at-distance` | `Offset2D` | The planar offset was made but isn't at its distance from the wire everywhere, so it's refused (decisions 2279, 2281) |
 | `offset.crosses-itself` | `Offset2D` | The planar offset was made but crosses itself, or one of its loops crosses another, so it's refused; the message says where (decision 2422) |
 | `offset.wrong-side` | `Offset2D` | The planar offset of closed wires was made but a loop of it lies on the other side of the wires than asked (inside for outwards, outside for inwards), so it's refused; the message says where (decision 2443) |
 | `offset.join-changed` | `Offset`, `Hollow` (warning) | Round joins failed at an apex, so the result was made with mitred joins, and passed its checks |
+| `offset.faces-meet` | `Offset`, `ThickSolid`, `Hollow` | Faces moved inwards meet the faces facing them across the solid (two planar faces, at half the gap; a face and an opening facing it, at the gap): an offset, thick or hollow solid that was wrong or made nothing, where such a pair is found. It names the pair that meets first and carries where as `limit`; the measure's own error follows (`OffsetOperations.FacesMeet`; Swarf's request 14) |
 | `offset.too-large` | `Thicken`, `Offset`, `ThickSolid`, `Hollow` | A face would be moved past a centre it curves about (a cylinder's or cone's axis, a sphere's centre, a torus's tube or axis), where its offset turns inside out: a face thickened that far is refused, saying the most that fits; an offset, wall or shell's thickening that still holds a face moved past it fails, carrying what was made (decision 2582) |
 | `draft.face-failed` | `FeatureOperations.Draft` | A face can't be drafted, with the face |
 | `feature.failed` | `FeatureOperations` | A feature failed with no status |
@@ -317,16 +327,18 @@ them following:
 
 | Code | Where |
 |---|---|
-| `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner |
+| `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner. A 3D fillet that failed names the edges at fault: the faulty contours' the kernel's errors after it name, or every edge given where they name none (Swarf's request 14) |
 | `modeling.chamfer-failed` | A chamfer that fails or is invalid |
 | `modeling.offset-failed` | A 2D offset, or a face's, shell's or solid's offset (a solid's since unit 10M3) |
 | `modeling.loft-failed` | A loft that is invalid and can't be recovered (unit 10M3: it was an `InvalidOperationException`) |
 | `modeling.thicken-failed` | A face or shell that can't be thickened (unit 10M3: it was an `InvalidOperationException`) |
-| `modeling.draft-failed` | A draft a face can't take (the face is the diagnostic's shape), or a drafted solid that fails |
+| `modeling.draft-failed` | A draft a face can't take (the face is the diagnostic's shape), a face of a kind a draft doesn't take (not a plane, cylinder or cone; those faces are its shapes, where it threw `ArgumentException`), or a drafted solid that fails |
 | `modeling.spline-failed` | A B-spline that can't be interpolated or approximated through the points |
 | `modeling.no-faces` | An extrusion, revolution, sweep, thickening or loft section, or a 2D fillet or chamfer, given something with no faces (a sketch of points, a curve); what it was given is the diagnostic's shapes. Nothing at all still gives nothing |
 | `modeling.mixed-dimensions` | A fillet or chamfer of a shape that mixes dimensions, such as a sketch's faces with loose points beside them; the shapes of the lower dimensions are the diagnostic's |
-| `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face or an offset's openings that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
+| `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face, an offset's or `Hollow`'s openings, the edges `MaxFillet` or `MaxChamfer` measures, or a 2D or 1D fillet's or chamfer's vertices that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
+| `modeling.selector-not-applicable` | A `Selector`'s step can't be applied to the shapes it was given (a group by radius over straight edges): `Selector.Apply` throws it as a `ModelingException`, carrying the step's index as `step` and the shapes it couldn't measure, where the measure's own `InvalidOperationException` escaped |
+| `modeling.not-cleaned` | A warning, not a failure: a result was kept as it was made, not cleaned, because cleaning failed or would have made it invalid or changed its volume. Raised to `Warnings` only, as before, not into a result's diagnostics |
 | `modeling.no-history` | A warning, not a failure: `Select.New` or `Select.Last` asked of an object with no record of the operation that made it, which then selects nothing (what was made is unknown, not none) |
 | `kernel.invalid-argument` | An argument the kernel refused, said in context (unit 10M1) |
 

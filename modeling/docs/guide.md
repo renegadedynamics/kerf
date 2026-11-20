@@ -351,6 +351,14 @@ and `Openings`, or an `Offset` of a solid, can rightly lose a face that closes u
 offset inwards by more than their radius (its corners come out sharp); one that keeps such a face, as a cylinder hollowed
 inwards by more than its radius did, fails with `offset.too-large`, carrying what was made.
 
+**A shell too thick for the solid.** Hollowing a box 20 tall and 30 wide by 16 with its top open makes walls that meet:
+the two sides 30 apart meet at 15. It fails with the kernel's `offset.faces-meet`, naming the two faces and carrying 15
+as its `limit` value ("… two faces facing each other 30 apart meet at 15, so the most that fits is less than that."),
+where it was a `result.invalid` about volumes. A face moved to an opening facing it (the bottom of a box 10 tall,
+hollowed by 11 with its top open) and a solid shrunk until its faces meet say the same. Only planar faces facing each
+other across the solid are looked for, and only once the result is known to be wrong, so a shell too thick for
+curved walls still fails as before.
+
 **Chamfers past tight corners** (a Kerf addition: build123d and OCCT have nothing like it). A chamfer longer than the
 radius of a convex arc on its face can't step that arc in, and is refused. With
 `new ChamferOptions { TightCorners = TightCorners.Collapse }` the corner collapses to a point instead: the straight
@@ -437,6 +445,17 @@ Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException,
   (every error and warning). `Map`, `Bind` and LINQ's `from … select` chain results.
 - **Read the error's message:** it says what failed and usually why (here, the largest radius that fits). Its `Code`
   is stable, for code to test: `modeling.fillet-failed`, `modeling.offset-failed`, `meshing.failed` and so on.
+- **A program reads the code, the shapes and the values, not the words,** which may be reworded. `Shapes` are the
+  sub-shapes concerned (here the edges that don't fit, on the layer's error and on the kernel's `fillet.too-large`
+  after it), and `Values` the numbers, by name: the most that fits is `limit` on `fillet.too-large` and
+  `offset.faces-meet`, the failing step's index is `step` on `modeling.selector-not-applicable`.
+  [diagnostics.md](../../kernel/docs/api/diagnostics.md) lists what each code carries.
+
+```csharp
+var tooLarge = tooBig.Diagnostics.First(d => d.Code == FilletOperations.TooLarge);
+if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
+    Console.WriteLine($"At most {most} mm, on {tooLarge.Shapes.Length} edges");   // At most 10 mm, on 4 edges
+```
 - **A success can carry warnings** in `Diagnostics`, for example when a result was built a different way from the
   one asked. Check them when a result matters.
 - **Kerf doesn't report success for a result it knows is wrong.** A Boolean, offset or fillet whose result fails its
@@ -461,6 +480,16 @@ Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException,
   confirmed throws `ModelingException` with `measurement.unconfirmed`, naming the face and why. It's rare: one measure
   in about 1,600 over OCCT's test shapes, at a precision far tighter than these use.
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
+- **Warnings raised where no result can carry them** (the shorthands, `Select.New`, `Tessellate`) go to every
+  `Warnings.Capture()` scope open on the flow: `Messages` gives their words, and `Diagnostics` each as a `Diagnostic`
+  with its code and shapes, to tell them apart:
+
+```csharp
+using var warnings = Warnings.Capture();
+var faces = part.Faces(Select.New);
+foreach (Diagnostic w in warnings.Diagnostics)
+    Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // modeling.no-history: 0 shapes
+```
 
 ## 7. Meshing
 
@@ -1314,9 +1343,11 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 - **`==` on points is exact.** Use `a.IsNear(b)` to compare with a tolerance.
 - **A fillet or chamfer without its part:** `Fillet(edges, r)` works only when the edges came from one part; pass the
   part first.
-- **Edges or faces from another copy of the part.** A selection belongs to the shape it was taken from: an equal box
-  made again, or the part moved or rebuilt, has edges of its own. `Fillet`, `Chamfer`, `Draft` and `Offset`'s
-  `Openings` given another copy's fail with `modeling.foreign-selection`, carrying them; select again from the part.
+- **Edges, faces or vertices from another copy of the part.** A selection belongs to the shape it was taken from: an
+  equal box made again, or the part moved or rebuilt, has edges of its own. `Fillet`, `Chamfer`, `Draft` and
+  `Offset`'s `Openings` given another copy's fail with `modeling.foreign-selection`, carrying them, and so do a 2D or
+  1D fillet or chamfer of another copy's vertices, `Hollow`'s openings and `MaxFillet`'s and `MaxChamfer`'s edges
+  (which throw it as a `ModelingException`); select again from the part.
 - **Extruding a sketch with no faces.** `Extrude`, `Revolve`, `Sweep`, `Thicken` and `Loft` of a sketch of points, or
   a curve, fail with `modeling.no-faces` ("There's nothing to extrude: no faces were given, only 1 vertex."); a fillet
   or chamfer of a sketch whose faces have loose points beside them fails with `modeling.mixed-dimensions`. An empty
