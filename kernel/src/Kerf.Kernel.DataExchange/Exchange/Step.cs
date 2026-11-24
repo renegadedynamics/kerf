@@ -47,6 +47,15 @@ public static class Step
     public static DiagnosticCode UnitsMixed { get; } = new("exchange.units-mixed");
 
     /// <summary>
+    /// The warning of a read some of whose parts declare a length unit converted from another but given no name (a
+    /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 4804), naming them, its
+    /// <c>millimetres</c> value the unit's size (the first such unit's). Their lengths are converted by its factor, rightly;
+    /// <see cref="ModelNode.FileUnits"/> holds it as the empty name. It isn't <see cref="UnitMissing"/>: the file says the
+    /// unit, only not its name.
+    /// </summary>
+    public static DiagnosticCode UnitUnnamed { get; } = new("exchange.unit-unnamed");
+
+    /// <summary>
     /// The model of STEP data: the free shapes as roots (one as it is, several in an assembly), assemblies with their
     /// components placed, names and colours. Data that refers to other STEP files is refused: there is no folder to read
     /// them from.
@@ -56,7 +65,8 @@ public static class Step
     /// <c>exchange.nothing-done</c> for data holding no shape. The model's lengths are millimetres, converted from the
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
     /// <see cref="EntitySkipped"/> for entities left out, <see cref="InvalidFace"/> for faces the read's check found
-    /// invalid, <see cref="UnitMissing"/> for data declaring no length unit and <see cref="UnitsMixed"/> for several.</returns>
+    /// invalid, <see cref="UnitMissing"/> for data declaring no length unit, <see cref="UnitUnnamed"/> for one without a
+    /// name and <see cref="UnitsMixed"/> for several.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<ModelNode> Read(Stream stream, StepReadOptions? options = null, IProgress<double>? progress = null,
@@ -285,7 +295,7 @@ public static class Step
     /// The warning of data some of whose parts declare no length unit, read as millimetres (<see cref="UnitMissing"/>),
     /// naming them, the first eight; null where every part declares one (decision 4704).
     /// </summary>
-    private static Diagnostic? UnitMissingWarning(List<(string Part, string? Unit)> declared)
+    private static Diagnostic? UnitMissingWarning(List<(string Part, string? Unit, double Millimetres)> declared)
     {
         List<string> parts = [.. declared.Where(d => d.Unit is null).Select(d => d.Part).Distinct(StringComparer.Ordinal)];
         if (parts.Count == 0)
@@ -301,11 +311,32 @@ public static class Step
     }
 
     /// <summary>
+    /// The warning of data some of whose parts declare a length unit without a name (<see cref="UnitUnnamed"/>), naming
+    /// them, the first eight, with the unit's size; null where none does (decision 4804).
+    /// </summary>
+    private static Diagnostic? UnitUnnamedWarning(List<(string Part, string? Unit, double Millimetres)> declared)
+    {
+        List<(string Part, string? Unit, double Millimetres)> unnamed = [.. declared.Where(d => d.Unit is { Length: 0 })];
+        if (unnamed.Count == 0)
+        {
+            return null;
+        }
+
+        List<string> parts = [.. unnamed.Select(d => d.Part).Distinct(StringComparer.Ordinal)];
+        string named = string.Join(", ", parts.Take(8).Select(p => $"'{p}'")) + (parts.Count > 8 ? FormattableString.Invariant($" and {parts.Count - 8} more") : "");
+        double millimetres = unnamed[0].Millimetres;
+        string size = double.IsNaN(millimetres) ? "" : FormattableString.Invariant($" of {millimetres:G} mm");
+        var warning = Diagnostic.Warning(UnitUnnamed, FormattableString.Invariant(
+            $"The STEP data gives the length unit of {(parts.Count == 1 ? "a part" : "some parts")} ({named}) no name: its lengths are converted from that unit{size} to millimetres."));
+        return double.IsNaN(millimetres) ? warning : warning.WithValue("millimetres", millimetres);
+    }
+
+    /// <summary>
     /// The warning of data that declares more than one length unit, each part converted from its own
     /// (<see cref="UnitsMixed"/>); null for one or none (decision 4704).
     /// </summary>
     private static Diagnostic? UnitsMixedWarning(ImmutableArray<string> units) => units.Length > 1
-        ? Diagnostic.Warning(UnitsMixed, $"The STEP data uses more than one length unit ({string.Join(", ", units)}); each part is converted from its own.")
+        ? Diagnostic.Warning(UnitsMixed, $"The STEP data uses more than one length unit ({string.Join(", ", units.Select(u => u.Length == 0 ? "one without a name" : u))}); each part is converted from its own.")
         : null;
 
     /// <summary>
@@ -404,10 +435,11 @@ public static class Step
             }
             // The length units the file declares, which every length read was converted from: every representation's that
             // holds geometry, as a part in another unit, or in none, may sit under a root in millimetres (decision 4704)
-            List<(string Part, string? Unit)> declared = reader.Reader().GeometryLengthUnits();
+            List<(string Part, string? Unit, double Millimetres)> declared = reader.Reader().GeometryLengthUnits();
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             model = model with { FileUnits = units };
-            ImmutableArray<Diagnostic> warnings = [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), UnitMissingWarning(declared), UnitsMixedWarning(units) }.OfType<Diagnostic>()];
+            ImmutableArray<Diagnostic> warnings =
+                [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), UnitMissingWarning(declared), UnitUnnamedWarning(declared), UnitsMixedWarning(units) }.OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))

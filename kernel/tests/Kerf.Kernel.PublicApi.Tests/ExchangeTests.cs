@@ -247,7 +247,7 @@ public class ExchangeTests
     [Fact]
     public void STL_writes_a_mesh_and_reads_one()
     {
-        ShapeMesh mesh = Fixtures.Box().Mesh().Value;
+        TriangleMesh mesh = Fixtures.Box().Mesh().Value.ToTriangleMesh()!;
         var binary = new MemoryStream();
         Assert.True(Stl.Write(mesh, binary).IsSuccess);
         Assert.Equal(84 + 50 * 12, binary.Length);
@@ -256,11 +256,10 @@ public class ExchangeTests
         Assert.StartsWith("solid", Encoding.ASCII.GetString(ascii.ToArray()));
 
         binary.Position = 0;
-        Result<ShapeMesh> read = Stl.Read(binary, new StlReadOptions { Unit = LengthUnit.Centimetre });
+        Result<TriangleMesh> read = Stl.Read(binary, new StlReadOptions { Unit = LengthUnit.Centimetre });
         Assert.True(read.IsSuccess);
-        Assert.True(read.Value.Shape.IsNull);
         Assert.Equal(12, read.Value.TriangleCount);
-        Assert.Equal(8, read.Value.NodeCount);   // the coincident nodes merged
+        Assert.Equal(8, read.Value.PointCount);   // the coincident corners merged
         Assert.Equal(300, read.Value.Positions.ToArray().Max(), 1e-3);   // centimetres scaled to millimetres
         Assert.False(Stl.Read(new MemoryStream("solid x\nfacet garbage"u8.ToArray())).IsSuccess);
     }

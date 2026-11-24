@@ -69,7 +69,7 @@ public class PublicExchangeIdentityTests
             Assert.True(writer.Write(MeshedCopy(shape, 0.01, 0.2), before));
 
             var after = new MemoryStream();
-            Assert.True(Stl.Write(Mesher.Mesh(shape, Options(0.01, 0.2)).Value, after).IsSuccess);
+            Assert.True(Stl.Write(Mesher.Mesh(shape, Options(0.01, 0.2)).Value.ToTriangleMesh()!, after).IsSuccess);
             Assert.Equal(Triangles(before.ToArray()), Triangles(after.ToArray()));
         }
     }

@@ -164,10 +164,10 @@ public class PlacedMeshTests
     private static MeshFileReading.Mesh Written(string writer, Shape shape, ShapeMesh mesh)
     {
         var stream = new MemoryStream();
-        ModelNode node = writer.EndsWith("of a shape", StringComparison.Ordinal) ? ModelNode.Part(shape, "part") : ModelNode.Part(mesh, "part");
+        ModelNode node = writer.EndsWith("of a shape", StringComparison.Ordinal) ? ModelNode.Part(shape, "part") : ModelNode.Part(mesh.ToTriangleMesh()!, "part");
         Result written = writer.Split(' ')[0] switch
         {
-            "stl" when writer == "stl text" => Stl.Write(mesh, stream, new StlWriteOptions { Ascii = true }),
+            "stl" when writer == "stl text" => Stl.Write(mesh.ToTriangleMesh()!, stream, new StlWriteOptions { Ascii = true }),
             "stl" => Stl.Write(node, stream, new StlWriteOptions { Tolerance = 0.01, Angle = Options.AngularDeflection }),
             "3mf" => ThreeMf.Write(node, stream, new ThreeMfWriteOptions { Tolerance = 0.01, Angle = Options.AngularDeflection }),
             "obj" => Obj.Write(node, stream, options: new ObjWriteOptions { Tolerance = 0.01, Angle = Options.AngularDeflection }),
@@ -211,7 +211,7 @@ public class PlacedMeshTests
         ShapeMesh a = Mesher.Mesh(Placed(Part47(), "quarter turn then move"), Options).Value;
         ShapeMesh b = Mesher.Mesh(new Cylinder(5, 12).Shape.Translate(new Vector3D(60, 0, 0)), Options).Value;
         var stream = new MemoryStream();
-        Assert.True(ThreeMf.Write([ModelNode.Part(a, "bracket"), ModelNode.Part(b, "peg")], stream, new ThreeMfWriteOptions { Producer = "Written by a test" }).IsSuccess);
+        Assert.True(ThreeMf.Write([ModelNode.Part(a.ToTriangleMesh()!, "bracket"), ModelNode.Part(b.ToTriangleMesh()!, "peg")], stream, new ThreeMfWriteOptions { Producer = "Written by a test" }).IsSuccess);
         var (objects, model) = MeshFileReading.ThreeMf(stream.ToArray());
 
         Assert.Equal(2, objects.Count);
@@ -233,10 +233,10 @@ public class PlacedMeshTests
     {
         ShapeMesh mesh = Mesher.Mesh(new Box(10, 10, 10).Shape, Options).Value;
         var marked = new MemoryStream();
-        Assert.True(Stl.Write(mesh, marked, new StlWriteOptions { Producer = "Binary STL in millimetres. Written by a test" }).IsSuccess);
+        Assert.True(Stl.Write(mesh.ToTriangleMesh()!, marked, new StlWriteOptions { Producer = "Binary STL in millimetres. Written by a test" }).IsSuccess);
         Assert.Equal("Binary STL in millimetres. Written by a test", System.Text.Encoding.ASCII.GetString(marked.ToArray(), 0, 80).TrimEnd('\0'));
         var unmarked = new MemoryStream();
-        Assert.True(Stl.Write(mesh, unmarked, new StlWriteOptions { Producer = null }).IsSuccess);
+        Assert.True(Stl.Write(mesh.ToTriangleMesh()!, unmarked, new StlWriteOptions { Producer = null }).IsSuccess);
         Assert.All(unmarked.ToArray().Take(80), b => Assert.Equal(0, b));
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = "solid by name" });
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = new string('x', 81) });
@@ -254,10 +254,10 @@ public class PlacedMeshTests
     {
         ShapeMesh mesh = Mesher.Mesh(Placed(Part47(), "quarter turn then move"), Options).Value;
         var stream = new MemoryStream();
-        Assert.True(Stl.Write(mesh, stream, new StlWriteOptions { Ascii = ascii }).IsSuccess);
+        Assert.True(Stl.Write(mesh.ToTriangleMesh()!, stream, new StlWriteOptions { Ascii = ascii }).IsSuccess);
         MeshFileReading.Mesh written = ascii ? MeshFileReading.TextStl(stream.ToArray()) : MeshFileReading.BinaryStl(stream.ToArray());
         stream.Position = 0;
-        ShapeMesh read = Stl.Read(stream).Value;
+        TriangleMesh read = Stl.Read(stream).Value;
         Assert.Equal(written.Corners(), MeshFileReading.Nodes(read).Corners());
         Assert.Equal(0, MeshFileReading.Nodes(read).OpenEdges());
     }
@@ -267,12 +267,12 @@ public class PlacedMeshTests
     {
         ShapeMesh mesh = Mesher.Mesh(Placed(Part47(), "quarter turn then move"), Options).Value;
         var stream = new MemoryStream();
-        Assert.True(Gltf.Write(ModelNode.Part(mesh, "part"), stream).IsSuccess);
+        Assert.True(Gltf.Write(ModelNode.Part(mesh.ToTriangleMesh()!, "part"), stream).IsSuccess);
         MeshFileReading.Mesh written = MeshFileReading.Glb(stream.ToArray());
         stream.Position = 0;
         ModelNode read = Gltf.Read(stream).Value;
         // glTF is in metres, Y up: the reader turns it back to millimetres, Z up, so compare by the points' values joined
-        ShapeMesh back = (read.Mesh ?? read.Children[0].Mesh)!;
+        TriangleMesh back = (read.Mesh ?? read.Children[0].Mesh)!;
         Assert.Equal(written.Triangles.Count, back.TriangleCount);
         Assert.Equal(0, MeshFileReading.Nodes(back).Joined().OpenEdges());
     }

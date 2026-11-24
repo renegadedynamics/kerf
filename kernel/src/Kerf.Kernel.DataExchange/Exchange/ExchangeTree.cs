@@ -81,20 +81,19 @@ internal static class ExchangeTree
     /// XCAF's AddShape shares a compound's equal shapes), so a part placed many times is written once. Parts of one
     /// shape with other names or colours get copies of it: STEP's writer maps shapes to products. With
     /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats), as drawn, its own rigid placement
-    /// left to its instance (decision 4701); a mesh part is written as a face holding its triangles on its points
-    /// (<paramref name="wholeMeshes"/>), or as faces holding each face's (decision 4701). A part whose faces are meshed
-    /// further from their surfaces than the deflection adds a warning to <paramref name="warnings"/>
-    /// (<c>meshing.deflection-exceeded</c>, decision 2071).
+    /// left to its instance (decision 4701); a mesh part is written as one face holding its triangles on its points, in
+    /// its order (decision 4801). A part whose faces are meshed further from their surfaces than the deflection adds a
+    /// warning to <paramref name="warnings"/> (<c>meshing.deflection-exceeded</c>, decision 2071).
     /// </summary>
-    public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null, bool wholeMeshes = true)
-        => ToTree([root], mesh, warnings, wholeMeshes);
+    public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)
+        => ToTree([root], mesh, warnings);
 
-    /// <summary><see cref="ToTree(ModelNode, MeshOptions?, List{Diagnostic}?, bool)"/> of several roots, the parts of one
+    /// <summary><see cref="ToTree(ModelNode, MeshOptions?, List{Diagnostic}?)"/> of several roots, the parts of one
     /// shape shared between them.</summary>
-    public static Tree ToTree(IReadOnlyList<ModelNode> roots, MeshOptions? mesh, List<Diagnostic>? warnings = null, bool wholeMeshes = true)
+    public static Tree ToTree(IReadOnlyList<ModelNode> roots, MeshOptions? mesh, List<Diagnostic>? warnings = null)
     {
         var products = new Products();
-        return new Tree(roots.Select(root => ToInstance(root, products, mesh, warnings, wholeMeshes)));
+        return new Tree(roots.Select(root => ToInstance(root, products, mesh, warnings)));
     }
 
     private readonly record struct ProductKey(object TShape, Orientation Orientation, string? Name, Color? Color);
@@ -105,12 +104,16 @@ internal static class ExchangeTree
         public readonly HashSet<object> Shapes = new(ReferenceEqualityComparer.Instance);
     }
 
-    private static Instance ToInstance(ModelNode node, Products products, MeshOptions? mesh, List<Diagnostic>? warnings, bool wholeMeshes)
+    private static Instance ToInstance(ModelNode node, Products products, MeshOptions? mesh, List<Diagnostic>? warnings)
     {
         Shape? part = node.Shape;
-        if (node.Mesh is { } shapeMesh)
+        if (node.Mesh is { } triangles)
         {
-            part = shapeMesh.ToMeshOnlyShape(wholeMeshes);
+            // One face holding the triangles on the points, so a mesh closed by its points' indices is closed by their
+            // indices in the file (decision 4701), its points and triangles in its order (decision 4801)
+            Face face = triangles.MeshOnlyFace();
+            face.TShape()!.FreezeGraph();
+            part = face;
         }
         else if (part is { } shape && mesh is not null)
         {
@@ -147,7 +150,7 @@ internal static class ExchangeTree
 
         if (part is not { } partShape)
         {
-            var assembly = DocumentProduct.Assembly(node.Name, node.Children.Select(child => ToInstance(child, products, mesh, warnings, wholeMeshes)));
+            var assembly = DocumentProduct.Assembly(node.Name, node.Children.Select(child => ToInstance(child, products, mesh, warnings)));
             if (node.Color is { } c)
             {
                 assembly = assembly.WithColor(ColorType.ColorSurf, c.ToEngine());
@@ -184,11 +187,13 @@ internal static class ExchangeTree
     /// The model of an engine tree read: its roots, one as it is or several in an assembly; null for none. Nodes are
     /// named by their products, else their instances (<paramref name="productNames"/>, STEP), or the other way (glTF,
     /// whose nodes name instances); coloured by the instance's surface, generic or curve colour, else the product's.
-    /// With <paramref name="meshes"/>, parts are meshes (the mesh formats).
+    /// With <paramref name="meshes"/>, parts are meshes (the mesh formats), each its faces' triangles in one
+    /// <see cref="TriangleMesh"/>; a triangle with two corners at one node is left out, and said in
+    /// <paramref name="warnings"/> (<c>exchange.triangles-dropped</c>, decision 4803).
     /// </summary>
-    public static ModelNode? FromTree(Tree tree, bool productNames, bool meshes)
+    public static ModelNode? FromTree(Tree tree, bool productNames, bool meshes, List<Diagnostic>? warnings = null)
     {
-        List<ModelNode> roots = [.. tree.Roots.Select(r => FromInstance(r, productNames, meshes, 0))];
+        List<ModelNode> roots = [.. tree.Roots.Select(r => FromInstance(r, productNames, meshes, 0, warnings))];
         return roots.Count switch
         {
             0 => null,
@@ -197,7 +202,7 @@ internal static class ExchangeTree
         };
     }
 
-    private static ModelNode FromInstance(Instance instance, bool productNames, bool meshes, int depth)
+    private static ModelNode FromInstance(Instance instance, bool productNames, bool meshes, int depth, List<Diagnostic>? warnings)
     {
         if (depth > ModelNode.MaxNesting)
         {
@@ -212,11 +217,23 @@ internal static class ExchangeTree
         if (!product.IsAssembly)
         {
             Shape placed = global::Kerf.Engine.Construction.Api.Transform.Placed(product.Shape, instance.Location);
-            return meshes
-                ? ModelNode.Part(ShapeMesh.FromMeshOnlyShape(placed), name, color)
-                : ModelNode.Part(placed, name, color);
+            if (!meshes)
+            {
+                return ModelNode.Part(placed, name, color);
+            }
+
+            TriangleMesh? triangles = TriangleMesh.FromMeshOnlyShape(placed, out int dropped, out long first);
+            if (dropped > 0)
+            {
+                warnings?.Add(Diagnostic.Warning(Stl.TrianglesDropped, FormattableString.Invariant(
+                        $"{dropped} of the triangles of {name ?? "a mesh"} {(dropped == 1 ? "has" : "have")} two corners at one point (the first is triangle {first}), so {(dropped == 1 ? "it has" : "they have")} no area, and {(dropped == 1 ? "it is" : "they are")} left out."))
+                    .WithValue("triangle", first).WithValue("count", dropped));
+            }
+
+            // A part with no triangle (a glTF mesh of points or lines) is an assembly of nothing, as there is no mesh to hold
+            return triangles is null ? ModelNode.Assembly([], name, null, color) : ModelNode.Part(triangles, name, color);
         }
 
-        return ModelNode.Assembly(product.Components.Select(c => FromInstance(c, productNames, meshes, depth + 1)), name, instance.Location, color);
+        return ModelNode.Assembly(product.Components.Select(c => FromInstance(c, productNames, meshes, depth + 1, warnings)), name, instance.Location, color);
     }
 }

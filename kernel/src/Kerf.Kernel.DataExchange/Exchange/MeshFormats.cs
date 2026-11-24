@@ -9,7 +9,6 @@ using Kerf.Engine.Exchange.Stl;
 using Kerf.Engine.Exchange.ThreeMf;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing;
-using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Meshing;
 using Kerf.Topology;
@@ -20,8 +19,8 @@ using Triangle = Kerf.Meshing.Triangle;
 namespace Kerf.Exchange;
 
 /// <summary>
-/// STL: meshes read (OCCT's RWStl) and written (Kerf's own writer, decision 4701). A mesh read has no shape:
-/// <see cref="ShapeMesh.Shape"/> is null.
+/// STL: meshes read (OCCT's RWStl) and written (Kerf's own writer, decision 4701), as <see cref="TriangleMesh"/>es
+/// (decision 4801).
 /// </summary>
 public static class Stl
 {
@@ -38,25 +37,47 @@ public static class Stl
     /// </summary>
     public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
 
+    /// <summary>
+    /// The warning of STL data some of whose triangles have two corners at one point, which are left out:
+    /// <c>exchange.triangles-dropped</c> (decision 4803), its <c>triangle</c> value the first such triangle, from 1 in the
+    /// data's order, and its <c>count</c> how many; the message names the first ten. Such a triangle has no area, so the
+    /// surface is the same without it, and no mesh can hold it (3MF forbids it). Three corners in a line are kept.
+    /// </summary>
+    public static DiagnosticCode TrianglesDropped { get; } = new("exchange.triangles-dropped");
+
+    /// <summary>
+    /// The warning of STL text that ends where a facet or <c>endsolid</c> is due: <c>exchange.unterminated</c> (decision
+    /// 4802), its <c>line</c> value the last line, from 1. Its facets are read, but the file may have been cut short at a
+    /// facet's end, its last triangles missing.
+    /// </summary>
+    public static DiagnosticCode Unterminated { get; } = new("exchange.unterminated");
+
     /// <summary>The largest coordinate an STL may hold, in its own unit: 1e9, a thousand kilometres in millimetres (decision 4705).</summary>
     public const double MaxCoordinate = Kerf.Engine.Exchange.Stl.Reader.MaxCoordinate;
 
     /// <summary>
-    /// The mesh of STL data, binary or ASCII, its coincident nodes merged, scaled from <see cref="StlReadOptions.Unit"/>
-    /// to millimetres, within the limits (bytes, triangles).
+    /// The mesh of STL data, binary or ASCII, its coincident corners merged (a point for each set of equal numbers),
+    /// scaled from <see cref="StlReadOptions.Unit"/> to millimetres, within the limits (bytes, triangles): its points in
+    /// the order first met, and its triangles in the data's order.
     /// </summary>
     /// <remarks>
     /// Data is binary when its length is 84 bytes and 50 for each triangle its header counts (decision 4705); otherwise
     /// it is judged by its first bytes, as OCCT judges it. A corner that isn't a finite number (NaN, an infinity, or text
     /// such as <c>1e999</c> past a double) is refused, never read as a point, and so is one past
-    /// <see cref="MaxCoordinate"/>.
+    /// <see cref="MaxCoordinate"/>. Text is read line by line, and a line that isn't what STL has there is refused, naming
+    /// it (decision 4802): a vertex line must be <c>vertex</c> and three numbers, so a word, a decimal comma (<c>1,5</c>)
+    /// or a line cut short fails, where OCCT kept the triangles before it and reported success. Blank lines between facets
+    /// are passed over.
     /// </remarks>
-    /// <returns>The mesh, or a failure: <c>exchange.malformed</c> for data holding no triangles or past the limits;
+    /// <returns>The mesh, with <see cref="TrianglesDropped"/> for triangles with two corners at one point and
+    /// <see cref="Unterminated"/> for text without its <c>endsolid</c>; or a failure: <c>exchange.malformed</c> for data
+    /// holding no triangles or past the limits, for a line of text that can't be read (its <c>line</c> value, from 1) and
+    /// for binary data that ends before the triangles its header counts (its <c>triangle</c> value, the first missing);
     /// <see cref="NotFinite"/> for a corner that isn't a finite number, and <see cref="OutOfRange"/> for one past
     /// <see cref="MaxCoordinate"/>, each with its <c>triangle</c> value, the first such triangle (from 1).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-    public static Result<ShapeMesh> Read(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result<TriangleMesh> Read(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(stream);
         options ??= StlReadOptions.Default;
@@ -69,52 +90,78 @@ public static class Stl
             MaxTriangles = (int)Math.Min(options.Limits.MaxTriangles, int.MaxValue),
         };
         Triangulation? mesh;
-        long notFinite, outOfRange;
+        Kerf.Engine.Exchange.Stl.Reader reader;
         try
         {
-            mesh = RWStl.ReadFile(stream, out notFinite, out outOfRange, Math.PI / 2.0, new ProgressIndicator(cancellationToken).Start(), limits);
+            mesh = RWStl.ReadFile(stream, out reader, Math.PI / 2.0, new ProgressIndicator(cancellationToken).Start(), limits);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Result<ShapeMesh>.Failure(ExchangeTree.BadData(e, "STL"));
+            return Result<TriangleMesh>.Failure(ExchangeTree.BadData(e, "STL"));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (notFinite >= 0)
+        if (reader.NotFinite() is >= 0 and long notFinite)
         {
-            return Result<ShapeMesh>.Failure(Diagnostic.Error(NotFinite, FormattableString.Invariant(
+            return Result<TriangleMesh>.Failure(Diagnostic.Error(NotFinite, FormattableString.Invariant(
                 $"The STL data's triangle {notFinite} has a corner that isn't a finite number, so it can't be read.")).WithValue("triangle", notFinite));
         }
 
-        if (outOfRange >= 0)
+        if (reader.OutOfRange() is >= 0 and long outOfRange)
         {
-            return Result<ShapeMesh>.Failure(Diagnostic.Error(OutOfRange, FormattableString.Invariant(
+            return Result<TriangleMesh>.Failure(Diagnostic.Error(OutOfRange, FormattableString.Invariant(
                 $"The STL data's triangle {outOfRange} has a corner further than {MaxCoordinate:G} from the origin, which no model is: the data is damaged, or isn't the STL it looks like."))
                 .WithValue("triangle", outOfRange).WithValue(DiagnosticValue.Limit, MaxCoordinate));
         }
 
+        if (reader.Fault() is { } fault)
+        {
+            // Kerf (decision 4802): none of the data is given, as the triangles before the fault are not the file's
+            Diagnostic error = reader.FaultLine() is > 0 and long line
+                ? Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant($"The STL text can't be read at line {line}: {fault}.")).WithValue("line", line)
+                : Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant($"The STL data can't be read: {fault}.")).WithValue("triangle", reader.FaultTriangle());
+            return Result<TriangleMesh>.Failure(error);
+        }
+
         if (mesh is null || mesh.TriangleCount == 0)
         {
-            return Result<ShapeMesh>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The STL data holds no triangles, or is larger than the limits."));
+            return Result<TriangleMesh>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The STL data holds no triangles, or is larger than the limits."));
         }
 
-        double scale = options.Unit.Millimetres();
-        if (scale != 1.0)
+        var warnings = new List<Diagnostic>();
+        if (reader.DroppedCount() is > 0 and long dropped)
         {
-            // The reader's triangulations are published: scale a copy
-            mesh = mesh.Copy();
-            for (int i = 1; i <= mesh.NodeCount; i++)
-            {
-                Point3D p = mesh.Node(i);
-                mesh.SetNode(i, new Point3D(p.X * scale, p.Y * scale, p.Z * scale));
-            }
+            IReadOnlyList<long> first = reader.DroppedTriangles();
+            string named = string.Join(", ", first.Select(t => t.ToString(CultureInfo.InvariantCulture))) + (dropped > first.Count ? ", …" : "");
+            warnings.Add(Diagnostic.Warning(TrianglesDropped, FormattableString.Invariant(
+                    $"{(dropped == 1 ? $"The STL data's triangle {named} has" : $"{dropped} of the STL data's triangles ({named}) have")} two corners at one point, so {(dropped == 1 ? "it has" : "they have")} no area, and {(dropped == 1 ? "it is" : "they are")} left out."))
+                .WithValue("triangle", first[0]).WithValue("count", dropped));
         }
 
-        var face = new Face();
-        new BrepBuilder().MakeFace(ref face, mesh);
-        face.TShape()!.FreezeGraph();
-        return ShapeMesh.FromMeshOnlyShape(face);
+        if (reader.UnterminatedLine() is > 0 and long last)
+        {
+            warnings.Add(Diagnostic.Warning(Unterminated, FormattableString.Invariant(
+                $"The STL text ends at line {last} without \"endsolid\": its facets are read, but it may have been cut short, its last triangles missing.")).WithValue("line", last));
+        }
+
+        // The reader's nodes, from 1, scaled to millimetres; its triangles, from 1, as indices from 0
+        double scale = options.Unit.Millimetres();
+        var positions = new double[3 * mesh.NodeCount];
+        for (int i = 0; i < mesh.NodeCount; i++)
+        {
+            Point3D p = mesh.Node(i + 1);
+            (positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]) = scale == 1.0 ? (p.X, p.Y, p.Z) : (p.X * scale, p.Y * scale, p.Z * scale);
+        }
+
+        var corners = new int[3 * mesh.TriangleCount];
+        for (int t = 0; t < mesh.TriangleCount; t++)
+        {
+            mesh.Triangle(t + 1).Get(out int a, out int b, out int c);
+            (corners[3 * t], corners[3 * t + 1], corners[3 * t + 2]) = (a - 1, b - 1, c - 1);
+        }
+
+        return Result<TriangleMesh>.Success(TriangleMesh.Taking(positions, corners), [.. warnings]);
     }
 
     /// <summary>
@@ -125,7 +172,7 @@ public static class Stl
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
-    public static Task<Result<ShapeMesh>> ReadAsync(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result<TriangleMesh>> ReadAsync(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(stream);
         options ??= StlReadOptions.Default;
@@ -133,13 +180,13 @@ public static class Stl
     }
 
     /// <summary>
-    /// <see cref="Write(ShapeMesh, Stream, StlWriteOptions?, CancellationToken)"/> with its output written asynchronously:
+    /// <see cref="Write(TriangleMesh, Stream, StlWriteOptions?, CancellationToken)"/> with its output written asynchronously:
     /// the STL is built in memory, synchronously, on the caller's thread, then written to the stream without blocking a
     /// thread, and the stream flushed. The same bytes as the synchronous form; nothing is written on a failure.
     /// </summary>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
-    public static Task<Result> WriteAsync(ShapeMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task<Result> WriteAsync(TriangleMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(mesh);
         KernelArgumentNullException.ThrowIfNull(stream);
@@ -160,21 +207,22 @@ public static class Stl
     }
 
     /// <summary>
-    /// Writes a mesh as STL, binary or ASCII with LF line ends: its triangles on its points shared by topology
-    /// (<see cref="ShapeMesh.GetPointTriangles"/>), so a closed solid's file is closed, each point the same numbers in
-    /// every triangle meeting it (decision 4701). Each point is written in single precision, as STL holds it, and each
-    /// facet's normal is worked out from its corners as written. The mark is <see cref="StlWriteOptions.Producer"/>.
+    /// Writes a mesh as STL, binary or ASCII with LF line ends: its triangles in its order, each corner its point, so
+    /// triangles meeting at a point hold the same numbers there and a mesh closed by its points' indices is closed by
+    /// their values (decisions 4701, 4801). Each point is written in single precision, as STL holds it, and each facet's
+    /// normal is worked out from its corners as written. A shape's mesh is written as <see cref="ShapeMesh.ToTriangleMesh"/>
+    /// gives it. The mark is <see cref="StlWriteOptions.Producer"/>.
     /// </summary>
-    /// <returns>Success, or a failure (<c>exchange.write-failed</c>) for a mesh without triangles.</returns>
+    /// <returns>Success.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
-    public static Result Write(ShapeMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
+    public static Result Write(TriangleMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(mesh);
         KernelArgumentNullException.ThrowIfNull(stream);
         cancellationToken = Cancellation.Effective(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return WriteBodies([(mesh, null)], stream, options ?? StlWriteOptions.Default, [], cancellationToken);
+        return WriteBodies([mesh], stream, options ?? StlWriteOptions.Default, [], cancellationToken);
     }
 
     /// <summary>
@@ -194,14 +242,14 @@ public static class Stl
         options ??= StlWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var bodies = new List<(ShapeMesh, Transform3D?)>();
+        var bodies = new List<TriangleMesh>();
         var warnings = new List<Diagnostic>();
         Diagnostic? failure = Collect(model, new Placement(), WriteTolerances.Mesh(options.Tolerance, options.Angle), bodies, warnings, cancellationToken);
         return failure is not null ? Result.Failure(failure, [.. warnings]) : WriteBodies(bodies, stream, options, warnings, cancellationToken);
     }
 
     // The parts of a model as meshes, each with the placement its assemblies give it (null for none)
-    private static Diagnostic? Collect(ModelNode node, Placement placement, MeshOptions mesh, List<(ShapeMesh, Transform3D?)> bodies,
+    private static Diagnostic? Collect(ModelNode node, Placement placement, MeshOptions mesh, List<TriangleMesh> bodies,
                                        List<Diagnostic> warnings, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -216,13 +264,18 @@ public static class Stl
                 return meshed.Error;
             }
 
-            bodies.Add((value, null));
+            // A shape none of whose faces could be meshed (a wire) adds nothing, as before
+            if (value.ToTriangleMesh() is { } triangles)
+            {
+                bodies.Add(triangles);
+            }
+
             return null;
         }
 
         if (node.Mesh is { } part)
         {
-            bodies.Add((part, placement.IsIdentity ? null : placement.Transformation));
+            bodies.Add(placement.IsIdentity ? part : part.Placed(placement.Transformation));
             return null;
         }
 
@@ -238,15 +291,15 @@ public static class Stl
         return null;
     }
 
-    // The STL of the meshes, each placed by its transform (null for none), all in one list of facets
-    private static Result WriteBodies(IReadOnlyList<(ShapeMesh Mesh, Transform3D? Placement)> bodies, Stream stream, StlWriteOptions options,
+    // The STL of the meshes, all in one list of facets
+    private static Result WriteBodies(IReadOnlyList<TriangleMesh> bodies, Stream stream, StlWriteOptions options,
                                       List<Diagnostic> warnings, CancellationToken cancellationToken)
     {
         var facets = new List<(float[] Points, Triangle[] Triangles)>(bodies.Count);
         long count = 0;
-        foreach ((ShapeMesh mesh, Transform3D? placement) in bodies)
+        foreach (TriangleMesh mesh in bodies)
         {
-            facets.Add((Placed(mesh, placement), PlacedTriangles(mesh, placement)));
+            facets.Add((Single(mesh), Triangles(mesh)));
             count += facets[^1].Triangles.Length;
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -266,35 +319,26 @@ public static class Stl
         return Result.Success([.. warnings]);
     }
 
-    // A mesh's points, placed once in double precision where it has a placement, in single precision
-    private static float[] Placed(ShapeMesh mesh, Transform3D? placement)
+    // A mesh's points in single precision, as STL holds them
+    private static float[] Single(TriangleMesh mesh)
     {
-        if (placement is not { } move)
+        ReadOnlySpan<double> positions = mesh.Positions.Span;
+        var single = new float[positions.Length];
+        for (int i = 0; i < single.Length; i++)
         {
-            return mesh.Points.ToArray();
+            single[i] = (float)positions[i];
         }
 
-        Point3D[] points = mesh.GetPoints();
-        var placed = new float[3 * points.Length];
-        for (int i = 0; i < points.Length; i++)
-        {
-            Point3D p = points[i].Transformed(move);
-            (placed[3 * i], placed[3 * i + 1], placed[3 * i + 2]) = ((float)p.X, (float)p.Y, (float)p.Z);
-        }
-
-        return placed;
+        return single;
     }
 
-    // The triangles on the points, wound the other way where the placement mirrors, so they still face out
-    private static Triangle[] PlacedTriangles(ShapeMesh mesh, Transform3D? placement)
+    private static Triangle[] Triangles(TriangleMesh mesh)
     {
-        Triangle[] triangles = mesh.GetPointTriangles();
-        if (placement is { IsNegative: true })
+        ReadOnlySpan<int> corners = mesh.Corners.Span;
+        var triangles = new Triangle[corners.Length / 3];
+        for (int i = 0; i < triangles.Length; i++)
         {
-            for (int i = 0; i < triangles.Length; i++)
-            {
-                triangles[i] = new Triangle(triangles[i].A, triangles[i].C, triangles[i].B);
-            }
+            triangles[i] = new Triangle(corners[3 * i], corners[3 * i + 1], corners[3 * i + 2]);
         }
 
         return triangles;
@@ -387,10 +431,12 @@ public static class Gltf
 
     /// <summary>
     /// The model of glTF 2.0 data (<c>.glb</c>, or <c>.gltf</c> with its buffers embedded), Y up turned Z up, in
-    /// <see cref="GltfReadOptions.Unit"/>, within the limits (bytes, nodes, depth, triangles): each part a mesh, with
-    /// its name and colour; a scene of several parts or a node hierarchy an assembly.
+    /// <see cref="GltfReadOptions.Unit"/>, within the limits (bytes, nodes, depth, triangles): each part a mesh (its
+    /// primitives' triangles in one <see cref="TriangleMesh"/>, placed), with its name and colour; a scene of several parts
+    /// or a node hierarchy an assembly. A mesh with no triangles (points or lines) is an assembly of nothing.
     /// </summary>
-    /// <returns>The model, or a failure (<c>exchange.malformed</c>).</returns>
+    /// <returns>The model, with <see cref="Stl.TrianglesDropped"/> where a mesh has triangles with two corners at one
+    /// point, which are left out; or a failure (<c>exchange.malformed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<ModelNode> Read(Stream stream, GltfReadOptions? options = null, CancellationToken cancellationToken = default)
@@ -431,8 +477,9 @@ public static class Gltf
 
         try
         {
-            return ExchangeTree.FromTree(tree, productNames: false, meshes: true) is { } model
-                ? model
+            var warnings = new List<Diagnostic>();
+            return ExchangeTree.FromTree(tree, productNames: false, meshes: true, warnings) is { } model
+                ? Result<ModelNode>.Success(model, [.. warnings])
                 : Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The glTF data holds no mesh."));
         }
         catch (InvalidDataException e)
@@ -551,8 +598,7 @@ public static class Gltf
         var warnings = new List<Diagnostic>();
         try
         {
-            // A mesh's faces apart, each node at its point, so a face's normals stay its own (decision 4701)
-            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings, wholeMeshes: false);
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {

@@ -1,0 +1,244 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Meshing;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Topology;
+
+namespace Kerf.Meshing;
+
+/// <summary>
+/// Triangles on points, as a mesh file holds them: each point's x, y and z in double precision, and three point indices
+/// a triangle, from 0, wound counter-clockwise seen from outside (decision 4801). What <c>Stl.Read</c> gives, what a
+/// <c>ModelNode</c>'s mesh part holds, and what every mesh writer writes as it is; <see cref="ShapeMesh.ToTriangleMesh"/>
+/// gives a shape's mesh as one, and <see cref="ToFace"/> makes a face holding the triangles, for modelling with them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The points and triangles are kept as given, in the order given: points aren't merged, moved or rounded, and a point no
+/// triangle uses is kept. Every triangle has three different corners (a triangle with two corners at one point has no
+/// area, and no file format can hold it: 3MF forbids it); three corners in a line are kept, as the mesh is closed through
+/// them. The mesh never changes, so it may be shared between threads; it is compared by reference.
+/// </para>
+/// </remarks>
+public sealed class TriangleMesh
+{
+    private readonly double[] _positions;
+    private readonly int[] _corners;
+
+    /// <summary>
+    /// A mesh of the points <paramref name="positions"/> (x, y, z each) and the triangles <paramref name="corners"/>
+    /// (three point indices each, from 0), copied as given.
+    /// </summary>
+    /// <exception cref="ArgumentException">There is no triangle; a buffer's length isn't a multiple of three; a coordinate
+    /// isn't a finite number; a corner isn't the index of a point; or a triangle has two corners at one index. The message
+    /// names the first such number or triangle (from 0).</exception>
+    public TriangleMesh(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+        : this(positions.ToArray(), corners.ToArray(), check: true)
+    {
+    }
+
+    // The buffers taken, not copied: for a reader or a mesh that made them and keeps no other reference to them
+    private TriangleMesh(double[] positions, int[] corners, bool check)
+    {
+        if (check)
+        {
+            Check(positions, corners);
+        }
+
+        _positions = positions;
+        _corners = corners;
+    }
+
+    /// <summary>A mesh of buffers made for it and held nowhere else, checked as the public constructor checks them.</summary>
+    internal static TriangleMesh Taking(double[] positions, int[] corners) => new(positions, corners, check: true);
+
+    private static void Check(double[] positions, int[] corners)
+    {
+        if (positions.Length % 3 != 0)
+        {
+            throw new KernelArgumentException($"The positions are x, y and z for each point, so their number must be a multiple of three, not {positions.Length}.", nameof(positions));
+        }
+
+        if (corners.Length % 3 != 0 || corners.Length == 0)
+        {
+            throw new KernelArgumentException(corners.Length == 0
+                ? "A mesh has at least one triangle."
+                : $"The corners are three for each triangle, so their number must be a multiple of three, not {corners.Length}.", nameof(corners));
+        }
+
+        for (int i = 0; i < positions.Length; i++)
+        {
+            if (!double.IsFinite(positions[i]))
+            {
+                throw new KernelArgumentException($"Coordinate {i} (point {i / 3}) isn't a finite number.", nameof(positions));
+            }
+        }
+
+        int points = positions.Length / 3;
+        for (int t = 0; t < corners.Length; t += 3)
+        {
+            int a = corners[t], b = corners[t + 1], c = corners[t + 2];
+            if ((uint)a >= (uint)points || (uint)b >= (uint)points || (uint)c >= (uint)points)
+            {
+                throw new KernelArgumentException($"Triangle {t / 3} has a corner ({a}, {b}, {c}) that isn't the index of one of the {points} points.", nameof(corners));
+            }
+
+            if (a == b || b == c || a == c)
+            {
+                throw new KernelArgumentException($"Triangle {t / 3} has two corners at point {(a == b || a == c ? a : b)}: it has no area, and no mesh file can hold it.", nameof(corners));
+            }
+        }
+    }
+
+    /// <summary>Each point's x, y and z, in double precision.</summary>
+    public ReadOnlyMemory<double> Positions => _positions;
+
+    /// <summary>Three point indices a triangle, from 0, counter-clockwise seen from outside.</summary>
+    public ReadOnlyMemory<int> Corners => _corners;
+
+    /// <summary>The number of points.</summary>
+    public int PointCount => _positions.Length / 3;
+
+    /// <summary>The number of triangles.</summary>
+    public int TriangleCount => _corners.Length / 3;
+
+    /// <summary>Point <paramref name="index"/>, from 0.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't the index of a point.</exception>
+    public Point3D GetPoint(int index)
+    {
+        if ((uint)index >= (uint)PointCount)
+        {
+            throw new KernelArgumentOutOfRangeException(nameof(index), $"There are {PointCount} points, from 0.");
+        }
+
+        return new Point3D(_positions[3 * index], _positions[3 * index + 1], _positions[3 * index + 2]);
+    }
+
+    /// <summary>
+    /// A face holding these triangles and no surface (OCCT's mesh-only face, as build123d's <c>import_stl</c> gives one):
+    /// for modelling with a mesh (placing it, putting it in a compound, writing it), not for the operations that need a
+    /// surface. Meshing the face gives these triangles on these points, in this order (Swarf's request 48). A new face
+    /// each call.
+    /// </summary>
+    public Face ToFace()
+    {
+        var face = MeshOnlyFace();
+        face.TShape()!.FreezeGraph();
+        return face;
+    }
+
+    /// <summary>The face of <see cref="ToFace"/>, not yet frozen, for a writer's tree to place.</summary>
+    internal Face MeshOnlyFace()
+    {
+        int points = PointCount, triangles = TriangleCount;
+        var triangulation = new Triangulation(points, triangles, false);
+        for (int i = 0; i < points; i++)
+        {
+            triangulation.SetNode(i + 1, new Point3D(_positions[3 * i], _positions[3 * i + 1], _positions[3 * i + 2]));
+        }
+
+        for (int t = 0; t < triangles; t++)
+        {
+            triangulation.SetTriangle(t + 1, new Triangle1(_corners[3 * t] + 1, _corners[3 * t + 1] + 1, _corners[3 * t + 2] + 1));
+        }
+
+        var face = new Face();
+        new BrepBuilder().MakeFace(ref face, triangulation);
+        return face;
+    }
+
+    /// <summary>
+    /// The points placed by <paramref name="placement"/>, in double precision, and the triangles wound the other way
+    /// where it mirrors, so they still face out; this mesh if it is the identity.
+    /// </summary>
+    internal TriangleMesh Placed(Transform3D placement)
+    {
+        if (placement.Form == TransformForm.Identity)
+        {
+            return this;
+        }
+
+        var positions = new double[_positions.Length];
+        for (int i = 0; i < positions.Length; i += 3)
+        {
+            Point3D p = new Point3D(_positions[i], _positions[i + 1], _positions[i + 2]).Transformed(placement);
+            (positions[i], positions[i + 1], positions[i + 2]) = (p.X, p.Y, p.Z);
+        }
+
+        int[] corners = _corners;
+        if (placement.IsNegative)
+        {
+            corners = new int[_corners.Length];
+            for (int t = 0; t < corners.Length; t += 3)
+            {
+                (corners[t], corners[t + 1], corners[t + 2]) = (_corners[t], _corners[t + 2], _corners[t + 1]);
+            }
+        }
+
+        return new TriangleMesh(positions, corners, check: false);
+    }
+
+    /// <summary>
+    /// The triangles of an engine shape whose faces hold only triangulations (as the glTF reader makes it), each face's
+    /// nodes placed by its location and its triangles wound to face out (a reversed face's, or a mirrored one's, swapped),
+    /// the faces' nodes one after another, in the order of exploration. A triangle with two corners at one node can't be
+    /// held, and is left out: <paramref name="dropped"/> counts them, and <paramref name="firstDropped"/> is the first,
+    /// from 1 over all the faces' triangles (-1 for none). Null for a shape with no triangle.
+    /// </summary>
+    internal static TriangleMesh? FromMeshOnlyShape(in Shape meshOnly, out int dropped, out long firstDropped)
+    {
+        var positions = new List<double>();
+        var corners = new List<int>();
+        dropped = 0;
+        firstDropped = -1;
+        long triangleNumber = 0;
+        for (var exp = new Explorer(meshOnly, ShapeType.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            if (Tool.Triangulation(face, out Placement location) is not { NodeCount: > 0, TriangleCount: > 0 } triangulation)
+            {
+                continue;
+            }
+
+            Transform3D transform = location.Transformation;
+            bool swap = (face.Orientation == Orientation.Reversed) ^ (transform.VectorialPart.Determinant < 0.0);
+            int first = positions.Count / 3, nodes = triangulation.NodeCount;
+            for (int i = 1; i <= nodes; i++)
+            {
+                Point3D p = location.IsIdentity ? triangulation.Node(i) : triangulation.Node(i).Transformed(transform);
+                positions.Add(p.X);
+                positions.Add(p.Y);
+                positions.Add(p.Z);
+            }
+
+            for (int i = 1; i <= triangulation.TriangleCount; i++)
+            {
+                triangleNumber++;
+                triangulation.Triangle(i).Get(out int a, out int b, out int c);
+                if (a == b || b == c || a == c || a < 1 || b < 1 || c < 1 || a > nodes || b > nodes || c > nodes)
+                {
+                    dropped++;
+                    if (firstDropped < 0)
+                    {
+                        firstDropped = triangleNumber;
+                    }
+
+                    continue;
+                }
+
+                if (swap)
+                {
+                    (b, c) = (c, b);
+                }
+
+                corners.Add(first + a - 1);
+                corners.Add(first + b - 1);
+                corners.Add(first + c - 1);
+            }
+        }
+
+        return corners.Count == 0 ? null : new TriangleMesh([.. positions], [.. corners], check: false);
+    }
+}

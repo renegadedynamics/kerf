@@ -50,14 +50,14 @@ public sealed record Kerf.Exchange.ModelNode : IEquatable<ModelNode>
   public ImmutableArray<string> FileUnits { get; init; }
   public Placement Placement { get; init; }
   public Shape? Shape { get; init; }
-  public ShapeMesh? Mesh { get; init; }
+  public TriangleMesh? Mesh { get; init; }
   public bool IsPart { get; }
   public string? Name { get; init; }
   public Result<Scene> ToScene(MeshOptions? meshOptions = default, Color? defaultColor = default, CancellationToken cancellationToken = default)
   public Shape ToShape()
   public static ModelNode Assembly(IEnumerable<ModelNode> children, string? name = default, Placement? placement = default, Color? color = default)
   public static ModelNode Part(Shape shape, string? name = default, Color? color = default)
-  public static ModelNode Part(ShapeMesh mesh, string? name = default, Color? color = default)
+  public static ModelNode Part(TriangleMesh mesh, string? name = default, Color? color = default)
 public static class Kerf.Exchange.Obj
   public static Result Write(ModelNode model, Stream obj, Stream? materials = default, string materialsName = "model.mtl", ObjWriteOptions? options = default, CancellationToken cancellationToken = default)
   public static Task<Result> WriteAsync(ModelNode model, Stream obj, Stream? materials = default, string materialsName = "model.mtl", ObjWriteOptions? options = default, CancellationToken cancellationToken = default)
@@ -82,6 +82,7 @@ public static class Kerf.Exchange.Step
   public static DiagnosticCode EntitySkipped { get; }
   public static DiagnosticCode InvalidFace { get; }
   public static DiagnosticCode UnitMissing { get; }
+  public static DiagnosticCode UnitUnnamed { get; }
   public static DiagnosticCode UnitsMixed { get; }
   public static Result Write(ModelNode model, Stream stream, StepWriteOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result Write(Shape shape, Stream stream, StepWriteOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
@@ -120,12 +121,14 @@ public static class Kerf.Exchange.Stl
   public const double MaxCoordinate = 1000000000
   public static DiagnosticCode NotFinite { get; }
   public static DiagnosticCode OutOfRange { get; }
+  public static DiagnosticCode TrianglesDropped { get; }
+  public static DiagnosticCode Unterminated { get; }
   public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
-  public static Result Write(ShapeMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
-  public static Result<ShapeMesh> Read(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
-  public static Task<Result<ShapeMesh>> ReadAsync(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result Write(TriangleMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<TriangleMesh> Read(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<TriangleMesh>> ReadAsync(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
   public static Task<Result> WriteAsync(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
-  public static Task<Result> WriteAsync(ShapeMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result> WriteAsync(TriangleMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Exchange.StlReadOptions : IEquatable<StlReadOptions>
   public StlReadOptions()
   public LengthUnit Unit { get; init; }
@@ -2557,11 +2560,11 @@ public sealed class Kerf.Meshing.ShapeMesh
   public ReadOnlyMemory<int> NodePoints { get; }
   public ReadOnlyMemory<int> Triangles { get; }
   public Shape Shape { get; }
-  public Shape TriangulatedShape { get; }
   public int NodeCount { get; }
   public int PointCount { get; }
   public int TriangleCount { get; }
   public Point3D[] GetPoints()
+  public TriangleMesh? ToTriangleMesh()
   public Triangle[] GetPointTriangles()
   public Triangle[] GetTriangles()
 public readonly record struct Kerf.Meshing.Triangle : IEquatable<Triangle>
@@ -2569,6 +2572,14 @@ public readonly record struct Kerf.Meshing.Triangle : IEquatable<Triangle>
   public int A { get; init; }
   public int B { get; init; }
   public int C { get; init; }
+public sealed class Kerf.Meshing.TriangleMesh
+  public TriangleMesh(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+  public ReadOnlyMemory<double> Positions { get; }
+  public ReadOnlyMemory<int> Corners { get; }
+  public int PointCount { get; }
+  public int TriangleCount { get; }
+  public Face ToFace()
+  public Point3D GetPoint(int index)
 public sealed record Kerf.Offsets.Offset2DOptions : IEquatable<Offset2DOptions>
   public Offset2DOptions()
   public JoinKind Join { get; init; }

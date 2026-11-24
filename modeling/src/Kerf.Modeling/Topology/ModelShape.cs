@@ -92,6 +92,15 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     public bool ForConstruction { get; private set; }
 
     /// <summary>
+    /// The length units the STEP file this object was read from declares, by the names it gives them ("INCH",
+    /// "millimetre"; "" for a unit it converts without naming), each once, in the order met: its lengths were converted
+    /// from them to millimetres (the kernel's decisions 4704 and 4804). Set on the root of what <c>ImportStep</c> returns,
+    /// kept as it is moved, labelled or coloured, and empty otherwise, and for an object made from it by an operation that
+    /// changes its geometry (a scale, a Boolean), whose lengths aren't the file's any more.
+    /// </summary>
+    public System.Collections.Immutable.ImmutableArray<string> FileUnits { get; private set; } = [];
+
+    /// <summary>
     /// What the operation that made this object did to its inputs' sub-shapes, by the kernel's own record of it. Used by
     /// <see cref="Select.Last"/> and <see cref="Select.New"/>.
     /// </summary>
@@ -136,6 +145,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         copy._shape = TopoUtil.Downcast(shape);
         copy.History = null;
         copy._historyAt = null;
+        copy.FileUnits = [];
         return copy;
     }
 
@@ -166,6 +176,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         var copy = (ModelShape)MemberwiseClone();
         copy.Color = color;
+        return copy;
+    }
+
+    internal ModelShape WithFileUnits(System.Collections.Immutable.ImmutableArray<string> units)
+    {
+        var copy = (ModelShape)MemberwiseClone();
+        copy.FileUnits = units;
         return copy;
     }
 

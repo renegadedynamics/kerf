@@ -149,23 +149,33 @@ internal static class RWStl
     /// its position (an addition).
     /// </summary>
     public static Triangulation? ReadFile(Stream stream, double mergeAngle = Math.PI / 2.0, ProgressRange progress = default, StlReadLimits? limits = null)
-        => ReadFile(stream, out _, out _, mergeAngle, progress, limits);
+    {
+        var reader = new Reader();
+        reader.SetMergeAngle(mergeAngle);
+        reader.SetLimits(limits ?? StlReadLimits.None);
+        reader.Read(stream, progress);
+        // note that returned bool value is ignored intentionally -- even if something went wrong,
+        // but some data have been read, we at least will return these data
+        return reader.NotFinite() >= 0 || reader.OutOfRange() >= 0 || Stopped(reader, progress) ? null : Published(reader.GetTriangulation());
+    }
 
     /// <summary>
-    /// <see cref="ReadFile(Stream, double, ProgressRange, StlReadLimits)"/>, with the first triangle (from 1) holding a
-    /// number that isn't finite, and the first with one past <c>Reader.MaxCoordinate</c>, either of which stops the
-    /// reading (-1 for none; null is returned then: decision 4705).
+    /// <see cref="ReadFile(Stream, double, ProgressRange, StlReadLimits)"/>, with the reader, which says what stopped the
+    /// reading (Kerf): a triangle with a number that isn't finite, or one past <c>Reader.MaxCoordinate</c> (decision 4705),
+    /// or a fault (<c>Reader.Fault</c>: a line of text, or binary data, that can't be read; decision 4802). Null then, not
+    /// the triangles before it; and the triangles it left out for two corners at one point (decision 4803).
     /// </summary>
-    public static Triangulation? ReadFile(Stream stream, out long notFinite, out long outOfRange, double mergeAngle = Math.PI / 2.0,
+    public static Triangulation? ReadFile(Stream stream, out global::Kerf.Engine.Exchange.Stl.Reader report, double mergeAngle = Math.PI / 2.0,
                                           ProgressRange progress = default, StlReadLimits? limits = null)
     {
         var reader = new Reader();
         reader.SetMergeAngle(mergeAngle);
         reader.SetLimits(limits ?? StlReadLimits.None);
         reader.Read(stream, progress);
-        notFinite = reader.NotFinite();
-        outOfRange = reader.OutOfRange();
-        return notFinite >= 0 || outOfRange >= 0 || Stopped(reader, progress) ? null : Published(reader.GetTriangulation());
+        report = reader;
+        return reader.NotFinite() >= 0 || reader.OutOfRange() >= 0 || reader.Fault() is not null || Stopped(reader, progress)
+            ? null
+            : Published(reader.GetTriangulation());
     }
 
     /// <summary>

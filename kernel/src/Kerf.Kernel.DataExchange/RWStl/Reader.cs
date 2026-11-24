@@ -52,6 +52,18 @@ internal abstract class Reader : Transient
     private long _notFinite = -1; // the first triangle (from 1) with a corner that isn't a finite number (Kerf)
     private long _outOfRange = -1; // the first triangle (from 1) with a corner past MaxCoordinate (Kerf)
 
+    // Kerf (decision 4802): what stopped the reading, where OCCT only sent a message and kept what it had read
+    private string? _fault;           // why the data can't be read, or null
+    private long _faultLine = -1;     // the text line it names (from 1), or -1
+    private long _faultTriangle = -1; // the binary triangle it names (from 1), or -1
+    private long _unterminatedLine = -1; // the last line of text that ended without "endsolid", or -1
+    private long _line;               // the text lines read so far, over every domain
+
+    // Kerf (decision 4803): the triangles left out for two corners at one point, from 1 in the data's order
+    private long _facet;              // the triangles given to the merge so far, over every domain
+    private long _droppedCount;
+    private readonly List<long> _dropped = []; // the first ten
+
     /// <summary>
     /// The largest coordinate read, in the data's own unit (an addition, decision 4705): 1e9, a thousand kilometres in
     /// millimetres, past any model a file of triangles describes, so a coordinate beyond it is damaged data or not an STL
@@ -104,6 +116,12 @@ internal abstract class Reader : Transient
             if (nodesRes[0] != nodesRes[1] && nodesRes[1] != nodesRes[2] && nodesRes[2] != nodesRes[0])
             {
                 _reader.AddTriangle(nodesRes[0], nodesRes[1], nodesRes[2]);
+            }
+            else
+            {
+                // Two corners at one point: no file format or triangulation can hold it, so it is left out, and said
+                // (Kerf, decision 4803; OCCT dropped it without a word)
+                _reader.Dropped();
             }
         }
     }
@@ -194,7 +212,12 @@ internal abstract class Reader : Transient
                     break;
                 }
             }
+            long beforeWs = aStream.BaseStream.Position;
             aStream.SkipWs(); // skip any white spaces
+            if (isAscii)
+            {
+                _line += NewlinesFrom(aStream.BaseStream, beforeWs);
+            }
             AddSolid();
         }
         return !aStream.Fail() && !_limitExceeded;
@@ -227,6 +250,104 @@ internal abstract class Reader : Transient
     /// addition, decision 4705); -1 for none.
     /// </summary>
     public long OutOfRange() => _outOfRange;
+
+    /// <summary>
+    /// Why the data can't be read (an addition, decision 4802), which stopped the reading: a line of text that isn't what
+    /// STL has there (a vertex without three numbers, a facet without its lines), text ending inside a facet, or binary
+    /// data ending before the triangles its header counts; null if nothing did. OCCT sent a message and kept the triangles
+    /// before it, a quiet partial read.
+    /// </summary>
+    public string? Fault() => _fault;
+
+    /// <summary>The line of text (from 1) <see cref="Fault"/> names; -1 for none.</summary>
+    public long FaultLine() => _faultLine;
+
+    /// <summary>The binary triangle (from 1) <see cref="Fault"/> names, the first missing; -1 for none.</summary>
+    public long FaultTriangle() => _faultTriangle;
+
+    /// <summary>
+    /// The last line (from 1) of text that ended where a facet or <c>endsolid</c> was due (an addition, decision 4802): its
+    /// facets read, but it may have been cut short at a facet's end; -1 for none.
+    /// </summary>
+    public long UnterminatedLine() => _unterminatedLine;
+
+    /// <summary>
+    /// The number of triangles left out for two corners at one point (an addition, decision 4803): the nodes are merged
+    /// where their numbers are equal, so such a triangle has no area, and can't be held.
+    /// </summary>
+    public long DroppedCount() => _droppedCount;
+
+    /// <summary>The first ten triangles (from 1, in the data's order) <see cref="DroppedCount"/> counts.</summary>
+    public IReadOnlyList<long> DroppedTriangles() => _dropped;
+
+    private void Dropped()
+    {
+        _droppedCount++;
+        if (_dropped.Count < 10)
+        {
+            _dropped.Add(_facet);
+        }
+    }
+
+    // A fault that stops the reading (decision 4802), said as OCCT said it too
+    private bool Faulted(string fault, long line = -1, long triangle = -1)
+    {
+        _fault ??= fault;
+        if (_faultLine < 0 && _faultTriangle < 0)
+        {
+            (_faultLine, _faultTriangle) = (line, triangle);
+        }
+
+        global::Kerf.Engine.Foundation.Message.SendFail("Error: " + fault + (line > 0 ? " at line " + line : ""));
+        return false;
+    }
+
+    // The next line of text, counted
+    private bool NextLine(InputStream stream, ReadLineBuffer buffer, out Span<byte> line)
+    {
+        bool isLine = buffer.ReadLine(stream, out line);
+        if (isLine)
+        {
+            _line++;
+        }
+
+        return isLine;
+    }
+
+    // The newlines between a position and the stream's own, which stays where it is
+    private static long NewlinesFrom(Stream stream, long from)
+    {
+        long to = stream.Position, count = 0;
+        if (to <= from)
+        {
+            return 0;
+        }
+
+        stream.Position = from;
+        for (long i = from; i < to; i++)
+        {
+            if (stream.ReadByte() == '\n')
+            {
+                count++;
+            }
+        }
+
+        stream.Position = to;
+        return count;
+    }
+
+    private static bool IsBlank(ReadOnlySpan<byte> line)
+    {
+        foreach (byte b in line)
+        {
+            if (!IsSpace(b))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // Whether the triangle's corners are finite numbers within MaxCoordinate; if not, the reading stops, and NotFinite or
     // OutOfRange says which
@@ -341,15 +462,24 @@ internal abstract class Reader : Transient
         return true;
     }
 
+    // A vertex line: the word "vertex" (any case), then three numbers, each followed by white space or the line's end, and
+    // nothing after them. Kerf (decision 4802): OCCT skipped any letters before the numbers, read as far as strtod could
+    // and ignored the rest, so "vertex 10 20 1,5" was the corner (10, 20, 1) and "vertex abc 1 2 3" was (1, 2, 3)
     private static bool ReadVertex(ReadOnlySpan<byte> str, out double x, out double y, out double z)
     {
+        x = y = z = 0;
         int pos = 0;
-
-        // skip 'vertex'
-        while (pos < str.Length && (IsSpace(str[pos]) || IsAlpha(str[pos])))
+        while (pos < str.Length && IsSpace(str[pos]))
         {
             ++pos;
         }
+
+        if (!StrStartsWith(str[pos..], "vertex", 6) || (pos + 6 < str.Length && !IsSpace(str[pos + 6])))
+        {
+            return false;
+        }
+
+        pos += 6;
 
         // read values
         ReadOnlySpan<byte> bytes = str[pos..];
@@ -361,19 +491,44 @@ internal abstract class Reader : Transient
             chars[i] = (char)bytes[i];
         }
 
-        // strtod's end pointer is its start when nothing is converted: Strtod's count is 0 then
-        x = StreamUtilities.Strtod(chars, out int end);
-        int aStr = end;
-        y = StreamUtilities.Strtod(chars[aStr..], out end);
-        aStr += end;
-        z = StreamUtilities.Strtod(chars[aStr..], out end);
-        if (rented is not null)
+        try
         {
-            ArrayPool<char>.Shared.Return(rented);
-        }
+            int at = 0;
+            Span<double> values = stackalloc double[3];
+            for (int k = 0; k < 3; k++)
+            {
+                // strtod's end pointer is its start when nothing is converted: Strtod's count is 0 then
+                values[k] = StreamUtilities.Strtod(chars[at..], out int end);
+                if (end == 0)
+                {
+                    return false;
+                }
 
-        // OCCT's "aEnd != aStr": whether the third number was converted
-        return end != 0;
+                at += end;
+                if (at < chars.Length && !IsSpace((byte)chars[at]))
+                {
+                    return false; // a number run into something else: "1,5", "2mm"
+                }
+            }
+
+            for (; at < chars.Length; at++)
+            {
+                if (!IsSpace((byte)chars[at]))
+                {
+                    return false; // a fourth word
+                }
+            }
+
+            (x, y, z) = (values[0], values[1], values[2]);
+            return true;
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
+        }
     }
 
     /// <summary>
@@ -387,11 +542,11 @@ internal abstract class Reader : Transient
         Span<byte> line;
 
         // skip header "solid ..."
-        bool isLine = buffer.ReadLine(stream, out line);
+        bool isLine = NextLine(stream, buffer, out line);
         // skip empty lines
         while (isLine && CStr(line).Length == 0)
         {
-            isLine = buffer.ReadLine(stream, out line);
+            isLine = NextLine(stream, buffer, out line);
         }
         if (!isLine)
         {
@@ -408,8 +563,9 @@ internal abstract class Reader : Transient
         int nbSteps = 1 + (int)((untilPos - startPos) / stepB);
         using var ps = new ProgressScope(progress, "Reading text STL file", nbSteps);
         long progressPos = startPos + stepB;
-        int nbLine = 1;
 
+        // Kerf (decision 4802): a line that isn't what STL has there stops the reading as a fault, naming the line, where
+        // OCCT kept the triangles before it and reported success; blank lines between facets are passed over
         Span<Xyz> vertex = stackalloc Xyz[3];
         while (ps.More())
         {
@@ -419,9 +575,15 @@ internal abstract class Reader : Transient
                 progressPos += stepB;
             }
 
-            isLine = buffer.ReadLine(stream, out line); // "facet normal nx ny nz"
+            do
+            {
+                isLine = NextLine(stream, buffer, out line); // "facet normal nx ny nz"
+            }
+            while (isLine && IsBlank(CStr(line)));
             if (!isLine)
             {
+                // the text ends where a facet or "endsolid" was due: its facets are read, but it may have been cut short
+                _unterminatedLine = _line;
                 global::Kerf.Engine.Foundation.Message.SendFail("Error: premature end of file");
                 return false;
             }
@@ -432,54 +594,57 @@ internal abstract class Reader : Transient
             }
             if (!StrStartsWith(CStr(line), "facet", 5))
             {
-                global::Kerf.Engine.Foundation.Message.SendFail("Error: unexpected format of facet at line " + (nbLine + 1));
-                return false;
+                return Faulted("a facet was expected", _line);
             }
 
-            isLine = buffer.ReadLine(stream, out line); // "outer loop"
-            if (!isLine || !StrStartsWith(CStr(line), "outer", 5))
+            isLine = NextLine(stream, buffer, out line); // "outer loop"
+            if (!isLine)
             {
-                global::Kerf.Engine.Foundation.Message.SendFail("Error: unexpected format of facet at line " + (nbLine + 1));
-                return false;
+                return Faulted("the text ends inside a facet", _line + 1);
+            }
+            if (!StrStartsWith(CStr(line), "outer", 5))
+            {
+                return Faulted("\"outer loop\" was expected", _line);
             }
 
-            bool isEOF = false;
             for (int i = 0; i < 3; i++)
             {
-                isLine = buffer.ReadLine(stream, out line);
+                isLine = NextLine(stream, buffer, out line);
                 if (!isLine)
                 {
-                    isEOF = true;
-                    break;
+                    // a well-formatted file never ends by the vertex line (OCCT stopped quietly here)
+                    return Faulted("the text ends inside a facet", _line + 1);
                 }
                 if (!ReadVertex(CStr(line), out double x, out double y, out double z))
                 {
-                    global::Kerf.Engine.Foundation.Message.SendFail("Error: cannot read vertex coordinates at line " + nbLine);
-                    return false;
+                    return Faulted("a vertex line must be \"vertex\" and three numbers", _line);
                 }
                 vertex[i] = new Xyz(x, y, z);
             }
-
-            // stop reading if end of file is reached;
-            // note that well-formatted file never ends by the vertex line
-            if (isEOF)
-            {
-                break;
-            }
-
-            nbLine += 5;
 
             // add triangle
             if (!CountFacets(1) || !AreFinite(vertex, _nbFacetsRead))
             {
                 return false;
             }
+            _facet++;
             mergeTool.AddTriangle(vertex);
 
-            buffer.ReadLine(stream, out _); // skip "endloop"
-            buffer.ReadLine(stream, out _); // skip "endfacet"
-
-            nbLine += 2;
+            // "endloop" and "endfacet": a fourth vertex (a polygon, which STL can't hold) is a fault, not a corner lost
+            foreach (string word in (ReadOnlySpan<string>)["endloop", "endfacet"])
+            {
+                isLine = NextLine(stream, buffer, out line);
+                if (!isLine)
+                {
+                    _unterminatedLine = _line;
+                    global::Kerf.Engine.Foundation.Message.SendFail("Error: premature end of file");
+                    return false;
+                }
+                if (!StrStartsWith(CStr(line), word, word.Length))
+                {
+                    return Faulted("\"" + word + "\" was expected", _line);
+                }
+            }
         }
 
         return ps.More();
@@ -534,10 +699,13 @@ internal abstract class Reader : Transient
             {
                 nbFacesInBuffer = Math.Min(chunkNbfacets, nbFacets - nbFacetRead);
                 int dataToRead = nbFacesInBuffer * faceDataLen;
-                if (stream.Read(buffer.AsSpan(0, dataToRead)) != dataToRead)
+                long nbRead = stream.Read(buffer.AsSpan(0, dataToRead));
+                if (nbRead != dataToRead)
                 {
-                    global::Kerf.Engine.Foundation.Message.SendFail("Error: binary STL read failed");
-                    return false;
+                    // Kerf (decision 4802): the data ends before the triangles its header counts, a quiet partial read in
+                    // OCCT; the first missing one is named
+                    return Faulted("the binary data ends after " + (nbFacetRead + nbRead / faceDataLen) + " of the " + nbFacets
+                                   + " triangles its header counts", triangle: nbFacetRead + nbRead / faceDataLen + 1);
                 }
                 bufferPtr = 0;
             }
@@ -552,6 +720,7 @@ internal abstract class Reader : Transient
             {
                 return false;
             }
+            _facet++;
             mergeTool.AddTriangle(triNodes);
         }
 

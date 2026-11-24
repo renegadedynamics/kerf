@@ -1,8 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Meshing;
-using Kerf.Engine.Topology;
-using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -136,7 +134,7 @@ public sealed class ShapeMesh
     }
 
     internal ShapeMesh(Shape shape, MeshOptions options, MeshBuffers buffers, IReadOnlyList<Shape> faces, IReadOnlyList<Shape> edges,
-                       Engine.Meshing.Triangulation?[] triangulations, Placement[] placements, bool hideFaces = false)
+                       Engine.Meshing.Triangulation?[] triangulations, Placement[] placements)
     {
         Shape = shape;
         Options = options;
@@ -152,7 +150,7 @@ public sealed class ShapeMesh
         {
             int node = (int)buffers.FaceNodes[i], nodes = (int)buffers.FaceNodes[i + 1] - node;
             int index = (int)buffers.FaceTriangles[i], indices = (int)buffers.FaceTriangles[i + 1] - index;
-            _faces[i] = new FaceMesh(hideFaces ? default : faces[i].As<Face>(), this, node, nodes, index, indices, (SurfaceKind)buffers.FaceTypes[i],
+            _faces[i] = new FaceMesh(faces[i].As<Face>(), this, node, nodes, index, indices, (SurfaceKind)buffers.FaceTypes[i],
                                      triangulations[i], placements[i], faces[i].Orientation);
         }
 
@@ -167,21 +165,7 @@ public sealed class ShapeMesh
         TriangleCount = Triangles.Length / 3;
     }
 
-    // A mesh read from a file: the shape read, whose faces hold only triangles
-    private ShapeMesh(Shape meshOnly, MeshBuffers buffers, IReadOnlyList<Shape> faces, Engine.Meshing.Triangulation?[] triangulations,
-                      Placement[] placements)
-        : this(default, MeshOptions.Default, buffers, faces, [], triangulations, placements, hideFaces: true) =>
-        TriangulatedShape = meshOnly;
-
-    /// <summary>
-    /// For a mesh read from a file (STL, glTF), the shape read: faces holding only their triangles, with no surfaces or
-    /// edges (OCCT's mesh-only faces, which build123d's <c>import_stl</c> returns); a null shape for a shape's mesh. Its
-    /// faces aren't <see cref="FaceMesh.Face"/>, as the shape meshed is <see cref="Shape"/>: it is for modelling with
-    /// a mesh (placing, combining into compounds, writing), not for the operations that need surfaces.
-    /// </summary>
-    public Shape TriangulatedShape { get; }
-
-    /// <summary>The shape meshed; a null shape for a mesh read from a file (STL, glTF).</summary>
+    /// <summary>The shape meshed.</summary>
     public Shape Shape { get; }
 
     /// <summary>The options it was meshed with.</summary>
@@ -292,71 +276,27 @@ public sealed class ShapeMesh
     }
 
     /// <summary>
-    /// The mesh as the engine's writers read one (an engine shape, never handed out: decision 1349, question 59), unplaced,
-    /// its numbers the points' (decision 4701). <paramref name="whole"/>: one face holding a triangulation of the points
-    /// and the triangles on them (<see cref="GetPointTriangles"/>), for the writers that give each node a vertex of its
-    /// own (3MF, OBJ), so that a mesh closed by its points is closed by their indices in the file; with the faces' nodes
-    /// apart, a 3MF of a mesh was open along every edge. Otherwise a compound of a face per face of the mesh, each node its
-    /// point, for the writers that keep a face's normals apart from its neighbours' (glTF): closed by the points' values.
+    /// The mesh as triangles on its points (decision 4801): <see cref="GetPoints"/> in double precision and
+    /// <see cref="GetPointTriangles"/> on them, in the faces' order, wound counter-clockwise seen from outside, those with
+    /// two corners at one point left out. What every mesh writer writes of it: closed by its points' indices and by their
+    /// values where the shape is closed. Null for a mesh with no triangles (a wire's, or a shape none of whose faces could
+    /// be meshed). Made on each call.
     /// </summary>
-    internal Shape ToMeshOnlyShape(bool whole)
+    public TriangleMesh? ToTriangleMesh()
     {
-        if (whole)
+        Triangle[] triangles = GetPointTriangles();
+        if (triangles.Length == 0)
         {
-            Triangle[] triangles = GetPointTriangles();
-            return Frozen(MeshOnlyFace(PointCount, i => new Point3D(_points[3 * i], _points[3 * i + 1], _points[3 * i + 2]), triangles));
+            return null;
         }
 
-        var faces = new List<Shape>(_faces.Length);
-        foreach (FaceMesh mesh in _faces)
-        {
-            if (mesh.TriangleCount == 0)
-            {
-                continue;
-            }
-
-            int first = mesh.FirstNode;
-            faces.Add(MeshOnlyFace(mesh.NodeCount, i => NodePoint(first + i), mesh.GetTriangles()));
-        }
-
-        return Frozen(Builder.MakeCompound(faces));
-
-        static Shape Frozen(Shape shape)
-        {
-            shape.TShape()!.FreezeGraph();
-            return shape;
-        }
-    }
-
-    // A face holding only a triangulation of the nodes and triangles (from 0) given
-    private static Face MeshOnlyFace(int nodeCount, Func<int, Point3D> node, Triangle[] triangles)
-    {
-        var triangulation = new Engine.Meshing.Triangulation(nodeCount, triangles.Length, false);
-        for (int i = 0; i < nodeCount; i++)
-        {
-            triangulation.SetNode(i + 1, node(i));
-        }
-
+        var corners = new int[3 * triangles.Length];
         for (int i = 0; i < triangles.Length; i++)
         {
-            triangulation.SetTriangle(i + 1, new Triangle1(triangles[i].A + 1, triangles[i].B + 1, triangles[i].C + 1));
+            (corners[3 * i], corners[3 * i + 1], corners[3 * i + 2]) = (triangles[i].A, triangles[i].B, triangles[i].C);
         }
 
-        var face = new Face();
-        new BrepBuilder().MakeFace(ref face, triangulation);
-        return face;
-    }
-
-    /// <summary>
-    /// The mesh of an engine shape whose faces hold only triangulations (as the STL and glTF readers make them): its
-    /// faces aren't handed out, so the mesh has no shape.
-    /// </summary>
-    internal static ShapeMesh FromMeshOnlyShape(in Shape meshOnly)
-    {
-        List<Shape> faces = MeshExtraction.Faces(meshOnly);
-        MeshBuffers buffers = MeshExtraction.Extract(meshOnly, faces, [], MeshOptions.Default.LinearDeflection, MeshOptions.Default.AngularDeflection,
-                                                     out Engine.Meshing.Triangulation?[] triangulations, out Placement[] placements);
-        return new ShapeMesh(meshOnly, buffers, faces, triangulations, placements);
+        return TriangleMesh.Taking(_points.AsSpan(0, 3 * PointCount).ToArray(), corners);
     }
 }
 
@@ -380,7 +320,7 @@ public readonly struct FaceMesh
         EnginePlacement = placement;
     }
 
-    /// <summary>The face; a null face in a mesh read from a file.</summary>
+    /// <summary>The face.</summary>
     public Face Face { get; }
 
     /// <summary>The kind of the face's surface.</summary>
