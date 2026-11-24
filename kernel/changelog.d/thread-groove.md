@@ -18,17 +18,20 @@
   classifier tries touches a B-spline or Bézier face too closely to prove where it crosses (tangent to it, or lying in
   it), or proving it takes more than 200,000 patches for the point, they say so, where before they gave an answer that
   might be wrong; a point outside a solid's box is still `Out`. No test Kerf runs reaches it but by a test switch.
-  **What a caller does:** treat `Unknown` as undecided, never as `Out`: classify a point a little away from it, or
-  fail. Code that tests `state == Containment.In` alone reads `Unknown` as "not inside", which may be wrong.
-- **Breaking: operations that classify points fail with the new `measurement.classification-unknown` where a point
-  can't be decided, and `IsOnFace` throws** (decision 9502). No caller inside the kernel reads an undecided point as
-  outside. Booleans and their checks, distances, offsets, thickening and shelling, fillets, chamfers, features and
-  healing fail with the code, naming the point, after trying another point where they can (a face's state from
-  another of its points; the Boolean check's points a hair beside). `IsOnFace` throws an `ArithmeticException` whose
-  `Diagnostic.FromException` is the code, as an unconfirmed measure's does. **A change Kerf's tests show:** `Cut` of a
-  20 mm box over-filleted at 11 (its broken faces reach some 1e20 out, made with `CheckResult = false`) by a cylinder
-  failed with `result.invalid`, carrying the invalid result, and with `CheckResult = false` succeeded with it; it now
-  fails with `measurement.classification-unknown` either way, as the builder must classify a point about 1e20 out, which
-  no line can place near the box to better than about 1e4. **What a caller does:** nothing, unless it relies on an
-  operation never failing for this reason: such a failure means the result couldn't be shown right. New public API:
+  **What a caller does:** treat `Unknown` as undecided, never as `Out`: classify another point that serves, or fail.
+  Code that tests `state == Containment.In` alone reads `Unknown` as "not inside", which may be wrong.
+- **Breaking: operations that classify points fail with the new `measurement.classification-unknown` where a point can't
+  be decided, and `IsOnFace` throws** (decision 9502). No caller inside the kernel reads an undecided point as outside.
+  Booleans and their checks, distances, offsets, thickening and shelling, fillets, chamfers, features and healing fail
+  with the code, naming the point, after trying another point where they can (a face's state from another of its points;
+  the Boolean check's points a hair beside). `IsOnFace` throws an `ArithmeticException` whose `Diagnostic.FromException`
+  is the code, as an unconfirmed measure's does. `Validate` never throws for it: a point the solid check can't decide (a
+  point of one shell against another) is a `ShapeProblem` with the code and the point, and the shape isn't valid, as the
+  check can't vouch for it. A Boolean that fails so names its inputs that aren't valid, with the first of their
+  problems, after the error. **A change Kerf's tests show:** `Cut` of a 20 mm box over-filleted at 11 (its broken faces
+  reach some 1e20 out, made with `CheckResult = false`) by a cylinder failed with `result.invalid`, carrying the invalid
+  result, and with `CheckResult = false` succeeded with it; it now fails with `measurement.classification-unknown`
+  either way, as the builder must classify a point about 1e20 out, which no line can place near the box to better than
+  about 1e4, and names the box as invalid. **What a caller does:** nothing, unless it relies on an operation never
+  failing for this reason: such a failure means the result couldn't be shown right. New public API:
   `MeasureOperations.ClassificationUnknown`.
