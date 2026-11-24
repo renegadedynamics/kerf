@@ -25,6 +25,10 @@
   outside. Booleans and their checks, distances, offsets, thickening and shelling, fillets, chamfers, features and
   healing fail with the code, naming the point, after trying another point where they can (a face's state from
   another of its points; the Boolean check's points a hair beside). `IsOnFace` throws an `ArithmeticException` whose
-  `Diagnostic.FromException` is the code, as an unconfirmed measure's does. **What a caller does:** nothing, unless it
-  relies on an operation never failing for this reason: such a failure means the result couldn't be shown right. New
-  public API: `MeasureOperations.ClassificationUnknown`.
+  `Diagnostic.FromException` is the code, as an unconfirmed measure's does. **A change Kerf's tests show:** `Cut` of a
+  20 mm box over-filleted at 11 (its broken faces reach some 1e20 out, made with `CheckResult = false`) by a cylinder
+  failed with `result.invalid`, carrying the invalid result, and with `CheckResult = false` succeeded with it; it now
+  fails with `measurement.classification-unknown` either way, as the builder must classify a point about 1e20 out, which
+  no line can place near the box to better than about 1e4. **What a caller does:** nothing, unless it relies on an
+  operation never failing for this reason: such a failure means the result couldn't be shown right. New public API:
+  `MeasureOperations.ClassificationUnknown`.
