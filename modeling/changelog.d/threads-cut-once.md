@@ -1,0 +1,6 @@
+- **A thread cut from a part in one `Subtract`, with its lead-in cone in the same cut, no longer fails** (kernel
+  decision 9601; Swarf's request 44 and fault U2). A part less a screw whose faces are ruled between one-turn helices,
+  with its core, bore and cone, failed "The cut's result isn't valid: Unorientable shape" at some sizes, depths and
+  hands (M5 through 10 mm with no allowance; left-hand blind holes at M3, M6 and M10; every right-hand through hole
+  three or four diameters deep with the cone), and a caller had to make the screw again another way or cut the cone by a
+  second `Subtract`. Each now cuts first time. **What a caller does:** nothing; a retry or a second cut kept for this can go.
