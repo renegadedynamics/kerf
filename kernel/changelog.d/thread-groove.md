@@ -9,11 +9,11 @@
   right:** on a plate tapped M5 (faces ruled between helices, as Swarf cuts a thread), `ClassifyPoint` of a point 0.01
   into the groove was IN and is OUT, and one exactly on a flank was OUT and is ON; `Common` of the plate and a bolt
   through it with a 0.1 gap failed ("The common's result is wrong: it's empty, but the point … and others are inside
-  both inputs") and now succeeds, empty, and `Cut` likewise. **Cost,** measured: nothing on solids of planes and quadrics; on
-  B-spline solids up to 27% more bytes per point classified (a helical thread of 174 faces), and up to 46% more time
-  on a loaded machine; the Booleans of a tapped plate and its bolt within 6%, or, where they were refused, +38% bytes
-  for the right result. Faces of other free-form kinds (offset,
-  extrusion, revolution) are classified as before.
+  both inputs") and now succeeds, empty, and `Cut` likewise. **Cost,** measured: nothing on solids of planes and
+  quadrics; on B-spline solids up to 27% more bytes per point classified (a helical thread of 174 faces), and up to 46%
+  more time on a loaded machine; the Booleans of a tapped plate and its bolt within 6%, or, where they were refused,
+  +38% bytes for the right result. Faces of other free-form kinds (offset, extrusion, revolution) are classified as
+  before.
 - **Breaking: `ClassifyPoint` and `Classify` can return `Containment.Unknown`** (decision 9502). Where every line the
   classifier tries touches a B-spline or Bézier face too closely to prove where it crosses (tangent to it, or lying in
   it), or proving it takes more than 200,000 patches for the point, they say so, where before they gave an answer that
