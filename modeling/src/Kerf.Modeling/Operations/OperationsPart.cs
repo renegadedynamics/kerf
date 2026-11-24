@@ -222,7 +222,7 @@ public static partial class Operations
         // profile's edges without naming them (the loft a taper falls back on) would have them called new. Then Select.New
         // says it doesn't know, rather than give a wrong list. Who made what needs no record: all of it is the extrusion's
         var record = Recorded([.. faces], newSolids);
-        if (taper != 0 && record is not null && !record.NamesAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids)))
+        if (taper != 0 && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids)))
             record = null;
         return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude");
     }
@@ -541,8 +541,7 @@ public static partial class Operations
 
     private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ThickenOptions options)
     {
-        // No record: the kernel's names the far face, but not the face it keeps (a copy, as the kernel never writes into its
-        // input) nor the walls, which would all be called new. Select.New says it doesn't know, rather than give a wrong list
+        using var log = HistoryLog.Open();
         var (normalOverride, both, clean) = (options.NormalOverride, options.Both, options.Clean);
         var newSolids = new List<Shape>();
         foreach (var face in faces)
@@ -552,10 +551,16 @@ public static partial class Operations
                 newSolids.Add(Solid.Thicken(face, amount, faceNormal * sign));
         }
         if (newSolids.Count > 1)
-            newSolids = [newSolids[0].Fuse(newSolids.Skip(1))];
+            newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
+        // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record
+        // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
+        // says it doesn't know (decision 32710). Thickened both ways, the face is inside and goes, so that is unknown too
+        var record = Recorded([.. faces], newSolids);
+        if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids)))
+            record = null;
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
-        return (Part)new Part(newSolids).MadeBy(null, CreditRule.ConsumeAll, "Thicken");
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken");
     }
 }

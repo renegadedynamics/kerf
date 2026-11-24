@@ -212,19 +212,20 @@ public sealed class ModelHistory
     }
 
     /// <summary>
-    /// Whether this record names what became of every vertex, edge and face of <paramref name="consumed"/> in
-    /// <paramref name="result"/>: each is still there, or was rebuilt or generated into something that is. A profile an
-    /// operation builds its solid on (a tapered extrusion's) survives in the solid in some form, so one the record calls
-    /// removed was rebuilt without being named, and the record would call its rebuilt self new.
+    /// Whether this record says where every vertex, edge and face of <paramref name="kept"/> is in <paramref name="result"/>:
+    /// each is still there, or was rebuilt into something that is. For an operation that keeps what it was given in some
+    /// form (a profile an extrusion or sweep stands on, a face a thickening keeps as one side, the walls a shell keeps), one
+    /// the record calls removed, or only generated something, was rebuilt without being named, and the record would call
+    /// its rebuilt self new (decision 32710). A shape generated from it isn't it.
     /// </summary>
-    internal bool NamesAllOf(IEnumerable<Shape> consumed, Shape result)
+    internal bool KeepsAllOf(IEnumerable<Shape> kept, Shape result)
     {
         var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
-        foreach (var sub in TrackedSubshapes(consumed))
+        foreach (var sub in TrackedSubshapes(kept))
         {
             if (sub.Type == ShapeType.Solid || present.Contains(sub))
                 continue;
-            if (!Modified(sub).Any(present.Contains) && !Generated(sub).Any(present.Contains))
+            if (!Modified(sub).Any(present.Contains))
                 return false;
         }
         return true;
@@ -239,6 +240,18 @@ public sealed class ModelHistory
         if (!IsSupportedType(before))
             return this;
         var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Modified, [after])]);
+        return new ModelHistory(history, Before, Brought);
+    }
+
+    /// <summary>
+    /// This record extended with the knowledge that <paramref name="after"/> was made from <paramref name="before"/>, a
+    /// sub-shape of another kind or a copy left beside it: for what an algorithm did but doesn't say.
+    /// </summary>
+    internal ModelHistory AddGenerated(Shape before, Shape after)
+    {
+        if (!IsSupportedType(before))
+            return this;
+        var history = ShapeHistory.Create([.. _wrapped.Entries, new(before, ShapeHistoryKind.Generated, [after])]);
         return new ModelHistory(history, Before, Brought);
     }
 
