@@ -223,7 +223,8 @@ public static class MeasureOperations
     {
         /// <summary>
         /// Whether <paramref name="point"/> is inside the solid, outside it, or on its boundary within
-        /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>).
+        /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>); <see cref="Containment.Unknown"/> where it
+        /// couldn't be decided (see <c>ClassifyPoint</c>).
         /// </summary>
         /// <exception cref="ArgumentException">The solid is null.</exception>
         public Containment Classify(Point3D point, double tolerance = Tolerances.Confusion) => solid.ClassifyPoint(point, tolerance);
@@ -237,7 +238,13 @@ public static class MeasureOperations
         /// <c>Classify</c> for any shape.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
+        /// <remarks>
+        /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
+        /// crossing of a line from the point with the shape's faces; where a face is a B-spline or Bézier surface, the
+        /// crossings nearer than the one that decided are proved from its poles (decision 9501), so a line grazing a thin
+        /// face (a thread's flank) can't miss one. Where every line it tries touches such a face too closely to prove, the
+        /// answer is <see cref="Containment.Unknown"/>, not a guess; a point a little away from it is decided.
+        /// </remarks>
         public Containment ClassifyPoint(Point3D point, double tolerance = Tolerances.Confusion) =>
             KeptClassifiers.State(NotNull(shape.AsShape()), point, tolerance);
     }

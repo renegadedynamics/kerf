@@ -55,6 +55,8 @@ internal class SolidExplorer
     // Kerf (unit 15E17): for a shape placed with a scale, an explorer of it without its placement; see Unscaled
     private SolidExplorer? _unscaled;
     private bool _unscaledAsked;
+    // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
+    private Dictionary<Shape, SplinePatches?>? _patches;
 
     /// <summary>
     /// A point <paramref name="APoint_"/> in the face <paramref name="_face"/>: <paramref name="param_"/>, in ]0, 1[,
@@ -1082,6 +1084,23 @@ internal class SolidExplorer
         CurveSurfaceIntersector? ptr = _mapOfInter.GetValue(f);
         CurveSurfaceIntersector curr = ptr!;
         return curr;
+    }
+
+    /// <summary>
+    /// Kerf (Swarf's request 43): the Bézier patches of the face <paramref name="f"/>'s B-spline or Bézier surface, for
+    /// <see cref="RayProof"/>; null for any other face, or one whose surface can't be cut into patches. Made when first
+    /// asked, and kept: a function of the face alone, so a kept classifier gives each point what a new one would.
+    /// </summary>
+    internal SplinePatches? Patches(in Face f)
+    {
+        _patches ??= new Dictionary<Shape, SplinePatches?>(ShapeHasher.Instance);
+        if (!_patches.TryGetValue(f, out SplinePatches? patches))
+        {
+            patches = SplinePatches.Of(f);
+            _patches[f] = patches;
+        }
+
+        return patches;
     }
 
     /// <summary>Does nothing (OCCT's debug output).</summary>
