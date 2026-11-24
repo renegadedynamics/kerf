@@ -1,0 +1,99 @@
+using System.IO.Compression;
+using Kerf.Fonts;
+
+namespace Kerf.Modeling.Tests.Topology;
+
+using Kerf.Modeling;
+
+/// <summary>
+/// The profiles of Swarf's requests 31 and 32 (Swarf's docs/kerf-requests.md), each made with Kerf.Modeling's own API.
+/// </summary>
+internal static class TaperProfiles
+{
+    private static Point3D P(double x, double y) => new(x, y, 0);
+
+    /// <summary>A 20 × 10 rectangle with its top corners cut off at 45°, leaving a 2 mm top and two 1 mm sides (area 119).</summary>
+    public static Face ChamferedRectangle() =>
+        Face.Make(Wire.MakePolygon([P(-10, 0), P(10, 0), P(10, 1), P(1, 10), P(-1, 10), P(-10, 1)]));
+
+    /// <summary>A 20 × 20 square with a slot 2 wide and 10 deep in from its side (area 380).</summary>
+    public static Face SlottedSquare() =>
+        Face.Make(Wire.MakePolygon([P(0, 0), P(20, 0), P(20, 9), P(10, 9), P(10, 11), P(20, 11), P(20, 20), P(0, 20)]));
+
+    /// <summary>Two discs of radius 3 with centres 5 apart, joined: a peanut.</summary>
+    public static Face Peanut()
+    {
+        var disc = Face.Make(Wire.MakeCircle(3));
+        return (disc + disc.Moved(new Location(P(5, 0)))).SingleFace();
+    }
+
+    /// <summary>The upper half of a disc of radius 10.</summary>
+    public static Face HalfDisc() =>
+        Face.Make(Wire.Make([Edge.MakeThreePointArc(P(10, 0), P(0, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(10, 0))]));
+
+    /// <summary>A D-shaft's section: a disc of radius 2.5 with a flat 2 from its centre.</summary>
+    public static Face DShaft() =>
+        Face.Make(Wire.Make([Edge.MakeThreePointArc(P(1.5, 2), P(0, -2.5), P(-1.5, 2)), Edge.MakeLine(P(-1.5, 2), P(1.5, 2))]));
+
+    /// <summary>An L 10 × 10, its arms 3 wide, its inner corner rounded at 1.</summary>
+    public static Face RoundedL()
+    {
+        var l = Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 3), P(3, 3), P(3, 10), P(0, 10)]));
+        return l.Fillet2D(1, [new ShapeList<Vertex>(l.Vertices()).OrderByDistanceTo(new Point3D(3, 3, 0))[0]]);
+    }
+
+    /// <summary>A plate 30 × 20 with a D-shaft's section as its hole.</summary>
+    public static Face PlateWithDHole() => Face.MakeRect(30, 20).MakeHoles([DShaft().OuterWire()]);
+
+    /// <summary>A 20 × 10 rectangle whose bottom is two edges on one line, split 2 from a corner.</summary>
+    public static Face SplitRectangle() =>
+        Face.Make(Wire.MakePolygon([P(-10, 0), P(-8, 0), P(10, 0), P(10, 10), P(-10, 10)]));
+
+    /// <summary>A cubic Bézier arch, (0, 0), (10, 20), (30, 20), (40, 0), closed by the line back (area 420).</summary>
+    public static Face Arch() =>
+        Face.Make(Wire.Make([Edge.MakeBezier(P(0, 0), P(10, 20), P(30, 20), P(40, 0)), Edge.MakeLine(P(40, 0), P(0, 0))]));
+
+    /// <summary>
+    /// A closed cubic B-spline through its control points as Swarf's Spline tool makes one: clamped, uniform, starting and
+    /// ending halfway between the last and first of the points, so it closes smoothly.
+    /// </summary>
+    public static Face ClosedSpline(params (double X, double Y)[] points)
+    {
+        var (first, last) = (points[0], points[^1]);
+        var middle = P((first.X + last.X) / 2, (first.Y + last.Y) / 2);
+        var poles = new List<Point3D> { middle };
+        poles.AddRange(points.Select(p => P(p.X, p.Y)));
+        poles.Add(middle);
+        var spans = poles.Count - 3;
+        var knots = new List<double> { 0, 0, 0 };
+        for (int i = 0; i <= spans; i++)
+            knots.Add(i);
+        knots.AddRange([spans, spans, spans]);
+        return Face.Make(Wire.Make([Edge.MakeBSpline(poles, knots, 3)]));
+    }
+
+    /// <summary>The smallest of request 31's badly wrong lofts: an eight-point blob.</summary>
+    public static Face Blob() => ClosedSpline((13, 1), (5, 7), (-2, 20), (-6, 8), (-8, -2), (-10, -8), (0, -16), (16, -12));
+
+    /// <summary>A stretched smooth closed spline, control points (±20, ±5).</summary>
+    public static Face Stretched() => ClosedSpline((20, 5), (-20, 5), (-20, -5), (20, -5));
+
+    /// <summary>The faces of <paramref name="text"/> at size 10 in Kerf's own Liberation Sans.</summary>
+    public static IReadOnlyList<Face> Letters(string text)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "kerf-taper-liberation-" + Environment.ProcessId + ".ttf");
+        lock (Gate)
+        {
+            if (!File.Exists(path))
+            {
+                using var compressed = typeof(FontLibrary).Assembly.GetManifestResourceStream("Kerf.Fonts.LiberationSans-Regular.ttf.gz")!;
+                using var font = new GZipStream(compressed, CompressionMode.Decompress);
+                using var file = File.Create(path);
+                font.CopyTo(file);
+            }
+        }
+        return Operations.MakeText(text, 10, "Liberation Sans", path).Value.Faces();
+    }
+
+    private static readonly object Gate = new();
+}

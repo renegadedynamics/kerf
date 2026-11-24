@@ -198,6 +198,12 @@ Extrude(face, Until.Next, target);
 Sweep([section], path, new SweepOptions { IsFrenet = true });
 ```
 
+A tapered extrusion's section is the face's outline moved in (or out) with sharp corners, so it is right only while
+that keeps the outline's shape. Past the length where a side would shrink away, a slot close or the outline split, it
+fails with `modeling.taper-changes-shape`, its `bound` the length at which the outline first changes; where the kernel
+can't offset the outline, with `modeling.taper-not-offset`; and where the solid built (drafted, or lofted for free-form
+sides) doesn't hold the taper's volume, with `modeling.taper-inexact`, carrying it to look at.
+
 ### Regions: faces from any curves
 
 `MakeFace` makes one face from curves that join into one closed loop. `MakeRegions` takes any curves in one plane,
