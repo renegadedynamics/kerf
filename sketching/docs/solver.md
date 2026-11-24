@@ -68,11 +68,14 @@ falls as fast by shrinking u as by turning it, and a quarter turn from holding b
 parallel and made `Perpendicular` the solve collapsed a line: the nearest way to meet the row, never what was asked. It
 failed as `sketching.degenerate` with the other line held level, even from a degree off parallel, and from exactly
 parallel the search then certified the perpendicular alone as a conflict, which it isn't (Swarf's request 18). So where
-the two phases end without every residual within the tolerance, or with a direction an angle's row reads collapsed, and
-some angle row was drawn more than 45° from holding (|sin(φ − θ)| > |cos(φ − θ)|), the solve runs again from the drawing
-with each such row's first direction turned about its middle, keeping its length, to the nearer of the angles that hold
-it; failing that, with its second direction turned instead. The first that holds is the solve; otherwise the drawing's
-failure stands. The search for a conflict solves its subsets the same way, so a set that only collapsed isn't taken for a
+the two phases end without every residual within the tolerance, or with a line collapsed ([diagnostics.md](diagnostics.md),
+"A line shrunk, and a line collapsed"), the solve runs again from the drawing with each parallel, perpendicular, collinear,
+angle or sweep row drawn more than 45° from holding (|sin(φ − θ)| > |cos(φ − θ)|), or whose line the failed solve
+collapsed, turned to hold: its first direction about its middle, keeping its length; failing that, its second. An angle or
+a sweep is turned to the angle asked, never its opposite; a parallel, perpendicular or collinear to the nearer of its two,
+and where they are as near (an L drawn straight) the choice is said, `sketching.side-chosen`. Tangencies keep the side
+drawn and aren't turned. The first attempt whose residuals and checks all hold, with no line collapsed, is the solve;
+otherwise the drawing's failure stands. The search for a conflict solves its subsets the same way, so a set that only collapsed isn't taken for a
 conflict. A sketch that solves from its drawing never reaches this, and solves to the same bits as before.
 
 `SketchSolution.Iterations` counts both phases' steps, accepted or not (and a drag's two, [dragging.md](dragging.md)),

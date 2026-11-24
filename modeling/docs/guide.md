@@ -1357,7 +1357,8 @@ A solution reports how finished the sketch is, so an application can colour free
   triangle, an arc bulging the other way); `sketching.ambiguous`, where curves that only touch leave a position that
   can't be judged exactly, with how precisely it is known (`SketchValues.Within`, in millimetres); `sketching.side-chosen`,
   a distance met on a side the solve chose, as nothing was drawn on either (a point drawn on the line it is then to be
-  5 mm from).
+  5 mm from); `sketching.line-shrunk`, a line the solve shrank under a quarter of its drawn length to meet an angle drawn
+  far from holding (two lines drawn nearly parallel and made perpendicular), where turning it was meant.
 
 ```csharp
 // The rectangle without its height: the left and right sides' lengths, and the top with them, are free

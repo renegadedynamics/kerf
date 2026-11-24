@@ -21,6 +21,7 @@ diagnostics, the same ids in the same order and the same numbers to the bit
 | Flipped | `sketching.flipped`, one issue for all the flips | warning |
 | Ambiguous | `sketching.ambiguous`, one issue for each pair of tangencies touching at one point (17E), and one for each set of constraints that only just hold together where curves touch (17F) | warning |
 | A side chosen | `sketching.side-chosen`, one for each distance met on a side nothing was drawn on (K4) | warning |
+| A line shrunk | `sketching.line-shrunk`, one for each line shrunk under a quarter of its drawn length to meet an angle drawn far from holding (K4) | warning |
 | Driven dimensions | `SketchSolution.DrivenValues` (17A's) | - |
 
 Every finding is one of Kerf's diagnostics (K4: Kerf.Sketching's own `SketchIssue` is gone). Warnings are in
@@ -370,6 +371,28 @@ with nothing said):
 Solved again from the solution, the geometry is drawn on a side, which is kept, and nothing more is said. A tangency of a
 line and a circle written at a shared point keeps its side by a check after the equations (17E); drawn on neither, there
 is no check, and the same warning is given.
+
+## A line shrunk, and a line collapsed (K4)
+
+An angle's row, |u|·sin(φ − θ), is met as surely by shrinking a line as by turning it, and the solve finds the solution
+nearest the drawing, so an angle drawn far from holding is often met by shrinking ([solver.md](solver.md), "A turned
+start"). Two rules follow, each judged on the lines a parallel, perpendicular, collinear, angle, horizontal or vertical
+reads, a line sized by a `Length` of its own excepted:
+
+- **Collapsed:** left under 10⁻³ mm (where the tolerance holds its angle only to about 10⁻⁴ radian) and under a
+  hundredth of its drawn length, the line has collapsed: `sketching.degenerate`, "'l2' is a line shrunk to 1.547E-07 mm
+  from 14.88 mm as drawn, too short to hold its angle". A line of 10⁻⁷ mm meets any angle, so before K4 two angles that
+  contradicted each other solved. The search for a conflict counts such a subset as failing, and a turned start that
+  collapses one isn't taken.
+- **Shrunk:** where such a row was drawn more than 45° from holding, and a success left its line under a quarter of its
+  drawn length, `sketching.line-shrunk` names the line and the constraints, carrying `drawn-length` and `length` (two
+  free lines 30 long drawn 0.001° off parallel and made perpendicular):
+
+  > 'a' has shrunk from 30 mm as drawn to 2.811 mm to meet 'p', drawn more than 45° from holding: the nearest way was to
+  > shrink the line rather than turn it. If it is meant to keep its length, give it a Length, or draw it nearer the angle.
+
+  It is judged after the solve and changes no number. In a corpus of 1,912 sketches it fired on none of the classic,
+  timing, spline or starter sketches.
 
 ## Driven dimensions
 
