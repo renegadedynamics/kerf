@@ -72,6 +72,31 @@ internal sealed class MitredOutline
     /// </summary>
     public static bool HasSplitSide(Wire wire) => Sides(wire) is { } read && read.Merged;
 
+    /// <summary>
+    /// The wire made again of its sides, those that continue each other (<see cref="HasSplitSide"/>) made one, each corner
+    /// merged away within Kerf.Modeling's linear tolerance of the side that replaces it; null if none were merged.
+    /// </summary>
+    public static Wire? Merged(Wire wire)
+    {
+        if (Sides(wire) is not { Merged: true } read)
+            return null;
+        var edges = new List<Edge>();
+        foreach (var s in read.Sides)
+        {
+            var (start, finish) = (new Point3D(s.X0, s.Y0, 0), new Point3D(s.X1, s.Y1, 0));
+            if (!s.IsArc)
+                edges.Add(Edge.MakeLine(start, finish));
+            else if (Math.Abs(Math.Abs(s.Sweep) - 2 * Math.PI) < 1e-9)
+                edges.Add(Edge.MakeCircle(s.Radius, new Plane(new Point3D(s.Cx, s.Cy, 0), zDir: new Vector3D(0, 0, Math.Sign(s.Sweep)))));
+            else
+            {
+                var middle = Math.Atan2(s.Y0 - s.Cy, s.X0 - s.Cx) + s.Sweep / 2;
+                edges.Add(Edge.MakeThreePointArc(start, new Point3D(s.Cx + s.Radius * Math.Cos(middle), s.Cy + s.Radius * Math.Sin(middle), 0), finish));
+            }
+        }
+        return Wire.Make(edges);
+    }
+
     /// <summary>The wire, if it is one of these (closed, of lines and circular arcs, no spike); null otherwise.</summary>
     public static MitredOutline? Of(Wire wire)
     {
@@ -120,17 +145,24 @@ internal sealed class MitredOutline
         var scale = Math.Max(1, sides.Max(s => Math.Abs(s.X0) + Math.Abs(s.Y0)));
         if (sides.Count > 1 && Distance(previousEnd, (sides[0].X0, sides[0].Y0)) > 1e-7 * scale)
             return null;
-        // A side that continues the one before it (on the same line, or the same circle the same way) is merged into it
+        // A side that continues the one before it (on the same line, or the same circle the same way) is merged into it; the
+        // corners merged away are kept, so each is within the tolerance of the side that replaces it
         bool merged = false;
+        var gone = sides.Select(_ => new List<(double X, double Y)>()).ToList();
         for (int k = sides.Count - 1; k > 0; k--)
-            if (Continues(sides[k - 1], sides[k], scale))
+            if (Continues(sides[k - 1], sides[k], [.. gone[k - 1], .. gone[k]], scale))
             {
+                gone[k - 1].AddRange(gone[k]);
+                gone[k - 1].Add((sides[k].X0, sides[k].Y0));
                 sides[k - 1] = Join(sides[k - 1], sides[k]);
                 sides.RemoveAt(k);
+                gone.RemoveAt(k);
                 merged = true;
             }
-        if (sides.Count > 1 && Continues(sides[^1], sides[0], scale))
+        if (sides.Count > 1 && Continues(sides[^1], sides[0], [.. gone[^1], .. gone[0]], scale))
         {
+            gone[0].AddRange(gone[^1]);
+            gone[0].Add((sides[0].X0, sides[0].Y0));
             sides[0] = Join(sides[^1], sides[0]);
             sides.RemoveAt(sides.Count - 1);
             merged = true;
@@ -141,7 +173,7 @@ internal sealed class MitredOutline
         {
             var (a, b) = (EndTangent(sides[(k + n - 1) % n]), (X: sides[k].Tx, Y: sides[k].Ty));
             var turn = Math.Atan2(a.X * b.Y - a.Y * b.X, a.X * b.X + a.Y * b.Y);
-            if (Math.Abs(Math.Sin(turn)) <= SmoothJoin && Math.Cos(turn) > 0)
+            if (Math.Abs(Math.Sin(turn)) <= Smooth(sides[(k + n - 1) % n], sides[k]) && Math.Cos(turn) > 0)
                 turn = 0;
             else if (Math.Abs(turn) > Math.PI - 1e-9)
                 return null;   // a spike
@@ -150,19 +182,36 @@ internal sealed class MitredOutline
         return ([.. sides], turns, merged);
     }
 
-    private static bool Continues(Side a, Side b, double scale)
+    // Whether b continues a: two lines going the same way whose corner (and every corner already merged into either) lies
+    // within Kerf.Modeling's linear tolerance (Constants.Tolerance, 1e-6) of the one line from a's start to b's end, so the
+    // two are one line to the tolerance shapes are equal to; or two arcs of one circle the same way, joined smoothly
+    private static bool Continues(Side a, Side b, List<(double X, double Y)> merged, double scale)
     {
         if (a.IsArc != b.IsArc)
             return false;
         var end = EndTangent(a);
-        var sine = end.X * b.Ty - end.Y * b.Tx;
-        if (Math.Abs(sine) > SmoothJoin || end.X * b.Tx + end.Y * b.Ty < 0)
+        if (end.X * b.Tx + end.Y * b.Ty <= 0)
             return false;
-        return !a.IsArc || (Distance((a.Cx, a.Cy), (b.Cx, b.Cy)) <= 1e-9 * scale && Math.Abs(a.Radius - b.Radius) <= 1e-9 * scale
-                            && Math.Sign(a.Sweep) == Math.Sign(b.Sweep));
+        if (a.IsArc)
+            return Math.Abs(end.X * b.Ty - end.Y * b.Tx) <= Smooth(a, b)
+                   && Distance((a.Cx, a.Cy), (b.Cx, b.Cy)) <= 1e-9 * scale && Math.Abs(a.Radius - b.Radius) <= 1e-9 * scale
+                   && Math.Sign(a.Sweep) == Math.Sign(b.Sweep);
+        var length = Distance((a.X0, a.Y0), (b.X1, b.Y1));
+        if (length == 0)
+            return false;
+        var (tx, ty) = ((b.X1 - a.X0) / length, (b.Y1 - a.Y0) / length);
+        double Off((double X, double Y) p) => Math.Abs((p.X - a.X0) * ty - (p.Y - a.Y0) * tx);
+        return Off((a.X1, a.Y1)) <= Constants.Tolerance && merged.All(p => Off(p) <= Constants.Tolerance);
     }
 
-    private static Side Join(Side a, Side b) => a with { X1 = b.X1, Y1 = b.Y1, Length = a.Length + b.Length, Sweep = a.Sweep + b.Sweep };
+    private static Side Join(Side a, Side b)
+    {
+        if (a.IsArc)
+            return a with { X1 = b.X1, Y1 = b.Y1, Length = a.Length + b.Length, Sweep = a.Sweep + b.Sweep };
+        // The one line from a's start to b's end
+        var length = Distance((a.X0, a.Y0), (b.X1, b.Y1));
+        return a with { X1 = b.X1, Y1 = b.Y1, Length = length, Tx = (b.X1 - a.X0) / length, Ty = (b.Y1 - a.Y0) / length };
+    }
 
     private static (double X, double Y) EndTangent(Side s)
     {
@@ -472,6 +521,11 @@ internal sealed class MitredOutline
 
     private static double Distance((double X, double Y) a, (double X, double Y) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
-    // The sine of the angle under which two sides meet smoothly
-    private const double SmoothJoin = 1e-6;
+    // The sine of the angle under which two sides meet smoothly. Two lines only where they are one line to the rounding of
+    // their directions: a corner turned by 1e-7 (common in an imported drawing) is a corner, as the profile's clean leaves it
+    // one and the draft keeps both its faces, so the outline, the draft and its far end agree; merged here, the outline was a
+    // side short of the draft, which was refused and the loft then judged against the merged outline (the review of
+    // 28e131b86). A join beside an arc is smooth within 1e-6, as a fillet's tangency is made only to about that, and a tangent
+    // join taken as a corner would ask a line and a circle that only touch where they meet.
+    private static double Smooth(Side a, Side b) => a.IsArc || b.IsArc ? 1e-6 : 1e-12;
 }

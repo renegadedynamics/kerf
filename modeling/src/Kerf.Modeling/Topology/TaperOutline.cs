@@ -237,9 +237,10 @@ internal sealed class TaperOutline
         if (corners.Count != count)
             return $"its far end has {corners.Count} corners where the taper has {count}";
         var made = top.Area;
-        if (Math.Abs(made - expected) > 1e-9 * Math.Abs(expected) + _perimeters.Sum() * Constants.Tolerance / 100)
-            return string.Create(CultureInfo.InvariantCulture, $"its far end's area is {made:G9}, where the taper's is {expected:G9}");
-        return null;
+        if (Math.Abs(made - expected) <= 1e-9 * Math.Abs(expected) + _perimeters.Sum() * Constants.Tolerance / 100)
+            return null;
+        var (faceArea, wanted) = Apart(made, expected);
+        return $"its far end's area is {faceArea}, where the taper's is {wanted}";
     }
 
     // Why a drafted solid isn't the taper by its volume, or null
@@ -253,8 +254,10 @@ internal sealed class TaperOutline
             tolerance += allowed;
         }
         var made = drafted.Volume;
-        return Math.Abs(made - expected) <= tolerance ? null
-            : string.Create(CultureInfo.InvariantCulture, $"it holds {made:G6}, where the taper holds {expected:G6}");
+        if (Math.Abs(made - expected) <= tolerance)
+            return null;
+        var (holds, wanted) = Apart(made, expected);
+        return $"it holds {holds}, where the taper holds {wanted}";
     }
 
     /// <summary>
@@ -263,8 +266,9 @@ internal sealed class TaperOutline
     /// </summary>
     public ModelingException Inexact(Shape made, double volume, double expected, string how)
     {
-        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} came out wrong: its solid holds {Number(volume)}, "
-                      + $"where the profile's sides carried along the taper hold {Number(expected)}. {how}";
+        var (holds, wanted) = Apart(volume, expected);
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} came out wrong: its solid holds {holds}, "
+                      + $"where the profile's sides carried along the taper hold {wanted}. {how}";
         var error = Diagnostic.Error(ModelingDiagnostics.TaperInexact, message).WithShapes([made]);
         return Failures.Wrong(made, error);
     }
@@ -412,4 +416,17 @@ internal sealed class TaperOutline
     private const double SmoothJoin = 1e-6;
 
     private static string Number(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
+
+    // Two figures that differ, each to six significant digits, or to as many more as show that they differ (the review of
+    // 28e131b86 found "holds 198.25, where … hold 198.25")
+    private static (string A, string B) Apart(double a, double b)
+    {
+        for (int digits = 6; digits < 17; digits++)
+        {
+            var (x, y) = (a.ToString("G" + digits, CultureInfo.InvariantCulture), b.ToString("G" + digits, CultureInfo.InvariantCulture));
+            if (x != y)
+                return (x, y);
+        }
+        return (a.ToString("R", CultureInfo.InvariantCulture), b.ToString("R", CultureInfo.InvariantCulture));
+    }
 }

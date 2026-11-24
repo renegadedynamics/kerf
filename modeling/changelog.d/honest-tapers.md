@@ -5,7 +5,8 @@
   top, tapered 45° over 2, gave 149.5634. A draft or loft that came out wrong was returned too: the upper half of a disc of
   radius 10 widening 60° over 5.5 held 2752.842 where its taper holds 2781.635, a Bézier arch closed by a line 20° over 4
   held 1421.579 where 1422.513 is right, and Liberation Sans's D at 1° over 1 was a thousandth out. Each now fails, saying
-  why. A side split in two (two edges on one line) is drafted as one, where its shorter piece shrank away on its own:
+  why. A side split in two (two edges on one line to the tolerance, 10⁻⁶, as an imported drawing's
+  nearly straight corners are) is drafted as one, the profile made again of the merged sides, where its shorter piece shrank away on its own:
   a 20 × 10 rectangle so split, 45° over 3, gave 359.57 and now 366. Other tapers the checks pass are unchanged, to the
   bit.
 - **Breaking: a tapered `Extrude` fails with three new codes where it returned a wrong solid or threw** (decisions 3201

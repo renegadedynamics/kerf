@@ -196,6 +196,48 @@ public class TaperCheckTests
     }
 
     [Fact]
+    public void A_corner_turned_by_a_ten_millionth_of_a_radian_is_merged_within_the_tolerance_and_builds_right()
+    {
+        // As an imported drawing has them: the 20 × 10 rectangle's bottom bent 2 from its corner by a vertex raised so the
+        // sides turn there by 1e-7 rad. Merged by its turn alone it was a side short of the draft, which was refused, and the
+        // loft then judged against the merged outline, 1e-8 out, and refused too (the review of 28e131b86). Its vertex lies
+        // 1.8e-7 off the line from corner to corner, within Kerf.Modeling's tolerance (1e-6), so the two edges are one side,
+        // in the outline and in the profile drafted alike: it builds, its shape changing only where the 10 sides vanish
+        const double turn = 1e-7;
+        var h = turn / (1.0 / 2 + 1.0 / 18);
+        Point3D P(double x, double y) => new(x, y, 0);
+        var face = Face.Make(Wire.MakePolygon([P(-10, 0), P(-8, h), P(10, 0), P(10, 10), P(-10, 10)]));
+        var part = Tapered(face, 3, 45).Value;
+        Assert.True(part.IsValid);
+        // The rectangle's 366, and the bent profile's own figure (Steiner's, from its corners), agree within the tolerance
+        Point3D[] points = [P(-10, 0), P(-8, h), P(10, 0), P(10, 10), P(-10, 10)];
+        double perimeter = 0, k = 0;
+        for (int i = 0; i < points.Length; i++)
+        {
+            var (a, b, c) = (points[(i + points.Length - 1) % points.Length], points[i], points[(i + 1) % points.Length]);
+            perimeter += (c - b).Magnitude;
+            var (u, v) = (b - a, c - b);
+            k += Math.Tan(Math.Atan2(u.X * v.Y - u.Y * v.X, u.X * v.X + u.Y * v.Y) / 2);
+        }
+        Assert.Equal(366, part.Volume, 4);
+        Assert.Equal(PolygonTaper(face.Area, perimeter, k, 3, 45), part.Volume, 4);
+        var error = Failed(Tapered(face, 6, 45), ModelingDiagnostics.TaperChangesShape);
+        Assert.Equal(5, Bound(error), 5);
+    }
+
+    [Fact]
+    public void A_corner_off_its_line_by_more_than_the_tolerance_stays_a_corner()
+    {
+        // The same bend 1e-4 high: a corner, its short side drawn in shrinking away 2 / (1 + tan(φ/2)) along, about 2, so
+        // 45° over 1.5 builds and over 3 fails there
+        Point3D P(double x, double y) => new(x, y, 0);
+        var face = Face.Make(Wire.MakePolygon([P(-10, 0), P(-8, 1e-4), P(10, 0), P(10, 10), P(-10, 10)]));
+        Assert.True(Tapered(face, 1.5, 45).Value.IsValid);
+        var error = Failed(Tapered(face, 3, 45), ModelingDiagnostics.TaperChangesShape);
+        Assert.Equal(2, Bound(error), 3);
+    }
+
+    [Fact]
     public void Arcs_meeting_corners_are_worked_out_by_hand_and_built_as_before()
     {
         // A D-shaft's flat meets its arc at corners, an L's inner corner is rounded (a concave arc), a plate has a D-shaped

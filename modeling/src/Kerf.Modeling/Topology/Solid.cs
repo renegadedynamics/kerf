@@ -397,11 +397,18 @@ public static partial class SolidExtensions
     private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner)
     {
         var pull = direction.Normalized();
-        // A side split in two (two edges on one line, or one circle, meeting smoothly) would be drafted as two faces, the
-        // shorter shrinking away on its own: it is made one first, so the draft, the check and the words are the profile's
+        // A side split in two (two edges on one line to the tolerance, or on one circle, meeting smoothly) would be drafted
+        // as two faces, the shorter shrinking away on its own: it is made one first, so the draft, the check and the words
+        // are the profile's (MitredOutline.Merged; each corner merged away lies within the tolerance of the new side)
         var local = new Plane(profile);
-        if (profile.Wires().Any(w => MitredOutline.HasSplitSide(local.ToLocalCoords(w))))
-            profile = profile.Clean();
+        var outer = local.ToLocalCoords(profile.OuterWire());
+        var holes = profile.InnerWires().Select(w => local.ToLocalCoords(w)).ToList();
+        var merged = new[] { outer }.Concat(holes).Select(MitredOutline.Merged).ToList();
+        if (merged.Any(m => m is not null))
+        {
+            var wires = merged.Select((m, i) => local.FromLocalCoords(m ?? (i == 0 ? outer : holes[i - 1]))).ToList();
+            profile = Face.Make(wires[0], wires.Skip(1));
+        }
         var profileWires = new List<Wire> { profile.OuterWire() };
         profileWires.AddRange(profile.InnerWires());
 
@@ -475,6 +482,8 @@ public static partial class SolidExtensions
                         : profileWires.Count == 2 ? " (its hole's)" : $" (hole {i}'s of its {profileWires.Count - 1})";
                     var where = outline.CurvedCorner(i)
                         ? "a corner where a curve meets another side, which the loft can't follow exactly. Rounding the corner, or a smaller taper or a shorter extrusion, brings it nearer"
+                        : profileWires[i].Edges().All(e => e.GeomType == GeomType.Line)
+                        ? "its sides, as the loft can't keep each point of them to its offset exactly. A smaller taper or a shorter extrusion brings it nearer"
                         : "its curves, as the loft can't keep each point of them to its offset exactly. A smaller taper or a shorter extrusion brings it nearer";
                     throw outline.Inexact(loft, made, expected,
                         $"{draftWrong}Kerf lofts the profile to its outline offset at the far end, and the loft{which} isn't exact here, at {where}; "
