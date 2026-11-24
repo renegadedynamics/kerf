@@ -29,3 +29,17 @@
   was left out of `ModelNode.FileUnits` and warned of as missing (`exchange.unit-missing`, "read as millimetres"),
   though its lengths were converted by its factor, rightly. **A behaviour change:** it is in `FileUnits` as `""`, and
   the new warning `exchange.unit-unnamed` (`Step.UnitUnnamed`) names its parts with its size as `millimetres`.
+- **No mesh writer writes a coordinate Kerf wouldn't read back** (decision 4805). **Breaking:** STL, 3MF, OBJ and glTF
+  writes fail with `exchange.out-of-range` (`Stl.OutOfRange`, with the mesh's `point` and the `limit`) for a coordinate
+  further than `Stl.MaxCoordinate` (1e9) from the origin in the file's unit; such a coordinate was written (as
+  `Infinity` past single precision), or threw from glTF's JSON writer. A caller with such a model moves or scales it.
+- **`TriangleMesh.Make(positions, corners)`**, a `Result<TriangleMesh>` for data that may be wrong (a file's): triangles
+  with a repeated index or two corners of equal numbers are left out with `exchange.triangles-dropped`; a coordinate
+  that isn't finite or is past the limit, or a corner that isn't a point's, fails with the readers' codes.
+- **More of what the STL and glTF readers pass over is said** (decision 4805). New warnings: `exchange.trailing-data`
+  (`Stl.TrailingData`), bytes after a binary header's triangles that aren't another binary file (a count one short
+  among them, whose last triangle isn't read); `exchange.primitive-skipped` (`Gltf.PrimitiveSkipped`), a glTF primitive
+  of points or lines; `exchange.extension-ignored` (`Gltf.ExtensionIgnored`). `exchange.unit-unnamed` is one warning
+  for each size of unnamed unit. **Breaking:** text STL cut after `endloop` fails with its `line`; a binary header
+  counting none over triangles fails; STL past the limits fails with `exchange.limit-exceeded` (was
+  `exchange.malformed`). `-0` and `0` are one point, and a Ctrl-Z after `endsolid` ends the text.

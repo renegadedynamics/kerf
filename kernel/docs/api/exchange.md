@@ -138,9 +138,16 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   `exchange.triangles-dropped` (its first `triangle`, from 1 in the data's order, and the `count`; the message names
   the first ten). A triangle with three corners in a line is kept: it holds the mesh closed through those points. glTF's
   reader says the same of a triangle with two corners at one node.
+- **No writer writes what Kerf wouldn't read back** (decision 4805): a coordinate further than `Stl.MaxCoordinate` (1e9)
+  from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`.
+- **What the readers pass over is said** (decision 4805): bytes after a binary STL's counted triangles that aren't
+  another binary file (`exchange.trailing-data`, its `bytes`; a count one short leaves 50), a glTF primitive of points
+  or lines (`exchange.primitive-skipped`, its `mesh` and `primitive`), a glTF extension of the looks only
+  (`exchange.extension-ignored`). `-0` and `0` are one point; a Ctrl-Z after `endsolid` ends the text.
 - **A unit without a name** (decision 4804): a STEP length unit converted from another but named `''` is a unit, its
   lengths converted by its factor, rightly: `FileUnits` holds it as `""`, and the read warns `exchange.unit-unnamed`
-  (`Step.UnitUnnamed`), naming the parts, with its size as `millimetres`, not `exchange.unit-missing`.
+  (`Step.UnitUnnamed`), one for each size of such a unit, naming its parts, with the size as `millimetres`, not
+  `exchange.unit-missing`.
 
 ## Async reading and writing
 

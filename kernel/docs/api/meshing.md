@@ -90,6 +90,7 @@ the mesh, and every file written from it, was open along those edges (Swarf's re
 public sealed class TriangleMesh
 {
     public TriangleMesh(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners);   // x, y, z a point; three point indices a triangle, from 0
+    public static Result<TriangleMesh> Make(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners);   // for a file's data: drops and says, never throws
     public ReadOnlyMemory<double> Positions { get; }
     public ReadOnlyMemory<int> Corners { get; }
     public int PointCount { get; }
@@ -111,7 +112,10 @@ meshing that face gives its triangles back, on its points, in its order.
 A triangle has three different corners: one with two corners at one point has no area and no file format can hold it
 (3MF forbids it), so the constructor refuses it, naming the triangle, as it refuses an index out of range, a buffer
 whose length isn't a multiple of three, no triangle, or a coordinate that isn't finite (`ArgumentException`: a caller's
-mistake, not data to expect). Three corners in a line are kept. The mesh never changes and is compared by reference.
+mistake, not data to expect). Three corners in a line are kept. Data that may be wrong, a file's, goes through
+`TriangleMesh.Make` (decision 4805), a `Result`: a triangle with a repeated index or two corners of equal numbers is
+left out with `exchange.triangles-dropped`, and a coordinate that isn't finite (`exchange.not-finite`), one past 1e9
+(`exchange.out-of-range`) or a corner that isn't a point's (`exchange.malformed`) fails, with the readers' codes. The mesh never changes and is compared by reference.
 
 **Why two types.** A `ShapeMesh` is a shape's mesh: per-face nodes, normals and surface parameters, edge polylines, the
 faces and edges themselves, and the options it was meshed with. A mesh read from a file has none of these, and a

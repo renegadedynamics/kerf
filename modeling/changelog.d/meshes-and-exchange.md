@@ -11,3 +11,6 @@
   is the kernel's `TriangleMesh.ToFace()` of what `Stl.Read` gives, the same face as before.
 - **`ImportGltf` gives each part a face of its triangles** (the kernel's decision 4801), where it gave a compound of a
   face per primitive.
+- **`ModelShape.FileUnits` is cleared by a mirror**, as by every operation that builds new geometry; moves, turns and
+  locations keep it. `ImportStl` past the limits fails with `exchange.limit-exceeded`, as documented (was
+  `exchange.malformed`).
