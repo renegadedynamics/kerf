@@ -173,7 +173,7 @@ internal sealed class GltfTreeWriter
         public readonly List<Node> Nodes = [];
         public readonly List<int> SceneNodes = [];
         public string? BinUri;
-        public string Generator = "";
+        public string? Generator;
 
         public int AddView(ReadOnlySpan<byte> data, int target)
         {
@@ -194,7 +194,10 @@ internal sealed class GltfTreeWriter
             {
                 w.WriteStartObject();
                 w.WriteStartObject("asset");
-                w.WriteString("generator", Generator);
+                if (Generator is not null)
+                {
+                    w.WriteString("generator", Generator);
+                }
                 w.WriteString("version", "2.0");
                 w.WriteEndObject();
 

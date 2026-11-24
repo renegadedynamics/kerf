@@ -64,6 +64,13 @@ public sealed record ModelNode
 
     private readonly int _nesting;
 
+    /// <summary>
+    /// The length units the file a model was read from declares, by the names it gives them ("INCH", "millimetre"), each
+    /// once, in the order met; set on the root of a model read from STEP, whose lengths were converted from them to
+    /// millimetres (decision 4704), and empty otherwise.
+    /// </summary>
+    public ImmutableArray<string> FileUnits { get; init; } = [];
+
     /// <summary>True for a part: a shape or a mesh.</summary>
     public bool IsPart => Shape is not null || Mesh is not null;
 
@@ -284,8 +291,14 @@ public sealed record StepWriteOptions
     /// <summary>Millimetres, with pcurves, average precision.</summary>
     public static StepWriteOptions Default { get; } = new();
 
-    /// <summary>The shapes' unit, which the file is written in.</summary>
+    /// <summary>The shapes' unit: the unit their numbers are in.</summary>
     public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
+
+    /// <summary>
+    /// The unit the file is written in, its numbers converted from <see cref="Unit"/> (a 10 mm box written in inches
+    /// holds 0.3937…); null to write the shapes' own unit (decision 4704).
+    /// </summary>
+    public LengthUnit? FileUnit { get; init; }
 
     /// <summary>Write the edges' curves on their faces (OCCT's <c>write.surfacecurve.mode</c>).</summary>
     public bool WritePcurves { get; init; } = true;
@@ -329,14 +342,62 @@ public sealed record StlReadOptions
     public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
 }
 
+/// <summary>
+/// The tolerances the mesh writers mesh a shape to (decision 4702): one meaning, a distance in the model's units, and an
+/// angle. Shared by <see cref="StlWriteOptions"/>, <see cref="ThreeMfWriteOptions"/>, <see cref="ObjWriteOptions"/> and
+/// <see cref="GltfWriteOptions"/>; a mesh given to a writer is written as it is.
+/// </summary>
+internal static class WriteTolerances
+{
+    /// <summary>The default distance: a thousandth of the model's unit, as <see cref="MeshOptions.Default"/>.</summary>
+    public const double Tolerance = 1e-3;
+
+    /// <summary>The default angle, in radians, as <see cref="MeshOptions.Default"/>.</summary>
+    public const double Angle = 0.5;
+
+    public static double Checked(double value, string name) =>
+        value > 0 && double.IsFinite(value) ? value : throw new KernelArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
+
+    /// <summary>The producer's name, as it can be written in any of the formats: printable ASCII, at most 80 characters.</summary>
+    public static string? Producer(string? value, string name) =>
+        value is null || (value.Length <= 80 && value.All(c => c is >= ' ' and <= '~'))
+            ? value
+            : throw new KernelArgumentException("The producer's name must be printable ASCII of at most 80 characters, as an STL header holds it.", name);
+
+    /// <summary>The mesher's options of a distance and an angle (absolute, in parallel: the serial result).</summary>
+    public static MeshOptions Mesh(double tolerance, double angle) => new() { LinearDeflection = tolerance, AngularDeflection = angle, Parallel = true };
+}
+
 /// <summary>How STL is written.</summary>
 public sealed record StlWriteOptions
 {
-    /// <summary>Binary STL, the compact form.</summary>
+    /// <summary>Binary STL, the compact form, marked "Kerf".</summary>
     public static StlWriteOptions Default { get; } = new();
 
     /// <summary>ASCII (with LF line ends) rather than binary.</summary>
     public bool Ascii { get; init; }
+
+    /// <summary>
+    /// The most a shape's mesh may stand off its surface, a distance in the model's units (decision 4702); only for parts
+    /// given as shapes.
+    /// </summary>
+    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+
+    /// <summary>The largest angle between neighbouring facets of a shape's mesh, in radians.</summary>
+    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+
+    /// <summary>
+    /// The writer's mark (decision 4703): the binary header's text (padded with zeros), or the name after <c>solid</c>
+    /// in ASCII; null for none. Printable ASCII, at most 80 characters, and not beginning "solid", which would make a
+    /// binary file look like text to readers that judge by its first word.
+    /// </summary>
+    public string? Producer
+    {
+        get;
+        init => field = WriteTolerances.Producer(value, nameof(Producer)) is { } text && text.TrimStart().StartsWith("solid", StringComparison.OrdinalIgnoreCase)
+            ? throw new KernelArgumentException("An STL's mark can't begin \"solid\": a binary file would look like text.", nameof(Producer))
+            : value;
+    } = "Kerf";
 }
 
 /// <summary>How glTF is read.</summary>
@@ -365,24 +426,43 @@ public sealed record GltfWriteOptions
     /// <summary>The shapes' unit (glTF is in metres).</summary>
     public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
 
-    /// <summary>How the shapes of the parts are meshed (meshes are written as they are).</summary>
-    public MeshOptions Mesh { get; init; } = MeshOptions.Default;
+    /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 4702); meshes
+    /// are written as they are.</summary>
+    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
 
-    /// <summary>The generator named in the file's asset.</summary>
-    public string Generator { get; init; } = "Kerf";
+    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
+    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+
+    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 4703); null for none. Printable ASCII, at most
+    /// 80 characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }
 
 /// <summary>How 3MF is written (3MF Core).</summary>
 public sealed record ThreeMfWriteOptions
 {
-    /// <summary>Millimetres, the default mesh.</summary>
+    /// <summary>Millimetres, the default mesh, marked "Kerf".</summary>
     public static ThreeMfWriteOptions Default { get; } = new();
 
-    /// <summary>The shapes' unit.</summary>
+    /// <summary>The shapes' unit: the unit their numbers are in.</summary>
     public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
 
-    /// <summary>How the shapes of the parts are meshed.</summary>
-    public MeshOptions Mesh { get; init; } = MeshOptions.Default;
+    /// <summary>
+    /// The unit the file is written in (its <c>unit</c>), the numbers converted from <see cref="Unit"/>; null to write
+    /// the shapes' own unit (decision 4704).
+    /// </summary>
+    public LengthUnit? FileUnit { get; init; }
+
+    /// <summary>The most a part's mesh may stand off its surface, a distance in the shapes' unit (decision 4702); meshes
+    /// are written as they are.</summary>
+    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+
+    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
+    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+
+    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 4703); null for none. Printable ASCII, at
+    /// most 80 characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }
 
 /// <summary>How Wavefront OBJ is written.</summary>
@@ -400,8 +480,16 @@ public sealed record ObjWriteOptions
     /// <summary>Write the nodes' normals.</summary>
     public bool Normals { get; init; } = true;
 
-    /// <summary>How the shapes of the parts are meshed.</summary>
-    public MeshOptions Mesh { get; init; } = MeshOptions.Default;
+    /// <summary>The most a part's mesh may stand off its surface, a distance in the model's units (decision 4702); meshes
+    /// are written as they are.</summary>
+    public double Tolerance { get; init => field = WriteTolerances.Checked(value, nameof(Tolerance)); } = WriteTolerances.Tolerance;
+
+    /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
+    public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
+
+    /// <summary>The writer's mark, the file's first comment (decision 4703); null for none. Printable ASCII, at most 80
+    /// characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }
 
 /// <summary>How BREP (OCCT's own format) is written.</summary>

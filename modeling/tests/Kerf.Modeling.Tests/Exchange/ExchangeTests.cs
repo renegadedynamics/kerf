@@ -302,8 +302,9 @@ public partial class ExchangeTests
         Assert.Contains("'INCH'", text);
         Assert.DoesNotContain("PCURVE", text);
         inches.Position = 0;
-        // The shapes were in inches and are written as such: read back in millimetres, they are 25.4 times larger
-        Check.AlmostEqual(10 * 20 * 30 * Math.Pow(25.4, 3), Importers.ImportStep(inches).Value.Volume, 3);
+        // The model's millimetres are converted to inches (the kernel's decision 4704: they were labelled as inches, and read
+        // back 25.4 times larger): read back in millimetres, the box is the box
+        Check.AlmostEqual(10 * 20 * 30, Importers.ImportStep(inches).Value.Volume, 3);
     }
 
     [Fact]

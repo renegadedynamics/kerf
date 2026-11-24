@@ -24,6 +24,14 @@ public static class Stl
 {
     public static Result<Face> Read(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default);  // a mesh-only face
     public static Result Write(ShapeMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default);
+    public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default);
+    public static DiagnosticCode NotFinite { get; }            // exchange.not-finite: a corner that isn't a finite number
+}
+
+public static class ThreeMf
+{
+    public static Result Write(ModelNode model, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default);
+    public static Result Write(IReadOnlyList<ModelNode> items, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default);   // a build item each
 }
 
 public static class Gltf   // and ThreeMf.Write, Obj.Read: the same shape
@@ -70,7 +78,10 @@ public sealed record StepWriteOptions { public LengthUnit Unit { get; init; } = 
                                         public StepPrecision Precision { get; init; } = StepPrecision.Average; public DateTimeOffset? Timestamp { get; init; }
                                         public StepSchema Schema { get; init; } = StepSchema.Ap214; public bool CleanDuplicates { get; init; } }
 public sealed record GltfWriteOptions { public bool Binary { get; init; } = true; public LengthUnit Unit { get; init; } = LengthUnit.Millimetre;
-                                        public MeshOptions Mesh { get; init; } = MeshOptions.Default; }
+                                        public double Tolerance { get; init; } = 1e-3; public double Angle { get; init; } = 0.5;
+                                        public string? Producer { get; init; } = "Kerf"; }
+// StlWriteOptions (Ascii), ThreeMfWriteOptions (Unit, FileUnit), ObjWriteOptions (Scale, YUp, Normals): the same
+// Tolerance, Angle and Producer; StepWriteOptions has FileUnit too
 ```
 
 - **Readers take streams, limits and cancellation**, as build123d.NET's `Importers` and Bento's `CAD_IO_` functions do
@@ -83,12 +94,29 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   uncertainty and those bounded by two edges or fewer, slivers (decision 2427), as `Validate` checks a face; an invalid one is a warning (`exchange.invalid-face`) with how many faces and
   the STEP ids of the faces they were read from, on a read that still succeeds. `Step.InvalidFace` and
   `Step.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
-- **Writers take the mesh or tree they write.** STL takes a `ShapeMesh` (meshing.md) rather than meshing a shape in
-  place; glTF and 3MF mesh with `options.Mesh` themselves. A closed solid's mesh is written closed (0.5.1, decision
-  2191): 3MF writes a vertex per node of the part's mesh, faces meeting at an edge sharing its nodes; glTF shares a
-  node within a primitive where its faces' normals agree, and gives its copies one position; STL writes a node's copies
-  as one point.
+- **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `ShapeMesh` already
+  made, as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: so the bytes written are the mesh a
+  caller checked. A part given as a shape is meshed to `Tolerance`, the most a facet may stand off the surface, a
+  distance in the shapes' unit, and `Angle`, in radians: one meaning (decision 4702; before 0.10 the options held a
+  `MeshOptions`, which could be relative to each edge's size). A shape is meshed as drawn and placed last (decision
+  4701). A closed solid's mesh is written closed: every point the same numbers in every face meeting it, and 3MF and OBJ
+  write a vertex per point of the part, so they are closed by their indices too; glTF keeps a face's normals apart from
+  its neighbours' and gives a point's copies one position; STL writes each point's numbers. `Stl.Write` is Kerf's own
+  (decision 4701): binary, or ASCII with LF line ends, each number in single precision.
+- **The writer's mark** (decision 4703): `Producer`, "Kerf" by default, null for none, is the binary STL's header
+  (never beginning "solid") or the name after `solid`, 3MF's `Application` metadata, glTF's `asset.generator` and OBJ's
+  first comment. A 3MF of several bodies is `ThreeMf.Write(items)`, each node a build item and an object named by its
+  name; a mesh's object is at no transform. 3MF numbers are written in single precision (as every reader keeps them),
+  the shortest that reads back the same, and never with an exponent.
 - **Units** in the API are explicit (`LengthUnit`): shapes are in millimetres unless a reader's options say otherwise.
+  A writer's `Unit` is the shapes'; STEP's and 3MF's `FileUnit` is the unit the file is written in, the numbers
+  converted to it (decision 4704). A model read from STEP names the units its parts' geometry declares
+  (`ModelNode.FileUnits`), and warns of a part with none (`exchange.unit-missing`, naming it, read as millimetres) or of
+  several units (`exchange.units-mixed`).
+- **STL is binary by its length** (decision 4705): data of 84 bytes and 50 for each triangle its header counts is read
+  as binary, whatever its first bytes; otherwise its first bytes decide, as OCCT's. A corner that isn't a finite number
+  is refused, `exchange.not-finite`, and one past 1e9 is `exchange.out-of-range`, each with its `triangle` value, the
+  first such triangle from 1.
 
 ## Async reading and writing
 
@@ -139,7 +167,7 @@ Step.Write(model, file, new StepWriteOptions { Unit = LengthUnit.Millimetre }).G
 ```
 
 ```csharp
-Stl.Write(part.Mesh(new MeshOptions { LinearDeflection = 1e-3 }).Value, stream, new StlWriteOptions { Ascii = false });
+Stl.Write(part.Mesh(new MeshOptions { LinearDeflection = 1e-3 }).Value, stream, new StlWriteOptions { Producer = "Written by my app" });
 ```
 
 ```csharp
@@ -158,7 +186,7 @@ Brep.Write(shape, stream, new BrepWriteOptions { WithTriangles = false });
 | `STEPCAFControl_Reader` with `XdeDoc_Document` (names, colours, assemblies) | `Step.Read` → `ModelNode` |
 | `STEPControl_Writer`, `STEPCAFControl_Writer`, `STEPControl_StepModelType`, `Interface_Static` settings | `Step.Write` with `StepWriteOptions` |
 | `StepFile_ReadLimits` | `ReadLimits` (one record for all readers) |
-| `StlAPI_Writer`, `RWStl.ReadStream` | `Stl.Write(ShapeMesh)`, `Stl.Read` |
+| `StlAPI_Writer`, `RWStl.ReadStream` | `Stl.Write(ShapeMesh)` (Kerf's own writer since 0.10), `Stl.Read` |
 | `RWGltf_CafWriter`, `RWGltf_CafReader` | `Gltf.Write`, `Gltf.Read` |
 | `RW3mf_…Writer` | `ThreeMf.Write` |
 | `RWObj_CafReader` | `Obj.Read` |

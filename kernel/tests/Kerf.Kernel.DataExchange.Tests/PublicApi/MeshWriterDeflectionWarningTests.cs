@@ -14,9 +14,9 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// The writers that mesh a model (glTF, 3MF, OBJ) and a model's scene pass on <c>meshing.deflection-exceeded</c> for a part
-/// whose faces are meshed further from their surfaces than the deflection, naming the part (decision 2071); the bytes
-/// written are the ones written without it.
+/// The writers that mesh a model (glTF, 3MF, OBJ, STL) mesh it to a distance (decision 4702), and a model's scene passes
+/// on <c>meshing.deflection-exceeded</c> for a part whose faces are meshed further from their surfaces than the
+/// deflection, naming the part (decision 2071).
 /// </summary>
 public class MeshWriterDeflectionWarningTests
 {
@@ -39,33 +39,30 @@ public class MeshWriterDeflectionWarningTests
     }
 
     private static readonly MeshOptions Over = new() { LinearDeflection = 0.005, AngularDeflection = 0.5, Relative = true };
-    private static readonly MeshOptions Within = new() { LinearDeflection = 0.01, AngularDeflection = 0.5, Relative = true };
 
-    public static TheoryData<string> Writers => ["glb", "gltf", "3mf", "obj"];
+    public static TheoryData<string> Writers => ["glb", "gltf", "3mf", "obj", "stl"];
 
-    private static Result Write(string writer, ModelNode model, MeshOptions mesh, Stream stream) => writer switch
+    private static Result Write(string writer, ModelNode model, double tolerance, Stream stream) => writer switch
     {
-        "glb" => Gltf.Write(model, stream, new GltfWriteOptions { Mesh = mesh }),
-        "gltf" => Gltf.Write(model, stream, new GltfWriteOptions { Mesh = mesh, Binary = false }),
-        "3mf" => ThreeMf.Write(model, stream, new ThreeMfWriteOptions { Mesh = mesh }),
-        _ => Obj.Write(model, stream, options: new ObjWriteOptions { Mesh = mesh }),
+        "glb" => Gltf.Write(model, stream, new GltfWriteOptions { Tolerance = tolerance, Angle = 0.5 }),
+        "gltf" => Gltf.Write(model, stream, new GltfWriteOptions { Tolerance = tolerance, Angle = 0.5, Binary = false }),
+        "3mf" => ThreeMf.Write(model, stream, new ThreeMfWriteOptions { Tolerance = tolerance, Angle = 0.5 }),
+        "stl" => Stl.Write(model, stream, new StlWriteOptions { Tolerance = tolerance, Angle = 0.5 }),
+        _ => Obj.Write(model, stream, options: new ObjWriteOptions { Tolerance = tolerance, Angle = 0.5 }),
     };
 
     [Theory]
     [MemberData(nameof(Writers))]
-    public void A_writer_passes_the_warning_on_naming_the_part(string writer)
+    public void A_writer_meshes_to_a_distance_which_the_fillet_keeps(string writer)
     {
+        // At the relative deflection that left the fillet 1.005 times out, the writers warned; their tolerance is a
+        // distance now (decision 4702), which the guards keep on every surface met (decision 1954), so nothing is said
         Shape part = FilletedCylinder();
         ModelNode model = ModelNode.Assembly([ModelNode.Part(part, "knob"), ModelNode.Part(new MakeBox(10, 10, 10).Shape(), "block")]);
-        Result written = Write(writer, model, Over, new MemoryStream());
+        Result written = Write(writer, model, 0.005, new MemoryStream());
 
         Assert.True(written.IsSuccess);
-        Diagnostic warning = Assert.Single(written.Diagnostics);
-        Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
-        Assert.StartsWith("Face 2 of knob is further from its surface than the deflection: 0.05438 from it, 1.005 times", warning.Message);
-        Assert.True(Assert.Single(warning.Shapes).IsSame(MeshExtraction.Faces(part)[2]));
-
-        Assert.Empty(Write(writer, model, Within, new MemoryStream()).Diagnostics);
+        Assert.Empty(written.Diagnostics);
     }
 
     [Fact]

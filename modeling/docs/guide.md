@@ -626,28 +626,34 @@ var m = result.Value;                                            // Positions, N
   large part asks for millions of triangles. `MeshOptions.MaxTriangles` (10 million by default) refuses a mesh it
   expects to go past the limit, as `meshing.too-large`.
 - `MeshOptions { Relative = true }` makes the deflection a proportion of each edge's size, as OCCT's relative mode.
-- Exports mesh for you: `ExportStl`, `ExportGltf` and `Export3mf` take the deflections in their options.
+- **A closed solid's mesh is closed, wherever it is placed** (the kernel's decision 4701): the faces either side of an
+  edge share its points (`m.Points`, and `m.GetPointTriangles()` for the triangles on them), and a part moved or turned
+  meshes as it does where it was drawn, moved, the same triangles.
+- Exports mesh for you: `ExportStl`, `ExportGltf` and `Export3mf` take a `Tolerance`, the most a facet may stand off
+  the surface in millimetres, and an `Angle` in radians (0.01 and 0.1 by default; before 0.10 the tolerance was
+  relative to each edge's size). A mesh you have made already is written as it is with the kernel's writers
+  (`Kerf.Exchange.Stl.Write(mesh, stream)`, `ThreeMf.Write([ModelNode.Part(mesh, "name")], stream)`).
 - **A mesh further from the surface than the deflection says so,** with the warning `meshing.deflection-exceeded`:
   spheres and tori are measured as they're meshed (a torus's triangles inside too, at their medians' midpoints) and
   refined until they keep to it, and a face that can't be refined further is left as it is and named. It's met at
   relative deflections, on small fillet tori beside a long edge, up to about 1.14 times out; no face is over it
-  without the warning. The exports give it in their results' `Diagnostics`; `Triangulate`, `Tessellate` and
-  `TriangulateTree` raise it to `Warnings` (section 6); the kernel's `Mesh` in its `Diagnostics`,
-  with the faces in `Shapes`. Other kinds of surface aren't measured, so nothing is said of them.
+  without the warning. The exports would give it in their results' `Diagnostics`, but they mesh to a distance, at which
+  it hasn't been met; `Triangulate`, `Tessellate` and `TriangulateTree` raise it to `Warnings` (section 6); the
+  kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`. Other kinds of surface aren't measured, so nothing
+  is said of them.
 
 ```csharp
 Part rod = new Cylinder(10, 40);
 Part pin = Fillet(rod, rod.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
-var written = Exporters3D.ExportStl(pin, "pin.stl",
-    new StlExportOptions { LinearDeflection = 0.005, AngularDeflection = 0.5 });   // relative, as by default
-foreach (var d in written.Diagnostics) Console.WriteLine(d);              // warning meshing.deflection-exceeded: Face 2 is … 1.005 times the deflection
+var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = 0.5, Relative = true });
+foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning meshing.deflection-exceeded: Face 2 is … 1.005 times the deflection
 ```
 
 ## 8. Import and export
 
 ```csharp
 Exporters3D.ExportStep(part, "part.step");
-Exporters3D.ExportStl(part, "part.stl", new StlExportOptions { LinearDeflection = 0.01 });
+Exporters3D.ExportStl(part, "part.stl", new StlExportOptions { Tolerance = 0.01 });     // millimetres
 Exporters3D.ExportGltf(part, "part.glb", new GltfExportOptions { Binary = true });
 Exporters3D.Export3mf(part, "part.3mf");
 Exporters3D.ExportBrep(part, "part.brep");
@@ -656,8 +662,11 @@ Result<ModelShape> step = Importers.ImportStep("part.step");     // assemblies, 
 Result<Shape> brep = Importers.ImportBrep("part.brep");
 ```
 
-A closed part's mesh is written closed: in 3MF the faces share their edges' vertices, so a slicer reads it as one
-watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since 0.5.1).
+A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
+slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
+0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `Export3mf` in inches write
+inches, the model's millimetres converted (before 0.10 they wrote the millimetres labelled as inches). A STEP file read
+names the units it declares, and warns of a part that declares none (`exchange.unit-missing`, naming it).
 
 Every exporter and importer returns a `Result`. A missing folder or file is `DirectoryNotFoundException` or
 `FileNotFoundException`, as everywhere in .NET; a file past `ImportLimits` (size, nesting) is

@@ -34,14 +34,29 @@ public static class Step
     public static DiagnosticCode InvalidFace => ExchangeTree.InvalidFace;
 
     /// <summary>
+    /// The warning of a read some of whose parts declare no length unit, so their lengths are read as millimetres:
+    /// <c>exchange.unit-missing</c> (decision 4704), naming them. Such a part may be 25.4 times too small, if it was drawn
+    /// in inches. Every representation holding geometry is looked at, not only the roots'.
+    /// </summary>
+    public static DiagnosticCode UnitMissing { get; } = new("exchange.unit-missing");
+
+    /// <summary>
+    /// The warning of a read whose data declares more than one length unit, each part converted from its own:
+    /// <c>exchange.units-mixed</c> (decision 4704). <see cref="ModelNode.FileUnits"/> names them.
+    /// </summary>
+    public static DiagnosticCode UnitsMixed { get; } = new("exchange.units-mixed");
+
+    /// <summary>
     /// The model of STEP data: the free shapes as roots (one as it is, several in an assembly), assemblies with their
     /// components placed, names and colours. Data that refers to other STEP files is refused: there is no folder to read
     /// them from.
     /// </summary>
     /// <returns>The model, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>,
     /// <c>exchange.external-references</c>, the reader's status (<c>exchange.invalid-data</c>…), or
-    /// <c>exchange.nothing-done</c> for data holding no shape. A model may come with warnings: <see cref="EntitySkipped"/>
-    /// for entities left out, <see cref="InvalidFace"/> for faces the read's check found invalid.</returns>
+    /// <c>exchange.nothing-done</c> for data holding no shape. The model's lengths are millimetres, converted from the
+    /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
+    /// <see cref="EntitySkipped"/> for entities left out, <see cref="InvalidFace"/> for faces the read's check found
+    /// invalid, <see cref="UnitMissing"/> for data declaring no length unit and <see cref="UnitsMixed"/> for several.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<ModelNode> Read(Stream stream, StepReadOptions? options = null, IProgress<double>? progress = null,
@@ -158,11 +173,13 @@ public static class Step
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // The shapes' unit is the file's (XCAF's length unit, in metres)
+        // The shapes' unit is the document's (XCAF's length unit, in metres); the file's is the writer's, which converts
+        // every length from the one to the other (decision 4704: the file was the shapes' numbers labelled in its unit)
         double millimetres = options.Unit.Millimetres();
-        var unit = Units.GetLengthUnitByFactorValue(millimetres);
+        var shapesUnit = Units.GetLengthUnitByFactorValue(millimetres);
+        var unit = Units.GetLengthUnitByFactorValue((options.FileUnit ?? options.Unit).Millimetres());
         Tree tree = ExchangeTree.ToTree(model, mesh: null)
-                                .WithLengthUnit(new DocumentLengthUnit(Units.DumpLengthUnit(unit), millimetres / 1000.0));
+                                .WithLengthUnit(new DocumentLengthUnit(Units.DumpLengthUnit(shapesUnit), millimetres / 1000.0));
         var document = ExchangeDocument.FromTree(tree);
         var writer = new CafWriter();
         writer.SetColorMode(true);
@@ -265,6 +282,33 @@ public static class Step
     }
 
     /// <summary>
+    /// The warning of data some of whose parts declare no length unit, read as millimetres (<see cref="UnitMissing"/>),
+    /// naming them, the first eight; null where every part declares one (decision 4704).
+    /// </summary>
+    private static Diagnostic? UnitMissingWarning(List<(string Part, string? Unit)> declared)
+    {
+        List<string> parts = [.. declared.Where(d => d.Unit is null).Select(d => d.Part).Distinct(StringComparer.Ordinal)];
+        if (parts.Count == 0)
+        {
+            return null;
+        }
+
+        string named = string.Join(", ", parts.Take(8).Select(p => $"'{p}'")) + (parts.Count > 8 ? FormattableString.Invariant($" and {parts.Count - 8} more") : "");
+        string which = parts.Count == declared.Count
+            ? "The STEP data doesn't say what unit its lengths are in"
+            : $"The STEP data doesn't say what unit the lengths of {(parts.Count == 1 ? "a part" : "some parts")} are in ({named})";
+        return Diagnostic.Warning(UnitMissing, $"{which}, so they are read as millimetres{(parts.Count == declared.Count ? $" ({named})" : "")}.");
+    }
+
+    /// <summary>
+    /// The warning of data that declares more than one length unit, each part converted from its own
+    /// (<see cref="UnitsMixed"/>); null for one or none (decision 4704).
+    /// </summary>
+    private static Diagnostic? UnitsMixedWarning(ImmutableArray<string> units) => units.Length > 1
+        ? Diagnostic.Warning(UnitsMixed, $"The STEP data uses more than one length unit ({string.Join(", ", units)}); each part is converted from its own.")
+        : null;
+
+    /// <summary>
     /// The warning for faces the read's check found invalid after healing (decision 2314): how many, and the STEP
     /// identifiers of the faces they were read from, the first eight. Null where there are none.
     /// </summary>
@@ -358,7 +402,12 @@ public static class Step
             {
                 return Result<ModelNode>.Failure(ExchangeDiagnostics.ToDiagnostic(ReturnStatus.RetVoid)!);
             }
-            ImmutableArray<Diagnostic> warnings = [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader) }.OfType<Diagnostic>()];
+            // The length units the file declares, which every length read was converted from: every representation's that
+            // holds geometry, as a part in another unit, or in none, may sit under a root in millimetres (decision 4704)
+            List<(string Part, string? Unit)> declared = reader.Reader().GeometryLengthUnits();
+            ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
+            model = model with { FileUnits = units };
+            ImmutableArray<Diagnostic> warnings = [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), UnitMissingWarning(declared), UnitsMixedWarning(units) }.OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))

@@ -49,6 +49,16 @@ internal abstract class Reader : Transient
     private StlReadLimits _limits = StlReadLimits.None;
     private bool _limitExceeded;
     private long _nbFacetsRead;
+    private long _notFinite = -1; // the first triangle (from 1) with a corner that isn't a finite number (Kerf)
+    private long _outOfRange = -1; // the first triangle (from 1) with a corner past MaxCoordinate (Kerf)
+
+    /// <summary>
+    /// The largest coordinate read, in the data's own unit (an addition, decision 4705): 1e9, a thousand kilometres in
+    /// millimetres, past any model a file of triangles describes, so a coordinate beyond it is damaged data or not an STL
+    /// (text read as binary gives such numbers). A mesh's normals are sound at any size (decision 4705), so this is a
+    /// judgement of the data, not a guard of the arithmetic.
+    /// </summary>
+    public const double MaxCoordinate = 1e9;
 
     /// <summary>Default constructor: merge angle 90 degrees (any), merge tolerance 0.</summary>
     protected Reader()
@@ -145,7 +155,9 @@ internal abstract class Reader : Transient
         // (80 bytes header + 4 bytes facet count + 50 bytes for one facet);
         // thus assume files shorter than 134 as Ascii without probing
         // (probing may bring stream to fail state if EOF is reached)
-        bool isAscii = (ulong)theEnd < THE_STL_MIN_FILE_SIZE || IsAscii(aStream, true);
+        // Kerf: data whose length is a binary file's of the count it holds is binary, before any probing (Swarf's request
+        // 39, decision 4705: 10,800 triangles of small coordinates, a header of zeros, have no byte above '~')
+        bool isAscii = (ulong)theEnd < THE_STL_MIN_FILE_SIZE || (!IsBinaryByLength(aStream, theEnd) && IsAscii(aStream, true));
 
         var buffer = new ReadLineBuffer(THE_BUFFER_SIZE);
 
@@ -186,6 +198,58 @@ internal abstract class Reader : Transient
             AddSolid();
         }
         return !aStream.Fail() && !_limitExceeded;
+    }
+
+    /// <summary>
+    /// Whether the data is a binary STL by its length (an addition, decision 4705): 84 bytes and 50 for each of the
+    /// triangles its header counts, exactly. Text can't pass for it below 8 GB, as its count would be four printable or
+    /// white-space bytes, at least 0x09090909 (a tab's; 151 million triangles, 7.6 GB). The stream goes back to its start.
+    /// </summary>
+    public static bool IsBinaryByLength(InputStream stream, long length)
+    {
+        Span<byte> count = stackalloc byte[4];
+        stream.SeekG(80);
+        long nbRead = stream.Read(count);
+        bool failed = stream.Fail();
+        stream.Clear();
+        stream.SeekG(0);
+        return !failed && nbRead == 4 && THE_STL_HEADER_SIZE + (long)THE_STL_SIZEOF_FACET * BinaryPrimitives.ReadUInt32LittleEndian(count) == length;
+    }
+
+    /// <summary>
+    /// The first triangle (from 1) whose corners hold a number that isn't finite (an addition, decision 4705), which
+    /// stopped the reading; -1 for none.
+    /// </summary>
+    public long NotFinite() => _notFinite;
+
+    /// <summary>
+    /// The first triangle (from 1) with a corner past <see cref="MaxCoordinate"/>, which stopped the reading (an
+    /// addition, decision 4705); -1 for none.
+    /// </summary>
+    public long OutOfRange() => _outOfRange;
+
+    // Whether the triangle's corners are finite numbers within MaxCoordinate; if not, the reading stops, and NotFinite or
+    // OutOfRange says which
+    private bool AreFinite(ReadOnlySpan<Xyz> corners, long triangle)
+    {
+        foreach (Xyz p in corners)
+        {
+            if (!double.IsFinite(p.X()) || !double.IsFinite(p.Y()) || !double.IsFinite(p.Z()))
+            {
+                _notFinite = triangle;
+                global::Kerf.Engine.Foundation.Message.SendFail("Error: triangle " + triangle + " has a corner that isn't a finite number");
+                return false;
+            }
+
+            if (Math.Abs(p.X()) > MaxCoordinate || Math.Abs(p.Y()) > MaxCoordinate || Math.Abs(p.Z()) > MaxCoordinate)
+            {
+                _outOfRange = triangle;
+                global::Kerf.Engine.Foundation.Message.SendFail("Error: triangle " + triangle + " has a corner past " + MaxCoordinate);
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -406,7 +470,7 @@ internal abstract class Reader : Transient
             nbLine += 5;
 
             // add triangle
-            if (!CountFacets(1))
+            if (!CountFacets(1) || !AreFinite(vertex, _nbFacetsRead))
             {
                 return false;
             }
@@ -484,6 +548,10 @@ internal abstract class Reader : Transient
             triNodes[0] = ReadStlFloatVec3(facet[vec3Size..]);
             triNodes[1] = ReadStlFloatVec3(facet[(vec3Size * 2)..]);
             triNodes[2] = ReadStlFloatVec3(facet[(vec3Size * 3)..]);
+            if (!AreFinite(triNodes, nbFacetRead + 1))
+            {
+                return false;
+            }
             mergeTool.AddTriangle(triNodes);
         }
 
