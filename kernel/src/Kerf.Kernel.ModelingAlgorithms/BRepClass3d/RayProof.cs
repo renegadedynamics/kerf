@@ -184,10 +184,16 @@ internal static class RayProof
 
         /// <summary>The range couldn't be settled: the line may touch the surface.</summary>
         Unproved,
+
+        /// <summary>The work allowed for the point, all its lines together, ran out: the point is undecided.</summary>
+        Exhausted,
     }
 
     /// <summary>A crossing: the line's parameter there, the surface's, and whether the line leaves the material.</summary>
     internal readonly record struct Crossing(double W, double U, double V, bool Leaving);
+
+    // The unit in the last place of 1
+    private const double Eps = 2.220446049250313e-16;
 
     // Halvings of a patch, in U and V together, before the range is unproved
     private const int MaxDepth = 48;
@@ -237,7 +243,8 @@ internal static class RayProof
         Transform3D trsf = location.Transformation;
         bool moved = !location.IsIdentity;
         double aMin = double.MaxValue, aMax = double.MinValue, bMin = double.MaxValue, bMax = double.MinValue;
-        double cMin = double.MaxValue, cMax = double.MinValue, scale = 0;
+        double cMin = double.MaxValue, cMax = double.MinValue;
+        double size = Math.Max(Math.Abs(frame.O.X), Math.Max(Math.Abs(frame.O.Y), Math.Abs(frame.O.Z)));
         for (int i = poles.LowerRow(); i <= poles.UpperRow(); i++)
         {
             for (int j = poles.LowerCol(); j <= poles.UpperCol(); j++)
@@ -251,11 +258,12 @@ internal static class RayProof
                 bMax = Math.Max(bMax, b);
                 cMin = Math.Min(cMin, c);
                 cMax = Math.Max(cMax, c);
-                scale = Math.Max(scale, Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
+                size = Math.Max(size, Math.Max(Math.Abs(pole.X), Math.Max(Math.Abs(pole.Y), Math.Abs(pole.Z))));
             }
         }
 
-        double reach = 1e-12 * (1 + scale);
+        // The rounding of the coordinates, absolute, as the patches' boxes are widened
+        double reach = 1e-12 * (1 + size);
         return !(aMin > reach || aMax < -reach || bMin > reach || bMax < -reach || cMin > to + reach || cMax < from - reach);
     }
 
@@ -265,6 +273,17 @@ internal static class RayProof
     /// necessarily on the face: the caller classifies its (u, v) in the face).
     /// </summary>
     public static Outcome Crossings(SplinePatches patches, in Line3D line, double from, double to, List<Crossing> found)
+    {
+        int budget = int.MaxValue;
+        return Crossings(patches, line, from, to, found, ref budget);
+    }
+
+    /// <summary>
+    /// As the other <c>Crossings</c>, <paramref name="budget"/> being the patches the point's searches may still look at, all
+    /// its lines together: each patch looked at takes one, and where none is left the outcome is
+    /// <see cref="Outcome.Exhausted"/>.
+    /// </summary>
+    public static Outcome Crossings(SplinePatches patches, in Line3D line, double from, double to, List<Crossing> found, ref int budget)
     {
         if (s_proveNothing)
         {
@@ -277,8 +296,13 @@ internal static class RayProof
         int before = found.Count;
         foreach (SplinePatches.Patch patch in patches.Patches)
         {
-            if (!Search(patches, patch, frame, 0, ref visited, found, before))
+            if (!Search(patches, patch, frame, 0, ref visited, ref budget, found, before))
             {
+                if (budget <= 0)
+                {
+                    return Outcome.Exhausted;
+                }
+
                 s_unproved++;
                 return Outcome.Unproved;
             }
@@ -306,21 +330,24 @@ internal static class RayProof
     }
 
     private static bool Search(SplinePatches surface, in SplinePatches.Patch patch, in Frame frame, int depth, ref int visited,
-                               List<Crossing> found, int firstFound)
+                               ref int budget, List<Crossing> found, int firstFound)
     {
         s_patches++;
-        if (++visited > Budget)
+        if (++visited > Budget || --budget < 0)
         {
             return false;
         }
 
         int nu = patch.UDegree + 1, nv = patch.VDegree + 1, n = nu * nv;
         double[] h = patch.Poles;
-        // Each pole across the line (a, b) and along it (c), and the scale of the numbers
+        // Each pole across the line (a, b) and along it (c)
         Span<double> a = n <= 64 ? stackalloc double[n] : new double[n];
         Span<double> b = n <= 64 ? stackalloc double[n] : new double[n];
         double aMin = double.MaxValue, aMax = double.MinValue, bMin = double.MaxValue, bMax = double.MinValue;
-        double cMin = double.MaxValue, cMax = double.MinValue, scale = 0;
+        double cMin = double.MaxValue, cMax = double.MinValue;
+        // The size of the numbers the poles and the line's point are held in: their rounding is relative to it, not to the
+        // distance from the line's point (far from the origin, a patch near the point is still held in large numbers)
+        double size = Math.Max(Math.Abs(frame.O.X), Math.Max(Math.Abs(frame.O.Y), Math.Abs(frame.O.Z))), weight = 0;
         bool rational = false;
         double w0 = h[3];
         for (int k = 0; k < n; k++)
@@ -342,19 +369,21 @@ internal static class RayProof
             bMax = Math.Max(bMax, b[k]);
             cMin = Math.Min(cMin, c);
             cMax = Math.Max(cMax, c);
-            scale = Math.Max(scale, Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
+            size = Math.Max(size, Math.Max(Math.Abs(h[4 * k] / w), Math.Max(Math.Abs(h[(4 * k) + 1] / w), Math.Abs(h[(4 * k) + 2] / w))));
+            weight = Math.Max(weight, w);
         }
 
-        // The rounding of the poles' sums: the box is widened by it
-        double reach = 1e-12 * (1 + scale);
+        // The rounding of the poles' sums over the halvings, and of their coordinates seen along the line, absolute: the box
+        // is widened by it
+        double reach = 1e-12 * (1 + size);
         if (aMin > reach || aMax < -reach || bMin > reach || bMax < -reach || cMin > frame.To + reach || cMax < frame.From - reach)
         {
             return true;
         }
 
-        if (OneToOne(h, a, b, nu, nv, rational))
+        if (OneToOne(h, a, b, nu, nv, rational, size, weight))
         {
-            if (Newton(surface, patch, frame, scale, out Crossing crossing))
+            if (Newton(surface, patch, frame, size, out Crossing crossing))
             {
                 if (crossing.W >= frame.From && crossing.W <= frame.To)
                 {
@@ -373,8 +402,8 @@ internal static class RayProof
         // Halved across its longer way, measured by its poles' rows
         bool alongU = patch.UDegree > 0 && (patch.VDegree == 0 || Spread(h, nu, nv, true) >= Spread(h, nu, nv, false));
         var (low, high) = Split(patch, alongU, 0.5);
-        return Search(surface, low, frame, depth + 1, ref visited, found, firstFound)
-               && Search(surface, high, frame, depth + 1, ref visited, found, firstFound);
+        return Search(surface, low, frame, depth + 1, ref visited, ref budget, found, firstFound)
+               && Search(surface, high, frame, depth + 1, ref visited, ref budget, found, firstFound);
     }
 
     // A crossing found twice (on two patches' common side) is added once
@@ -420,7 +449,8 @@ internal static class RayProof
     // (A / W, B / W), A and B the homogeneous poles' coordinates across the line; a row's derivative is (A' W - A W') / W²,
     // and W² > 0 scales a row without changing whether the matrix is singular. Each derivative's control points are the
     // differences of neighbouring poles (times the degree, which scales both terms of the determinant alike, so is left out)
-    private static bool OneToOne(double[] h, ReadOnlySpan<double> a, ReadOnlySpan<double> b, int nu, int nv, bool rational)
+    private static bool OneToOne(double[] h, ReadOnlySpan<double> a, ReadOnlySpan<double> b, int nu, int nv, bool rational, double size,
+                                 double weight)
     {
         if (nu < 2 || nv < 2)
         {
@@ -438,8 +468,11 @@ internal static class RayProof
             bh[k] = b[k] * w;
         }
 
-        Interval au = Differences(ah, nu, nv, true), av = Differences(ah, nu, nv, false);
-        Interval bu = Differences(bh, nu, nv, true), bv = Differences(bh, nu, nv, false);
+        // Each coefficient's rounding, absolute: of a coordinate held in numbers of `size`, times its weight, over the halvings;
+        // a weight's own over the halvings. Each interval is widened by it, and each product and difference by its own rounding
+        double slack = 64 * Eps * (1 + size) * weight, slackW = 64 * Eps * weight;
+        Interval au = Differences(ah, nu, nv, true).Widened(2 * slack), av = Differences(ah, nu, nv, false).Widened(2 * slack);
+        Interval bu = Differences(bh, nu, nv, true).Widened(2 * slack), bv = Differences(bh, nu, nv, false).Widened(2 * slack);
         Interval det;
         if (!rational)
         {
@@ -453,16 +486,14 @@ internal static class RayProof
                 wh[k] = h[(4 * k) + 3];
             }
 
-            Interval aa = Interval.Of(ah), bb = Interval.Of(bh), ww = Interval.Of(wh);
-            Interval wu = Differences(wh, nu, nv, true), wv = Differences(wh, nu, nv, false);
+            Interval aa = Interval.Of(ah).Widened(slack), bb = Interval.Of(bh).Widened(slack), ww = Interval.Of(wh).Widened(slackW);
+            Interval wu = Differences(wh, nu, nv, true).Widened(2 * slackW), wv = Differences(wh, nu, nv, false).Widened(2 * slackW);
             Interval rowAu = (au * ww) - (aa * wu), rowAv = (av * ww) - (aa * wv);
             Interval rowBu = (bu * ww) - (bb * wu), rowBv = (bv * ww) - (bb * wv);
             det = (rowAu * rowBv) - (rowAv * rowBu);
         }
 
-        // Widened by the rounding of the products
-        double slack = 1e-12 * (Math.Abs(det.Low) + Math.Abs(det.High));
-        return det.Low > slack || det.High < -slack;
+        return det.Low > 0 || det.High < 0;
     }
 
     // The box of the control points of a polynomial's derivative along U (or V): the differences of neighbouring coefficients
@@ -496,24 +527,31 @@ internal static class RayProof
             return new Interval(low, high);
         }
 
+        // Widened outwards by an absolute amount
+        public Interval Widened(double by) => new(Low - by, High + by);
+
+        // Each result widened by its own rounding, a few units in the last place of the largest of its ends
+        private Interval Rounded() => Widened(4 * Eps * Math.Max(Math.Abs(Low), Math.Abs(High)));
+
         public static Interval operator *(Interval x, Interval y)
         {
             double p1 = x.Low * y.Low, p2 = x.Low * y.High, p3 = x.High * y.Low, p4 = x.High * y.High;
-            return new Interval(Math.Min(Math.Min(p1, p2), Math.Min(p3, p4)), Math.Max(Math.Max(p1, p2), Math.Max(p3, p4)));
+            return new Interval(Math.Min(Math.Min(p1, p2), Math.Min(p3, p4)), Math.Max(Math.Max(p1, p2), Math.Max(p3, p4))).Rounded();
         }
 
-        public static Interval operator -(Interval x, Interval y) => new(x.Low - y.High, x.High - y.Low);
+        public static Interval operator -(Interval x, Interval y) => new Interval(x.Low - y.High, x.High - y.Low).Rounded();
     }
 
     // Newton's method on the patch, from its middle, for the point the line passes through: true with the crossing if it
     // converges on the patch (to a hair past its sides, where a neighbour's crossing is found by both)
-    private static bool Newton(SplinePatches surface, in SplinePatches.Patch patch, in Frame frame, double scale, out Crossing crossing)
+    private static bool Newton(SplinePatches surface, in SplinePatches.Patch patch, in Frame frame, double size, out Crossing crossing)
     {
         crossing = default;
         double u = 0.5 * (patch.U0 + patch.U1), v = 0.5 * (patch.V0 + patch.V1);
         double du = patch.U1 - patch.U0, dv = patch.V1 - patch.V0;
         double hairU = 1e-9 * du, hairV = 1e-9 * dv;
-        double close = 1e-13 * (1 + scale);
+        // Close enough: the rounding of a point evaluated in numbers of `size`, a few hundred units in its last place
+        double close = 1e-13 * (1 + size);
         for (int iteration = 0; iteration < 40; iteration++)
         {
             surface.Surface.D1(u, v, out Point3D p, out Vector3D su, out Vector3D sv);
@@ -524,7 +562,11 @@ internal static class RayProof
             double fa = r.Dot(frame.E1), fb = r.Dot(frame.E2);
             if (Math.Abs(fa) <= close && Math.Abs(fb) <= close)
             {
-                if (u < patch.U0 - hairU || u > patch.U1 + hairU || v < patch.V0 - hairV || v > patch.V1 + hairV)
+                // A hair past the sides: of the patch's width, and of the parameters the point's rounding leaves unsettled,
+                // absolute, so a small patch far from the origin keeps a crossing on its side
+                double settledU = hairU + (4 * close / Math.Max(su.Magnitude, double.Epsilon));
+                double settledV = hairV + (4 * close / Math.Max(sv.Magnitude, double.Epsilon));
+                if (u < patch.U0 - settledU || u > patch.U1 + settledU || v < patch.V0 - settledV || v > patch.V1 + settledV)
                 {
                     return false;
                 }

@@ -612,6 +612,10 @@ internal static partial class AlgoTools
         // Try to find the edge on the face which does not
         // belong to the solid and classify the middle point of that
         // edge relatively solid.
+        // Kerf (decision 9501): where the classifier can't decide that point, the face's state is the same at any of its
+        // points off the solid, so the next such edge is tried, then a point inside the face; only if none is decided does
+        // the first undecided point's error go on
+        UndecidedPointException? undecided = null;
         Explorer exp = new(f, ShapeType.Edge);
         for (; exp.More(); exp.Next())
         {
@@ -623,8 +627,15 @@ internal static partial class AlgoTools
 
             if (!bounds.Contains(se))
             {
-                state = ComputeState(se, theRef, tol, context);
-                return state;
+                try
+                {
+                    state = ComputeState(se, theRef, tol, context);
+                    return state;
+                }
+                catch (UndecidedPointException e)
+                {
+                    undecided ??= e;
+                }
             }
         }
 
@@ -651,7 +662,18 @@ internal static partial class AlgoTools
 
         if (iErr == 0)
         {
-            state = ComputeState(p3D, theRef, tol, context);
+            try
+            {
+                state = ComputeState(p3D, theRef, tol, context);
+            }
+            catch (UndecidedPointException) when (undecided is not null)
+            {
+                throw undecided;
+            }
+        }
+        else if (undecided is not null)
+        {
+            throw undecided;
         }
 
         return state;

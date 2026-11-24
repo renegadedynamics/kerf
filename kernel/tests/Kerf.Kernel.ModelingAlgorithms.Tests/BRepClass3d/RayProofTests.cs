@@ -165,8 +165,9 @@ public class RayProofTests
         Assert.Equal(RayProof.Outcome.Unproved, Cross(cylinder, new Point3D(2, 0, -1), new Direction3D(0, 0, 1), 10).Outcome);
     }
 
-    // Where no line's crossings can be proved, the classification is UNKNOWN, not OUT as for any other failure; a point
-    // outside the solid's box is still OUT, and one whose lines meet no B-spline face is classified as before
+    // Where no line's crossings can be proved, the public classification is UNKNOWN, not OUT as for any other failure, and the
+    // kernel's own callers get measurement.classification-unknown; a point outside the solid's box is still OUT, and one
+    // whose lines meet no B-spline face is classified as before
     [Fact]
     public void A_point_no_line_can_be_proved_for_is_unknown()
     {
@@ -175,15 +176,120 @@ public class RayProofTests
         try
         {
             var classifier = new SolidClassifier(plate, new Point3D(0, 2.59, -3.84), 1e-6);
-            Assert.Equal(Containment.Unknown, classifier.State());
+            Assert.Equal(Containment.Unknown, classifier.StateOrUnknown());
             Assert.True(classifier.Rejected());
             Assert.Equal(Containment.Unknown, plate.ClassifyPoint(new Point3D(0, 2.59, -3.84)));
+            Assert.Equal(MeasureOperations.ClassificationUnknown,
+                Diagnostic.FromException(Assert.ThrowsAny<ArithmeticException>(() => classifier.State())).Code);
+            Assert.Equal(MeasureOperations.ClassificationUnknown,
+                Diagnostic.FromException(Assert.ThrowsAny<ArithmeticException>(() => plate.IsOnFace(new Point3D(0, 2.59, -3.84)))).Code);
             Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, 3)));
             Assert.Equal(Containment.In, plate.ClassifyPoint(new Point3D(8, 8, -4)));
         }
         finally
         {
             RayProof.s_proveNothing = false;
+        }
+    }
+
+    // Far from the origin the numbers the poles are held in are large, and their rounding with them: the proof's guards are
+    // absolute, so a box, a cylinder, a sphere and a torus made B-splines, placed up to 1e6 out, classify every point well
+    // clear of their surfaces right, with none undecided (the review: at 1e4 to 1e5, points on the cylinder's axis and the
+    // torus's tube centre were UNKNOWN, and the box gave up 1,635 lines)
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1e3)]
+    [InlineData(1e4)]
+    [InlineData(1e5)]
+    [InlineData(1e6)]
+    public void Points_well_clear_of_B_spline_solids_far_from_the_origin_are_on_their_side(double offset)
+    {
+        var o = new Point3D(offset, offset / 2, -offset / 3);
+        var z = new Direction3D(0, 0, 1);
+        Shape Spline(Shape s) => new Kerf.Engine.Construction.Api.NurbsConvert(s).Shape();
+        // Each solid, and its signed distance (negative inside) at a point relative to its frame
+        var solids = new (string Name, Shape Shape, Func<double, double, double, double> Signed)[]
+        {
+            ("box", Spline(Primitives.Box(10, 10, 10, new Frame3D(o, z)).Value.Shape),
+                (x, y, w) => Math.Max(Math.Max(Math.Abs(x - 5), Math.Abs(y - 5)), Math.Abs(w - 5)) - 5),
+            ("cylinder", Spline(Primitives.Cylinder(3, 12, new Frame3D(o, z)).Value.Shape),
+                (x, y, w) => Math.Max(Math.Sqrt((x * x) + (y * y)) - 3, Math.Abs(w - 6) - 6)),
+            ("sphere", Spline(Primitives.Sphere(4, new Frame3D(o, z)).Value.Shape),
+                (x, y, w) => Math.Sqrt((x * x) + (y * y) + (w * w)) - 4),
+            ("torus", Spline(Primitives.Torus(5, 2, new Frame3D(o, z)).Value.Shape),
+                (x, y, w) => Math.Sqrt(Math.Pow(Math.Sqrt((x * x) + (y * y)) - 5, 2) + (w * w)) - 2),
+        };
+        var wrong = new List<string>();
+        foreach (var (name, shape, signed) in solids)
+        {
+            var points = new List<(double X, double Y, double Z)> { (0, 0, 6), (0, 0, 1), (0, 0, 11), (5, 0, 0), (0, 5, 0), (5, 5, 5), (-6, 0, 0), (0, 0, 0) };
+            for (int i = -2; i <= 12; i += 2)
+            {
+                for (int j = -2; j <= 12; j += 2)
+                {
+                    points.Add((i - 5 + 0.37, j - 5 + 0.21, (i + j) / 2.0 - 4 + 0.13));
+                }
+            }
+
+            foreach (var (x, y, w) in points)
+            {
+                double d = signed(x, y, w);
+                if (Math.Abs(d) < 0.05)
+                {
+                    continue;
+                }
+
+                var p = new Point3D(o.X + x, o.Y + y, o.Z + w);
+                Containment state = shape.ClassifyPoint(p);
+                if (state != (d < 0 ? Containment.In : Containment.Out))
+                {
+                    wrong.Add($"{name} at ({x}, {y}, {w}) + {offset}: {state}");
+                }
+            }
+        }
+
+        Assert.Empty(wrong);
+
+        // Inside the torus's tube, the distance to it is 0, an inner solution
+        DistanceResult inside = Vertex.At(new Point3D(o.X + 5, o.Y, o.Z)).Distance(solids[3].Shape).Value;
+        Assert.Equal(0, inside.Value, 9);
+    }
+
+    // A slanted line through the B-spline cylinder 1e5 out crosses it twice, proved
+    [Fact]
+    public void A_slanted_line_through_a_cylinder_far_from_the_origin_is_proved()
+    {
+        var o = new Point3D(1e5, 0, 0);
+        var cylinder = new CylindricalSurface(new CoordinateSystem(o, new Direction3D(0, 0, 1)), 2);
+        BSplineSurface spline = GeomConvert.SurfaceToBSplineSurface(new TrimmedSurface(cylinder, 0, 2 * Math.PI, 0, 4));
+        Face face = ShapeFactory.FromSurface(spline, boundary: null).Value;
+        var (outcome, found) = Cross(face, new Point3D(o.X - 5, 0.3, 1), new Direction3D(1, 0.01, 0.02), 10);
+        Assert.Equal(RayProof.Outcome.Proved, outcome);
+        Assert.Equal(2, found.Count);
+    }
+
+    // The proof's work for one point is bounded across all its lines: past it the point is UNKNOWN to the public
+    // classification, and the kernel's own callers get its error, measurement.classification-unknown
+    [Fact]
+    public void A_point_whose_proof_runs_out_of_work_is_unknown_and_its_callers_fail_loudly()
+    {
+        Shape plate = Read("swarf43-tapped-plate");
+        var point = new Point3D(0, 2.59, -3.84);
+        int budget = SClassifier.s_pointBudget;
+        SClassifier.s_pointBudget = 10;
+        try
+        {
+            Assert.Equal(Containment.Unknown, new SolidClassifier(plate, point, 1e-6).StateOrUnknown());
+            var e = Assert.ThrowsAny<ArithmeticException>(() => new SolidClassifier(plate, point, 1e-6).State());
+            Assert.Equal(MeasureOperations.ClassificationUnknown, Diagnostic.FromException(e).Code);
+            Assert.Contains("took more than", e.Message, StringComparison.Ordinal);
+            var distance = Vertex.At(point).Distance(plate.AllSolids().Single(), new DistanceOptions { Parallel = false });
+            Assert.False(distance.IsSuccess);
+            Assert.Equal(MeasureOperations.ClassificationUnknown, distance.Diagnostics.First(d => d.IsError).Code);
+        }
+        finally
+        {
+            SClassifier.s_pointBudget = budget;
         }
     }
 }

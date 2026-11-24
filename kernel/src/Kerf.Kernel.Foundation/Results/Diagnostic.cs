@@ -225,10 +225,12 @@ public sealed record Diagnostic
     /// <summary>
     /// Whether an exception is a refusal of the kernel's: the .NET exception a value or evaluator throws on misuse, as
     /// opposed to one that didn't come from the kernel's checks; and a measure that couldn't be confirmed (an
-    /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460).
+    /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460), or a point the solid classifier
+    /// couldn't decide (one with <c>measurement.classification-unknown</c>, decision 9501).
     /// </summary>
     public static bool IsKernelFailure(Exception exception) =>
-        Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException;
+        Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException
+        || exception is Kerf.Engine.Foundation.UndecidedPointException;
 
     /// <summary>
     /// Whether an exception is one of the kernel's argument exceptions: an <see cref="ArgumentException"/> (or
