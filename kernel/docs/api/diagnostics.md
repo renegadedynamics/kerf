@@ -285,6 +285,15 @@ healing reported on, with a vertex off its edge's curve or bounded by two edges 
 often the model places it) and the STEP identifiers of the faces they were read from, the first eight. Both codes are
 properties of `Step`: `Step.EntitySkipped`, `Step.InvalidFace`.
 
+`exchange.unit-missing` is a warning on a STEP read that succeeded (decision 4704): the data declares no length unit,
+so its lengths were read as millimetres; a part drawn in inches would be 25.4 times too small. `exchange.units-mixed`
+is a warning that it declares more than one, each part converted from its own; its message names them, as does the
+model's `ModelNode.FileUnits`. Properties of `Step`: `Step.UnitMissing`, `Step.UnitsMixed`.
+
+`exchange.not-finite` is the failure of an STL read (`Stl.NotFinite`, decision 4705): a triangle's corner holds a
+number that isn't finite (NaN, an infinity, or text past a double such as `1e999`). It carries `triangle`, the first
+such triangle, from 0.
+
 ## The public operations' own codes (unit 10L2)
 
 Beside the bridges above, which the operations use for the engine's statuses and alerts, these are the operations'
