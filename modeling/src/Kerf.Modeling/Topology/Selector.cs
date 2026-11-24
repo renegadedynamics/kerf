@@ -112,16 +112,55 @@ public sealed class Selector : IEquatable<Selector>
 
     // ---- Steps ----
 
-    /// <summary>One filter or group of a <see cref="Selector"/>.</summary>
+    // The defaults of ShapeSelection's own arguments, which a step's are too
+    private const double AngleTolerance = 1e-5;
+    private const int DefaultDigits = 6;
+
+    /// <summary>
+    /// One filter, sort or group of a <see cref="Selector"/>: one for each of <see cref="ShapeSelection"/>'s selections that takes
+    /// plain values (API review row 28), so any such selection can be kept as a value. The set is closed: each step's
+    /// <c>ToString</c> is the C# of its call, and steps are equal when their values are.
+    /// </summary>
     public abstract record Step
     {
         private protected Step() { }
 
         internal abstract ShapeList<Shape> Apply(ShapeList<Shape> shapes);
 
+        // The step's values as C#, so that ToString is C# a caller can paste after Faces() whatever the values are
         private protected static string Name(Axis axis) =>
-            axis.Equals(Axis.X) ? "Axis.X" : axis.Equals(Axis.Y) ? "Axis.Y" : axis.Equals(Axis.Z) ? "Axis.Z" : axis.ToString();
+            axis.Equals(Axis.X) ? "Axis.X" : axis.Equals(Axis.Y) ? "Axis.Y" : axis.Equals(Axis.Z) ? "Axis.Z"
+            : $"new Axis({Name(axis.Position)}, {Name((Vector3D)axis.Direction)})";
+
+        private protected static string Name(Plane plane) =>
+            plane.Equals(Plane.XY) ? "Plane.XY" : plane.Equals(Plane.YZ) ? "Plane.YZ" : plane.Equals(Plane.ZX) ? "Plane.ZX"
+            : plane.Equals(Plane.XZ) ? "Plane.XZ" : plane.Equals(Plane.YX) ? "Plane.YX" : plane.Equals(Plane.ZY) ? "Plane.ZY"
+            : $"new Plane({Name(plane.Origin)}, {Name((Vector3D)plane.XDir)}, {Name((Vector3D)plane.ZDir)})";
+
+        private protected static string Name(Point3D point) => $"new Point3D({Name(point.X)}, {Name(point.Y)}, {Name(point.Z)})";
+
+        private protected static string Name(Vector3D vector) => $"new Vector3D({Name(vector.X)}, {Name(vector.Y)}, {Name(vector.Z)})";
+
+        private protected static string Name(double value) =>
+            double.IsNaN(value) ? "double.NaN"
+            : double.IsPositiveInfinity(value) ? "double.PositiveInfinity"
+            : double.IsNegativeInfinity(value) ? "double.NegativeInfinity"
+            // A direction's -0 is 0 in C#'s eyes and the reader's
+            : value == 0 ? "0"
+            : value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+        // ", tolerance: 0.001" where the step's own isn't the selection's default, so the text is the call as it would be written
+        private protected static string Named(string name, double value, double byDefault) =>
+            value.Equals(byDefault) ? "" : $", {name}: {Name(value)}";
+
+        private protected static string Named(string name, int value, int byDefault) =>
+            value == byDefault ? "" : $", {name}: {value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+
+        private protected static string Named(string name, bool value, bool byDefault) =>
+            value == byDefault ? "" : $", {name}: {(value ? "true" : "false")}";
     }
+
+    // ---- Filters ----
 
     /// <summary>The shapes of a geometry type: <c>Where(GeomType.Plane)</c>.</summary>
     public sealed record OfGeomType(GeomType GeomType) : Step
@@ -132,38 +171,184 @@ public sealed class Selector : IEquatable<Selector>
         public override string ToString() => $"Where(GeomType.{GeomType})";
     }
 
-    /// <summary>The planar faces or linear edges parallel to an axis: <c>ParallelTo(Axis.Z)</c>.</summary>
-    public sealed record ParallelTo(Axis Axis) : Step
+    /// <summary>The shapes not of a geometry type: <c>WhereNot(GeomType.Plane)</c>.</summary>
+    public sealed record NotOfGeomType(GeomType GeomType) : Step
     {
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Axis);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WhereNot(GeomType);
 
         /// <inheritdoc/>
-        public override string ToString() => $"ParallelTo({Name(Axis)})";
+        public override string ToString() => $"WhereNot(GeomType.{GeomType})";
     }
 
     /// <summary>
-    /// A group along an axis, by its index from the start (0 is the first) or, if negative, from the end (-1 is the
-    /// last): <c>GroupBy(Axis.Z).Last()</c>, <c>GroupBy(Axis.X)[2]</c>. An index past the groups selects nothing.
+    /// The shapes of a convexity relative to the shape they were selected from: <c>Where(Convexity.Concave)</c>, the inner
+    /// corners of a pocket.
     /// </summary>
-    public sealed record GroupByAxis(Axis Axis, int Index) : Step
+    public sealed record OfConvexity(Convexity Convexity) : Step
     {
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupBy(Axis), Index);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Where(Convexity);
 
         /// <inheritdoc/>
-        public override string ToString() => $"GroupBy({Name(Axis)}){Indexed(Index)}";
+        public override string ToString() => $"Where(Convexity.{Convexity})";
+    }
 
+    /// <summary>The shapes not of a convexity relative to the shape they were selected from: <c>WhereNot(Convexity.Smooth)</c>.</summary>
+    public sealed record NotOfConvexity(Convexity Convexity) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WhereNot(Convexity);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"WhereNot(Convexity.{Convexity})";
+    }
+
+    /// <summary>
+    /// The planar faces or linear edges parallel to an axis within <paramref name="Tolerance"/> radians:
+    /// <c>ParallelTo(Axis.Z)</c>.
+    /// </summary>
+    public sealed record ParallelTo(Axis Axis, double Tolerance = AngleTolerance) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Axis, Tolerance);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"ParallelTo({Name(Axis)}{Named("tolerance", Tolerance, AngleTolerance)})";
+    }
+
+    /// <summary>The shapes <see cref="ParallelTo"/> leaves out: <c>NotParallelTo(Axis.Z)</c>.</summary>
+    public sealed record NotParallelTo(Axis Axis, double Tolerance = AngleTolerance) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Axis, Tolerance);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"NotParallelTo({Name(Axis)}{Named("tolerance", Tolerance, AngleTolerance)})";
+    }
+
+    /// <summary>The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>: <c>ParallelTo(Plane.XY)</c>.</summary>
+    public sealed record ParallelToPlane(Plane Plane, double Tolerance = AngleTolerance) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.ParallelTo(Plane, Tolerance);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"ParallelTo({Name(Plane)}{Named("tolerance", Tolerance, AngleTolerance)})";
+    }
+
+    /// <summary>The shapes <see cref="ParallelToPlane"/> leaves out: <c>NotParallelTo(Plane.XY)</c>.</summary>
+    public sealed record NotParallelToPlane(Plane Plane, double Tolerance = AngleTolerance) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.NotParallelTo(Plane, Tolerance);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"NotParallelTo({Name(Plane)}{Named("tolerance", Tolerance, AngleTolerance)})";
+    }
+
+    /// <summary>
+    /// The shapes whose centre lies between two positions along an axis, sorted along it: <c>Between(Axis.Z, 0, 5)</c>.
+    /// </summary>
+    public sealed record Between(Axis Axis, double Minimum, double Maximum, bool IncludeMinimum = true, bool IncludeMaximum = true) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.Between(Axis, Minimum, Maximum, IncludeMinimum, IncludeMaximum);
+
+        /// <inheritdoc/>
+        public override string ToString() =>
+            $"Between({Name(Axis)}, {Name(Minimum)}, {Name(Maximum)}{Named("includeMinimum", IncludeMinimum, true)}{Named("includeMaximum", IncludeMaximum, true)})";
+    }
+
+    /// <summary>
+    /// The shapes whose measure is within <paramref name="Tolerance"/> of a value: <c>WithValue(ShapeKey.Radius, 2)</c>. A
+    /// shape without the measure (the radius of a planar face) doesn't match.
+    /// </summary>
+    public sealed record WithValue(ShapeKey Key, double Value, double Tolerance = Constants.Tolerance) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WithValue(Key, Value, Tolerance);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"WithValue(ShapeKey.{Key}, {Name(Value)}{Named("tolerance", Tolerance, Constants.Tolerance)})";
+    }
+
+    /// <summary>The shapes <see cref="WithValue"/> leaves out, those without the measure among them: <c>WithoutValue(ShapeKey.Radius, 2)</c>.</summary>
+    public sealed record WithoutValue(ShapeKey Key, double Value, double Tolerance = Constants.Tolerance) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => shapes.WithoutValue(Key, Value, Tolerance);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"WithoutValue(ShapeKey.{Key}, {Name(Value)}{Named("tolerance", Tolerance, Constants.Tolerance)})";
+    }
+
+    // ---- Sorts ----
+
+    /// <summary>
+    /// The shapes sorted by the position of their centres along an axis, or the furthest first if
+    /// <paramref name="Descending"/>: <c>OrderBy(Axis.X)</c>, <c>OrderByDescending(Axis.X)</c>.
+    /// </summary>
+    public sealed record OrderByAxis(Axis Axis, bool Descending = false) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Descending ? shapes.OrderByDescending(Axis) : shapes.OrderBy(Axis);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"{(Descending ? "OrderByDescending" : "OrderBy")}({Name(Axis)})";
+    }
+
+    /// <summary>
+    /// The shapes sorted by a measure, the smallest first, or the largest if <paramref name="Descending"/>:
+    /// <c>OrderBy(ShapeKey.Length)</c>. A sort by radius leaves out the shapes without one.
+    /// </summary>
+    public sealed record OrderByKey(ShapeKey Key, bool Descending = false) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Descending ? shapes.OrderByDescending(Key) : shapes.OrderBy(Key);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"{(Descending ? "OrderByDescending" : "OrderBy")}(ShapeKey.{Key})";
+    }
+
+    /// <summary>
+    /// The shapes sorted by their distance to a point, the nearest first, or the furthest if <paramref name="Descending"/>:
+    /// <c>OrderByDistanceTo(new Point3D(0, 0, 10))</c>.
+    /// </summary>
+    public sealed record OrderByDistanceTo(Point3D Point, bool Descending = false) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) =>
+            Descending ? shapes.OrderByDescendingDistanceTo(Point) : shapes.OrderByDistanceTo(Point);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"{(Descending ? "OrderByDescendingDistanceTo" : "OrderByDistanceTo")}({Name(Point)})";
+    }
+
+    // ---- Groups ----
+
+    /// <summary>
+    /// A group along an axis, by its index from the start (0 is the first) or, if negative, from the end (-1 is the
+    /// last), the positions rounded to <paramref name="Digits"/> decimal places: <c>GroupBy(Axis.Z).Last()</c>,
+    /// <c>GroupBy(Axis.X)[2]</c>. An index past the groups selects nothing.
+    /// </summary>
+    public sealed record GroupByAxis(Axis Axis, int Index, int Digits = DefaultDigits) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupBy(Axis, Digits), Index);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"GroupBy({Name(Axis)}{Named("digits", Digits, DefaultDigits)}){Indexed(Index)}";
     }
 
     /// <summary>
     /// A group by a measure, indexed as <see cref="GroupByAxis"/> is: <c>GroupBy(ShapeKey.Area).Last()</c> is the
     /// group of the largest.
     /// </summary>
-    public sealed record GroupByKey(ShapeKey Key, int Index) : Step
+    public sealed record GroupByKey(ShapeKey Key, int Index, int Digits = DefaultDigits) : Step
     {
-        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupBy(Key), Index);
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupBy(Key, Digits), Index);
 
         /// <inheritdoc/>
-        public override string ToString() => $"GroupBy(ShapeKey.{Key}){Indexed(Index)}";
+        public override string ToString() => $"GroupBy(ShapeKey.{Key}{Named("digits", Digits, DefaultDigits)}){Indexed(Index)}";
+    }
+
+    /// <summary>
+    /// A group by convexity relative to the shape the shapes were selected from, the groups in the enum's order and indexed
+    /// as <see cref="GroupByAxis"/> is: <c>GroupByConvexity().First()</c>.
+    /// </summary>
+    public sealed record GroupByConvexity(int Index) : Step
+    {
+        internal override ShapeList<Shape> Apply(ShapeList<Shape> shapes) => Pick(shapes.GroupByConvexity(), Index);
+
+        /// <inheritdoc/>
+        public override string ToString() => $"GroupByConvexity(){Indexed(Index)}";
     }
 
     private static ShapeList<Shape> Pick<TKey>(ShapeGroups<Shape, TKey> groups, int index)
