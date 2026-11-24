@@ -380,10 +380,11 @@ start"). Two rules follow, each judged on the lines a parallel, perpendicular, c
 reads, a line sized by a `Length` of its own excepted:
 
 - **Collapsed:** left under 10⁻³ mm (where the tolerance holds its angle only to about 10⁻⁴ radian) and under a
-  hundredth of its drawn length, the line has collapsed: `sketching.degenerate`, "'l2' is a line shrunk to 1.547E-07 mm
-  from 14.88 mm as drawn, too short to hold its angle". A line of 10⁻⁷ mm meets any angle, so before K4 two angles that
-  contradicted each other solved. The search for a conflict counts such a subset as failing, and a turned start that
-  collapses one isn't taken.
+  hundredth of its drawn length, the line has collapsed: `sketching.degenerate`, "'l2' is a line the solve could leave
+  only 1.547E-07 mm long (drawn 14.88 mm), too short to hold its angle". A line of 10⁻⁷ mm meets any angle, so before K4
+  two angles that contradicted each other solved. A turned start that collapses one isn't taken. The search for a
+  conflict doesn't count such a subset as failing: a subset of the constraints is often met nearest the drawing by
+  shrinking a line that all of them would turn, and counting it led the search to sets that can hold.
 - **Shrunk:** where such a row was drawn more than 45° from holding, and a success left its line under a quarter of its
   drawn length, `sketching.line-shrunk` names the line and the constraints, carrying `drawn-length` and `length` (two
   free lines 30 long drawn 0.001° off parallel and made perpendicular):

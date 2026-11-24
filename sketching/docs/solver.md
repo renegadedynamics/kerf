@@ -74,8 +74,11 @@ angle or sweep row drawn more than 45° from holding (|sin(φ − θ)| > |cos(φ
 collapsed, turned to hold: its first direction about its middle, keeping its length; failing that, its second. An angle or
 a sweep is turned to the angle asked, never its opposite; a parallel, perpendicular or collinear to the nearer of its two,
 and where they are as near (an L drawn straight) the choice is said, `sketching.side-chosen`. Tangencies keep the side
-drawn and aren't turned. The first attempt whose residuals and checks all hold, with no line collapsed, is the solve;
-otherwise the drawing's failure stands. The search for a conflict solves its subsets the same way, so a set that only collapsed isn't taken for a
+drawn and aren't turned. Only the parts of the sketch holding a turned row (the rows connected to it through the
+variables they read) are solved again, each apart, the rest kept where the failed solve left them; and as a part's solve
+depends on its rows alone, the search for a conflict, which asks the same few rows in many subsets, solves each part
+once per solve. The first attempt whose residuals and checks all hold, with no line collapsed, is the solve; otherwise
+the drawing's failure stands. The search for a conflict solves its subsets the same way, so a set that only collapsed isn't taken for a
 conflict. A sketch that solves from its drawing never reaches this, and solves to the same bits as before.
 
 `SketchSolution.Iterations` counts both phases' steps, accepted or not (and a drag's two, [dragging.md](dragging.md)),
