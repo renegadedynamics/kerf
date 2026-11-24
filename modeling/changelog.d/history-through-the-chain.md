@@ -43,3 +43,7 @@
 - **Breaking: `default(Select)` throws `ArgumentOutOfRangeException`**, and **a behaviour change: `ToSplines` on an
   object drops its record** (decision 32705): it kept a record naming sub-shapes the new geometry doesn't have, so
   `Select.New` called everything new; it now fails with `modeling.no-history`, as for any new geometry.
+- **A behaviour change: a sketch's or sheet's 2D `Fillet` and `Chamfer` record the face they edit** (decision 32709):
+  `Select.New` on a filleted square gives its four arcs, where it gave all eight edges, and `FacesMadeBy` credits the
+  trimmed sides and the face to the rectangle. An operation whose record doesn't account for all it was given is
+  unknown to `FacesMadeBy`, never credited with the rest.
