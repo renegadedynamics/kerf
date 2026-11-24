@@ -14,190 +14,220 @@ namespace Kerf.Modeling;
 
 public partial class Part
 {
-    private Part Run(Func<Shape> operation) => Finish<Part>(operation, r => new Part(r), () => new Part());
+    private Part Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
+        Finish<Part>(operation, r => new Part(r), () => new Part(), given, rule, name);
 
     /// <summary>
     /// This part fused with <paramref name="others"/>, solids or parts, within <see cref="Constants.Tolerance"/>.
-    /// Adding nothing returns this part.
+    /// Adding nothing returns this part. What a part given brings keeps its makers (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>);
+    /// a kernel shape brings no record, so what came from it is unknown from here on.
     /// </summary>
     /// <exception cref="ArgumentException">An operand isn't three-dimensional.</exception>
-    public Result<Part> Add(params IEnumerable<Shape> others)
+    public Result<Part> Add(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.AddToCompound(Shape, 3, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.AddToCompound(Shape, 3, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This part with <paramref name="others"/>, solids or parts, cut away.</summary>
-    /// <exception cref="ArgumentException">An operand isn't three-dimensional.</exception>
-    public Result<Part> Subtract(params IEnumerable<Shape> others)
+    public Result<Part> Subtract(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 3, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 3, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this part has in common with <paramref name="others"/>: empty if nothing.</summary>
-    public Result<Part> Common(params IEnumerable<Shape> others)
+    public Result<Part> Common(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
-    /// <inheritdoc cref="Add(IEnumerable{Shape})"/>
-    public Result<Part> Add<T>(IEnumerable<T> others) where T : IShape => Add(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
+    public Result<Part> Add<T>(IEnumerable<T> others) where T : IShape => Add(Boxed(others));
 
-    /// <inheritdoc cref="Subtract(IEnumerable{Shape})"/>
-    public Result<Part> Subtract<T>(IEnumerable<T> others) where T : IShape => Subtract(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Subtract(IEnumerable{IShape})"/>
+    public Result<Part> Subtract<T>(IEnumerable<T> others) where T : IShape => Subtract(Boxed(others));
 
-    /// <inheritdoc cref="Common(IEnumerable{Shape})"/>
-    public Result<Part> Common<T>(IEnumerable<T> others) where T : IShape => Common(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Common(IEnumerable{IShape})"/>
+    public Result<Part> Common<T>(IEnumerable<T> others) where T : IShape => Common(Boxed(others));
 
     /// <summary>The part fused with a shape (see <see cref="Add"/>).</summary>
-    public static Part operator +(Part a, Shape b) => a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 3, [b]));
+    public static Part operator +(Part a, Shape b) => a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 3, [b]), [], CreditRule.Carry, "Join");
+
+    /// <summary>The part fused with another, whose lineage is kept (see <see cref="Add"/>).</summary>
+    public static Part operator +(Part a, Part b) => a + (IEnumerable<ModelShape>)[b];
 
     /// <summary>The part fused with shapes (see <see cref="Add"/>).</summary>
-    public static Part operator +(Part a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 3, c)); }
+    public static Part operator +(Part a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 3, c), [], CreditRule.Carry, "Join"); }
 
     /// <summary>The part fused with objects (see <see cref="Add"/>).</summary>
-    public static Part operator +(Part a, IEnumerable<ModelShape> b) => a + b.Select(o => o.Shape);
+    public static Part operator +(Part a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 3, c), given, CreditRule.Carry, "Join"); }
 
     /// <summary>The part with a shape cut away (see <see cref="Subtract"/>).</summary>
-    public static Part operator -(Part a, Shape b) => a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 3, [b]));
+    public static Part operator -(Part a, Shape b) => a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 3, [b]), [], CreditRule.ConsumeBrought, "Cut");
+
+    /// <summary>The part with another cut away (see <see cref="Subtract"/>).</summary>
+    public static Part operator -(Part a, Part b) => a - (IEnumerable<ModelShape>)[b];
 
     /// <summary>The part with shapes cut away (see <see cref="Subtract"/>).</summary>
-    public static Part operator -(Part a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 3, c)); }
+    public static Part operator -(Part a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 3, c), [], CreditRule.ConsumeBrought, "Cut"); }
 
     /// <summary>The part with objects cut away (see <see cref="Subtract"/>).</summary>
-    public static Part operator -(Part a, IEnumerable<ModelShape> b) => a - b.Select(o => o.Shape);
+    public static Part operator -(Part a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 3, c), given, CreditRule.ConsumeBrought, "Cut"); }
 
     /// <summary>What the part has in common with a shape (see <see cref="Common"/>).</summary>
-    public static Part operator &(Part a, Shape b) => a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, [b]));
+    public static Part operator &(Part a, Shape b) => a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, [b]), [], CreditRule.Carry, "Intersect");
+
+    /// <summary>What the part has in common with another (see <see cref="Common"/>).</summary>
+    public static Part operator &(Part a, Part b) { var (c, given) = Checked((IEnumerable<ModelShape>)[b]); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
 
     /// <summary>What the part has in common with shapes (see <see cref="Common"/>).</summary>
-    public static Part operator &(Part a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c)); }
+    public static Part operator &(Part a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), [], CreditRule.Carry, "Intersect"); }
 }
 
 public partial class Sketch
 {
-    private Sketch Run(Func<Shape> operation) => Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch());
+    private Sketch Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
+        Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name);
 
     /// <summary>
     /// This sketch fused with <paramref name="others"/>, faces or sketches, within <see cref="Constants.Tolerance"/>.
     /// Adding nothing returns this sketch.
     /// </summary>
     /// <exception cref="ArgumentException">An operand isn't two-dimensional.</exception>
-    public Result<Sketch> Add(params IEnumerable<Shape> others)
+    public Result<Sketch> Add(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.AddToCompound(Shape, 2, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.AddToCompound(Shape, 2, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This sketch with <paramref name="others"/> cut away.</summary>
-    public Result<Sketch> Subtract(params IEnumerable<Shape> others)
+    public Result<Sketch> Subtract(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 2, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 2, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this sketch has in common with <paramref name="others"/>: empty if nothing.</summary>
-    public Result<Sketch> Common(params IEnumerable<Shape> others)
+    public Result<Sketch> Common(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
-    /// <inheritdoc cref="Add(IEnumerable{Shape})"/>
-    public Result<Sketch> Add<T>(IEnumerable<T> others) where T : IShape => Add(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
+    public Result<Sketch> Add<T>(IEnumerable<T> others) where T : IShape => Add(Boxed(others));
 
-    /// <inheritdoc cref="Subtract(IEnumerable{Shape})"/>
-    public Result<Sketch> Subtract<T>(IEnumerable<T> others) where T : IShape => Subtract(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Subtract(IEnumerable{IShape})"/>
+    public Result<Sketch> Subtract<T>(IEnumerable<T> others) where T : IShape => Subtract(Boxed(others));
 
-    /// <inheritdoc cref="Common(IEnumerable{Shape})"/>
-    public Result<Sketch> Common<T>(IEnumerable<T> others) where T : IShape => Common(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Common(IEnumerable{IShape})"/>
+    public Result<Sketch> Common<T>(IEnumerable<T> others) where T : IShape => Common(Boxed(others));
 
     /// <summary>The sketch fused with a shape (see <see cref="Add"/>).</summary>
-    public static Sketch operator +(Sketch a, Shape b) => a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 2, [b]));
+    public static Sketch operator +(Sketch a, Shape b) => a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 2, [b]), [], CreditRule.Carry, "Join");
+
+    /// <summary>The sketch fused with another, whose lineage is kept (see <see cref="Add"/>).</summary>
+    public static Sketch operator +(Sketch a, Sketch b) => a + (IEnumerable<ModelShape>)[b];
 
     /// <summary>The sketch fused with shapes (see <see cref="Add"/>).</summary>
-    public static Sketch operator +(Sketch a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 2, c)); }
+    public static Sketch operator +(Sketch a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 2, c), [], CreditRule.Carry, "Join"); }
 
     /// <summary>The sketch fused with objects (see <see cref="Add"/>).</summary>
-    public static Sketch operator +(Sketch a, IEnumerable<ModelShape> b) => a + b.Select(o => o.Shape);
+    public static Sketch operator +(Sketch a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => ShapeAlgebra.AddToCompound(a.Shape, 2, c), given, CreditRule.Carry, "Join"); }
 
     /// <summary>The sketch with a shape cut away (see <see cref="Subtract"/>).</summary>
-    public static Sketch operator -(Sketch a, Shape b) => a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 2, [b]));
+    public static Sketch operator -(Sketch a, Shape b) => a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 2, [b]), [], CreditRule.ConsumeBrought, "Cut");
+
+    /// <summary>The sketch with another cut away (see <see cref="Subtract"/>).</summary>
+    public static Sketch operator -(Sketch a, Sketch b) => a - (IEnumerable<ModelShape>)[b];
 
     /// <summary>The sketch with shapes cut away (see <see cref="Subtract"/>).</summary>
-    public static Sketch operator -(Sketch a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 2, c)); }
+    public static Sketch operator -(Sketch a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 2, c), [], CreditRule.ConsumeBrought, "Cut"); }
 
     /// <summary>The sketch with objects cut away (see <see cref="Subtract"/>).</summary>
-    public static Sketch operator -(Sketch a, IEnumerable<ModelShape> b) => a - b.Select(o => o.Shape);
+    public static Sketch operator -(Sketch a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 2, c), given, CreditRule.ConsumeBrought, "Cut"); }
 
     /// <summary>What the sketch has in common with a shape (see <see cref="Common"/>).</summary>
-    public static Sketch operator &(Sketch a, Shape b) => a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, [b]));
+    public static Sketch operator &(Sketch a, Shape b) => a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, [b]), [], CreditRule.Carry, "Intersect");
+
+    /// <summary>What the sketch has in common with another (see <see cref="Common"/>).</summary>
+    public static Sketch operator &(Sketch a, Sketch b) { var (c, given) = Checked((IEnumerable<ModelShape>)[b]); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
 
     /// <summary>What the sketch has in common with shapes (see <see cref="Common"/>).</summary>
-    public static Sketch operator &(Sketch a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c)); }
+    public static Sketch operator &(Sketch a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), [], CreditRule.Carry, "Intersect"); }
 }
 
 public partial class Curve
 {
     // A line or polyline holds its edge or wire, and combines into what the kernel gives: one edge or wire, or a compound
-    private Curve Run(Func<Shape> operation) => Finish<Curve>(operation, r => new Curve(r), () => new Curve(), this is BaseEdgeObject or BaseLineObject);
+    private Curve Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
+        Finish<Curve>(operation, r => new Curve(r), () => new Curve(), given, rule, name, this is BaseEdgeObject or BaseLineObject);
 
     /// <summary>
     /// This curve joined with <paramref name="others"/>, edges, wires or curves: a wire where they connect, otherwise a
     /// compound. Adding nothing returns this curve.
     /// </summary>
     /// <exception cref="ArgumentException">An operand isn't one-dimensional.</exception>
-    public Result<Curve> Add(params IEnumerable<Shape> others)
+    public Result<Curve> Add(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => OneD.Add1D(Shape, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => OneD.Add1D(Shape, operands), given, CreditRule.Carry, "Join"));
     }
 
     /// <summary>This curve with <paramref name="others"/> cut away.</summary>
-    public Result<Curve> Subtract(params IEnumerable<Shape> others)
+    public Result<Curve> Subtract(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 1, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.SubtractFromCompound(Shape, 1, operands), given, CreditRule.ConsumeBrought, "Cut"));
     }
 
     /// <summary>What this curve has in common with <paramref name="others"/>: empty if nothing.</summary>
-    public Result<Curve> Common(params IEnumerable<Shape> others)
+    public Result<Curve> Common(params IEnumerable<IShape> others)
     {
-        var operands = Checked(others);
-        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands)));
+        var (operands, given) = Checked(others);
+        return Failures.TryWarned(null, () => Run(() => ShapeAlgebra.CommonOfCompound(Shape, operands), given, CreditRule.Carry, "Intersect"));
     }
 
-    /// <inheritdoc cref="Add(IEnumerable{Shape})"/>
-    public Result<Curve> Add<T>(IEnumerable<T> others) where T : IShape => Add(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Add(IEnumerable{IShape})"/>
+    public Result<Curve> Add<T>(IEnumerable<T> others) where T : IShape => Add(Boxed(others));
 
-    /// <inheritdoc cref="Subtract(IEnumerable{Shape})"/>
-    public Result<Curve> Subtract<T>(IEnumerable<T> others) where T : IShape => Subtract(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Subtract(IEnumerable{IShape})"/>
+    public Result<Curve> Subtract<T>(IEnumerable<T> others) where T : IShape => Subtract(Boxed(others));
 
-    /// <inheritdoc cref="Common(IEnumerable{Shape})"/>
-    public Result<Curve> Common<T>(IEnumerable<T> others) where T : IShape => Common(others.Select(o => o.AsShape()));
+    /// <inheritdoc cref="Common(IEnumerable{IShape})"/>
+    public Result<Curve> Common<T>(IEnumerable<T> others) where T : IShape => Common(Boxed(others));
 
-    /// <summary>The curve joined with a shape (see <see cref="Add"/>).</summary>
-    public static Curve operator +(Curve a, Shape b) => a.Run(() => OneD.Add1D(a.Shape, [b]));
+    /// <summary>The curve fused with a shape (see <see cref="Add"/>).</summary>
+    public static Curve operator +(Curve a, Shape b) => a.Run(() => OneD.Add1D(a.Shape, [b]), [], CreditRule.Carry, "Join");
 
-    /// <summary>The curve joined with shapes (see <see cref="Add"/>).</summary>
-    public static Curve operator +(Curve a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => OneD.Add1D(a.Shape, c)); }
+    /// <summary>The curve fused with another, whose lineage is kept (see <see cref="Add"/>).</summary>
+    public static Curve operator +(Curve a, Curve b) => a + (IEnumerable<ModelShape>)[b];
 
-    /// <summary>The curve joined with objects (see <see cref="Add"/>).</summary>
-    public static Curve operator +(Curve a, IEnumerable<ModelShape> b) => a + b.Select(o => o.Shape);
+    /// <summary>The curve fused with shapes (see <see cref="Add"/>).</summary>
+    public static Curve operator +(Curve a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => OneD.Add1D(a.Shape, c), [], CreditRule.Carry, "Join"); }
+
+    /// <summary>The curve fused with objects (see <see cref="Add"/>).</summary>
+    public static Curve operator +(Curve a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => OneD.Add1D(a.Shape, c), given, CreditRule.Carry, "Join"); }
 
     /// <summary>The curve with a shape cut away (see <see cref="Subtract"/>).</summary>
-    public static Curve operator -(Curve a, Shape b) => a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 1, [b]));
+    public static Curve operator -(Curve a, Shape b) => a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 1, [b]), [], CreditRule.ConsumeBrought, "Cut");
+
+    /// <summary>The curve with another cut away (see <see cref="Subtract"/>).</summary>
+    public static Curve operator -(Curve a, Curve b) => a - (IEnumerable<ModelShape>)[b];
 
     /// <summary>The curve with shapes cut away (see <see cref="Subtract"/>).</summary>
-    public static Curve operator -(Curve a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 1, c)); }
+    public static Curve operator -(Curve a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 1, c), [], CreditRule.ConsumeBrought, "Cut"); }
 
     /// <summary>The curve with objects cut away (see <see cref="Subtract"/>).</summary>
-    public static Curve operator -(Curve a, IEnumerable<ModelShape> b) => a - b.Select(o => o.Shape);
+    public static Curve operator -(Curve a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => ShapeAlgebra.SubtractFromCompound(a.Shape, 1, c), given, CreditRule.ConsumeBrought, "Cut"); }
 
     /// <summary>What the curve has in common with a shape (see <see cref="Common"/>).</summary>
-    public static Curve operator &(Curve a, Shape b) => a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, [b]));
+    public static Curve operator &(Curve a, Shape b) => a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, [b]), [], CreditRule.Carry, "Intersect");
+
+    /// <summary>What the curve has in common with another (see <see cref="Common"/>).</summary>
+    public static Curve operator &(Curve a, Curve b) { var (c, given) = Checked((IEnumerable<ModelShape>)[b]); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
 }
 
 public abstract partial class ModelShape
@@ -209,14 +239,40 @@ public abstract partial class ModelShape
         return others.ToList();
     }
 
+    /// <summary>The operands of an algebra operation, as a list of shapes, and those that are objects, whose lineage they bring.</summary>
+    private protected static (List<Shape> Shapes, IReadOnlyList<ModelShape> Objects) Checked<T>(IEnumerable<T> others) where T : IShape
+    {
+        ArgumentNullException.ThrowIfNull(others);
+        var shapes = new List<Shape>();
+        var objects = new List<ModelShape>();
+        foreach (var other in others)
+        {
+            if (other is null)
+                throw new ArgumentNullException(nameof(others), "An operand is null.");
+            shapes.Add(other.AsShape());
+            if (other is ModelShape model)
+                objects.Add(model);
+        }
+        return (shapes, objects);
+    }
+
+    private protected static IEnumerable<IShape> Boxed<T>(IEnumerable<T> others) where T : IShape
+    {
+        ArgumentNullException.ThrowIfNull(others);
+        return others.Select(o => (IShape)o);
+    }
+
     /// <summary>
     /// The result of an algebra operation as this object's algebra class: this object itself if nothing was done, nothing
     /// if the result is empty, else that class around the kernel's compound, with this object's attributes and the
-    /// operation's record.
+    /// operation's record, and the lineage that record gives it from this object and the objects <paramref name="given"/>.
     /// </summary>
-    private protected T Finish<T>(Func<Shape> operation, Func<Shape, T> make, Func<T> zero, bool holdResult = false) where T : ModelShape
+    private protected T Finish<T>(Func<Shape> operation, Func<Shape, T> make, Func<T> zero, IReadOnlyList<ModelShape> given, CreditRule rule,
+                                  string name, bool holdResult = false) where T : ModelShape
     {
         using var log = HistoryLog.Open();
+        log.Bring(this);
+        log.Bring(given);
         var result = operation();
         var record = log.Find(result);
         if (this is T same && record is null && !result.IsNull && result.IsEqual(Shape))
@@ -224,7 +280,7 @@ public abstract partial class ModelShape
         if (TopoUtil.IsNothing(result))
             return CopyAttributesTo(zero());
         var held = holdResult || result.IsCompound() ? result : TopoUtil.MakeCompound([result]);
-        return (T)CopyAttributesTo(make(held)).MadeBy(record);
+        return (T)CopyAttributesTo(make(held)).MadeBy(record, rule, name);
     }
 }
 

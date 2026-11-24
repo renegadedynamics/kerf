@@ -817,16 +817,16 @@ public class HoleTests
     [Fact]
     public void A_through_hole_records_what_it_made_as_a_blind_one_does()
     {
-        // The cut's history: the hole's wall is what the tool brought in (Select.Last), and the rims where it met the
+        // The cut's history: the hole's wall is what the tool brought in (Select.Last).Value, and the rims where it met the
         // plate are new, two through (top and bottom) and one blind, as a hole cut by hand with the object records
         var through = CutHole(Plate, [Top], 2).Value;
         Assert.NotNull(through.History);
-        Assert.Contains(through.Faces(Select.Last), f => f.GeomType == GeomType.Cylinder);
-        Assert.Equal(2, through.Edges(Select.New).Where(GeomType.Circle).Count);
+        Assert.Contains(through.Faces(Select.Last).Value, f => f.GeomType == GeomType.Cylinder);
+        Assert.Equal(2, through.Edges(Select.New).Value.Where(GeomType.Circle).Count);
         var blind = CutHole(Plate, [Top], 2, depth: 4).Value;
         var byHand = Plate.Subtract(Top * new Hole(2, 4)).Value;
-        Assert.Equal(byHand.Faces(Select.Last).Count, blind.Faces(Select.Last).Count);
-        Assert.Equal(byHand.Edges(Select.New).Count, blind.Edges(Select.New).Count);
+        Assert.Equal(byHand.Faces(Select.Last).Value.Count, blind.Faces(Select.Last).Value.Count);
+        Assert.Equal(byHand.Edges(Select.New).Value.Count, blind.Edges(Select.New).Value.Count);
     }
 
     [Fact]
@@ -836,26 +836,26 @@ public class HoleTests
         // top (radius 4) and the bottom (radius 2) new, as the object cut by hand to the plate's depth records
         var bored = CutCounterBoreHole(Plate, [Top], 2, 4, 3).Value;
         var boredByHand = Plate.Subtract(Top * new CounterBoreHole(2, 4, 3, 10)).Value;
-        Assert.Equal(3, bored.Faces(Select.Last).Count);
-        Assert.Equal(boredByHand.Faces(Select.Last).Count, bored.Faces(Select.Last).Count);
-        Assert.Equal([2.0, 4.0], bored.Edges(Select.New).Where(GeomType.Circle).Select(e => e.Radius).Order());
+        Assert.Equal(3, bored.Faces(Select.Last).Value.Count);
+        Assert.Equal(boredByHand.Faces(Select.Last).Value.Count, bored.Faces(Select.Last).Value.Count);
+        Assert.Equal([2.0, 4.0], bored.Edges(Select.New).Value.Where(GeomType.Circle).Select(e => e.Radius).Order());
         // Countersunk through at 90 degrees: the cone and the hole's wall, Last; the rim at the bottom, radius 2, new. The
         // rim at the top, radius 4, is the cone's own edge, where it is widest, so it is the tool's
         var sunk = CutCounterSinkHole(Plate, [Top], 2, 4, 90).Value;
-        Assert.Equal(2, sunk.Faces(Select.Last).Count);
-        Assert.Contains(sunk.Faces(Select.Last), f => f.GeomType == GeomType.Cone);
-        Assert.Equal([2.0], sunk.Edges(Select.New).Where(GeomType.Circle).Select(e => e.Radius));
+        Assert.Equal(2, sunk.Faces(Select.Last).Value.Count);
+        Assert.Contains(sunk.Faces(Select.Last).Value, f => f.GeomType == GeomType.Cone);
+        Assert.Equal([2.0], sunk.Edges(Select.New).Value.Where(GeomType.Circle).Select(e => e.Radius));
         // From the channel's inner face, with the far arm behind the start inside the outline, the hole starts at its start
         // plane: its rim there is the tool's (Last), and only the rim on the outer face is new
         var arm = CutHole(Channel, [InnerFace], 2).Value;
-        Assert.Single(arm.Edges(Select.New).Where(GeomType.Circle));
+        Assert.Single(arm.Edges(Select.New).Value.Where(GeomType.Circle));
         // Three holes at once: their walls Last, as for three cut by hand at once, and their six rims, top and bottom, new
         Location[] three = [At(-10, 0, 5), Top, At(10, 0, 5)];
         var holes = CutHole(Plate, three, 2).Value;
         var holesByHand = Plate.Subtract(three.Select(l => (l * new Hole(2, 10)).Shape)).Value;
-        Assert.Equal(holesByHand.Faces(Select.Last).Count, holes.Faces(Select.Last).Count);
-        Assert.All(holes.Faces(Select.Last), f => Assert.Equal(GeomType.Cylinder, f.GeomType));
-        Assert.Equal(6, holes.Edges(Select.New).Where(GeomType.Circle).Count);
+        Assert.Equal(holesByHand.Faces(Select.Last).Value.Count, holes.Faces(Select.Last).Value.Count);
+        Assert.All(holes.Faces(Select.Last).Value, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+        Assert.Equal(6, holes.Edges(Select.New).Value.Where(GeomType.Circle).Count);
     }
 
     // ---- What can't be cut as asked: a coded failure, never a throw or the part unchanged ----

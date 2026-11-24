@@ -52,7 +52,7 @@ public static partial class Operations
     /// one face runs smoothly into another (unless square to both), has no one face, and fails.
     /// </para>
     /// <para>
-    /// The holes are cut by one <see cref="Part.Subtract(IEnumerable{Shape})"/>, so the result's
+    /// The holes are cut by one <see cref="Part.Subtract(IEnumerable{IShape})"/>, so the result's
     /// <see cref="ModelShape.History"/> is that cut's: <see cref="Select.Last"/> gives the holes' walls and floors, and
     /// <see cref="Select.New"/> the edges where they meet the part. If the holes take away a whole solid of the part, or
     /// split one, the result carries the warning <see cref="ModelingDiagnostics.HoleChangedSolids"/>.

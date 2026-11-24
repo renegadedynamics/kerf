@@ -6,13 +6,13 @@ namespace Kerf.Modeling;
 public static partial class Operations
 {
     /// <summary>The part mirrored about a plane (by default Plane.XZ).</summary>
-    public static Part Mirror(Part obj, Plane? about = null) => Mirror([(Shape)obj], about).As<Part>();
+    public static Part Mirror(Part obj, Plane? about = null) => MirrorCore([(Shape)obj], [obj], about).As<Part>();
 
     /// <summary>The sketch mirrored about a plane (by default Plane.XZ).</summary>
-    public static Sketch Mirror(Sketch obj, Plane? about = null) => Mirror([(Shape)obj], about).As<Sketch>();
+    public static Sketch Mirror(Sketch obj, Plane? about = null) => MirrorCore([(Shape)obj], [obj], about).As<Sketch>();
 
     /// <summary>The curve mirrored about a plane (by default Plane.XZ).</summary>
-    public static Curve Mirror(Curve obj, Plane? about = null) => Mirror([(Shape)obj], about).As<Curve>();
+    public static Curve Mirror(Curve obj, Plane? about = null) => MirrorCore([(Shape)obj], [obj], about).As<Curve>();
 
     /// <summary>The part scaled by a factor about <paramref name="about"/> or, by default, its location.</summary>
     public static Part Scale(Part obj, double by, Point3D? about = null) => Scale([(Shape)obj], by, about).As<Part>();

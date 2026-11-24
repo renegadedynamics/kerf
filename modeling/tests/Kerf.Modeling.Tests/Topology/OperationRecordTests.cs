@@ -18,12 +18,12 @@ public class OperationRecordTests
         var box = new Box(1, 2, 3);
         Assert.NotNull(box.History);
         Assert.Empty(box.History!.Before);
-        Assert.Equal(6, box.Faces(Select.New).Count);
-        Assert.Equal(12, box.Edges(Select.Last).Count);
-        Assert.Equal(4, Profile.Edges(Select.New).Count);
-        Assert.Equal(2, new Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Vertices(Select.New).Count);
+        Assert.Equal(6, box.Faces(Select.New).Value.Count);
+        Assert.Equal(12, box.Edges(Select.Last).Value.Count);
+        Assert.Equal(4, Profile.Edges(Select.New).Value.Count);
+        Assert.Equal(2, new Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Vertices(Select.New).Value.Count);
         // Moved, it still is
-        Assert.Equal(8, (new Pos(5, 5, 5) * new Box(1, 2, 3)).Vertices(Select.New).Count);
+        Assert.Equal(8, (new Pos(5, 5, 5) * new Box(1, 2, 3)).Vertices(Select.New).Value.Count);
     }
 
     // ---- extrusions ----
@@ -34,15 +34,15 @@ public class OperationRecordTests
         foreach (var clean in new[] { true, false })
         {
             var block = Ops.Extrude(Profile, 5, new Ops.ExtrudeOptions { Clean = clean }).Value;
-            var made = block.Faces(Select.New);
+            var made = block.Faces(Select.New).Value;
             // the four sides and the top; the bottom is the profile itself
             Assert.Equal(5, made.Count);
             Assert.DoesNotContain(made, f => f.Center().Z < 1e-9);
             // the sides' edges and the top's, not the profile's
-            var rim = block.Edges(Select.New);
+            var rim = block.Edges(Select.New).Value;
             Assert.Equal(8, rim.Count);
             Assert.All(rim, e => Assert.True(e.Center().Z > 1e-9));
-            Assert.Equal(4, block.Vertices(Select.New).Count);
+            Assert.Equal(4, block.Vertices(Select.New).Value.Count);
             // what the profile's edges made: the sides
             Assert.All(Profile.Edges(), e => Assert.Single(block.History!.Generated(e), s => s.IsFace()));
         }
@@ -54,9 +54,9 @@ public class OperationRecordTests
     {
         var holed = Ops.Extrude(Profile - new Circle(2), 5).Value;
         Assert.Equal(7, holed.Faces().Count);
-        Assert.Equal(6, holed.Faces(Select.New).Count);
-        Assert.DoesNotContain(holed.Faces(Select.New), f => f.Center().Z < 1e-9);
-        Assert.Equal(10, holed.Edges(Select.New).Count);
+        Assert.Equal(6, holed.Faces(Select.New).Value.Count);
+        Assert.DoesNotContain(holed.Faces(Select.New).Value, f => f.Center().Z < 1e-9);
+        Assert.Equal(10, holed.Edges(Select.New).Value.Count);
     }
 
     [Fact]
@@ -64,8 +64,8 @@ public class OperationRecordTests
     {
         // the profile is inside, gone
         var both = Ops.Extrude(Profile, 5, new Ops.ExtrudeOptions { Both = true }).Value;
-        Assert.Equal(6, both.Faces(Select.New).Count);
-        Assert.Equal(12, both.Edges(Select.New).Count);
+        Assert.Equal(6, both.Faces(Select.New).Value.Count);
+        Assert.Equal(12, both.Edges(Select.New).Value.Count);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class OperationRecordTests
     {
         var target = new Pos(z: 10) * new Box(30, 30, 2);
         var block = Ops.Extrude(Profile, Until.Next, target).Value;
-        var made = block.Faces(Select.New);
+        var made = block.Faces(Select.New).Value;
         Assert.Equal(5, made.Count);
         Assert.Contains(made, f => Math.Abs(f.Center().Z - 9) < 1e-6);
         Assert.DoesNotContain(made, f => f.Center().Z < 1e-9);
@@ -83,8 +83,8 @@ public class OperationRecordTests
     public void ARelocatedExtrusionAnswersWhereItIs()
     {
         var block = new Pos(100, 0, 0) * Ops.Extrude(Profile, 5).Value;
-        Assert.Equal(5, block.Faces(Select.New).Count);
-        Assert.All(block.Faces(Select.New), f => Assert.True(f.Center().X > 90));
+        Assert.Equal(5, block.Faces(Select.New).Value.Count);
+        Assert.All(block.Faces(Select.New).Value, f => Assert.True(f.Center().X > 90));
     }
 
     // ---- revolutions ----
@@ -94,13 +94,13 @@ public class OperationRecordTests
     {
         var quarter = Ops.Revolve(new Pos(x: 20) * Profile, Axis.Y, 90).Value;
         // the four sides and the end; the start is the profile's copy
-        Assert.Equal(5, quarter.Faces(Select.New).Count);
-        Assert.Equal(8, quarter.Edges(Select.New).Count);
+        Assert.Equal(5, quarter.Faces(Select.New).Value.Count);
+        Assert.Equal(8, quarter.Edges(Select.New).Value.Count);
         var whole = Ops.Revolve(new Pos(x: 20) * Profile, Axis.Y).Value;
-        Assert.Equal(4, whole.Faces(Select.New).Count);
+        Assert.Equal(4, whole.Faces(Select.New).Value.Count);
         // its seams are the profile's edges, copied
-        Assert.Equal(4, whole.Edges(Select.New).Count);
-        Assert.Empty(whole.Vertices(Select.New));
+        Assert.Equal(4, whole.Edges(Select.New).Value.Count);
+        Assert.Empty(whole.Vertices(Select.New).Value);
     }
 
     // ---- offsets and mirrors ----
@@ -110,8 +110,8 @@ public class OperationRecordTests
     {
         var grown = Ops.Offset(new Box(10, 10, 10), 1).Value;
         Assert.Equal(26, grown.Faces().Count);
-        Assert.Equal(26, grown.Faces(Select.New).Count);
-        Assert.Equal(26, grown.Faces(Select.Last).Count);
+        Assert.Equal(26, grown.Faces(Select.New).Value.Count);
+        Assert.Equal(26, grown.Faces(Select.Last).Value.Count);
     }
 
     /// <summary>A mirror's copy is its input's faces mirrored, each modified from one: nothing is new.</summary>
@@ -121,8 +121,8 @@ public class OperationRecordTests
         var box = new Box(10, 10, 10);
         var mirrored = Ops.Mirror(box, Plane.YZ.Offset(10));
         Assert.NotNull(mirrored.History);
-        Assert.Empty(mirrored.Faces(Select.New));
-        Assert.Empty(mirrored.Faces(Select.Last));
+        Assert.Empty(mirrored.Faces(Select.New).Value);
+        Assert.Empty(mirrored.Faces(Select.Last).Value);
         Assert.All(box.Faces(), f =>
         {
             var image = Assert.Single(mirrored.History!.Modified(f));
@@ -152,19 +152,24 @@ public class OperationRecordTests
 
     [Theory]
     [MemberData(nameof(Unrecorded))]
-    public void WithoutARecordTheAnswerIsEmptyAndSaysWhy(string name)
+    public void WithoutARecordTheAnswerIsAFailureThatSaysWhy(string name)
     {
         var made = Make(name);
         Assert.Null(made.History);
         using var warnings = Warnings.Capture();
-        Assert.Empty(made.Faces(Select.New));
-        Assert.Empty(made.Edges(Select.Last));
-        Assert.NotEmpty(made.Faces(Select.All));
-        Assert.Equal(2, warnings.Raised.Count);
-        Assert.All(warnings.Raised, w => Assert.Equal(ModelingDiagnostics.NoHistory, w.Code));
-        Assert.Contains("has no record of the operation that made it", warnings.Messages[0]);
-        Assert.StartsWith("Select.New", warnings.Messages[0]);
-        Assert.StartsWith("Select.Last", warnings.Messages[1]);
+        var faces = made.Faces(Select.New);
+        var edges = made.Edges(Select.Last);
+        // Unknown is a failure, never an empty list that would read as "none"
+        Assert.False(faces.IsSuccess);
+        Assert.False(edges.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.NoHistory, faces.Error!.Code);
+        Assert.Equal(ModelingDiagnostics.NoHistory, edges.Error!.Code);
+        Assert.Contains("has no record of the operation that made it", faces.Error.Message);
+        Assert.StartsWith("Select.New", faces.Error.Message);
+        Assert.StartsWith("Select.Last", edges.Error.Message);
+        Assert.NotEmpty(made.Faces());
+        // Said once, in the result, not into a scope as well
+        Assert.Empty(warnings.Raised);
     }
 
     [Fact]
@@ -177,16 +182,16 @@ public class OperationRecordTests
     {
         var box = new Box(10, 10, 10);
         var top = box.Edges().GroupBy(Axis.Z).Last();
-        Assert.Equal(4, Ops.Fillet(top, 1).Value.Faces(Select.New).Count);
-        Assert.Equal(12, Ops.Fillet(top, 1).Value.Edges(Select.New).Count);
-        Assert.Equal(4, Ops.Chamfer(top, 1).Value.Faces(Select.New).Count);
+        Assert.Equal(4, Ops.Fillet(top, 1).Value.Faces(Select.New).Value.Count);
+        Assert.Equal(12, Ops.Fillet(top, 1).Value.Edges(Select.New).Value.Count);
+        Assert.Equal(4, Ops.Chamfer(top, 1).Value.Faces(Select.New).Value.Count);
         var cut = box - new Cylinder(2, 20);
-        Assert.Empty(cut.Faces(Select.New));
-        Assert.Single(cut.Faces(Select.Last));
-        Assert.Equal(2, cut.Edges(Select.New).Count);
+        Assert.Empty(cut.Faces(Select.New).Value);
+        Assert.Single(cut.Faces(Select.Last).Value);
+        Assert.Equal(2, cut.Edges(Select.New).Value.Count);
         var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.5);
-        Assert.Equal(4, Ops.Draft(sides, Plane.XY, 5).Value.Faces(Select.New).Count);
+        Assert.Equal(4, Ops.Draft(sides, Plane.XY, 5).Value.Faces(Select.New).Value.Count);
         var loft = Ops.Loft([Profile, new Pos(z: 10) * new Circle(3)]).Value;
-        Assert.Equal(loft.Faces().Count, loft.Faces(Select.New).Count);
+        Assert.Equal(loft.Faces().Count, loft.Faces(Select.New).Value.Count);
     }
 }

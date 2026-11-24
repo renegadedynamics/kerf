@@ -220,18 +220,22 @@ public class Kerf.Modeling.Curve : ModelShape, IEquatable<ModelShape>, IShape, I
   public Curve(Shape shape, string label = "", Color? color = default)
   public Location LocationAt(double position)
   public Point3D PositionAt(double position)
-  public Result<Curve> Add(params IEnumerable<Shape> others)
+  public Result<Curve> Add(params IEnumerable<IShape> others)
   public Result<Curve> Add<T>(IEnumerable<T> others)
-  public Result<Curve> Common(params IEnumerable<Shape> others)
+  public Result<Curve> Common(params IEnumerable<IShape> others)
   public Result<Curve> Common<T>(IEnumerable<T> others)
-  public Result<Curve> Subtract(params IEnumerable<Shape> others)
+  public Result<Curve> Subtract(params IEnumerable<IShape> others)
   public Result<Curve> Subtract<T>(IEnumerable<T> others)
   public Vector3D TangentAt(double position)
-  public override ShapeList<Wire> Wires(Select select = Select.All)
+  public override Result<ShapeList<Wire>> Wires(Select select)
+  public override ShapeList<Wire> Wires()
+  public static Curve op_Addition(Curve a, Curve b)
   public static Curve op_Addition(Curve a, IEnumerable<ModelShape> b)
   public static Curve op_Addition(Curve a, IEnumerable<Shape> b)
   public static Curve op_Addition(Curve a, Shape b)
+  public static Curve op_BitwiseAnd(Curve a, Curve b)
   public static Curve op_BitwiseAnd(Curve a, Shape b)
+  public static Curve op_Subtraction(Curve a, Curve b)
   public static Curve op_Subtraction(Curve a, IEnumerable<ModelShape> b)
   public static Curve op_Subtraction(Curve a, IEnumerable<Shape> b)
   public static Curve op_Subtraction(Curve a, Shape b)
@@ -318,6 +322,7 @@ public static class Kerf.Modeling.EdgeExtensions
   public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, Edge other, double tolerance = 1E-06)
   public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, double tolerance = 1E-06)
   public static bool GeomEqual(this Edge self, Edge other, double tolerance = 1E-06, int numInterpolationPoints = 5)
+  public static bool MeetsSmoothly(this Edge self, Edge other)
   public static bool get_IsInfinite(Edge self)
 public sealed class Kerf.Modeling.EdgeMesh
   public GeomType Type { get; }
@@ -678,6 +683,11 @@ public class Kerf.Modeling.LocationList : IEnumerable, IEnumerable<Location>, IR
   public IEnumerator<Location> GetEnumerator()
 public class Kerf.Modeling.Locations : LocationList, IEnumerable, IEnumerable<Location>, IReadOnlyCollection<Location>, IReadOnlyList<Location>
   public Locations(params IEnumerable<object> points)
+[Flags] public enum Kerf.Modeling.MadeByIncluding
+  Own = 0
+  Shared = 1
+  Generated = 2
+  Copies = 4
 public sealed class Kerf.Modeling.MeshNode
   public Color? Color { get; }
   public IReadOnlyList<MeshNode> Children { get; }
@@ -719,12 +729,24 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public ShapeType ShapeType { get; }
   public bool ForConstruction { get; }
   public string Label { get; }
+  public Result<ShapeList<Edge>> Edges(Select select)
+  public Result<ShapeList<Edge>> EdgesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Edge>> EdgesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Face>> Faces(Select select)
+  public Result<ShapeList<Face>> FacesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Face>> FacesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Shell>> Shells(Select select)
+  public Result<ShapeList<Solid>> Solids(Select select)
+  public Result<ShapeList<T>> Trace<T>(T subShape, ModelShape maker)
+  public Result<ShapeList<Vertex>> Vertices(Select select)
+  public Result<ShapeList<Vertex>> VerticesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Vertex>> VerticesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
   public Shape AsShape()
-  public ShapeList<Edge> Edges(Select select = Select.All)
-  public ShapeList<Face> Faces(Select select = Select.All)
-  public ShapeList<Shell> Shells(Select select = Select.All)
-  public ShapeList<Solid> Solids(Select select = Select.All)
-  public ShapeList<Vertex> Vertices(Select select = Select.All)
+  public ShapeList<Edge> Edges()
+  public ShapeList<Face> Faces()
+  public ShapeList<Shell> Shells()
+  public ShapeList<Solid> Solids()
+  public ShapeList<Vertex> Vertices()
   public bool Equals(ModelShape? other)
   public override bool Equals(object? obj)
   public override int GetHashCode()
@@ -748,7 +770,8 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public static Wire op_Explicit(ModelShape model)
   public static bool op_Equality(ModelShape? a, ModelShape? b)
   public static bool op_Inequality(ModelShape? a, ModelShape? b)
-  public virtual ShapeList<Wire> Wires(Select select = Select.All)
+  public virtual Result<ShapeList<Wire>> Wires(Select select)
+  public virtual ShapeList<Wire> Wires()
 public static class Kerf.Modeling.ModelShapeOperations
   public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Location> locations, T s)
   public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Plane> planes, T s)
@@ -791,12 +814,15 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LimitNotReached { get; }
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
+  public static DiagnosticCode MadeByShared { get; }
+  public static DiagnosticCode MadeByUnknown { get; }
   public static DiagnosticCode MixedDimensions { get; }
   public static DiagnosticCode NoFaces { get; }
   public static DiagnosticCode NoHistory { get; }
   public static DiagnosticCode NoRegions { get; }
   public static DiagnosticCode NoSolution { get; }
   public static DiagnosticCode NotCleaned { get; }
+  public static DiagnosticCode NotInHistory { get; }
   public static DiagnosticCode ObjectFailed { get; }
   public static DiagnosticCode OffsetFailed { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
@@ -1047,19 +1073,22 @@ public class Kerf.Modeling.Part : ModelShape, IEquatable<ModelShape>, IShape, IS
   public Part(IEnumerable<Shape> shapes, string label = "", Color? color = default)
   public Part(IEnumerable<Solid> solids, string label = "", Color? color = default)
   public Part(Shape shape, string label = "", Color? color = default)
-  public Result<Part> Add(params IEnumerable<Shape> others)
+  public Result<Part> Add(params IEnumerable<IShape> others)
   public Result<Part> Add<T>(IEnumerable<T> others)
-  public Result<Part> Common(params IEnumerable<Shape> others)
+  public Result<Part> Common(params IEnumerable<IShape> others)
   public Result<Part> Common<T>(IEnumerable<T> others)
-  public Result<Part> Subtract(params IEnumerable<Shape> others)
+  public Result<Part> Subtract(params IEnumerable<IShape> others)
   public Result<Part> Subtract<T>(IEnumerable<T> others)
   public static Part op_Addition(Part a, IEnumerable<ModelShape> b)
   public static Part op_Addition(Part a, IEnumerable<Shape> b)
+  public static Part op_Addition(Part a, Part b)
   public static Part op_Addition(Part a, Shape b)
   public static Part op_BitwiseAnd(Part a, IEnumerable<Shape> b)
+  public static Part op_BitwiseAnd(Part a, Part b)
   public static Part op_BitwiseAnd(Part a, Shape b)
   public static Part op_Subtraction(Part a, IEnumerable<ModelShape> b)
   public static Part op_Subtraction(Part a, IEnumerable<Shape> b)
+  public static Part op_Subtraction(Part a, Part b)
   public static Part op_Subtraction(Part a, Shape b)
 public sealed class Kerf.Modeling.Plane : IEquatable<Plane>, IFormattable, IGeometry
   public Plane(Axis axis, Vector3D? xDir = default)
@@ -1242,7 +1271,6 @@ public enum Kerf.Modeling.Sagitta
 public class Kerf.Modeling.SagittaArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public SagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
 public enum Kerf.Modeling.Select
-  All = 0
   Last = 1
   New = 2
 public sealed class Kerf.Modeling.Selector : IEquatable<Selector>
@@ -1556,20 +1584,23 @@ public class Kerf.Modeling.Sketch : ModelShape, IEquatable<ModelShape>, IShape, 
   public Sketch(IEnumerable<Face> faces, string label = "", Color? color = default)
   public Sketch(IEnumerable<Shape> shapes, string label = "", Color? color = default)
   public Sketch(Shape shape, string label = "", Color? color = default)
-  public Result<Sketch> Add(params IEnumerable<Shape> others)
+  public Result<Sketch> Add(params IEnumerable<IShape> others)
   public Result<Sketch> Add<T>(IEnumerable<T> others)
-  public Result<Sketch> Common(params IEnumerable<Shape> others)
+  public Result<Sketch> Common(params IEnumerable<IShape> others)
   public Result<Sketch> Common<T>(IEnumerable<T> others)
-  public Result<Sketch> Subtract(params IEnumerable<Shape> others)
+  public Result<Sketch> Subtract(params IEnumerable<IShape> others)
   public Result<Sketch> Subtract<T>(IEnumerable<T> others)
   public static Sketch op_Addition(Sketch a, IEnumerable<ModelShape> b)
   public static Sketch op_Addition(Sketch a, IEnumerable<Shape> b)
   public static Sketch op_Addition(Sketch a, Shape b)
+  public static Sketch op_Addition(Sketch a, Sketch b)
   public static Sketch op_BitwiseAnd(Sketch a, IEnumerable<Shape> b)
   public static Sketch op_BitwiseAnd(Sketch a, Shape b)
+  public static Sketch op_BitwiseAnd(Sketch a, Sketch b)
   public static Sketch op_Subtraction(Sketch a, IEnumerable<ModelShape> b)
   public static Sketch op_Subtraction(Sketch a, IEnumerable<Shape> b)
   public static Sketch op_Subtraction(Sketch a, Shape b)
+  public static Sketch op_Subtraction(Sketch a, Sketch b)
 public sealed class Kerf.Modeling.SkipClean : IDisposable
   public SkipClean()
   public static bool Clean { get; }

@@ -1,0 +1,309 @@
+// What a step made, asked of an object made from it through later steps (Swarf's request 27; the owner's rulings on 27(b),
+// 24 November 2026): each ruling its own test, and "unknown" told from "none".
+using Kerf.Geometry;
+using Ops = Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests.Topology;
+
+using Kerf.Modeling;
+
+public class MadeByTests
+{
+    // Request 27's example: a 60 × 40 × 10 plate, its top at z = 5, and a 20 × 10 boss extruded 8 mm onto it
+    private static readonly Box Plate = new(60, 40, 10);
+
+    private static Part Boss(double x = 0, double y = 0, double width = 20, double depth = 10) =>
+        Ops.Extrude(new Pos(x, y, 5) * new Rectangle(width, depth), 8).Value;
+
+    private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
+
+    [Fact]
+    public void WhatTheBossMadeIsFollowedThroughTheFilletAfterIt()
+    {
+        var boss = Boss();
+        var joined = Plate + boss;
+        // The boss's top edges, rounded
+        var top = joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13));
+        Assert.Equal(4, top.Count);
+        var rounded = Ops.Fillet(top, 1).Value;
+
+        // Swarf's boss node is the extrusion and its join: what they made is its four walls and its top, trimmed
+        var made = rounded.FacesMadeBy([boss, joined]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Empty(made.Diagnostics);
+        Assert.Equal(5, made.Value.Count);
+        Assert.Single(made.Value, f => Near(f.Center().Z, 13));
+        Assert.True(made.Value.Single(f => Near(f.Center().Z, 13)).Area < 200 - 1e-6);   // trimmed by the fillet
+        Assert.Equal(4, made.Value.Count(f => f.GeomType == GeomType.Plane && Math.Abs(f.NormalAt().Z) < 1e-9));
+
+        // The fillet's faces, generated from the boss's edges, on request
+        var withRounds = rounded.FacesMadeBy([boss, joined], MadeByIncluding.Generated).Value;
+        Assert.Equal(9, withRounds.Count);
+        Assert.Equal(4, withRounds.Count(f => f.GeomType == GeomType.Cylinder));
+
+        // The join made no face; the fillet made its four rounds; the plate's faces stay the plate's
+        Assert.Empty(rounded.FacesMadeBy(joined).Value);
+        Assert.Equal(4, rounded.FacesMadeBy(rounded).Value.Count);
+        Assert.Equal(6, rounded.FacesMadeBy(Plate).Value.Count);
+        // Every face is someone's: the plate's six, the boss's five, the fillet's four
+        Assert.Equal(15, rounded.Faces().Count);
+    }
+
+    [Fact]
+    public void AMadeBySelectionCanBeFilletedAndKeepsItsObject()
+    {
+        var boss = Boss();
+        var joined = Plate + boss;
+        var edges = joined.EdgesMadeBy(boss).Value;
+        Assert.Same(joined, edges.Origin);
+    }
+
+    // ---- ruling 1: shared faces ----
+
+    [Fact]
+    public void AFaceMergedFromTwoStepsIsLeftOutAndSaid()
+    {
+        // The boss flush with the plate's +X side: its wall there and the plate's side merge into one face
+        var boss = Boss(x: 20);
+        var joined = Plate + boss;
+        var side = joined.Faces().Single(f => Near(f.Center().X, 30));
+        Assert.True(side.Area > 400 - 1e-6);   // the plate's 400 and the boss's 80, one face
+
+        var made = joined.FacesMadeBy([boss, joined]);
+        Assert.True(made.IsSuccess);
+        Assert.Equal(4, made.Value.Count);   // three walls and the top
+        Assert.DoesNotContain(made.Value, f => f.IsSame(side));
+        var said = Assert.Single(made.Diagnostics);
+        Assert.Equal(ModelingDiagnostics.MadeByShared, said.Code);
+        Assert.False(said.IsError);
+        Assert.True(Assert.Single(said.Shapes).IsSame(side));
+
+        // Included on request, and then nothing to say
+        var including = joined.FacesMadeBy([boss, joined], MadeByIncluding.Shared);
+        Assert.Equal(5, including.Value.Count);
+        Assert.Empty(including.Diagnostics);
+        // The plate's side is shared with the boss as well
+        Assert.Single(joined.FacesMadeBy(Plate).Diagnostics);
+    }
+
+    [Fact]
+    public void ABossFlushWithACornerSharesTwoFaces()
+    {
+        var boss = Boss(x: 20, y: 15);
+        var joined = Plate + boss;
+        var made = joined.FacesMadeBy(boss);
+        Assert.Equal(3, made.Value.Count);   // two walls and the top
+        Assert.Equal(2, Assert.Single(made.Diagnostics).Shapes.Length);
+        // The corner edge, merged likewise from the plate's and the boss's
+        var edges = joined.EdgesMadeBy(boss);
+        Assert.Contains(edges.Diagnostics, d => d.Code == ModelingDiagnostics.MadeByShared);
+    }
+
+    // ---- ruling 2: credit to the step that made it ----
+
+    [Fact]
+    public void AJoinCreditsTheSameFacesWhicheverOperandIsWhich()
+    {
+        var boss = Boss();
+        var plateFirst = Plate + boss;
+        var bossFirst = boss + Plate;
+        foreach (var joined in new[] { plateFirst, bossFirst })
+        {
+            var bosses = joined.FacesMadeBy(boss).Value;
+            Assert.Equal(5, bosses.Count);
+            Assert.Equal(boss.Faces().Where(f => f.Center().Z > 5 + 1e-9).Sum(f => f.Area), bosses.Sum(f => f.Area), 6);
+            Assert.Equal(6, joined.FacesMadeBy(Plate).Value.Count);
+            // The join made only what it truly created: no face
+            Assert.Empty(joined.FacesMadeBy(joined).Value);
+        }
+        // An intersection likewise keeps each face its maker's
+        var cutter = new Pos(20, 0, 0) * new Box(40, 10, 20);
+        var common = Plate & cutter;
+        Assert.Empty(common.FacesMadeBy(common).Value);
+        Assert.Equal(3, common.FacesMadeBy(Plate).Value.Count);    // its +X side, top and bottom
+        Assert.Equal(3, common.FacesMadeBy(cutter).Value.Count);   // its -X side and its sides in Y
+        Assert.Equal(3, (cutter & Plate).FacesMadeBy(Plate).Value.Count);
+    }
+
+    [Fact]
+    public void ACutMakesThePocketAndTheTargetKeepsItsFaces()
+    {
+        var tool = Ops.Extrude(new Pos(0, 0, 5) * new Rectangle(20, 10), -3).Value;
+        var pocketed = Plate - tool;
+        var pocket = pocketed.FacesMadeBy(pocketed).Value;
+        Assert.Equal(5, pocket.Count);   // four walls and the floor
+        Assert.Single(pocket, f => Near(f.Center().Z, 2));
+        // The plate's six faces are still the plate's, its top with the pocket's opening in it
+        var plates = pocketed.FacesMadeBy(Plate).Value;
+        Assert.Equal(6, plates.Count);
+        Assert.Equal(60 * 40 - 20 * 10, plates.Single(f => Near(f.Center().Z, 5)).Area, 6);
+        // The tool made none of the result: the cut made what it left. That is none, not unknown
+        var tools = pocketed.FacesMadeBy(tool);
+        Assert.True(tools.IsSuccess);
+        Assert.Empty(tools.Value);
+    }
+
+    // ---- ruling 3: copies ----
+
+    [Fact]
+    public void AMirrorsCopiesAreItsOwnAndRememberWhatTheyCopy()
+    {
+        var boss = Boss(x: 15);
+        var mirrored = Ops.Mirror(boss, Plane.YZ);
+        var both = Plate + boss + mirrored;
+        Assert.Equal(5, both.FacesMadeBy(boss).Value.Count);
+        Assert.Equal(5, both.FacesMadeBy(mirrored).Value.Count);
+        var withCopies = both.FacesMadeBy(boss, MadeByIncluding.Copies).Value;
+        Assert.Equal(10, withCopies.Count);
+        Assert.Equal(5, withCopies.Count(f => f.Center().X < 0));
+    }
+
+    [Fact]
+    public void APatternsCopiesAreItsOwnAndRememberWhatTheyCopy()
+    {
+        var boss = Boss(width: 10);
+        // Swarf's way: the boss itself, and copies of it at the other places
+        var copies = new[] { new Location(new Vector3D(-20, 0, 0)), new Location(new Vector3D(20, 0, 0)) } * boss;
+        var patterned = Plate + boss + copies;
+        Assert.Equal(5, patterned.FacesMadeBy(boss).Value.Count);
+        Assert.Equal(15, patterned.FacesMadeBy(boss, MadeByIncluding.Copies).Value.Count);
+        // One step made every copy
+        Assert.Equal(10, patterned.FacesMadeBy(copies[0]).Value.Count);
+        Assert.Equal(10, patterned.FacesMadeBy(copies[1]).Value.Count);
+        // One place is a move, not a copy: what it moves stays the boss's
+        var moved = new Location(new Vector3D(0, 10, 0)) * boss;
+        Assert.Equal(5, (Plate + moved).FacesMadeBy(boss).Value.Count);
+    }
+
+    // ---- unknown is not none ----
+
+    [Fact]
+    public void AChainThroughAShapeWithNoRecordIsUnknown()
+    {
+        // A boss given as its kernel shape brings no record: what came from it might be anything's
+        var boss = Boss();
+        var joined = Plate + (Shape)boss;
+        var made = joined.FacesMadeBy(Plate);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, made.Error!.Code);
+        Assert.Equal(5, made.Error.Shapes.Length);
+        // What the join made is known: the unknown faces came from before it
+        Assert.True(joined.FacesMadeBy(joined).IsSuccess);
+
+        // Given its shape, an object has no record, so it can't be asked of nor about
+        var given = new Part(boss.Shape);
+        Assert.Equal(ModelingDiagnostics.NoHistory, given.FacesMadeBy(boss).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.NoHistory, boss.FacesMadeBy(given).Error!.Code);
+        // A step this object wasn't made through is said, not answered "none"
+        Assert.Equal(ModelingDiagnostics.NotInHistory, Plate.FacesMadeBy(boss).Error!.Code);
+    }
+
+    [Fact]
+    public void SelectNewSaysUnknownApartFromNone()
+    {
+        // Unknown: given its shape, there is no record
+        var given = new Part(Solid.MakeBox(10, 10, 10));
+        var unknown = given.Faces(Select.New);
+        Assert.False(unknown.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.NoHistory, unknown.Error!.Code);
+        Assert.False(given.Edges(Select.Last).IsSuccess);
+        // None: a cylinder cut right through a box makes no new face, and that is an answer
+        var drilled = new Box(10, 10, 10) - new Cylinder(2, 20);
+        var none = drilled.Faces(Select.New);
+        Assert.True(none.IsSuccess);
+        Assert.Empty(none.Value);
+        Assert.Empty(none.Diagnostics);
+    }
+
+    // ---- the operations that record ----
+
+    [Fact]
+    public void WhatConsumesItsInputMakesAllOfIt()
+    {
+        var profile = new Rectangle(10, 20);
+        var path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30));
+        Part[] made =
+        [
+            Ops.Extrude(profile, 5, new Ops.ExtrudeOptions { Taper = 5 }).Value,
+            Ops.Sweep(profile, path).Value,
+            Ops.Thicken(profile, 2).Value,
+            Ops.Revolve(new Pos(20, 0, 0) * new Rectangle(4, 4), Axis.Y, 90).Value,
+        ];
+        foreach (var part in made)
+        {
+            var faces = part.FacesMadeBy(part);
+            Assert.True(faces.IsSuccess, faces.Error?.Message);
+            Assert.Equal(part.Faces().Count, faces.Value.Count);
+            Assert.Equal(part.Edges().Count, part.EdgesMadeBy(part).Value.Count);
+        }
+    }
+
+    [Fact]
+    public void AShellRecordsNothingSoWhatCameThroughItIsUnknown()
+    {
+        // The kernel's shell keeps the faces it doesn't open as copies it doesn't name: no record, so made-by says unknown
+        var box = new Box(20, 20, 20);
+        var top = box.Faces().Single(f => Near(f.Center().Z, 10));
+        var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [top] }).Value;
+        Assert.Null(shell.History);
+        var boxes = shell.FacesMadeBy(box);
+        Assert.False(boxes.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, boxes.Error!.Code);
+        Assert.Equal(11, boxes.Error.Shapes.Length);
+        // A step after it answers for what it made itself
+        var rounded = Ops.Fillet(shell.Edges().Where(e => Near(e.Center().Z, -10) && Near(Math.Abs(e.Center().X), 10)), 1).Value;
+        Assert.Equal(2, rounded.FacesMadeBy(rounded).Value.Count);
+    }
+
+    // ---- which end is which (request 22) ----
+
+    [Fact]
+    public void AnEdgesEndsAreTracedThroughATurnAndAFillet()
+    {
+        // A bar 60 × 10; its left upright edge's lower end, where a peg would be held
+        var bar = new Box(60, 10, 10);
+        var left = bar.Edges().Where(e => Near(e.Center().X, -30) && Near(e.Center().Y, -5)).Single();
+        var lowerEnd = left.Vertices().Single(v => Near(v.Point.Z, -5));
+
+        // Turned half round about Z and its far edges rounded: the edge now leftmost is the other end of the bar
+        var turned = bar.Rotate(Axis.Z, 180);
+        var far = turned.Edges().Where(e => Near(e.Center().X, -30) && Math.Abs(e.Center().Z) < 1e-6);
+        var rounded = Ops.Fillet(far, 1).Value;
+
+        var now = rounded.Edges().Single(e => Near(e.Center().X, 30) && Near(e.Center().Y, 5) && Math.Abs(e.Center().Z) < 1e-6);
+        var traced = rounded.Trace(now, bar);
+        Assert.True(traced.IsSuccess, traced.Error?.Message);
+        Assert.True(Assert.Single(traced.Value).IsSame(left));
+        // Its ends: the one now at (30, 5, -5) is the bar's lower end at (-30, -5, -5)
+        var end = rounded.Trace(now.Vertices().Single(v => Near(v.Point.Z, -5)), bar).Value;
+        Assert.True(Assert.Single(end).IsSame(lowerEnd));
+        // An edge the fillet made traces to none of the bar's
+        var round = rounded.Edges().First(e => e.GeomType == GeomType.Circle);
+        Assert.Empty(rounded.Trace(round, bar).Value);
+    }
+
+    // ---- whether two edges meet smoothly (request 20) ----
+
+    [Fact]
+    public void EdgesMeetSmoothlyRoundAFilletedBoxsTop()
+    {
+        var box = new Box(20, 20, 10);
+        var upright = box.Edges().Where(e => Math.Abs(e.TangentAt().Z) > 1 - 1e-9);
+        var rounded = Ops.Fillet(upright, 2).Value;
+        var top = rounded.Edges().Where(e => Near(e.Center().Z, 5)).ToList();
+        Assert.Equal(8, top.Count);
+        // The chain from one straight top edge runs round all eight, each meeting the next smoothly
+        var chain = new List<Edge> { top.First(e => e.GeomType == GeomType.Line) };
+        while (top.FirstOrDefault(e => !chain.Any(c => c.IsSame(e)) && e.MeetsSmoothly(chain[^1])) is { IsNull: false } next)
+            chain.Add(next);
+        Assert.Equal(8, chain.Count);
+        Assert.True(chain[^1].MeetsSmoothly(chain[0]));
+        // A box's own top edges meet at corners
+        var corner = box.Edges().Where(e => Near(e.Center().Z, 5)).ToList();
+        Assert.False(corner[0].MeetsSmoothly(corner.First(e => !e.IsSame(corner[0]) && e.Vertices().Any(v => corner[0].Vertices().Any(w => w.IsSame(v))))));
+        // Edges that don't meet don't meet smoothly
+        Assert.False(corner[0].MeetsSmoothly(corner.First(e => !e.Vertices().Any(v => corner[0].Vertices().Any(w => w.IsSame(v))))));
+        // Smooth either way round: the kernel's grade of a neighbour now finds the same chain
+        Assert.Equal(2, chain[0].ConnectedEdges(rounded, ContinuityLevel.C1).Count);
+    }
+}

@@ -188,6 +188,25 @@ public sealed class ModelHistory
     }
 
     /// <summary>
+    /// Whether this record names what became of every vertex, edge and face of <paramref name="consumed"/> in
+    /// <paramref name="result"/>: each is still there, or was rebuilt or generated into something that is. A profile an
+    /// operation builds its solid on (a tapered extrusion's) survives in the solid in some form, so one the record calls
+    /// removed was rebuilt without being named, and the record would call its rebuilt self new.
+    /// </summary>
+    internal bool NamesAllOf(IEnumerable<Shape> consumed, Shape result)
+    {
+        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        foreach (var sub in TrackedSubshapes(consumed))
+        {
+            if (sub.Type == ShapeType.Solid || present.Contains(sub))
+                continue;
+            if (!Modified(sub).Any(present.Contains) && !Generated(sub).Any(present.Contains))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
     /// This record extended with the knowledge that <paramref name="before"/> was rebuilt into
     /// <paramref name="after"/>: for what an algorithm did but doesn't say.
     /// </summary>

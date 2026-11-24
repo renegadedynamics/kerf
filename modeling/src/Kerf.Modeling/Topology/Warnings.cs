@@ -106,7 +106,7 @@ public sealed class WarningScope : IDisposable
     /// <see cref="Result{T}"/> (<c>Operations.Sweep</c>, a Boolean's <c>Add</c>, <c>Text</c>…) puts the warnings it raised
     /// in the result's <c>Diagnostics</c>, and every scope open around it collects them as well, so a caller that reads
     /// both sees each twice. Read the result's for the operation's own warnings, and the scope's for those no result
-    /// carries (the shorthands, <c>Select.New</c>, <c>Tessellate</c>). The two copies are equal (<c>Equals</c>), but for a
+    /// carries (the shorthands, <c>Tessellate</c>). The two copies are equal (<c>Equals</c>), but for a
     /// sweep's, which the result gives under <c>modeling.sweep-warning</c> and the scope under the kernel's own code; a
     /// caller that reads both drops from the scope's those the result has.
     /// </para>
