@@ -53,11 +53,12 @@ internal abstract class Reader : Transient
     private long _outOfRange = -1; // the first triangle (from 1) with a corner past MaxCoordinate (Kerf)
 
     /// <summary>
-    /// The largest coordinate read, in the data's own unit (an addition, decision 4705): 1e15, a billion kilometres in
-    /// millimetres, far past any model, and far under where a triangle's normal, worked out in single precision as
-    /// OCCT's are, overflows (about 1e19), which threw from the mesh's normals rather than failing.
+    /// The largest coordinate read, in the data's own unit (an addition, decision 4705): 1e9, a thousand kilometres in
+    /// millimetres, past any model a file of triangles describes, so a coordinate beyond it is damaged data or not an STL
+    /// (text read as binary gives such numbers). A mesh's normals are sound at any size (decision 4705), so this is a
+    /// judgement of the data, not a guard of the arithmetic.
     /// </summary>
-    public const double MaxCoordinate = 1e15;
+    public const double MaxCoordinate = 1e9;
 
     /// <summary>Default constructor: merge angle 90 degrees (any), merge tolerance 0.</summary>
     protected Reader()

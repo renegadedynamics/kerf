@@ -293,7 +293,7 @@ model's `ModelNode.FileUnits`. Properties of `Step`: `Step.UnitMissing`, `Step.U
 
 `exchange.not-finite` is the failure of an STL read (`Stl.NotFinite`, decision 4705): a triangle's corner holds a
 number that isn't finite (NaN, an infinity, or text past a double such as `1e999`). `exchange.out-of-range`
-(`Stl.OutOfRange`) is one further than `Stl.MaxCoordinate`, 1e15, from the origin, and carries that as `limit`. Each
+(`Stl.OutOfRange`) is one further than `Stl.MaxCoordinate`, 1e9, from the origin, and carries that as `limit`. Each
 carries `triangle`, the first such triangle, from 1, as its message counts.
 
 `meshing.points-unshared` is a warning of `Mesher.Mesh` and of the writers given a shape (`Mesher.PointsUnshared`,

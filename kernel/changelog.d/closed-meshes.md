@@ -30,14 +30,16 @@
   OBJ shares a part's vertices between its faces (`f v//vn`).
 - **A STEP or 3MF file in another unit holds its lengths converted** (Swarf's request 40; decision 4704). New:
   `StepWriteOptions.FileUnit` and `ThreeMfWriteOptions.FileUnit`, the file's unit (null: the shapes' own `Unit`).
-  New: `ModelNode.FileUnits`, the length units a STEP file read declares for its parts' geometry, by its names, on the
-  model's root; and the warnings `exchange.unit-missing` (a part whose context declares none, named, read as
+  New: `ModelNode.FileUnits`, the length units a STEP file read declares for its parts and assemblies, by its names,
+  on the model's root; and the warnings `exchange.unit-missing` (a part whose context declares none, named, read as
   millimetres; `Step.UnitMissing`) and `exchange.units-mixed` (parts in more than one unit; `Step.UnitsMixed`). **A
   behaviour change:** such a read now warns.
 - **A binary STL is read as binary by its length; a corner that isn't finite is refused** (Swarf's request 39;
   decision 4705). A binary STL of 10,800 triangles of small coordinates under a header of zeros read as no triangles,
   taken for text; data whose length is 84 bytes and 50 for each triangle it counts is now binary, whatever its first
   bytes. **Breaking:** a corner holding NaN, an infinity or text such as `1e999` fails with `exchange.not-finite`
-  (`Stl.NotFinite`), and one further than `Stl.MaxCoordinate` (1e15) from the origin with `exchange.out-of-range`
-  (`Stl.OutOfRange`, carrying the `limit`), each with its `triangle` value, the first such triangle from 1; such data
-  was read, or threw `ArgumentException` from the mesh's normals. A caller that wants such data repairs it first.
+  (`Stl.NotFinite`), and one further than `Stl.MaxCoordinate` (1e9, a thousand kilometres in millimetres) from the
+  origin with `exchange.out-of-range` (`Stl.OutOfRange`, carrying the `limit`), each with its `triangle` value, the
+  first such triangle from 1; such data was read, or threw `ArgumentException` from the mesh's normals. A caller that
+  wants such data repairs it first. A mesh's normals no longer overflow, whatever its size: a large triangle (5e9 and
+  more) threw "input vector has zero norm".

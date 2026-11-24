@@ -120,7 +120,7 @@ public class MeshFileTruthTests
 
     [Theory]
     [InlineData(3e38f)]
-    [InlineData(-2e15f)]
+    [InlineData(-2e9f)]
     public void A_corner_past_the_largest_coordinate_is_refused_with_a_code(float huge)
     {
         // Finite, but a triangle's normal, worked out in single precision, overflows: it threw from the mesh's normals
@@ -178,47 +178,100 @@ public class MeshFileTruthTests
         [.. Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)[^;]*SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)").Cast<Match>()];
 
     [Fact]
-    public void A_part_in_another_unit_than_the_rest_is_warned_of()
+    public void A_part_or_assembly_in_another_unit_than_the_rest_is_warned_of()
     {
         string text = TwoParts();
         Result<ModelNode> plain = Read(text);
         Assert.Empty(plain.Diagnostics);
         List<Match> units = LengthUnits(text);
-        Assert.True(units.Count >= 2, $"{units.Count} length units");
+        Assert.True(units.Count >= 3, $"{units.Count} length units: the assembly's and each part's");
 
-        // Each length unit made metres in its turn: where it is one part's, the parts are in two units, said
-        var mixed = units.Select(u => Read(text.Remove(u.Index, u.Length).Insert(u.Index, u.Value.Replace(".MILLI.", "$", StringComparison.Ordinal))))
-                         .Where(r => r.Diagnostics.Any(d => d.Code == Step.UnitsMixed)).ToList();
-        Assert.NotEmpty(mixed);
-        Assert.All(mixed, r => Assert.Equal(2, r.Value.FileUnits.Length));
+        // Each length unit made metres in its turn, the assembly's among them, whose placements are lengths too: every one
+        // leaves the representations in two units, said
+        foreach (Match u in units)
+        {
+            Result<ModelNode> read = Read(text.Remove(u.Index, u.Length).Insert(u.Index, u.Value.Replace(".MILLI.", "$", StringComparison.Ordinal)));
+            Assert.True(read.Diagnostics.Any(d => d.Code == Step.UnitsMixed), $"#{u.Groups[1].Value} made metres: {string.Join("; ", read.Diagnostics)}");
+            Assert.Equal(2, read.Value.FileUnits.Length);
+        }
     }
 
     [Fact]
-    public void A_part_that_declares_no_unit_is_warned_of_by_name()
+    public void A_part_or_assembly_that_declares_no_unit_is_warned_of_by_name()
     {
         string text = TwoParts();
-        // Each context's length unit taken out of its list in its turn: where the context is a part's, that part is named
+        // Each context's length unit taken out of its list in its turn: every one is warned of, naming what it shapes, the
+        // others' unit still listed
         var ids = LengthUnits(text).Select(u => u.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         var lists = Regex.Matches(text, @"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)").Cast<Match>().ToList();
-        Assert.True(lists.Count >= 2, $"{lists.Count} contexts");
-        var missing = new List<Diagnostic>();
+        Assert.True(lists.Count >= 3, $"{lists.Count} contexts");
+        var named = new List<string>();
         foreach (Match list in lists)
         {
             string[] refs = list.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries);
             string kept = string.Join(",", refs.Where(r => !ids.Contains(r.TrimStart('#'))));
-            if (kept.Length == list.Groups[1].Value.Length)
-            {
-                continue;
-            }
-
+            Assert.NotEqual(list.Groups[1].Value.Length, kept.Length);
             Group group = list.Groups[1];
             Result<ModelNode> read = Read(text.Remove(group.Index, group.Length).Insert(group.Index, kept));
-            missing.AddRange(read.Diagnostics.Where(d => d.Code == Step.UnitMissing));
+            Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == Step.UnitMissing);
+            Assert.Contains("read as millimetres", warned.Message, StringComparison.Ordinal);
+            Assert.Contains(read.Value.FileUnits, u => u.Contains("metre", StringComparison.OrdinalIgnoreCase));
+            named.AddRange(new[] { "block", "peg", "pair" }.Where(n => warned.Message.Contains($"'{n}'", StringComparison.Ordinal)));
         }
 
-        Diagnostic warned = Assert.Single(missing, d => d.Message.Contains("'block'", StringComparison.Ordinal));
-        Assert.Contains("read as millimetres", warned.Message, StringComparison.Ordinal);
-        Assert.Contains(missing, d => d.Message.Contains("'peg'", StringComparison.Ordinal));
+        Assert.Equal(["block", "pair", "peg"], named.Distinct().Order(StringComparer.Ordinal));
+    }
+
+    // One triangle of the corners given, x, y, z each, as binary STL
+    private static byte[] OneTriangle(params float[] corners)
+    {
+        var data = new byte[84 + 50];
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), 1);
+        for (int k = 0; k < 9; k++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + 12 + 4 * k), corners[k]);
+        }
+
+        return data;
+    }
+
+    private static byte[] RightTriangle(float s) => OneTriangle(0, 0, 0, s, 0, 0, 0, s, 0);
+
+    [Theory]
+    [InlineData(5e9f)]
+    [InlineData(1e10f)]
+    [InlineData(1e15f)]
+    [InlineData(-9e14f)]
+    public void A_triangle_past_a_thousand_kilometres_is_refused_with_a_code(float s)
+    {
+        Result<ShapeMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)));
+        Assert.Equal(Stl.OutOfRange, read.Error!.Code);
+    }
+
+    [Theory]
+    [InlineData(2e8f, LengthUnit.Metre)]   // 2e11 mm: the normal's square overflowed single precision from about 4e9
+    [InlineData(9e8f, LengthUnit.Foot)]    // 2.7e11 mm
+    [InlineData(9e8f, LengthUnit.Millimetre)]
+    public void A_large_triangle_within_the_limit_reads_with_a_unit_normal(float s, LengthUnit unit)
+    {
+        Result<ShapeMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)), new StlReadOptions { Unit = unit });
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        ReadOnlySpan<float> n = read.Value.Normals.Span;
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(0, n[3 * i], 6);
+            Assert.Equal(0, n[3 * i + 1], 6);
+            Assert.Equal(1, Math.Abs(n[3 * i + 2]), 6);
+        }
+    }
+
+    [Fact]
+    public void A_triangle_of_no_area_reads()
+    {
+        // Three corners on a line, apart, so the reader keeps the triangle: its normal has no length
+        Result<ShapeMesh> read = Stl.Read(new MemoryStream(OneTriangle(0, 0, 0, 1, 0, 0, 2, 0, 0)));
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(1, read.Value.TriangleCount);
     }
 
     [Theory]

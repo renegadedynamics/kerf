@@ -115,7 +115,7 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   several units (`exchange.units-mixed`).
 - **STL is binary by its length** (decision 4705): data of 84 bytes and 50 for each triangle its header counts is read
   as binary, whatever its first bytes; otherwise its first bytes decide, as OCCT's. A corner that isn't a finite number
-  is refused, `exchange.not-finite`, and one past 1e15 is `exchange.out-of-range`, each with its `triangle` value, the
+  is refused, `exchange.not-finite`, and one past 1e9 is `exchange.out-of-range`, each with its `triangle` value, the
   first such triangle from 1.
 
 ## Async reading and writing

@@ -38,7 +38,7 @@ public static class Stl
     /// </summary>
     public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
 
-    /// <summary>The largest coordinate an STL may hold, in its own unit: 1e15 (decision 4705).</summary>
+    /// <summary>The largest coordinate an STL may hold, in its own unit: 1e9, a thousand kilometres in millimetres (decision 4705).</summary>
     public const double MaxCoordinate = Kerf.Engine.Exchange.Stl.Reader.MaxCoordinate;
 
     /// <summary>

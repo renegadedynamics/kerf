@@ -15,5 +15,5 @@
   part 25.4 times too large. A caller who relied on the label moves nothing: the file is now what it says. An imported
   STEP file declaring no unit, or several, warns (`exchange.unit-missing`, `exchange.units-mixed`).
 - **`ImportStl` reads a binary STL by its length, and refuses a corner that isn't finite** (the kernel's decision 4705,
-  Swarf's request 39): `exchange.not-finite`, where a NaN was read, and `exchange.out-of-range` past 1e15 mm, where it
+  Swarf's request 39): `exchange.not-finite`, where a NaN was read, and `exchange.out-of-range` past 1e9 mm, where it
   threw. A STEP file whose parts declare no unit, or several, warns, naming them.
