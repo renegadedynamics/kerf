@@ -5,6 +5,15 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!--
+    Methods with loops optimised from their first call, not quick-jitted and swapped mid-loop by on-stack replacement:
+    .NET 10.0.11's JIT on arm64 miscompiles code swapped in so (a 16-byte store over a neighbouring local; decision
+    10101). A program's own setting, which a library can't make for its callers; set for every test project here.
+  -->
+  <PropertyGroup>
+    <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(IsTestProject)' != 'false'">
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
