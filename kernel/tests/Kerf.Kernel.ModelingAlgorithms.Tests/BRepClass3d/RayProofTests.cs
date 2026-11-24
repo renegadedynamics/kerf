@@ -1,10 +1,12 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Exchange.Brep.Binary;
 using Kerf.Engine.Geometry.Conversion;
 using Kerf.Geometry;
+using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -290,6 +292,31 @@ public class RayProofTests
         finally
         {
             SClassifier.s_pointBudget = budget;
+        }
+    }
+
+    // The solid check classifies a point of one shell against another; one it can't decide is a problem in the report,
+    // measurement.classification-unknown naming the point, and the shape isn't shown valid: never an exception out of a
+    // check that promises a report (the review of 535c4b31d: a B-spline sphere with a box cut from its middle, two shells)
+    [Fact]
+    public void A_point_the_solid_check_cant_decide_is_a_problem_in_its_report()
+    {
+        Shape sphere = new Kerf.Engine.Construction.Api.NurbsConvert(Primitives.Sphere(10).Value.Shape).Shape();
+        Shape hollow = sphere.Cut(Primitives.Box(4, 4, 4, new Frame3D(new Point3D(-2, -2, -2), new Direction3D(0, 0, 1))).Value.Shape).Value.Shape;
+        Assert.Equal(2, hollow.AllSolids().Single().Children.Count());
+        Assert.True(hollow.Validate().IsValid);
+
+        RayProof.s_proveNothing = true;
+        try
+        {
+            ValidationReport report = hollow.Validate();
+            Assert.False(report.IsValid);
+            ShapeProblem problem = Assert.Single(report.Problems, p => p.Code == MeasureOperations.ClassificationUnknown);
+            Assert.Contains("couldn't be decided", problem.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            RayProof.s_proveNothing = false;
         }
     }
 }
