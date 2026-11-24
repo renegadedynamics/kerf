@@ -475,9 +475,10 @@ public sealed record Kerf.Modeling.GltfExportOptions : IEquatable<GltfExportOpti
   public GltfExportOptions()
   public Unit Unit { get; init; }
   public bool Binary { get; init; }
-  public double AngularDeflection { get; init; }
-  public double LinearDeflection { get; init; }
+  public double Angle { get; init; }
+  public double Tolerance { get; init; }
   public static GltfExportOptions Default { get; }
+  public string? Producer { get; init; }
 public class Kerf.Modeling.GridLocations : LocationList, IEnumerable, IEnumerable<Location>, IReadOnlyCollection<Location>, IReadOnlyList<Location>
   public GridLocations(double xSpacing, double ySpacing, int xCount, int yCount, Alignment? align = default)
   public Alignment Align { get; }
@@ -1636,9 +1637,10 @@ public sealed record Kerf.Modeling.StepExportOptions : IEquatable<StepExportOpti
 public sealed record Kerf.Modeling.StlExportOptions : IEquatable<StlExportOptions>
   public StlExportOptions()
   public bool Ascii { get; init; }
-  public double AngularDeflection { get; init; }
-  public double LinearDeflection { get; init; }
+  public double Angle { get; init; }
+  public double Tolerance { get; init; }
   public static StlExportOptions Default { get; }
+  public string? Producer { get; init; }
 public class Kerf.Modeling.Superellipse : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public Superellipse(double width, double height, double order = 4, int pointCount = 16, double rotation = 0, Alignment? align = default)
   public Alignment Align { get; }
@@ -1681,9 +1683,10 @@ public class Kerf.Modeling.Text : BaseSketchObject, IEquatable<ModelShape>, ISha
 public sealed record Kerf.Modeling.ThreeMfExportOptions : IEquatable<ThreeMfExportOptions>
   public ThreeMfExportOptions()
   public Unit Unit { get; init; }
-  public double AngularDeflection { get; init; }
-  public double LinearDeflection { get; init; }
+  public double Angle { get; init; }
+  public double Tolerance { get; init; }
   public static ThreeMfExportOptions Default { get; }
+  public string? Producer { get; init; }
 public class Kerf.Modeling.ThreePointArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public ThreePointArc(IEnumerable<Point3D> points)
   public ThreePointArc(Point3D point1, Point3D point2, Point3D point3)

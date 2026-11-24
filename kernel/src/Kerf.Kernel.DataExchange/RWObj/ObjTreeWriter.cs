@@ -33,6 +33,9 @@ internal sealed record ObjWriterOptions
 
     /// <summary>If set, the tree is meshed first (<see cref="Tree.Meshed"/>).</summary>
     public ToolParameters? MeshParameters { get; init; }
+
+    /// <summary>The writer's mark, written as the first comment of each file; null for none.</summary>
+    public string? Producer { get; init; } = "Kerf";
 }
 
 /// <summary>
@@ -40,7 +43,10 @@ internal sealed record ObjWriterOptions
 /// </summary>
 /// <remarks>
 /// OBJ has no instances: each placed part (<see cref="Tree.Flatten"/>) is written in world coordinates as an
-/// object (<c>o</c>) named by its path ("assembly/part"), with a <c>usemtl</c> per colour group. Materials are named
+/// object (<c>o</c>) named by its path ("assembly/part"), with a <c>usemtl</c> per colour group. A part's faces share
+/// the vertices of their edges (Kerf, decision 4701, as the 3MF writer's do): a vertex is written once per point of the
+/// part, each placed once, and a node's normal is its face's (<c>f v//vn</c>), so a closed solid is closed by the
+/// vertices' indices. Materials are named
 /// <c>mat_N</c>: <c>Kd</c> the colour in sRGB, <c>d</c> and <c>Tr</c> its opacity and transparency; faces without colour
 /// after faces with one take a white material, <c>default</c>. Streams first; the
 /// file form writes the MTL beside the OBJ. Numbers in the invariant culture, LF line ends. The tree isn't changed.
@@ -79,7 +85,10 @@ internal sealed class ObjTreeWriter
         var materials = new List<ColorWithAlpha>();
         var materialIndex = new Dictionary<ColorWithAlpha, int>();
         var anObj = new StringBuilder();
-        anObj.Append("# Kerf\n");
+        if (Options.Producer is { } producer)
+        {
+            anObj.Append("# ").Append(producer).Append('\n');
+        }
         if (mtl is not null)
         {
             anObj.Append("mtllib ").Append(mtlName).Append('\n');
@@ -98,7 +107,7 @@ internal sealed class ObjTreeWriter
             itemsPS.Next();
             if (!meshes.TryGetValue(item.Product, out ProductMesh? mesh))
             {
-                mesh = ProductMesh.Make(item.Product, Options.WriteNormals);
+                mesh = ProductMesh.Make(item.Product, Options.WriteNormals, toShareNodes: true);
                 meshes.Add(item.Product, mesh);
             }
             if (mesh.Groups.Count == 0)
@@ -110,10 +119,23 @@ internal sealed class ObjTreeWriter
             bool isMirrored = trsf.VectorialPart.Determinant < 0.0;
             anObj.Append("o ").Append(ObjName(item)).Append('\n');
             ColorWithAlpha? nodeColor = item.Style.SurfaceColor ?? item.Style.CurveColor;
+            var vertexOf = new Dictionary<int, int>(); // a shared point's vertex, across the part's groups
             foreach (ProductMesh.Group aGroup in mesh.Groups)
             {
+                int[] vertices = new int[aGroup.NbNodes];
                 for (int i = 0; i < aGroup.NbNodes; i++)
                 {
+                    int id = aGroup.NodeIds.Count > i ? aGroup.NodeIds[i] : -1;
+                    if (id >= 0 && vertexOf.TryGetValue(id, out int known))
+                    {
+                        vertices[i] = known;
+                        continue;
+                    }
+                    vertices[i] = nodeBase++;
+                    if (id >= 0)
+                    {
+                        vertexOf.Add(id, vertices[i]);
+                    }
                     var p = new Point3D(aGroup.Positions[3 * i], aGroup.Positions[3 * i + 1], aGroup.Positions[3 * i + 2]);
                     if (!isIdentity)
                     {
@@ -170,7 +192,7 @@ internal sealed class ObjTreeWriter
                     anObj.Append('f');
                     foreach (int node in new[] { a, b, c })
                     {
-                        anObj.Append(' ').Append((nodeBase + node).ToString(CultureInfo.InvariantCulture));
+                        anObj.Append(' ').Append(vertices[node].ToString(CultureInfo.InvariantCulture));
                         if (hasNormals)
                         {
                             anObj.Append("//").Append((normalBase + node).ToString(CultureInfo.InvariantCulture));
@@ -178,7 +200,6 @@ internal sealed class ObjTreeWriter
                     }
                     anObj.Append('\n');
                 }
-                nodeBase += aGroup.NbNodes;
                 if (hasNormals)
                 {
                     normalBase += aGroup.NbNodes;
@@ -192,7 +213,7 @@ internal sealed class ObjTreeWriter
             obj.Flush();
             if (mtl is not null)
             {
-                var aMtl = new StringBuilder("# Kerf\n");
+                var aMtl = new StringBuilder(Options.Producer is { } mark ? "# " + mark + "\n" : "");
                 for (int i = 0; i < materials.Count; i++)
                 {
                     LinearColor rgb = materials[i].GetRGB();

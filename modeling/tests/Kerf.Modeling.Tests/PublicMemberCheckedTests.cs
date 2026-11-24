@@ -84,16 +84,16 @@ public class PublicMemberCheckedTests
             return stream.Length;
         }
 
-        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1 }));
-        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { LinearDeflection = 1, AngularDeflection = 1 }));
+        long fineStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { Tolerance = 1e-3, Angle = 0.1 }));
+        long coarseStl = Size(s => Exporters3D.ExportStl(new Sphere(5), s, new StlExportOptions { Tolerance = 1, Angle = 1 }));
         Assert.True(coarseStl < fineStl, $"{coarseStl} against {fineStl}");
 
-        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = Unit.Millimeter }));
-        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = Unit.Millimeter }));
+        long fineGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { Tolerance = 1e-3, Angle = 0.1, Unit = Unit.Millimeter }));
+        long coarseGltf = Size(s => Exporters3D.ExportGltf(new Sphere(5), s, new GltfExportOptions { Tolerance = 1, Angle = 1, Unit = Unit.Millimeter }));
         Assert.True(coarseGltf < fineGltf, $"{coarseGltf} against {fineGltf}");
 
-        long fine3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { LinearDeflection = 1e-3, AngularDeflection = 0.1, Unit = Unit.Millimeter }));
-        long coarse3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { LinearDeflection = 1, AngularDeflection = 1, Unit = Unit.Millimeter }));
+        long fine3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { Tolerance = 1e-3, Angle = 0.1, Unit = Unit.Millimeter }));
+        long coarse3mf = Size(s => Exporters3D.Export3mf(new Sphere(5), s, new ThreeMfExportOptions { Tolerance = 1, Angle = 1, Unit = Unit.Millimeter }));
         Assert.True(coarse3mf < fine3mf, $"{coarse3mf} against {fine3mf}");
     }
 

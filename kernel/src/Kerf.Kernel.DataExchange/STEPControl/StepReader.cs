@@ -589,6 +589,95 @@ internal class StepReader : FrameworkReader
         }
     }
 
+    /// <summary>
+    /// The length unit of every shape representation the transfer read, in the model's order, an assembly's own among
+    /// them (its placements are lengths in its context): the part or assembly it shapes (its product's name, else the
+    /// representation's, else its entity number) and the unit's name, null where its context declares none (Kerf,
+    /// decision 4704: <see cref="FileUnits"/> reads only the roots' contexts, so a part in metres under a root in
+    /// millimetres, or a part with no unit, went unsaid). A representation counts as read where the transfer bound it,
+    /// or where it is a product's own shape (an assembly's, read through its components); others (supplemental
+    /// geometry, a PMI's) are passed over. Where the transfer bound none, every one is counted.
+    /// </summary>
+    internal List<(string Part, string? Unit)> GeometryLengthUnits()
+    {
+        var result = new List<(string, string?)>();
+        if (WS().Model() is not { } model)
+        {
+            return result;
+        }
+
+        EntityGraph graph = WS().Graph();
+        var process = WS().TransferReader()?.TransientProcess(); // the transfer's record of what it read
+        var reps = new List<(StepShapeRepresentation Rep, int Number)>();
+        bool anyBound = false;
+        for (int i = 1; i <= model.EntityCount; i++)
+        {
+            if (model.Value(i) is StepShapeRepresentation rep && rep.NbItems() > 0)
+            {
+                // Read by the transfer: bound to what it made, or a product's own shape (an assembly's, whose placements
+                // the transfer reads through the product's components, binding the representation to nothing)
+                bool bound = process is not null && process.IsBound(rep) || ProductOf(graph, rep) is not null;
+                anyBound |= bound;
+                reps.Add((rep, bound ? i : -i));
+            }
+        }
+
+        foreach ((StepShapeRepresentation rep, int signed) in reps)
+        {
+            if (anyBound && signed < 0)
+            {
+                continue; // not read by the transfer
+            }
+
+            int i = Math.Abs(signed);
+
+            string? unit = null;
+            if (rep.ContextOfItems() is { } context)
+            {
+                string[] names = ["", "", ""];
+                double[] factors = new double[3];
+                if (FindUnits(context, names, factors) && names[0].Length > 0)
+                {
+                    unit = names[0];
+                }
+            }
+
+            result.Add((PartOf(graph, rep, i), unit));
+        }
+
+        return result;
+    }
+
+    // The part a shape representation shapes, as a reader would name it: the product whose shape definition uses it, else
+    // the representation's own name, else its entity number
+    private static string PartOf(EntityGraph graph, StepRepresentation rep, int number)
+    {
+        if (ProductOf(graph, rep) is { Length: > 0 } product)
+        {
+            return product;
+        }
+
+        string? own = rep.Name()?.ToCString();
+        return string.IsNullOrWhiteSpace(own) ? FormattableString.Invariant($"#{number}") : own;
+    }
+
+    // The name of the product whose shape definition uses the representation; null where none does
+    private static string? ProductOf(EntityGraph graph, StepRepresentation rep)
+    {
+        EntityIterator sharings = graph.Sharings(rep);
+        for (sharings.Start(); sharings.More(); sharings.Next())
+        {
+            if (sharings.Value() is PropertyDefinitionRepresentation sdr && ReferenceEquals(sdr.UsedRepresentation(), rep)
+                && sdr.Definition().PropertyDefinition() is { } property
+                && property.Definition().ProductDefinition()?.Formation()?.OfProduct() is { } product)
+            {
+                return product.Name()?.ToCString() ?? "";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Sets system length unit used by transfer process. Performs only if a model is not NULL</summary>
     public void SetSystemLengthUnit(double lengthUnit)
     {

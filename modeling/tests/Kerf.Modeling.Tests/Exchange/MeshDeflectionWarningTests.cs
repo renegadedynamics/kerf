@@ -22,43 +22,23 @@ public class MeshDeflectionWarningTests
 
     public static TheoryData<string> Exporters => ["stl", "glb", "gltf", "3mf"];
 
-    private static Result Export(string format, IShape shape, double deflection, Stream stream) => format switch
+    private static Result Export(string format, IShape shape, double tolerance, Stream stream) => format switch
     {
-        "stl" => Exporters3D.ExportStl(shape, stream, new StlExportOptions { LinearDeflection = deflection, AngularDeflection = 0.5 }),
-        "glb" => Exporters3D.ExportGltf(shape, stream, new GltfExportOptions { LinearDeflection = deflection, AngularDeflection = 0.5 }),
-        "gltf" => Exporters3D.ExportGltf(shape, stream, new GltfExportOptions { LinearDeflection = deflection, AngularDeflection = 0.5, Binary = false }),
-        _ => Exporters3D.Export3mf(shape, stream, new ThreeMfExportOptions { LinearDeflection = deflection, AngularDeflection = 0.5 }),
+        "stl" => Exporters3D.ExportStl(shape, stream, new StlExportOptions { Tolerance = tolerance, Angle = 0.5 }),
+        "glb" => Exporters3D.ExportGltf(shape, stream, new GltfExportOptions { Tolerance = tolerance, Angle = 0.5 }),
+        "gltf" => Exporters3D.ExportGltf(shape, stream, new GltfExportOptions { Tolerance = tolerance, Angle = 0.5, Binary = false }),
+        _ => Exporters3D.Export3mf(shape, stream, new ThreeMfExportOptions { Tolerance = tolerance, Angle = 0.5 }),
     };
 
     [Theory]
     [MemberData(nameof(Exporters))]
-    public void AnExporterThatMeshesPassesTheWarningOn(string format)
+    public void AnExporterMeshesToADistanceWhichTheFilletKeeps(string format)
     {
-        var part = FilletedCylinder();
-        var over = new MemoryStream();
-        var written = Export(format, part, 0.005, over);
+        // The exporters' tolerance is a distance (the kernel's decision 4702), which the guards keep on every surface met
+        // (decision 1954): at 0.005 mm the fillet that a relative 0.005 left 1.005 times out is within it, and nothing is said
+        var written = Export(format, FilletedCylinder(), 0.005, new MemoryStream());
         Assert.True(written.IsSuccess);
-        var warning = Assert.Single(written.Diagnostics);
-        Assert.Equal(Code, warning.Code.Value);
-        Assert.Contains("further from its surface than the deflection: 0.05438 from it, 1.005 times the deflection of 0.05412", warning.Message);
-
-        // Within the deflection: nothing said
-        Assert.Empty(Export(format, part, 0.01, new MemoryStream()).Diagnostics);
-    }
-
-    [Fact]
-    public void ExportingToAFilePassesTheWarningOn()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"kerf-13s-{Guid.NewGuid():N}.stl");
-        try
-        {
-            var written = Exporters3D.ExportStl(FilletedCylinder(), path, new StlExportOptions { LinearDeflection = 0.005, AngularDeflection = 0.5 });
-            Assert.Equal(Code, Assert.Single(written.Diagnostics).Code.Value);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        Assert.Empty(written.Diagnostics);
     }
 
     [Fact]

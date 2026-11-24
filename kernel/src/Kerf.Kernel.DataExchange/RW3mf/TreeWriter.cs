@@ -33,6 +33,15 @@ internal sealed record WriteOptions
 
     /// <summary>If set, the tree is meshed first (<see cref="Tree.Meshed"/>).</summary>
     public ToolParameters? MeshParameters { get; init; }
+
+    /// <summary>
+    /// The size in metres of the unit the file is written in, the model's numbers converted to it; null to write the
+    /// model's own unit (as <see cref="InputLengthUnit"/> says). One 3MF names.
+    /// </summary>
+    public double? OutputLengthUnit { get; init; }
+
+    /// <summary>The model's <c>Application</c> metadata, the writer's mark; null for none.</summary>
+    public string? Producer { get; init; } = "Kerf";
 }
 
 /// <summary>
@@ -191,13 +200,15 @@ internal sealed class TreeWriter
     private byte[]? BuildModel(Tree tree, ProgressRange progress)
     {
         double inputUnit = Options.InputLengthUnit ?? tree.LengthUnit?.UnitValue ?? 0.001;
-        string? unitName = UnitName(inputUnit);
-        double scale = 1.0;
+        double outputUnit = Options.OutputLengthUnit ?? inputUnit;
+        string? unitName = UnitName(outputUnit);
         if (unitName is null)
         {
             unitName = "millimeter";
-            scale = inputUnit / 0.001;
+            outputUnit = 0.001;
         }
+        // The model's numbers in the file's unit (decision 4704)
+        double scale = outputUnit == inputUnit ? 1.0 : inputUnit / outputUnit;
 
         var materials = new List<ColorWithAlpha>();
         var materialIndex = new Dictionary<ColorWithAlpha, int>();
@@ -313,10 +324,13 @@ internal sealed class TreeWriter
             w.WriteStartElement("model", CoreNamespace);
             w.WriteAttributeString("unit", unitName);
             w.WriteAttributeString("xml", "lang", null, "en-US");
-            w.WriteStartElement("metadata", CoreNamespace);
-            w.WriteAttributeString("name", "Application");
-            w.WriteString("Kerf");
-            w.WriteEndElement();
+            if (Options.Producer is { } producer)
+            {
+                w.WriteStartElement("metadata", CoreNamespace);
+                w.WriteAttributeString("name", "Application");
+                w.WriteString(producer);
+                w.WriteEndElement();
+            }
 
             w.WriteStartElement("resources", CoreNamespace);
             if (materials.Count > 0)
@@ -423,10 +437,12 @@ internal sealed class TreeWriter
                     vertexOf.Add(id, nbVertices); // a node of an edge, which other faces share; the others are one face's
                 }
                 nbVertices++;
+                // Single precision, as every 3MF reader keeps a vertex (and an STL holds it): the shortest number that
+                // reads back as the same single (decision 4703)
                 w.WriteStartElement("vertex", CoreNamespace);
-                w.WriteAttributeString("x", Number(aGroup.Positions[3 * i] * scale));
-                w.WriteAttributeString("y", Number(aGroup.Positions[3 * i + 1] * scale));
-                w.WriteAttributeString("z", Number(aGroup.Positions[3 * i + 2] * scale));
+                w.WriteAttributeString("x", Number((float)(aGroup.Positions[3 * i] * scale)));
+                w.WriteAttributeString("y", Number((float)(aGroup.Positions[3 * i + 1] * scale)));
+                w.WriteAttributeString("z", Number((float)(aGroup.Positions[3 * i + 2] * scale)));
                 w.WriteEndElement();
             }
             groupVertices.Add(vertices);
@@ -484,8 +500,39 @@ internal sealed class TreeWriter
             trsf.Value(1, 3), trsf.Value(2, 3), trsf.Value(3, 3),
             trsf.Value(1, 4) * scale, trsf.Value(2, 4) * scale, trsf.Value(3, 4) * scale,
         ];
-        return string.Join(" ", values.Select(Number));
+        return string.Join(" ", values.Select(v => Number(v)));
     }
 
-    internal static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+    /// <summary>
+    /// A number as 3MF writes it (decision 4703): the shortest digits that read back as the same double, with a point, in
+    /// any culture, and never with an exponent, which the specification allows but some readers don't take.
+    /// </summary>
+    internal static string Number(double value) => Plain(value.ToString("R", CultureInfo.InvariantCulture));
+
+    /// <summary><see cref="Number(double)"/> of a single-precision number: the shortest digits that read back as it.</summary>
+    internal static string Number(float value) => Plain(value.ToString("R", CultureInfo.InvariantCulture));
+
+    // The shortest digits written out without an exponent, the point moved by it: "1.5E-05" is "0.000015", "1.2345679E+08"
+    // "123456790" (the same digits, so the same number read back)
+    internal static string Plain(string shortest)
+    {
+        int at = shortest.IndexOf('E', StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return shortest;
+        }
+
+        string mantissa = shortest[..at];
+        int exponent = int.Parse(shortest[(at + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        bool negative = mantissa.StartsWith('-');
+        string digits = mantissa.TrimStart('-');
+        int point = digits.IndexOf('.', StringComparison.Ordinal);
+        int whole = point < 0 ? digits.Length : point;
+        digits = digits.Replace(".", "", StringComparison.Ordinal);
+        int moved = whole + exponent;
+        string text = moved <= 0 ? "0." + new string('0', -moved) + digits
+            : moved >= digits.Length ? digits + new string('0', moved - digits.Length)
+            : digits[..moved] + "." + digits[moved..];
+        return (negative ? "-" : "") + text;
+    }
 }

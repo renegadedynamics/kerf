@@ -1,6 +1,5 @@
 using System.Text;
 using Kerf.Exchange;
-using Kerf.Meshing;
 
 namespace Kerf.Modeling;
 
@@ -10,7 +9,10 @@ public sealed record StepExportOptions
     /// <summary>The options by default: millimetres, with pcurves, at the average precision, stamped with the time of writing.</summary>
     public static StepExportOptions Default { get; } = new();
 
-    /// <summary>The length unit written; a unit that isn't a length throws <see cref="ArgumentException"/> when used.</summary>
+    /// <summary>
+    /// The length unit the file is written in, the model's millimetres converted to it (a 10 mm box written in inches
+    /// holds 0.3937…; decision 4704); a unit that isn't a length throws <see cref="ArgumentException"/> when used.
+    /// </summary>
     public Unit Unit { get; init; } = Unit.Millimeter;
 
     /// <summary>Whether edges keep their curves on surfaces.</summary>
@@ -29,26 +31,61 @@ public sealed record StepExportOptions
     public bool CleanDuplicates { get; init; }
 }
 
+/// <summary>
+/// The tolerances the mesh exports mesh to (decision 4702): <c>Tolerance</c>, the most a facet may stand off the true
+/// surface, a distance in the model's units (millimetres) whatever the model's size; and <c>Angle</c>, the most two
+/// neighbouring facets may turn, in radians, which keeps a small hole round. Before 0.10 the distance was relative to each
+/// edge's size, as build123d's; it is a distance now, and its only meaning.
+/// </summary>
+internal static class ExportTolerances
+{
+    /// <summary>A hundredth of a millimetre: finer than any printer shows.</summary>
+    public const double Tolerance = 0.01;
+
+    /// <summary>0.1 radians, about 5.7°, as build123d's.</summary>
+    public const double Angle = 0.1;
+
+    /// <summary>The writers' mark: Kerf.Modeling, as STEP's originating system.</summary>
+    public const string Producer = "Kerf.Modeling";
+
+    public static double Checked(double value, string name) =>
+        value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
+
+    /// <summary>A writer's mark as every format can hold it: printable ASCII, at most 80 characters, as an STL header.</summary>
+    public static string? CheckedProducer(string? value, string name, bool stl = false) =>
+        value is not null && (value.Length > 80 || value.Any(c => c is < ' ' or > '~'))
+            ? throw new ArgumentException("The producer's name must be printable ASCII of at most 80 characters, as an STL header holds it.", name)
+            : stl && value is not null && value.TrimStart().StartsWith("solid", StringComparison.OrdinalIgnoreCase)
+                ? throw new ArgumentException("An STL's mark can't begin \"solid\": a binary file would look like text.", name)
+                : value;
+}
+
 /// <summary>How <c>ExportStl</c> meshes and writes STL.</summary>
 public sealed record StlExportOptions
 {
-    /// <summary>The options by default: binary, at a linear deflection of 0.001 and an angular one of 0.1.</summary>
+    /// <summary>The options by default: binary, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
     public static StlExportOptions Default { get; } = new();
 
-    /// <summary>The mesh's linear deflection, relative to each edge's size, as build123d meshes.</summary>
-    public double LinearDeflection { get; init; } = 1e-3;
+    /// <summary>The most a facet may stand off the true surface, in millimetres (decision 4702).</summary>
+    public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
 
-    /// <summary>The mesh's angular deflection.</summary>
-    public double AngularDeflection { get; init; } = 0.1;
+    /// <summary>The most two neighbouring facets may turn, in radians.</summary>
+    public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
 
     /// <summary>Whether to write ASCII rather than binary.</summary>
     public bool Ascii { get; init; }
+
+    /// <summary>
+    /// The writer's mark (decision 4703): the binary header's text, or the name after <c>solid</c> in ASCII; null for
+    /// none. Printable ASCII of at most 80 characters, not beginning "solid"; another throws as it is set.
+    /// </summary>
+    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer), stl: true); } = ExportTolerances.Producer;
 }
 
 /// <summary>How <c>ExportGltf</c> meshes and writes glTF.</summary>
 public sealed record GltfExportOptions
 {
-    /// <summary>The options by default: JSON, from millimetres, at a linear deflection of 0.001 and an angular one of 0.1.</summary>
+    /// <summary>The options by default: JSON, from millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
     public static GltfExportOptions Default { get; } = new();
 
     /// <summary>The shape's length unit, turned into metres as glTF wants; a unit that isn't a length throws <see cref="ArgumentException"/> when used.</summary>
@@ -57,27 +94,38 @@ public sealed record GltfExportOptions
     /// <summary>Whether to write binary (<c>.glb</c>) rather than JSON (<c>.gltf</c>).</summary>
     public bool Binary { get; init; }
 
-    /// <summary>The mesh's linear deflection, relative to each edge's size.</summary>
-    public double LinearDeflection { get; init; } = 0.001;
+    /// <summary>The most a facet may stand off the true surface, in the model's units (decision 4702).</summary>
+    public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
 
-    /// <summary>The mesh's angular deflection.</summary>
-    public double AngularDeflection { get; init; } = 0.1;
+    /// <summary>The most two neighbouring facets may turn, in radians.</summary>
+    public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
+
+    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 4703); null for none. Printable ASCII, at most
+    /// 80 characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer)); } = ExportTolerances.Producer;
 }
 
 /// <summary>How <c>Export3mf</c> meshes and writes 3MF.</summary>
 public sealed record ThreeMfExportOptions
 {
-    /// <summary>The options by default: millimetres, at a linear deflection of 0.001 and an angular one of 0.1.</summary>
+    /// <summary>The options by default: millimetres, to 0.01 mm and 0.1 radians, marked "Kerf.Modeling".</summary>
     public static ThreeMfExportOptions Default { get; } = new();
 
-    /// <summary>The length unit written; a unit that isn't a length throws <see cref="ArgumentException"/> when used.</summary>
+    /// <summary>
+    /// The length unit the file is written in, the model's millimetres converted to it (decision 4704); a unit that isn't a
+    /// length throws <see cref="ArgumentException"/> when used.
+    /// </summary>
     public Unit Unit { get; init; } = Unit.Millimeter;
 
-    /// <summary>The mesh's linear deflection, relative to each edge's size.</summary>
-    public double LinearDeflection { get; init; } = 0.001;
+    /// <summary>The most a facet may stand off the true surface, in millimetres (decision 4702).</summary>
+    public double Tolerance { get; init => field = ExportTolerances.Checked(value, nameof(Tolerance)); } = ExportTolerances.Tolerance;
 
-    /// <summary>The mesh's angular deflection.</summary>
-    public double AngularDeflection { get; init; } = 0.1;
+    /// <summary>The most two neighbouring facets may turn, in radians.</summary>
+    public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
+
+    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 4703); null for none. Printable ASCII, at
+    /// most 80 characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer)); } = ExportTolerances.Producer;
 }
 
 /// <summary>
@@ -134,7 +182,9 @@ public static class Exporters3D
         options ??= StepExportOptions.Default;
         var writeOptions = new StepWriteOptions
         {
-            Unit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
+            // The model is in millimetres, converted to the unit asked for (decision 4704)
+            Unit = LengthUnit.Millimetre,
+            FileUnit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
             WritePcurves = options.WritePcurves,
             Precision = (StepPrecision)(int)options.PrecisionMode,
             CleanDuplicates = options.CleanDuplicates,
@@ -154,19 +204,17 @@ public static class Exporters3D
     public static Result ExportStep(IShape toExport, string filePath, StepExportOptions? options = null, CancellationToken cancellationToken = default)
         => ToFile(filePath, s => ExportStep(toExport, s, options, cancellationToken));
 
-    /// <summary>Writes a shape's mesh as STL, binary or ASCII.</summary>
+    /// <summary>
+    /// Writes a shape's or assembly's mesh as STL, binary or ASCII: every part meshed as drawn and placed last, its points
+    /// shared by topology, so a closed solid's file is closed (decision 4701). A mesh already made is written with
+    /// <see cref="Stl.Write(global::Kerf.Meshing.ShapeMesh, Stream, StlWriteOptions?, CancellationToken)"/>.
+    /// </summary>
     public static Result ExportStl(IShape toExport, Stream stream, StlExportOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         options ??= StlExportOptions.Default;
-        return Export(toExport, () =>
-        {
-            var meshed = Mesher.Mesh(toExport.AsShape(), MeshOptions(options.LinearDeflection, options.AngularDeflection), cancellationToken: cancellationToken);
-            var mesh = Failures.Get(meshed, () => "mesh");
-            // The mesh's warnings (meshing.deflection-exceeded, say) before the writer's, as the other mesh formats give them
-            return Result.Success([.. meshed.Diagnostics.Where(d => !d.IsError)])
-                         .Bind(() => Stl.Write(mesh, stream, new StlWriteOptions { Ascii = options.Ascii }, cancellationToken));
-        });
+        var writeOptions = new StlWriteOptions { Ascii = options.Ascii, Tolerance = options.Tolerance, Angle = options.Angle, Producer = options.Producer };
+        return Export(toExport, () => Stl.Write(MeshTree(toExport), stream, writeOptions, cancellationToken));
     }
 
     /// <summary>Writes a shape's mesh to an STL file, whose folder must exist.</summary>
@@ -221,7 +269,15 @@ public static class Exporters3D
     {
         ArgumentNullException.ThrowIfNull(stream);
         options ??= ThreeMfExportOptions.Default;
-        var writeOptions = new ThreeMfWriteOptions { Unit = ExchangeUnits.LengthUnit(options.Unit, "unit"), Mesh = MeshOptions(options.LinearDeflection, options.AngularDeflection) };
+        var writeOptions = new ThreeMfWriteOptions
+        {
+            // The model is in millimetres, converted to the unit asked for (decision 4704)
+            Unit = LengthUnit.Millimetre,
+            FileUnit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
+            Tolerance = options.Tolerance,
+            Angle = options.Angle,
+            Producer = options.Producer,
+        };
         return Export(toExport, () => ThreeMf.Write(MeshTree(toExport), stream, writeOptions, cancellationToken));
     }
 
@@ -385,8 +441,8 @@ public static class Exporters3D
         return written;
     }
 
-    // The tree the mesh writers take (they mesh each part with the options' deflections, relative to each edge's size,
-    // as build123d meshes): the tree STEP is written from
+    // The tree the mesh writers take (they mesh each part to the options' tolerance, a distance: decision 4702): the
+    // tree STEP is written from
     private static ModelNode MeshTree(IShape shape) => StepTree(shape);
 
     // The tree STEP is written from, as build123d's _create_xde: an assembly per compound with children, the other
@@ -404,16 +460,14 @@ public static class Exporters3D
         return ModelNode.Part(shape.AsShape(), name, color);
     }
 
-    private static global::Kerf.Meshing.MeshOptions MeshOptions(double linearDeflection, double angularDeflection) =>
-        new() { LinearDeflection = linearDeflection, AngularDeflection = angularDeflection, Relative = true, Parallel = true };
-
     private static GltfWriteOptions GltfOptions(GltfExportOptions options) =>
         new()
         {
             Binary = options.Binary,
             Unit = ExchangeUnits.LengthUnit(options.Unit, "unit"),
-            Mesh = MeshOptions(options.LinearDeflection, options.AngularDeflection),
-            Generator = "Kerf",
+            Tolerance = options.Tolerance,
+            Angle = options.Angle,
+            Producer = options.Producer,
         };
 
 }

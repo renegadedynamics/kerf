@@ -35,6 +35,11 @@ public sealed class ShapeMesh
     public ReadOnlyMemory<float> Normals { get; }
     public ReadOnlyMemory<int> Triangles { get; }               // three indices per triangle
     public ReadOnlyMemory<float> EdgePoints { get; }            // every edge's polyline, x, y, z per point
+    public ReadOnlyMemory<float> Points { get; }                // the points the nodes are, each once (decision 4701)
+    public ReadOnlyMemory<int> NodePoints { get; }              // each node's point
+    public int PointCount { get; }
+    public Point3D[] GetPoints();                               // the points in double precision
+    public Triangle[] GetPointTriangles();                      // every face's triangles on the points, closed
     public IReadOnlyList<FaceMesh> Faces { get; }               // one per unique face, in Shape.Faces() order
     public IReadOnlyList<EdgePolyline> Edges { get; }           // one per unique edge
     public int NodeCount { get; }  public int TriangleCount { get; }
@@ -64,6 +69,21 @@ public readonly record struct Triangle(int A, int B, int C);   // 0-based
 - The flat buffers are the ones `MeshExtraction`/`MeshBuffers` build today for build123d.NET and Bento's viewer;
   `ShapeModels.Part` in Bento reads `Positions`, `Normals`, `Triangles` per face and `Points` per edge exactly so.
 
+## Points shared by topology, and the placement applied last (decision 4701)
+
+A vertex of the shape is one point of its mesh, and so is each node along an edge, whichever faces meet there: each
+face's node of it holds the same numbers (`Positions`, `FaceMesh.GetNodes`), and is the same entry of `Points`
+(`NodePoints`). So the mesh of a closed solid is closed whether it is read by indices (`GetPointTriangles`, which leaves
+out the triangles of no area at a pole or apex) or by values, as a slicer reads an STL. Nothing is joined by distance.
+
+A shape whose own placement is rigid (turns, moves and mirrors) is meshed as drawn, and each point is then placed once,
+in double precision: a shape moved or turned by any steps meshes as its as-drawn mesh, moved, the same triangles on the
+same points. A placement with a scale is meshed placed, as the deflection is a distance in the placed shape's units.
+
+Before 0.10 each face's nodes were worked out through its own placement composed with the shape's, and faces with
+placements of their own (a Join of parts moved before it) rounded a point apart by about 1e-15 once the shape was turned:
+the mesh, and every file written from it, was open along those edges (Swarf's request 47).
+
 ## What a mesh reports
 
 `Mesh` fails with `meshing.failed` (no face could be meshed: the failure carries the edges' polylines),
@@ -87,8 +107,9 @@ foreach (Diagnostic d in meshed.Diagnostics.Where(d => d.Code == Mesher.Deflecti
     Console.WriteLine($"{d.Message} ({d.Shapes.Length} faces)");
 ```
 
-The writers that mesh a model (`Gltf.Write`, `ThreeMf.Write`, `Obj.Write`) give the same warning in their results, one
-for each part with such faces, naming the part (`Face 2 of knob is …`). `Render` of a shape and `ModelNode.ToScene`
+The writers that mesh a model (`Gltf.Write`, `ThreeMf.Write`, `Obj.Write`, `Stl.Write`) give the same warning in their
+results, one for each part with such faces, naming the part (`Face 2 of knob is …`); they mesh to a distance
+(decision 4702), at which no face has been met that exceeds it. `Render` of a shape and `ModelNode.ToScene`
 pass the mesh's warnings on.
 
 ## Examples
