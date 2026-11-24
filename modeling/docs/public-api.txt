@@ -803,6 +803,9 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SweepWarning { get; }
+  public static DiagnosticCode TaperChangesShape { get; }
+  public static DiagnosticCode TaperInexact { get; }
+  public static DiagnosticCode TaperNotOffset { get; }
   public static DiagnosticCode TextFailed { get; }
   public static DiagnosticCode ThickenFailed { get; }
   public static bool TryGetInvalid(Exception failure, out Shape invalid)

@@ -88,13 +88,18 @@ public class SolidTests
     public void ExtrudeTaperDraftFallsBackToLoft()
     {
         // A cross with rounded inner corners, as cut for a Phillips recess, cannot be drafted at this angle but can be
-        // lofted
+        // lofted, short of where its arms, 5.3 / 6 wide, close up: 5.3 / 12 / tan 20° along. Past that the loft was a
+        // valid solid whose sides crossed (Swarf's request 32), and it now fails saying so
         var cross = (new Rectangle(5.3, 5.3 / 6) + new Rectangle(5.3 / 6, 5.3)).SingleFace();
         var inner = new ShapeList<Vertex>(cross.Vertices()).OrderByDistanceTo(new Point3D(0, 0, 0))[..4];
         var recess = cross.Fillet2D(5.3 / 3, inner);
-        var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), 20);
+        var tapered = Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -1.2), 20);
         Assert.True(tapered.IsValid);
-        Check.AlmostEqual(-3.27, tapered.Bounds().Min.Z, 5);
+        Check.AlmostEqual(-1.2, tapered.Bounds().Min.Z, 5);
+        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(recess, new Vector3D(0, 0, -3.27), 20));
+        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
+        Assert.True(e.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
+        Check.AlmostEqual(5.3 / 12 / Math.Tan(20 * Math.PI / 180), bound, 4);
     }
 
     [Fact]
@@ -201,8 +206,8 @@ public class SolidTests
         // Issue #567: a 15 degree taper over 2 closes up the 1 wide arms
         var cross = (Face.MakeRect(10, 1) + Face.MakeRect(1, 10)).SingleFace();
         Assert.True(Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), 10).IsValid);
-        var e = Assert.Throws<InvalidOperationException>(() => Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), 15));
-        Assert.Contains("may collapse the profile", e.Message);
+        var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(cross, new Vector3D(0, 0, 2), 15));
+        Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
     }
 
     [Fact]

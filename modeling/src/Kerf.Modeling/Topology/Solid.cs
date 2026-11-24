@@ -289,7 +289,13 @@ public static partial class SolidExtensions
         /// planar, cylindrical or conical sides the sides are drafted, which keeps them planes and cones; otherwise the profile
         /// is lofted to an offset copy. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The taper can't be built, as when it collapses the profile.</exception>
+        /// <exception cref="ModelingException">
+        /// The taper can't be built right: its profile's outline changes shape before the far end
+        /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, saying how far along as its <see cref="DiagnosticValue.Bound"/>), the
+        /// kernel can't offset the outline (<see cref="ModelingDiagnostics.TaperNotOffset"/>), or the solid built isn't the taper
+        /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(Shape, double, Operations.ExtrudeOptions?)"/>
+        /// returns them as a failed result.
+        /// </exception>
         public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true) =>
             Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner));
 
@@ -394,6 +400,12 @@ public static partial class SolidExtensions
         var profileWires = new List<Wire> { profile.OuterWire() };
         profileWires.AddRange(profile.InnerWires());
 
+        // The outline the sections follow: a taper past where it changes shape would be a solid crossing itself, so it
+        // fails first, saying how far along (Swarf's request 32), as does one the kernel can't offset (31)
+        var outline = new TaperOutline(profile, direction, taper, flipInner);
+        if (outline.ShapeFailure() is { } changes)
+            throw changes;
+
         // The prism shares the profile's face, which the draft no longer edits (the kernel's unit 10H5): no copy is made
 
         // Extrude the profile; its sides are the faces generated from its edges
@@ -414,6 +426,7 @@ public static partial class SolidExtensions
         }
         bool alongNormal = Math.Abs(pull.Dot(profile.NormalAt())) > 1 - Constants.Tolerance;
         Solid? result = null;
+        string? draftWrong = null;
         if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone))
         {
             // Draft the sides about the plane of the profile, which keeps its size
@@ -426,8 +439,24 @@ public static partial class SolidExtensions
             // Not if the draft's sides run into each other, as when a hole widens through a wall: that fails, as not valid
             if (drafted.TryGetValue(out var built) && built.Shape.IsSolid())
             {
-                draft = built;
-                result = (Solid)built.Shape;
+                // Nor if it came out wrong (a half disc widening 60° over 5.5, request 32): the draft holds the volume of
+                // the outer outline's taper less its holes', as the holes don't reach the outside, or the draft wouldn't
+                // be a solid
+                double expected = 0, tolerance = 0;
+                for (int i = 0; i < outline.Count; i++)
+                {
+                    var (volume, allowed) = outline.Expected(i);
+                    expected += i == 0 ? volume : -volume;
+                    tolerance += allowed;
+                }
+                var made = built.Shape.Volume;
+                if (Math.Abs(made - expected) <= tolerance)
+                {
+                    draft = built;
+                    result = (Solid)built.Shape;
+                }
+                else
+                    draftWrong = $"The draft of its sides held {made:G9}, where they should hold {expected:G9}, and a loft was tried instead. ";
             }
             if (result is { } madeBy)
                 result = madeBy.MadeBy(
@@ -436,27 +465,26 @@ public static partial class SolidExtensions
         }
         if (result is null)
         {
-            // Loft to the profile offset by the amount that gives the taper
-            var offset = -direction.Magnitude * Math.Tan(taper * Constants.DegToRad);
-            List<Solid> solids;
-            try
+            // Loft each wire to its offset at the far end, each loft checked against the volume its taper holds (request 31:
+            // a free-form side trimmed at a corner is lofted inexactly), then cut the holes' from the outer one's
+            var solids = new List<Solid>();
+            for (int i = 0; i < profileWires.Count; i++)
             {
-                var plane = new Plane(profile);
-                var taperWires = new List<Wire>();
-                for (int i = 0; i < profileWires.Count; i++)
+                var loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                var (expected, tolerance) = outline.Expected(i);
+                var made = loft.Volume;
+                if (Math.Abs(made - expected) > tolerance)
                 {
-                    var flip = i > 0 && flipInner ? -1 : 1;
-                    var local = plane.ToLocalCoords(profileWires[i]);
-                    var localTaper = local.Offset2D(flip * offset, kind: Kind.Intersection);
-                    taperWires.Add(Wire.Make(plane.FromLocalCoords(localTaper).Edges()).Moved(new Location(direction)));
+                    var which = profileWires.Count == 1 ? "" : i == 0 ? " (its outer outline's)"
+                        : profileWires.Count == 2 ? " (its hole's)" : $" (hole {i}'s of its {profileWires.Count - 1})";
+                    var where = outline.CurvedCorner(i)
+                        ? "a corner where a curve meets another side, which the loft can't follow exactly. Rounding the corner, or a smaller taper or a shorter extrusion, brings it nearer"
+                        : "its curves, as the loft can't keep each point of them to its offset exactly. A smaller taper or a shorter extrusion brings it nearer";
+                    throw outline.Inexact(loft, made, expected,
+                        $"{draftWrong}Kerf lofts the profile to its outline offset at the far end, and the loft{which} isn't exact here, at {where}; "
+                        + "a straight extrusion is exact.");
                 }
-                solids = [.. profileWires.Zip(taperWires).Select(p => Solid.MakeLoft([p.First, p.Second]))];
-            }
-            catch (Exception e) when (e is InvalidOperationException || Failures.IsKernelFailure(e))
-            {
-                throw new InvalidOperationException(
-                    $"Tapered extrusion of {Formatting.Number(taper)} degrees over {Formatting.Number(direction.Magnitude)} could not be built. "
-                    + "The taper may collapse the profile - reduce the taper or the extrusion distance", e);
+                solids.Add(loft);
             }
             result = solids.Count > 1 ? (Solid)solids[0].Cut(solids.Skip(1)) : solids[0];
         }

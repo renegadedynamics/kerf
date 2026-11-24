@@ -176,6 +176,31 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NoHistory { get; } = new("modeling.no-history");
 
     /// <summary>
+    /// A tapered extrusion can't be built as asked: its profile's outline, moved in (or out) by the taper along the length,
+    /// changes shape before the far end (a side shrinks away, a gap or slot closes, the outline splits or closes up), and past
+    /// that point the sides carried straight on would cross each other, a solid that isn't the taper: <c>modeling.taper-changes-shape</c>.
+    /// The error's <see cref="DiagnosticValue.Bound"/> is how far along the extrusion the outline first changes (in the model's
+    /// units), so a taper as long as that or shorter may be built and a longer one can't; its shape is the profile. Kerf doesn't
+    /// build the roof such an outline makes.
+    /// </summary>
+    public static DiagnosticCode TaperChangesShape { get; } = new("modeling.taper-changes-shape");
+
+    /// <summary>
+    /// A tapered extrusion can't be built because the kernel couldn't offset the profile's outline in its plane by as much
+    /// as the taper needs (as for some of a font's letters, whose sides are B-splines): <c>modeling.taper-not-offset</c>. Kerf
+    /// tapers a profile by offsetting its outline, so a straight extrusion needs none. The kernel's own diagnostics follow.
+    /// </summary>
+    public static DiagnosticCode TaperNotOffset { get; } = new("modeling.taper-not-offset");
+
+    /// <summary>
+    /// A tapered extrusion came out wrong: the solid Kerf built (by drafting the sides, or by lofting the profile to its
+    /// offset at the far end, as for sides that are B-splines or ellipses meeting another side at a corner) doesn't hold
+    /// the volume the profile's sides carried along the taper hold: <c>modeling.taper-inexact</c>. The message gives both. The
+    /// solid is the error's shape and the failure's invalid value, to look at, not to build on (decision 1742).
+    /// </summary>
+    public static DiagnosticCode TaperInexact { get; } = new("modeling.taper-inexact");
+
+    /// <summary>
     /// Whether a point is inside a solid couldn't be decided: <c>modeling.classification-unknown</c> (kernel decision 9501).
     /// The kernel's classifier proves its ray's crossings with each B-spline or Bézier face, and where every line it tries
     /// touches such a face so that they can't be proved, it says the point's containment is unknown rather than guess. Said
