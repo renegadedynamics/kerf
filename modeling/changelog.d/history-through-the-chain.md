@@ -35,3 +35,11 @@
 - **Breaking, a behaviour change: `IEnumerable<Location> * part` (and `IEnumerable<Plane> * part`) make copies by one
   pattern step** (decision 32703): `FacesMadeBy` credits their faces to the pattern, each remembering what it copies,
   where they were the original's. The shapes are unchanged. `location * part` still moves it.
+- **Breaking: `Fillet`, `Chamfer` and `Draft` take their explicit target as an `IShape`** (decision 32704), so a `Part`
+  given keeps who made its faces whatever list of edges or faces is given with it. A caller passing a `Part` or a
+  kernel shape needs no change.
+- **`Part & IEnumerable<ModelShape>` (and Sketch's and Curve's), and `Curve & IEnumerable<Shape>`**: the forms `+` and
+  `-` had. New public API.
+- **Breaking: `default(Select)` throws `ArgumentOutOfRangeException`**, and **a behaviour change: `ToSplines` on an
+  object drops its record** (decision 32705): it kept a record naming sub-shapes the new geometry doesn't have, so
+  `Select.New` called everything new; it now fails with `modeling.no-history`, as for any new geometry.

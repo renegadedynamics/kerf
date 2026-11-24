@@ -348,23 +348,27 @@ combined it:
 - A step makes what it creates from nothing and what it generates from sub-shapes of another kind (a fillet's rounds,
   from edges). What a later step keeps or rebuilds stays its maker's: the boss's walls, trimmed by the fillet, are the
   boss's.
+- **A solid's `Offset`** keeps each face its maker's, moved out, and makes the rounds at its edges and corners.
 - **Join and intersect** make only what they truly create, whichever operand is which: `plate + boss` and
   `boss + plate` credit the same faces to the boss.
 - **Cut** makes what its tool leaves (a pocket's walls and floor); the target's faces stay the target's. The tool made
   none of the result, which is an answer: an empty list.
 - **Extrude, Revolve, Loft, Sweep and Thicken** make everything of their result, the profile's own face too.
 - **Mirror and patterns** make their copies, each remembering what it copies: `MadeByIncluding.Copies` adds the copies
-  of what the step made. `Mirror(part, plane)` and `locations * part` (several locations) copy; `location * part` moves,
-  and what it moves stays its maker's.
+  of what the step made. `Mirror(part, plane)` and `locations * part` (a list of locations, even of one) copy;
+  `location * part` moves, and `part.Mirror(plane)` transforms, and what they move stays its maker's.
 - **A face merged from the faces of two steps** (a boss flush with a plate's side) is left out and said, as the warning
   `modeling.made-by-shared` carrying it; `MadeByIncluding.Shared` includes it.
 
 A feature made by several operations (an extrusion and the join that puts it on its target) is asked about all of
 them: `rounded.FacesMadeBy([boss, joined])`. A failure says the answer is unknown, never an empty list:
 `modeling.no-history` where an object has no record, `modeling.made-by-unknown` where the way from the step passes an
-operation that recorded nothing (a shell, a scale, an import joined on), carrying the faces that might be the step's,
+operation that recorded nothing (a shell, a sketch's offset, an import joined on), or the step asked about is one,
+carrying the faces that might be the step's,
 and `modeling.not-in-history` where the object isn't known to have been made through the step. An object given as a
-kernel shape (`plate + (Shape)boss`) brings no record, so what came from it is unknown from there on.
+kernel shape (`plate + (Shape)boss`) brings no record, so what came from it is unknown from there on. `Fillet`,
+`Chamfer` and `Draft` take the record from the target given (`Fillet(part, edges, 1)`), or from the object the edges
+or faces were selected from.
 
 `rounded.Trace(edge, bar)` gives the edge of `bar` that `edge` came from, through every step since, where `bar`'s
 step made it; tracing each of the edge's vertices tells which end is which, however the part has been turned.
