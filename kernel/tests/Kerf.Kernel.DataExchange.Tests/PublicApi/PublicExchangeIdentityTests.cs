@@ -29,28 +29,46 @@ public class PublicExchangeIdentityTests
         yield return new MakeSphere(7).Shape();
     }
 
-    // The old way: a private copy meshed in place (relative deflection, in parallel), as Kerf.Modeling's MeshedCopy
-    private static Shape MeshedCopy(in Shape shape, double linear, double angular)
-        => new IncrementalMesh(new Copy(shape, false, false).Shape(), linear, true, angular, true).Shape();
+    // The old way: a private copy meshed in place (in parallel), as Kerf.Modeling's MeshedCopy
+    private static Shape MeshedCopy(in Shape shape, double linear, double angular, bool relative = false)
+        => new IncrementalMesh(new Copy(shape, false, false).Shape(), linear, relative, angular, true).Shape();
 
     private static MeshOptions Options(double linear, double angular)
-        => new() { LinearDeflection = linear, AngularDeflection = angular, Relative = true, Parallel = true };
+        => new() { LinearDeflection = linear, AngularDeflection = angular, Parallel = true };
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void STL_is_written_as_before(bool ascii)
+    // A binary STL's triangles as their corners, each turned to start at its least corner, in order
+    private static List<string> Triangles(byte[] stl)
     {
+        int count = BitConverter.ToInt32(stl, 80);
+        var triangles = new List<string>(count);
+        for (int i = 0; i < count; i++)
+        {
+            var corners = Enumerable.Range(0, 3).Select(k => string.Join(",", Enumerable.Range(0, 3).Select(c => BitConverter.ToSingle(stl, 84 + 50 * i + 12 + 12 * k + 4 * c) + 0f))).ToArray();
+            if (corners.Distinct().Count() < 3)
+            {
+                continue; // no area: Kerf's writer leaves out a triangle with two corners at one point (a sphere's pole)
+            }
+
+            int first = Array.IndexOf(corners, corners.Min(StringComparer.Ordinal));
+            triangles.Add(string.Join(" ", Enumerable.Range(0, 3).Select(k => corners[(first + k) % 3])));
+        }
+
+        return triangles;
+    }
+
+    [Fact]
+    public void STL_holds_the_triangles_the_engines_writer_wrote()
+    {
+        // Kerf writes STL itself now, from the mesh's shared points (decision 4701): the engine's writer wrote the same
+        // triangles of a shape drawn at the origin, but for those of no area, at a sphere's poles
         foreach (Shape shape in Shapes())
         {
             var before = new MemoryStream();
-            var writer = new ApiWriter();
-            writer.SetASCIIMode(ascii);
-            Assert.True(writer.Write(MeshedCopy(shape, 0.01, 0.2), before));
+            Assert.True(new ApiWriter().Write(MeshedCopy(shape, 0.01, 0.2), before));
 
             var after = new MemoryStream();
-            Assert.True(Stl.Write(Mesher.Mesh(shape, Options(0.01, 0.2)).Value, after, new StlWriteOptions { Ascii = ascii }).IsSuccess);
-            Assert.Equal(before.ToArray(), after.ToArray());
+            Assert.True(Stl.Write(Mesher.Mesh(shape, Options(0.01, 0.2)).Value, after).IsSuccess);
+            Assert.Equal(Triangles(before.ToArray()), Triangles(after.ToArray()));
         }
     }
 
@@ -63,13 +81,13 @@ public class PublicExchangeIdentityTests
             var glbBefore = new MemoryStream();
             Assert.True(new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = 0.001, Generator = "Kerf" }).WriteGlb(tree, glbBefore));
             var glbAfter = new MemoryStream();
-            Assert.True(Gltf.Write(ModelNode.Part(shape, "part"), glbAfter, new GltfWriteOptions { Mesh = Options(0.01, 0.2) }).IsSuccess);
+            Assert.True(Gltf.Write(ModelNode.Part(shape, "part"), glbAfter, new GltfWriteOptions { Tolerance = 0.01, Angle = 0.2 }).IsSuccess);
             Assert.Equal(glbBefore.ToArray(), glbAfter.ToArray());
 
             var mfBefore = new MemoryStream();
             Assert.True(new TreeWriter(new WriteOptions { InputLengthUnit = 0.001 }).Write(tree, mfBefore));
             var mfAfter = new MemoryStream();
-            Assert.True(ThreeMf.Write(ModelNode.Part(shape, "part"), mfAfter, new ThreeMfWriteOptions { Mesh = Options(0.01, 0.2) }).IsSuccess);
+            Assert.True(ThreeMf.Write(ModelNode.Part(shape, "part"), mfAfter, new ThreeMfWriteOptions { Tolerance = 0.01, Angle = 0.2 }).IsSuccess);
             Assert.Equal(mfBefore.ToArray(), mfAfter.ToArray());
         }
     }

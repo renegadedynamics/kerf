@@ -1,10 +1,11 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using Kerf.Engine.Exchange.Gltf;
 using Kerf.Engine.Exchange.Obj;
 using Kerf.Engine.Exchange.Stl;
-using Kerf.Engine.Exchange.Stl.Api;
 using Kerf.Engine.Exchange.ThreeMf;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing;
@@ -14,20 +15,34 @@ using Kerf.Meshing;
 using Kerf.Topology;
 using EngineReadOptions = Kerf.Engine.Exchange.Gltf.ReadOptions;
 using EngineTreeReader = Kerf.Engine.Exchange.Gltf.TreeReader;
+using Triangle = Kerf.Meshing.Triangle;
 
 namespace Kerf.Exchange;
 
 /// <summary>
-/// STL: meshes read and written (OCCT's RWStl and StlAPI). A mesh read has no shape:
+/// STL: meshes read (OCCT's RWStl) and written (Kerf's own writer, decision 4701). A mesh read has no shape:
 /// <see cref="ShapeMesh.Shape"/> is null.
 /// </summary>
 public static class Stl
 {
     /// <summary>
+    /// STL data with a corner that isn't a finite number: <c>exchange.not-finite</c> (decision 4705), its
+    /// <c>triangle</c> value the first such triangle, from 0.
+    /// </summary>
+    public static DiagnosticCode NotFinite { get; } = new("exchange.not-finite");
+
+    /// <summary>
     /// The mesh of STL data, binary or ASCII, its coincident nodes merged, scaled from <see cref="StlReadOptions.Unit"/>
     /// to millimetres, within the limits (bytes, triangles).
     /// </summary>
-    /// <returns>The mesh, or a failure: <c>exchange.malformed</c> for data holding no triangles or past the limits.</returns>
+    /// <remarks>
+    /// Data is binary when its length is 84 bytes and 50 for each triangle its header counts (decision 4705); otherwise
+    /// it is judged by its first bytes, as OCCT judges it. A corner that isn't a finite number (NaN, an infinity, or text
+    /// such as <c>1e999</c> past a double) is refused, never read as a point.
+    /// </remarks>
+    /// <returns>The mesh, or a failure: <c>exchange.malformed</c> for data holding no triangles or past the limits;
+    /// <see cref="NotFinite"/> for a corner that isn't a finite number, its <c>triangle</c> value the first such
+    /// triangle (from 0).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<ShapeMesh> Read(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default)
@@ -43,9 +58,10 @@ public static class Stl
             MaxTriangles = (int)Math.Min(options.Limits.MaxTriangles, int.MaxValue),
         };
         Triangulation? mesh;
+        long notFinite;
         try
         {
-            mesh = RWStl.ReadFile(stream, Math.PI / 2.0, new ProgressIndicator(cancellationToken).Start(), limits);
+            mesh = RWStl.ReadFile(stream, out notFinite, Math.PI / 2.0, new ProgressIndicator(cancellationToken).Start(), limits);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
@@ -54,6 +70,12 @@ public static class Stl
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (notFinite >= 0)
+        {
+            return Result<ShapeMesh>.Failure(Diagnostic.Error(NotFinite, FormattableString.Invariant(
+                $"The STL data's triangle {notFinite} has a corner that isn't a finite number, so it can't be read.")).WithValue("triangle", notFinite - 1));
+        }
+
         if (mesh is null || mesh.TriangleCount == 0)
         {
             return Result<ShapeMesh>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The STL data holds no triangles, or is larger than the limits."));
@@ -93,9 +115,9 @@ public static class Stl
     }
 
     /// <summary>
-    /// <see cref="Write"/> with its output written asynchronously: the STL is built in memory, synchronously, on the
-    /// caller's thread, then written to the stream without blocking a thread, and the stream flushed. The same bytes as
-    /// the synchronous form; nothing is written on a failure.
+    /// <see cref="Write(ShapeMesh, Stream, StlWriteOptions?, CancellationToken)"/> with its output written asynchronously:
+    /// the STL is built in memory, synchronously, on the caller's thread, then written to the stream without blocking a
+    /// thread, and the stream flushed. The same bytes as the synchronous form; nothing is written on a failure.
     /// </summary>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
@@ -106,7 +128,25 @@ public static class Stl
         return MemorySpool.WriteThenAsync(stream, data => Write(mesh, data, options, cancellationToken), cancellationToken);
     }
 
-    /// <summary>Writes a mesh as STL (OCCT's <c>StlAPI_Writer</c>): binary, or ASCII with LF line ends.</summary>
+    /// <summary>
+    /// <see cref="Write(ModelNode, Stream, StlWriteOptions?, CancellationToken)"/> with its output written asynchronously,
+    /// as the mesh form. The same bytes as the synchronous form; nothing is written on a failure.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
+    public static Task<Result> WriteAsync(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(model);
+        KernelArgumentNullException.ThrowIfNull(stream);
+        return MemorySpool.WriteThenAsync(stream, data => Write(model, data, options, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes a mesh as STL, binary or ASCII with LF line ends: its triangles on its points shared by topology
+    /// (<see cref="ShapeMesh.GetPointTriangles"/>), so a closed solid's file is closed, each point the same numbers in
+    /// every triangle meeting it (decision 4701). Each point is written in single precision, as STL holds it, and each
+    /// facet's normal is worked out from its corners as written. The mark is <see cref="StlWriteOptions.Producer"/>.
+    /// </summary>
     /// <returns>Success, or a failure (<c>exchange.write-failed</c>) for a mesh without triangles.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
@@ -114,16 +154,211 @@ public static class Stl
     {
         KernelArgumentNullException.ThrowIfNull(mesh);
         KernelArgumentNullException.ThrowIfNull(stream);
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return WriteBodies([(mesh, null)], stream, options ?? StlWriteOptions.Default, [], cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes a model as STL: every part's triangles in one list, as STL has no parts or names, each placed where the model
+    /// has it. A part's shape is meshed to <see cref="StlWriteOptions.Tolerance"/> and <see cref="StlWriteOptions.Angle"/>
+    /// (as drawn, its own placement applied last: decision 4701); a part's mesh is written as it is, placed by its
+    /// assemblies once, in double precision. Colours aren't written (STL's are not standard).
+    /// </summary>
+    /// <returns>Success, with the meshes' warnings (<c>meshing.deflection-exceeded</c>, <c>meshing.faces-not-meshed</c>);
+    /// or a part's meshing failure; or a failure (<c>exchange.write-failed</c>) for a model without triangles.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(model);
+        KernelArgumentNullException.ThrowIfNull(stream);
         options ??= StlWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
-        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var writer = new ApiWriter();
-        writer.SetASCIIMode(options.Ascii);
-        bool done = writer.Write(mesh.ToMeshOnlyShape(), stream, new ProgressIndicator(cancellationToken).Start());
-        cancellationToken.ThrowIfCancellationRequested();
-        return done ? Result.Success() : Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The mesh has no triangles to write as STL."));
+        var bodies = new List<(ShapeMesh, Transform3D?)>();
+        var warnings = new List<Diagnostic>();
+        Diagnostic? failure = Collect(model, new Placement(), WriteTolerances.Mesh(options.Tolerance, options.Angle), bodies, warnings, cancellationToken);
+        return failure is not null ? Result.Failure(failure, [.. warnings]) : WriteBodies(bodies, stream, options, warnings, cancellationToken);
     }
+
+    // The parts of a model as meshes, each with the placement its assemblies give it (null for none)
+    private static Diagnostic? Collect(ModelNode node, Placement placement, MeshOptions mesh, List<(ShapeMesh, Transform3D?)> bodies,
+                                       List<Diagnostic> warnings, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (node.Shape is { } shape)
+        {
+            // The assemblies' placement made the shape's own, so the mesher applies the two as one, last
+            Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
+            Result<ShapeMesh> meshed = Mesher.Mesh(placed, mesh, null, cancellationToken);
+            warnings.AddRange(meshed.Diagnostics.Where(d => !d.IsError));
+            if (!meshed.TryGetValue(out ShapeMesh? value))
+            {
+                return meshed.Error;
+            }
+
+            bodies.Add((value, null));
+            return null;
+        }
+
+        if (node.Mesh is { } part)
+        {
+            bodies.Add((part, placement.IsIdentity ? null : placement.Transformation));
+            return null;
+        }
+
+        Placement inner = placement * node.Placement;
+        foreach (ModelNode child in node.Children)
+        {
+            if (Collect(child, inner, mesh, bodies, warnings, cancellationToken) is { } failure)
+            {
+                return failure;
+            }
+        }
+
+        return null;
+    }
+
+    // The STL of the meshes, each placed by its transform (null for none), all in one list of facets
+    private static Result WriteBodies(IReadOnlyList<(ShapeMesh Mesh, Transform3D? Placement)> bodies, Stream stream, StlWriteOptions options,
+                                      List<Diagnostic> warnings, CancellationToken cancellationToken)
+    {
+        var facets = new List<(float[] Points, Triangle[] Triangles)>(bodies.Count);
+        long count = 0;
+        foreach ((ShapeMesh mesh, Transform3D? placement) in bodies)
+        {
+            facets.Add((Placed(mesh, placement), PlacedTriangles(mesh, placement)));
+            count += facets[^1].Triangles.Length;
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        if (count == 0)
+        {
+            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The mesh has no triangles to write as STL."), [.. warnings]);
+        }
+
+        if (count > uint.MaxValue)
+        {
+            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, $"The mesh has {count} triangles, more than an STL can count."), [.. warnings]);
+        }
+
+        byte[] data = options.Ascii ? StlText(facets, options.Producer, cancellationToken) : StlBinary(facets, (uint)count, options.Producer, cancellationToken);
+        stream.Write(data);
+        return Result.Success([.. warnings]);
+    }
+
+    // A mesh's points, placed once in double precision where it has a placement, in single precision
+    private static float[] Placed(ShapeMesh mesh, Transform3D? placement)
+    {
+        if (placement is not { } move)
+        {
+            return mesh.Points.ToArray();
+        }
+
+        Point3D[] points = mesh.GetPoints();
+        var placed = new float[3 * points.Length];
+        for (int i = 0; i < points.Length; i++)
+        {
+            Point3D p = points[i].Transformed(move);
+            (placed[3 * i], placed[3 * i + 1], placed[3 * i + 2]) = ((float)p.X, (float)p.Y, (float)p.Z);
+        }
+
+        return placed;
+    }
+
+    // The triangles on the points, wound the other way where the placement mirrors, so they still face out
+    private static Triangle[] PlacedTriangles(ShapeMesh mesh, Transform3D? placement)
+    {
+        Triangle[] triangles = mesh.GetPointTriangles();
+        if (placement is { IsNegative: true })
+        {
+            for (int i = 0; i < triangles.Length; i++)
+            {
+                triangles[i] = new Triangle(triangles[i].A, triangles[i].C, triangles[i].B);
+            }
+        }
+
+        return triangles;
+    }
+
+    // A facet's unit normal from its corners' order, counter-clockwise seen from outside; zero for a facet of no area
+    private static (float X, float Y, float Z) Normal(float[] p, Triangle t)
+    {
+        int a = 3 * t.A, b = 3 * t.B, c = 3 * t.C;
+        double ux = p[b] - (double)p[a], uy = p[b + 1] - (double)p[a + 1], uz = p[b + 2] - (double)p[a + 2];
+        double vx = p[c] - (double)p[a], vy = p[c + 1] - (double)p[a + 1], vz = p[c + 2] - (double)p[a + 2];
+        double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        double length = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+        return length > 0 ? ((float)(nx / length), (float)(ny / length), (float)(nz / length)) : (0f, 0f, 0f);
+    }
+
+    // Binary STL: an 80-byte header holding the mark (zeros after it), the count, and 50 bytes a facet
+    private static byte[] StlBinary(List<(float[] Points, Triangle[] Triangles)> facets, uint count, string? producer, CancellationToken cancellationToken)
+    {
+        var data = new byte[84 + 50L * count];
+        if (producer is not null)
+        {
+            Encoding.ASCII.GetBytes(producer).CopyTo(data, 0);
+        }
+
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), count);
+        long at = 84;
+        foreach ((float[] p, Triangle[] triangles) in facets)
+        {
+            foreach (Triangle t in triangles)
+            {
+                Span<byte> facet = data.AsSpan((int)at, 50);
+                (float nx, float ny, float nz) = Normal(p, t);
+                BinaryPrimitives.WriteSingleLittleEndian(facet, nx);
+                BinaryPrimitives.WriteSingleLittleEndian(facet[4..], ny);
+                BinaryPrimitives.WriteSingleLittleEndian(facet[8..], nz);
+                int k = 12;
+                foreach (int corner in (ReadOnlySpan<int>)[t.A, t.B, t.C])
+                {
+                    BinaryPrimitives.WriteSingleLittleEndian(facet[k..], p[3 * corner]);
+                    BinaryPrimitives.WriteSingleLittleEndian(facet[(k + 4)..], p[3 * corner + 1]);
+                    BinaryPrimitives.WriteSingleLittleEndian(facet[(k + 8)..], p[3 * corner + 2]);
+                    k += 12;
+                }
+
+                at += 50; // the last two bytes, the attribute count, stay 0
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        return data;
+    }
+
+    // ASCII STL, each number the shortest that reads back as the same single, LF line ends
+    private static byte[] StlText(List<(float[] Points, Triangle[] Triangles)> facets, string? producer, CancellationToken cancellationToken)
+    {
+        string name = producer ?? "";
+        var text = new StringBuilder("solid ").Append(name).Append('\n');
+        foreach ((float[] p, Triangle[] triangles) in facets)
+        {
+            foreach (Triangle t in triangles)
+            {
+                (float nx, float ny, float nz) = Normal(p, t);
+                text.Append(" facet normal ").Append(Number(nx)).Append(' ').Append(Number(ny)).Append(' ').Append(Number(nz)).Append("\n  outer loop\n");
+                foreach (int corner in (ReadOnlySpan<int>)[t.A, t.B, t.C])
+                {
+                    text.Append("   vertex ").Append(Number(p[3 * corner])).Append(' ').Append(Number(p[3 * corner + 1])).Append(' ')
+                        .Append(Number(p[3 * corner + 2])).Append('\n');
+                }
+
+                text.Append("  endloop\n endfacet\n");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        text.Append("endsolid ").Append(name).Append('\n');
+        return Encoding.ASCII.GetBytes(text.ToString());
+    }
+
+    private static string Number(float value) => value.ToString("R", CultureInfo.InvariantCulture);
 }
 
 /// <summary>glTF 2.0: models read (as meshes) and written (Kerf's RWGltf tree reader and writer).</summary>
@@ -191,7 +426,8 @@ public static class Gltf
     /// <summary>
     /// Writes a model as glTF 2.0: binary (<c>.glb</c>) or JSON with its buffer embedded; Z up turned Y up, and the unit
     /// into metres, as glTF wants; a material per colour; a node per assembly child, named by its name. The parts'
-    /// shapes are meshed with <see cref="GltfWriteOptions.Mesh"/>; meshes are written as they are.
+    /// shapes are meshed to <see cref="GltfWriteOptions.Tolerance"/> and <see cref="GltfWriteOptions.Angle"/>, as drawn
+    /// (decision 4701); meshes are written as they are.
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection; or a failure (<c>exchange.write-failed</c>).</returns>
@@ -292,12 +528,13 @@ public static class Gltf
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.Millimetres() / 1000.0, Generator = options.Generator });
+        var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.Millimetres() / 1000.0, Generator = options.Producer });
         Engine.Exchange.Documents.Tree tree;
         var warnings = new List<Diagnostic>();
         try
         {
-            tree = ExchangeTree.ToTree(model, options.Mesh, warnings);
+            // A mesh's faces apart, each node at its point, so a face's normals stay its own (decision 4701)
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings, wholeMeshes: false);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -342,7 +579,12 @@ public static class ThreeMf
 {
     /// <summary>
     /// Writes a model as 3MF: a mesh object per part, a components object per assembly, a base material per colour, in
-    /// <see cref="ThreeMfWriteOptions.Unit"/>. The parts' shapes are meshed with <see cref="ThreeMfWriteOptions.Mesh"/>.
+    /// <see cref="ThreeMfWriteOptions.FileUnit"/> (or the shapes' <see cref="ThreeMfWriteOptions.Unit"/>), the model one
+    /// build item. A part's shape is meshed to <see cref="ThreeMfWriteOptions.Tolerance"/> and
+    /// <see cref="ThreeMfWriteOptions.Angle"/> as drawn, its own placement its item's or component's transform; a part's
+    /// mesh is written as it is, at no transform. Every object's triangles share its vertices, so a closed solid's
+    /// object is closed (decision 4701). Vertices are written in single precision, without exponents; the objects are
+    /// named by their nodes' names; the <c>Application</c> metadata is <see cref="ThreeMfWriteOptions.Producer"/>.
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection; or a failure (<c>exchange.write-failed</c>).</returns>
@@ -351,17 +593,42 @@ public static class ThreeMf
     public static Result Write(ModelNode model, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(model);
+        return Write([model], stream, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes models as 3MF, each its own build item, so a slicer lists them apart (each can take its own filament or
+    /// plate): bodies given as meshes, each named, are each an object at no transform, standing where its points are.
+    /// Otherwise as the one model's form.
+    /// </summary>
+    /// <returns>Success, with the meshes' warnings; or a failure (<c>exchange.write-failed</c>), as the one model's form.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An item is null, or there are none.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static Result Write(IReadOnlyList<ModelNode> items, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(items);
         KernelArgumentNullException.ThrowIfNull(stream);
+        if (items.Count == 0 || items.Any(i => i is null))
+        {
+            throw new KernelArgumentException(items.Count == 0 ? "There are no items to write." : "An item is null.", nameof(items));
+        }
+
         options ??= ThreeMfWriteOptions.Default;
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var writer = new TreeWriter(new WriteOptions { InputLengthUnit = options.Unit.Millimetres() / 1000.0 });
+        var writer = new TreeWriter(new WriteOptions
+        {
+            InputLengthUnit = options.Unit.Millimetres() / 1000.0,
+            OutputLengthUnit = options.FileUnit is { } file ? file.Millimetres() / 1000.0 : null,
+            Producer = options.Producer,
+        });
         Engine.Exchange.Documents.Tree tree;
         var warnings = new List<Diagnostic>();
         try
         {
-            tree = ExchangeTree.ToTree(model, options.Mesh, warnings);
+            tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
@@ -374,9 +641,10 @@ public static class ThreeMf
     }
 
     /// <summary>
-    /// <see cref="Write"/> with its output written asynchronously: the 3MF is built in memory, synchronously, on the
-    /// caller's thread, then written to the stream without blocking a thread, and the stream flushed. The same bytes as
-    /// the synchronous form; nothing is written on a failure.
+    /// <see cref="Write(ModelNode, Stream, ThreeMfWriteOptions?, CancellationToken)"/> with its output written
+    /// asynchronously: the 3MF is built in memory, synchronously, on the caller's thread, then written to the stream
+    /// without blocking a thread, and the stream flushed. The same bytes as the synchronous form; nothing is written on
+    /// a failure.
     /// </summary>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
@@ -386,6 +654,20 @@ public static class ThreeMf
         KernelArgumentNullException.ThrowIfNull(stream);
         return MemorySpool.WriteThenAsync(stream, data => Write(model, data, options, cancellationToken), cancellationToken);
     }
+
+    /// <summary>
+    /// <see cref="Write(IReadOnlyList{ModelNode}, Stream, ThreeMfWriteOptions?, CancellationToken)"/> with its output
+    /// written asynchronously, as the one model's form.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled (the task is cancelled).</exception>
+    public static Task<Result> WriteAsync(IReadOnlyList<ModelNode> items, Stream stream, ThreeMfWriteOptions? options = null,
+                                          CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(items);
+        KernelArgumentNullException.ThrowIfNull(stream);
+        return MemorySpool.WriteThenAsync(stream, data => Write(items, data, options, cancellationToken), cancellationToken);
+    }
 }
 
 /// <summary>Wavefront OBJ: models written (Kerf's RWObj tree writer), with their materials.</summary>
@@ -394,7 +676,7 @@ public static class Obj
     /// <summary>
     /// Writes a model as OBJ to <paramref name="obj"/>, and its materials (one per colour) to <paramref name="materials"/>
     /// if given, which the OBJ names <paramref name="materialsName"/>. The parts' shapes are meshed with
-    /// <see cref="ObjWriteOptions.Mesh"/>.
+    /// <see cref="ObjWriteOptions.Tolerance"/> and <see cref="ObjWriteOptions.Angle"/>, as drawn (decision 4701).
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection; or a failure (<c>exchange.write-failed</c>).</returns>
@@ -410,12 +692,12 @@ public static class Obj
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var writer = new ObjTreeWriter(new ObjWriterOptions { Scale = options.Scale, ZUpToYUp = options.YUp, WriteNormals = options.Normals });
+        var writer = new ObjTreeWriter(new ObjWriterOptions { Scale = options.Scale, ZUpToYUp = options.YUp, WriteNormals = options.Normals, Producer = options.Producer });
         Engine.Exchange.Documents.Tree tree;
         var warnings = new List<Diagnostic>();
         try
         {
-            tree = ExchangeTree.ToTree(model, options.Mesh, warnings);
+            tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {

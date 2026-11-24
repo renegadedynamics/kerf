@@ -40,5 +40,5 @@ internal sealed record GltfWriterOptions
     public ToolParameters? MeshParameters { get; init; }
 
     /// <summary>The asset's generator.</summary>
-    public string Generator { get; init; } = "Kerf";
+    public string? Generator { get; init; } = "Kerf";
 }

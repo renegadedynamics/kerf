@@ -209,7 +209,7 @@ public class OptionsAndResultsTests
             return System.Text.Encoding.UTF8.GetString(stream.ToArray());
         }
         // the Y-up swap and the scale reach the vertices: the box's far corner (10, 10, 10) at 20
-        string scaled = Obj(new ObjWriteOptions { Scale = 2, YUp = true, Normals = false, Mesh = MeshOptions.Default });
+        string scaled = Obj(new ObjWriteOptions { Scale = 2, YUp = true, Normals = false, Tolerance = 0.001, Angle = 0.5 });
         Assert.Contains("v 20 20", scaled, StringComparison.Ordinal);
         Assert.DoesNotContain("vn ", scaled, StringComparison.Ordinal);
         Assert.Contains("vn ", Obj(new ObjWriteOptions { Normals = true }), StringComparison.Ordinal);

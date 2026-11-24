@@ -80,12 +80,22 @@ internal static class ExchangeTree
     /// The engine's tree of a model: a product per part and assembly, the parts of one shape, name and colour shared (as
     /// XCAF's AddShape shares a compound's equal shapes), so a part placed many times is written once. Parts of one
     /// shape with other names or colours get copies of it: STEP's writer maps shapes to products. With
-    /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats); a mesh part is written as faces
-    /// holding its triangles. A part whose faces are meshed further from their surfaces than the deflection adds a
-    /// warning to <paramref name="warnings"/> (<c>meshing.deflection-exceeded</c>, decision 2071).
+    /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats), as drawn, its own rigid placement
+    /// left to its instance (decision 4701); a mesh part is written as a face holding its triangles on its points
+    /// (<paramref name="wholeMeshes"/>), or as faces holding each face's (decision 4701). A part whose faces are meshed
+    /// further from their surfaces than the deflection adds a warning to <paramref name="warnings"/>
+    /// (<c>meshing.deflection-exceeded</c>, decision 2071).
     /// </summary>
-    public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)
-        => new(ToInstance(root, new Products(), mesh, warnings));
+    public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null, bool wholeMeshes = true)
+        => ToTree([root], mesh, warnings, wholeMeshes);
+
+    /// <summary><see cref="ToTree(ModelNode, MeshOptions?, List{Diagnostic}?, bool)"/> of several roots, the parts of one
+    /// shape shared between them.</summary>
+    public static Tree ToTree(IReadOnlyList<ModelNode> roots, MeshOptions? mesh, List<Diagnostic>? warnings = null, bool wholeMeshes = true)
+    {
+        var products = new Products();
+        return new Tree(roots.Select(root => ToInstance(root, products, mesh, warnings, wholeMeshes)));
+    }
 
     private readonly record struct ProductKey(object TShape, Orientation Orientation, string? Name, Color? Color);
 
@@ -95,17 +105,26 @@ internal static class ExchangeTree
         public readonly HashSet<object> Shapes = new(ReferenceEqualityComparer.Instance);
     }
 
-    private static Instance ToInstance(ModelNode node, Products products, MeshOptions? mesh, List<Diagnostic>? warnings)
+    private static Instance ToInstance(ModelNode node, Products products, MeshOptions? mesh, List<Diagnostic>? warnings, bool wholeMeshes)
     {
         Shape? part = node.Shape;
         if (node.Mesh is { } shapeMesh)
         {
-            part = shapeMesh.ToMeshOnlyShape();
+            part = shapeMesh.ToMeshOnlyShape(wholeMeshes);
         }
         else if (part is { } shape && mesh is not null)
         {
             ToolParameters parameters = mesh.ToEngine();
-            part = IncrementalMesh.Meshed(shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded);
+            // Meshed as drawn, its own rigid placement its instance's (decision 4701): the same triangles wherever it is
+            Placement own = shape.Placement;
+            bool rigid = !own.IsIdentity && Math.Abs(own.Transformation.ScaleFactor) == 1.0;
+            Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded);
+            part = rigid ? meshed.Located(own) : meshed;
+            if (rigid)
+            {
+                exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
+            }
+
             if (parameters.Budget is { RefusedFaces: > 0 and int refused })
             {
                 // Kerf: a part written with faces missing would be a success for an invalid result (decision 1942)
@@ -121,7 +140,7 @@ internal static class ExchangeTree
 
         if (part is not { } partShape)
         {
-            var assembly = DocumentProduct.Assembly(node.Name, node.Children.Select(child => ToInstance(child, products, mesh, warnings)));
+            var assembly = DocumentProduct.Assembly(node.Name, node.Children.Select(child => ToInstance(child, products, mesh, warnings, wholeMeshes)));
             if (node.Color is { } c)
             {
                 assembly = assembly.WithColor(ColorType.ColorSurf, c.ToEngine());
