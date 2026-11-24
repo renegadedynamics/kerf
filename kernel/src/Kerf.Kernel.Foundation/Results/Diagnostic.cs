@@ -83,8 +83,9 @@ public readonly partial record struct DiagnosticCode
 /// <summary>
 /// Something an operation reports: a warning, or the error that made it fail. It has a stable <see cref="Code"/> for
 /// programs, a plain <see cref="Message"/> for people and, through Kerf.Kernel.ModelingData's <c>Shapes</c>, the
-/// sub-shapes it concerns. Where a number matters to a program (the most a fillet's radius can be), it carries it by
-/// name in <see cref="Values"/>, besides saying it in words.
+/// sub-shapes it concerns, or in <see cref="Ids"/> the things it concerns that its caller named. Where a number matters
+/// to a program (the most a fillet's radius can be), it carries it by name in <see cref="Values"/>, besides saying it in
+/// words.
 /// </summary>
 public sealed record Diagnostic
 {
@@ -139,6 +140,38 @@ public sealed record Diagnostic
         }
     }
 
+    /// <summary>
+    /// The things the diagnostic concerns by the ids the caller gave them, the most concerned first: a sketch's constraints
+    /// and entities, say (Kerf.Sketching). Empty where the operation names nothing by id, which means not known which,
+    /// never that nothing is concerned. Each code's documentation says what its ids are. Compared in order, ordinally.
+    /// </summary>
+    /// <exception cref="ArgumentException">An id is null or empty.</exception>
+    public ImmutableArray<string> Ids
+    {
+        get => field.IsDefault ? [] : field;
+        init
+        {
+            foreach (string id in value.IsDefault ? [] : value)
+                if (string.IsNullOrEmpty(id))
+                    throw new KernelArgumentException("An id can't be null or empty", nameof(value));
+            // Empty is kept as default, so that a diagnostic given no ids equals one given an empty list
+            field = value.IsDefaultOrEmpty ? default : value;
+        }
+    }
+
+    /// <summary>The diagnostic, concerning the things <paramref name="ids"/> name in place of any it named.</summary>
+    /// <exception cref="ArgumentException">An id is null or empty.</exception>
+    public Diagnostic WithIds(params ReadOnlySpan<string> ids) => this with { Ids = ImmutableArray.Create(ids) };
+
+    /// <summary>The diagnostic, concerning the things <paramref name="ids"/> name in place of any it named.</summary>
+    /// <exception cref="ArgumentException">An id is null or empty.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="ids"/> is null.</exception>
+    public Diagnostic WithIds(IEnumerable<string> ids)
+    {
+        KernelArgumentNullException.ThrowIfNull(ids);
+        return this with { Ids = [.. ids] };
+    }
+
     /// <summary>The number named <paramref name="name"/>, if the diagnostic carries it.</summary>
     /// <example><code>
     /// if (diagnostic.Code == FilletOperations.TooLarge &amp;&amp; diagnostic.TryGetValue(DiagnosticValue.Limit, out double most))
@@ -177,7 +210,7 @@ public sealed record Diagnostic
     /// <summary>
     /// Whether the two are the same diagnostic: the same severity, code and message, the same sub-shapes in the same order,
     /// each the same shape as the kernel judges it (<c>IsSame</c>: the same data and placement, either orientation), and the
-    /// same values in the same order (0 and -0 equal, as doubles are).
+    /// same ids in the same order, and the same values in the same order (0 and -0 equal, as doubles are).
     /// </summary>
     public bool Equals(Diagnostic? other) =>
         other is not null
@@ -186,6 +219,7 @@ public sealed record Diagnostic
         && Message == other.Message
         // ModelingData's holder of the shapes compares them by IsSame, which Foundation can't name
         && Equals(ShapeData, other.ShapeData)
+        && Ids.SequenceEqual(other.Ids, StringComparer.Ordinal)
         && Values.SequenceEqual(other.Values);
 
     /// <inheritdoc/>
@@ -196,6 +230,8 @@ public sealed record Diagnostic
         hash.Add(Code);
         hash.Add(Message);
         hash.Add(ShapeData);
+        foreach (string id in Ids)
+            hash.Add(id, StringComparer.Ordinal);
         foreach (var named in Values)
         {
             hash.Add(named.Name);

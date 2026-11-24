@@ -4,9 +4,13 @@
 codes strings.*
 
 A `Diagnostic` has a `Severity` (warning or error), a `Code`, a plain `Message`, the sub-shapes it concerns
-(`diagnostic.Shapes`, from Kerf.Kernel.ModelingData) and the numbers a program needs, by name (`Values`, read with
-`TryGetValue`; Swarf's request 14). The code, the shapes and the values are for programs and stay stable; the message
-is for people and may be reworded. A code that carries values says which below.
+(`diagnostic.Shapes`, from Kerf.Kernel.ModelingData), the things it concerns that the caller named by id (`Ids`: a
+sketch's constraints and entities, from Kerf.Sketching; batch K4) and the numbers a program needs, by name (`Values`,
+read with `TryGetValue`; Swarf's request 14). The code, the shapes, the ids and the values are for programs and stay
+stable; the message is for people and may be reworded. A code that carries values says which below.
+
+**What `Ids` holds,** like `Shapes`, is only what the operation named, the most concerned first, and empty means not
+known which. Kerf.Sketching's codes (`sketching.*`) carry them; sketching/docs/diagnostics.md says what each code's are.
 
 **What `Shapes` holds** is only what the operation named: sub-shapes it knows the diagnostic concerns, as each code's
 entry says. **Empty means not known which, never "none":** a failure that names no shape didn't say where, and a program
