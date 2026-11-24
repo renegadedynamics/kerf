@@ -397,6 +397,11 @@ public static partial class SolidExtensions
     private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner)
     {
         var pull = direction.Normalized();
+        // A side split in two (two edges on one line, or one circle, meeting smoothly) would be drafted as two faces, the
+        // shorter shrinking away on its own: it is made one first, so the draft, the check and the words are the profile's
+        var local = new Plane(profile);
+        if (profile.Wires().Any(w => MitredOutline.HasSplitSide(local.ToLocalCoords(w))))
+            profile = profile.Clean();
         var profileWires = new List<Wire> { profile.OuterWire() };
         profileWires.AddRange(profile.InnerWires());
 
@@ -439,25 +444,15 @@ public static partial class SolidExtensions
             // Not if the draft's sides run into each other, as when a hole widens through a wall: that fails, as not valid
             if (drafted.TryGetValue(out var built) && built.Shape.IsSolid())
             {
-                // Nor if it came out wrong (a half disc widening 60° over 5.5, request 32): the draft holds the volume of
-                // the outer outline's taper less its holes', as the holes don't reach the outside, or the draft wouldn't
-                // be a solid
-                double expected = 0, tolerance = 0;
-                for (int i = 0; i < outline.Count; i++)
-                {
-                    var (volume, allowed) = outline.Expected(i);
-                    expected += i == 0 ? volume : -volume;
-                    tolerance += allowed;
-                }
-                var made = built.Shape.Volume;
-                if (Math.Abs(made - expected) <= tolerance)
+                // Nor if it came out wrong: judged by its far end against the outline worked out by hand, which costs no
+                // volume (TaperOutline.FarEndWrong)
+                if (outline.FarEndWrong(built.Shape) is not { } wrong)
                 {
                     draft = built;
                     result = (Solid)built.Shape;
                 }
                 else
-                    draftWrong = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                        $"The draft of its sides held {made:G6}, where they should hold {expected:G6}, and a loft was tried instead. ");
+                    draftWrong = $"The draft of its sides wasn't the taper ({wrong}), and a loft was tried instead. ";
             }
             if (result is { } madeBy)
                 result = madeBy.MadeBy(

@@ -22,11 +22,14 @@ namespace Kerf.Modeling;
 /// returned as right (<see cref="ModelingDiagnostics.TaperInexact"/>). Where every corner lies between two straight sides
 /// (or there are no corners, a side meeting the next smoothly), the area is a quadratic in the distance moved (Steiner's
 /// formula, each corner adding tan of half its turn), so Simpson's rule on the profile, the middle and the far end is exact.
-/// Where a curve meets a corner, the corner moves along a curve and the area isn't a quadratic: Simpson's rule on 2, 4, 8 and
+/// For a wire offset by the kernel, where a curve meets a corner, the corner moves along a curve and the area isn't a quadratic: Simpson's rule on 2, 4, 8 and
 /// then 16 pieces, until two in turn agree within a tenth of the tolerance (Richardson's estimate of the error).
 /// </para>
 /// <para>
-/// The offsets are the kernel's own, with their curves exact (not fitted with B-splines), each made once and kept.
+/// A wire of lines and circular arcs is worked out by hand (<see cref="MitredOutline"/>), with no kernel offset. Any other
+/// wire (a B-spline, an ellipse) is offset by the kernel, its curves exact (not fitted with B-splines), each offset made once
+/// and kept by sixteenths of the length; a smooth closed curve's area is Steiner's A + P·d + π·d², confirmed by the far
+/// end's offset, which its loft needs anyway.
 /// </para>
 /// </remarks>
 internal sealed class TaperOutline
@@ -77,7 +80,7 @@ internal sealed class TaperOutline
         {
             if (_mitred[i] is { } mitred)
             {
-                (_areas[i], _perimeters[i], _quadratic[i], _exact[i]) = (mitred.Area, mitred.Perimeter, true, true);
+                (_areas[i], _perimeters[i], _quadratic[i], _exact[i]) = (mitred.Area, mitred.Perimeter, mitred.Quadratic, true);
                 continue;
             }
             var corners = Corners(_wires[i]);
@@ -150,10 +153,9 @@ internal sealed class TaperOutline
         var tolerance = _height * _perimeters[i] * (_exact[i] ? Constants.Tolerance / 100 : Constants.Tolerance / 10);
         if (_mitred[i] is { } mitred)
         {
-            // ∫ A + P·d + K·d² with d running linearly to the far end's offset
-            var far = _far[i];
-            var exact = _height * (mitred.Area + mitred.Perimeter * far / 2 + mitred.K * far * far / 3);
-            return (exact, tolerance + 1e-9 * Math.Abs(exact));
+            // The outline's exact areas along the length, integrated; where the rule's error can't be made tiny, it is added
+            var (exact, error) = mitred.Volume(_far[i], _height);
+            return (exact, tolerance + 1e-9 * Math.Abs(exact) + 10 * error);
         }
         if (_corners[i] == 0)
         {
@@ -185,6 +187,74 @@ internal sealed class TaperOutline
         // as far as the estimate can say, never refused for the estimate's own error
         var left = Math.Abs(Simpson(i, MostPieces) - Simpson(i, MostPieces / 2)) / 15;
         return (previous, tolerance + 1e-9 * Math.Abs(previous) + 10 * left);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="drafted"/>, the profile's prism with its sides drafted, is the taper, judged by its far end
+    /// against the outline worked out by hand: null if it is, otherwise why not. Every wire must be one of lines and arcs
+    /// (<see cref="MitredOutline"/>), as every drafted one is; where one isn't, the volume decides.
+    /// </summary>
+    /// <remarks>
+    /// The draft puts each side on the surface its edge of the profile makes at the taper's angle (a plane or a cone), so a
+    /// valid solid with the profile at one end and, at the other, one planar face of the far end's area whose vertices are
+    /// the outline's corners and joins there, one each, and no other faces, is bounded by those surfaces between those two
+    /// ends: the taper. This costs no volume, which for a drafted cone is several times the draft's own cost.
+    /// </remarks>
+    public string? FarEndWrong(Shape drafted)
+    {
+        if (_mitred.Any(m => m is null))
+            return VolumeWrong(drafted);
+        var sides = _mitred.Sum(m => m!.SideCount);
+        var faces = drafted.Faces();
+        if (faces.Count != sides + 2)
+            return $"it has {faces.Count} faces where the taper has {sides + 2}";
+        var far = _direction.Dot(_plane.ZDir) > 0 ? _height : -_height;
+        var size = Math.Max(1, _perimeters.Max() + _height);
+        var near = 1e-7 * size;
+        Face? cap = null;
+        List<Point3D> corners = [];
+        foreach (var face in faces)
+        {
+            if (face.GeomType != GeomType.Plane)
+                continue;
+            var points = face.Vertices().Select(v => _plane.ToLocalCoords(v.Center())).ToList();
+            if (points.All(p => Math.Abs(p.Z - far) <= near))
+                (cap, corners) = (face, points);
+        }
+        if (cap is not { } top)
+            return "it has no face at its far end";
+        double expected = 0;
+        int count = 0;
+        for (int i = 0; i < _wires.Count; i++)
+        {
+            var (points, area) = _mitred[i]!.At(_far[i]);
+            expected += i == 0 ? area : -area;
+            count += points.Count;
+            foreach (var (x, y) in points)
+                if (!corners.Any(c => Math.Abs(c.X - x) <= near && Math.Abs(c.Y - y) <= near))
+                    return string.Create(CultureInfo.InvariantCulture, $"its far end has no corner at ({x:G6}, {y:G6}), where the taper has one");
+        }
+        if (corners.Count != count)
+            return $"its far end has {corners.Count} corners where the taper has {count}";
+        var made = top.Area;
+        if (Math.Abs(made - expected) > 1e-9 * Math.Abs(expected) + _perimeters.Sum() * Constants.Tolerance / 100)
+            return string.Create(CultureInfo.InvariantCulture, $"its far end's area is {made:G9}, where the taper's is {expected:G9}");
+        return null;
+    }
+
+    // Why a drafted solid isn't the taper by its volume, or null
+    private string? VolumeWrong(Shape drafted)
+    {
+        double expected = 0, tolerance = 0;
+        for (int i = 0; i < _wires.Count; i++)
+        {
+            var (volume, allowed) = Expected(i);
+            expected += i == 0 ? volume : -volume;
+            tolerance += allowed;
+        }
+        var made = drafted.Volume;
+        return Math.Abs(made - expected) <= tolerance ? null
+            : string.Create(CultureInfo.InvariantCulture, $"it holds {made:G6}, where the taper holds {expected:G6}");
     }
 
     /// <summary>
@@ -254,8 +324,9 @@ internal sealed class TaperOutline
     }
 
     // How far along wire i first changes shape (or can't be offset), as a fraction of the length, and what it is there.
-    // The far end has changed; eighths of the way are tried first, so the first change is found even where a later
-    // offset would look the same again, then the step between the last the same and the first not is halved
+    // The far end has changed; every second sixteenth of the way (an eighth) is tried first, nearest the profile first, so the
+    // first change is found even where a later offset would look the same again, then the step between the last the same
+    // and the first not is halved
     private (double Fraction, Sample Sample) FirstChange(int i)
     {
         double same = 0;

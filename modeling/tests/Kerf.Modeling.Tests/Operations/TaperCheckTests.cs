@@ -160,13 +160,17 @@ public class TaperCheckTests
     }
 
     [Fact]
-    public void A_peanut_the_kernel_cant_draw_in_is_said_to_be_not_offset_not_to_close_up()
+    public void A_peanut_drawn_in_fails_where_its_neck_closes()
     {
-        // Request 32's second example: two discs of radius 3, centres 5 apart, drawn in. The kernel's offset of the outline
-        // leaves nothing at any distance, which isn't the outline closing up: drawn in by less than A / P, it can't
-        var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperNotOffset);
-        Assert.DoesNotContain("closes up", error.Message);
-        // Widening, it builds right: the discs' radii grow, the neck's corners move along the line between the centres' bisector
+        // Request 32's second example: two discs of radius 3, centres 5 apart, joined, drawn in 45° over 1.5. Its two arcs
+        // meet at the neck; drawn in by d they are circles of radius 3 − d, which stop meeting when 2(3 − d) < 5, at d = 0.5,
+        // as far along. Kerf threw "may collapse" (the kernel's offset of the outline leaves nothing at any distance); the
+        // outline is now worked out by hand
+        var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperChangesShape);
+        Assert.Equal(0.5, Bound(error), 6);
+        Assert.Contains("loses a corner", error.Message);
+        // Short of it, and widening, it builds right
+        Assert.True(Tapered(TaperProfiles.Peanut(), 0.45, 45).IsSuccess);
         Assert.True(Tapered(TaperProfiles.Peanut(), 1.5, -45).IsSuccess);
     }
 
@@ -176,6 +180,30 @@ public class TaperCheckTests
         var e = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.ChamferedRectangle(), new Vector3D(0, 0, 2), 45));
         Assert.Equal(ModelingDiagnostics.TaperChangesShape, e.Error.Code);
         Assert.StartsWith("tapered extrude failed: ", e.Message);
+    }
+
+    [Fact]
+    public void A_side_split_in_two_is_one_side()
+    {
+        // A 20 × 10 rectangle whose bottom is two edges on one line, split 2 from a corner: the piece of 2 doesn't shrink
+        // away on its own 2 along; the bottom is one side, and the rectangle drawn in by d is (20 − 2d)(10 − 2d), so 45° over
+        // 3 holds 600 − 270 + 36 = 366, and the shape changes where the 10 sides vanish, 5 along
+        var part = Tapered(TaperProfiles.SplitRectangle(), 3, 45).Value;
+        Assert.True(part.IsValid);
+        Assert.Equal(366, part.Volume, 6);
+        var error = Failed(Tapered(TaperProfiles.SplitRectangle(), 6, 45), ModelingDiagnostics.TaperChangesShape);
+        Assert.Equal(5, Bound(error), 6);
+    }
+
+    [Fact]
+    public void Arcs_meeting_corners_are_worked_out_by_hand_and_built_as_before()
+    {
+        // A D-shaft's flat meets its arc at corners, an L's inner corner is rounded (a concave arc), a plate has a D-shaped
+        // hole: each was right on 17855d1ac, and its figure is the outline's own, with no kernel offset (decision 3204)
+        Assert.Equal(126.45363961458607, Tapered(TaperProfiles.DShaft(), 10, 5).Value.Volume, 8);
+        Assert.Equal(53.43973032958844, Tapered(TaperProfiles.DShaft(), 3, 2).Value.Volume, 8);
+        Assert.Equal(214.1422116408937, Tapered(TaperProfiles.RoundedL(), 5, 5).Value.Volume, 8);
+        Assert.True(Tapered(TaperProfiles.PlateWithDHole(), 4, 3).Value.IsValid);
     }
 
     [Fact]

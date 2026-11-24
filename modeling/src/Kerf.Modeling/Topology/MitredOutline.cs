@@ -1,45 +1,60 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A closed wire of lines and arcs in the XY plane whose every corner lies between two lines (a line or arc meeting the
-/// next smoothly being no corner), offset with sharp corners worked out by hand: its area at each distance, and where it
-/// first changes shape. Each side is carried straight on: a line stays parallel to itself, an arc keeps its centre and
-/// sweep, each corner moves along its mitre.
+/// A closed wire of lines and circular arcs in the XY plane, offset with sharp corners worked out by hand: the outline at
+/// each distance, its area, and where it first changes shape. Each side is carried straight on: a line stays parallel to
+/// itself, an arc keeps its centre while its radius grows or shrinks by the distance; a corner is where its two sides'
+/// offsets meet (two lines', a line's and a circle's, two circles'), and a smooth join moves along the normal its two sides
+/// share there.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Offset by d (positive outwards, as the kernel's Offset2D takes it), such a wire's area is A + P·d + K·d², where K is
-/// the sum of tan(φ/2) over its corners' turns φ and half the sum of its arcs' sweeps, each signed as the wire turns
-/// (Steiner's formula, a corner between lines adding the mitre's two triangles): exact while it keeps its shape. A line's
-/// length changes by d·(tan(φ₁/2) + tan(φ₂/2)) for the turns at its ends, an arc's radius by ±d; the shape changes where
-/// one reaches zero (a side shrinks away), or, for a wire that isn't convex, where the sides carried straight on first
-/// cross each other (a gap closes, the outline splits, a corner reaches another side), which is found by testing the
-/// offset polygon for crossings. A wire with arcs that isn't convex, or that has a corner beside an arc, isn't one of
-/// these (<see cref="Of"/> gives null) and is left to the kernel's offset.
+/// Neighbouring sides on one line or one circle, joined smoothly, are taken as one side first, so a side split in two
+/// isn't taken to shrink away on its own. The outline is followed from the profile to the far end in <see cref="Steps"/>
+/// steps, each corner taken as the meeting of its sides' offsets nearest where it was a step before, so it stays the same
+/// corner all the way. It changes shape where a line's corners pass each other (the line shrinks away), an arc's radius
+/// reaches zero or its sweep closes (it shrinks to a point), a corner's two offsets stop meeting, or, for a wire that
+/// isn't convex, where two of its sides that aren't neighbours first cross or touch (a gap closing, a corner reaching
+/// another side, the outline splitting). The step where that first happens is halved to a billionth of the far end's
+/// distance.
 /// </para>
-/// <para>This costs no kernel offset: a taper of a polygon, a disc or a rounded rectangle is checked by arithmetic.</para>
+/// <para>
+/// Its area at each step is exact, by Green's theorem (each line's ½(x₀y₁ − y₀x₁), each arc's ½(r²θ + cx(y₁ − y₀) −
+/// cy(x₁ − x₀))), and the taper's volume is Simpson's rule over the steps. Where every corner lies between two lines (or
+/// there is none) the area is a quadratic in the distance (Steiner's formula) and three samples are exact; where an arc
+/// meets a corner, the corner moves along a curve and the area is smooth but no quadratic, so the steps are doubled until
+/// Richardson's estimate of the rule's error is a part in 10¹⁰.
+/// </para>
+/// <para>This costs no kernel offset: arithmetic only.</para>
 /// </remarks>
 internal sealed class MitredOutline
 {
+    /// <summary>How many steps the outline is followed in from the profile to the far end, to find where it changes shape.</summary>
+    public const int Steps = 64;
+
     private readonly Side[] _sides;
     private readonly double[] _turns;      // the turn at the start of each side, from the side before it
     private readonly double _orientation;  // +1 anticlockwise, −1 clockwise
     private readonly bool _convex;
-    private readonly bool _arcs;
+    private readonly double _size;
 
     private readonly record struct Side(bool IsArc, double X0, double Y0, double X1, double Y1, double Length,
-                                        double Cx, double Cy, double Radius, double Sweep);
+                                        double Tx, double Ty, double Cx, double Cy, double Radius, double Sweep);
 
-    private MitredOutline(Side[] sides, double[] turns, double orientation, double area, double perimeter, double k)
+    // The outline at one distance: each side's start corner, and each arc's sweep (a line's is unused)
+    private readonly record struct State(double[] Xs, double[] Ys, double[] Sweeps);
+
+    private MitredOutline(Side[] sides, double[] turns, double orientation, double area)
     {
         _sides = sides;
         _turns = turns;
         _orientation = orientation;
         Area = area;
-        Perimeter = perimeter;
-        K = k;
-        _arcs = sides.Any(s => s.IsArc);
+        Perimeter = sides.Sum(s => s.Length);
         _convex = turns.All(t => orientation * t >= -1e-12) && sides.All(s => !s.IsArc || orientation * s.Sweep >= 0);
+        var n = sides.Length;
+        Quadratic = Enumerable.Range(0, n).All(k => turns[k] == 0 || !(sides[k].IsArc || sides[(k + n - 1) % n].IsArc));
+        _size = sides.Max(s => Math.Max(Math.Abs(s.X0), Math.Abs(s.Y0)) + (s.IsArc ? s.Radius : 0));
     }
 
     /// <summary>The area the wire encloses.</summary>
@@ -48,169 +63,396 @@ internal sealed class MitredOutline
     /// <summary>The wire's length.</summary>
     public double Perimeter { get; }
 
-    /// <summary>The coefficient of d² in the offset's area.</summary>
-    public double K { get; }
-
-    /// <summary>The area enclosed by the wire offset by <paramref name="distance"/>, while it keeps its shape.</summary>
-    public double AreaAt(double distance) => Area + Perimeter * distance + K * distance * distance;
+    /// <summary>Whether every corner lies between two lines (a smooth join being no corner): the offset's area is then a quadratic.</summary>
+    public bool Quadratic { get; }
 
     /// <summary>
-    /// The wire, if it is one of these: lines and circular arcs, closed, every corner between two lines, and if it has
-    /// arcs, convex; null otherwise.
+    /// Whether two neighbouring sides of the wire lie on one line or one circle, joined smoothly: a side split in two, which
+    /// a draft would carry on as two.
     /// </summary>
+    public static bool HasSplitSide(Wire wire) => Sides(wire) is { } read && read.Merged;
+
+    /// <summary>The wire, if it is one of these (closed, of lines and circular arcs, no spike); null otherwise.</summary>
     public static MitredOutline? Of(Wire wire)
+    {
+        if (Sides(wire) is not { } read)
+            return null;
+        var (sides, turns) = (read.Sides, read.Turns);
+        var total = turns.Sum() + sides.Where(s => s.IsArc).Sum(s => s.Sweep);
+        if (Math.Abs(Math.Abs(total) - 2 * Math.PI) > 1e-6)
+            return null;
+        double twice = 0;
+        foreach (var s in sides)
+            twice += s.IsArc
+                ? s.Radius * s.Radius * s.Sweep + s.Cx * (s.Y1 - s.Y0) - s.Cy * (s.X1 - s.X0)
+                : s.X0 * s.Y1 - s.Y0 * s.X1;
+        return new MitredOutline(sides, turns, Math.Sign(total), Math.Abs(twice) / 2);
+    }
+
+    // The wire's sides as it travels, neighbours on one line or circle joined smoothly merged into one, and the turn at the
+    // start of each; null if it isn't of lines and arcs, isn't closed, or has a spike
+    private static (Side[] Sides, double[] Turns, bool Merged)? Sides(Wire wire)
     {
         var edges = wire.OrderedEdges().ToList();
         if (edges.Count == 0 || edges.Any(e => e.GeomType is not (GeomType.Line or GeomType.Circle)))
             return null;
-        // Each side as the wire travels: the first as its curve runs, each next from where the one before ended
-        var sides = new Side[edges.Count];
-        var starts = new (double X, double Y)[edges.Count];
-        var startTangents = new (double X, double Y)[edges.Count];
-        var endTangents = new (double X, double Y)[edges.Count];
+        var sides = new List<Side>();
         (double X, double Y) previousEnd = default;
-        for (int k = 0; k < edges.Count; k++)
+        foreach (var e in edges)
         {
-            var e = edges[k];
             var (p0, p1) = (e.PositionAt(0), e.PositionAt(1));
             var (t0, t1) = (e.TangentAt(0.0).Normalized(), e.TangentAt(1.0).Normalized());
-            bool reversed = k > 0 && Distance(previousEnd, (p1.X, p1.Y)) < Distance(previousEnd, (p0.X, p0.Y));
+            bool reversed = sides.Count > 0 && Distance(previousEnd, (p1.X, p1.Y)) < Distance(previousEnd, (p0.X, p0.Y));
             if (reversed)
-                (p0, p1, t0, t1) = (p1, p0, -t1, -t0);
-            starts[k] = (p0.X, p0.Y);
-            startTangents[k] = (t0.X, t0.Y);
-            endTangents[k] = (t1.X, t1.Y);
+                (p0, p1, t0) = (p1, p0, -t1);
             previousEnd = (p1.X, p1.Y);
             if (e.GeomType == GeomType.Line)
-                sides[k] = new(false, p0.X, p0.Y, p1.X, p1.Y, Distance((p0.X, p0.Y), (p1.X, p1.Y)), 0, 0, 0, 0);
+                sides.Add(new(false, p0.X, p0.Y, p1.X, p1.Y, Distance((p0.X, p0.Y), (p1.X, p1.Y)), t0.X, t0.Y, 0, 0, 0, 0));
             else
             {
                 var (centre, radius) = (e.ArcCenter, e.Radius);
                 // The sweep, signed as the travel turns: left (anticlockwise) where the centre lies to its left
                 var left = t0.X * (centre.Y - p0.Y) - t0.Y * (centre.X - p0.X) > 0;
                 var length = e.Length;
-                sides[k] = new(true, p0.X, p0.Y, p1.X, p1.Y, length, centre.X, centre.Y, radius, (left ? 1 : -1) * length / radius);
+                sides.Add(new(true, p0.X, p0.Y, p1.X, p1.Y, length, t0.X, t0.Y, centre.X, centre.Y, radius, (left ? 1 : -1) * length / radius));
             }
         }
-        if (edges.Count > 1 && Distance(previousEnd, starts[0]) > 1e-7 * Math.Max(1, Math.Abs(starts[0].X) + Math.Abs(starts[0].Y)))
+        var scale = Math.Max(1, sides.Max(s => Math.Abs(s.X0) + Math.Abs(s.Y0)));
+        if (sides.Count > 1 && Distance(previousEnd, (sides[0].X0, sides[0].Y0)) > 1e-7 * scale)
             return null;
-        // The turns at the corners, and whether each is beside an arc
-        var turns = new double[edges.Count];
-        for (int k = 0; k < edges.Count; k++)
+        // A side that continues the one before it (on the same line, or the same circle the same way) is merged into it
+        bool merged = false;
+        for (int k = sides.Count - 1; k > 0; k--)
+            if (Continues(sides[k - 1], sides[k], scale))
+            {
+                sides[k - 1] = Join(sides[k - 1], sides[k]);
+                sides.RemoveAt(k);
+                merged = true;
+            }
+        if (sides.Count > 1 && Continues(sides[^1], sides[0], scale))
         {
-            var (a, b) = (endTangents[(k + edges.Count - 1) % edges.Count], startTangents[k]);
+            sides[0] = Join(sides[^1], sides[0]);
+            sides.RemoveAt(sides.Count - 1);
+            merged = true;
+        }
+        var n = sides.Count;
+        var turns = new double[n];
+        for (int k = 0; k < n; k++)
+        {
+            var (a, b) = (EndTangent(sides[(k + n - 1) % n]), (X: sides[k].Tx, Y: sides[k].Ty));
             var turn = Math.Atan2(a.X * b.Y - a.Y * b.X, a.X * b.X + a.Y * b.Y);
             if (Math.Abs(Math.Sin(turn)) <= SmoothJoin && Math.Cos(turn) > 0)
                 turn = 0;
-            else if (sides[k].IsArc || sides[(k + edges.Count - 1) % edges.Count].IsArc || Math.Abs(turn) > Math.PI - 1e-9)
-                return null;   // a corner beside an arc, whose corner moves along a curve, or a spike
+            else if (Math.Abs(turn) > Math.PI - 1e-9)
+                return null;   // a spike
             turns[k] = turn;
         }
-        var total = turns.Sum() + sides.Where(s => s.IsArc).Sum(s => s.Sweep);
-        if (Math.Abs(Math.Abs(total) - 2 * Math.PI) > 1e-6)
-            return null;
-        var orientation = Math.Sign(total);
-        // The area by Green's theorem: each line's ½(x₀y₁ − y₀x₁), each arc's ½(r²θ + cx(y₁ − y₀) − cy(x₁ − x₀))
-        double twice = 0;
-        foreach (var s in sides)
-            twice += s.IsArc
-                ? s.Radius * s.Radius * s.Sweep + s.Cx * (s.Y1 - s.Y0) - s.Cy * (s.X1 - s.X0)
-                : s.X0 * s.Y1 - s.Y0 * s.X1;
-        var k2 = orientation * (turns.Sum(t => Math.Tan(t / 2)) + sides.Where(s => s.IsArc).Sum(s => s.Sweep) / 2);
-        var outline = new MitredOutline(sides, turns, orientation, Math.Abs(twice) / 2, sides.Sum(s => s.Length), k2);
-        return outline._arcs && !outline._convex ? null : outline;
+        return ([.. sides], turns, merged);
+    }
+
+    private static bool Continues(Side a, Side b, double scale)
+    {
+        if (a.IsArc != b.IsArc)
+            return false;
+        var end = EndTangent(a);
+        var sine = end.X * b.Ty - end.Y * b.Tx;
+        if (Math.Abs(sine) > SmoothJoin || end.X * b.Tx + end.Y * b.Ty < 0)
+            return false;
+        return !a.IsArc || (Distance((a.Cx, a.Cy), (b.Cx, b.Cy)) <= 1e-9 * scale && Math.Abs(a.Radius - b.Radius) <= 1e-9 * scale
+                            && Math.Sign(a.Sweep) == Math.Sign(b.Sweep));
+    }
+
+    private static Side Join(Side a, Side b) => a with { X1 = b.X1, Y1 = b.Y1, Length = a.Length + b.Length, Sweep = a.Sweep + b.Sweep };
+
+    private static (double X, double Y) EndTangent(Side s)
+    {
+        if (!s.IsArc)
+            return (s.Tx, s.Ty);
+        // The start tangent turned through the sweep
+        var (c, si) = (Math.Cos(s.Sweep), Math.Sin(s.Sweep));
+        return (s.Tx * c - s.Ty * si, s.Tx * si + s.Ty * c);
     }
 
     /// <summary>
-    /// Where the wire, offset towards <paramref name="far"/>, first changes shape: the distance (of <paramref name="far"/>'s
-    /// sign, no further than it) and what happens there; or null if it keeps its shape all the way.
+    /// Where the wire, offset towards <paramref name="far"/> (positive outwards, as the kernel's Offset2D takes it), first
+    /// changes shape: the distance (of <paramref name="far"/>'s sign, no further than it) and what happens there; or null if
+    /// it keeps its shape all the way.
     /// </summary>
     public (double Distance, string Why)? FirstChange(double far)
     {
-        var n = _sides.Length;
-        // A side shrinking away: a line's length, an arc's radius, each linear in the distance
-        double? first = null;
-        string why = "";
-        for (int k = 0; k < n; k++)
-        {
-            var s = _sides[k];
-            double rate = s.IsArc
-                ? _orientation * Math.Sign(s.Sweep)
-                : _orientation * (Math.Tan(_turns[k] / 2) + Math.Tan(_turns[(k + 1) % n] / 2));
-            var size = s.IsArc ? s.Radius : s.Length;
-            if (rate == 0)
-                continue;
-            var at = -size / rate;
-            if (at * far > 0 && Math.Abs(at) <= Math.Abs(far) && (first is null || Math.Abs(at) < Math.Abs(first.Value)))
-                (first, why) = (at, s.IsArc ? "loses an arc, shrunk to a point" : "loses a side, shrunk away");
-        }
-        if (_convex)
-            return first is { } d ? (d, why) : null;
-        // A gap closing, a corner reaching another side, the outline splitting: the sides carried straight on cross. Tried
-        // at sixteenths of the way to the first side lost (or the far end), then the step where they first cross is halved
-        var reach = first ?? far;
-        double? crossed = null;
+        var state = Start();
         double clear = 0;
-        for (int k = 1; k <= 16; k++)
+        for (int j = 1; j <= Steps; j++)
         {
-            var d = reach * k / 16 * (k == 16 && first is not null ? 1 - 1e-9 : 1);
-            if (Crosses(d))
+            var d = far * j / Steps;
+            if (Next(state, d, true, out var next) is { } why)
             {
-                crossed = d;
-                break;
+                // The step from the last distance the outline kept its shape at, halved
+                var (hi, reason) = (d, why);
+                var resolution = 1e-9 * Math.Max(1, Math.Abs(far));
+                while (Math.Abs(hi - clear) > resolution)
+                {
+                    var middle = (clear + hi) / 2;
+                    if (Next(state, middle, true, out var at) is { } because)
+                        (hi, reason) = (middle, because);
+                    else
+                        (clear, state) = (middle, at);
+                }
+                return (hi, reason);
             }
-            clear = d;
+            (clear, state) = (d, next);
         }
-        if (crossed is not { } hi)
-            return first is { } f ? (f, why) : null;
-        var resolution = 1e-9 * Math.Max(1, Math.Abs(far));
-        while (Math.Abs(hi - clear) > resolution)
-        {
-            var middle = (clear + hi) / 2;
-            if (Crosses(middle))
-                hi = middle;
-            else
-                clear = middle;
-        }
-        return (hi, "meets itself, a gap closing or the outline splitting");
+        return null;
     }
 
-    // Whether the polygon of the lines carried straight on, offset by d, crosses or touches itself (lines only: a wire with
-    // arcs here is convex and never does)
-    private bool Crosses(double d)
+    /// <summary>
+    /// The volume the taper of the wire holds over <paramref name="height"/>, its offset running linearly from nothing to
+    /// <paramref name="far"/>, where it keeps its shape (<see cref="FirstChange"/> found no change), and the estimate of the
+    /// rule's error (zero where the area is a quadratic).
+    /// </summary>
+    public (double Volume, double Error) Volume(double far, double height)
+    {
+        if (Quadratic)
+            return (Simpson(Areas(far, 2), height), 0);
+        double volume = 0, error = 0;
+        for (int steps = 16; steps <= 1024; steps *= 2)
+        {
+            var areas = Areas(far, steps);
+            volume = Simpson(areas, height);
+            error = Math.Abs(volume - Simpson([.. areas.Where((_, k) => k % 2 == 0)], height)) / 15;
+            if (error <= 1e-10 * Math.Abs(volume))
+                break;
+        }
+        return (volume, error);
+    }
+
+    /// <summary>
+    /// The outline offset by <paramref name="far"/>, where it keeps its shape: its corners and smooth joins, one where each
+    /// side starts, and its area.
+    /// </summary>
+    public (IReadOnlyList<(double X, double Y)> Points, double Area) At(double far)
+    {
+        var state = Start();
+        for (int j = 1; j <= Steps; j++)
+            Next(state, far * j / Steps, false, out state);
+        return ([.. state.Xs.Zip(state.Ys)], AreaOf(state, far));
+    }
+
+    /// <summary>How many sides the wire has, those on one line or circle joined smoothly counted as one.</summary>
+    public int SideCount => _sides.Length;
+
+    private static double Simpson(double[] areas, double height)
+    {
+        var pieces = areas.Length - 1;
+        double sum = 0;
+        for (int k = 0; k <= pieces; k++)
+            sum += (k == 0 || k == pieces ? 1 : k % 2 == 1 ? 4 : 2) * areas[k];
+        return height / (3 * pieces) * sum;
+    }
+
+    // The outline's area at each step to the far end, followed step by step so each corner stays itself
+    private double[] Areas(double far, int steps)
+    {
+        var areas = new double[steps + 1];
+        var state = Start();
+        areas[0] = Area;
+        for (int j = 1; j <= steps; j++)
+        {
+            var d = far * j / steps;
+            Next(state, d, false, out state);
+            areas[j] = AreaOf(state, d);
+        }
+        return areas;
+    }
+
+    private State Start() => new([.. _sides.Select(s => s.X0)], [.. _sides.Select(s => s.Y0)], [.. _sides.Select(s => s.Sweep)]);
+
+    // The outline offset by d, its corners the meetings nearest those of the state before: null if it keeps its shape,
+    // otherwise what changes
+    private string? Next(State before, double d, bool checkCrossing, out State next)
     {
         var n = _sides.Length;
         var xs = new double[n];
         var ys = new double[n];
+        var sweeps = new double[n];
+        next = new(xs, ys, sweeps);
         for (int k = 0; k < n; k++)
         {
-            // The corner at the start of side k moves along its mitre: (n₁ + n₂) / (1 + n₁·n₂), n the sides' outward normals
-            var (a, b) = (Normal(_sides[(k + n - 1) % n]), Normal(_sides[k]));
-            var scale = d / (1 + a.X * b.X + a.Y * b.Y);
-            xs[k] = _sides[k].X0 + scale * (a.X + b.X);
-            ys[k] = _sides[k].Y0 + scale * (a.Y + b.Y);
+            var (a, b) = (_sides[(k + n - 1) % n], _sides[k]);
+            if (b.IsArc && RadiusAt(b, d) <= 0)
+                return "loses an arc, shrunk to a point";
+            if (_turns[k] == 0 || n == 1)
+            {
+                // A smooth join moves along the normal its sides share
+                var (nx, ny) = OutwardAt(b, b.X0, b.Y0);
+                (xs[k], ys[k]) = (b.X0 + d * nx, b.Y0 + d * ny);
+            }
+            else if (Meet(a, b, d, before.Xs[k], before.Ys[k]) is { } corner)
+                (xs[k], ys[k]) = corner;
+            else
+                return "loses a corner, its sides no longer meeting";
         }
-        var size = _sides.Max(s => Math.Max(Math.Abs(s.X0), Math.Abs(s.Y0))) + Math.Abs(d);
-        var tolerance = 1e-12 * size * size;
+        for (int k = 0; k < n; k++)
+        {
+            var s = _sides[k];
+            var (x0, y0, x1, y1) = (xs[k], ys[k], xs[(k + 1) % n], ys[(k + 1) % n]);
+            if (!s.IsArc)
+            {
+                if ((x1 - x0) * s.Tx + (y1 - y0) * s.Ty <= 0)
+                    return "loses a side, shrunk away";
+                continue;
+            }
+            if (n == 1)
+            {
+                sweeps[k] = s.Sweep;
+                continue;
+            }
+            // The sweep from corner to corner, of the turns about the centre the one nearest what it was a step before
+            var turn = Math.Atan2(y1 - s.Cy, x1 - s.Cx) - Math.Atan2(y0 - s.Cy, x0 - s.Cx);
+            turn += 2 * Math.PI * Math.Round((before.Sweeps[k] - turn) / (2 * Math.PI));
+            if (turn * s.Sweep <= 0)
+                return "loses an arc, shrunk away";
+            sweeps[k] = turn;
+        }
+        if (checkCrossing && !_convex && Crosses(next, d))
+            return "meets itself, a gap closing or the outline splitting";
+        return null;
+    }
+
+    private double RadiusAt(Side s, double d) => s.Radius + _orientation * Math.Sign(s.Sweep) * d;
+
+    // A side's outward normal at a point of it: to the right of an anticlockwise wire's travel
+    private (double X, double Y) OutwardAt(Side s, double x, double y)
+    {
+        if (!s.IsArc)
+            return (_orientation * s.Ty, -_orientation * s.Tx);
+        var (ux, uy) = (x - s.Cx, y - s.Cy);
+        var length = Math.Sqrt(ux * ux + uy * uy);
+        var sense = _orientation * Math.Sign(s.Sweep);
+        return (sense * ux / length, sense * uy / length);
+    }
+
+    // Where the offsets of sides a and b (a before b) meet, the meeting nearest (nearX, nearY), or null if they don't
+    private (double X, double Y)? Meet(Side a, Side b, double d, double nearX, double nearY)
+    {
+        if (!a.IsArc && !b.IsArc)
+        {
+            var (na, nb) = (OutwardAt(a, 0, 0), OutwardAt(b, 0, 0));
+            var (px, py) = (a.X0 + d * na.X, a.Y0 + d * na.Y);
+            var (qx, qy) = (b.X0 + d * nb.X, b.Y0 + d * nb.Y);
+            var cross = a.Tx * b.Ty - a.Ty * b.Tx;
+            if (Math.Abs(cross) < 1e-15)
+                return null;
+            var along = ((qx - px) * b.Ty - (qy - py) * b.Tx) / cross;
+            return (px + along * a.Tx, py + along * a.Ty);
+        }
+        if (a.IsArc && b.IsArc)
+            return Nearest(CircleCircle(a.Cx, a.Cy, RadiusAt(a, d), b.Cx, b.Cy, RadiusAt(b, d)), nearX, nearY);
+        var (line, arc) = a.IsArc ? (b, a) : (a, b);
+        var normal = OutwardAt(line, 0, 0);
+        return Nearest(LineCircle(line.X0 + d * normal.X, line.Y0 + d * normal.Y, line.Tx, line.Ty, arc.Cx, arc.Cy, RadiusAt(arc, d)), nearX, nearY);
+    }
+
+    private static (double X, double Y)? Nearest(List<(double X, double Y)> points, double x, double y) =>
+        points.Count == 0 ? null : points.MinBy(p => (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y));
+
+    // Where the line through p along the unit vector t meets the circle
+    private static List<(double X, double Y)> LineCircle(double px, double py, double tx, double ty, double cx, double cy, double r)
+    {
+        var (fx, fy) = (px - cx, py - cy);
+        var b = fx * tx + fy * ty;
+        var disc = b * b - (fx * fx + fy * fy - r * r);
+        if (disc < 0)
+            return [];
+        var root = Math.Sqrt(disc);
+        return [(px + (-b - root) * tx, py + (-b - root) * ty), (px + (-b + root) * tx, py + (-b + root) * ty)];
+    }
+
+    private static List<(double X, double Y)> CircleCircle(double ax, double ay, double ra, double bx, double by, double rb)
+    {
+        var (dx, dy) = (bx - ax, by - ay);
+        var dist = Math.Sqrt(dx * dx + dy * dy);
+        if (dist == 0 || dist > ra + rb || dist < Math.Abs(ra - rb))
+            return [];
+        var along = (ra * ra - rb * rb + dist * dist) / (2 * dist);
+        var h = Math.Sqrt(Math.Max(0, ra * ra - along * along));
+        var (mx, my) = (ax + along * dx / dist, ay + along * dy / dist);
+        return [(mx - h * dy / dist, my + h * dx / dist), (mx + h * dy / dist, my - h * dx / dist)];
+    }
+
+    private double AreaOf(State state, double d)
+    {
+        var n = _sides.Length;
+        double twice = 0;
+        for (int k = 0; k < n; k++)
+        {
+            var s = _sides[k];
+            var (x0, y0, x1, y1) = (state.Xs[k], state.Ys[k], state.Xs[(k + 1) % n], state.Ys[(k + 1) % n]);
+            if (s.IsArc)
+            {
+                var r = RadiusAt(s, d);
+                twice += r * r * state.Sweeps[k] + s.Cx * (y1 - y0) - s.Cy * (x1 - x0);
+            }
+            else
+                twice += x0 * y1 - y0 * x1;
+        }
+        return _orientation * twice / 2;
+    }
+
+    // Whether the outline crosses or touches itself: two sides that aren't neighbours meeting
+    private bool Crosses(State state, double d)
+    {
+        var n = _sides.Length;
+        var size = _size + Math.Abs(d);
         for (int i = 0; i < n; i++)
             for (int j = i + 2; j < n; j++)
             {
                 if (i == 0 && j == n - 1)
                     continue;   // they share the first corner
-                var (j1, i1) = ((j + 1) % n, (i + 1) % n);
-                if (SegmentsMeet(xs[i], ys[i], xs[i1], ys[i1], xs[j], ys[j], xs[j1], ys[j1], tolerance))
+                if (Meets(state, i, j, d, 1e-12 * size))
                     return true;
             }
         return false;
     }
 
-    private (double X, double Y) Normal(Side s)
+    private bool Meets(State state, int i, int j, double d, double tolerance)
     {
-        var length = Distance((s.X0, s.Y0), (s.X1, s.Y1));
-        var (tx, ty) = ((s.X1 - s.X0) / length, (s.Y1 - s.Y0) / length);
-        // Outwards is to the right of an anticlockwise wire's travel
-        return (_orientation * ty, -_orientation * tx);
+        var n = _sides.Length;
+        var (a, b) = (_sides[i], _sides[j]);
+        var (ax0, ay0, ax1, ay1) = (state.Xs[i], state.Ys[i], state.Xs[(i + 1) % n], state.Ys[(i + 1) % n]);
+        var (bx0, by0, bx1, by1) = (state.Xs[j], state.Ys[j], state.Xs[(j + 1) % n], state.Ys[(j + 1) % n]);
+        if (!a.IsArc && !b.IsArc)
+            return SegmentsMeet(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1, tolerance * (_size + Math.Abs(d)));
+        if (a.IsArc && b.IsArc)
+            return CircleCircle(a.Cx, a.Cy, RadiusAt(a, d) + tolerance, b.Cx, b.Cy, RadiusAt(b, d) + tolerance)
+                   .Any(p => OnArc(a, state, i, p, d, tolerance) && OnArc(b, state, j, p, d, tolerance));
+        var (arcIndex, sx, sy, ex, ey) = a.IsArc ? (i, bx0, by0, bx1, by1) : (j, ax0, ay0, ax1, ay1);
+        var arc = _sides[arcIndex];
+        var length = Math.Sqrt((ex - sx) * (ex - sx) + (ey - sy) * (ey - sy));
+        if (length == 0)
+            return false;
+        var (tx, ty) = ((ex - sx) / length, (ey - sy) / length);
+        foreach (var p in LineCircle(sx, sy, tx, ty, arc.Cx, arc.Cy, RadiusAt(arc, d) + tolerance))
+        {
+            var along = (p.X - sx) * tx + (p.Y - sy) * ty;
+            if (along >= -tolerance && along <= length + tolerance && OnArc(arc, state, arcIndex, p, d, tolerance))
+                return true;
+        }
+        return false;
     }
+
+    // Whether a point on an arc's circle lies within the arc as it is at this step
+    private bool OnArc(Side s, State state, int k, (double X, double Y) p, double d, double tolerance)
+    {
+        var start = Math.Atan2(state.Ys[k] - s.Cy, state.Xs[k] - s.Cx);
+        var sweep = state.Sweeps[k];
+        var delta = Math.Atan2(p.Y - s.Cy, p.X - s.Cx) - start;
+        delta = sweep > 0 ? Mod(delta, 2 * Math.PI) : -Mod(-delta, 2 * Math.PI);
+        var slack = tolerance / Math.Max(RadiusAt(s, d), tolerance);
+        return Math.Abs(delta) <= Math.Abs(sweep) + slack || Math.Abs(delta) >= 2 * Math.PI - slack;
+    }
+
+    private static double Mod(double x, double m) => ((x % m) + m) % m;
 
     private static bool SegmentsMeet(double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy, double tolerance)
     {

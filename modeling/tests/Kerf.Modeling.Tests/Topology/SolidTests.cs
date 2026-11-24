@@ -85,10 +85,9 @@ public class SolidTests
     }
 
     [Fact]
-    public void ExtrudeTaperDraftFallsBackToLoft()
+    public void ExtrudeTaperRecessIsDraftedShortOfItsChange()
     {
-        // A cross with rounded inner corners, as cut for a Phillips recess, cannot be drafted at this angle but can be
-        // lofted, short of where its arms, 5.3 / 6 wide, close up: 5.3 / 12 / tan 20° along. Past that the loft was a
+        // A cross with rounded inner corners, as cut for a Phillips recess, is drafted short of where its arms, 5.3 / 6 wide, close up: 5.3 / 12 / tan 20° along. Past that the loft was a
         // valid solid whose sides crossed (Swarf's request 32), and it now fails saying so
         var cross = (new Rectangle(5.3, 5.3 / 6) + new Rectangle(5.3 / 6, 5.3)).SingleFace();
         var inner = new ShapeList<Vertex>(cross.Vertices()).OrderByDistanceTo(new Point3D(0, 0, 0))[..4];
@@ -130,12 +129,36 @@ public class SolidTests
     [Fact]
     public void ExtrudeTaperHoleThroughWall()
     {
-        // The hole widens as the walls close in and breaks through them part way up, which the draft builds as an
-        // invalid solid
+        // The hole widens as the walls close in and breaks through them part way up: the draft isn't a solid there, so each
+        // wire is lofted and the hole's cut from the outer one's, which is the taper: against its volume worked out here,
+        // the rectangle drawn in less the disc widened, clipped to it, integrated along the length
         var rectHole = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]);
         var taperSolid = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 5), 20);
         Assert.True(taperSolid.IsValid);
-        Check.AlmostEqual(687.89, taperSolid.Volume, 1);
+        var t = Math.Tan(20 * Math.PI / 180);
+        static double Clipped(double a, double b, double r)
+        {
+            // The disc of radius r within the rectangle |x| ≤ a, |y| ≤ b, by Simpson's rule across x
+            const int n = 4000;
+            var w = Math.Min(a, r);
+            double sum = 0;
+            for (int k = 0; k <= n; k++)
+            {
+                var x = -w + 2 * w * k / n;
+                sum += (k == 0 || k == n ? 1 : k % 2 == 1 ? 4 : 2) * 2 * Math.Min(b, Math.Sqrt(Math.Max(0, r * r - x * x)));
+            }
+            return 2 * w / (3 * n) * sum;
+        }
+        const int slices = 400;
+        double volume = 0;
+        for (int k = 0; k <= slices; k++)
+        {
+            var d = 5.0 * k / slices * t;
+            var area = (20 - 2 * d) * (12 - 2 * d) - Clipped(10 - d, 6 - d, 3 + d);
+            volume += (k == 0 || k == slices ? 1 : k % 2 == 1 ? 4 : 2) * area;
+        }
+        volume *= 5.0 / (3 * slices);
+        Assert.Equal(volume, taperSolid.Volume, 2);
     }
 
     [Fact]

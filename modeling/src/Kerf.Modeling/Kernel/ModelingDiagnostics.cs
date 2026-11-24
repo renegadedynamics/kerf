@@ -180,7 +180,7 @@ public static class ModelingDiagnostics
     /// changes shape before the far end (a side shrinks away, a gap or slot closes, the outline splits or closes up), and past
     /// that point the sides carried straight on would cross each other, a solid that isn't the taper: <c>modeling.taper-changes-shape</c>.
     /// The error's <see cref="DiagnosticValue.Bound"/> is how far along the extrusion the outline first changes (in the model's
-    /// units), so a taper as long as that or shorter may be built and a longer one can't; its shape is the profile. Kerf doesn't
+    /// units), so a taper shorter than that may be built; at the bound itself, and past it, it fails. Its shape is the profile. Kerf doesn't
     /// build the roof such an outline makes.
     /// </summary>
     public static DiagnosticCode TaperChangesShape { get; } = new("modeling.taper-changes-shape");
