@@ -36,6 +36,10 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
     private readonly Dictionary<Shape, int> _vertices = new(ShapeHasher.Instance);
     private readonly Dictionary<Shape, int[]> _edges = new(ShapeHasher.Instance);
     private double[] _xyz = new double[3 * Math.Max(1, capacity)]; // x, y, z of each point, in the order met
+    private readonly Dictionary<Shape, int> _withoutPolygon = new(ShapeHasher.Instance); // faces meeting an edge without one
+    private readonly List<Shape> _withoutOrder = []; // those edges, in the order met
+    private readonly List<Shape> _apart = []; // edges a face's nodes were kept apart on, in the order met
+    private readonly HashSet<Shape> _apartSet = new(ShapeHasher.Instance);
     private bool[] _shared = new bool[Math.Max(1, capacity)];
 
     /// <summary>The number of points.</summary>
@@ -76,7 +80,15 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
             PolygonOnTriangulation? polygon = Tool.PolygonOnTriangulation(edge, tri, loc);
             if (polygon is null || polygon.NodeCount < 2)
             {
-                continue; // no polygon: the edge's nodes stay the face's own
+                // no polygon: the edge's nodes stay the face's own, which leaves the mesh open there if another face meets
+                // it (Unshared says so)
+                int seen = _withoutPolygon.GetValueOrDefault(edge);
+                if (seen == 0)
+                {
+                    _withoutOrder.Add(edge);
+                }
+                _withoutPolygon[edge] = seen + 1;
+                continue;
             }
 
             int n = polygon.NodeCount;
@@ -90,6 +102,10 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
             }
 
             bool sameCount = inner.Length == n;
+            if (!sameCount && !isDegenerated && _apartSet.Add(edge))
+            {
+                _apart.Add(edge); // another discretisation than the first face's: its inner nodes are kept apart, open
+            }
             for (int k = 1; k <= n; k++)
             {
                 int node = polygon.Node(k);
@@ -147,6 +163,51 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
                 ids[node] = New(tri, loc, node, shared: false);
             }
         }
+    }
+
+    /// <summary>
+    /// The edges whose points couldn't be shared between the faces meeting them, so the mesh may be open along them
+    /// (decision 4701, made loud on review): an edge without a polygon on a face while another face meets it, and an edge
+    /// whose polygon has another number of nodes on a later face than on the first. In the order met; empty for a mesh the
+    /// mesher made whole, where neither has been seen.
+    /// </summary>
+    public List<Shape> Unshared()
+    {
+        var unshared = new List<Shape>(_apart);
+        foreach (Shape edge in _withoutOrder)
+        {
+            if ((_withoutPolygon[edge] > 1 || _edges.ContainsKey(edge)) && !_apartSet.Contains(edge))
+            {
+                unshared.Add(edge);
+            }
+        }
+
+        return unshared;
+    }
+
+    /// <summary>
+    /// <see cref="Unshared"/> of a meshed shape's faces, as the writers' <c>ProductMesh</c> will share them: for a writer
+    /// given a shape, which meshes it and so warns as <c>Mesher.Mesh</c> does.
+    /// </summary>
+    public static List<Shape> UnsharedOf(in Shape meshed)
+    {
+        var sharing = new SharedPoints(null);
+        int[] ids = [];
+        for (var exp = new Explorer(meshed, ShapeType.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            if (Tool.Triangulation(face, out Placement loc) is { NodeCount: > 0 } tri)
+            {
+                if (ids.Length < tri.NodeCount + 1)
+                {
+                    ids = new int[tri.NodeCount + 1];
+                }
+
+                sharing.Of(face, tri, loc, ids.AsSpan(0, tri.NodeCount + 1));
+            }
+        }
+
+        return sharing.Unshared();
     }
 
     private int New(Triangulation tri, in Placement loc, int node, bool shared)

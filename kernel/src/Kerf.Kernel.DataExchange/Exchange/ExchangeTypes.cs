@@ -433,7 +433,8 @@ public sealed record GltfWriteOptions
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
     public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
 
-    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 4703); null for none.</summary>
+    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 4703); null for none. Printable ASCII, at most
+    /// 80 characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }
 
@@ -459,7 +460,8 @@ public sealed record ThreeMfWriteOptions
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
     public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
 
-    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 4703); null for none.</summary>
+    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 4703); null for none. Printable ASCII, at
+    /// most 80 characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }
 
@@ -485,7 +487,8 @@ public sealed record ObjWriteOptions
     /// <summary>The largest angle between neighbouring facets of a part's mesh, in radians.</summary>
     public double Angle { get; init => field = WriteTolerances.Checked(value, nameof(Angle)); } = WriteTolerances.Angle;
 
-    /// <summary>The writer's mark, the file's first comment (decision 4703); null for none.</summary>
+    /// <summary>The writer's mark, the file's first comment (decision 4703); null for none. Printable ASCII, at most 80
+    /// characters; another throws as it is set.</summary>
     public string? Producer { get; init => field = WriteTolerances.Producer(value, nameof(Producer)); } = "Kerf";
 }
 

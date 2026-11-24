@@ -3,6 +3,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Kerf.Exchange;
 using Kerf.Measurement;
 using Kerf.Meshing;
@@ -99,7 +100,7 @@ public class MeshFileTruthTests
         Assert.False(read.IsSuccess);
         Assert.Equal(Stl.NotFinite, read.Error!.Code);
         Assert.True(read.Error.TryGetValue("triangle", out double triangle));
-        Assert.Equal(7, triangle);
+        Assert.Equal(8, triangle); // from 1, as the message counts
     }
 
     [Theory]
@@ -114,7 +115,130 @@ public class MeshFileTruthTests
         Assert.False(read.IsSuccess);
         Assert.Equal(Stl.NotFinite, read.Error!.Code);
         Assert.True(read.Error.TryGetValue("triangle", out double triangle));
-        Assert.Equal(1, triangle);
+        Assert.Equal(2, triangle);
+    }
+
+    [Theory]
+    [InlineData(3e38f)]
+    [InlineData(-2e15f)]
+    public void A_corner_past_the_largest_coordinate_is_refused_with_a_code(float huge)
+    {
+        // Finite, but a triangle's normal, worked out in single precision, overflows: it threw from the mesh's normals
+        byte[] data = GridCube(30);
+        BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + 50 * 7 + 12 + 4), huge);
+        Result<ShapeMesh> read = Stl.Read(new MemoryStream(data));
+        Assert.False(read.IsSuccess);
+        Assert.Equal(Stl.OutOfRange, read.Error!.Code);
+        Assert.True(read.Error.TryGetValue("triangle", out double triangle));
+        Assert.Equal(8, triangle);
+        Assert.True(read.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(Stl.MaxCoordinate, limit);
+    }
+
+    [Fact]
+    public void A_text_corner_past_the_largest_coordinate_is_refused_with_a_code()
+    {
+        string text = "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1e39 0\nendloop\nendfacet\nendsolid t\n";
+        Result<ShapeMesh> read = Stl.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
+        Assert.Equal(Stl.OutOfRange, read.Error!.Code);
+    }
+
+    [Fact]
+    public void Text_read_as_binary_fails_with_a_code()
+    {
+        // Text whose length and header count agree is read as binary: its letters as floats are garbage, some huge, and
+        // it must fail with a code, never throw
+        var text = new StringBuilder();
+        while (text.Length < 84 + 50 * 40)
+        {
+            text.Append("facet normal 0 0 1 outer loop vertex 17 23 5 vertex 18 23 5 vertex 17 24 5 endloop endfacet ");
+        }
+
+        byte[] data = Encoding.ASCII.GetBytes(text.ToString()[..(84 + 50 * 40)]);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), 40);
+        Result<ShapeMesh> read = Stl.Read(new MemoryStream(data));
+        Assert.False(read.IsSuccess);
+        Assert.Contains(read.Error!.Code, new[] { Stl.OutOfRange, Stl.NotFinite, new DiagnosticCode("exchange.malformed") });
+    }
+
+    // A STEP assembly of two parts, and its length units' entity numbers and its contexts' unit lists
+    private static string TwoParts() => Encoding.ASCII.GetString(Written(ModelNode.Assembly([ModelNode.Part(Fixtures.Box(), "block"),
+                                                                                              ModelNode.Part(Fixtures.Cylinder(), "peg")], "pair")));
+
+    private static byte[] Written(ModelNode model)
+    {
+        var stream = new MemoryStream();
+        Assert.True(Step.Write(model, stream).IsSuccess);
+        return stream.ToArray();
+    }
+
+    private static Result<ModelNode> Read(string text) => Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
+
+    private static List<Match> LengthUnits(string text) =>
+        [.. Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)[^;]*SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)").Cast<Match>()];
+
+    [Fact]
+    public void A_part_in_another_unit_than_the_rest_is_warned_of()
+    {
+        string text = TwoParts();
+        Result<ModelNode> plain = Read(text);
+        Assert.Empty(plain.Diagnostics);
+        List<Match> units = LengthUnits(text);
+        Assert.True(units.Count >= 2, $"{units.Count} length units");
+
+        // Each length unit made metres in its turn: where it is one part's, the parts are in two units, said
+        var mixed = units.Select(u => Read(text.Remove(u.Index, u.Length).Insert(u.Index, u.Value.Replace(".MILLI.", "$", StringComparison.Ordinal))))
+                         .Where(r => r.Diagnostics.Any(d => d.Code == Step.UnitsMixed)).ToList();
+        Assert.NotEmpty(mixed);
+        Assert.All(mixed, r => Assert.Equal(2, r.Value.FileUnits.Length));
+    }
+
+    [Fact]
+    public void A_part_that_declares_no_unit_is_warned_of_by_name()
+    {
+        string text = TwoParts();
+        // Each context's length unit taken out of its list in its turn: where the context is a part's, that part is named
+        var ids = LengthUnits(text).Select(u => u.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var lists = Regex.Matches(text, @"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)").Cast<Match>().ToList();
+        Assert.True(lists.Count >= 2, $"{lists.Count} contexts");
+        var missing = new List<Diagnostic>();
+        foreach (Match list in lists)
+        {
+            string[] refs = list.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries);
+            string kept = string.Join(",", refs.Where(r => !ids.Contains(r.TrimStart('#'))));
+            if (kept.Length == list.Groups[1].Value.Length)
+            {
+                continue;
+            }
+
+            Group group = list.Groups[1];
+            Result<ModelNode> read = Read(text.Remove(group.Index, group.Length).Insert(group.Index, kept));
+            missing.AddRange(read.Diagnostics.Where(d => d.Code == Step.UnitMissing));
+        }
+
+        Diagnostic warned = Assert.Single(missing, d => d.Message.Contains("'block'", StringComparison.Ordinal));
+        Assert.Contains("read as millimetres", warned.Message, StringComparison.Ordinal);
+        Assert.Contains(missing, d => d.Message.Contains("'peg'", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(LengthUnit.Millimetre, "millimeter")]
+    [InlineData(LengthUnit.Micrometre, "micron")]
+    [InlineData(LengthUnit.Centimetre, "centimeter")]
+    [InlineData(LengthUnit.Metre, "meter")]
+    [InlineData(LengthUnit.Inch, "inch")]
+    [InlineData(LengthUnit.Foot, "foot")]
+    public void Every_file_unit_is_one_3MF_names(LengthUnit unit, string name)
+    {
+        // The writer falls back to millimetres for a unit 3MF has no name for; every LengthUnit has one, so none falls
+        // back, and an undefined one is refused as an argument
+        Assert.Equal(6, Enum.GetValues<LengthUnit>().Length);
+        var stream = new MemoryStream();
+        Assert.True(ThreeMf.Write(ModelNode.Part(Fixtures.Box()), stream, new ThreeMfWriteOptions { FileUnit = unit }).IsSuccess);
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(stream.ToArray()));
+        using var model = new StreamReader(zip.GetEntry("3D/3dmodel.model")!.Open());
+        Assert.Contains($"unit=\"{name}\"", model.ReadToEnd(), StringComparison.Ordinal);
+        Assert.ThrowsAny<ArgumentException>(() => ThreeMf.Write(ModelNode.Part(Fixtures.Box()), new MemoryStream(), new ThreeMfWriteOptions { FileUnit = (LengthUnit)99 }));
     }
 
     private static string StepText(StepWriteOptions options)

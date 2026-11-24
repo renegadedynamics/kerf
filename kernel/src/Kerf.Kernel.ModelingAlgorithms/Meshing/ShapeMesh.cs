@@ -281,6 +281,9 @@ public sealed class ShapeMesh
         return [.. triangles];
     }
 
+    /// <summary>The edges whose points couldn't be shared between their faces (<see cref="Mesher.PointsUnshared"/>).</summary>
+    internal IReadOnlyList<Shape> UnsharedEdges { get; init; } = [];
+
     /// <summary>The double-precision point of node <paramref name="node"/>.</summary>
     internal Point3D NodePoint(int node)
     {

@@ -27,9 +27,19 @@ public static class Stl
 {
     /// <summary>
     /// STL data with a corner that isn't a finite number: <c>exchange.not-finite</c> (decision 4705), its
-    /// <c>triangle</c> value the first such triangle, from 0.
+    /// <c>triangle</c> value the first such triangle, from 1, as its message counts.
     /// </summary>
     public static DiagnosticCode NotFinite { get; } = new("exchange.not-finite");
+
+    /// <summary>
+    /// STL data with a corner further from the origin than <see cref="MaxCoordinate"/>: <c>exchange.out-of-range</c>
+    /// (decision 4705), its <c>triangle</c> value the first such triangle, from 1, and its <c>limit</c> the largest
+    /// coordinate read.
+    /// </summary>
+    public static DiagnosticCode OutOfRange { get; } = new("exchange.out-of-range");
+
+    /// <summary>The largest coordinate an STL may hold, in its own unit: 1e15 (decision 4705).</summary>
+    public const double MaxCoordinate = Kerf.Engine.Exchange.Stl.Reader.MaxCoordinate;
 
     /// <summary>
     /// The mesh of STL data, binary or ASCII, its coincident nodes merged, scaled from <see cref="StlReadOptions.Unit"/>
@@ -38,11 +48,12 @@ public static class Stl
     /// <remarks>
     /// Data is binary when its length is 84 bytes and 50 for each triangle its header counts (decision 4705); otherwise
     /// it is judged by its first bytes, as OCCT judges it. A corner that isn't a finite number (NaN, an infinity, or text
-    /// such as <c>1e999</c> past a double) is refused, never read as a point.
+    /// such as <c>1e999</c> past a double) is refused, never read as a point, and so is one past
+    /// <see cref="MaxCoordinate"/>.
     /// </remarks>
     /// <returns>The mesh, or a failure: <c>exchange.malformed</c> for data holding no triangles or past the limits;
-    /// <see cref="NotFinite"/> for a corner that isn't a finite number, its <c>triangle</c> value the first such
-    /// triangle (from 0).</returns>
+    /// <see cref="NotFinite"/> for a corner that isn't a finite number, and <see cref="OutOfRange"/> for one past
+    /// <see cref="MaxCoordinate"/>, each with its <c>triangle</c> value, the first such triangle (from 1).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<ShapeMesh> Read(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default)
@@ -58,10 +69,10 @@ public static class Stl
             MaxTriangles = (int)Math.Min(options.Limits.MaxTriangles, int.MaxValue),
         };
         Triangulation? mesh;
-        long notFinite;
+        long notFinite, outOfRange;
         try
         {
-            mesh = RWStl.ReadFile(stream, out notFinite, Math.PI / 2.0, new ProgressIndicator(cancellationToken).Start(), limits);
+            mesh = RWStl.ReadFile(stream, out notFinite, out outOfRange, Math.PI / 2.0, new ProgressIndicator(cancellationToken).Start(), limits);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
@@ -73,7 +84,14 @@ public static class Stl
         if (notFinite >= 0)
         {
             return Result<ShapeMesh>.Failure(Diagnostic.Error(NotFinite, FormattableString.Invariant(
-                $"The STL data's triangle {notFinite} has a corner that isn't a finite number, so it can't be read.")).WithValue("triangle", notFinite - 1));
+                $"The STL data's triangle {notFinite} has a corner that isn't a finite number, so it can't be read.")).WithValue("triangle", notFinite));
+        }
+
+        if (outOfRange >= 0)
+        {
+            return Result<ShapeMesh>.Failure(Diagnostic.Error(OutOfRange, FormattableString.Invariant(
+                $"The STL data's triangle {outOfRange} has a corner further than {MaxCoordinate:G} from the origin, which no model is: the data is damaged, or isn't the STL it looks like."))
+                .WithValue("triangle", outOfRange).WithValue(DiagnosticValue.Limit, MaxCoordinate));
         }
 
         if (mesh is null || mesh.TriangleCount == 0)

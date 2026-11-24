@@ -5,6 +5,7 @@ using System.Globalization;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Meshing.Tools;
+using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -21,6 +22,13 @@ public static class Mesher
 
     /// <summary>The code of a warning that some faces couldn't be meshed: <c>meshing.faces-not-meshed</c>.</summary>
     public static DiagnosticCode FacesNotMeshed { get; } = new("meshing.faces-not-meshed");
+
+    /// <summary>
+    /// A warning that some edges' points couldn't be shared between the faces meeting them, so the mesh may be open along
+    /// them: <c>meshing.points-unshared</c> (decision 4701), naming the edges (<c>Shapes</c>). An edge without a polygon on
+    /// one of its faces, or with polygons of different numbers of nodes; not met in a mesh the mesher made whole.
+    /// </summary>
+    public static DiagnosticCode PointsUnshared { get; } = new("meshing.points-unshared");
 
     /// <summary>The mesh would pass <see cref="MeshOptions.MaxTriangles"/>.</summary>
     public static DiagnosticCode TooLarge { get; } = new("meshing.too-large");
@@ -110,6 +118,10 @@ public static class Mesher
             }
 
             ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.Relative, null)];
+            if (mesh.UnsharedEdges.Count > 0)
+            {
+                warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
+            }
             if (parameters.Budget is { RefusedFaces: > 0 and int refused })
             {
                 return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(FacesRefused,
@@ -160,6 +172,19 @@ public static class Mesher
         return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face));
     }
 
+    /// <summary>
+    /// The warning (<see cref="PointsUnshared"/>) for edges whose points couldn't be shared, naming them, of the part named
+    /// <paramref name="part"/> if given.
+    /// </summary>
+    internal static Diagnostic UnsharedWarning(IReadOnlyList<Shape> edges, string? part)
+    {
+        string of = part is null ? "" : $" of {part}";
+        string count = edges.Count == 1 ? "An edge" : string.Create(CultureInfo.InvariantCulture, $"{edges.Count} edges");
+        return Diagnostic.Warning(PointsUnshared, $"{count}{of} couldn't share {(edges.Count == 1 ? "its" : "their")} points between the faces meeting there "
+            + "(no polygon on one face, or polygons of different lengths), so the mesh may be open along "
+            + (edges.Count == 1 ? "it." : "them.")).WithShapes(edges);
+    }
+
     // Reads the meshes while the mesher's overlay is open: target is what was meshed (the input, or it unplaced), or a copy
     // of it of the same structure; each point is placed by last
     private static ShapeMesh Read(in Shape input, in Shape meshed, in Shape target, MeshOptions options, Transform3D? last)
@@ -167,6 +192,9 @@ public static class Mesher
         List<Shape> faces = MeshExtraction.Faces(target), edges = MeshExtraction.Edges(target);
         MeshBuffers buffers = MeshExtraction.Extract(target, faces, edges, options.EdgeDeflection ?? options.LinearDeflection,
                                                      options.AngularDeflection, out Triangulation?[] triangulations, out Placement[] placements, last);
+        // The edges whose points couldn't be shared, as the caller knows them: by their place among the edges
+        IReadOnlyList<Shape> unshared = buffers.UnsharedEdges;
+        List<Shape> targetEdges = edges;
         if (!ReferenceEquals(meshed.TShape(), target.TShape()) || last is not null)
         {
             // The sub-shapes the caller knows: the input's, in the same order as the copy's
@@ -174,6 +202,19 @@ public static class Mesher
             edges = MeshExtraction.Edges(input);
         }
 
-        return new ShapeMesh(input, options, buffers, faces, edges, triangulations, placements);
+        if (unshared.Count > 0)
+        {
+            var index = new Dictionary<Shape, int>(ShapeHasher.Instance);
+            for (int i = 0; i < targetEdges.Count; i++)
+            {
+                index.TryAdd(targetEdges[i], i);
+            }
+
+            // An edge met through a face carries the face's placement, which the list's does too; one not in the list is
+            // the target's own, named as found
+            unshared = [.. unshared.Select(e => index.TryGetValue(e, out int i) ? edges[i] : e)];
+        }
+
+        return new ShapeMesh(input, options, buffers, faces, edges, triangulations, placements) { UnsharedEdges = unshared };
     }
 }

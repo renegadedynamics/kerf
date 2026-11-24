@@ -117,7 +117,9 @@ public sealed record Kerf.Exchange.StepWriteOptions : IEquatable<StepWriteOption
   public bool WritePcurves { get; init; }
   public static StepWriteOptions Default { get; }
 public static class Kerf.Exchange.Stl
+  public const double MaxCoordinate = 1000000000000000
   public static DiagnosticCode NotFinite { get; }
+  public static DiagnosticCode OutOfRange { get; }
   public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
   public static Result Write(ShapeMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<ShapeMesh> Read(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
@@ -2537,6 +2539,7 @@ public static class Kerf.Meshing.Mesher
   public static DiagnosticCode FacesNotMeshed { get; }
   public static DiagnosticCode FacesRefused { get; }
   public static DiagnosticCode MeshFailed { get; }
+  public static DiagnosticCode PointsUnshared { get; }
   public static DiagnosticCode TooLarge { get; }
   public static Result<ShapeMesh> Mesh<TShape>(this TShape shape, MeshOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
 public sealed class Kerf.Meshing.ShapeMesh

@@ -50,6 +50,14 @@ internal abstract class Reader : Transient
     private bool _limitExceeded;
     private long _nbFacetsRead;
     private long _notFinite = -1; // the first triangle (from 1) with a corner that isn't a finite number (Kerf)
+    private long _outOfRange = -1; // the first triangle (from 1) with a corner past MaxCoordinate (Kerf)
+
+    /// <summary>
+    /// The largest coordinate read, in the data's own unit (an addition, decision 4705): 1e15, a billion kilometres in
+    /// millimetres, far past any model, and far under where a triangle's normal, worked out in single precision as
+    /// OCCT's are, overflows (about 1e19), which threw from the mesh's normals rather than failing.
+    /// </summary>
+    public const double MaxCoordinate = 1e15;
 
     /// <summary>Default constructor: merge angle 90 degrees (any), merge tolerance 0.</summary>
     protected Reader()
@@ -194,7 +202,7 @@ internal abstract class Reader : Transient
     /// <summary>
     /// Whether the data is a binary STL by its length (an addition, decision 4705): 84 bytes and 50 for each of the
     /// triangles its header counts, exactly. Text can't pass for it below 8 GB, as its count would be four printable or
-    /// white-space bytes, at least 0x0A0A0A0A (168 million triangles). The stream goes back to its start.
+    /// white-space bytes, at least 0x09090909 (a tab's; 151 million triangles, 7.6 GB). The stream goes back to its start.
     /// </summary>
     public static bool IsBinaryByLength(InputStream stream, long length)
     {
@@ -213,7 +221,14 @@ internal abstract class Reader : Transient
     /// </summary>
     public long NotFinite() => _notFinite;
 
-    // Whether the triangle's corners are finite numbers; if not, the reading stops, and NotFinite says which
+    /// <summary>
+    /// The first triangle (from 1) with a corner past <see cref="MaxCoordinate"/>, which stopped the reading (an
+    /// addition, decision 4705); -1 for none.
+    /// </summary>
+    public long OutOfRange() => _outOfRange;
+
+    // Whether the triangle's corners are finite numbers within MaxCoordinate; if not, the reading stops, and NotFinite or
+    // OutOfRange says which
     private bool AreFinite(ReadOnlySpan<Xyz> corners, long triangle)
     {
         foreach (Xyz p in corners)
@@ -222,6 +237,13 @@ internal abstract class Reader : Transient
             {
                 _notFinite = triangle;
                 global::Kerf.Engine.Foundation.Message.SendFail("Error: triangle " + triangle + " has a corner that isn't a finite number");
+                return false;
+            }
+
+            if (Math.Abs(p.X()) > MaxCoordinate || Math.Abs(p.Y()) > MaxCoordinate || Math.Abs(p.Z()) > MaxCoordinate)
+            {
+                _outOfRange = triangle;
+                global::Kerf.Engine.Foundation.Message.SendFail("Error: triangle " + triangle + " has a corner past " + MaxCoordinate);
                 return false;
             }
         }

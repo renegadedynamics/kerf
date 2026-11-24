@@ -149,21 +149,23 @@ internal static class RWStl
     /// its position (an addition).
     /// </summary>
     public static Triangulation? ReadFile(Stream stream, double mergeAngle = Math.PI / 2.0, ProgressRange progress = default, StlReadLimits? limits = null)
-        => ReadFile(stream, out _, mergeAngle, progress, limits);
+        => ReadFile(stream, out _, out _, mergeAngle, progress, limits);
 
     /// <summary>
     /// <see cref="ReadFile(Stream, double, ProgressRange, StlReadLimits)"/>, with the first triangle (from 1) holding a
-    /// number that isn't finite, which stops the reading (-1 for none; null is returned then: decision 4705).
+    /// number that isn't finite, and the first with one past <c>Reader.MaxCoordinate</c>, either of which stops the
+    /// reading (-1 for none; null is returned then: decision 4705).
     /// </summary>
-    public static Triangulation? ReadFile(Stream stream, out long notFinite, double mergeAngle = Math.PI / 2.0, ProgressRange progress = default,
-                                          StlReadLimits? limits = null)
+    public static Triangulation? ReadFile(Stream stream, out long notFinite, out long outOfRange, double mergeAngle = Math.PI / 2.0,
+                                          ProgressRange progress = default, StlReadLimits? limits = null)
     {
         var reader = new Reader();
         reader.SetMergeAngle(mergeAngle);
         reader.SetLimits(limits ?? StlReadLimits.None);
         reader.Read(stream, progress);
         notFinite = reader.NotFinite();
-        return notFinite >= 0 || Stopped(reader, progress) ? null : Published(reader.GetTriangulation());
+        outOfRange = reader.OutOfRange();
+        return notFinite >= 0 || outOfRange >= 0 || Stopped(reader, progress) ? null : Published(reader.GetTriangulation());
     }
 
     /// <summary>

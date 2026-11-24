@@ -589,6 +589,75 @@ internal class StepReader : FrameworkReader
         }
     }
 
+    /// <summary>
+    /// The length unit of every shape representation that holds geometry (anything but placements and mapped items, so
+    /// an assembly's own representation is passed over), in the model's order: the part it shapes (its product's name,
+    /// else the representation's, else its entity number) and the unit's name, null where its context declares none
+    /// (Kerf, decision 4704: <see cref="FileUnits"/> reads only the roots' contexts, so a part in metres under a root in
+    /// millimetres, or a part with no unit, went unsaid).
+    /// </summary>
+    internal List<(string Part, string? Unit)> GeometryLengthUnits()
+    {
+        var result = new List<(string, string?)>();
+        if (WS().Model() is not { } model)
+        {
+            return result;
+        }
+
+        EntityGraph graph = WS().Graph();
+        for (int i = 1; i <= model.EntityCount; i++)
+        {
+            if (model.Value(i) is not StepShapeRepresentation rep)
+            {
+                continue;
+            }
+
+            bool geometry = false;
+            for (int k = 1; k <= rep.NbItems() && !geometry; k++)
+            {
+                geometry = rep.ItemsValue(k) is not (StepPlacement or MappedItem or null);
+            }
+            if (!geometry)
+            {
+                continue;
+            }
+
+            string? unit = null;
+            if (rep.ContextOfItems() is { } context)
+            {
+                string[] names = ["", "", ""];
+                double[] factors = new double[3];
+                if (FindUnits(context, names, factors) && names[0].Length > 0)
+                {
+                    unit = names[0];
+                }
+            }
+
+            result.Add((PartOf(graph, rep, i), unit));
+        }
+
+        return result;
+    }
+
+    // The part a shape representation shapes, as a reader would name it: the product whose shape definition uses it, else
+    // the representation's own name, else its entity number
+    private static string PartOf(EntityGraph graph, StepRepresentation rep, int number)
+    {
+        EntityIterator sharings = graph.Sharings(rep);
+        for (sharings.Start(); sharings.More(); sharings.Next())
+        {
+            if (sharings.Value() is PropertyDefinitionRepresentation sdr && ReferenceEquals(sdr.UsedRepresentation(), rep)
+                && sdr.Definition().PropertyDefinition() is { } property
+                && property.Definition().ProductDefinition()?.Formation()?.OfProduct()?.Name()?.ToCString() is { Length: > 0 } product)
+            {
+                return product;
+            }
+        }
+
+        string? own = rep.Name()?.ToCString();
+        return string.IsNullOrWhiteSpace(own) ? FormattableString.Invariant($"#{number}") : own;
+    }
+
     /// <summary>Sets system length unit used by transfer process. Performs only if a model is not NULL</summary>
     public void SetSystemLengthUnit(double lengthUnit)
     {

@@ -320,7 +320,8 @@ internal static class MeshExtraction
             EdgePoints[_edge] = _points.Count / 3;
             // The points' buffer as it is, allocated once at the nodes' count: the points used are its first PointCount
             return new global::Kerf.Engine.Meshing.MeshBuffers(Positions, Normals, Triangles, FaceNodes, FaceTriangles, FaceTypes, [.. _points],
-                                   EdgePoints, EdgeTypes) { NodePoints = _nodePoints.AsMemory(1), SharedPoints = _shared.Buffer, PointCount = _shared.Count };
+                                   EdgePoints, EdgeTypes) { NodePoints = _nodePoints.AsMemory(1), SharedPoints = _shared.Buffer, PointCount = _shared.Count,
+                                                            UnsharedEdges = _shared.Unshared() };
         }
     }
 }
@@ -384,4 +385,7 @@ internal sealed class MeshBuffers
 
     /// <summary>The number of points in <see cref="SharedPoints"/>.</summary>
     public int PointCount { get; init; }
+
+    /// <summary>The edges, of the shape extracted, whose points couldn't be shared (<see cref="Meshing.SharedPoints.Unshared"/>).</summary>
+    public IReadOnlyList<Shape> UnsharedEdges { get; init; } = [];
 }

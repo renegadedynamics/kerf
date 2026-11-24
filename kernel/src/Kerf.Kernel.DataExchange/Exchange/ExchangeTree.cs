@@ -136,6 +136,13 @@ internal static class ExchangeTree
             {
                 warnings?.Add(Mesher.DeflectionWarning(exceeded, mesh.Relative, node.Name ?? "a part"));
             }
+
+            // Edges whose points the writer can't share between their faces leave its file open there: said, as the
+            // mesher says it (decision 4701)
+            if (warnings is not null && SharedPoints.UnsharedOf(meshed) is { Count: > 0 } unshared)
+            {
+                warnings.Add(Mesher.UnsharedWarning(rigid ? [.. unshared.Select(e => e.Moved(own))] : unshared, node.Name ?? "a part"));
+            }
         }
 
         if (part is not { } partShape)
