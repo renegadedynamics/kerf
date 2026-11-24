@@ -90,6 +90,7 @@ internal sealed class SketchSystem
     /// </summary>
     public SketchSystem(ConstrainedSketch sketch, SketchSystem? layout = null)
     {
+        TurnedParts = layout?.TurnedParts ?? new(StringComparer.Ordinal);
         Sketch = sketch;
         Entities = [.. sketch.Entities.OrderBy(e => e.Id, StringComparer.Ordinal)];
         int n = 0;
@@ -180,6 +181,15 @@ internal sealed class SketchSystem
         AngleLines = FindAngleLines(sketch, driving);
     }
 
+    /// <summary>
+    /// The parts a turned start solved again (SketchSolver.Run), by the rows turned and the rows connected to them, shared
+    /// by a system and the subsets the search for a conflict makes of it (lookup only, never iterated): a part is solved
+    /// from the drawing apart from the rest, so the same rows give the same part in every subset that holds them, and the
+    /// search, which asks the same few rows many times, solves each once (the review of 7236255dd: 2.3 times the bytes).
+    /// One solve's, on one thread.
+    /// </summary>
+    internal Dictionary<string, (int[] Variables, double[] Values, int Steps)> TurnedParts { get; }
+
     /// <summary>The lines angles' rows, horizontals and verticals read, in the order of their ids (unit K4).</summary>
     public AngleLine[] AngleLines { get; }
 
@@ -217,7 +227,13 @@ internal sealed class SketchSystem
                 double ux = X(t.I1) - X(t.I0), uy = X(t.I1 + 1) - X(t.I0 + 1), vx = X(t.I3) - X(t.I2), vy = X(t.I3 + 1) - X(t.I2 + 1);
                 double off = t.D0 * (ux * vy - uy * vx) - t.D1 * (ux * vx + uy * vy);
                 double along = t.D0 * (ux * vx + uy * vy) + t.D1 * (ux * vy - uy * vx);
-                bool isFar = Math.Abs(off) > Math.Abs(along);
+                // Only a relation of directions is far from holding in the sense the shrink warning means: a tangency's
+                // row turns a radius to a line, and is met by moving the round, not by shrinking the line (the review of
+                // 7236255dd: a false warning on a jittered starter, naming its tangency)
+                bool relation = _owners[row.Owner] is var id && Sketch.TryGetConstraint(id, out var k)
+                                && k.Kind is SketchConstraintKind.Parallel or SketchConstraintKind.Perpendicular or SketchConstraintKind.Collinear
+                                    or SketchConstraintKind.Angle;
+                bool isFar = relation && Math.Abs(off) > Math.Abs(along);
                 Note(t.I0, t.I1, row.Owner, isFar);
                 Note(t.I2, t.I3, row.Owner, isFar);
             }

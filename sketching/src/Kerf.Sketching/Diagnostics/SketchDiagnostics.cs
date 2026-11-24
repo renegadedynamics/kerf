@@ -875,9 +875,10 @@ internal static class SketchDiagnostics
         var subsystem = Subsystem(context, owners);
         var outcome = SketchSolver.Run(subsystem, start ?? subsystem.Start);
         x = outcome.X;
-        // Collapsed as the solve judges it, a line its angles read shrunk too short to hold them too (unit K4)
-        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X)
-                      || SketchSolver.Shrunk(subsystem, outcome.X) is not null;
+        // A line shrunk too short to hold its angle doesn't make a subset fail: a subset with fewer constraints than the
+        // sketch is often met nearest the drawing by shrinking a line it would turn among them all, and counting that a
+        // failure sent the search to sets that can hold (the review of 7236255dd, poly766). The solve's own verdict counts it
+        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X);
         if (key is not null)
             context.Verdicts.Add(key, (failed, (double[])x.Clone()));
         return failed;

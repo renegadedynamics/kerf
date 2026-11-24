@@ -614,6 +614,8 @@ public sealed partial class ConstrainedSketch
 
     internal bool TryGetEntity(string id, out SketchEntity entity) => _entityById.TryGetValue(id, out entity!);
 
+    internal bool TryGetConstraint(string id, out SketchConstraint constraint) => _constraintById.TryGetValue(id, out constraint!);
+
     // The patterns solves work out from the structure, kept for the next solve of a sketch with the same structure (the
     // sketch with other positions or dimension values shares it; unit 17C). A solve checks a pattern matches before use.
     internal Solving.SolveStructure Structure => _structure;

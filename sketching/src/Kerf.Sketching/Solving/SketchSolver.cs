@@ -45,26 +45,118 @@ internal static partial class SketchSolver
     /// </summary>
     internal static Outcome Run(SketchSystem system, double[] start)
     {
-        var outcome = Attempt(system, start);
+        var problem = Problem(system.Sketch, system.Rows, system.VariableCount, dragged: false);
+        var outcome = Attempt(problem, start, Size(start));
         if (MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance && Shrunk(system, outcome.X) is null)
             return outcome;
 
         // Failed from the drawing: from the drawing with each angle drawn more than 45° from holding (or whose line the
         // failed solve collapsed) turned to hold, its first line, then its second (Turned); the first that holds, every
-        // check after the equations too, is the solve's, else the drawing's failure stands. The steps of every attempt
-        // are counted
+        // check after the equations too, is the solve's, else the drawing's failure stands. Only the rows connected to
+        // those turned (by the variables they share) are solved again, the rest kept where the failed solve left them: the
+        // parts apart from them would solve as they did (the review of 7236255dd: a grid of 200 with ten small conflicts
+        // apart, re-solved whole in the solve and in each of the search's subsets, cost 2.3 times the bytes). The steps of
+        // every attempt are counted
         int steps = outcome.Steps;
         foreach (bool first in (ReadOnlySpan<bool>)[true, false])
         {
             if (Turned(system, start, outcome.X, first) is not { } turned)
                 break;
-            var again = Attempt(system, turned.X);
-            steps += again.Steps;
+            var x = (double[])outcome.X.Clone();
+            foreach (var (rows, key) in Parts(system, problem.Pattern.RowVariables, turned.Rows, first))
+            {
+                if (!system.TurnedParts.TryGetValue(key, out var part))
+                {
+                    // Solved over its own variables alone, so that its cost is the part's, not the sketch's
+                    var (compact, blocks, read) = Compact(system, rows);
+                    var solved = Attempt(new SparseProblem(compact, blocks.Length, new KktPattern(blocks.Length, SparseProblem.RowVariables(compact))),
+                                         [.. blocks.Select(v => turned.X[v])], Size(system.Start));
+                    part = ([.. read.Select(k => blocks[k])], [.. read.Select(k => solved.X[k])], solved.Steps);
+                    system.TurnedParts.Add(key, part);
+                }
+
+                steps += part.Steps;
+                for (int k = 0; k < part.Variables.Length; k++)
+                    x[part.Variables[k]] = part.Values[k];
+            }
+
+            var r = new double[system.Rows.Length];
+            Evaluate(system, x, r, []);
+            var again = new Outcome(x, r, steps, turned.Chosen);
             if (Held(system, again))
-                return again with { Steps = steps, Chosen = turned.Chosen };
+                return again;
         }
 
         return outcome with { Steps = steps };
+    }
+
+    /// <summary>
+    /// The parts a turned start solves again: for each set of rows connected through the variables they read that holds
+    /// some of <paramref name="seeds"/> (the rows turned, indices into the system's rows), its rows in the system's order,
+    /// and its key in <see cref="SketchSystem.TurnedParts"/>: which turn, the rows turned in it and all its rows, by their
+    /// owners' ids. A part's solve depends on those alone: its rows read no variable of any other.
+    /// </summary>
+    private static IEnumerable<(Row[] Rows, string Key)> Parts(SketchSystem system, int[][] variables, List<int> seeds, bool first)
+    {
+        var rows = system.Rows;
+
+        // Each variable's rows, as one array in variable order, from the rows' variables the failed solve worked out
+        var first0 = new int[system.VariableCount + 1];
+        foreach (var vars in variables)
+        {
+            foreach (int v in vars)
+                first0[v + 1]++;
+        }
+
+        for (int v = 0; v < system.VariableCount; v++)
+            first0[v + 1] += first0[v];
+        var byVariable = new int[first0[^1]];
+        var fill = (int[])first0.Clone();
+        for (int i = 0; i < variables.Length; i++)
+        {
+            foreach (int v in variables[i])
+                byVariable[fill[v]++] = i;
+        }
+
+        var seen = new bool[rows.Length];
+        var inVariables = new bool[system.VariableCount];
+        var isSeed = new bool[rows.Length];
+        foreach (int i in seeds)
+            isSeed[i] = true;
+        foreach (int seed in seeds)
+        {
+            if (seen[seed])
+                continue;
+            var part = new List<int>();
+            var queue = new Queue<int>();
+            seen[seed] = true;
+            queue.Enqueue(seed);
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                part.Add(i);
+                foreach (int v in variables[i])
+                {
+                    if (inVariables[v])
+                        continue;
+                    inVariables[v] = true;
+                    for (int k = first0[v]; k < first0[v + 1]; k++)
+                    {
+                        int j = byVariable[k];
+                        if (!seen[j])
+                        {
+                            seen[j] = true;
+                            queue.Enqueue(j);
+                        }
+                    }
+                }
+            }
+
+            part.Sort();
+            string key = (first ? "1|" : "2|") + string.Join(",", part.Where(i => isSeed[i]).Select(i => system.Owners[rows[i].Owner]))
+                         + "|" + string.Join(",", part.Select(i => system.Owners[rows[i].Owner]));
+            yield return ([.. part.Select(i => rows[i])], key);
+        }
     }
 
     /// <summary>
@@ -77,12 +169,14 @@ internal static partial class SketchSolver
     /// between them) that is a choice, said (<see cref="Outcome.Chosen"/>). Tangencies keep the side drawn and aren't
     /// turned. Null if no row is to be turned. Only + − × ÷ and √ (decision 2482).
     /// </summary>
-    private static (double[] X, int[] Chosen)? Turned(SketchSystem system, double[] start, double[] failed, bool first)
+    private static (double[] X, int[] Chosen, List<int> Rows)? Turned(SketchSystem system, double[] start, double[] failed, bool first)
     {
         double[]? x = null;
         var chosen = new List<int>();
-        foreach (var row in system.Rows)
+        var turnedRows = new List<int>();
+        for (int index = 0; index < system.Rows.Length; index++)
         {
+            var row = system.Rows[index];
             var t = row.T1;
             if (t.Kind != TermKind.Angle || row.T2.Kind != TermKind.None || row.Constant != 0)
                 continue;
@@ -102,6 +196,7 @@ internal static partial class SketchSolver
             if (!(Math.Abs(off) > Math.Abs(along)) && !Collapsed(failed, t.I0, t.I1, lu) && !Collapsed(failed, t.I2, t.I3, lv))
                 continue;
             x ??= (double[])start.Clone();
+            turnedRows.Add(index);
             // Drawn as far from one angle that holds as from the other (a parallel or perpendicular a quarter turn off
             // exactly, to the rounding of the drawn numbers): the turn's sense is the solve's choice
             if (!sensed && !(Math.Abs(along) > 1e-12 * lu * lv))
@@ -123,7 +218,7 @@ internal static partial class SketchSolver
             }
         }
 
-        return x is null ? null : (x, [.. chosen]);
+        return x is null ? null : (x, [.. chosen], turnedRows);
 
         // Whether the failed solve left the segment from a to b, drawn this long, collapsed as Shrunk judges a line
         static bool Collapsed(double[] at, int a, int b, double drawn)
@@ -146,11 +241,11 @@ internal static partial class SketchSolver
     }
 
     /// <summary>
-    /// Below this length, in millimetres, a line an angle's row reads holds its angle only to within about 10⁻⁴ radian
-    /// (the tolerance over its length), and is taken as collapsed, if also <see cref="CollapsedFraction"/> of its drawn
-    /// length and not sized by a dimension of its own (unit K4: a line shrunk to 10⁻⁷ mm meets any angle).
+    /// Below this length, 10⁻³ mm, a line an angle's row reads holds its angle only to within about 10⁻⁴ radian (the
+    /// tolerance over its length), and is taken as collapsed, if also under <see cref="CollapsedFraction"/> of its drawn
+    /// length and not sized by a <c>Length</c> of its own (unit K4: a line left at 10⁻⁷ mm meets any angle).
     /// </summary>
-    internal const double CollapsedBelow = 1000 * ConstrainedSketch.Tolerance;
+    internal const double CollapsedBelow = 10000 * ConstrainedSketch.Tolerance;
 
     /// <summary>The fraction of its drawn length a line must be under, besides <see cref="CollapsedBelow"/>, to be taken as collapsed.</summary>
     internal const double CollapsedFraction = 0.01;
@@ -191,9 +286,66 @@ internal static partial class SketchSolver
         return true;
     }
 
-    private static Outcome Attempt(SketchSystem system, double[] start)
+    private static Outcome Attempt(SketchSystem system, double[] start) =>
+        Attempt(Problem(system.Sketch, system.Rows, system.VariableCount, dragged: false), start, Size(start));
+
+    /// <summary>
+    /// A part's rows over its own variables: the whole coordinate blocks of the entities its rows read, and the parameters
+    /// on splines they read, renumbered in order, so that what a term keeps relative to an entity's first coordinate (an
+    /// ellipse's minor radius, a spline's control points) stays true. With the old index of each new variable, and which
+    /// new variables the rows read (those alone are the part's to give back).
+    /// </summary>
+    private static (Row[] Rows, int[] Blocks, int[] Read) Compact(SketchSystem system, Row[] rows)
     {
-        var problem = Problem(system.Sketch, system.Rows, system.VariableCount, dragged: false);
+        int n = system.VariableCount;
+        var used = new bool[n];
+        foreach (var vars in SparseProblem.RowVariables(rows))
+        {
+            foreach (int v in vars)
+                used[v] = true;
+        }
+
+        var keep = new bool[n];
+        foreach (var e in system.Entities)
+        {
+            int o = system.Offset(e.Id), count = e.CoordinateCount;
+            bool any = false;
+            for (int j = o; j < o + count && !any; j++)
+                any = used[j];
+            for (int j = o; any && j < o + count; j++)
+                keep[j] = true;
+        }
+
+        for (int j = system.FirstParameter; j < n; j++)
+            keep[j] |= used[j];
+        var map = new int[n];
+        var blocks = new List<int>();
+        for (int j = 0; j < n; j++)
+        {
+            map[j] = keep[j] ? blocks.Count : -1;
+            if (keep[j])
+                blocks.Add(j);
+        }
+
+        var compact = new Row[rows.Length];
+        for (int i = 0; i < rows.Length; i++)
+            compact[i] = rows[i] with { T1 = Map(rows[i].T1), T2 = Map(rows[i].T2), T3 = Map(rows[i].T3) };
+        return (compact, [.. blocks], [.. Enumerable.Range(0, blocks.Count).Where(k => used[blocks[k]])]);
+
+        // A term's variables renumbered: a spline point's first control point and its parameter (its count and degree are
+        // numbers, not indices); every other kind's indices, those it uses
+        Term Map(Term t) => t.Kind switch
+        {
+            TermKind.None => t,
+            TermKind.SplinePoint => t with { I0 = map[t.I0], I3 = map[t.I3] },
+            _ => t with { I0 = M(t.I0), I1 = M(t.I1), I2 = M(t.I2), I3 = M(t.I3) },
+        };
+
+        int M(int i) => i < 0 ? i : map[i];
+    }
+
+    private static Outcome Attempt(SparseProblem problem, double[] start, double size)
+    {
         int m = problem.RowCount;
         var x = (double[])start.Clone();
         var r = new double[m];
@@ -203,7 +355,7 @@ internal static partial class SketchSolver
             return new(x, r, 0);
         int steps = MaxAbs(r) <= ConstrainedSketch.Tolerance ? 0 : Damped(problem, ref x, ref r, ref jacobian);
         if (MaxAbs(r) <= ConstrainedSketch.Tolerance)
-            steps += Newton(problem, start, null, 0, Size(start), ref x, ref r, ref jacobian);
+            steps += Newton(problem, start, null, 0, size, ref x, ref r, ref jacobian);
         return new(x, r, steps);
     }
 
@@ -544,7 +696,7 @@ internal static partial class SketchSolver
             if (IsDegenerate(e, out string why))
                 collapsed.Add((e.Id, why));
             else if (shrunk.TryGetValue(e.Id, out var s))
-                collapsed.Add((e.Id, $"is a line shrunk to {Mm(s.Length)} from {Mm(s.Line.Drawn)} as drawn, too short to hold its angle"));
+                collapsed.Add((e.Id, $"is a line the solve could leave only {Mm(s.Length)} long (drawn {Mm(s.Line.Drawn)}), too short to hold its angle"));
         }
 
         if (collapsed.Count > 0)

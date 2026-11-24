@@ -133,6 +133,29 @@ public class HonestResultsTests
     }
 
     [Fact]
+    public void Two_verticals_made_perpendicular_are_still_certified_a_conflict()
+    {
+        // The review of 7236255dd's poly766, in small: a subset that a shrunk line meets (b upright, a made level to it)
+        // must not be taken for the conflict, which is the two verticals with the perpendicular
+        var result = new ConstrainedSketch().Line("a", new(0, 0), new(10, -7)).Line("b", new(10, -7), new(16, 1))
+            .Coincident("k", "a.end", "b.start").Fix("f", "a.start").Vertical("va", "a").Perpendicular("p", "a", "b").Vertical("vb", "b").Solve();
+        Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
+        Assert.Equal(["p", "va", "vb"], result.Error.Ids.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_side_its_dimensions_leave_almost_nothing_fails_saying_so_plainly()
+    {
+        // The starter with corners of 4.99996 in a height of 10: its sides are left 8 × 10⁻⁵ mm long by the dimensions,
+        // too short to hold their angles. Said as what the solve could leave, not as a line shrunk from its drawing
+        var result = Starter(14, 10, 4.99996).Solve();
+        Assert.Equal(SketchCodes.Degenerate, result.Error!.Code);
+        Assert.Contains("is a line the solve could leave only", result.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("too short to hold its angle", result.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("shrunk", result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_level_line_and_one_drawn_44_degrees_from_perpendicular_solve()
     {
         // Under the 45° the turned start is tried for, but the first solve collapsed the short level line: a line it
@@ -259,6 +282,39 @@ public class HonestResultsTests
         var sized = new ConstrainedSketch().Line("l", new(0, 0), new(0.04, 16.2)).Horizontal("h", "l").Length("len", "l", 2).Solve();
         Assert.True(sized.IsSuccess);
         Assert.DoesNotContain(sized.Diagnostics, d => d.Code == SketchCodes.LineShrunk);
+
+        // A tangency isn't a relation the warning means: a starter jittered 2 mm, its sides drawn askew, isn't warned of
+        var rng = new Random(9411);
+        var jittered = new ConstrainedSketch().Point("origin", new(0, 0)).Reference("origin");
+        foreach (var e in Starter(60, 10, 4.9).Entities)
+        {
+            Point2D J(Point2D p) => new(p.X + 2 * (2 * rng.NextDouble() - 1), p.Y + 2 * (2 * rng.NextDouble() - 1));
+            jittered = e switch
+            {
+                SketchLine l => jittered.Line(l.Id, J(l.Start), J(l.End)),
+                SketchArc a => jittered.Arc(a.Id, J(a.Center), a.Start, a.End),
+                SketchPoint q when q.Id != "origin" => jittered.Point(q.Id, q.Position),
+                _ => jittered,
+            };
+        }
+
+        foreach (var c in Starter(60, 10, 4.9).Constraints)
+        {
+            var r = c.References;
+            jittered = c.Kind switch
+            {
+                SketchConstraintKind.Coincident => jittered.Coincident(c.Id, r[0], r[1]),
+                SketchConstraintKind.Tangent => jittered.Tangent(c.Id, r[0], r[1]),
+                SketchConstraintKind.Horizontal => jittered.Horizontal(c.Id, r[0]),
+                SketchConstraintKind.Vertical => jittered.Vertical(c.Id, r[0]),
+                SketchConstraintKind.Equal => jittered.Equal(c.Id, r[0], r[1]),
+                SketchConstraintKind.Symmetric => jittered.Symmetric(c.Id, r[0], r[1], r[2]),
+                SketchConstraintKind.Distance => jittered.Distance(c.Id, r[0], r[1], c.Value!.Value),
+                _ => jittered.Radius(c.Id, r[0], c.Value!.Value),
+            };
+        }
+
+        Assert.DoesNotContain(jittered.Solve().Diagnostics, d => d.Code == SketchCodes.LineShrunk && d.Ids.Any(id => id.StartsWith("tangent", StringComparison.Ordinal)));
 
         // Nothing drawn far from holding in the classic sketches, the starter or the timing sketches
         foreach (var sketch in new[]
