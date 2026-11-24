@@ -28,7 +28,7 @@ public sealed record OffsetOptions
     // side of the shape, and removes nothing), so an option for either could only give something other than what was asked
 
     /// <summary>How the gaps between the offset faces are filled: arcs (pipes and spheres), or by extending and
-    /// intersecting them.</summary>
+    /// intersecting them. <see cref="JoinKind.Tangent"/> is refused (<see cref="OffsetOperations.JoinRefused"/>).</summary>
     public JoinKind Join { get; init; } = JoinKind.Arc;
 
     /// <summary>Intersect every pair of offset faces, not only adjacent ones.</summary>
@@ -47,7 +47,8 @@ public sealed record Offset2DOptions
     /// <summary>The defaults: arc joins, closed result.</summary>
     public static Offset2DOptions Default { get; } = new();
 
-    /// <summary>How the corners are joined: arcs, or by extending and intersecting the edges.</summary>
+    /// <summary>How the corners are joined: arcs, or by extending and intersecting the edges. <see cref="JoinKind.Tangent"/>
+    /// is refused (<see cref="OffsetOperations.JoinRefused"/>).</summary>
     public JoinKind Join { get; init; } = JoinKind.Arc;
 
     /// <summary>For an open wire: offset it on one side only, open, rather than around it.</summary>
@@ -110,7 +111,22 @@ public static class OffsetOperations
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 
+    /// <summary>
+    /// The join given isn't one an offset builds: <c>offset.join-refused</c>. Offsets join with <see cref="JoinKind.Arc"/> or
+    /// <see cref="JoinKind.Intersection"/>; <see cref="JoinKind.Tangent"/>, which OCCT names but never built, is refused by
+    /// every offset, thick or hollow solid, thickening and offset in the plane, and by <see cref="OffsetVolumes"/>' checks,
+    /// before anything is made (decision 3205).
+    /// </summary>
+    public static DiagnosticCode JoinRefused { get; } = new("offset.join-refused");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
+
+    /// <summary>The failure for a join no offset builds, or null for <see cref="JoinKind.Arc"/> and <see cref="JoinKind.Intersection"/>.</summary>
+    internal static Diagnostic? Refused(JoinKind join) => join is JoinKind.Arc or JoinKind.Intersection
+        ? null
+        : Diagnostic.Error(JoinRefused, join == JoinKind.Tangent
+            ? "The tangent join isn't one an offset builds: OCCT names it but never built it. Join with JoinKind.Arc (rounded) or JoinKind.Intersection (sharp)."
+            : $"The join {(int)join} isn't one an offset builds. Join with JoinKind.Arc (rounded) or JoinKind.Intersection (sharp).");
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
@@ -123,6 +139,10 @@ public static class OffsetOperations
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             NonZero(distance, nameof(distance));
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Shape>>.Failure([refused]);
+            }
             return Checked(s, distance, options, "The offset's result", [], isWall: false, reversed: false,
                            (o, p) => OffsetShape(s, distance, o, p, cancellationToken), progress, cancellationToken);
         }
@@ -139,6 +159,10 @@ public static class OffsetOperations
                 throw new KernelArgumentException($"Only a face or a shell can be thickened, not a {s.Type}.", nameof(shape));
             }
             NonZero(thickness, nameof(thickness));
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Solid>>.Failure([refused]);
+            }
             // One face is refused at or past a centre it curves about, before OCCT turns its offset inside out (decision 2578)
             var faces = s.AllFaces();
             if (options.CheckResult && faces.Length == 1 && OffsetLimits.Thickening(faces[0], thickness) is { } tooLarge)
@@ -192,6 +216,10 @@ public static class OffsetOperations
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             NonZero(thickness, nameof(thickness));
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Shape>>.Failure([refused]);
+            }
             NCollection_List<Shape> faces = Openings(s, openings);
             // With no openings it's the offset, turned inside out when outwards (OCCT's MakeThickSolid); with them, a wall
             return Checked(s, thickness, options, "The thick solid", [.. faces.Select(static f => (Face)f)], isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0,
@@ -207,6 +235,10 @@ public static class OffsetOperations
             if (s.Type is not (ShapeType.Wire or ShapeType.Face))
             {
                 throw new KernelArgumentException($"Only a wire or a face can be offset in its plane, not a {s.Type}.", nameof(shape));
+            }
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Shape>>.Failure([refused]);
             }
             return EngineOperation.Run<Shape>(range =>
             {
@@ -234,6 +266,10 @@ public static class OffsetOperations
             Wire w = wire;
             MakerOutcome.NotNull(w, nameof(wire));
             MakerOutcome.NotNull(plane, nameof(plane));
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Shape>>.Failure([refused]);
+            }
             return EngineOperation.Run<Shape>(range =>
             {
                 var offset = new MakeWireOffset();
@@ -262,6 +298,10 @@ public static class OffsetOperations
             Solid s = solid;
             MakerOutcome.NotNull(s, nameof(solid));
             NonZero(thickness, nameof(thickness));
+            if (Refused(options.Join) is { } refused)
+            {
+                return Result<Built<Solid>>.Failure([refused]);
+            }
             var faces = new NCollection_List<Shape>();
             foreach (Face face in openings)
             {
