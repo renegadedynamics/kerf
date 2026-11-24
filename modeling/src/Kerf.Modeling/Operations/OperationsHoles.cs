@@ -1,5 +1,3 @@
-using Kerf.Measurement;
-
 namespace Kerf.Modeling;
 
 // Holes cut into a part. The hole objects (Hole, CounterBoreHole, CounterSinkHole) are tools of a given depth, as
@@ -225,7 +223,7 @@ public static partial class Operations
             var reachBehind = corners.Max(c => Along(c, p, z));
             var margin = Math.Max(0.05 * Math.Max(reachAhead, reachBehind), widest);
 
-            var onPart = shape.ClassifyPoint(p, tolerance);
+            var onPart = Failures.Classified(shape, p, tolerance);
             if (onPart == Containment.In)
                 throw Refused($"{where} starts inside the part. A hole starts on the part's surface, its Z pointing out of the part " +
                               "(a face's LocationAt gives one), and cuts down its -Z.");
@@ -390,7 +388,7 @@ public static partial class Operations
     {
         var next = Crossings(shape, p, d, tolerance).FirstOrDefault(double.NaN);
         var s = double.IsNaN(next) ? far : next / 2;
-        return shape.ClassifyPoint(new Point3D(p.X + s * d.X, p.Y + s * d.Y, p.Z + s * d.Z), tolerance);
+        return Failures.Classified(shape, new Point3D(p.X + s * d.X, p.Y + s * d.Y, p.Z + s * d.Z), tolerance);
     }
 
     // How far along d from p the line through them crosses the shape's surface, beyond p, nearest first

@@ -2,7 +2,6 @@ using Kerf.Construction;
 using Kerf.Features;
 using Kerf.Fillets;
 using Kerf.Healing;
-using Kerf.Measurement;
 using Kerf.Offsets;
 
 namespace Kerf.Modeling;
@@ -252,10 +251,13 @@ public static partial class Shape3DExtensions
         }
 
         /// <summary>Whether a point is inside the solid (or on its surface) within a tolerance.</summary>
+        /// <exception cref="ModelingException">It couldn't be decided (<see cref="ModelingDiagnostics.ClassificationUnknown"/>):
+        /// every line the kernel's classifier tried from the point touches a B-spline or Bézier face too closely to prove
+        /// where it crosses.</exception>
         public bool IsInside(Point3D point, double tolerance = 1.0e-6)
         {
             // One classification: its state is ON exactly when the point is on a face (unit 15C)
-            return self.AsShape().ClassifyPoint(point, tolerance) is Containment.In or Containment.On;
+            return Failures.Classified(self.AsShape(), point, tolerance) is Containment.In or Containment.On;
         }
 
         /// <summary>
