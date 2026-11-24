@@ -121,9 +121,17 @@ public static partial class Operations
     private static IReadOnlyList<ModelShape> Given<T>(IEnumerable<T> shapes) where T : IShape =>
         shapes is null ? [] : [.. shapes.OfType<ModelShape>()];
 
-    // The object a selection was made of, where it is the target: what the operation brings, so its result keeps who made what
-    private static ModelShape? ObjectOf<T>(IEnumerable<T>? selection, Shape target) where T : IShape =>
-        selection is ShapeList<T> { Origin: ModelShape model } && !target.IsNull && model.Shape.IsSame(target) ? model : null;
+    // The object a selection was made of, which is the target where none is given (TargetOf): what the operation brings, so
+    // its result keeps who made what
+    private static ModelShape? ObjectOf<T>(IEnumerable<T>? selection) where T : IShape =>
+        selection is ShapeList<T> { Origin: ModelShape model } ? model : null;
+
+    // An operation's target given explicitly: an object brings its lineage (the caller passes it on), a kernel shape none
+    private static Shape Given(IShape target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return target.AsShape();
+    }
 
     private static IEnumerable<Shape> Shapes<T>(IEnumerable<T> shapes) where T : IShape
     {
@@ -166,15 +174,15 @@ public static partial class Operations
     /// </returns>
     public static Result<Part> Chamfer(IEnumerable<Edge> edges, double length, double? length2 = null, double? angle = null, Face? reference = null,
                                        ChamferOptions? options = null) =>
-        Failures.Try(() => (Part)ChamferCore(TargetOf(edges, "chamfer"), edges.Select(e => (Shape)e), length, length2, angle, reference, options, edges));
+        Failures.Try(() => (Part)ChamferCore(TargetOf(edges, "chamfer"), edges.Select(e => (Shape)e), length, length2, angle, reference, options, ObjectOf(edges)));
 
     /// <summary>The edges of <paramref name="target"/> chamfered (see <see cref="Chamfer(IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/>).</summary>
-    public static Result<Part> Chamfer(Shape target, IEnumerable<Edge> edges, double length, double? length2 = null, double? angle = null, Face? reference = null,
+    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double length, double? length2 = null, double? angle = null, Face? reference = null,
                                        ChamferOptions? options = null) =>
-        Failures.Try(() => (Part)ChamferCore(target, edges.Select(e => (Shape)e), length, length2, angle, reference, options, edges));
+        Failures.Try(() => (Part)ChamferCore(Given(target), edges.Select(e => (Shape)e), length, length2, angle, reference, options, target as ModelShape));
 
     /// <inheritdoc cref="Chamfer(IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/>
-    public static Result<Part> Chamfer(Shape target, Edge edge, double length, double? length2 = null, double? angle = null, Face? reference = null,
+    public static Result<Part> Chamfer(IShape target, Edge edge, double length, double? length2 = null, double? angle = null, Face? reference = null,
                                        ChamferOptions? options = null) =>
         Chamfer(target, [edge], length, length2, angle, reference, options);
 
@@ -193,21 +201,21 @@ public static partial class Operations
     /// or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
     /// </returns>
     public static Result<ModelShape> Chamfer(IEnumerable<Vertex> vertices, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
-        Failures.Try(() => ChamferCore(TargetOf(vertices, "chamfer"), vertices.Select(v => (Shape)v), length, length2, angle, reference, null, vertices));
+        Failures.Try(() => ChamferCore(TargetOf(vertices, "chamfer"), vertices.Select(v => (Shape)v), length, length2, angle, reference, null, ObjectOf(vertices)));
 
     /// <summary>The vertices of <paramref name="target"/> chamfered (see <see cref="Chamfer(IEnumerable{Vertex}, double, double?, double?, Edge?)"/>).</summary>
-    public static Result<ModelShape> Chamfer(Shape target, IEnumerable<Vertex> vertices, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
-        Failures.Try(() => ChamferCore(target, vertices.Select(v => (Shape)v), length, length2, angle, reference, null, vertices));
+    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
+        Failures.Try(() => ChamferCore(Given(target), vertices.Select(v => (Shape)v), length, length2, angle, reference, null, target as ModelShape));
 
     /// <inheritdoc cref="Chamfer(IEnumerable{Vertex}, double, double?, double?, Edge?)"/>
-    public static Result<ModelShape> Chamfer(Shape target, Vertex vertex, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
+    public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
         Chamfer(target, [vertex], length, length2, angle, reference);
 
-    private static ModelShape ChamferCore<TSelected>(Shape target, IEnumerable<Shape> objects, double length, double? length2, double? angle, Shape? reference,
-                                          ChamferOptions? options, IEnumerable<TSelected>? selected) where TSelected : IShape
+    private static ModelShape ChamferCore(Shape target, IEnumerable<Shape> objects, double length, double? length2, double? angle, Shape? reference,
+                                          ChamferOptions? options, ModelShape? given)
     {
         using var log = HistoryLog.Open();
-        log.Bring(ObjectOf(selected, target));
+        log.Bring(given);
         // Python's truthiness: a zero length2 or angle counts as not given
         bool hasLength2 = length2 is { } l2 && l2 != 0;
         bool hasAngle = angle is { } a && a != 0;
@@ -293,14 +301,14 @@ public static partial class Operations
     /// it), carrying them.
     /// </returns>
     public static Result<Part> Fillet(IEnumerable<Edge> edges, double radius) =>
-        Failures.Try(() => (Part)FilletCore(TargetOf(edges, "fillet"), edges.Select(e => (Shape)e), radius, edges));
+        Failures.Try(() => (Part)FilletCore(TargetOf(edges, "fillet"), edges.Select(e => (Shape)e), radius, ObjectOf(edges)));
 
     /// <summary>The edges of <paramref name="target"/> filleted (see <see cref="Fillet(IEnumerable{Edge}, double)"/>).</summary>
-    public static Result<Part> Fillet(Shape target, IEnumerable<Edge> edges, double radius) =>
-        Failures.Try(() => (Part)FilletCore(target, edges.Select(e => (Shape)e), radius, edges));
+    public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius) =>
+        Failures.Try(() => (Part)FilletCore(Given(target), edges.Select(e => (Shape)e), radius, target as ModelShape));
 
     /// <inheritdoc cref="Fillet(IEnumerable{Edge}, double)"/>
-    public static Result<Part> Fillet(Shape target, Edge edge, double radius) => Fillet(target, [edge], radius);
+    public static Result<Part> Fillet(IShape target, Edge edge, double radius) => Fillet(target, [edge], radius);
 
     /// <summary>
     /// The 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire) the vertices were taken from, with the corners at
@@ -312,20 +320,19 @@ public static partial class Operations
     /// curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
     /// </returns>
     public static Result<ModelShape> Fillet(IEnumerable<Vertex> vertices, double radius) =>
-        Failures.Try(() => FilletCore(TargetOf(vertices, "fillet"), vertices.Select(v => (Shape)v), radius, vertices));
+        Failures.Try(() => FilletCore(TargetOf(vertices, "fillet"), vertices.Select(v => (Shape)v), radius, ObjectOf(vertices)));
 
     /// <summary>The vertices of <paramref name="target"/> filleted (see <see cref="Fillet(IEnumerable{Vertex}, double)"/>).</summary>
-    public static Result<ModelShape> Fillet(Shape target, IEnumerable<Vertex> vertices, double radius) =>
-        Failures.Try(() => FilletCore(target, vertices.Select(v => (Shape)v), radius, vertices));
+    public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius) =>
+        Failures.Try(() => FilletCore(Given(target), vertices.Select(v => (Shape)v), radius, target as ModelShape));
 
     /// <inheritdoc cref="Fillet(IEnumerable{Vertex}, double)"/>
-    public static Result<ModelShape> Fillet(Shape target, Vertex vertex, double radius) => Fillet(target, [vertex], radius);
+    public static Result<ModelShape> Fillet(IShape target, Vertex vertex, double radius) => Fillet(target, [vertex], radius);
 
-    private static ModelShape FilletCore<TSelected>(Shape target, IEnumerable<Shape> objects, double radius, IEnumerable<TSelected>? selected)
-        where TSelected : IShape
+    private static ModelShape FilletCore(Shape target, IEnumerable<Shape> objects, double radius, ModelShape? given)
     {
         using var log = HistoryLog.Open();
-        log.Bring(ObjectOf(selected, target));
+        log.Bring(given);
         // Phase 5: in builder mode the target is the builder's object, and the result replaces it
         if (objects is null)
             throw new ArgumentException("No objects provided");

@@ -817,7 +817,7 @@ public class HoleTests
     [Fact]
     public void A_through_hole_records_what_it_made_as_a_blind_one_does()
     {
-        // The cut's history: the hole's wall is what the tool brought in (Select.Last).Value, and the rims where it met the
+        // The cut's history: the hole's wall is what the tool brought in (Select.Last), and the rims where it met the
         // plate are new, two through (top and bottom) and one blind, as a hole cut by hand with the object records
         var through = CutHole(Plate, [Top], 2).Value;
         Assert.NotNull(through.History);

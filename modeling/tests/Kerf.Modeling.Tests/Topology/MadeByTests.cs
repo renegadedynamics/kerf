@@ -255,6 +255,100 @@ public class MadeByTests
         Assert.Equal(2, rounded.FacesMadeBy(rounded).Value.Count);
     }
 
+    [Fact]
+    public void AStepThatRecordedNothingIsUnknownAskedAboutItself()
+    {
+        // Unknown, never "none": what an unrecorded step made might be any of its result
+        var box = new Box(20, 20, 20);
+        var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, shell.FacesMadeBy(shell).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, shell.EdgesMadeBy(shell).Error!.Code);
+        var joined = shell + new Pos(0, 0, -12) * new Box(4, 4, 4);
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, joined.FacesMadeBy(shell).Error!.Code);
+        var offset = Ops.Offset(new Rectangle(10, 10), 1).Value;
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, offset.FacesMadeBy(offset).Error!.Code);
+        // New geometry made from an object's keeps no record it can't answer for
+        var boss = Boss();
+        var rounded = Ops.Fillet((Plate + boss).EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
+        Assert.Equal(4, rounded.FacesMadeBy(rounded).Value.Count);
+        Assert.Equal(ModelingDiagnostics.NoHistory, rounded.ToSplines().FacesMadeBy(rounded).Error!.Code);
+    }
+
+    [Fact]
+    public void ASolidsOffsetKeepsItsFacesTheirMakers()
+    {
+        // Each face moved out stays its maker's; the rounds the offset makes at the edges and corners are its own
+        var box = new Box(20, 20, 20);
+        var grown = Ops.Offset(box, 1).Value;
+        Assert.Equal(6, grown.FacesMadeBy(box).Value.Count);
+        Assert.Equal(20, grown.FacesMadeBy(grown).Value.Count);
+        Assert.All(grown.FacesMadeBy(grown).Value, f => Assert.NotEqual(GeomType.Plane, f.GeomType));
+
+        // A longer chain: a boss joined and rounded, a pocket cut, all of it offset
+        var boss = Boss();
+        var joined = Plate + boss;
+        var rounded = Ops.Fillet(joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
+        var tool = Ops.Extrude(new Pos(-20, 10, 5) * new Rectangle(10, 10), -4).Value;
+        var cut = rounded - tool;
+        var thick = Ops.Offset(cut, 0.5).Value;
+        Assert.Equal(5, thick.FacesMadeBy([boss, joined]).Value.Count);
+        Assert.Equal(6, thick.FacesMadeBy(Plate).Value.Count);
+        Assert.Equal(5, thick.FacesMadeBy(cut).Value.Count);
+        Assert.Equal(4, thick.FacesMadeBy(rounded).Value.Count);
+        Assert.All(thick.FacesMadeBy(thick).Value, f => Assert.NotEqual(GeomType.Plane, f.GeomType));
+    }
+
+    [Fact]
+    public void AnExplicitTargetBringsWhoMadeItsFaces()
+    {
+        // A plain list of edges has no object behind it: the target given says which
+        var boss = Boss();
+        var joined = Plate + boss;
+        IEnumerable<Edge> plain = [.. joined.Edges().Where(e => Near(e.Center().Z, 13))];
+        var rounded = Ops.Fillet(joined, plain, 1).Value;
+        Assert.Equal(5, rounded.FacesMadeBy(boss).Value.Count);
+        Assert.Equal(6, rounded.FacesMadeBy(Plate).Value.Count);
+        var bevelled = Ops.Chamfer(joined, plain, 1).Value;
+        Assert.Equal(5, bevelled.FacesMadeBy(boss).Value.Count);
+        IEnumerable<Face> sides = [.. Plate.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 1e-9)];
+        var drafted = Ops.Draft(Plate, sides, Plane.XY, 5).Value;
+        Assert.Equal(6, drafted.FacesMadeBy(Plate).Value.Count);
+        // A kernel shape given brings no record: unknown, said
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, Ops.Fillet(joined.Shape, plain, 1).Value.FacesMadeBy(boss).Error!.Code);
+    }
+
+    [Fact]
+    public void ACutsToolSharingTheTargetsFaceLeavesItTheTargets()
+    {
+        // A tool extruded up from the box's own top: the cut removes nothing, and the top is still the box's
+        var box = new Box(20, 20, 20);
+        var up = Ops.Extrude(box.Faces().Single(f => Near(f.Center().Z, 10)), 3).Value;
+        var cut = box - up;
+        Assert.Equal(6, cut.FacesMadeBy(box).Value.Count);
+        Assert.Empty(cut.FacesMadeBy(cut).Value);
+    }
+
+    [Fact]
+    public void AMirrorOfKernelShapesMadeAllItsCopies()
+    {
+        var boss = Boss(x: 15);
+        var mirrored = Ops.Mirror([boss.Shape], Plane.YZ);
+        var own = mirrored.FacesMadeBy(mirrored);
+        Assert.Equal(6, own.Value.Count);
+        Assert.Empty(own.Diagnostics);
+        // What they copy is unknown: the boss came as a kernel shape
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, mirrored.FacesMadeBy(boss).Error!.Code);
+    }
+
+    [Fact]
+    public void NoSelectionIsRefusedAndEveryOperatorHasItsObjectForm()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 1, 1).Faces(default(Select)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Part(Solid.MakeBox(1, 1, 1)).Faces(default(Select)));
+        var cutter = new Pos(20, 0, 0) * new Box(40, 10, 20);
+        Assert.Equal(3, (Plate & (IEnumerable<ModelShape>)[cutter]).FacesMadeBy(cutter).Value.Count);
+    }
+
     // ---- which end is which (request 22) ----
 
     [Fact]

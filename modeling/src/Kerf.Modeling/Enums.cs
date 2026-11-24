@@ -259,6 +259,7 @@ public enum ReliefType
 /// (<see cref="ModelShape.History"/>): <c>part.Faces(Select.Last)</c>. Asked of an object with none, they fail with
 /// <see cref="ModelingDiagnostics.NoHistory"/>: what the operation made is then unknown, not none. All of them is
 /// <c>part.Faces()</c>. What an earlier step made, through the steps since, is <see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>.
+/// There is no zero member: <c>default(Select)</c> is refused with <see cref="ArgumentOutOfRangeException"/>.
 /// </remarks>
 public enum Select
 {

@@ -30,14 +30,23 @@ internal sealed class Credit
     private static readonly ImmutableArray<HistoryStep> None = [];
 
     private Credit(ImmutableArray<HistoryStep> makers, ImmutableArray<HistoryStep> generatedFrom, ImmutableArray<HistoryStep> copyOf,
-                   ImmutableArray<HistoryStep> unknownAt, ImmutableArray<Shape> origins)
+                   ImmutableArray<HistoryStep> unknownAt, ImmutableArray<HistoryStep> unrecordedAt, ImmutableArray<HistoryStep> copyOfUnknownAt,
+                   Shape origin, ImmutableArray<Shape> moreOrigins)
     {
         Makers = makers;
         GeneratedFrom = generatedFrom;
         CopyOf = copyOf;
         UnknownAt = unknownAt;
-        Origins = origins;
+        UnrecordedAt = unrecordedAt;
+        CopyOfUnknownAt = copyOfUnknownAt;
+        _origin = origin;
+        _moreOrigins = moreOrigins;
     }
+
+    // One origin held as a field, the rest (a sub-shape merged from several) in an array: most credits have one, and an
+    // array each would be most of a lineage's memory
+    private readonly Shape _origin;
+    private readonly ImmutableArray<Shape> _moreOrigins;
 
     /// <summary>The steps whose sub-shape this is: one, or several where it was merged from sub-shapes of each.</summary>
     public ImmutableArray<HistoryStep> Makers { get; }
@@ -49,52 +58,71 @@ internal sealed class Credit
     public ImmutableArray<HistoryStep> CopyOf { get; }
 
     /// <summary>
-    /// Where some or all of it came from a shape with no record: the steps that took such a shape in. What it came from
-    /// before them is unknown.
+    /// Where some or all of it came from a shape with no record: the steps that took such a shape in. It came from before
+    /// them, so isn't theirs, but what made it is unknown.
     /// </summary>
     public ImmutableArray<HistoryStep> UnknownAt { get; }
+
+    /// <summary>
+    /// The steps that recorded nothing of what became of what they were given, where some or all of it came through one:
+    /// it might be that step's own, or anything's before it.
+    /// </summary>
+    public ImmutableArray<HistoryStep> UnrecordedAt { get; }
+
+    /// <summary>For a copy of a sub-shape whose maker is unknown, the steps that took it in: what it copies is unknown.</summary>
+    public ImmutableArray<HistoryStep> CopyOfUnknownAt { get; }
 
     /// <summary>
     /// The sub-shapes of its maker's result it came from, where its maker recorded them (request 22): itself, as the maker
     /// placed its result, or those it was rebuilt from by the steps after.
     /// </summary>
-    public ImmutableArray<Shape> Origins { get; }
+    public ImmutableArray<Shape> Origins => _origin.IsNull ? _moreOrigins : _moreOrigins.IsDefaultOrEmpty ? [_origin] : [_origin, .. _moreOrigins];
 
-    /// <summary>Whether nothing of it is unknown.</summary>
-    public bool IsKnown => UnknownAt.IsEmpty;
+    /// <summary>Whether nothing of who made it is unknown.</summary>
+    public bool IsKnown => UnknownAt.IsEmpty && UnrecordedAt.IsEmpty;
 
-    /// <summary>A sub-shape a step made itself, from nothing or from what it consumed.</summary>
-    public static Credit Own(HistoryStep step, Shape origin) => new([step], None, None, None, [origin]);
+    /// <summary>A sub-shape a step made itself, from nothing or from what it consumed (<paramref name="step"/> is that step, alone).</summary>
+    public static Credit Own(ImmutableArray<HistoryStep> step, Shape origin) => new(step, None, None, None, None, None, origin, []);
 
     /// <summary>A sub-shape a step generated from sub-shapes of another kind, made by <paramref name="from"/>.</summary>
-    public static Credit Generated(HistoryStep step, Shape origin, ImmutableArray<HistoryStep> from) =>
-        from.IsEmpty ? Own(step, origin) : new([step], from, None, None, [origin]);
+    public static Credit Generated(ImmutableArray<HistoryStep> step, Shape origin, ImmutableArray<HistoryStep> from) =>
+        from.IsEmpty ? Own(step, origin) : new(step, from, None, None, None, None, origin, []);
 
-    /// <summary>A sub-shape whose source is unknown: it came from a shape with no record, which <paramref name="at"/> took in.</summary>
-    public static Credit Unknown(HistoryStep at) => new(None, None, None, [at], []);
+    /// <summary>A sub-shape that came from a shape with no record, which <paramref name="at"/> took in.</summary>
+    public static Credit Unknown(HistoryStep at) => new(None, None, None, [at], None, None, default, []);
 
-    /// <summary>A copy, by <paramref name="step"/>, of a sub-shape credited as <paramref name="original"/>.</summary>
-    public static Credit Copy(HistoryStep step, Shape origin, Credit original) =>
-        new([step], None, Union(original.Makers, original.CopyOf), original.UnknownAt, [origin]);
+    /// <summary>A sub-shape of the result of <paramref name="at"/>, which recorded nothing of what it did.</summary>
+    public static Credit Unrecorded(HistoryStep at) => new(None, None, None, None, [at], None, default, []);
+
+    /// <summary>
+    /// A copy, by <paramref name="step"/>, of a sub-shape credited as <paramref name="original"/>: wholly the copier's,
+    /// whatever is known of the original, which only <see cref="CopyOf"/> answers for.
+    /// </summary>
+    public static Credit Copy(ImmutableArray<HistoryStep> step, Shape origin, Credit original) =>
+        new(step, None, Union(original.Makers, original.CopyOf), None, None,
+            Union(Union(original.UnknownAt, original.UnrecordedAt), original.CopyOfUnknownAt), origin, []);
 
     /// <summary>A sub-shape merged from several, or carried from several at once.</summary>
     public static Credit Merged(IReadOnlyList<Credit> credits)
     {
         if (credits.Count == 1)
             return credits[0];
-        ImmutableArray<HistoryStep> makers = None, generated = None, copies = None, unknown = None;
-        var origins = ImmutableArray.CreateBuilder<Shape>();
+        ImmutableArray<HistoryStep> makers = None, generated = None, copies = None, unknown = None, unrecorded = None, copiesUnknown = None;
+        var origins = new List<Shape>();
         foreach (var credit in credits)
         {
             makers = Union(makers, credit.Makers);
             generated = Union(generated, credit.GeneratedFrom);
             copies = Union(copies, credit.CopyOf);
             unknown = Union(unknown, credit.UnknownAt);
+            unrecorded = Union(unrecorded, credit.UnrecordedAt);
+            copiesUnknown = Union(copiesUnknown, credit.CopyOfUnknownAt);
             foreach (var origin in credit.Origins)
                 if (!origins.Any(o => o.IsSame(origin)))
                     origins.Add(origin);
         }
-        return new(makers, generated, copies, unknown, origins.ToImmutable());
+        return new(makers, generated, copies, unknown, unrecorded, copiesUnknown,
+                   origins.Count > 0 ? origins[0] : default, origins.Count > 1 ? [.. origins.Skip(1)] : []);
     }
 
     // The steps of both, each once, in order of first appearance (so the result doesn't depend on a hash's order)
@@ -149,20 +177,23 @@ internal enum CreditRule
 /// </remarks>
 internal sealed class Lineage
 {
+    private readonly ImmutableArray<HistoryStep> _self;   // [Step], shared by every credit that is the step's own
     private readonly bool _uniform;          // every sub-shape made by Step (a primitive, an extrusion)
     private readonly Lineage? _copied;       // every sub-shape a copy, by Step, of the same sub-shape of another lineage
+    // The credits of the sub-shapes the step didn't make itself; one it made from nothing isn't held, as most are
     private readonly Dictionary<Shape, Credit>? _credits;
-    private readonly Credit? _unknown;       // what isn't in the table, when it is unknown (a step that recorded nothing)
+    private readonly Credit? _unrecorded;    // all of it, where the step recorded nothing
 
-    private Lineage(HistoryStep step, ImmutableHashSet<HistoryStep> ancestors, bool uniform, Lineage? copied,
-                    Dictionary<Shape, Credit>? credits, Credit? unknown, ImmutableArray<HistoryStep> gaps)
+    private Lineage(HistoryStep step, ImmutableArray<HistoryStep> self, ImmutableHashSet<HistoryStep> ancestors, bool uniform, Lineage? copied,
+                    Dictionary<Shape, Credit>? credits, Credit? unrecorded, ImmutableArray<HistoryStep> gaps)
     {
         Step = step;
+        _self = self;
         Ancestors = ancestors.Add(step);
         _uniform = uniform;
         _copied = copied;
         _credits = credits;
-        _unknown = unknown;
+        _unrecorded = unrecorded;
         Gaps = gaps;
     }
 
@@ -172,39 +203,43 @@ internal sealed class Lineage
     /// <summary>The steps it was made through, itself among them: its inputs', theirs, and so on.</summary>
     public ImmutableHashSet<HistoryStep> Ancestors { get; }
 
-    /// <summary>The steps that took in a shape with no record, so what came before them is unknown.</summary>
+    /// <summary>The steps on the way that recorded nothing, or took in a shape with no record, so what came before them is unknown.</summary>
     public ImmutableArray<HistoryStep> Gaps { get; }
 
     /// <summary>The lineage of an object made from nothing, or wholly from what its operation consumed.</summary>
     public static Lineage Uniform(HistoryStep step, ImmutableHashSet<HistoryStep>? ancestors = null) =>
-        new(step, ancestors ?? [], uniform: true, null, null, null, []);
+        new(step, [step], ancestors ?? [], uniform: true, null, null, null, []);
 
-    /// <summary>The lineage of an object whose operation recorded nothing: all of it is unknown, from that step.</summary>
-    public static Lineage AllUnknown(HistoryStep step, ImmutableHashSet<HistoryStep> ancestors) =>
-        new(step, ancestors, uniform: false, null, null, Credit.Unknown(step), [step]);
+    /// <summary>
+    /// The lineage of an object whose operation recorded nothing: all of it is unknown, the step's own or anything's
+    /// before it.
+    /// </summary>
+    public static Lineage AllUnknown(HistoryStep step, ImmutableHashSet<HistoryStep> ancestors, ImmutableArray<HistoryStep> gaps) =>
+        new(step, [step], ancestors, uniform: false, null, null, Credit.Unrecorded(step), Credit.Union(gaps, [step]));
 
     /// <summary>A copy, by <paramref name="step"/>, of the object <paramref name="source"/> is the lineage of (a pattern's).</summary>
     public static Lineage CopyOf(HistoryStep step, Lineage source) =>
-        new(step, source.Ancestors, uniform: false, source, null, null, source.Gaps);
+        new(step, [step], source.Ancestors, uniform: false, source, null, null, source.Gaps);
 
     /// <summary>The credit of a sub-shape of the object, given where its operation recorded it.</summary>
     public Credit CreditOf(Shape key)
     {
+        if (_unrecorded is { } unknown)
+            return unknown;
         if (_uniform)
-            return Credit.Own(Step, key);
+            return Credit.Own(_self, key);
         if (_copied is { } source)
-            return Credit.Copy(Step, key, source.CreditOf(key));
-        if (_credits is not null && _credits.TryGetValue(key, out var credit))
-            return credit;
-        // A sub-shape the table doesn't hold is one its operation didn't make or carry: unknown
-        return _unknown ?? Credit.Unknown(Step);
+            return Credit.Copy(_self, key, source.CreditOf(key));
+        // Not held: one the step made from nothing
+        return _credits is not null && _credits.TryGetValue(key, out var credit) ? credit : Credit.Own(_self, key);
     }
 
     /// <summary>
     /// The lineage of an operation's result, from its record and the credits of what it was given. Each sub-shape of the
     /// result kept or rebuilt from the inputs carries their credits (merged where it came from several), unless the rule
-    /// makes it the step's own; one generated from them is the step's, generated from their makers; anything else is new,
-    /// the step's own. An input sub-shape with no credit is unknown from this step on.
+    /// makes it the step's own; so does one generated from a sub-shape of its own kind, as a solid's offset names its
+    /// offset faces; one generated from sub-shapes of another kind is the step's, generated from their makers; anything
+    /// else is new, the step's own. An input sub-shape with no credit is unknown from this step on.
     /// </summary>
     /// <param name="step">The step that made the result.</param>
     /// <param name="ancestors">The steps its inputs were made through.</param>
@@ -212,13 +247,21 @@ internal sealed class Lineage
     /// <param name="result">The result, as the object holds it.</param>
     /// <param name="creditOf">The credit of an input's sub-shape, or null where its input has no lineage.</param>
     /// <param name="rule">How the inputs are credited.</param>
-    /// <param name="gaps">The steps before this one that took in a shape with no record.</param>
+    /// <param name="gaps">The gaps of the inputs' lineages.</param>
     public static Lineage Of(HistoryStep step, ImmutableHashSet<HistoryStep> ancestors, ModelHistory record, Shape result,
                              Func<Shape, Credit?> creditOf, CreditRule rule, ImmutableArray<HistoryStep> gaps)
     {
         if (rule == CreditRule.ConsumeAll)
             return Uniform(step, ancestors);
-        var brought = rule == CreditRule.ConsumeBrought ? new HashSet<Shape>(ModelHistory.TrackedSubshapes(record.Brought), ShapeComparer.Same) : null;
+        ImmutableArray<HistoryStep> self = [step];
+        // What the operation brought in and consumed: a cut's tool. A sub-shape the tool shares with the target (a tool
+        // extruded from the target's own face) was the target's first, and stays so
+        HashSet<Shape>? consumed = null;
+        if (rule == CreditRule.ConsumeBrought)
+        {
+            consumed = new HashSet<Shape>(ModelHistory.TrackedSubshapes(record.Brought), ShapeComparer.Same);
+            consumed.ExceptWith(ModelHistory.TrackedSubshapes(record.Before));
+        }
         var present = new HashSet<Shape>(ShapeComparer.Same);
         var resultSubs = ModelHistory.TrackedSubshapes([result]);
         foreach (var sub in resultSubs)
@@ -233,7 +276,7 @@ internal sealed class Lineage
         foreach (var sub in ModelHistory.TrackedSubshapes(record.Before.Concat(record.Brought)))
         {
             Credit? credit = null;
-            if (brought is null || !brought.Contains(sub))
+            if (consumed is null || !consumed.Contains(sub))
             {
                 credit = creditOf(sub);
                 if (credit is null)
@@ -249,36 +292,39 @@ internal sealed class Lineage
                     Add(carried, image, credit);
             foreach (var made in record.Generated(sub))
                 if (present.Contains(made))
-                    Add(generated, made, credit);
+                    // A face made from a face (an offset's) is that face moved, not made from it as a fillet's is from an edge
+                    Add(made.Type == sub.Type ? carried : generated, made, credit);
         }
 
-        var credits = new Dictionary<Shape, Credit>(resultSubs.Length, ShapeComparer.Same);
-        var copies = rule == CreditRule.CopyAll ? new Dictionary<Credit, Credit>(ReferenceEqualityComparer.Instance) : null;
+        var credits = new Dictionary<Shape, Credit>(ShapeComparer.Same);
         foreach (var sub in resultSubs)
         {
-            Credit credit;
+            Credit? credit = null;
             if (carried.TryGetValue(sub, out var from))
             {
-                if (from.Any(c => c is null))
+                var known = from.OfType<Credit>().ToList();
+                if (known.Count < from.Count)
                     // Partly what the step consumed: its own, with whatever else it was merged from
-                    credit = Credit.Merged([Credit.Own(step, sub), .. from.OfType<Credit>()]);
+                    credit = known.Count == 0 ? null : Credit.Merged([Credit.Own(self, sub), .. known]);
                 else
-                    credit = Credit.Merged([.. from.OfType<Credit>()]);
-                if (copies is not null)
-                    credit = Credit.Copy(step, sub, credit);
+                    credit = Credit.Merged(known);
+                if (rule == CreditRule.CopyAll)
+                    credit = credit is null ? null : Credit.Copy(self, sub, credit);
             }
             else if (generated.TryGetValue(sub, out var sources))
             {
                 var makers = ImmutableArray<HistoryStep>.Empty;
                 foreach (var source in sources.OfType<Credit>())
                     makers = Credit.Union(makers, source.Makers);
-                credit = Credit.Generated(step, sub, makers);
+                if (!makers.IsEmpty)
+                    credit = Credit.Generated(self, sub, makers);
             }
-            else
-                credit = Credit.Own(step, sub);
-            credits[sub] = credit;
+            // The step's own from nothing isn't held: CreditOf answers it
+            if (credit is not null)
+                credits[sub] = credit;
         }
-        return new Lineage(step, ancestors, uniform: false, null, credits, null, tookUnknown ? [.. gaps, step] : gaps);
+        credits.TrimExcess();
+        return new Lineage(step, self, ancestors, uniform: false, null, credits, null, tookUnknown ? Credit.Union(gaps, self) : gaps);
 
         static void Add(Dictionary<Shape, List<Credit?>> into, Shape key, Credit? credit)
         {
@@ -299,9 +345,9 @@ internal sealed class Lineage
     /// <param name="result">The shape after it.</param>
     public Lineage Through(ModelHistory record, Shape before, Func<Shape, Shape> back, Shape result)
     {
+        if (_unrecorded is not null)
+            return this;
         var keyed = new ModelHistory([before]).Merge(record);
-        var through = Of(Step, Ancestors.Remove(Step), keyed, result, s => CreditOf(back(s)), CreditRule.Carry, Gaps);
-        // A sub-shape the later part made is the step's own, as Of says; nothing unknown is added
-        return through;
+        return Of(Step, Ancestors.Remove(Step), keyed, result, s => CreditOf(back(s)), CreditRule.Carry, Gaps);
     }
 }

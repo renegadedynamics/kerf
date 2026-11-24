@@ -36,16 +36,16 @@ public static partial class Operations
     /// face isn't the target's own.
     /// </returns>
     public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
-        Failures.Try(() => DraftOrThrow(TargetOf(faces, "draft"), faces, neutralPlane, angle));
+        Failures.Try(() => DraftOrThrow(TargetOf(faces, "draft"), faces, neutralPlane, angle, ObjectOf(faces)));
 
     /// <summary>The faces of <paramref name="target"/> drafted (see <see cref="Draft(IEnumerable{Face}, Plane, double)"/>).</summary>
-    public static Result<Part> Draft(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
-        Failures.Try(() => DraftOrThrow(target, faces, neutralPlane, angle));
+    public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
+        Failures.Try(() => DraftOrThrow(Given(target), faces, neutralPlane, angle, target as ModelShape));
 
-    internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle)
+    internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle, ModelShape? given)
     {
         using var log = HistoryLog.Open();
-        log.Bring(ObjectOf(faces, target));
+        log.Bring(given);
         var faceList = faces.ToList();
 
         // Faces from another copy of the part are a selection's failure, as for a fillet or chamfer
@@ -78,7 +78,7 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Draft(IEnumerable{Face}, Plane, double)"/>
-    public static Result<Part> Draft(Shape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
+    public static Result<Part> Draft(IShape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
 
     // ---- extrude ----
 

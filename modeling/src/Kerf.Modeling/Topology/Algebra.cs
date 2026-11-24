@@ -82,6 +82,9 @@ public partial class Part
     /// <summary>What the part has in common with another (see <see cref="Common"/>).</summary>
     public static Part operator &(Part a, Part b) { var (c, given) = Checked((IEnumerable<ModelShape>)[b]); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
 
+    /// <summary>What the part has in common with objects (see <see cref="Common"/>).</summary>
+    public static Part operator &(Part a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
+
     /// <summary>What the part has in common with shapes (see <see cref="Common"/>).</summary>
     public static Part operator &(Part a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), [], CreditRule.Carry, "Intersect"); }
 }
@@ -154,6 +157,9 @@ public partial class Sketch
 
     /// <summary>What the sketch has in common with another (see <see cref="Common"/>).</summary>
     public static Sketch operator &(Sketch a, Sketch b) { var (c, given) = Checked((IEnumerable<ModelShape>)[b]); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
+
+    /// <summary>What the sketch has in common with objects (see <see cref="Common"/>).</summary>
+    public static Sketch operator &(Sketch a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
 
     /// <summary>What the sketch has in common with shapes (see <see cref="Common"/>).</summary>
     public static Sketch operator &(Sketch a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), [], CreditRule.Carry, "Intersect"); }
@@ -228,6 +234,12 @@ public partial class Curve
 
     /// <summary>What the curve has in common with another (see <see cref="Common"/>).</summary>
     public static Curve operator &(Curve a, Curve b) { var (c, given) = Checked((IEnumerable<ModelShape>)[b]); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
+
+    /// <summary>What the curve has in common with objects (see <see cref="Common"/>).</summary>
+    public static Curve operator &(Curve a, IEnumerable<ModelShape> b) { var (c, given) = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), given, CreditRule.Carry, "Intersect"); }
+
+    /// <summary>What the curve has in common with shapes (see <see cref="Common"/>).</summary>
+    public static Curve operator &(Curve a, IEnumerable<Shape> b) { var c = Checked(b); return a.Run(() => ShapeAlgebra.CommonOfCompound(a.Shape, c), [], CreditRule.Carry, "Intersect"); }
 }
 
 public abstract partial class ModelShape

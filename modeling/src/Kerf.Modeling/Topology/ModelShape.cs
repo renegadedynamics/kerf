@@ -101,12 +101,12 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// </summary>
     /// <remarks>
     /// The objects (<see cref="Box"/>, <see cref="Rectangle"/>, <see cref="Line"/>…) have a record with no inputs, as
-    /// everything in them is new; the Booleans, <c>Extrude</c> (tapered or not), <c>Revolve</c>, <c>Loft</c>, a solid's
-    /// <c>Offset</c> (a shell, with openings, too), <c>Mirror</c>, <c>Fillet</c>, <c>Chamfer</c>, <c>Draft</c>, <c>Sweep</c>
-    /// and <c>Thicken</c> record what they did, where the kernel names it all. Null for an object that was given its shape
-    /// (<c>new Part(solid)</c>, an import) or made by an operation that records nothing: a sketch's or curve's
-    /// <c>Offset</c>, a <c>Loft</c> without its clean, <c>Split</c>, <c>Scale</c>, <c>Section</c> and the like, or one of the
-    /// above where the kernel's record would leave out something it rebuilt. Then <see cref="Select.Last"/> and
+    /// everything in them is new; the Booleans, <c>Extrude</c> without a taper, <c>Revolve</c>, <c>Loft</c>, a solid's
+    /// <c>Offset</c> without openings, <c>Mirror</c>, <c>Fillet</c>, <c>Chamfer</c> and <c>Draft</c> record what they did. A
+    /// tapered <c>Extrude</c> keeps its record only where it names what became of every part of the profile. Null for an
+    /// object that was given its shape (<c>new Part(solid)</c>, an import) or made by an operation that records nothing: a
+    /// shell (<c>Offset</c> with openings), <c>Sweep</c>, <c>Thicken</c>, a sketch's or curve's <c>Offset</c>, a <c>Loft</c>
+    /// without its clean, <c>Split</c>, <c>Scale</c>, <c>Section</c>, <c>ToSplines</c> and the like. Then <see cref="Select.Last"/> and
     /// <see cref="Select.New"/> fail with <see cref="ModelingDiagnostics.NoHistory"/>: what the operation made is unknown.
     /// What a step before this one made is asked with <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/> and its kin.
     /// </remarks>
@@ -210,14 +210,16 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         if (rule == CreditRule.ConsumeAll)
             return Lineage.Uniform(step, ancestors);
         if (record is null)
-            return Lineage.AllUnknown(step, ancestors);
+            return Lineage.AllUnknown(step, ancestors, gaps);
         var credits = new Dictionary<Shape, Credit>(ShapeComparer.Same);
         foreach (var input in inputs)
         {
             if (input._lineage is not { } lineage)
                 continue;
+            // A sub-shape two inputs share (a tool extruded from the target's own face) keeps the first's credit: the target's,
+            // which operations bring first, as it was there before the tool was made from it
             foreach (var sub in ModelHistory.TrackedSubshapes([input._shape]))
-                credits[sub] = lineage.CreditOf(input.KeyOf(sub));
+                credits.TryAdd(sub, lineage.CreditOf(input.KeyOf(sub)));
         }
         return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps);
     }
@@ -346,6 +348,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     public ShapeList<Solid> Solids() => ShapeExtensions.Solids(this);
 
     /// <summary>The vertices <paramref name="select"/> picks, by the record of the operation that made this object.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="select"/> is neither <see cref="Select.Last"/> nor
+    /// <see cref="Select.New"/> (<c>default(Select)</c>, which selects nothing).</exception>
     /// <returns>
     /// The vertices, none if it made none; or the failure <see cref="ModelingDiagnostics.NoHistory"/> where this object has
     /// no record (<see cref="History"/> is null), so what its operation made is unknown.
@@ -370,6 +374,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>Narrows a list of this object's sub-shapes by what the last operation did.</summary>
     private protected Result<ShapeList<T>> SelectFrom<T>(ShapeList<T> shapes, Select select) where T : IShape
     {
+        // default(Select) is no selection: misuse, said before anything else
+        if (select is not (Select.Last or Select.New))
+            throw new ArgumentOutOfRangeException(nameof(select), select, "Select.Last or Select.New; all of an object's faces is Faces().");
         if (History is not { } record)
         {
             // Unknown, not none: a failure, which an empty list would hide (decision 1742; the owner, 24 November 2026)
@@ -471,8 +478,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<T>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
                 $"The {sub.Type.ToString().ToLowerInvariant()} to trace isn't one of this {GetType().Name}'s.").WithShapes(sub));
         var credit = lineage.CreditOf(KeyOf(sub));
-        if (credit.UnknownAt.Any(at => !before.Contains(at)))
-            return Result<ShapeList<T>>.Failure(Unknown([sub], credit.UnknownAt.Where(at => !before.Contains(at)), "where it came from"));
+        if (Hidden(credit, asked, before) is { Count: > 0 } hidden)
+            return Result<ShapeList<T>>.Failure(Unknown([sub], hidden, "where it came from"));
         if (!credit.Makers.Any(asked.Contains))
             return Result<ShapeList<T>>.Success(new ShapeList<T>([]));
         // The origins are where their makers recorded them; those of this maker's object are its, moved to where it is
@@ -501,8 +508,10 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         foreach (var shape in shapes)
         {
             var credit = lineage.CreditOf(KeyOf(shape.AsShape()));
-            // Unknown from a step the asked steps came before (or are): it might be theirs. From one they came after, it can't be
-            var hidden = credit.UnknownAt.Where(at => !before.Contains(at)).ToList();
+            var hidden = Hidden(credit, asked, before);
+            // A copy of something whose maker is unknown: whether it copies what the steps made is unknown, if that's asked
+            if (including.HasFlag(MadeByIncluding.Copies))
+                hidden.AddRange(credit.CopyOfUnknownAt.Where(at => !before.Contains(at) || asked.Contains(at)));
             if (hidden.Count > 0)
             {
                 unknown.Add(shape.AsShape());
@@ -529,6 +538,22 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 + "made by the step asked about and partly by another, so left out; MadeByIncluding.Shared includes them.").WithShapes(shared),
         ];
         return Result<ShapeList<T>>.Success(new ShapeList<T>(selected, this), warnings);
+    }
+
+    // The steps where what made a credited sub-shape became unknown and might have hidden the asked steps' making it. One
+    // that took in a shape with no record hides only what came before it: the asked steps, if they came before it (it isn't
+    // among the steps they were made through). One that recorded nothing hides its own making too: the asked steps, if
+    // they came before it or are it
+    private static List<HistoryStep> Hidden(Credit credit, HashSet<HistoryStep> asked, ImmutableHashSet<HistoryStep> before)
+    {
+        var hidden = new List<HistoryStep>();
+        foreach (var at in credit.UnknownAt)
+            if (!before.Contains(at))
+                hidden.Add(at);
+        foreach (var at in credit.UnrecordedAt)
+            if (!before.Contains(at) || asked.Contains(at))
+                hidden.Add(at);
+        return hidden;
     }
 
     // Why "made by" can't be asked of this object about these steps, if it can't: either has no lineage, or the steps aren't
