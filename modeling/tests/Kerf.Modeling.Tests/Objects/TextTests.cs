@@ -82,6 +82,8 @@ public sealed class TextTests : IDisposable
         var made = MakeText("test", 2, font: "__missing_build123d_font__");
         Assert.True(made.IsSuccess);
         Assert.Equal(FontLibrary.Substituted, Assert.Single(made.Diagnostics).Code);
+        // The result's warning is its caller's only copy: the scope still holds the constructor's alone (row 3 of the API review)
+        Assert.Single(warnings.Messages);
     }
 
     [Fact]
