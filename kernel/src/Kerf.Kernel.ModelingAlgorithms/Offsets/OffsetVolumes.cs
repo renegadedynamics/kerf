@@ -36,7 +36,8 @@ public static class OffsetVolumes
     private const double GrowthOfMitre = 1000;
 
     /// <summary>The error if <paramref name="result"/> can't be an offset of <paramref name="input"/>, or null; <c>measurement.unconfirmed</c>
-    /// where a volume or centre it needs couldn't be confirmed to its precision (decision 2460).</summary>
+    /// where a volume or centre it needs couldn't be confirmed to its precision (decision 2460); <c>offset.join-refused</c> for a
+    /// join no offset builds (<see cref="JoinKind.Tangent"/>).</summary>
     /// <param name="input">The shape.</param>
     /// <param name="distance">How far: outwards when positive.</param>
     /// <param name="join">The join, which says how far a corner can go.</param>
@@ -45,6 +46,10 @@ public static class OffsetVolumes
     /// <param name="isWall">A hollow solid: it holds less than a whole offset, so outwards there is no lower limit; inwards it must hold less than its input.</param>
     public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall = false)
     {
+        if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
+        {
+            return refused;
+        }
         try
         {
             return Checked(input, distance, join, result, what, isWall);
@@ -97,7 +102,8 @@ public static class OffsetVolumes
     /// </remarks>
     /// <param name="input">The solid.</param>
     /// <param name="distance">How far: outwards when positive.</param>
-    /// <param name="join">The joins it was made with, which say what it must keep inwards.</param>
+    /// <param name="join">The joins it was made with, which say what it must keep inwards; a join no offset builds
+    /// (<see cref="JoinKind.Tangent"/>) gives <c>offset.join-refused</c>.</param>
     /// <param name="result">What came of it, the right way out.</param>
     /// <param name="openings">The faces left open: none for an offset, some for a wall.</param>
     /// <param name="what">What to call it.</param>
@@ -107,6 +113,10 @@ public static class OffsetVolumes
                                          CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(openings);
+        if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
+        {
+            return refused;
+        }
         return OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what,
                                  cancellationToken);
     }

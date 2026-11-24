@@ -22,6 +22,15 @@ public static partial class EdgeExtensions
             OneD.ConnectedEdges(self, parent, continuity);
 
         /// <summary>
+        /// Whether this edge and <paramref name="other"/> meet smoothly (Swarf's request 20): they share an end, and at each
+        /// end they share, they leave it in opposite directions, within <see cref="Constants.Tolerance"/> radians, so one runs
+        /// on into the other without a corner. Which way each edge runs doesn't matter. The tangent chain round a box's top
+        /// after its upright edges are filleted is the edges that meet smoothly one after another.
+        /// </summary>
+        /// <exception cref="ArgumentException">Either edge is empty, or they are the same edge.</exception>
+        public bool MeetsSmoothly(Edge other) => OneD.MeetsSmoothly(self, other);
+
+        /// <summary>
         /// The faces of <paramref name="parent"/> that meet at this edge. A moved copy of one of the parent's edges gets the
         /// faces in its own frame; an edge the parent doesn't contain has none.
         /// </summary>

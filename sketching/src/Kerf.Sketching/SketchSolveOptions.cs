@@ -8,7 +8,7 @@ namespace Kerf.Sketching;
 public sealed record SketchDrag(string Point, Point2D Target);
 
 /// <summary>
-/// How <see cref="ConstrainedSketch.Solve(SketchSolveOptions)"/> solves: with no options set, as <see cref="ConstrainedSketch.Solve()"/>.
+/// How <see cref="ConstrainedSketch.Solve(SketchSolveOptions, CancellationToken)"/> solves: with no options set, as <see cref="ConstrainedSketch.Solve()"/>.
 /// </summary>
 /// <example>
 /// A drag frame: the top right corner of the last frame's solution pulled to (45, 25).
@@ -29,9 +29,10 @@ public sealed record SketchSolveOptions
     /// Whether the solved sketch is analysed (sketching/docs/diagnostics.md): its degrees of freedom and free entities,
     /// redundant constraints, ambiguity and flips, and on a failure the smallest conflicting set (not searched for in a drag
     /// frame). True by default. False skips all of it: <see cref="SketchSolution.DegreesOfFreedom"/> is -1, there are no
-    /// free entities and no warnings, and a failure is reported as the solve found it. The solved numbers are the same
-    /// either way. For drag frames of large sketches where a frame's time matters most (the browser, interpreted); solve
-    /// plainly when the drag ends to have them again (sketching/docs/dragging.md).
+    /// free entities and no warnings but a projection's (<c>sketching.projection-degenerate</c>, which every solve gives: no
+    /// side chosen, no line shrunk), and a failure is reported as the solve found it. The solved numbers are the same either
+    /// way. For drag frames of large sketches where a frame's time matters most (the browser, interpreted); solve plainly
+    /// when the drag ends to have them again (sketching/docs/dragging.md).
     /// </summary>
     public bool Diagnose { get; init; } = true;
 }

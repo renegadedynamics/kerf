@@ -174,6 +174,7 @@ internal sealed class HistoryLog : IDisposable
     private static readonly AsyncLocal<HistoryLog?> Scope = new();
     private readonly HistoryLog? _outer;
     private readonly Dictionary<Shape, ModelHistory> _records = new(ShapeComparer.Same);
+    private List<ModelShape>? _inputs;
 
     private HistoryLog()
     {
@@ -196,6 +197,27 @@ internal sealed class HistoryLog : IDisposable
         else
             _records[shape] = history;
     }
+
+    /// <summary>
+    /// Notes an object the operation was given, so that the lineage of what it makes reads who made each of its sub-shapes
+    /// (<see cref="ModelShape.MadeBy(ModelHistory?, CreditRule, string)"/>). A shape given as a kernel shape brings none:
+    /// what came from it is unknown from this operation on.
+    /// </summary>
+    internal void Bring(IShape? input)
+    {
+        if (input is ModelShape model)
+            (_inputs ??= []).Add(model);
+    }
+
+    /// <summary>Notes the objects among the operation's inputs (see <see cref="Bring(IShape?)"/>).</summary>
+    internal void Bring<T>(IEnumerable<T> inputs) where T : IShape
+    {
+        foreach (var input in inputs)
+            Bring(input);
+    }
+
+    /// <summary>The objects the operation was given, as noted.</summary>
+    internal IReadOnlyList<ModelShape> Inputs => _inputs ?? [];
 
     internal ModelHistory? Find(Shape shape) =>
         !shape.IsNull && _records.TryGetValue(shape, out var record) ? record : null;

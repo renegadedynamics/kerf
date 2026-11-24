@@ -612,14 +612,14 @@ public class EllipseTests
         Assert.False(minor.IsSuccess);
         Assert.Equal(SketchCodes.Conflicting, minor.Error!.Code);
         Assert.True(minor.TryGetInvalid(out var s));
-        Assert.Equal(["b", "e"], s.Issues[0].Ids.ToArray());
+        Assert.Equal(["b", "e"], s.Issues[^1].Ids.ToArray());
         Assert.Equal(4, ((SketchEllipse)s.Entity("e")).MinorRadius);
 
         // Its major axis, made vertical
         var vertical = reference.Vertical("v", "e").Solve();
         Assert.Equal(SketchCodes.Conflicting, vertical.Error!.Code);
         Assert.True(vertical.TryGetInvalid(out var v));
-        Assert.Equal(["v", "e"], v.Issues[0].Ids.ToArray());
+        Assert.Equal(["v", "e"], v.Issues[^1].Ids.ToArray());
         Assert.Equal(new Point2D(10, 0), v.Position("e.major"));
     }
 
