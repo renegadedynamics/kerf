@@ -99,7 +99,8 @@ public class ThreadGrooveClassificationTests(ThreadPairs pairs) : IClassFixture<
     }
 
     // The bolt passes through the hole with a gap of 0.1 across the flanks (0.2 radially, at 30°): their common is empty
-    // and right, the cut of the bolt from the plate leaves the plate, and the distance is the gap
+    // and right, the cut of the bolt from the plate leaves the plate, and the distance is the gap. Before decision 9501,
+    // Kerf's check refused both: "it's empty, but the point (-2.611518, 0, -7.57) and others are inside both inputs"
     [Fact]
     public void A_bolt_through_its_tapped_hole_has_no_common_and_a_gap_between()
     {
@@ -107,12 +108,16 @@ public class ThreadGrooveClassificationTests(ThreadPairs pairs) : IClassFixture<
         Result<Part> common = plate.Common([bolt.Shape]);
         Assert.True(common.IsSuccess, string.Join(" ", common.Diagnostics.Select(d => d.Message)));
         Assert.Equal(0, common.Value.Volume, 9);
+        Result<Part> cut = plate.Subtract([bolt.Shape]);
+        Assert.True(cut.IsSuccess, string.Join(" ", cut.Diagnostics.Select(d => d.Message)));
+        Assert.Equal(plate.Volume, cut.Value.Volume, 6);
         double gap = plate.DistanceTo(bolt);
         Assert.InRange(gap, 0.099, 0.1);
     }
 
-    // Swarf's smallest case: with the lead-in and the bolt's chamfer, Kerf's own check refused the empty Common ("its result
-    // is wrong: it's empty, but the point ... and others are inside both inputs"), and the cut
+    // Swarf's smallest failing case, rebuilt as Swarf makes it (the plate from a sleeve, with a lead-in; the bolt with its
+    // chamfer). In Swarf, Kerf's check refused its empty Common; rebuilt here it gives the right common and cut before
+    // decision 9501 as after, so it guards the construction against a regression and shows nothing of the fix
     [Fact]
     public void A_chamfered_bolt_through_its_tapped_hole_with_a_lead_in_has_no_common_and_cuts_nothing()
     {
