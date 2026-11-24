@@ -53,6 +53,11 @@ public static class OffsetVolumes
         {
             return e.Diagnostic;
         }
+        catch (Kerf.Engine.Foundation.UndecidedPointException e)
+        {
+            // A point the check needs that the classifier couldn't decide: it can't vouch for the result (decision 9501)
+            return e.Diagnostic;
+        }
     }
 
     /// <summary>
@@ -175,7 +180,8 @@ public static class OffsetVolumes
     {
         Point3D centre = input.MassProperties(Dimension.Volume, Measured).CentreOfMass;
         double depth = distance / 2;
-        return input.ClassifyPoint(centre, depth) == Containment.In && wall.ClassifyPoint(centre, depth) == Containment.In;
+        // A point that can't be decided fails the offset with its code (decision 9501), never reads as no proof
+        return global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, centre, depth) == Containment.In && global::Kerf.Engine.Classification.KeptClassifiers.Decided(wall, centre, depth) == Containment.In;
     }
 
     private static Diagnostic Wrong(string what, string why) => Diagnostic.Error(DiagnosticCode.InvalidResult, $"{what} is wrong: {why}.");

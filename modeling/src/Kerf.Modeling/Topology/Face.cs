@@ -547,6 +547,7 @@ public static partial class FaceExtensions
         }
 
         /// <summary>Whether a point lies on the face within a tolerance, its boundary included.</summary>
+        /// <exception cref="ModelingException">It couldn't be decided (<see cref="ModelingDiagnostics.ClassificationUnknown"/>).</exception>
         public bool IsInside(Point3D point, double tolerance = 1.0e-6) => TopoUtil.PointOnFace(self, point, tolerance);
 
         /// <summary>

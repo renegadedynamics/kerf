@@ -94,6 +94,20 @@ internal static class OffsetReach
     internal static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
                                       string what, CancellationToken cancellationToken)
     {
+        try
+        {
+            return Checked(input, distance, join, result, openings, kind, what, cancellationToken);
+        }
+        catch (Kerf.Engine.Foundation.UndecidedPointException e)
+        {
+            // A point the check must classify that the classifier couldn't decide: it can't vouch for the result (decision 9501)
+            return e.Diagnostic;
+        }
+    }
+
+    private static Diagnostic? Checked(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, Kind kind,
+                                       string what, CancellationToken cancellationToken)
+    {
         var (missed, unverified) = Missed(input, distance, join, result, openings, kind, cancellationToken);
         if (missed.Count == 0)
         {
@@ -533,9 +547,10 @@ internal static class OffsetReach
         private static double Measurable(double w, double start) => w > start ? w : 0;
 
         // Whether the solid classifier agrees a point is on that side, not on the result's boundary, before the result is
-        // called wrong: the rays above can miss where faces don't quite meet
+        // called wrong: the rays above can miss where faces don't quite meet. A point it can't decide fails the offset with
+        // its code (decision 9501): it can neither confirm the fault nor clear it
         private bool Confirmed(in Point3D point, Side side) =>
-            _result.ClassifyPoint(point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
+            global::Kerf.Engine.Classification.KeptClassifiers.Decided(_result, point, _tolerance) == (side == Side.In ? Containment.In : Containment.Out);
 
         private static bool Holds(in BoundingBox box, in Point3D p) =>
             !box.IsEmpty && p.X >= box.Min.X && p.X <= box.Max.X && p.Y >= box.Min.Y && p.Y <= box.Max.Y && p.Z >= box.Min.Z && p.Z <= box.Max.Z;

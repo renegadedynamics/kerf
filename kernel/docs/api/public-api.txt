@@ -2483,6 +2483,7 @@ public sealed record Kerf.Measurement.MassProperties : IEquatable<MassProperties
   public double MomentOfInertia(in Axis3D axis)
   public double RadiusOfGyration(in Axis3D axis)
 public static class Kerf.Measurement.MeasureOperations
+  public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode DistanceFailed { get; }
   public static DiagnosticCode Unconfirmed { get; }
   public static (Point2D, double) ParametersOf(this Face face, Point3D point, double tolerance = 1E-07)

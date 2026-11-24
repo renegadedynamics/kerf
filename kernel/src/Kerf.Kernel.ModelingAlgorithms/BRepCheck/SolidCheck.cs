@@ -27,6 +27,12 @@ namespace Kerf.Engine.Healing.Checks;
 /// </remarks>
 internal class SolidCheck : ResultCheck
 {
+    /// <summary>
+    /// Kerf (decision 9502): the diagnostic of the first point the check couldn't decide
+    /// (<c>measurement.classification-unknown</c>), with the status <see cref="StatusCheck.UndecidedPoint"/>; null if none.
+    /// </summary>
+    internal Diagnostic? Undecided { get; private set; }
+
     // OCCT's BRepCheck_ToolSolid (a class local to the .cxx). Its BRepCheck_HSC, a handle holding the classifier, is
     // the classifier itself.
     private sealed class BRepCheck_ToolSolid
@@ -278,7 +284,20 @@ internal class SolidCheck : ResultCheck
             {
                 BRepCheck_ToolSolid tSj = vts[j];
                 //
-                bFlag = tSi.IsOut(tSj);
+                // Kerf (decision 9502): a point the classifier can't decide leaves the check unable to vouch for the solid: said
+                // as a status of its own, the point's diagnostic kept, never thrown out of a check that promises a report
+                try
+                {
+                    bFlag = tSi.IsOut(tSj);
+                }
+                catch (global::Kerf.Engine.Foundation.UndecidedPointException e)
+                {
+                    Undecided ??= e.Diagnostic;
+                    BRepCheckCheck.Add(lst, StatusCheck.UndecidedPoint);
+                    bFound = true;
+                    break;
+                }
+
                 if (bFlag)
                 {
                     // smt of solid is out of solid

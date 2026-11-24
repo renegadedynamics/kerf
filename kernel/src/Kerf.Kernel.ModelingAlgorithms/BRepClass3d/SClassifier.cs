@@ -33,7 +33,34 @@ internal class SClassifier
     //! 2 - ON.
     //! 3 - IN.
     //! 4 - OUT.
+    //! Kerf: 5 - UNKNOWN, as no line could be proved (Swarf's request 43).
     private int _state;
+
+    // Kerf (Swarf's request 43): a line was given up on because the crossings of a B-spline or Bézier face with it couldn't
+    // be proved (RayProof)
+    private bool _unproved;
+
+    // Kerf (decision 9501): the point last classified, and the patches its lines' proofs may still look at, all lines
+    // together; past them the point is UNKNOWN, and why
+    private Point3D _point;
+    private int _budget;
+    private bool _exhausted;
+
+    // The patches the proofs of one point's lines may look at in all, and, for tests, a smaller allowance on this thread
+    private const int DefaultPointBudget = 200_000;
+
+    [ThreadStatic]
+    internal static int s_pointBudget;
+
+    private static int PointBudget => s_pointBudget > 0 ? s_pointBudget : DefaultPointBudget;
+
+    // The classifications on this thread whose answer a proved crossing changed, for the tests
+    [ThreadStatic]
+    internal static int s_corrected;
+
+    /// <summary>For the tests' measures of its cost: the proof left out on this thread, as before it.</summary>
+    [ThreadStatic]
+    internal static bool s_withoutProof;
 
     /// <summary>An empty classifier.</summary>
     public SClassifier()
@@ -201,7 +228,7 @@ internal class SClassifier
         // Kerf (unit 15E17, decision 2447): a point outside a finite solid's box is outside it, whatever the ray found. The
         // ray reads IN when the face intersectors miss the crossing where it enters (OCCT #1700, #1703), and that put a point
         // outside the box IN, so a distance between disjoint solids was 0, an inner solution and a success.
-        if (_state == 3 && solidExplorer.IsOutsideFiniteBounds(p, tol))
+        if (_state is 3 or 5 && solidExplorer.IsOutsideFiniteBounds(p, tol))
         {
             _state = 4;
             _face = new Face();
@@ -215,6 +242,10 @@ internal class SClassifier
         // so every point is classified as by a new classifier. OCCT carries them over, and a stale flag can call a point ON
         // (occt-issues.md, "Found by unit 15C").
         solidExplorer.ForANewPoint();
+        _unproved = false;
+        _exhausted = false;
+        _point = p;
+        _budget = PointBudget;
         if (solidExplorer.Reject(p))
         {
             // Solid without faces => the whole space. Always in.
@@ -281,7 +312,8 @@ internal class SClassifier
             }
             else
             {
-                _state = 1; // Faulty.
+                // Kerf (Swarf's request 43): unknown, not OUT, where a line was given up on as unproved
+                _state = _unproved ? 5 : 1; // Faulty.
                 return;
             }
 
@@ -519,10 +551,124 @@ internal class SClassifier
             {
                 isFaultyLine = true;
             }
+
+            // Kerf (Swarf's request 43): the crossing that decided is the nearest only if no B-spline or Bézier face's
+            // intersector missed a nearer one, which its polyhedron can where the line grazes a thin face; proved here, or
+            // the line is given up on, as for a crossing on a face's side
+            // A line that found no crossing at all (state 0) is searched too, out to the farthest the intersectors were asked
+            if (!isFaultyLine && _state is 0 or 3 or 4 && !s_withoutProof)
+            {
+                switch (Proved(solidExplorer, l, par, tol, ref parmin))
+                {
+                    case RayProof.Outcome.Unproved:
+                        isFaultyLine = true;
+                        _unproved = true;
+                        break;
+                    case RayProof.Outcome.Exhausted:
+                        // Out of work for this point: UNKNOWN, not another line
+                        _exhausted = true;
+                        _state = 5;
+                        _face = new Face();
+                        return;
+                }
+            }
         }
     }
 
-    /// <summary>The result of the classification (OUT also when the algorithm failed).</summary>
+    // Kerf (Swarf's request 43): whether the line's crossings nearer the point than the one that decided are known. Each
+    // B-spline or Bézier face whose poles reach that stretch of the line is searched by RayProof, over the parameters the
+    // faces' intersectors were asked for, [-AddW, ...], out to the decisive crossing; a crossing on a face nearer than it
+    // decides instead, ON within the tolerance. False where a face's crossings couldn't be proved, or one is on a face's
+    // side: the line is then faulty
+    private RayProof.Outcome Proved(SolidExplorer solidExplorer, in Line3D l, double par, double tol, ref double parmin)
+    {
+        double reach = _state == 0 ? 10 * par : Math.Abs(parmin);
+        double from = -Min(Max(10 * tol, 0.01 * par), reach);
+        // The decisive crossing may be found again, a rounding off: only a crossing nearer than this counts
+        double nearer = reach - (1e-7 * (1 + reach));
+        List<RayProof.Crossing>? found = null;
+        RayProof.Crossing? nearest = null;
+        Face nearestFace = new();
+        for (solidExplorer.InitShell(); solidExplorer.MoreShell(); solidExplorer.NextShell())
+        {
+            for (solidExplorer.InitFace(); solidExplorer.MoreFace(); solidExplorer.NextFace())
+            {
+                Face f = solidExplorer.CurrentFace();
+                if (!RayProof.MayCross(f, l, from, reach) || solidExplorer.Patches(f) is not { } patches)
+                {
+                    continue;
+                }
+
+                found ??= [];
+                found.Clear();
+                if (RayProof.Crossings(patches, l, from, reach, found, ref _budget) is var outcome and not RayProof.Outcome.Proved)
+                {
+                    return outcome;
+                }
+
+                foreach (RayProof.Crossing crossing in found)
+                {
+                    if (Math.Abs(crossing.W) >= (nearest is { } n ? Math.Abs(n.W) : nearer))
+                    {
+                        continue;
+                    }
+
+                    // A crossing on a face's side leaves the line faulty, unless it is within the tolerance of the point,
+                    // which is then on the solid's boundary
+                    Containment onFace = solidExplorer.Intersector(f).ClassifyUVPoint(new Point2D(crossing.U, crossing.V));
+                    if (onFace == On && Math.Abs(crossing.W) > tol)
+                    {
+                        return RayProof.Outcome.Unproved;
+                    }
+
+                    if (onFace != Out)
+                    {
+                        nearest = crossing;
+                        nearestFace = f;
+                    }
+                }
+            }
+        }
+
+        if (nearest is { } first)
+        {
+            s_corrected++;
+            parmin = first.W;
+            _face = nearestFace;
+            if (Math.Abs(parmin) <= tol)
+            {
+                _state = 2;
+            }
+            else
+            {
+                TransitionOnCurve tran = first.Leaving ? TransitionOnCurve.Out : TransitionOnCurve.In;
+                Trans(parmin, ref tran, ref _state);
+            }
+        }
+
+        return RayProof.Outcome.Proved;
+    }
+
+    /// <summary>
+    /// Kerf (decision 9501): the error of a point that couldn't be decided, <c>measurement.classification-unknown</c>, naming
+    /// it and why.
+    /// </summary>
+    internal global::Kerf.Engine.Foundation.UndecidedPointException Undecided() => new(Diagnostic.Error(global::Kerf.Measurement.MeasureOperations.ClassificationUnknown,
+        string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's B-spline and Bézier faces took more than {PointBudget:N0} patches" : "no line the classifier tried from it could be proved to cross the solid's B-spline and Bézier faces where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
+
+    /// <summary>
+    /// Kerf (decision 9501): the result as <see cref="State"/> gives it, but <see cref="Containment.Unknown"/> where the point
+    /// couldn't be decided, for the public classification and the callers that handle it.
+    /// </summary>
+    internal Containment StateOrUnknown() => _state == 5 ? global::Kerf.Topology.Containment.Unknown : State();
+
+    /// <summary>
+    /// The result of the classification (OUT also when the algorithm failed).
+    /// </summary>
+    /// <exception cref="global::Kerf.Engine.Foundation.UndecidedPointException">Kerf (decision 9501): the point couldn't be
+    /// decided, as no line's crossings could be proved or the proof's work for it ran out; <see cref="StateOrUnknown"/>
+    /// gives <see cref="Containment.Unknown"/> there instead.</exception>
     public Containment State()
     {
         if (_state == 2)
@@ -537,6 +683,11 @@ internal class SClassifier
         {
             return (global::Kerf.Topology.Containment.Out);
         }
+        else if (_state == 5)
+        {
+            // Kerf (decision 9501): never read as OUT by a caller that doesn't ask for UNKNOWN
+            throw Undecided();
+        }
 
         // return OUT state when there is an error during execution.
         return (global::Kerf.Topology.Containment.Out);
@@ -546,7 +697,7 @@ internal class SClassifier
     public Face Face() => (_face);
 
     /// <summary>True if the classification failed (OCCT's name: the state is then OUT).</summary>
-    public bool Rejected() => (_state == 1);
+    public bool Rejected() => _state is 1 or 5;
 
     /// <summary>True when the point is on a face.</summary>
     public bool IsOnAFace => (_state == 2);

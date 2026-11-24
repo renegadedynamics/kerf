@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Kerf.Healing;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -140,6 +141,19 @@ internal static class Failures
     {
         if (result.IsFailure)
             throw In(what(), Failed(result.Diagnostics));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="point"/> is inside <paramref name="shape"/>, outside it or on it; where the kernel's classifier
+    /// couldn't decide (every line it tried touches a B-spline or Bézier face, kernel decision 9501), the failure
+    /// <see cref="ModelingDiagnostics.ClassificationUnknown"/>, never a guess.
+    /// </summary>
+    internal static Containment Classified(in Shape shape, Point3D point, double tolerance)
+    {
+        Containment state = shape.ClassifyPoint(point, tolerance);
+        return state != Containment.Unknown ? state
+            : throw Expected(ModelingDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: no line the classifier tried from it could be proved to cross the solid's curved faces where it does. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close)."));
     }
 
     /// <summary>

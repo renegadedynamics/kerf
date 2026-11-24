@@ -51,9 +51,27 @@ internal static class KeptClassifiers
     {
         SolidClassifier classifier = Rent(shape, out Slots? slots);
         classifier.Perform(point, tolerance);
-        Containment state = classifier.State();
+        Containment state = classifier.StateOrUnknown();
         slots?.Return(shape, classifier);
         return state;
+    }
+
+    /// <summary>
+    /// As <see cref="State"/>, for the kernel's own callers: where the point couldn't be decided, an
+    /// <see cref="Kerf.Engine.Foundation.UndecidedPointException"/>, never <see cref="Containment.Unknown"/> (decision 9501).
+    /// </summary>
+    internal static Containment Decided(in Shape shape, in Point3D point, double tolerance)
+    {
+        SolidClassifier classifier = Rent(shape, out Slots? slots);
+        try
+        {
+            classifier.Perform(point, tolerance);
+            return classifier.State();
+        }
+        finally
+        {
+            slots?.Return(shape, classifier);
+        }
     }
 
     private static SolidClassifier Rent(in Shape shape, out Slots? slots)

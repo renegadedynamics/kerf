@@ -256,6 +256,20 @@ internal static class OffsetLimits
     internal static Diagnostic? FacesMeet(Shape input, IReadOnlyCollection<Face> openings, double distance, string what, bool wall,
                                           CancellationToken cancellationToken)
     {
+        try
+        {
+            return FacesMeetChecked(input, openings, distance, what, wall, cancellationToken);
+        }
+        catch (Kerf.Engine.Foundation.UndecidedPointException e)
+        {
+            // A point the check must classify that the classifier couldn't decide: it can't vouch for the offset (decision 9501)
+            return e.Diagnostic;
+        }
+    }
+
+    private static Diagnostic? FacesMeetChecked(Shape input, IReadOnlyCollection<Face> openings, double distance, string what, bool wall,
+                                                CancellationToken cancellationToken)
+    {
         if (distance >= 0 || input.AllSolids().Length == 0)
         {
             return null;
@@ -426,7 +440,7 @@ internal static class OffsetLimits
     {
         Vector3D inward = new Vector3D(outward) * -1;
         Point3D across = centre.Translated(inward * gap), halfway = centre.Translated(inward * (gap / 2));
-        return to.IsOnFace(across, tolerance) && input.ClassifyPoint(halfway, tolerance) == Containment.In;
+        return to.IsOnFace(across, tolerance) && global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, halfway, tolerance) == Containment.In;
     }
 
     // From a point to the nearest point of an axis

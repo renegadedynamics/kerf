@@ -304,6 +304,10 @@ public static class BooleanOperations
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
         operation.SetTools(List(tools, nameof(tools)));
         Result<Built<Shape>> result = Run((BuilderAlgo)operation, arguments, options, progress, cancellationToken);
+        if (result.IsFailure && result.Error?.Code == MeasureOperations.ClassificationUnknown)
+        {
+            return NamingInvalidInputs(result, arguments, tools);
+        }
 
         // A fuse holds all of what it was given, so an empty one is wrong whatever the check says of it: OCCT #1567, where a
         // sphere touches a torus along a circle, reports success with nothing (decision 1818)
@@ -329,6 +333,30 @@ public static class BooleanOperations
             return ClosedAtTheSource(unmade, arguments, tools, options, mended, cancellationToken);
         }
         return RuleOf(operation) is { } made ? ClosedAtTheSource(made, arguments, tools, options, result, cancellationToken) : result;
+    }
+
+    // Kerf (decision 9502): a Boolean that failed as a point couldn't be decided says which of its inputs isn't valid, if one
+    // isn't, with the first of its problems: an invalid input (a face reaching far beyond the rest) is the usual cause, and
+    // validating inputs before every Boolean would cost every Boolean, so they are validated only on this failure
+    private static Result<Built<Shape>> NamingInvalidInputs(Result<Built<Shape>> failed, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools)
+    {
+        var said = new List<Diagnostic>();
+        foreach (var (shapes, kind) in new[] { (arguments, "object"), (tools, "tool") })
+        {
+            for (int i = 0; i < shapes.Count; i++)
+            {
+                if (shapes[i].IsNull || shapes[i].Validate() is not { IsValid: false } report || report.Problems.IsDefaultOrEmpty)
+                {
+                    continue;
+                }
+
+                ShapeProblem first = report.Problems[0];
+                said.Add(Diagnostic.Error(first.Code, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The Boolean's {kind} {i + 1} isn't valid, which may be why the point couldn't be decided: {first.Message}")).WithShapes(shapes[i]));
+            }
+        }
+
+        return said.Count == 0 ? failed : Result<Built<Shape>>.Failure([.. failed.Diagnostics, .. said]);
     }
 
     // How far from a vertex, in tolerances, a crossing may be and still be covered by growing the vertex, when a result open

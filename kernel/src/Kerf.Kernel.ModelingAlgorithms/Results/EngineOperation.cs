@@ -61,7 +61,7 @@ internal static class EngineOperation
         {
             throw;
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<Built<TShape>>.Failure(OperationDiagnostics.FromException(e));
@@ -86,7 +86,7 @@ internal static class EngineOperation
         {
             shape = outcome.Shape();
         }
-        catch (Exception e) when (Refusal.IsFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException)
         {
             return Result<Built<TShape>>.Failure(OperationDiagnostics.FromException(e));
         }

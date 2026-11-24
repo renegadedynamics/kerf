@@ -118,7 +118,8 @@ public static class BooleanVolumes
     /// The error if <paramref name="result"/> can't be what <paramref name="rule"/> makes of <paramref name="arguments"/> and
     /// <paramref name="tools"/>: <c>result.invalid</c>, naming the rule and the figures, or saying that its faces don't close,
     /// though no point shows it wrong, so the solid they bound isn't the one asked for; <c>measurement.unconfirmed</c> where a
-    /// volume it needs couldn't be confirmed to its precision, as an unknown volume proves nothing right (decision 2460). Null
+    /// volume it needs couldn't be confirmed to its precision, as an unknown volume proves nothing right (decision 2460);
+    /// <c>measurement.classification-unknown</c> where a point it needs couldn't be classified (decision 9501). Null
     /// if it may be right, or if no rule applies to these shapes.
     /// </summary>
     /// <param name="rule">The operation.</param>
@@ -134,6 +135,12 @@ public static class BooleanVolumes
         }
         catch (UnconfirmedMeasureException e)
         {
+            return e.Diagnostic;
+        }
+        catch (UndecidedPointException e)
+        {
+            // A point the check needs that the classifier couldn't decide, at it and at the points beside it tried, proves
+            // nothing right: the check can't vouch for the result (decision 9501)
             return e.Diagnostic;
         }
     }
@@ -508,7 +515,10 @@ public static class BooleanVolumes
                 BooleanVolumeRule.Common => inOther ? 0 : -1,
                 _ => isArgument ? (inOther ? -1 : 0) : (inOther ? 0 : -1),
             };
-            bool disagrees = expected switch
+            // UNKNOWN can't be vouched for, so it counts against the result: the classifier never gives it here (StateOf
+            // tries the points beside, then throws), and it stands for "not asked" only where the point is on the other
+            // input's boundary, passed over above
+            bool disagrees = inResult == Containment.Unknown || expected switch
             {
                 0 => inResult != Containment.On,
                 1 => inResult == Containment.Out,
@@ -838,7 +848,9 @@ public static class BooleanVolumes
                     var point = new Point3D(from.X + (to.X - from.X) * i / (PointsGrid + 1), from.Y + (to.Y - from.Y) * j / (PointsGrid + 1),
                                             from.Z + (to.Z - from.Z) * k / (PointsGrid + 1));
                     // Only what the answer needs: a common's point outside the object is outside it whatever the tool says
-                    Containment inArgument = shared.Argument.Quick(point), inTool = Containment.Unknown;
+                    // The tool is asked only where the answer needs it: null until then, never a state
+                    Containment inArgument = shared.Argument.Quick(point);
+                    Containment? inTool = null;
                     should = rule switch
                     {
                         BooleanVolumeRule.Common => inArgument == Containment.In && (inTool = shared.Tool.Quick(point)) == Containment.In,
@@ -852,10 +864,7 @@ public static class BooleanVolumes
                     }
 
                     // A point on the boundary of any of the three is within its tolerance of it, so can't be deep
-                    if (inTool == Containment.Unknown)
-                    {
-                        inTool = shared.Tool.Quick(point);
-                    }
+                    inTool ??= shared.Tool.Quick(point);
                     if (inArgument == Containment.On || inTool == Containment.On || inResult == Containment.On)
                     {
                         continue;
@@ -1279,8 +1288,30 @@ public static class BooleanVolumes
     {
         s_pointsAsked++;
         classifier.Perform(point, Tolerances.Confusion);
+        if (classifier.StateOrUnknown() is var state and not Containment.Unknown)
+        {
+            return state;
+        }
+
+        // Kerf (decision 9501): a point the classifier can't decide, tried a hair away each way along the axes, which the
+        // check's depths dwarf; where none of those is decided either, the check fails, as it can't vouch for the result
+        double hair = 1e-6 * (1 + Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z))));
+        foreach (Vector3D step in Beside)
+        {
+            Point3D nearby = point.Translated(step * hair);
+            classifier.Perform(nearby, Tolerances.Confusion);
+            if (classifier.StateOrUnknown() is var near and not Containment.Unknown)
+            {
+                return near;
+            }
+        }
+
+        classifier.Perform(point, Tolerances.Confusion);
         return classifier.State();
     }
+
+    private static readonly Vector3D[] Beside =
+        [new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1)];
 
     private static bool Deep(in Point3D point, Shape shape, double depth)
     {

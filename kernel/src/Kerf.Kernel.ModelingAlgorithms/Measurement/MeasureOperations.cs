@@ -37,6 +37,16 @@ public static class MeasureOperations
     /// </summary>
     public static DiagnosticCode Unconfirmed { get; } = new("measurement.unconfirmed");
 
+    /// <summary>
+    /// The code of a point the solid classifier couldn't decide is inside, outside or on a solid:
+    /// <c>measurement.classification-unknown</c> (decision 9501). Every line it tried touched a B-spline or Bézier face too
+    /// closely to prove where it crosses, or proving it took more work than a point is given. <c>ClassifyPoint</c> and
+    /// <c>Classify</c> say so as <see cref="Containment.Unknown"/>; the operations that classify points (Booleans, distances,
+    /// offsets, fillets) fail with this code, and <c>IsOnFace</c> throws an <see cref="ArithmeticException"/> whose
+    /// <see cref="Diagnostic.FromException"/> is it.
+    /// </summary>
+    public static DiagnosticCode ClassificationUnknown { get; } = new("measurement.classification-unknown");
+
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The volume the shape's faces bound, whatever the shape is (OCCT's <c>BRepGProp::VolumeProperties</c>): zero for a shape
@@ -184,8 +194,9 @@ public static class MeasureOperations
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
+        /// <exception cref="ArithmeticException">The classifier couldn't decide (<see cref="ClassificationUnknown"/>).</exception>
         public bool IsOnFace(Point3D point, double tolerance = Tolerances.Confusion) =>
-            KeptClassifiers.State(NotNull(shape.AsShape()), point, tolerance) == Containment.On;
+            KeptClassifiers.Decided(NotNull(shape.AsShape()), point, tolerance) == Containment.On;
     }
 
     extension(Face face)
@@ -223,7 +234,8 @@ public static class MeasureOperations
     {
         /// <summary>
         /// Whether <paramref name="point"/> is inside the solid, outside it, or on its boundary within
-        /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>).
+        /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>); <see cref="Containment.Unknown"/> where it
+        /// couldn't be decided (see <c>ClassifyPoint</c>).
         /// </summary>
         /// <exception cref="ArgumentException">The solid is null.</exception>
         public Containment Classify(Point3D point, double tolerance = Tolerances.Confusion) => solid.ClassifyPoint(point, tolerance);
@@ -237,7 +249,14 @@ public static class MeasureOperations
         /// <c>Classify</c> for any shape.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
+        /// <remarks>
+        /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
+        /// crossing of a line from the point with the shape's faces; where a face is a B-spline or Bézier surface, the
+        /// crossings nearer than the one that decided are proved from its poles (decision 9501), so a line grazing a thin
+        /// face (a thread's flank) can't miss one. Where no line it tries can be proved, or the proof's work for the point runs
+        /// out, the answer is <see cref="Containment.Unknown"/>, not a guess: the point may be too near a curved surface, or the
+        /// shape invalid (decision 9502).
+        /// </remarks>
         public Containment ClassifyPoint(Point3D point, double tolerance = Tolerances.Confusion) =>
             KeptClassifiers.State(NotNull(shape.AsShape()), point, tolerance);
     }
@@ -395,7 +414,7 @@ public static class MeasureOperations
         {
             calc.Perform(indicator.Start());
         }
-        catch (Exception e) when (Refusal.IsFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<DistanceResult>.Failure(OperationDiagnostics.FromException(e));

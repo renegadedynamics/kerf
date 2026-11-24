@@ -44,4 +44,10 @@ internal enum StatusCheck
     InvalidToleranceValue,
     EnclosedRegion,
     CheckFail,
+
+    /// <summary>
+    /// Kerf (decision 9502): a point the check had to classify couldn't be decided, so the check can't vouch for the shape;
+    /// the solid check keeps the point's diagnostic (<see cref="SolidCheck.Undecided"/>).
+    /// </summary>
+    UndecidedPoint,
 }

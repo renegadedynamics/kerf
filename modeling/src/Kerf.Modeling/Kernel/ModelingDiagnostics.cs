@@ -176,6 +176,15 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NoHistory { get; } = new("modeling.no-history");
 
     /// <summary>
+    /// Whether a point is inside a solid couldn't be decided: <c>modeling.classification-unknown</c> (kernel decision 9501).
+    /// The kernel's classifier proves its ray's crossings with each B-spline or Bézier face, and where every line it tries
+    /// touches such a face so that they can't be proved, it says the point's containment is unknown rather than guess. Said
+    /// by <see cref="Shape3DExtensions.IsInside"/>, a face's <c>IsInside</c> and the hole operations, which throw it. The
+    /// shape may be invalid (a face reaching far beyond the rest), or the point too near a curved surface.
+    /// </summary>
+    public static DiagnosticCode ClassificationUnknown { get; } = new("modeling.classification-unknown");
+
+    /// <summary>
     /// What an operation made that isn't valid, from the exception a shorthand threw for it (<c>result.invalid</c>): the
     /// operators and constructors can't return a <see cref="Result{T}"/>, whose <c>TryGetInvalid</c> gives the same. To look at
     /// or to draw, not to build on (decision 1742). <see cref="ModelingException.TryGetInvalid"/> is the same.

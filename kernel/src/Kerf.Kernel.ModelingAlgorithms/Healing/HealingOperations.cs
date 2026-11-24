@@ -102,10 +102,10 @@ public static class HealingOperations
                     continue;
                 }
 
-                AddProblems(problems, seen, sub, new Shape(), check.Status());
+                AddProblems(problems, seen, sub, new Shape(), check.Status(), check);
                 for (check.InitContextIterator(); check.MoreShapeInContext(); check.NextShapeInContext())
                 {
-                    AddProblems(problems, seen, sub, check.ContextualShape(), check.StatusOnShape());
+                    AddProblems(problems, seen, sub, check.ContextualShape(), check.StatusOnShape(), check);
                 }
             }
 
@@ -444,7 +444,7 @@ public static class HealingOperations
     }
 
     private static void AddProblems(ImmutableArray<ShapeProblem>.Builder problems, HashSet<ShapeProblem> seen, Shape shape, Shape context,
-                                    NCollection_List<StatusCheck> statuses)
+                                    NCollection_List<StatusCheck> statuses, ResultCheck check)
     {
         foreach (StatusCheck status in statuses)
         {
@@ -453,7 +453,10 @@ public static class HealingOperations
                 continue;
             }
 
-            (DiagnosticCode code, string message) = Describe(status);
+            // A point the solid check couldn't decide: its own code and the point (decision 9502)
+            (DiagnosticCode code, string message) = status == StatusCheck.UndecidedPoint && check is SolidCheck { Undecided: { } undecided }
+                ? (undecided.Code, undecided.Message)
+                : Describe(status);
             var problem = new ShapeProblem(shape, context, code, message);
             if (seen.Add(problem))
             {
