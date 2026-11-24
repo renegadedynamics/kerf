@@ -5,6 +5,7 @@ using System.Globalization;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Meshing.Tools;
+using Kerf.Geometry;
 using Kerf.Topology;
 
 namespace Kerf.Meshing;
@@ -72,9 +73,14 @@ public static class Mesher
             int status;
             ImmutableArray<ExceededFace> exceeded;
             ToolParameters parameters = options.ToEngine();
+            // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 4701): so the
+            // shape moved or turned meshes as it does where drawn, and a point isn't worked out through two compositions
+            Placement own = input.Placement;
+            Transform3D? last = own.IsIdentity || Math.Abs(own.Transformation.ScaleFactor) != 1.0 ? null : own.Transformation;
+            Shape drawn = last is null ? input : input.Located(new Placement());
             try
             {
-                mesh = IncrementalMesh.ReadMeshed(input, parameters, target => Read(input, target, options), indicator.Start(),
+                mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
                                                   out status, out exceeded);
             }
             catch (OperationCanceledException)
@@ -95,6 +101,12 @@ public static class Mesher
             if (mesh is null)
             {
                 return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshFailed, "The shape couldn't be meshed."));
+            }
+
+            if (last is not null)
+            {
+                // The faces the caller knows: the input's, placed
+                exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
             }
 
             ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.Relative, null)];
@@ -148,13 +160,14 @@ public static class Mesher
         return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face));
     }
 
-    // Reads the meshes while the mesher's overlay is open: target is the input, or a copy of it of the same structure
-    private static ShapeMesh Read(in Shape input, in Shape target, MeshOptions options)
+    // Reads the meshes while the mesher's overlay is open: target is what was meshed (the input, or it unplaced), or a copy
+    // of it of the same structure; each point is placed by last
+    private static ShapeMesh Read(in Shape input, in Shape meshed, in Shape target, MeshOptions options, Transform3D? last)
     {
         List<Shape> faces = MeshExtraction.Faces(target), edges = MeshExtraction.Edges(target);
         MeshBuffers buffers = MeshExtraction.Extract(target, faces, edges, options.EdgeDeflection ?? options.LinearDeflection,
-                                                     options.AngularDeflection, out Triangulation?[] triangulations, out Placement[] placements);
-        if (!ReferenceEquals(input.TShape(), target.TShape()))
+                                                     options.AngularDeflection, out Triangulation?[] triangulations, out Placement[] placements, last);
+        if (!ReferenceEquals(meshed.TShape(), target.TShape()) || last is not null)
         {
             // The sub-shapes the caller knows: the input's, in the same order as the copy's
             faces = MeshExtraction.Faces(input);
