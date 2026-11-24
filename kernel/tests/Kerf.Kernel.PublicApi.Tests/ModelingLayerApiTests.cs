@@ -336,8 +336,8 @@ public class ModelingLayerApiTests
         (Point2D uv, double gap) = face.ParametersOf(new Point3D(3, 4, 1));
         Assert.Equal(1, gap, 9);
         Assert.True(face.ToSurface().Evaluate(uv.X, uv.Y).DistanceTo(new Point3D(3, 4, 0)) < Tol);
-        Assert.True(Box().IsOnFace(new Point3D(5, 5, 10)));
-        Assert.False(Box().IsOnFace(new Point3D(5, 5, 5)));
+        Assert.True(Box().IsOnFace(new Point3D(5, 5, 10)).Value);
+        Assert.False(Box().IsOnFace(new Point3D(5, 5, 5)).Value);
         Assert.Equal(Containment.In, Box().ClassifyPoint(new Point3D(5, 5, 5)));
     }
 
