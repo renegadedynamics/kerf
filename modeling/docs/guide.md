@@ -1318,13 +1318,15 @@ Part block = Extrude(face, 10).Value;                                   // 10400
 Misuse throws an `ArgumentException`, as in the rest of Kerf: a null, an id that is empty, has a `.` or is taken, a
 reference to nothing (`"nowhere.start"`), the wrong kind of entity, a negative length. **What a sketch itself can do is
 the `Result`,** never an exception. A failure's `Error` has one of these codes and a message naming the constraints or
-entities; it carries the positions the solve reached (`TryGetInvalid`), whose `Issues` repeat the error with the ids, so
-an application can show how far it got and where:
+entities, and the constraints and entities it concerns as data, in its `Ids`, the most concerned first; it carries the
+positions the solve reached (`TryGetInvalid`), whose `Issues` are the result's diagnostics again, so an application can
+show how far it got and where. A solve obeys cancellation (`Solve(options, cancellationToken)`, or the cancellation in
+force), at every step, and is then stopped with an `OperationCanceledException`:
 
 | Code | When |
 |---|---|
 | `sketching.conflicting` | Some constraints can't all hold: the smallest such set is named, with how near they come |
-| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict among them is certain; the furthest are named, with how far |
+| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict among them is certain; the furthest are named, with how far. Where the search found the fewest constraints the solver can't meet together, a warning beside it, `sketching.suspected-conflict`, names them |
 | `sketching.unsatisfied` | Every equation holds, but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint at the opposite point, a point that must be within ends left beyond them, a tangency on the other side from the drawing |
 | `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, a spline's end leg of none |
 
@@ -1333,9 +1335,8 @@ Result<SketchSolution> conflict = sketch.Length("topLength", "top", 41).Solve();
 // sketching.conflicting: The constraints 'c1', 'c2', 'c3', 'c4', 'h2', 'topLength', 'v1', 'v2' and 'width' conflict:
 // they can't all hold near the drawing. The nearest they come leaves 'width' 0.125 mm from holding; remove or change
 // one of them.
-if (conflict.TryGetInvalid(out var reached))
-    foreach (var issue in reached.Issues)
-        Console.WriteLine($"{issue.Code}: {string.Join(", ", issue.Ids)}");   // width, c1, c2, c3, c4, h2, topLength, v1, v2
+Console.WriteLine(string.Join(", ", conflict.Error!.Ids));   // width, c1, c2, c3, c4, h2, topLength, v1, v2
+conflict.Error.TryGetValue(SketchValues.Residual, out double residual);   // 0.125: how far 'width' is from holding
 ```
 
 - **An under-constrained sketch solves:** what nothing holds stays as near the drawing as it can, and the solution says
@@ -1349,10 +1350,14 @@ A solution reports how finished the sketch is, so an application can colour free
 - **`DegreesOfFreedom`:** 0 when the sketch is fully constrained (`IsFullyConstrained`). Moving or turning the whole
   sketch counts, so one with nothing fixed has at least 3.
 - **`FreeEntities`:** each entity that can still move, with the coordinates that can (`left.start.y`, `rim.radius`).
-- **Warnings** in the `Result`'s `Diagnostics` (and in `Issues`, with the ids): `sketching.redundant`, a constraint that
-  follows from others, named with them; `sketching.flipped`, where the solve turned part of the sketch the other way
-  from the drawing (a mirrored triangle, an arc bulging the other way); `sketching.ambiguous`, where curves that only
-  touch leave a position that can't be judged exactly, with how precisely it is known.
+- **Warnings** in the `Result`'s `Diagnostics` (the solution's `Issues` are the same list), each with its `Ids`:
+  `sketching.redundant`, a constraint that follows from others, named with them, with how many of its equations follow
+  as values (`SketchValues.Equations`, `SketchValues.RedundantEquations`: fewer than all, and it still takes a freedom
+  away); `sketching.flipped`, where the solve turned part of the sketch the other way from the drawing (a mirrored
+  triangle, an arc bulging the other way); `sketching.ambiguous`, where curves that only touch leave a position that
+  can't be judged exactly, with how precisely it is known (`SketchValues.Within`, in millimetres); `sketching.side-chosen`,
+  a distance met on a side the solve chose, as nothing was drawn on either (a point drawn on the line it is then to be
+  5 mm from).
 
 ```csharp
 // The rectangle without its height: the left and right sides' lengths, and the top with them, are free

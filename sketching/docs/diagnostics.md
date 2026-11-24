@@ -17,18 +17,33 @@ diagnostics, the same ids in the same order and the same numbers to the bit
 | What can still move | `SketchSolution.FreeEntities`: each free entity's id and its free coordinates | - |
 | Redundant constraints | `sketching.redundant`, one issue for each | warning: the sketch is solved |
 | Conflicting constraints | `sketching.conflicting`, the smallest set found | error |
-| Not converged | `sketching.not-converged` (17A's), completed | error |
+| Not converged | `sketching.not-converged` (17A's), completed; the fewest constraints the solver can't meet, apart, as `sketching.suspected-conflict` | error; the fewest a warning beside it |
 | Flipped | `sketching.flipped`, one issue for all the flips | warning |
 | Ambiguous | `sketching.ambiguous`, one issue for each pair of tangencies touching at one point (17E), and one for each set of constraints that only just hold together where curves touch (17F) | warning |
+| A side chosen | `sketching.side-chosen`, one for each distance met on a side nothing was drawn on (K4) | warning |
 | Driven dimensions | `SketchSolution.DrivenValues` (17A's) | - |
 
-Warnings are on a success: in `Result.Diagnostics` (each a `Diagnostic.Warning`) and in `SketchSolution.Issues` with
-their ids. An error fails the solve: `Result.Error`, and `Issues` of the solution `TryGetInvalid` gives, the error first.
-Every issue's `Ids` lists the constraints and entities concerned, the most concerned first, so Swarf can colour them; the
-message names them too, in quotes, in words a maker can read:
+Every finding is one of Kerf's diagnostics (K4: Kerf.Sketching's own `SketchIssue` is gone). Warnings are in
+`Result.Diagnostics`; an error fails the solve, as `Result.Error`, after the warnings. `SketchSolution.Issues`, on a
+success's solution or the one `TryGetInvalid` gives, is the same list in the same order, held with the solution. Every
+diagnostic's `Ids` (`Diagnostic.Ids`) lists the constraints and entities concerned, the most concerned first, so Swarf can
+colour them, and its `Values` carry the numbers a program needs (below): **nothing a program needs is only in the words**.
+The message names them too, in quotes, in words a maker can read:
 
 > The constraints 'h1', 'tilt' and 'v1' conflict: they can't all hold. Where 'h1' and 'v1' hold, 'tilt' is 6.599 mm
 > from holding and can't be brought nearer without breaking them; remove or change one of them.
+
+## The values a diagnostic carries (K4)
+
+Read with `Diagnostic.TryGetValue(name, out double value)`, the names in `SketchValues`; lengths in millimetres:
+
+| Code | Values |
+|---|---|
+| `sketching.redundant` | `equations`, how many the constraint has, and `redundant-equations`, how many of them follow from the others: fewer than all is "partly redundant", and the constraint still takes a freedom away (Swarf's request 17) |
+| `sketching.ambiguous` | `within`, how far the positions where the curves touch may be from where they truly do (not where constraints cross, which can't be judged); for two tangencies at one point, also `apart`, how far apart their touching points are (request 23) |
+| `sketching.conflicting` | `residual`, how far the constraint named first is from holding where the others hold, or, for a clash of sizes, at the nearest the set comes |
+
+The others carry none; their ids say what they concern.
 
 ## The rank tolerance
 
@@ -117,7 +132,8 @@ coefficient in the combination, times their row's norm, is more than ε times th
 > 'e3' is redundant: it follows from 'e1' and 'e2'. The sketch is solved; remove 'e3' or make it a driven dimension.
 
 A constraint of several rows with only some refused is **partly redundant** ("(1 of its 2 equations)"): a point fixed on
-a fixed line, whose fix's y follows from the line.
+a fixed line, whose fix's y follows from the line. The counts are values too, `equations` 2 and `redundant-equations` 1,
+so a program tells partly from wholly redundant without the words.
 
 Redundancy is judged at the solution: a row is refused to first order, then tested to second order (17F; "Singular
 configurations", below), so a row dependent only because curves touch there is not named redundant.
@@ -232,7 +248,12 @@ its gradient rounding, and before 17F the direction of that rounding was judged,
 on one pair were never certified (not converged, or degenerate). A row that is one angle term,
 |u|·sin(φ − θ) (parallel, perpendicular, an angle, a sweep, tangency at end points), is judged divided by |u|, as
 sin(φ − θ), a function of the directions alone, so that shrinking u to nothing doesn't count as bringing it nearer. The
-first member certified is named first; the message gives its residual where the others hold.
+first member certified is named first; the message gives its residual where the others hold, and the diagnostic carries
+it as `residual`. A conflict of one constraint alone, with no others to hold first, says so: "The constraint 'p' can't
+hold: it is 30 mm from holding and can't be brought nearer; remove or change it." (before K4, "Where  hold, …", the list
+of the others empty; Swarf's request 18, where the one constraint was a perpendicular between lines drawn parallel,
+which can hold: each subset is now solved with an angle drawn far from holding turned to hold when it fails
+([solver.md](solver.md), "A turned start"), so a set that only collapsed a line isn't a conflict).
 
 This is the case of a dimension or relation too many: the rectangle with an 80° angle between bottom and left (horizontal
 and vertical make 90°), a line both horizontal and at 30° to a fixed horizontal one, a length between two fixed points,
@@ -256,10 +277,13 @@ The message says "they can't all hold near the drawing", and names the member fu
 certificate is local: a sketch whose only solution is far from where it was drawn, in another basin, could in principle
 be reported as conflicting; the "near the drawing" condition and the stall keep out the cases met in testing.
 
-**4. Neither:** 17A's failure stands. A not-converged message gains a sentence naming the smallest set the search found:
+**4. Neither:** 17A's failure stands, its ids the constraints still unmet, and the smallest set the search found is a
+warning of its own beside it, `sketching.suspected-conflict`, whose ids are that set in the order of ids (K4, Swarf's
+request 28; it was a sentence added to the error's message, and its ids added to the error's after those unmet, told
+apart only by the words):
 
-> No conflict among them is certain: 'da', 'db', 'fa' and 'fb' are the fewest constraints the solver can't meet
-> together, though they may have a solution it didn't reach from the drawing.
+> 'da', 'db', 'fa' and 'fb' are the fewest constraints the solver can't meet together, but no conflict among them is
+> certain: they may have a solution it didn't reach from the drawing.
 
 A degenerate failure caused by one constraint alone (a length of 0) stays degenerate.
 
@@ -328,6 +352,24 @@ tangencies are written at it, the position is exact and nothing is ambiguous (on
 redundant). Only tangencies are looked for: other singular configurations (three points in a line, two distances' rows
 dependent by accident) remain judged to first order, as 17B left them. (17F tests every dependency to second order:
 "Singular configurations", above.)
+
+## A side chosen (K4)
+
+A distance from a point or a line to a line, a horizontal or vertical distance, a tangency of a line and a circle, arc
+or ellipse written as a distance, and a tangency of circles one inside the other keep the side they were drawn on
+([equations.md](equations.md): "s as drawn"). Drawn on neither, within the tolerance (the point on the line, the
+circle's centre on the line, the points level for a vertical distance, the circles the same size), with a distance asked
+that isn't zero, there is no side to keep: either is as near, and the solve took the one its sign rule gives. It says so,
+`sketching.side-chosen`, one warning for each such constraint, its ids the constraint and then the entities it concerns
+(Swarf's request 25: a point held on a plate's left edge by a distance of 0, then given 5, landed 5 outside the plate,
+with nothing said):
+
+> 'd' is met on a side the solve chose: 'p' was drawn on the line of 'left', so neither side was nearer. If it is meant
+> to be on the other side, draw it a little way off on that side.
+
+Solved again from the solution, the geometry is drawn on a side, which is kept, and nothing more is said. A tangency of a
+line and a circle written at a shared point keeps its side by a check after the equations (17E); drawn on neither, there
+is no check, and the same warning is given.
 
 ## Driven dimensions
 

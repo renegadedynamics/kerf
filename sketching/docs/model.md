@@ -208,7 +208,9 @@ A success carries a `SketchSolution`:
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaxResidual`,
   `Iterations`;
-- `Issues`: what the solve reports about particular constraints or entities, with their ids;
+- `Issues`: what the solve reports, the result's `Diagnostics` again, the same list in the same order (warnings, then a
+  failure's error), each naming the constraints and entities it concerns in its `Ids` and carrying the numbers a program
+  needs in its `Values` (`SketchValues`);
 - `DegreesOfFreedom`, `IsFullyConstrained`, `FreeEntities`: how many ways the sketch can still move, and which entities
   and coordinates can ([diagnostics.md](diagnostics.md)). Rigid motions count: with nothing fixed, at least 3.
 
@@ -217,14 +219,18 @@ the solved numbers don't ([determinism.md](determinism.md)).
 
 ## What a solve reports: the `sketching.*` codes
 
-A failure's `Error` has one of these codes, a message naming the constraints or entities, and carries the last
-positions reached (`Result.TryGetInvalid`), whose `Issues` repeat the diagnostic with the ids. A success may carry
-warnings, in `Result.Diagnostics` and in `Issues`. No solve reports success for a sketch whose constraints don't hold
-(decision 1742). [diagnostics.md](diagnostics.md) gives the rules for each.
+A failure's `Error` has one of these codes, a message naming the constraints or entities, their ids as data in its
+`Ids` (Kerf's `Diagnostic.Ids`, the most concerned first), and carries the last positions reached
+(`Result.TryGetInvalid`). A success may carry warnings, in `Result.Diagnostics`. The solution's `Issues` are the same
+diagnostics. No solve reports success for a sketch whose constraints don't hold (decision 1742), and none names what
+it found only in words: every id and every number a program needs is data. [diagnostics.md](diagnostics.md) gives the
+rules for each, and which values each carries.
 
 | Code | What | From |
 |---|---|---|
-| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far, and the fewest the solver can't meet together | 17A, 17B |
+| `sketching.not-converged` | The constraints don't all hold within the tolerance, and no conflict is certain: the furthest are named, with how far; its ids are the constraints still unmet | 17A, 17B |
+| `sketching.suspected-conflict` | Beside `sketching.not-converged`, the fewest constraints the search found the solver can't meet together, no conflict among them certain (a warning; its ids are those constraints) | K4 |
+| `sketching.side-chosen` | A distance, or a tangency written as one, that keeps the side it was drawn on, drawn on neither (a point on the line it is to be a distance from, a circle's centre on the line it is to touch, points level for a vertical distance), with a distance that isn't zero: the solve chose the side (a warning) | K4 |
 | `sketching.unsatisfied` | Every equation holds but a constraint doesn't: an angle or sweep met the opposite way round, an arc's midpoint found at the opposite point, a point that must be within ends left beyond them, a tangency written at a shared point met on the other side from the one drawn (17E), a tangency of an ellipse and a curve with no point held on both (19D1) | 17A |
 | `sketching.degenerate` | The solved geometry has collapsed: a line of no length, a circle or arc of no radius, an arc whose ends meet, an ellipse of no major or minor radius (19D1), a spline whose first or last leg has no length (19D2) | 17A |
 | `sketching.conflicting` | The smallest set of constraints found that can't all hold, named, the one that can't be met given the others first (an error) | 17B |
