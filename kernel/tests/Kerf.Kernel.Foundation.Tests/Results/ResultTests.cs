@@ -168,6 +168,28 @@ public class DiagnosticValueTests
     }
 
     [Fact]
+    public void A_diagnostic_names_what_it_concerns_by_id_in_order_and_ids_take_part_in_equality()
+    {
+        // Batch K4: a sketch's constraints and entities, the most concerned first
+        Assert.Empty(TooLarge.Ids);
+        var named = TooLarge.WithIds("e3", "e1", "e2");
+        Assert.Equal(["e3", "e1", "e2"], named.Ids.ToArray());
+        Assert.Equal(named, TooLarge.WithIds(new List<string> { "e3", "e1", "e2" }));
+        Assert.Equal(named.GetHashCode(), TooLarge.WithIds(["e3", "e1", "e2"]).GetHashCode());
+        Assert.NotEqual(named, TooLarge.WithIds("e1", "e2", "e3"));
+        Assert.NotEqual(TooLarge, named);
+        // No ids equals an empty list, and the rest is kept
+        Assert.Equal(TooLarge, TooLarge with { Ids = [] });
+        Assert.Equal(TooLarge.GetHashCode(), (TooLarge with { Ids = [] }).GetHashCode());
+        Assert.Equal(TooLarge.Message, named.Message);
+        Assert.Equal(["e1"], named.WithIds("e1").Ids.ToArray());
+        // An id is never null or empty
+        KernelAssert.Throws<ArgumentException>(() => TooLarge.WithIds("a", ""));
+        KernelAssert.Throws<ArgumentException>(() => TooLarge with { Ids = [null!] });
+        KernelAssert.Throws<ArgumentNullException>(() => TooLarge.WithIds((IEnumerable<string>)null!));
+    }
+
+    [Fact]
     public void A_name_has_a_codes_form_and_a_value_is_finite()
     {
         KernelAssert.Throws<ArgumentException>(() => new DiagnosticValue("Limit", 1));

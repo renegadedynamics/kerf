@@ -35,6 +35,33 @@ public static partial class SketchCodes
     /// (sketching/docs/diagnostics.md).
     /// </summary>
     public static DiagnosticCode Ambiguous { get; } = new("sketching.ambiguous");
+
+    /// <summary>
+    /// The fewest constraints the solver can't meet together, where no conflict among them is certain (a warning, beside
+    /// the <c>sketching.not-converged</c> error, which names the constraints still unmet): <c>sketching.suspected-conflict</c>.
+    /// Its ids are those constraints in the order of their ids (ordinal); they may have a solution the solver didn't reach
+    /// from the drawing (sketching/docs/diagnostics.md, "Conflicting constraints").
+    /// </summary>
+    public static DiagnosticCode SuspectedConflict { get; } = new("sketching.suspected-conflict");
+
+    /// <summary>
+    /// A distance met on a side the solve chose (a warning): <c>sketching.side-chosen</c>. A distance, or a tangency
+    /// written as one, keeps the side it was drawn on; drawn with nothing on either side (a point on the line it is to be
+    /// a distance from, a circle's centre on the line it is to touch), it had no side to keep, and the solve took one. The
+    /// ids are the constraint, then the entities it measures; the positions solved say which side it took. To have the
+    /// other, draw the geometry a little way off on that side.
+    /// </summary>
+    public static DiagnosticCode SideChosen { get; } = new("sketching.side-chosen");
+
+    /// <summary>
+    /// A line shrunk to meet an angle (a warning): <c>sketching.line-shrunk</c>. A parallel, perpendicular, collinear, angle,
+    /// horizontal or vertical drawn more than 45° from holding is met nearest the drawing by shrinking a line rather than
+    /// turning it; where the solve left such a line under a quarter of its drawn length, and no <c>Length</c> of its own
+    /// sizes it, this says so. The ids are the line, then those constraints; it carries the lengths as drawn and as
+    /// solved (<see cref="SketchValues.DrawnLength"/>, <see cref="SketchValues.Length"/>). Judged after the solve: it
+    /// changes no number.
+    /// </summary>
+    public static DiagnosticCode LineShrunk { get; } = new("sketching.line-shrunk");
 }
 
 /// <summary>An entity that can still move in a solved sketch, and which of its coordinates can.</summary>
@@ -51,7 +78,7 @@ public sealed partial class SketchSolution
     private readonly ImmutableArray<SketchFreeEntity> _freeEntities;
 
     internal SketchSolution(ConstrainedSketch sketch, ImmutableArray<SketchMeasure> drivenValues, ImmutableArray<SketchResidual> residuals,
-                            int iterations, ImmutableArray<SketchIssue> issues, int degreesOfFreedom, ImmutableArray<SketchFreeEntity> freeEntities)
+                            int iterations, ImmutableArray<Diagnostic> issues, int degreesOfFreedom, ImmutableArray<SketchFreeEntity> freeEntities)
         : this(sketch, drivenValues, residuals, iterations, issues)
     {
         DegreesOfFreedom = degreesOfFreedom;
