@@ -45,7 +45,9 @@ public static partial class Operations
         /// <summary>
         /// A taper angle in degrees: positive narrows the extrusion away from the face, negative widens it. The sides are
         /// drafted where they are planes, cylinders or cones, which keeps sharp corners sharp, and lofted otherwise. Only
-        /// applied when extruding by an amount.
+        /// applied when extruding by an amount. Each section is the face's outline moved in (or out) with sharp corners, so
+        /// a taper past where that changes the outline's shape fails, as does one whose solid isn't the taper
+        /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, <see cref="ModelingDiagnostics.TaperInexact"/>).
         /// </summary>
         public double Taper { get; init; }
 

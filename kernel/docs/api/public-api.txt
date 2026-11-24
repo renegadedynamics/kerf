@@ -2591,6 +2591,7 @@ public static class Kerf.Offsets.OffsetOperations
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode JoinChanged { get; }
+  public static DiagnosticCode JoinRefused { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode Unverified { get; }
   public static Result<Built<Shape>> Offset2D(this Wire wire, double distance, Face plane, Offset2DOptions? options = default)
