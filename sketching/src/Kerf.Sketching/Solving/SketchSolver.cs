@@ -65,14 +65,19 @@ internal static partial class SketchSolver
             var x = (double[])outcome.X.Clone();
             foreach (var (rows, key) in Parts(system, problem.Pattern.RowVariables, turned.Rows, first))
             {
-                if (!system.TurnedParts.TryGetValue(key, out var part))
+                // A part is kept only as solved from the drawing: a solve from another start (the first certificate's
+                // second point, moved off the drawing) solves its own, never one kept from the drawing (the review of
+                // 41afeb0c4)
+                bool fromDrawing = ReferenceEquals(start, system.Start);
+                if (!fromDrawing || !system.TurnedParts.TryGetValue(key, out var part))
                 {
                     // Solved over its own variables alone, so that its cost is the part's, not the sketch's
                     var (compact, blocks, read) = Compact(system, rows);
                     var solved = Attempt(new SparseProblem(compact, blocks.Length, new KktPattern(blocks.Length, SparseProblem.RowVariables(compact))),
                                          [.. blocks.Select(v => turned.X[v])], Size(system.Start));
                     part = ([.. read.Select(k => blocks[k])], [.. read.Select(k => solved.X[k])], solved.Steps);
-                    system.TurnedParts.Add(key, part);
+                    if (fromDrawing)
+                        system.TurnedParts.Add(key, part);
                 }
 
                 steps += part.Steps;
@@ -702,6 +707,11 @@ internal static partial class SketchSolver
         if (collapsed.Count > 0)
         {
             string message = "The solved sketch has collapsed: " + string.Join("; ", collapsed.Select(c => $"'{c.Id}' {c.Why}")) + ".";
+            // A line left too short to hold its angle is most often one the dimensions leave almost nothing of: what to do
+            if (collapsed.Exists(c => shrunk.ContainsKey(c.Id) && !IsDegenerate(solved.Entity(c.Id), out _)))
+                message += " Check the dimensions that size it: where they leave a side almost nothing, make it nothing or give it room "
+                           + "(a rounded rectangle whose corner radius is a hair under half its height has sides of almost no length: make the "
+                           + "radius plainly less than half the height or, for ends that are half circles, draw a slot).";
             return Issue.Error(SketchCodes.Degenerate, message, collapsed.Select(c => c.Id));
         }
 

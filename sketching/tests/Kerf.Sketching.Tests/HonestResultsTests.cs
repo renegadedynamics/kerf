@@ -153,6 +153,9 @@ public class HonestResultsTests
         Assert.Contains("is a line the solve could leave only", result.Error.Message, StringComparison.Ordinal);
         Assert.Contains("too short to hold its angle", result.Error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("shrunk", result.Error.Message, StringComparison.Ordinal);
+        // With what a maker can do about it
+        Assert.Contains("Check the dimensions that size it", result.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("draw a slot", result.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
