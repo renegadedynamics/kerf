@@ -256,6 +256,11 @@ public sealed record Diagnostic
     /// <remarks>The operations turn the engine's failures into results; the values and evaluators refuse misuse (a
     /// direction of zero length) with .NET's exceptions, and a caller that catches one can report it the same way.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
+    /// <remarks>For layers built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with
+    /// it); an application never needs it, as every failure it meets is a result or the modelling layer's
+    /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
+    /// twins and the modelling layer checks its own arguments (decision 4104).</remarks>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static Diagnostic FromException(Exception exception) => Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(exception);
 
     /// <summary>
@@ -264,6 +269,11 @@ public sealed record Diagnostic
     /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460), or a point the solid classifier
     /// couldn't decide (one with <c>measurement.classification-unknown</c>, decision 9501).
     /// </summary>
+    /// <remarks>For layers built over the kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with
+    /// it); an application never needs it, as every failure it meets is a result or the modelling layer's
+    /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
+    /// twins and the modelling layer checks its own arguments (decision 4104).</remarks>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelFailure(Exception exception) =>
         Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException
         || exception is Kerf.Engine.Foundation.UndecidedPointException;
@@ -275,7 +285,11 @@ public sealed record Diagnostic
     /// caller's own checks or by .NET's code.
     /// </summary>
     /// <remarks>It is told by the exception's type, so it doesn't depend on where the runtime compiled the check: a check
-    /// the JIT has inlined into the caller's method throws the same exception (decision 2028).</remarks>
+    /// the JIT has inlined into the caller's method throws the same exception (decision 2028). For layers built over the
+    /// kernel (Kerf.Modeling turns the kernel's thrown refusals into its own failures with it); an application never needs it, as every failure it meets is a result or the modelling layer's
+    /// <c>ModelingException</c>. It leaves the public API once the kernel's members that throw give <see cref="Result{T}"/>
+    /// twins and the modelling layer checks its own arguments (decision 4104).</remarks>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelArgumentError(Exception exception) => exception is Kerf.Engine.Foundation.IKernelArgumentError;
 
     /// <summary>Whether this is an error.</summary>

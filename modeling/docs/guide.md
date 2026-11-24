@@ -606,7 +606,9 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
 - **Each warning reaches you once.** A warning an operation's `Result` carries is in its `Diagnostics` alone. Warnings
   raised where no result can carry them (the shorthands, `Select.New`, `Tessellate`, and an operation that then failed)
   go to every `Warnings.Capture()` scope open on the flow: `Messages` gives their words, and `Diagnostics` each as a
-  `Diagnostic` with its code and shapes, to tell them apart. Reading both the result and the scope, you see each once:
+  `Diagnostic` with its code and shapes, to tell them apart. Reading both the result and the scope, you see each once.
+  **A result's warnings are on the result:** code that takes an operation's `.Value` (or `TryGetValue`) and drops the
+  result, outside an operation that returns a result of its own, drops its warnings with it; read `Diagnostics` first.
 
 ```csharp
 using var warnings = Warnings.Capture();
