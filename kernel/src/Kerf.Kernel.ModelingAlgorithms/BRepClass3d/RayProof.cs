@@ -195,7 +195,7 @@ internal static class RayProof
     // Patches looked at in one search before the range is unproved
     private const int Budget = 20000;
 
-    // The searches whose range was unproved, and the crossings they found, on this thread: for the tests
+    // The searches whose range was unproved, and the patches searches looked at, on this thread: for the tests
     [ThreadStatic]
     internal static int s_unproved;
 
