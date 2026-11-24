@@ -351,9 +351,10 @@ An operation of Kerf.Modeling that fails in the kernel returns a failed `Result<
 - `fuse of a Box with a Cylinder failed: Some of the arguments are self-interfering shapes` (the inputs by class)
 - `extrude until / extrude failed: the geometry can't be constructed: BRepSweep_Translation::Constructor`
 
-The operations that return results are every member of `Operations` (`Fillet`, `Chamfer`, `Extrude`, `Loft`, `Revolve`,
-`Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `MakeFace`, `MakeHull`, `FullRound`, `Section`, `Trace` and the objects'
-`Make…` twins), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet`, `MaxChamfer`,
+The operations that return results are every operation in `Operations` that can fail (`Fillet`, `Chamfer`, `Extrude`,
+`Loft`, `Revolve`, `Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `Split`, `Project`, `MakeFace`, `MakeHull`,
+`FullRound`, `Section`, `Trace` and the objects' `Make…` twins; `Mirror`, `Scale`, `BoundingBox`, `ProjectPoints` and
+`ProjectWorkplane`, pure computations on a valid shape, return the value), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet`, `MaxChamfer`,
 `Measure` and the importers. The shorthands that can't return one (the operators `+ - &`, the objects' constructors such
 as `new Box(0, 1, 1)`, the properties, the topological shapes' own methods) throw `ModelingException` (an
 `InvalidOperationException`) with the same diagnostics, the kernel's failure inside (unit 10M3; batch A1 of 0.10). The

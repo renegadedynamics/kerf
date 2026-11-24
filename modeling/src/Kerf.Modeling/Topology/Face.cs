@@ -180,7 +180,9 @@ public static partial class FaceExtensions
         /// normal over the face: Convex where the surface curves away from the material (a boss, a sphere's outside), Concave
         /// where it curves into it (a hole), Smooth where it doesn't curve (a plane), and Saddle where the curvatures disagree.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The surface is degenerate everywhere it was sampled.</exception>
+        /// <exception cref="InvalidOperationException">The face is empty.</exception>
+        /// <exception cref="ModelingException">The surface is degenerate everywhere it was sampled
+        /// (<see cref="ModelingDiagnostics.NotMeasurable"/>).</exception>
         public Convexity Convexity
         {
             get
@@ -215,7 +217,8 @@ public static partial class FaceExtensions
                         kinds.Add(away ? Convexity.Convex : into ? Convexity.Concave : Convexity.Smooth);
                     }
                 if (kinds.Count == 0)
-                    throw new InvalidOperationException("the surface is degenerate everywhere it was sampled");
+                    throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
+                                            "The face has no convexity: its surface is degenerate everywhere it was sampled.", shapes: self);
                 kinds.Remove(Convexity.Smooth);
                 return kinds.Count switch
                 {

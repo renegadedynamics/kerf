@@ -312,7 +312,7 @@ public class IntroductoryExamplesTests
         var l2 = new Line(l1.PositionAt(1), l1.PositionAt(0));
         Shape sk23 = MakeFace([l1, l2]).Value;
         sk23 += new Pos(0, 35) * new Circle(25);
-        sk23 = Plane.XZ * Split(sk23, bisectBy: Plane.ZY);
+        sk23 = Plane.XZ * Split(sk23, bisectBy: Plane.ZY).Value;
         return Revolve(sk23, Axis.Z).Value;
     }
 
@@ -352,7 +352,7 @@ public class IntroductoryExamplesTests
         Shape ex27 = new Box(Length, Width, Thickness);
         var sk27 = new Plane(ex27.Faces().OrderBy(Axis.Z).First()) * new Circle(Width / 4);
         ex27 -= Extrude(sk27, -Thickness).Value;
-        return Split(ex27, new Plane(ex27.Faces().OrderBy(Axis.Y).Last()).Offset(-Width / 2));
+        return Split(ex27, new Plane(ex27.Faces().OrderBy(Axis.Y).Last()).Offset(-Width / 2)).Value;
     }
 
     // 28. Locating features based on faces

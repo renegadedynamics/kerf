@@ -614,7 +614,7 @@ public class OperationsGenericTests
         var origin = ((refPoints[0].Point.ToVector() + refPoints[1].Point.ToVector()) / 2).ToPoint();
         var xDir = refPoints.OrderBy(Axis.Y)[^1].Point - refPoints.OrderBy(Axis.Y)[0].Point;
         var workplane = ProjectWorkplane(origin, xDir, new Vector3D(1, 0, 1), 30);
-        var projection = Project(loaf.Faces().OrderBy(Axis.X)[^1], workplane);
+        var projection = Project(loaf.Faces().OrderBy(Axis.X)[^1], workplane).Value;
         Check.Is<Compound>(projection);
         Check.AlmostEqual(104.85204601097809, projection.Area, 5);
         Assert.Equal(6, projection.Edges().Count);
@@ -631,7 +631,7 @@ public class OperationsGenericTests
     [Fact]
     public void ProjectFace()
     {
-        var projection = Project(Face.MakeRect(1, 1, Plane.XY.Offset(5)), Plane.XY);
+        var projection = Project(Face.MakeRect(1, 1, Plane.XY.Offset(5)), Plane.XY).Value;
         Check.Is<Compound>(projection);
         Check.AlmostEqual(1, projection.Area, 5);
         Check.AlmostEqual(new Point3D(0, 0, 0), projection.Faces()[0].Center(), 5);
@@ -641,7 +641,7 @@ public class OperationsGenericTests
     public void ProjectEdgesKeepsOnlyFaces()
     {
         // As build123d's algebra mode, which keeps the faces of each projection
-        var projection = Project([Edge.MakeLine(new Point3D(0, 1, 2), new Point3D(3, 4, 5)), Edge.MakeLine(new Point3D(-1, 2, 3), new Point3D(-4, 5, -6))], Plane.XY);
+        var projection = Project([Edge.MakeLine(new Point3D(0, 1, 2), new Point3D(3, 4, 5)), Edge.MakeLine(new Point3D(-1, 2, 3), new Point3D(-4, 5, -6))], Plane.XY).Value;
         Check.Is<Compound>(projection);
         Assert.Empty(projection.Edges());
     }
@@ -714,7 +714,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitReturnsASketchForFaces()
     {
-        var result = Split(new Rectangle(10, 10).SingleFace(), Plane.YZ, keep: Keep.Top);
+        var result = Split(new Rectangle(10, 10).SingleFace(), Plane.YZ, keep: Keep.Top).Value;
         Check.Is<Compound>(result);
         Check.AlmostEqual(50, result.Area, 5);
     }
@@ -722,7 +722,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitReturnsACurveForEdges()
     {
-        var result = Split(Edge.MakeLine(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)), Plane.YZ, keep: Keep.Top);
+        var result = Split(Edge.MakeLine(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)), Plane.YZ, keep: Keep.Top).Value;
         Check.Is<Compound>(result);
         Check.AlmostEqual(5, result.Edges().Sum(e => e.Length), 5);
     }
@@ -730,7 +730,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitReturnsAPartForSolids()
     {
-        var result = Split(new Box(10, 10, 10).SingleSolid(), Plane.YZ, keep: Keep.Top);
+        var result = Split(new Box(10, 10, 10).SingleSolid(), Plane.YZ, keep: Keep.Top).Value;
         Check.Is<Compound>(result);
         Check.AlmostEqual(500, result.Volume, 5);
     }
@@ -738,7 +738,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitKeepingBothHalves()
     {
-        var result = Split(new Rectangle(10, 10).SingleFace(), Plane.YZ, keep: Keep.Both);
+        var result = Split(new Rectangle(10, 10).SingleFace(), Plane.YZ, keep: Keep.Both).Value;
         Check.Is<Compound>(result);
         Assert.Equal(2, result.Faces().Count);
         Check.AlmostEqual(100, result.Area, 5);
@@ -747,7 +747,7 @@ public class OperationsGenericTests
     [Fact]
     public void SplitByFace()
     {
-        var result = Split(new Box(10, 10, 10), Face.MakeRect(20, 20), keep: Keep.Bottom);
+        var result = Split(new Box(10, 10, 10), Face.MakeRect(20, 20), keep: Keep.Bottom).Value;
         Check.AlmostEqual(500, result.Volume, 5);
     }
 

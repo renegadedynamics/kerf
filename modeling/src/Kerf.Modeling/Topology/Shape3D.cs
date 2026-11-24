@@ -186,6 +186,9 @@ public static partial class Shape3DExtensions
             if (!self.IsValid)
                 throw new ArgumentException("Invalid Shape");
             var edges = edgeList.Select(e => e).ToList();
+            // No edges is misuse, as for FilletSizeLimit, rather than the kernel's own argument error
+            if (edges.Count == 0)
+                throw new ArgumentException("No edges are given.", nameof(edgeList));
             // As Fillet's: the selection's failure, where the kernel refused the argument
             if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to fillet") is { } foreign)
                 return Result<double>.Failure(foreign.Diagnostics);
@@ -212,6 +215,8 @@ public static partial class Shape3DExtensions
             if (!self.IsValid)
                 throw new ArgumentException("Invalid Shape");
             var edges = edgeList.Select(e => e).ToList();
+            if (edges.Count == 0)
+                throw new ArgumentException("No edges are given.", nameof(edgeList));
             if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to chamfer") is { } foreign)
                 return Result<double>.Failure(foreign.Diagnostics);
             return Shape3DExtensions.Largest(self.AsShape().ChamferSizeLimit(edges), d => self.AsShape().Chamfer(edges, d).IsSuccess,
@@ -251,7 +256,14 @@ public static partial class Shape3DExtensions
                 throw Failures.Failed(made.Diagnostics);
             // OCCT can report success and still hand back a null shape
             if (!made.TryGetValue(out var thick) || thick.Shape.IsNull)
+            {
+                // The kernel's thick solid made nothing: its plain offset by the same says why where a face is moved past its
+                // centre, with the most that fits as its limit
+                var offset = self.AsShape().Offset(thickness, options);
+                if (PassedACentre(offset))
+                    throw Failures.Failed(offset.Diagnostics);
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. An alternative kind may resolve this error.");
+            }
             var shellShape = thick.Shape;
             if (faceList.Count > 0)
                 return (shellShape);

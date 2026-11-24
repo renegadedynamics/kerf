@@ -82,7 +82,7 @@ public static partial class Operations
         Offset(Shapes(objects), amount, options);
 
     /// <inheritdoc cref="Project(IEnumerable{Shape}, Plane)"/>
-    public static ModelShape Project<T>(IEnumerable<T> objects, Plane workplane) where T : IShape => Project(Shapes(objects), workplane);
+    public static Result<ModelShape> Project<T>(IEnumerable<T> objects, Plane workplane) where T : IShape => Project(Shapes(objects), workplane);
 
     /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
     public static ModelShape Scale<T>(IEnumerable<T> objects, double by = 1, Point3D? about = null) where T : IShape => Scale(Shapes(objects), by, about);
@@ -91,10 +91,10 @@ public static partial class Operations
     public static ModelShape Scale<T>(IEnumerable<T> objects, Vector3D by, Point3D? about = null) where T : IShape => Scale(Shapes(objects), by, about);
 
     /// <inheritdoc cref="Split(IEnumerable{Shape}, Plane?, Keep)"/>
-    public static ModelShape Split<T>(IEnumerable<T> objects, Plane? bisectBy = null, Keep keep = Keep.Top) where T : IShape => Split(Shapes(objects), bisectBy, keep);
+    public static Result<ModelShape> Split<T>(IEnumerable<T> objects, Plane? bisectBy = null, Keep keep = Keep.Top) where T : IShape => Split(Shapes(objects), bisectBy, keep);
 
     /// <inheritdoc cref="Split(IEnumerable{Shape}, IShape2D, Keep)"/>
-    public static ModelShape Split<T>(IEnumerable<T> objects, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape => Split(Shapes(objects), bisectBy, keep);
+    public static Result<ModelShape> Split<T>(IEnumerable<T> objects, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape => Split(Shapes(objects), bisectBy, keep);
 
     /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, SweepOptions?)"/>
     public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, SweepOptions? options = null) where T : IShape =>
@@ -654,20 +654,30 @@ public static partial class Operations
 
     /// <summary>
     /// Edges, wires and faces projected onto a workplane, along its normal, in the workplane's local coordinates. As in
-    /// build123d's algebra mode, the faces of the projection are kept, so edges and wires project to an empty Curve.
+    /// build123d's algebra mode, the faces of the projection are kept, so edges and wires alone project to nothing, which is a
+    /// failure (<see cref="ModelingDiagnostics.NothingProjected"/>) rather than an empty Curve.
     /// Points are projected with <see cref="ProjectPoints(IEnumerable{Point3D}, Plane)"/>.
     /// </summary>
-    /// <returns>A Sketch or Curve when the objects are all 2D or 1D; otherwise a Compound.</returns>
+    /// <returns>
+    /// A Sketch or Curve when the objects are all 2D or 1D, otherwise a Compound; or a failure,
+    /// <see cref="ModelingDiagnostics.NothingProjected"/>, where the objects aren't empty and nothing projects from them (a
+    /// solid, or edges and wires alone), rather than an empty result that looks like a projection of nothing.
+    /// </returns>
     /// <exception cref="ArgumentException">No objects are given, or one of them is a vertex.</exception>
-    public static ModelShape Project(IEnumerable<Shape> objects, Plane workplane)
+    public static Result<ModelShape> Project(IEnumerable<Shape> objects, Plane workplane)
     {
-        // Phase 5: in builder mode the workplane defaults to the builder's, BuildLine and BuildSketch keep the projection
-        // in their local coordinates, and BuildPart projects its pending objects onto its part (a target)
         if (objects is null)
             throw new ArgumentException("No object to project");
         var objectList = objects.ToList();
         if (objectList.Any(o => !o.IsNull && o.IsVertex()))
             throw new ArgumentException("Vertices are projected with ProjectPoints");
+        return Failures.TryWarned(null, () => ProjectCore(objectList, workplane));
+    }
+
+    private static ModelShape ProjectCore(List<Shape> objectList, Plane workplane)
+    {
+        // Phase 5: in builder mode the workplane defaults to the builder's, BuildLine and BuildSketch keep the projection
+        // in their local coordinates, and BuildPart projects its pending objects onto its part (a target)
         if (objectList.Count > 0 && objectList.All(o => o.IsEmpty))
             // Nothing projects to nothing, of the same dimension
             return NothingOf(objectList[0].Dim);
@@ -680,7 +690,9 @@ public static partial class Operations
             throw new ArgumentException("A target object could not be determined");
 
         var projectedShapes = new List<Shape>();
-        foreach (var obj in objectList.Where(o => o.IsFace()).Concat(objectList.Where(o => o.IsEdge() || o.IsWire())))
+        // A sketch or curve holds its faces and edges in a compound: theirs are what project
+        var pieces = objectList.Where(o => !TopoUtil.IsNothing(o)).SelectMany(o => o.IsCompound() ? TopoUtil.TopLevelShapes(o) : [o]).ToList();
+        foreach (var obj in pieces.Where(o => o.IsFace()).Concat(pieces.Where(o => o.IsEdge() || o.IsWire())))
         {
             var objToScreen = (target.Center() - obj.Center()).Normalized();
             var direction = workplane.FromLocalCoords(objToScreen.ToPoint()).Z < 0 ? -workplane.ZDir : workplane.ZDir;
@@ -693,6 +705,13 @@ public static partial class Operations
             projectedShapes.AddRange(projection.Select(f => (Shape)f));
         }
 
+        // Something given that projects to nothing would look like a projection of nothing: said, with what was given
+        if (projectedShapes.Count == 0 && objectList.Any(o => !TopoUtil.IsNothing(o)))
+            throw Failures.Expected(ModelingDiagnostics.NothingProjected,
+                "Nothing projects from what was given: only faces project to something, and these are "
+                + string.Join(", ", objectList.Where(o => !TopoUtil.IsNothing(o)).Select(o => TopoUtil.KindName(o)).Distinct())
+                + ". Project a part's or a sketch's faces.",
+                shapes: [.. objectList.Where(o => !TopoUtil.IsNothing(o))]);
         var result = Compound.Make(projectedShapes);
         if (objectList.All(o => o.Dim == 2))
             return new Sketch(result);
@@ -702,7 +721,7 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Project(IEnumerable{Shape}, Plane)"/>
-    public static ModelShape Project(Shape obj, Plane workplane) => Project([obj], workplane);
+    public static Result<ModelShape> Project(Shape obj, Plane workplane) => Project([obj], workplane);
 
     /// <summary>
     /// Points projected onto a workplane along its normal, in the workplane's local coordinates (build123d's
@@ -768,36 +787,53 @@ public static partial class Operations
     /// <summary>
     /// The objects split by a plane (by default Plane.XZ), keeping the pieces on top of it, beneath it, or both.
     /// </summary>
-    /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
-    /// <exception cref="ArgumentException">No objects are given.</exception>
-    public static ModelShape Split(IEnumerable<Shape> objects, Plane? bisectBy = null, Keep keep = Keep.Top)
+    /// <returns>
+    /// A Part, Sketch or Curve when the objects are all 3D, 2D or 1D, otherwise a Compound; or a failure where the split
+    /// can't be made, with the kernel's code. An object wholly on one side of the plane is kept whole on that side (or
+    /// nothing is kept of it on the other).
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="objects"/> is null.</exception>
+    public static Result<ModelShape> Split(IEnumerable<Shape> objects, Plane? bisectBy = null, Keep keep = Keep.Top)
     {
+        ArgumentNullException.ThrowIfNull(objects);
         var plane = bisectBy ?? Plane.XZ;
-        return SplitCore(objects, keep, o => o.Split(plane, keep), o => o.SplitBoth(plane));
+        return Failures.TryWarned(null, () => SplitCore(objects, keep, null, o => o.Split(plane, keep), o => o.SplitBoth(plane)));
     }
 
     /// <summary>The objects split by a face or shell, keeping the pieces on top of it, beneath it, or both.</summary>
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, Plane?, Keep)"/>
-    public static ModelShape Split(IEnumerable<Shape> objects, IShape2D bisectBy, Keep keep = Keep.Top) =>
-        SplitCore(objects, keep, o => o.Split(bisectBy.AsShape(), keep), o => o.SplitBoth(bisectBy.AsShape()));
+    /// <returns>
+    /// As the plane's form; or a failure, <see cref="ModelingDiagnostics.NotSplit"/>, where the face or shell doesn't reach an
+    /// object: a finite splitter that misses it has no top or bottom to keep, so nothing is said to be on either side.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="objects"/> or <paramref name="bisectBy"/> is null.</exception>
+    public static Result<ModelShape> Split(IEnumerable<Shape> objects, IShape2D bisectBy, Keep keep = Keep.Top)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+        ArgumentNullException.ThrowIfNull(bisectBy);
+        return Failures.TryWarned(null, () => SplitCore(objects, keep, bisectBy.AsShape(), o => o.Split(bisectBy.AsShape(), keep),
+                                                        o => o.SplitBoth(bisectBy.AsShape())));
+    }
 
     /// <inheritdoc cref="Split(IEnumerable{Shape}, Plane?, Keep)"/>
-    public static ModelShape Split(Shape obj, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([obj], bisectBy, keep);
+    public static Result<ModelShape> Split(Shape obj, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([obj], bisectBy, keep);
 
     /// <inheritdoc cref="Split(IEnumerable{Shape}, IShape2D, Keep)"/>
-    public static ModelShape Split(Shape obj, IShape2D bisectBy, Keep keep = Keep.Top) => Split([obj], bisectBy, keep);
+    public static Result<ModelShape> Split(Shape obj, IShape2D bisectBy, Keep keep = Keep.Top) => Split([obj], bisectBy, keep);
 
-    private static ModelShape SplitCore(IEnumerable<Shape> objects, Keep keep, Func<Shape, ShapeList<Shape>> split,
+    private static ModelShape SplitCore(IEnumerable<Shape> objects, Keep keep, Shape? splitter, Func<Shape, ShapeList<Shape>> split,
                                       Func<Shape, (ShapeList<Shape> Top, ShapeList<Shape> Bottom)> splitBoth)
     {
         // Phase 5: in builder mode the objects default to the builder's object and the result replaces it by default;
         // BuildSheet splits faces of its sheet
-        if (objects is null)
-            throw new ArgumentNullException(nameof(objects));
         var objectList = objects.ToList();
         var newObjects = new List<Shape>();
         foreach (var obj in objectList)
         {
+            // A face or shell that misses an object has no sides there: which side it's on would be a guess
+            if (splitter is { } by && !TopoUtil.IsNothing(obj) && obj.DistanceTo(by) > Constants.Tolerance)
+                throw Failures.Expected(ModelingDiagnostics.NotSplit,
+                    $"The face or shell to split by doesn't reach the {TopoUtil.KindName(obj)}, so it has no side to keep: move it to cross it, or split by a plane.",
+                    shapes: [obj, by]);
             // A side with nothing on it adds nothing
             if (keep == Keep.Both)
             {
@@ -850,18 +886,8 @@ public static partial class Operations
 
     internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, SweepOptions? options)
     {
-        Wire pathWire;
-        try
-        {
-            pathWire = Wire.Make(path);
-        }
-        catch (ArgumentException e) when (!Diagnostic.IsKernelFailure(e))
-        {
-            // Edges a caller drew that don't meet end to end: a failure of the geometry, not misuse
-            throw Failures.Expected(ModelingDiagnostics.PathNotJoined, "The path's edges don't join end to end into one wire.",
-                                    inner: e, shapes: [.. path.Select(p => (Shape)p)]);
-        }
-        return SweepCore(sections, pathWire, options ?? SweepOptions.Default);
+        // Edges that don't join fail in Wire.Make with modeling.path-not-joined, as for every operation that joins edges
+        return SweepCore(sections, Wire.Make(path), options ?? SweepOptions.Default);
     }
 
     /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, SweepOptions?)"/>

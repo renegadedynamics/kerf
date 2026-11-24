@@ -46,9 +46,10 @@ runs are quick.
    to each.
 2. **Shapes never change.** Every operation returns a new shape. `part.Moved(…)`, `part.Rotate(…)`, `WithLabel(…)`
    are copies; there's no `shape.location = …`.
-3. **Operations that can fail return `Result<T>`.** Everything in `Operations` (fillet, chamfer, offset, hollow, loft,
-   sweep, extrude, revolve, draft, thicken, `MakeFace`, `MakeHull`, `Section`, `Trace`…), the imports and exports, and
-   a kept `Selector`'s `Apply` return a `Result`, never throw for a failure a caller should expect. Check it
+3. **Operations that can fail return `Result<T>`.** Every operation in `Operations` that can fail (fillet, chamfer,
+   offset, hollow, loft, sweep, extrude, revolve, draft, thicken, split, project, `MakeFace`, `MakeHull`, `Section`,
+   `Trace`…), the imports and exports, and a kept `Selector`'s `Apply` return a `Result`; the few that are pure
+   computations on a valid shape (`Mirror`, `Scale`, `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`) return the value. None throws for a failure a caller should expect. Check it
    (section 6). Only misuse throws .NET's exceptions (a null, a NaN, a size out of range, the wrong kind of shape), and
    cancellation `OperationCanceledException`.
 4. **Operators, constructors and properties can't return a `Result`,** so each is a shorthand of one that does and

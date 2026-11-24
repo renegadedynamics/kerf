@@ -35,7 +35,8 @@
 - **Breaking: `ModelingDiagnostics.TryGetInvalid(Exception, out Shape)` is removed** (decision 4104). **What a caller
   does:** `catch (ModelingException e) when (e.TryGetInvalid(out var invalid))`, which is the same.
 - **Breaking: `Operations.MakeFace`, `MakeHull`, `FullRound`, `Section` and `Trace` return `Result<Sketch>`** (decision
-  4105), so everything in `Operations` returns a result. `MakeFace` of curves that don't close fails with the new
+  4105), so every operation in `Operations` that can fail returns a result (the pure computations `Mirror`, `Scale`,
+  `BoundingBox`, `ProjectPoints` and `ProjectWorkplane` return the value). `MakeFace` of curves that don't close fails with the new
   `modeling.loop-not-closed` (`ModelingDiagnostics.LoopNotClosed`), saying where the loop is open and carrying the
   curves, where it threw `ArgumentException` "Face can only be created with closed wires"; `modeling.curves-left-out`
   and `modeling.loop-touches-itself` are failures, where they were thrown. `FullRound` where the geometry takes no full
@@ -109,6 +110,18 @@
   `ArgumentOutOfRangeException` (zero threw `ArgumentException`, a negative width succeeded). `Part.FilletSizeLimit` and
   `ChamferSizeLimit` of another copy's edges throw `ModelingException` with `modeling.foreign-selection`, as `Fillet`
   fails, rather than the kernel's argument error.
+- **Breaking: edges that don't join fail once, in `Wire.Make`, with `modeling.path-not-joined`** (decision 4114), where
+  it threw `ArgumentException` "Edges are disconnected": every `Sweep` form and `Offset` of a curve fail with it.
+  **What a caller does:** read the result, or catch `ModelingException`.
+- **Breaking: `Split` and `Project` return results** (decision 4114). `Split` by a face or shell that doesn't reach the
+  object fails with the new `modeling.not-split` (it gave nothing). `Project` projects a sketch's or curve's faces and
+  edges (it passed over them) and fails with the new `modeling.nothing-projected` where nothing projects from what was
+  given (a part's solids, or edges alone), where it gave an empty assembly or curve. **What a caller does:** `.Value`, or
+  read the result; project a part's faces.
+- **`MaxFillet`/`MaxChamfer` of no edges throw `ArgumentException`** (it was the kernel's internal argument exception),
+  **`Hollow` too thick for a curved face fails with the kernel's `offset.too-large`**, the most that fits as its limit
+  (it said the kernel made no shape), and **`Thicken` of zero or not a number throws `ArgumentOutOfRangeException`**
+  (it failed with `kernel.invalid-argument`) (decision 4114).
 - **`Selector.For` passes over a selector it found that then doesn't apply** (decision 4101), where it threw: it gives
   the others.
 - **The API record prints generic constraints, tuple element names and a type parameter's `?` exactly** (decision 4112):

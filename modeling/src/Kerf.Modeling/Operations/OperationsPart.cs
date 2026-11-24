@@ -512,12 +512,18 @@ public static partial class Operations
     /// says which way is up.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="toThicken"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="amount"/> is zero or not a number.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toThicken"/> has no faces but
     /// isn't empty, carrying what it has.
     /// </returns>
-    public static Result<Part> Thicken(Shape toThicken, double amount, ThickenOptions? options = null) =>
-        Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
+    public static Result<Part> Thicken(Shape toThicken, double amount, ThickenOptions? options = null)
+    {
+        // A thickness of nothing, or not a number, is misuse, checked first as Hollow checks it
+        if (!double.IsFinite(amount) || amount == 0)
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+        return Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
+    }
 
     internal static Part ThickenOrThrow(Shape toThicken, double amount, ThickenOptions? options)
     {

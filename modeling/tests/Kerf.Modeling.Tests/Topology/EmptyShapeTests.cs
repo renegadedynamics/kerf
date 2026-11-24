@@ -422,8 +422,8 @@ public class EmptyShapeOperationsTests
             ("offset sketch", () => Ops.Offset(new Sketch(), 1).Value, typeof(Sketch)),
             ("mirror", () => Ops.Mirror(new Part(), Plane.XY), typeof(Part)),
             ("scale", () => Ops.Scale(new Part(), 2), typeof(Part)),
-            ("split", () => Ops.Split(new Part(), Plane.XY), typeof(Part)),
-            ("project", () => Ops.Project(default(Face), Plane.XY), typeof(Assembly)),   // a null shape has no dimension
+            ("split", () => Ops.Split(new Part(), Plane.XY).Value, typeof(Part)),
+            ("project", () => Ops.Project(default(Face), Plane.XY).Value, typeof(Assembly)),   // a null shape has no dimension
             ("section", () => Ops.Section(new Part(), Plane.XY).Value, typeof(Sketch)),
             ("thicken", () => Ops.Thicken(new Sketch(), 1).Value, typeof(Part)),
             ("sweep", () => Ops.Sweep(new Sketch(), line).Value, typeof(Part)),

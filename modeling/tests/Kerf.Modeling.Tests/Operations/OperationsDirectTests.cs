@@ -181,9 +181,9 @@ public class OperationsDirectTests
     {
         Solid cube = Solid.MakeBox(2, 2, 2, new Plane(new Point3D(-1, -1, -1)));
         Face cutter = Face.MakeRect(10, 10, Plane.XY);
-        ModelShape top = Split(new List<Shape> { cube }, cutter, Keep.Top);
-        ModelShape bottom = Split(new List<Shape> { cube }, cutter, Keep.Bottom);
-        ModelShape both = Split(new List<Shape> { cube }, cutter, Keep.Both);
+        ModelShape top = Split(new List<Shape> { cube }, cutter, Keep.Top).Value;
+        ModelShape bottom = Split(new List<Shape> { cube }, cutter, Keep.Bottom).Value;
+        ModelShape both = Split(new List<Shape> { cube }, cutter, Keep.Both).Value;
         Assert.Equal(4, top.Volume, 6);
         Assert.Equal(4, bottom.Volume, 6);
         Assert.Equal(8, both.Volume, 6);
@@ -198,8 +198,8 @@ public class OperationsDirectTests
     {
         Solid cube = Solid.MakeBox(2, 2, 2);
         Face below = Face.MakeRect(10, 10, Plane.XY.Offset(-5));
-        Assert.Equal(8, Split(new List<Shape> { cube }, below, Keep.Top).Volume, 6);
-        Assert.True(Split(new List<Shape> { cube }, below, Keep.Bottom).IsEmpty);
+        Assert.Equal(8, Split(new List<Shape> { cube }, below, Keep.Top).Value.Volume, 6);
+        Assert.True(Split(new List<Shape> { cube }, below, Keep.Bottom).Value.IsEmpty);
     }
 
     // ---- Revolve ----

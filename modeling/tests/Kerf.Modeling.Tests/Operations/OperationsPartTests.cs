@@ -469,9 +469,9 @@ public class OperationsPartTests
     [Fact]
     public void SplitSphere()
     {
-        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), keep: Keep.Top).Volume, 5);
-        Assert.Equal(2, Split(new Sphere(10), keep: Keep.Both).Solids().Count);
-        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), bisectBy: Plane.YZ, keep: Keep.Top).Volume, 5);
+        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), keep: Keep.Top).Value.Volume, 5);
+        Assert.Equal(2, Split(new Sphere(10), keep: Keep.Both).Value.Solids().Count);
+        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), bisectBy: Plane.YZ, keep: Keep.Top).Value.Volume, 5);
     }
 
     [Fact]
@@ -479,7 +479,7 @@ public class OperationsPartTests
     {
         var obj = new Box(1, 1, 1);
         var filleted = Fillet(obj, obj.Edges().GroupBy(Axis.Z).Last(), 0.1).Value;
-        var right = Split(filleted, bisectBy: Plane.YZ, keep: Keep.Top);
+        var right = Split(filleted, bisectBy: Plane.YZ, keep: Keep.Top).Value;
         Assert.True(right.Volume < filleted.Volume);
     }
 

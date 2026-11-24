@@ -106,7 +106,9 @@ public static partial class ShapeExtensions
         /// classified by the edges meeting there, Convex where every crease is convex, Concave where every crease is
         /// concave, and Saddle where both kinds meet.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The vertex's face or edges can't be classified.</exception>
+        /// <exception cref="InvalidOperationException">The vertex wasn't selected from a shape, or isn't part of it.</exception>
+        /// <exception cref="ModelingException">An edge at the vertex has no crease to classify
+        /// (<see cref="ModelingDiagnostics.NotMeasurable"/>).</exception>
         public Convexity ConvexityOf(Vertex vertex, Face? through = null) => VertexExtensions.ConvexityIn(vertex, self.AsShape(), through);
 
         /// <summary>The convexity of a face, edge or vertex of this shape, as its kind has one.</summary>

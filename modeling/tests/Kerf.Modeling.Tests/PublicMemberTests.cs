@@ -227,15 +227,15 @@ public class PublicMemberTests
 
         var curve = new Curve([Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(3, 0, 0))]);
         Assert.Equal(-3, Mirror(curve, Plane.YZ).Bounds().Min.X, 6);
-        Assert.Equal(2, Len(Split(curve, Plane.XZ.Offset(10), Keep.Bottom)), 6);
+        Assert.Equal(2, Len(Split(curve, Plane.XZ.Offset(10), Keep.Bottom).Value), 6);
         Assert.True(Offset(curve, 1, new OffsetOptions { Closed = false }).IsSuccess);
 
         Face cutter = new Rectangle(20, 20).Faces()[0];
-        Assert.Equal(4, Split((Shape)box, cutter, Keep.Top).Volume, 6);
-        Assert.Equal(2, Len(Split(new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 2))]), cutter, Keep.Top)), 6);
+        Assert.Equal(4, Split((Shape)box, cutter, Keep.Top).Value.Volume, 6);
+        Assert.Equal(2, Len(Split(new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 2))]), cutter, Keep.Top).Value), 6);
         Sketch vertical = new Rotation(90, 0, 0) * (Sketch)new Rectangle(2, 2);
-        Assert.Equal(2, Split(vertical, Plane.XY, Keep.Top).Area, 6);
-        Assert.Equal(2, Split(vertical, cutter, Keep.Top).Area, 6);
+        Assert.Equal(2, Split(vertical, Plane.XY, Keep.Top).Value.Area, 6);
+        Assert.Equal(2, Split(vertical, cutter, Keep.Top).Value.Area, 6);
 
         Edge path = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 4));
         Assert.Equal(4 * 4, Sweep((Shape)new Rectangle(2, 2), path, new Kerf.Modeling.Operations.SweepOptions { IsFrenet = true }).Value.Volume, 3);

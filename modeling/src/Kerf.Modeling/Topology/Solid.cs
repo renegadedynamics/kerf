@@ -355,7 +355,9 @@ public static partial class SolidExtensions
         /// <exception cref="ModelingException">The surface can't be thickened (<see cref="ModelingDiagnostics.ThickenFailed"/>,
         /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(Shape, double, Operations.ThickenOptions?)"/>.</exception>
         public static Solid Thicken(IShape2D surface, double depth, Vector3D? normalOverride = null) =>
-            Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(surface, depth, normalOverride));
+            double.IsFinite(depth) && depth != 0
+                ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(surface, depth, normalOverride))
+                : throw new ArgumentOutOfRangeException(nameof(depth), depth, "A thickness must be a non-zero number.");
     }
 
 

@@ -342,9 +342,10 @@ Unit 10M2 redesigned the layer's public API for .NET users (kernel decisions 157
   caller should expect returns a `Result<T>` whose failure's diagnostics carry codes: the kernel's
   (`boolean.self-interfering-shape`), or the layer's own (`ModelingDiagnostics`: `modeling.fillet-failed`,
   `chamfer-failed`, `offset-failed`, `loft-failed`, `thicken-failed`, `draft-failed`, `spline-failed`) followed by the
-  kernel's that led to it. They are every member of `Operations` (`Fillet`, `Chamfer`, `Extrude`, `Loft`, `Revolve`,
-  `Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `MakeFace`, `MakeHull`, `FullRound`, `Section`, `Trace`, the objects'
-  `Make…` twins), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet` and `MaxChamfer`,
+  kernel's that led to it. They are every operation in `Operations` that can fail (`Fillet`, `Chamfer`, `Extrude`, `Loft`,
+  `Revolve`, `Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `Split`, `Project`, `MakeFace`, `MakeHull`, `FullRound`,
+  `Section`, `Trace`, the objects' `Make…` twins; the pure computations on a valid shape, `Mirror`, `Scale`,
+  `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`, return the value), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet` and `MaxChamfer`,
   `Measure`, and the importers. A chain of them reads as a
   LINQ query (`from … in … select …`) or with `Bind` and `Map`; `Match` turns the result into one value either way, as
   a cell needs. Misuse throws .NET's argument exceptions (a null operand: `ArgumentNullException`), and reading a

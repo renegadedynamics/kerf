@@ -179,9 +179,24 @@ public static class ModelingDiagnostics
     /// <c>modeling.extrude-failed</c>.</summary>
     public static DiagnosticCode ExtrudeFailed { get; } = new("modeling.extrude-failed");
 
-    /// <summary>A sweep's path edges don't join end to end into one wire; they are the diagnostic's shapes:
-    /// <c>modeling.path-not-joined</c>.</summary>
+    /// <summary>
+    /// Edges that must join end to end into one wire don't: a sweep's path (every form of <c>Sweep</c>), a curve's offset,
+    /// <c>Wire.Make</c>. The edges are the diagnostic's shapes, the kernel's <c>construction.disconnected-wire</c> after it:
+    /// <c>modeling.path-not-joined</c>.
+    /// </summary>
     public static DiagnosticCode PathNotJoined { get; } = new("modeling.path-not-joined");
+
+    /// <summary>
+    /// A face or shell given to <c>Split</c> doesn't reach an object, so it has no top or bottom there to keep; the object and
+    /// the splitter are the diagnostic's shapes: <c>modeling.not-split</c>.
+    /// </summary>
+    public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
+
+    /// <summary>
+    /// <c>Project</c> made nothing of what it was given: in algebra mode only faces project to something, so solids, shells,
+    /// edges and wires alone give nothing; what was given is the diagnostic's shapes: <c>modeling.nothing-projected</c>.
+    /// </summary>
+    public static DiagnosticCode NothingProjected { get; } = new("modeling.nothing-projected");
 
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");

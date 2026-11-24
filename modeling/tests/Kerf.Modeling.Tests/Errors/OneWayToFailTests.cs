@@ -218,4 +218,62 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection, Assert.Throws<ModelingException>(() => box.FilletSizeLimit(copy.Edges())).Error.Code);
         Assert.Throws<InvalidOperationException>(() => new Part().FilletSizeLimit(box.Edges()));
     }
+
+    // ---- round 3: gaps said once, Split and Project results, quiet results made loud ----
+
+    private static Curve Gapped => new Curve([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10)),
+                                             Edge.MakeLine(new Point3D(0, 0, 11), new Point3D(0, 0, 20))]);
+
+    [Fact]
+    public void Edges_that_dont_join_fail_the_same_in_every_form()
+    {
+        Shape gapped = Gapped;
+        Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], gapped).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep(new Circle(1), gapped).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], Gapped.Edges()).Error!.Code);
+        var flat = new Curve([Edge.MakeLine(P(0, 0), P(10, 0)), Edge.MakeLine(P(11, 0), P(20, 0))]);
+        Assert.Equal(ModelingDiagnostics.PathNotJoined, Offset(flat, 1).Error!.Code);
+        var thrown = Assert.Throws<ModelingException>(() => Wire.Make(Gapped.Edges()));
+        Assert.Equal(ModelingDiagnostics.PathNotJoined, thrown.Error.Code);
+        Assert.Equal(2, thrown.Error.Shapes.Length);
+    }
+
+    [Fact]
+    public void A_split_is_a_result_and_a_splitter_that_misses_fails()
+    {
+        var box = new Box(10, 10, 10);
+        Result<Part> halved = Split(box, Plane.XY);
+        Assert.Equal(500, halved.Value.Volume, 6);
+        // A finite face that misses the box has no side of it to keep: a failure, where it gave 0 solids
+        var away = new Pos(100, 0, 0) * Face.MakeRect(5, 5);
+        var missed = Split(box, away);
+        Assert.Equal(ModelingDiagnostics.NotSplit, missed.Error!.Code);
+        Assert.Equal(2, missed.Error.Shapes.Length);
+    }
+
+    [Fact]
+    public void A_projection_of_nothing_fails_saying_why()
+    {
+        var projected = Project(new Box(10, 10, 10), Plane.XY);
+        Assert.Equal(ModelingDiagnostics.NothingProjected, projected.Error!.Code);
+        Assert.Contains("only faces project", projected.Error.Message, StringComparison.Ordinal);
+        // A sketch's faces, held in a compound, project
+        var sketch = Plane.XZ * new Rectangle(4, 2);
+        Assert.NotEmpty(Project(sketch, Plane.XY.Offset(-10)).Value.Faces());
+    }
+
+    [Fact]
+    public void Quiet_results_are_loud()
+    {
+        var box = new Box(20, 20, 20);
+        Assert.Throws<ArgumentException>(() => box.MaxFillet([]));
+        Assert.Throws<ArgumentException>(() => box.MaxChamfer([]));
+        // A sphere of radius 5 hollowed by 6: the kernel's reason, with the most that fits
+        var hollowed = Hollow(new Sphere(5), -6);
+        Assert.Equal(global::Kerf.Offsets.OffsetOperations.TooLarge, hollowed.Error!.Code);
+        Assert.True(hollowed.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(5, most, 6);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Thicken(Face.MakeRect(5, 5), 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Solid.Thicken(Face.MakeRect(5, 5), double.NaN));
+    }
 }
