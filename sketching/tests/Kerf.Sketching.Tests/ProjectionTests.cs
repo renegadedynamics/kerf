@@ -370,7 +370,7 @@ public class ProjectionTests
         var r = sketch.MinorRadius("b", "t", 3).Solve();
         Assert.Equal(SketchCodes.Conflicting, r.Error!.Code);
         Assert.True(r.TryGetInvalid(out var s));
-        Assert.Equal(["b", "t"], s.Issues[0].Ids.ToArray());
+        Assert.Equal(["b", "t"], s.Issues[^1].Ids.ToArray());
         Assert.Throws<ArgumentException>(() => sketch.WithMinorRadius("t", 3));
     }
 
@@ -389,7 +389,7 @@ public class ProjectionTests
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var reached));
-        var issue = reached.Issues[0];
+        var issue = reached.Issues[^1];
         Assert.Equal(["d", "corner", "front"], issue.Ids.ToArray());
         Assert.Equal("The constraint 'd' conflicts with the projected geometry 'corner' and 'front', which doesn't move: they can't all hold. "
                      + "Where the projected geometry stays, 'd' is 5 mm from holding and can't be brought nearer; remove or change 'd'.", issue.Message);
@@ -405,7 +405,7 @@ public class ProjectionTests
             .Horizontal("h", "s").Solve();
         Assert.Equal(SketchCodes.Conflicting, slanted.Error!.Code);
         Assert.True(slanted.TryGetInvalid(out var s));
-        Assert.Equal(["h", "s"], s.Issues[0].Ids.ToArray());
+        Assert.Equal(["h", "s"], s.Issues[^1].Ids.ToArray());
     }
 
     [Fact]
