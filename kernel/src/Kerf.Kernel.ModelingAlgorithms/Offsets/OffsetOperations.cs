@@ -28,7 +28,8 @@ public sealed record OffsetOptions
     // side of the shape, and removes nothing), so an option for either could only give something other than what was asked
 
     /// <summary>How the gaps between the offset faces are filled: arcs (pipes and spheres), or by extending and
-    /// intersecting them. <see cref="JoinKind.Tangent"/> is refused (<see cref="OffsetOperations.JoinRefused"/>).</summary>
+    /// intersecting them. <see cref="JoinKind.Tangent"/> is refused (<see cref="OffsetOperations.JoinRefused"/>), and a value
+    /// that isn't one of <see cref="JoinKind"/>'s throws <see cref="ArgumentOutOfRangeException"/>.</summary>
     public JoinKind Join { get; init; } = JoinKind.Arc;
 
     /// <summary>Intersect every pair of offset faces, not only adjacent ones.</summary>
@@ -48,7 +49,8 @@ public sealed record Offset2DOptions
     public static Offset2DOptions Default { get; } = new();
 
     /// <summary>How the corners are joined: arcs, or by extending and intersecting the edges. <see cref="JoinKind.Tangent"/>
-    /// is refused (<see cref="OffsetOperations.JoinRefused"/>).</summary>
+    /// is refused (<see cref="OffsetOperations.JoinRefused"/>), and a value that isn't one of <see cref="JoinKind"/>'s throws
+    /// <see cref="ArgumentOutOfRangeException"/>.</summary>
     public JoinKind Join { get; init; } = JoinKind.Arc;
 
     /// <summary>For an open wire: offset it on one side only, open, rather than around it.</summary>
@@ -121,12 +123,19 @@ public static class OffsetOperations
 
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
 
-    /// <summary>The failure for a join no offset builds, or null for <see cref="JoinKind.Arc"/> and <see cref="JoinKind.Intersection"/>.</summary>
-    internal static Diagnostic? Refused(JoinKind join) => join is JoinKind.Arc or JoinKind.Intersection
-        ? null
-        : Diagnostic.Error(JoinRefused, join == JoinKind.Tangent
-            ? "The tangent join isn't one an offset builds: OCCT names it but never built it. Join with JoinKind.Arc (rounded) or JoinKind.Intersection (sharp)."
-            : $"The join {(int)join} isn't one an offset builds. Join with JoinKind.Arc (rounded) or JoinKind.Intersection (sharp).");
+    /// <summary>
+    /// The failure for the tangent join, which no offset builds, or null for <see cref="JoinKind.Arc"/> and
+    /// <see cref="JoinKind.Intersection"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="join"/> isn't a value of <see cref="JoinKind"/>: misuse,
+    /// not a choice a caller could have made.</exception>
+    internal static Diagnostic? Refused(JoinKind join, string paramName = "options") => join switch
+    {
+        JoinKind.Arc or JoinKind.Intersection => null,
+        JoinKind.Tangent => Diagnostic.Error(JoinRefused,
+            "The tangent join isn't one an offset builds: OCCT names it but never built it. Join with JoinKind.Arc (rounded) or JoinKind.Intersection (sharp)."),
+        _ => throw new KernelArgumentOutOfRangeException(paramName, join, "The join must be JoinKind.Arc or JoinKind.Intersection."),
+    };
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {

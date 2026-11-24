@@ -4,7 +4,7 @@
   22 (outwards from a triangle or a star), and in 3D neither join step ran. `Offset`, `Thicken`, `ThickSolid`, `Hollow`
   and both `Offset2D`s (an `OffsetOptions` or `Offset2DOptions` with `Join = JoinKind.Tangent`) now return a failed result
   with it before anything is made, where they gave a mitred offset, nothing, or a solid built with no join step;
-  `OffsetVolumes.Check` and `CheckFaces` return it as their error. Any other value that isn't `Arc` or `Intersection` is
-  refused the same way. The enumeration keeps `Tangent`, as OCCT's has it. **What a caller does:** join with
+  `OffsetVolumes.Check` and `CheckFaces` return it as their error. A value that isn't one of the enumeration's (`(JoinKind)7`)
+  throws `ArgumentOutOfRangeException`, as misuse. The enumeration keeps `Tangent`, as OCCT's has it. **What a caller does:** join with
   `JoinKind.Intersection` where it passed `JoinKind.Tangent` (what the plane's offsets mostly gave), or `JoinKind.Arc`.
   Kerf.Modeling's `Kind` already had no tangent join (decision 1982), so nothing through it changes.

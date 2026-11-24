@@ -53,10 +53,14 @@ public class JoinRefusedTests
     }
 
     [Fact]
-    public void A_join_that_isnt_one_of_the_three_is_refused_too()
+    public void A_join_that_isnt_a_value_of_the_enumeration_is_misuse()
     {
+        // Not a choice a caller could have made (the API review's first principle): an argument exception, not a result
         Solid box = Solid.Box(1, 1, 1).Value;
-        Refused(box.Offset(0.1, new OffsetOptions { Join = (JoinKind)7 }).Error);
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => box.Offset(0.1, new OffsetOptions { Join = (JoinKind)7 }));
+        Wire triangle = Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(0, 10, 0)], closed: true).Value;
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => triangle.Offset2D(1, new Offset2DOptions { Join = (JoinKind)7 }));
+        KernelAssert.Throws<ArgumentOutOfRangeException>(() => OffsetVolumes.Check(box, 1, (JoinKind)7, box, "The offset"));
     }
 
     [Fact]

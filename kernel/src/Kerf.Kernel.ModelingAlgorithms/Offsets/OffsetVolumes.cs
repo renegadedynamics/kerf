@@ -46,7 +46,7 @@ public static class OffsetVolumes
     /// <param name="isWall">A hollow solid: it holds less than a whole offset, so outwards there is no lower limit; inwards it must hold less than its input.</param>
     public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string what, bool isWall = false)
     {
-        if (OffsetOperations.Refused(join) is { } refused)
+        if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
         {
             return refused;
         }
@@ -113,7 +113,7 @@ public static class OffsetVolumes
                                          CancellationToken cancellationToken = default)
     {
         KernelArgumentNullException.ThrowIfNull(openings);
-        if (OffsetOperations.Refused(join) is { } refused)
+        if (OffsetOperations.Refused(join, nameof(join)) is { } refused)
         {
             return refused;
         }
