@@ -251,7 +251,7 @@ public class ProjectionTests
         Assert.Equal(0, solution.DegreesOfFreedom);
         Assert.Same(ellipse, solution.Entity("t"));
         Assert.Empty(solution.Edges());
-        var face = Operations.MakeFace([(Shape)Assert.Single(solution.Edges(includeReferences: true)).Edge]);
+        var face = Operations.MakeFace([(Shape)Assert.Single(solution.Edges(includeReferences: true)).Edge]).Value;
         Near(Math.PI * 5 * 2.5, face.Area, 1e-9);
 
         // At 45°, 5/√2 across

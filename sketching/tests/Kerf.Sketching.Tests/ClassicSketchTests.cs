@@ -8,7 +8,7 @@ namespace Kerf.Sketching.Tests;
 public class ClassicSketchTests
 {
     private static double Area(SketchSolution solution, params string[] leaveOut) =>
-        MakeFace(solution.Edges().Where(e => !leaveOut.Contains(e.Id)).Select(e => (Shape)e.Edge)).Area;
+        MakeFace(solution.Edges().Where(e => !leaveOut.Contains(e.Id)).Select(e => (Shape)e.Edge)).Value.Area;
 
     [Fact]
     public void The_rectangle_solves_to_the_exact_rectangle_and_makes_a_face_of_800_mm2()

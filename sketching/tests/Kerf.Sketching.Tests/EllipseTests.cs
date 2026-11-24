@@ -371,7 +371,7 @@ public class EllipseTests
         var result = sketch.Solve();
         Assert.True(result.IsSuccess);
         Assert.Contains(result.Value.Issues, i => i.Code == SketchCodes.Flipped && i.Ids.Contains("e"));
-        var face = Operations.MakeFace(result.Value.Edges().Select(e => (Shape)e.Edge));
+        var face = Operations.MakeFace(result.Value.Edges().Select(e => (Shape)e.Edge)).Value;
         Near(376.99111843077515, face.Area, 1e-6);
         var bounds = face.Bounds();
         Near(20, bounds.Max.X - bounds.Min.X, 1e-6);
@@ -462,7 +462,7 @@ public class EllipseTests
         var edge = s.Edge("e");
         Assert.Equal(GeomType.Ellipse, edge.GeomType);
         Near(0, edge.PositionAt(0).X - (20 + 8.660254037844387), 1e-9);
-        var face = Operations.MakeFace([edge]);
+        var face = Operations.MakeFace([edge]).Value;
         Near(125.66370614359172, face.Area, 1e-9);
         var solid = Operations.Extrude(face, 5).Value;
         Near(628.3185307179587, solid.Volume, 1e-6);
@@ -475,7 +475,7 @@ public class EllipseTests
             .Line("d", new(-10.2, 0.1), new(9.8, -0.2)).Coincident("c1", "ea.end", "d.start").Coincident("c2", "d.end", "ea.start");
         var s = Solved(sketch);
         Assert.Equal(GeomType.Ellipse, s.Edge("ea").GeomType);
-        var face = Operations.MakeFace(s.Edges().Select(e => (Shape)e.Edge));
+        var face = Operations.MakeFace(s.Edges().Select(e => (Shape)e.Edge)).Value;
         Near(62.83185307179586, face.Area, 1e-9);
         Near(314.1592653589793, Operations.Extrude(face, 5).Value.Volume, 1e-6);
     }
@@ -489,7 +489,7 @@ public class EllipseTests
         At(s, "right.center", 20, 0);
         At(s, "top.start", 20, 5);
         At(s, "bottom.start", 0, -5);
-        var face = Operations.MakeFace(s.Edges().Select(e => (Shape)e.Edge));
+        var face = Operations.MakeFace(s.Edges().Select(e => (Shape)e.Edge)).Value;
         Near(294.2477796076938, face.Area, 1e-9);
         Near(882.7433388230814, Operations.Extrude(face, 3).Value.Volume, 1e-6);
     }
@@ -512,7 +512,7 @@ public class EllipseTests
     {
         var sketch = new ConstrainedSketch(Plane.XZ).Ellipse("e", new(0, 0), new(10, 0), 4).Fix("fe", "e");
         var s = Solved(sketch);
-        var face = Operations.MakeFace([s.Edge("e")]);
+        var face = Operations.MakeFace([s.Edge("e")]).Value;
         Near(125.66370614359172, face.Area, 1e-9);
         var bounds = face.Bounds();
         Near(20, bounds.Max.X - bounds.Min.X, 1e-6);
