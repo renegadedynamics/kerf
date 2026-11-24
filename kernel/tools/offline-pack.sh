@@ -44,7 +44,7 @@ git -C "$checkout" archive --format=tar HEAD | tar -xf - -C "$work"
 echo "Kerf $(git -C "$checkout" rev-parse --short HEAD) as $version into $feed"
 
 # The properties pack-nuget.ps1 builds with, and the version from the command line
-properties=(-c Release -nologo "-p:VersionPrefix=$prefix" "-p:VersionSuffix=$label"
+properties=(-c Release -nologo -nodeReuse:false "-p:VersionPrefix=$prefix" "-p:VersionSuffix=$label"
             -p:ContinuousIntegrationBuild=true "-p:RepositoryCommit=$commit")
 for p in Kerf.Kernel.Foundation Kerf.Kernel.ModelingData Kerf.Kernel.ModelingAlgorithms Kerf.Kernel.DataExchange; do
   dotnet pack "$work/kernel/src/$p/$p.csproj" "${properties[@]}" -o "$feed"
