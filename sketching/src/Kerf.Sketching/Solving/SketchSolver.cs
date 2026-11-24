@@ -33,7 +33,11 @@ internal static partial class SketchSolver
         return Assemble(system, outcome, depth);
     }
 
-    internal readonly record struct Outcome(double[] X, double[] Residuals, int Steps);
+    /// <summary>
+    /// Where a solve ended, and, if it ended from a turned start (<see cref="Turned"/>), the owners whose turn was a choice:
+    /// drawn exactly as far from holding one way as the other.
+    /// </summary>
+    internal readonly record struct Outcome(double[] X, double[] Residuals, int Steps, int[]? Chosen = null);
 
     /// <summary>
     /// The solve from <paramref name="start"/> (sketching/docs/solver.md gives the rules): the damped phase until the
@@ -42,24 +46,149 @@ internal static partial class SketchSolver
     internal static Outcome Run(SketchSystem system, double[] start)
     {
         var outcome = Attempt(system, start);
-        if (Held(system.Rows, outcome))
+        if (MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance && Shrunk(system, outcome.X) is null)
             return outcome;
 
-        // Failed from the drawing: from the drawing with each angle more than 45° from holding turned to hold, its first
-        // line, then its second (Turned); the first that holds is the solve's, else the drawing's failure stands. The
-        // steps of every attempt are counted
+        // Failed from the drawing: from the drawing with each angle drawn more than 45° from holding (or whose line the
+        // failed solve collapsed) turned to hold, its first line, then its second (Turned); the first that holds, every
+        // check after the equations too, is the solve's, else the drawing's failure stands. The steps of every attempt
+        // are counted
         int steps = outcome.Steps;
         foreach (bool first in (ReadOnlySpan<bool>)[true, false])
         {
-            if (Turned(system.Rows, start, first) is not { } turned)
+            if (Turned(system, start, outcome.X, first) is not { } turned)
                 break;
-            var again = Attempt(system, turned);
+            var again = Attempt(system, turned.X);
             steps += again.Steps;
-            if (Held(system.Rows, again))
-                return again with { Steps = steps };
+            if (Held(system, again))
+                return again with { Steps = steps, Chosen = turned.Chosen };
         }
 
         return outcome with { Steps = steps };
+    }
+
+    /// <summary>
+    /// The start turned for a solve that failed from the drawing (sketching/docs/solver.md, "A turned start"; Swarf's
+    /// request 18): each angle's row of a parallel, perpendicular, collinear, angle or sweep drawn more than 45° from
+    /// holding, or whose line the failed solve (<paramref name="failed"/>) collapsed (<see cref="Shrunk"/>), has its first
+    /// direction turned about its middle to an angle that holds it (<paramref name="first"/>), or its second (otherwise),
+    /// keeping its length. An angle or a sweep is turned to the angle asked, never its opposite, which its check would
+    /// refuse; a parallel, perpendicular or collinear to the nearer of its two, and where they are as near (drawn exactly
+    /// between them) that is a choice, said (<see cref="Outcome.Chosen"/>). Tangencies keep the side drawn and aren't
+    /// turned. Null if no row is to be turned. Only + − × ÷ and √ (decision 2482).
+    /// </summary>
+    private static (double[] X, int[] Chosen)? Turned(SketchSystem system, double[] start, double[] failed, bool first)
+    {
+        double[]? x = null;
+        var chosen = new List<int>();
+        foreach (var row in system.Rows)
+        {
+            var t = row.T1;
+            if (t.Kind != TermKind.Angle || row.T2.Kind != TermKind.None || row.Constant != 0)
+                continue;
+            var kind = system.Sketch.Constraint(system.Owners[row.Owner]).Kind;
+            bool sensed = kind is SketchConstraintKind.Angle or SketchConstraintKind.Sweep;
+            if (!sensed && kind is not (SketchConstraintKind.Parallel or SketchConstraintKind.Perpendicular or SketchConstraintKind.Collinear))
+                continue;
+            var at = x ?? start;
+            double ux = at[t.I1] - at[t.I0], uy = at[t.I1 + 1] - at[t.I0 + 1];
+            double vx = at[t.I3] - at[t.I2], vy = at[t.I3 + 1] - at[t.I2 + 1];
+            double lu = Math.Sqrt(ux * ux + uy * uy), lv = Math.Sqrt(vx * vx + vy * vy);
+            if (lu == 0 || lv == 0)
+                continue;
+            double c = t.D0, s = t.D1;
+            double off = c * (ux * vy - uy * vx) - s * (ux * vx + uy * vy);   // |u|·|v|·sin(φ − θ)
+            double along = c * (ux * vx + uy * vy) + s * (ux * vy - uy * vx); // |u|·|v|·cos(φ − θ)
+            if (!(Math.Abs(off) > Math.Abs(along)) && !Collapsed(failed, t.I0, t.I1, lu) && !Collapsed(failed, t.I2, t.I3, lv))
+                continue;
+            x ??= (double[])start.Clone();
+            // Drawn as far from one angle that holds as from the other (a parallel or perpendicular a quarter turn off
+            // exactly, to the rounding of the drawn numbers): the turn's sense is the solve's choice
+            if (!sensed && !(Math.Abs(along) > 1e-12 * lu * lv))
+                chosen.Add(row.Owner);
+            if (first)
+            {
+                // u along v turned back by θ (φ = θ), or for a relation without a sense the opposite way (φ = θ + 180°)
+                // where that is nearer u's own way
+                double wx = (c * vx + s * vy) / lv, wy = (c * vy - s * vx) / lv;
+                double sign = sensed || wx * ux + wy * uy >= 0 ? 1 : -1;
+                Place(x, t.I0, t.I1, sign * wx, sign * wy, lu);
+            }
+            else
+            {
+                // v along u turned on by θ, or the opposite way, as above
+                double wx = (c * ux - s * uy) / lu, wy = (s * ux + c * uy) / lu;
+                double sign = sensed || wx * vx + wy * vy >= 0 ? 1 : -1;
+                Place(x, t.I2, t.I3, sign * wx, sign * wy, lv);
+            }
+        }
+
+        return x is null ? null : (x, [.. chosen]);
+
+        // Whether the failed solve left the segment from a to b, drawn this long, collapsed as Shrunk judges a line
+        static bool Collapsed(double[] at, int a, int b, double drawn)
+        {
+            double dx = at[b] - at[a], dy = at[b + 1] - at[a + 1];
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            return length < CollapsedBelow && length < drawn * CollapsedFraction;
+        }
+
+        // The segment from a to b, about its middle, along the unit direction (dx, dy), of the length given
+        static void Place(double[] x, int a, int b, double dx, double dy, double length)
+        {
+            double mx = 0.5 * x[a] + 0.5 * x[b], my = 0.5 * x[a + 1] + 0.5 * x[b + 1];
+            double hx = 0.5 * length * dx, hy = 0.5 * length * dy;
+            x[a] = mx - hx;
+            x[a + 1] = my - hy;
+            x[b] = mx + hx;
+            x[b + 1] = my + hy;
+        }
+    }
+
+    /// <summary>
+    /// Below this length, in millimetres, a line an angle's row reads holds its angle only to within about 10⁻⁴ radian
+    /// (the tolerance over its length), and is taken as collapsed, if also <see cref="CollapsedFraction"/> of its drawn
+    /// length and not sized by a dimension of its own (unit K4: a line shrunk to 10⁻⁷ mm meets any angle).
+    /// </summary>
+    internal const double CollapsedBelow = 1000 * ConstrainedSketch.Tolerance;
+
+    /// <summary>The fraction of its drawn length a line must be under, besides <see cref="CollapsedBelow"/>, to be taken as collapsed.</summary>
+    internal const double CollapsedFraction = 0.01;
+
+    /// <summary>
+    /// The first line, in the order of ids, that an angle's row, a horizontal or a vertical reads and that <paramref name="x"/>
+    /// has collapsed: shorter than <see cref="CollapsedBelow"/> and than <see cref="CollapsedFraction"/> of its drawn length,
+    /// and not sized by a <c>Length</c> of its own; and its length there. Null if none.
+    /// </summary>
+    internal static (AngleLine Line, double Length)? Shrunk(SketchSystem system, double[] x)
+    {
+        foreach (var line in system.AngleLines)
+        {
+            if (line.Sized)
+                continue;
+            int a = line.Start;
+            double dx = x[a + 2] - x[a], dy = x[a + 3] - x[a + 1];
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            if (length < CollapsedBelow && length < line.Drawn * CollapsedFraction)
+                return (line, length);
+        }
+
+        return null;
+    }
+
+    // Whether an attempt from a turned start holds: every residual within the tolerance, no line an angle reads collapsed,
+    // and every check after the equations met (a turn must never trade a failure for a constraint met the wrong way round)
+    private static bool Held(SketchSystem system, Outcome outcome)
+    {
+        if (!(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Shrunk(system, outcome.X) is not null)
+            return false;
+        foreach (var check in system.Checks)
+        {
+            if (!Holds(check, outcome.X, out _))
+                return false;
+        }
+
+        return true;
     }
 
     private static Outcome Attempt(SketchSystem system, double[] start)
@@ -76,87 +205,6 @@ internal static partial class SketchSolver
         if (MaxAbs(r) <= ConstrainedSketch.Tolerance)
             steps += Newton(problem, start, null, 0, Size(start), ref x, ref r, ref jacobian);
         return new(x, r, steps);
-    }
-
-    /// <summary>
-    /// The start turned for a solve that failed from the drawing, where an angle a row asks for is more than 45° from the
-    /// angle drawn (two lines drawn parallel, to be made perpendicular): each such row's first direction turned about its
-    /// middle to the nearer angle that holds it (<paramref name="first"/>), or its second (otherwise), keeping its length;
-    /// null if no row is so far. The angle's row, (c·cross(u, v) − s·dot(u, v))/|v| = |u|·sin(φ − θ), falls as fast by
-    /// shrinking u as by turning it, and from a quarter turn away by shrinking alone, so the solve met it by collapsing a
-    /// line: the nearest way, but never what was asked (Swarf's request 18). A turn keeps the lengths, and is tried only
-    /// once the solve has failed, so a sketch that solves from its drawing solves to the same bits. Only + − × ÷ and √
-    /// (decision 2482).
-    /// </summary>
-    private static double[]? Turned(Row[] rows, double[] start, bool first)
-    {
-        double[]? x = null;
-        foreach (var row in rows)
-        {
-            var t = row.T1;
-            if (t.Kind != TermKind.Angle || row.T2.Kind != TermKind.None || row.Constant != 0)
-                continue;
-            var at = x ?? start;
-            double ux = at[t.I1] - at[t.I0], uy = at[t.I1 + 1] - at[t.I0 + 1];
-            double vx = at[t.I3] - at[t.I2], vy = at[t.I3 + 1] - at[t.I2 + 1];
-            double lu = Math.Sqrt(ux * ux + uy * uy), lv = Math.Sqrt(vx * vx + vy * vy);
-            if (lu == 0 || lv == 0)
-                continue;
-            double c = t.D0, s = t.D1;
-            double off = c * (ux * vy - uy * vx) - s * (ux * vx + uy * vy);   // |u|·|v|·sin(φ − θ)
-            double along = c * (ux * vx + uy * vy) + s * (ux * vy - uy * vx); // |u|·|v|·cos(φ − θ)
-            if (!(Math.Abs(off) > Math.Abs(along)))
-                continue;
-            x ??= (double[])start.Clone();
-            if (first)
-            {
-                // u along v turned back by θ (φ = θ), or the opposite way (φ = θ + 180°), whichever is nearer u's own way
-                double wx = (c * vx + s * vy) / lv, wy = (c * vy - s * vx) / lv;
-                double sign = wx * ux + wy * uy >= 0 ? 1 : -1;
-                Place(x, t.I0, t.I1, sign * wx, sign * wy, lu);
-            }
-            else
-            {
-                // v along u turned on by θ, or the opposite way, whichever is nearer v's own way
-                double wx = (c * ux - s * uy) / lu, wy = (s * ux + c * uy) / lu;
-                double sign = wx * vx + wy * vy >= 0 ? 1 : -1;
-                Place(x, t.I2, t.I3, sign * wx, sign * wy, lv);
-            }
-        }
-
-        return x;
-
-        // The segment from a to b, about its middle, along the unit direction (dx, dy), of the length given
-        static void Place(double[] x, int a, int b, double dx, double dy, double length)
-        {
-            double mx = 0.5 * x[a] + 0.5 * x[b], my = 0.5 * x[a + 1] + 0.5 * x[b + 1];
-            double hx = 0.5 * length * dx, hy = 0.5 * length * dy;
-            x[a] = mx - hx;
-            x[a + 1] = my - hy;
-            x[b] = mx + hx;
-            x[b + 1] = my + hy;
-        }
-    }
-
-    // Whether a solve's end holds: every residual within the tolerance, and every direction an angle's row reads of a length
-    // (a line collapsed to meet an angle is the failure a turned start is tried for)
-    private static bool Held(Row[] rows, Outcome outcome)
-    {
-        if (!(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance))
-            return false;
-        var x = outcome.X;
-        foreach (var row in rows)
-        {
-            var t = row.T1;
-            if (t.Kind != TermKind.Angle)
-                continue;
-            double ux = x[t.I1] - x[t.I0], uy = x[t.I1 + 1] - x[t.I0 + 1];
-            double vx = x[t.I3] - x[t.I2], vy = x[t.I3 + 1] - x[t.I2 + 1];
-            if (!(Math.Sqrt(ux * ux + uy * uy) > ConstrainedSketch.Tolerance) || !(Math.Sqrt(vx * vx + vy * vy) > ConstrainedSketch.Tolerance))
-                return false;
-        }
-
-        return true;
     }
 
     /// <summary>
@@ -357,7 +405,11 @@ internal static partial class SketchSolver
         // 17B's diagnostics (sketching/docs/diagnostics.md): freedom, redundancy and flips; a conflict named on failure
         var diagnosis = SketchDiagnostics.Analyse(system, outcome, solved, Diagnose(system, outcome, largest, solved), depth);
         var error = diagnosis.Error;
-        ImmutableArray<Diagnostic> warnings = [.. diagnosis.Warnings, .. SidesChosen(system)];
+        // A side the solve chose, and a line it shrank to meet an angle, are said only where the solve diagnoses, as every
+        // warning but a projection's is (SketchSolveOptions.Diagnose)
+        ImmutableArray<Diagnostic> warnings = depth == Diagnostics.DiagnosticsDepth.None
+            ? diagnosis.Warnings
+            : [.. diagnosis.Warnings, .. SidesChosen(system, outcome), .. (error is null ? LinesShrunk(system, outcome.X) : [])];
         if (Degenerated(system.Sketch) is { } degenerated)
             warnings = warnings.Add(degenerated);
         // The solution holds the result's diagnostics, the same list in the same order: one set, read from either
@@ -409,15 +461,55 @@ internal static partial class SketchSolver
         return Issue.Warning(SketchCodes.ProjectionDegenerate, message, degenerated.Select(e => e.Id));
     }
 
-    // A warning for each constraint drawn on neither side whose side the solve chose (Swarf's request 25), in the rows' order
-    private static IEnumerable<Diagnostic> SidesChosen(SketchSystem system) =>
-        system.ChosenSides.Select(c =>
+    // A warning for each constraint drawn on neither side whose side the solve chose (Swarf's request 25), in the rows'
+    // order, then each whose turn from a turned start was a choice
+    private static IEnumerable<Diagnostic> SidesChosen(SketchSystem system, Outcome outcome)
+    {
+        foreach (var c in system.ChosenSides)
         {
             string id = system.Owners[c.Owner];
-            string message = $"'{id}' is met on a side the solve chose: {c.Drawn}, so neither side was nearer. If it is meant to be on the other "
-                             + "side, draw it a little way off on that side.";
-            return Issue.Warning(SketchCodes.SideChosen, message, [id, .. c.Entities]);
-        });
+            string message = $"'{id}' is met on a side the solve chose, as none was drawn: {c.Drawn}. If it is meant to be on the other side, "
+                             + "draw it a little way off on that side.";
+            yield return Issue.Warning(SketchCodes.SideChosen, message, [id, .. c.Entities]);
+        }
+
+        foreach (int owner in outcome.Chosen ?? [])
+        {
+            string id = system.Owners[owner];
+            var references = system.Sketch.Constraint(id).References;
+            string message = $"'{id}' is met by a turn whose way the solve chose: its lines were drawn exactly as far from holding it one way "
+                             + "as the other, so one was turned, and either way would do. If it is meant to turn the other way, draw it a little "
+                             + "way turned that way.";
+            yield return Issue.Warning(SketchCodes.SideChosen, message, [id, .. references]);
+        }
+    }
+
+    /// <summary>The fraction of its drawn length below which a line shrunk to meet an angle drawn far from holding is said.</summary>
+    internal const double ShrunkFraction = 0.25;
+
+    // A warning for each line, in the order of ids, that a parallel, perpendicular, collinear, angle, horizontal or vertical
+    // drawn more than 45° from holding reads, and that the solve left under a quarter of its drawn length, with no Length of
+    // its own: the nearest way to meet the angle was to shrink the line rather than turn it, which nothing asked for. Judged
+    // after the solve, so it changes no number
+    private static IEnumerable<Diagnostic> LinesShrunk(SketchSystem system, double[] x)
+    {
+        foreach (var line in system.AngleLines)
+        {
+            if (line.Sized || line.FarRows.Length == 0)
+                continue;
+            int a = line.Start;
+            double dx = x[a + 2] - x[a], dy = x[a + 3] - x[a + 1];
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            if (!(length < ShrunkFraction * line.Drawn))
+                continue;
+            string[] constraints = [.. line.FarRows.Select(k => system.Owners[k]).Order(StringComparer.Ordinal)];
+            string message = $"'{line.Id}' has shrunk from {Mm(line.Drawn)} as drawn to {Mm(length)} to meet {Diagnostics.SketchDiagnostics.Names(constraints)}, "
+                             + "drawn more than 45° from holding: the nearest way was to shrink the line rather than turn it. If it is meant to keep "
+                             + "its length, give it a Length, or draw it nearer the angle.";
+            var warning = Issue.Warning(SketchCodes.LineShrunk, message, [line.Id, .. constraints]);
+            yield return Issue.With(Issue.With(warning, SketchValues.DrawnLength, line.Drawn), SketchValues.Length, length);
+        }
+    }
 
     private static Diagnostic? Diagnose(SketchSystem system, Outcome outcome, double[] largest, ConstrainedSketch solved)
     {
@@ -434,12 +526,25 @@ internal static partial class SketchSolver
             return Issue.Error(SketchCodes.NotConverged, message, far.Select(k => system.Owners[k]));
         }
 
-        // Collapsed geometry, in the sketch's order
+        // Collapsed geometry, in the sketch's order: of no length, or a line an angle reads shrunk too short to hold it
+        // (unit K4: at 10⁻⁷ mm a line meets any angle, so a contradiction of angles solved)
+        var shrunk = new Dictionary<string, (AngleLine Line, double Length)>(StringComparer.Ordinal);   // lookup only
+        foreach (var line in system.AngleLines)
+        {
+            int a = line.Start;
+            double dx = outcome.X[a + 2] - outcome.X[a], dy = outcome.X[a + 3] - outcome.X[a + 1];
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            if (!line.Sized && length < CollapsedBelow && length < line.Drawn * CollapsedFraction)
+                shrunk.Add(line.Id, (line, length));
+        }
+
         var collapsed = new List<(string Id, string Why)>();
         foreach (var e in solved.Entities)
         {
             if (IsDegenerate(e, out string why))
                 collapsed.Add((e.Id, why));
+            else if (shrunk.TryGetValue(e.Id, out var s))
+                collapsed.Add((e.Id, $"is a line shrunk to {Mm(s.Length)} from {Mm(s.Line.Drawn)} as drawn, too short to hold its angle"));
         }
 
         if (collapsed.Count > 0)

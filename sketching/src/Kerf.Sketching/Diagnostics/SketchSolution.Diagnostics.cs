@@ -52,6 +52,16 @@ public static partial class SketchCodes
     /// other, draw the geometry a little way off on that side.
     /// </summary>
     public static DiagnosticCode SideChosen { get; } = new("sketching.side-chosen");
+
+    /// <summary>
+    /// A line shrunk to meet an angle (a warning): <c>sketching.line-shrunk</c>. A parallel, perpendicular, collinear, angle,
+    /// horizontal or vertical drawn more than 45° from holding is met nearest the drawing by shrinking a line rather than
+    /// turning it; where the solve left such a line under a quarter of its drawn length, and no <c>Length</c> of its own
+    /// sizes it, this says so. The ids are the line, then those constraints; it carries the lengths as drawn and as
+    /// solved (<see cref="SketchValues.DrawnLength"/>, <see cref="SketchValues.Length"/>). Judged after the solve: it
+    /// changes no number.
+    /// </summary>
+    public static DiagnosticCode LineShrunk { get; } = new("sketching.line-shrunk");
 }
 
 /// <summary>An entity that can still move in a solved sketch, and which of its coordinates can.</summary>

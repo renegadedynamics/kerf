@@ -38,4 +38,10 @@ public static class SketchValues
     /// others hold, or, for a clash of sizes, at the nearest the set comes to holding.
     /// </summary>
     public const string Residual = "residual";
+
+    /// <summary>On <c>sketching.line-shrunk</c>: the line's length as drawn, in millimetres.</summary>
+    public const string DrawnLength = "drawn-length";
+
+    /// <summary>On <c>sketching.line-shrunk</c>: the line's length as solved, in millimetres.</summary>
+    public const string Length = "length";
 }

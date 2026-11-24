@@ -875,7 +875,9 @@ internal static class SketchDiagnostics
         var subsystem = Subsystem(context, owners);
         var outcome = SketchSolver.Run(subsystem, start ?? subsystem.Start);
         x = outcome.X;
-        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X);
+        // Collapsed as the solve judges it, a line its angles read shrunk too short to hold them too (unit K4)
+        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X)
+                      || SketchSolver.Shrunk(subsystem, outcome.X) is not null;
         if (key is not null)
             context.Verdicts.Add(key, (failed, (double[])x.Clone()));
         return failed;

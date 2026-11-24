@@ -117,6 +117,33 @@ public class HonestResultsTests
     }
 
     [Fact]
+    public void Contradictory_angles_never_solve_by_collapsing_a_line()
+    {
+        // An angle of 30° and a right angle on one pair of lines: a 10⁻⁷ mm line would meet both, and the turned start
+        // once returned that as a success (the review's poly583 and lines548). A line too short to hold its angle is
+        // collapsed, so the pair is a conflict
+        var joined = new ConstrainedSketch().Line("l0", new(0, 0), new(10, 0)).Line("l1", new(10, 0), new(14, 9))
+            .Coincident("k", "l0.end", "l1.start").Fix("f", "l0.start").Angle("a", "l0", "l1", 60).Perpendicular("p", "l0", "l1").Solve();
+        Assert.False(joined.IsSuccess);
+        Assert.Equal(SketchCodes.Conflicting, joined.Error!.Code);
+        var free = new ConstrainedSketch().Line("l0", new(0, 0), new(10, 0)).Line("l1", new(0, 5), new(9, 9))
+            .Angle("a", "l0", "l1", 30).Perpendicular("p", "l1", "l0").Solve();
+        Assert.False(free.IsSuccess);
+        Assert.True(free.Error!.Code == SketchCodes.Conflicting || free.Error.Code == SketchCodes.Degenerate, free.Error.ToString());
+    }
+
+    [Fact]
+    public void A_level_line_and_one_drawn_44_degrees_from_perpendicular_solve()
+    {
+        // Under the 45° the turned start is tried for, but the first solve collapsed the short level line: a line it
+        // collapsed is turned too
+        double t = Math.Tan(46 * Math.PI / 180);
+        var solution = Solved(new ConstrainedSketch().Line("a", new(0, 0), new(1, 0)).Horizontal("h", "a").Line("b", new(0, 2), new(10, 2 + 10 * t))
+            .Perpendicular("p", "a", "b"));
+        Assert.True(((SketchLine)solution.Entity("a")).Length > 0.5);
+    }
+
+    [Fact]
     public void Fixed_parallel_lines_made_perpendicular_conflict_naming_the_fixes()
     {
         // Where nothing can turn, the perpendicular can't hold: a conflict with the fixes, named, in words that read
@@ -168,6 +195,81 @@ public class HonestResultsTests
             .Tangent("t", "l", "c").Solve();
         Assert.True(centred.IsSuccess);
         Assert.Equal(["t", "l", "c"], Assert.Single(centred.Diagnostics, d => d.Code == SketchCodes.SideChosen).Ids.AsEnumerable());
+    }
+
+    [Fact]
+    public void A_tangency_at_ends_whose_arc_centre_was_drawn_on_the_line_says_the_side_was_chosen()
+    {
+        // The arc's centre on the line's own line: the arc may bulge to either side, and the solve chose one
+        var result = new ConstrainedSketch().Line("l", new(0, 0), new(10, 0)).Fix("fl", "l").Arc("a", new(14, 0), new(10, 0), new(18, 0.5))
+            .Coincident("j", "l.end", "a.start").Tangent("t", "l.end", "a.start").Solve();
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Equal(["t", "l", "a"], Assert.Single(result.Diagnostics, d => d.Code == SketchCodes.SideChosen).Ids.AsEnumerable());
+    }
+
+    [Fact]
+    public void An_L_drawn_straight_and_made_perpendicular_says_which_way_it_turned_was_chosen()
+    {
+        // Legs drawn in one straight line: the second can turn up or down, and either is as near
+        var result = new ConstrainedSketch().Line("a", new(0, 0), new(10, 0)).Line("b", new(10, 0), new(20, 0))
+            .Coincident("k", "a.end", "b.start").Fix("f", "a").Perpendicular("p", "a", "b").Solve();
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == SketchCodes.SideChosen);
+        Assert.Equal(["p", "a", "b"], warning.Ids.AsEnumerable());
+    }
+
+    [Fact]
+    public void With_no_diagnosis_no_side_or_shrink_is_said()
+    {
+        // Diagnose = false gives no warnings but a projection's (SketchSolveOptions.Diagnose)
+        var plate = new ConstrainedSketch().Line("left", new(-30, -20), new(-30, 20)).Reference("left").Point("p", new(-30, 0)).Distance("d", "p", "left", 5);
+        var bare = plate.Solve(new SketchSolveOptions { Diagnose = false });
+        Assert.True(bare.IsSuccess);
+        Assert.Empty(bare.Diagnostics);
+        Assert.Contains(plate.Solve().Diagnostics, d => d.Code == SketchCodes.SideChosen);
+    }
+
+    // ---- A line shrunk to meet an angle ----
+
+    [Fact]
+    public void A_line_shrunk_to_meet_an_angle_drawn_far_from_holding_is_said()
+    {
+        // Free lines drawn 0.001° off parallel and made perpendicular: the nearest solution shrinks 'a' to about 3 mm,
+        // a tenth of its length, a success that said nothing
+        double t = 1.75e-5;
+        var result = new ConstrainedSketch().Line("a", new(0, 0), new(30, 0)).Line("b", new(0, 10), new(30, 10 + 30 * t)).Perpendicular("p", "a", "b").Solve();
+        Assert.True(result.IsSuccess);
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == SketchCodes.LineShrunk);
+        Assert.Equal(["a", "p"], warning.Ids.AsEnumerable());
+        Assert.True(warning.TryGetValue(SketchValues.DrawnLength, out double drawn));
+        Assert.True(warning.TryGetValue(SketchValues.Length, out double length));
+        Near(30, drawn, 1e-12);
+        Near(((SketchLine)result.Value.Entity("a")).Length, length, 1e-12);
+        Assert.True(length < 7.5, $"{length}");
+
+        // A line drawn nearly upright and made horizontal
+        var level = new ConstrainedSketch().Line("l", new(0, 0), new(0.04, 16.2)).Horizontal("h", "l").Solve();
+        Assert.Equal(["l", "h"], Assert.Single(level.Diagnostics, d => d.Code == SketchCodes.LineShrunk).Ids.AsEnumerable());
+    }
+
+    [Fact]
+    public void A_line_sized_by_its_own_length_or_in_an_ordinary_sketch_is_never_said_to_shrink()
+    {
+        // Sized, it is meant to be that long
+        var sized = new ConstrainedSketch().Line("l", new(0, 0), new(0.04, 16.2)).Horizontal("h", "l").Length("len", "l", 2).Solve();
+        Assert.True(sized.IsSuccess);
+        Assert.DoesNotContain(sized.Diagnostics, d => d.Code == SketchCodes.LineShrunk);
+
+        // Nothing drawn far from holding in the classic sketches, the starter or the timing sketches
+        foreach (var sketch in new[]
+                 {
+                     ClassicSketches.RectangleSketch(), ClassicSketches.SlotSketch(), ClassicSketches.LBracket(), ClassicSketches.Hexagon(),
+                     ClassicSketches.RoundedRectangle(), Starter(40, 20, 4), TimingSketches.Make("chain", 50), TimingSketches.Make("grid", 50),
+                     TimingSketches.Make("profile", 50),
+                 })
+        {
+            Assert.DoesNotContain(sketch.Solve().Diagnostics, d => d.Code == SketchCodes.LineShrunk);
+        }
     }
 
     // ---- Request 28: the fewest constraints apart, and the starter's corners certified ----

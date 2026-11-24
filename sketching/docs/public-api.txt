@@ -83,6 +83,7 @@ public static class Kerf.Sketching.SketchCodes
   public static DiagnosticCode Conflicting { get; }
   public static DiagnosticCode Degenerate { get; }
   public static DiagnosticCode Flipped { get; }
+  public static DiagnosticCode LineShrunk { get; }
   public static DiagnosticCode NotConverged { get; }
   public static DiagnosticCode ProjectionDegenerate { get; }
   public static DiagnosticCode Redundant { get; }
@@ -200,7 +201,9 @@ public sealed record Kerf.Sketching.SketchSpline : SketchEntity, IEquatable<Sket
   public override int GetHashCode()
 public static class Kerf.Sketching.SketchValues
   public const string Apart = "apart"
+  public const string DrawnLength = "drawn-length"
   public const string Equations = "equations"
+  public const string Length = "length"
   public const string RedundantEquations = "redundant-equations"
   public const string Residual = "residual"
   public const string Within = "within"
