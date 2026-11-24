@@ -198,6 +198,10 @@ internal partial class WireSplitter
         // 3. Angles in mySmartMap
         FaceSurfaceAdaptor bas = context.SurfaceAdaptor(myFace);
         //
+        // Kerf: a vertex the face's edges reach at two places of its parameters is one the path must tell apart by its 2D
+        // place, as it does a seam's vertex, though no edge through it is closed on the face (decision 9601)
+        MarkVerticesAtTwoPlaces(myFace, bas, mySmartMap, vertMap);
+        //
         for (i = 1; i <= nb; i++)
         {
             Vertex v = ShapeCasts.Vertex(mySmartMap.KeyAt(i - 1));
@@ -510,6 +514,60 @@ internal partial class WireSplitter
             va = vb;
             eOuta = pEdgeInfo.Edge();
             edgeInfo = pEdgeInfo;
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 9601): marks as closed each vertex that the face's edges reach at points of the face's parameters
+    /// further apart than the vertex's 2D tolerance, so that <see cref="Path"/> closes a loop there only where it came back to
+    /// the same 2D point, and leaves by an edge that starts where it arrived. OCCT marks only the vertices of degenerate
+    /// edges, of edges closed on the face (a seam) and of edges that start and end at one vertex. A face whose surface
+    /// meets itself along its boundary without a seam is the other case: a face ruled between two one-turn helices of a
+    /// thread, which rise a pitch a turn, has the end of its lower helix and the start of its upper one at the same vertex,
+    /// at (1, 0) and (0, 1) in its parameters. Unmarked, the path through a split face of that kind reached the vertex at one
+    /// corner, left by the edge at the other, and closed a loop of two edges that is closed in 3D and open on the face.
+    /// </summary>
+    private static void MarkVerticesAtTwoPlaces(in Face myFace, FaceSurfaceAdaptor aGAS,
+                                                IndexedMap<Shape, NCollection_List<EdgeInfo>> mySmartMap,
+                                                Dictionary<Shape, bool> aVertMap)
+    {
+        int nb = mySmartMap.Count;
+        for (int i = 0; i < nb; ++i)
+        {
+            Shape key = mySmartMap.KeyAt(i);
+            if (aVertMap.GetValueOrDefault(key))
+            {
+                continue;
+            }
+
+            Vertex v = ShapeCasts.Vertex(key);
+            double tol2D = 2.0 * Tolerance2D(v, aGAS);
+            double tol2D2 = tol2D * tol2D;
+            bool any = false;
+            Point2D first = new();
+            NCollection_List<EdgeInfo>.Iterator it = new(mySmartMap.ValueAt(i));
+            for (; it.More(); it.Next())
+            {
+                EdgeInfo ei = it.Value();
+                Edge e = ei.Edge();
+                if (Tool.Degenerated(e))
+                {
+                    continue;
+                }
+
+                Vertex end = v;
+                end.Orient(ei.IsIn ? Reversed : Forward);
+                Point2D p = Coord2d(end, e, myFace);
+                if (!any)
+                {
+                    (first, any) = (p, true);
+                }
+                else if (first.SquareDistanceTo(p) > tol2D2)
+                {
+                    aVertMap[key] = true;
+                    break;
+                }
+            }
         }
     }
 
