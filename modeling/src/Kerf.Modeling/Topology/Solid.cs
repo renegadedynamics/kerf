@@ -456,7 +456,8 @@ public static partial class SolidExtensions
                     result = (Solid)built.Shape;
                 }
                 else
-                    draftWrong = $"The draft of its sides held {made:G9}, where they should hold {expected:G9}, and a loft was tried instead. ";
+                    draftWrong = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The draft of its sides held {made:G6}, where they should hold {expected:G6}, and a loft was tried instead. ");
             }
             if (result is { } madeBy)
                 result = madeBy.MadeBy(
