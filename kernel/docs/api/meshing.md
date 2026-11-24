@@ -5,7 +5,7 @@ Engine: `Kerf.Engine.Meshing` (BRepMesh, IMeshData, IMeshTools, BRepMeshData, De
 
 ## Main types
 
-New: `Mesher`, `MeshOptions`, `ShapeMesh`, `FaceMesh`, `EdgePolyline`, `Triangle`.
+New: `Mesher`, `MeshOptions`, `ShapeMesh`, `FaceMesh`, `EdgePolyline`, `Triangle`, `TriangleMesh`.
 
 ```csharp
 public static class Mesher   // extension member: shape.Mesh(options)
@@ -63,8 +63,8 @@ public readonly record struct Triangle(int A, int B, int C);   // 0-based
 - **Meshing doesn't change the shape** (question 59). OCCT's `BRepMesh_IncrementalMesh` stores triangulations in the
   faces it meshes, so the modelling layer meshes a copy today; `Mesh` returns the mesh beside the shape instead. The
   engine meshes inside the operation's working overlay (plan 2.4) and reads the triangulations out.
-- **Stored meshes** (an STL face, a BREP file with triangles) are read with `Face.TryGetMesh` (topology.md), and a face
-  is made from one with `Face.FromMesh(FaceMesh)`, replacing the modelling layer's `UnsafeAccessor` to
+- **Stored meshes** (an STL's triangles, a 3MF's, a mesh a caller made) are `TriangleMesh`es (below), and a face holding
+  one is `TriangleMesh.ToFace()`, replacing the modelling layer's `UnsafeAccessor` to
   `BRep_Builder.MakeFace(face, triangulation)`.
 - The flat buffers are the ones `MeshExtraction`/`MeshBuffers` build today for build123d.NET and Bento's viewer;
   `ShapeModels.Part` in Bento reads `Positions`, `Normals`, `Triangles` per face and `Points` per edge exactly so.
@@ -83,6 +83,41 @@ same points. A placement with a scale is meshed placed, as the deflection is a d
 Before 0.10 each face's nodes were worked out through its own placement composed with the shape's, and faces with
 placements of their own (a Join of parts moved before it) rounded a point apart by about 1e-15 once the shape was turned:
 the mesh, and every file written from it, was open along those edges (Swarf's request 47).
+
+## Triangles on points: `TriangleMesh` (decision 4801)
+
+```csharp
+public sealed class TriangleMesh
+{
+    public TriangleMesh(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners);   // x, y, z a point; three point indices a triangle, from 0
+    public ReadOnlyMemory<double> Positions { get; }
+    public ReadOnlyMemory<int> Corners { get; }
+    public int PointCount { get; }
+    public int TriangleCount { get; }
+    public Point3D GetPoint(int index);
+    public Face ToFace();                                        // a face holding the triangles, no surface
+}
+
+public TriangleMesh? ShapeMesh.ToTriangleMesh();                  // GetPoints and GetPointTriangles; null for no triangles
+```
+
+What a mesh file holds: points in double precision and triangles on them, wound counter-clockwise seen from outside,
+kept as given and in the order given (points aren't merged, moved or rounded; a point no triangle uses stays). It is
+what `Stl.Read` gives, what a `ModelNode`'s mesh part holds and what every writer writes as it is, so an imported mesh
+is written back exactly, and a caller holding a mesh of its own (Swarf's 3MF reader) makes one from its numbers without
+an STL in memory (Swarf's request 48). `ToFace` makes OCCT's mesh-only face of it, as build123d's `import_stl` gives;
+meshing that face gives its triangles back, on its points, in its order.
+
+A triangle has three different corners: one with two corners at one point has no area and no file format can hold it
+(3MF forbids it), so the constructor refuses it, naming the triangle, as it refuses an index out of range, a buffer
+whose length isn't a multiple of three, no triangle, or a coordinate that isn't finite (`ArgumentException`: a caller's
+mistake, not data to expect). Three corners in a line are kept. The mesh never changes and is compared by reference.
+
+**Why two types.** A `ShapeMesh` is a shape's mesh: per-face nodes, normals and surface parameters, edge polylines, the
+faces and edges themselves, and the options it was meshed with. A mesh read from a file has none of these, and a
+`ShapeMesh` holding one (before 0.10, `Stl.Read`'s) had a null `Shape`, default options and faces that weren't faces: a
+value disagreeing with itself. So a file's mesh is a `TriangleMesh`, and a shape's mesh converts to one
+(`ToTriangleMesh`), the triangles every writer wrote of it already; the other way is `Mesher.Mesh(mesh.ToFace())`.
 
 ## What a mesh reports
 
@@ -131,7 +166,9 @@ Debug.Assert(Math.Abs(meshArea - part.IntegrateArea()) < 1e-2 * part.IntegrateAr
 ```
 
 ```csharp
-Face fromStl = Face.FromMesh(stlMesh);            // a mesh-only face, as Stl.Read returns
+var mesh = new TriangleMesh([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10], [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]);
+Face face = mesh.ToFace();                        // a mesh-only face, as ImportStl returns
+Stl.Write(mesh, stream);                          // the four triangles, as given
 ```
 
 ## From OCCT.NET
@@ -143,7 +180,7 @@ Face fromStl = Face.FromMesh(stlMesh);            // a mesh-only face, as Stl.Re
 | `Poly_Triangle` (1-based) | `Triangle` (0-based) |
 | `MeshExtraction.Extract`, `MeshBuffers` (`Kerf.Engine.Meshing`) | `ShapeMesh` |
 | `BRep_Tool.Polygon3D`, `PolygonOnTriangulation` | `EdgePolyline` |
-| `BRep_Builder.MakeFace(face, triangulation)` (an `UnsafeAccessor`) | `Face.FromMesh` |
+| `BRep_Builder.MakeFace(face, triangulation)` (an `UnsafeAccessor`) | `TriangleMesh.ToFace` |
 | `IMeshTools_Parameters` | `MeshOptions` |
 
 **Disappears:** `BRepMesh_DiscretRoot`, `IMeshTools_Context`, the mesher's plugin factory, `Poly_Connect` and
