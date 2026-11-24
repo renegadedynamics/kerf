@@ -619,7 +619,8 @@ public static partial class FaceExtensions
             if (list.Count == 0)
                 return self;
             var wires = new List<Wire>();
-            var record = new ModelHistory();
+            // The face is what the edit started from: a record from nothing would call its trimmed sides new
+            var record = new ModelHistory([self]);
             foreach (var wire in new[] { self.OuterWire() }.Concat(self.InnerWires()))
             {
                 var wireVertices = wire.Vertices();

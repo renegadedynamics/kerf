@@ -211,15 +211,26 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Lineage.Uniform(step, ancestors);
         if (record is null)
             return Lineage.AllUnknown(step, ancestors, gaps);
+        // A record that doesn't say what became of every part of what the step was given would credit the rest, rebuilt
+        // unnamed, to the step: unknown instead, said by FacesMadeBy (the taper's NamesAllOf guards its record likewise)
+        if (record.Unaccounted(inputs.Select(i => i._shape), made._shape).Count > 0)
+            return Lineage.AllUnknown(step, ancestors, gaps);
         var credits = new Dictionary<Shape, Credit>(ShapeComparer.Same);
         foreach (var input in inputs)
         {
             if (input._lineage is not { } lineage)
                 continue;
-            // A sub-shape two inputs share (a tool extruded from the target's own face) keeps the first's credit: the target's,
-            // which operations bring first, as it was there before the tool was made from it
             foreach (var sub in ModelHistory.TrackedSubshapes([input._shape]))
-                credits.TryAdd(sub, lineage.CreditOf(input.KeyOf(sub)));
+            {
+                var credit = lineage.CreditOf(input.KeyOf(sub));
+                if (!credits.TryGetValue(sub, out var had))
+                    credits[sub] = credit;
+                else if (rule != CreditRule.ConsumeBrought && !ReferenceEquals(had, credit))
+                    // Brought by two inputs (a tool extruded from the target's own face): a join or an intersection doesn't
+                    // depend on which operand is which, so it is both's, and shared (ruling 2, then ruling 1)
+                    credits[sub] = Credit.Merged([had, credit]);
+                // A cut keeps the target's, brought first, as it was there before the tool was made from it
+            }
         }
         return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps);
     }

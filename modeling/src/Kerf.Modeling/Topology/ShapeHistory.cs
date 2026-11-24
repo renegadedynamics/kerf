@@ -188,6 +188,30 @@ public sealed class ModelHistory
     }
 
     /// <summary>
+    /// The sub-shapes of <paramref name="inputs"/> whose fate this record doesn't say: not among what it starts from, or
+    /// neither still in <paramref name="result"/>, rebuilt or generated into something that is, nor removed. A record that
+    /// leaves some unsaid would have them taken for gone and their rebuilt selves for new.
+    /// </summary>
+    internal List<Shape> Unaccounted(IEnumerable<Shape> inputs, Shape result)
+    {
+        var started = new HashSet<Shape>(TrackedSubshapes(Before.Concat(Brought)), ShapeComparer.Same);
+        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        var unsaid = new List<Shape>();
+        foreach (var sub in TrackedSubshapes(inputs))
+        {
+            // A solid is what holds the rest: the kernel's records name what became of its faces, edges and vertices,
+            // seldom of the solid itself, and its fate says nothing of who made them
+            if (sub.Type == ShapeType.Solid)
+                continue;
+            if (!started.Contains(sub))
+                unsaid.Add(sub);
+            else if (!present.Contains(sub) && !IsRemoved(sub) && !Modified(sub).Any(present.Contains) && !Generated(sub).Any(present.Contains))
+                unsaid.Add(sub);
+        }
+        return unsaid;
+    }
+
+    /// <summary>
     /// Whether this record names what became of every vertex, edge and face of <paramref name="consumed"/> in
     /// <paramref name="result"/>: each is still there, or was rebuilt or generated into something that is. A profile an
     /// operation builds its solid on (a tapered extrusion's) survives in the solid in some form, so one the record calls

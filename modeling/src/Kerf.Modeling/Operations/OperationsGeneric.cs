@@ -263,7 +263,7 @@ public static partial class Operations
                 foreach (var face in target.Faces())
                 {
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
-                    newFaces.Add(inFace.Count > 0 ? face.Chamfer2D(length, distance2, inFace, referenceEdge) : face);
+                    newFaces.Add(inFace.Count > 0 ? face.Chamfer2D(length, distance2, inFace, referenceEdge) : Kept(face));
                 }
                 return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer");
             }
@@ -362,7 +362,7 @@ public static partial class Operations
                 foreach (var face in target.Faces())
                 {
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
-                    newFaces.Add(inFace.Count > 0 ? face.Fillet2D(radius, inFace) : face);
+                    newFaces.Add(inFace.Count > 0 ? face.Fillet2D(radius, inFace) : Kept(face));
                 }
                 return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet");
             }
@@ -411,7 +411,7 @@ public static partial class Operations
         foreach (var face in targetFaces)
         {
             var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
-            newFaces.Add(inFace.Count > 0 ? edit(face, inFace) : face);
+            newFaces.Add(inFace.Count > 0 ? edit(face, inFace) : Kept(face));
         }
         return newFaces;
     }
@@ -450,9 +450,12 @@ public static partial class Operations
             var index = wires.FindIndex(w => w.Vertices().Any(v => v.Point.IsNear(point)));
             pieces[index < 0 ? 0 : index].Add(vertex);
         }
-        var newWires = wires.Select((wire, i) => pieces[i].Count > 0 ? edit(wire, InnerVertices(wire, pieces[i])) : wire).ToList();
+        var newWires = wires.Select((wire, i) => pieces[i].Count > 0 ? edit(wire, InnerVertices(wire, pieces[i])) : Kept(wire)).ToList();
         return new Curve(newWires).MadeBy(ModelHistory.Of(newWires), CreditRule.Carry, name);
     }
+
+    // A face or wire an edit left as it was, noted as kept, so the edit's record names it among what it started from
+    private static T Kept<T>(T shape) where T : struct, IShape<T> => shape.MadeBy(new ModelHistory([shape.AsShape()]));
 
     /// <summary>The vertices without those at the ends of an open wire, which can't be chamfered or filleted.</summary>
     private static List<Vertex> InnerVertices(Wire wire, List<Shape> vertices)

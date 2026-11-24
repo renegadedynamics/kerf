@@ -349,6 +349,49 @@ public class MadeByTests
         Assert.Equal(3, (Plate & (IEnumerable<ModelShape>)[cutter]).FacesMadeBy(cutter).Value.Count);
     }
 
+    [Fact]
+    public void ASubShapeBothOperandsBringIsSharedWhicheverIsWhich()
+    {
+        // A tool extruded up from the plate's own top keeps the top's edges and corners: joined either way round, they are
+        // both's, so shared and said, the same answer in both orders
+        foreach (var clean in new[] { false, true })
+        {
+            var top = Plate.Faces().Single(f => Near(f.Center().Z, 5));
+            var up = Ops.Extrude(top, 3, new Ops.ExtrudeOptions { Clean = clean }).Value;
+            var plateFirst = Plate + up;
+            var upFirst = up + Plate;
+            foreach (var step in new Part[] { Plate, up })
+            {
+                Assert.Equal(Answer(plateFirst.FacesMadeBy(step)), Answer(upFirst.FacesMadeBy(step)));
+                Assert.Equal(Answer(plateFirst.EdgesMadeBy(step)), Answer(upFirst.EdgesMadeBy(step)));
+                Assert.Equal(Answer(plateFirst.VerticesMadeBy(step)), Answer(upFirst.VerticesMadeBy(step)));
+            }
+        }
+
+        static (int, int) Answer<T>(Result<ShapeList<T>> made) where T : IShape =>
+            (made.Value.Count, made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.MadeByShared).Sum(d => d.Shapes.Length));
+    }
+
+    [Fact]
+    public void ASketchsFilletAndChamferKeepTheTrimmedSidesTheRectangles()
+    {
+        var square = new Rectangle(10, 10);
+        foreach (var edited in new[] { Ops.Fillet(square.Vertices(), 1).Value, Ops.Chamfer(square.Vertices(), 1).Value })
+        {
+            Assert.Equal(4, edited.EdgesMadeBy(square).Value.Count);    // the sides, trimmed
+            Assert.Single(edited.FacesMadeBy(square).Value);            // the face, rebuilt
+            Assert.Equal(4, edited.EdgesMadeBy(edited).Value.Count);    // the rounds or flats
+            Assert.Equal(4, edited.Edges(Select.New).Value.Count);
+        }
+        // One of two faces edited: the other is kept as it was
+        var two = square + new Pos(20, 0, 0) * new Rectangle(4, 4);
+        var one = Ops.Fillet(square.Vertices(), 1).Value;
+        var partly = Ops.Fillet(two, two.Vertices().Where(v => v.Point.X < 10), 1).Value;
+        Assert.True(partly.FacesMadeBy(two).IsSuccess, partly.FacesMadeBy(two).Error?.Message);
+        Assert.Equal(4, partly.EdgesMadeBy(partly).Value.Count);
+        Assert.Equal(4, one.EdgesMadeBy(one).Value.Count);
+    }
+
     // ---- which end is which (request 22) ----
 
     [Fact]
