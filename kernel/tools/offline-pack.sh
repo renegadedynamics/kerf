@@ -71,8 +71,10 @@ for p in "${packages[@]}"; do
   deps="$(printf '%s' "$nuspec" | grep -o '<dependency id="Kerf\.[^"]*" version="[^"]*"' | sed 's/<dependency id="\([^"]*\)" version="\([^"]*\)"/\1 \2/' || true)"
   wrong="$(printf '%s\n' "$deps" | awk -v v="$version" 'NF && $2 != v' || true)"
   [ -z "$wrong" ] || { echo "$p depends on $wrong, not $version" >&2; exit 1; }
-  unzip -l "$nupkg" | grep -q " lib/net10.0/$p.dll$" || { echo "$p's package has no lib/net10.0/$p.dll" >&2; exit 1; }
-  unzip -l "$snupkg" | grep -q " lib/net10.0/$p.pdb$" || { echo "$p's symbol package has no lib/net10.0/$p.pdb" >&2; exit 1; }
+  # Listed whole first: grep -q stops reading early, and under pipefail unzip's broken pipe would fail the check
+  carried="$(unzip -l "$nupkg")"; symbols="$(unzip -l "$snupkg")"
+  grep -q " lib/net10.0/$p.dll$" <<< "$carried" || { echo "$p's package has no lib/net10.0/$p.dll" >&2; exit 1; }
+  grep -q " lib/net10.0/$p.pdb$" <<< "$symbols" || { echo "$p's symbol package has no lib/net10.0/$p.pdb" >&2; exit 1; }
   echo "$p $version: depends on $(if [ -n "$deps" ]; then printf '%s\n' "$deps" | paste -sd, - | sed 's/,/, /g'; else echo 'no Kerf package'; fi); symbols carried"
 done
 
