@@ -8,7 +8,7 @@
   should set, in its project, `<TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>`
   (or `System.Runtime.TieredCompilation.QuickJitForLoops` false in its `runtimeconfig.json`): methods with loops are then
   compiled optimised from their first call, with no on-stack replacement. A library can't set it for its callers, so
-  Kerf's packages don't; Kerf's test, benchmark and sample projects now do. It costs some start-up (decision 1694 measured
-  opening Bento's examples 597 ms against 512). `DOTNET_TC_OnStackReplacement=0` also avoids it, but only in the
+  Kerf's packages don't; Kerf's test, benchmark and sample projects now do. It costs some start-up (unit 11C measured
+  opening Bento's examples 597 ms against 512, performance.md). `DOTNET_TC_OnStackReplacement=0` also avoids it, but only in the
   environment. WebAssembly (Mono, no tiered JIT) is not affected. The kernel README's "Runtime settings for a host" says
   the same.
