@@ -58,6 +58,8 @@ internal abstract class Reader : Transient
     private long _faultTriangle = -1; // the binary triangle it names (from 1), or -1
     private long _unterminatedLine = -1; // the last line of text that ended without "endsolid", or -1
     private long _line;               // the text lines read so far, over every domain
+    private long _trailingBytes;      // the bytes after a binary file's counted triangles that aren't another domain
+    private long _firstCount = -1;    // the triangles the first binary header counts, or -1 for text
 
     // Kerf (decision 4803): the triangles left out for two corners at one point, from 1 in the data's order
     private long _facet;              // the triangles given to the merge so far, over every domain
@@ -128,6 +130,8 @@ internal abstract class Reader : Transient
 
     // OCCT's readStlFloat: a little-endian float
     private static float ReadStlFloat(ReadOnlySpan<byte> data) => BinaryPrimitives.ReadSingleLittleEndian(data);
+
+    private static Xyz Unsigned(Xyz p) => new(p.X() + 0.0, p.Y() + 0.0, p.Z() + 0.0);
 
     private static Xyz ReadStlFloatVec3(ReadOnlySpan<byte> data)
         => new(ReadStlFloat(data), ReadStlFloat(data[sizeof(float)..]), ReadStlFloat(data[(sizeof(float) * 2)..]));
@@ -211,12 +215,32 @@ internal abstract class Reader : Transient
                 {
                     break;
                 }
+
+                // Kerf (decision 4802): bytes after the triangles a header counts are another binary domain only where
+                // its own header's count fits them; otherwise they are bytes not read, said (OCCT read junk as a header,
+                // and lost the whole file to a garbage count, or quietly dropped a triangle a short count left over)
+                long remaining = aStream.BaseStream.Length - aStream.BaseStream.Position;
+                if (remaining > 0 && !IsBinaryDomain(aStream.BaseStream, remaining))
+                {
+                    _trailingBytes = remaining;
+                    AddSolid();
+                    break;
+                }
             }
             long beforeWs = aStream.BaseStream.Position;
             aStream.SkipWs(); // skip any white spaces
             if (isAscii)
             {
                 _line += NewlinesFrom(aStream.BaseStream, beforeWs);
+                // Kerf: a DOS end-of-file mark (Ctrl-Z) after the last solid ends the text, as old DOS programs wrote it
+                if (aStream.Good() && aStream.BaseStream.ReadByte() is int mark && mark != 0x1A && mark >= 0)
+                {
+                    aStream.BaseStream.Position -= 1;
+                }
+                else if (aStream.Good())
+                {
+                    aStream.SkipWs();
+                }
             }
             AddSolid();
         }
@@ -258,6 +282,32 @@ internal abstract class Reader : Transient
     /// before it, a quiet partial read.
     /// </summary>
     public string? Fault() => _fault;
+
+    /// <summary>
+    /// The bytes after the triangles a binary header counts that aren't another binary domain (an addition, decision
+    /// 4802): its count is short, or something follows the data; 0 for none.
+    /// </summary>
+    public long TrailingBytes() => _trailingBytes;
+
+    /// <summary>The triangles the first binary header counts; -1 for text (an addition, decision 4802).</summary>
+    public long FirstCount() => _firstCount;
+
+    // Whether the bytes from the stream's position are a binary domain: a header whose count's triangles fit them. The
+    // stream stays where it is
+    private static bool IsBinaryDomain(Stream stream, long remaining)
+    {
+        if (remaining < THE_STL_HEADER_SIZE)
+        {
+            return false;
+        }
+
+        long at = stream.Position;
+        Span<byte> count = stackalloc byte[4];
+        stream.Position = at + 80;
+        int read = stream.ReadAtLeast(count, 4, throwOnEndOfStream: false);
+        stream.Position = at;
+        return read == 4 && THE_STL_HEADER_SIZE + (long)THE_STL_SIZEOF_FACET * BinaryPrimitives.ReadUInt32LittleEndian(count) <= remaining;
+    }
 
     /// <summary>The line of text (from 1) <see cref="Fault"/> names; -1 for none.</summary>
     public long FaultLine() => _faultLine;
@@ -619,7 +669,8 @@ internal abstract class Reader : Transient
                 {
                     return Faulted("a vertex line must be \"vertex\" and three numbers", _line);
                 }
-                vertex[i] = new Xyz(x, y, z);
+                // Kerf: -0 is 0 (OpenSCAD writes "-0"), so the merge joins the two, as their points are one
+                vertex[i] = new Xyz(x + 0.0, y + 0.0, z + 0.0);
             }
 
             // add triangle
@@ -636,9 +687,8 @@ internal abstract class Reader : Transient
                 isLine = NextLine(stream, buffer, out line);
                 if (!isLine)
                 {
-                    _unterminatedLine = _line;
-                    global::Kerf.Engine.Foundation.Message.SendFail("Error: premature end of file");
-                    return false;
+                    // a facet without its end is malformed, as one without its vertices (decision 4802)
+                    return Faulted("the text ends inside a facet", _line + 1);
                 }
                 if (!StrStartsWith(CStr(line), word, word.Length))
                 {
@@ -666,6 +716,10 @@ internal abstract class Reader : Transient
 
         // number of facets is stored as 32-bit integer at position 80
         int nbFacets = BinaryPrimitives.ReadInt32LittleEndian(header[80..]);
+        if (_firstCount < 0)
+        {
+            _firstCount = BinaryPrimitives.ReadUInt32LittleEndian(header[80..]);
+        }
 
         if (nbFacets > 0 && !CountFacets(nbFacets))
         {
@@ -713,9 +767,10 @@ internal abstract class Reader : Transient
             // get points from buffer
             //    readStlFloatVec3 (aBufferPtr); // skip normal
             ReadOnlySpan<byte> facet = buffer.AsSpan(bufferPtr);
-            triNodes[0] = ReadStlFloatVec3(facet[vec3Size..]);
-            triNodes[1] = ReadStlFloatVec3(facet[(vec3Size * 2)..]);
-            triNodes[2] = ReadStlFloatVec3(facet[(vec3Size * 3)..]);
+            // Kerf: -0 is 0, so the merge joins the two, as their points are one
+            triNodes[0] = Unsigned(ReadStlFloatVec3(facet[vec3Size..]));
+            triNodes[1] = Unsigned(ReadStlFloatVec3(facet[(vec3Size * 2)..]));
+            triNodes[2] = Unsigned(ReadStlFloatVec3(facet[(vec3Size * 3)..]));
             if (!AreFinite(triNodes, nbFacetRead + 1))
             {
                 return false;

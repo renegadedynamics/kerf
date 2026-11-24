@@ -51,6 +51,106 @@ public sealed class TriangleMesh
         _corners = corners;
     }
 
+    // The largest coordinate a mesh file holds and Kerf's readers take: Stl.MaxCoordinate's 1e9 (decision 4705), which
+    // DataExchange holds; a test keeps the two the same
+    internal const double MaxCoordinate = 1e9;
+
+    /// <summary>
+    /// A mesh of data that may not be sound, a file's (decision 4805): as the constructor, but what a file can hold
+    /// wrongly is a failed or warned <see cref="Result{T}"/>, never an exception, with the codes Kerf's readers give. A
+    /// triangle with a repeated index, or two corners of equal numbers (<c>-0</c> and <c>0</c> alike), has no area and is
+    /// left out, said with <c>exchange.triangles-dropped</c> (its first <c>triangle</c>, from 1, and the <c>count</c>);
+    /// the points are kept as given, none merged.
+    /// </summary>
+    /// <returns>The mesh, perhaps with that warning; or a failure: <c>exchange.malformed</c> for a buffer whose length
+    /// isn't a multiple of three, a corner that isn't a point's index (its <c>triangle</c>, from 1) or no triangle left;
+    /// <c>exchange.not-finite</c> for a coordinate that isn't a finite number and <c>exchange.out-of-range</c> for one
+    /// further than 1e9 from the origin (<c>Stl.MaxCoordinate</c>), each with its <c>point</c>, from 0.</returns>
+    public static Result<TriangleMesh> Make(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+    {
+        if (positions.Length % 3 != 0 || corners.Length % 3 != 0)
+        {
+            return Result<TriangleMesh>.Failure(Diagnostic.Error(Malformed, FormattableString.Invariant(
+                $"The {(positions.Length % 3 != 0 ? $"positions ({positions.Length})" : $"corners ({corners.Length})")} aren't a multiple of three: x, y and z a point, three corners a triangle.")));
+        }
+
+        for (int i = 0; i < positions.Length; i++)
+        {
+            if (!double.IsFinite(positions[i]))
+            {
+                return Result<TriangleMesh>.Failure(Diagnostic.Error(NotFinite, FormattableString.Invariant(
+                    $"Point {i / 3} has a coordinate that isn't a finite number, so the mesh can't be made.")).WithValue("point", i / 3));
+            }
+
+            if (Math.Abs(positions[i]) > MaxCoordinate)
+            {
+                return Result<TriangleMesh>.Failure(Diagnostic.Error(OutOfRange, FormattableString.Invariant(
+                        $"Point {i / 3} is further than {MaxCoordinate:G} from the origin, which no model is: the data is damaged.")).WithValue("point", i / 3).WithValue(DiagnosticValue.Limit, MaxCoordinate));
+            }
+        }
+
+        int points = positions.Length / 3;
+        var kept = new List<int>(corners.Length);
+        var dropped = new List<long>();
+        long droppedCount = 0;
+        for (int t = 0; t < corners.Length; t += 3)
+        {
+            int a = corners[t], b = corners[t + 1], c = corners[t + 2];
+            if ((uint)a >= (uint)points || (uint)b >= (uint)points || (uint)c >= (uint)points)
+            {
+                return Result<TriangleMesh>.Failure(Diagnostic.Error(Malformed, FormattableString.Invariant(
+                    $"Triangle {t / 3 + 1} has a corner ({a}, {b}, {c}) that isn't the index of one of the {points} points.")).WithValue("triangle", t / 3 + 1));
+            }
+
+            if (a == b || b == c || a == c || Same(positions, a, b) || Same(positions, b, c) || Same(positions, a, c))
+            {
+                droppedCount++;
+                if (dropped.Count < 10)
+                {
+                    dropped.Add(t / 3 + 1);
+                }
+
+                continue;
+            }
+
+            kept.Add(a);
+            kept.Add(b);
+            kept.Add(c);
+        }
+
+        if (kept.Count == 0)
+        {
+            return Result<TriangleMesh>.Failure(droppedCount > 0
+                ? Diagnostic.Error(Malformed, FormattableString.Invariant(
+                    $"Every one of the {droppedCount} triangles has two corners at one point, so none has an area and there is no triangle to make a mesh of.")).WithValue("count", droppedCount)
+                : Diagnostic.Error(Malformed, "There is no triangle to make a mesh of."));
+        }
+
+        var mesh = new TriangleMesh(positions.ToArray(), [.. kept], check: false);
+        return droppedCount == 0 ? mesh : Result<TriangleMesh>.Success(mesh, [DroppedWarning("", dropped, droppedCount)]);
+
+        static bool Same(ReadOnlySpan<double> p, int i, int j) => p[3 * i] == p[3 * j] && p[3 * i + 1] == p[3 * j + 1] && p[3 * i + 2] == p[3 * j + 2];
+    }
+
+    private static readonly DiagnosticCode Malformed = new("exchange.malformed");
+    private static readonly DiagnosticCode NotFinite = new("exchange.not-finite");
+    private static readonly DiagnosticCode OutOfRange = new("exchange.out-of-range");
+    private static readonly DiagnosticCode TrianglesDropped = new("exchange.triangles-dropped");
+
+    /// <summary>
+    /// The warning <c>exchange.triangles-dropped</c> for triangles with two corners at one point, left out: the first ten
+    /// (from 1) named, the first as <c>triangle</c> and how many as <c>count</c>. <paramref name="whose"/> says whose
+    /// triangles ("the STL data's "), or nothing.
+    /// </summary>
+    internal static Diagnostic DroppedWarning(string whose, IReadOnlyList<long> first, long count)
+    {
+        string named = string.Join(", ", first.Select(t => t.ToString(System.Globalization.CultureInfo.InvariantCulture))) + (count > first.Count ? ", …" : "");
+        string text = count == 1
+            ? $"{(whose.Length == 0 ? "Triangle" : $"{char.ToUpperInvariant(whose[0])}{whose[1..]}triangle")} {named} has two corners at one point, so it has no area, and it is left out."
+            : FormattableString.Invariant($"{count} of {(whose.Length == 0 ? "the " : whose)}triangles ({named}) have two corners at one point, so they have no area, and they are left out.");
+        return Diagnostic.Warning(TrianglesDropped, text).WithValue("triangle", first[0]).WithValue("count", count);
+    }
+
     /// <summary>A mesh of buffers made for it and held nowhere else, checked as the public constructor checks them.</summary>
     internal static TriangleMesh Taking(double[] positions, int[] corners) => new(positions, corners, check: true);
 

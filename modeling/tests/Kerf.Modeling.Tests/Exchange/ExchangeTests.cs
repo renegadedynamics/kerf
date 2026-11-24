@@ -390,7 +390,8 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStl(new Sphere(5), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.malformed", Importers.ImportStl(stream, limits: new ImportLimits(MaxTriangles: 10)).Error!.Code.Value);
+        // Past a limit is said as one, as the importers' documentation has it (the kernel's decision 4805)
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStl(stream, limits: new ImportLimits(MaxTriangles: 10)).Error!.Code.Value);
         Assert.Equal("exchange.malformed", Importers.ImportStl(new MemoryStream("solid x\nfacet garbage"u8.ToArray())).Error!.Code.Value);
     }
 

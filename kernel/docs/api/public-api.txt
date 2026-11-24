@@ -14,6 +14,8 @@ public sealed record Kerf.Exchange.BrepWriteOptions : IEquatable<BrepWriteOption
   public bool WithTriangles { get; init; }
   public static BrepWriteOptions Default { get; }
 public static class Kerf.Exchange.Gltf
+  public static DiagnosticCode ExtensionIgnored { get; }
+  public static DiagnosticCode PrimitiveSkipped { get; }
   public static Result Write(ModelNode model, Stream json, Stream buffer, string bufferUri, GltfWriteOptions? options = default, CancellationToken cancellationToken = default)
   public static Result Write(ModelNode model, Stream stream, GltfWriteOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<ModelNode> Read(Stream stream, GltfReadOptions? options = default, CancellationToken cancellationToken = default)
@@ -121,6 +123,7 @@ public static class Kerf.Exchange.Stl
   public const double MaxCoordinate = 1000000000
   public static DiagnosticCode NotFinite { get; }
   public static DiagnosticCode OutOfRange { get; }
+  public static DiagnosticCode TrailingData { get; }
   public static DiagnosticCode TrianglesDropped { get; }
   public static DiagnosticCode Unterminated { get; }
   public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
@@ -2580,6 +2583,7 @@ public sealed class Kerf.Meshing.TriangleMesh
   public int TriangleCount { get; }
   public Face ToFace()
   public Point3D GetPoint(int index)
+  public static Result<TriangleMesh> Make(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
 public sealed record Kerf.Offsets.Offset2DOptions : IEquatable<Offset2DOptions>
   public Offset2DOptions()
   public JoinKind Join { get; init; }

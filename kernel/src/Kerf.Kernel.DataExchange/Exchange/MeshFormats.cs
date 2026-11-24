@@ -52,6 +52,13 @@ public static class Stl
     /// </summary>
     public static DiagnosticCode Unterminated { get; } = new("exchange.unterminated");
 
+    /// <summary>
+    /// The warning of binary STL data with bytes after the triangles its header counts that aren't another binary file:
+    /// <c>exchange.trailing-data</c> (decision 4802), its <c>bytes</c> value how many, which aren't read. A count one short
+    /// leaves a triangle's worth, 50 bytes, its last triangle not read.
+    /// </summary>
+    public static DiagnosticCode TrailingData { get; } = new("exchange.trailing-data");
+
     /// <summary>The largest coordinate an STL may hold, in its own unit: 1e9, a thousand kilometres in millimetres (decision 4705).</summary>
     public const double MaxCoordinate = Kerf.Engine.Exchange.Stl.Reader.MaxCoordinate;
 
@@ -124,19 +131,36 @@ public static class Stl
             return Result<TriangleMesh>.Failure(error);
         }
 
+        if (reader.FirstCount() == 0 && reader.TrailingBytes() >= 50)
+        {
+            // A header counting none over data that holds triangles: the count is wrong, and the data can't be trusted
+            return Result<TriangleMesh>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
+                $"The binary STL's header counts no triangles, but {reader.TrailingBytes()} bytes follow it ({reader.TrailingBytes() / 50} triangles' worth): its count is wrong, so it can't be read."))
+                .WithValue("bytes", reader.TrailingBytes()));
+        }
+
         if (mesh is null || mesh.TriangleCount == 0)
         {
-            return Result<TriangleMesh>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The STL data holds no triangles, or is larger than the limits."));
+            return Result<TriangleMesh>.Failure(reader.DroppedCount() > 0
+                ? Diagnostic.Error(ExchangeTree.Malformed, reader.DroppedCount() == 1
+                        ? "The STL data's one triangle has two corners at one point, so it has no area and there is no triangle to read."
+                        : FormattableString.Invariant($"Every one of the STL data's {reader.DroppedCount()} triangles has two corners at one point, so none has an area and there is no triangle to read.")).WithValue("count", reader.DroppedCount())
+                : reader.LimitExceeded()
+                    ? Diagnostic.Error(ExchangeTree.LimitExceeded, "The STL data is larger than the limits (bytes or triangles).")
+                    : Diagnostic.Error(ExchangeTree.Malformed, "The STL data holds no triangles."));
         }
 
         var warnings = new List<Diagnostic>();
         if (reader.DroppedCount() is > 0 and long dropped)
         {
-            IReadOnlyList<long> first = reader.DroppedTriangles();
-            string named = string.Join(", ", first.Select(t => t.ToString(CultureInfo.InvariantCulture))) + (dropped > first.Count ? ", …" : "");
-            warnings.Add(Diagnostic.Warning(TrianglesDropped, FormattableString.Invariant(
-                    $"{(dropped == 1 ? $"The STL data's triangle {named} has" : $"{dropped} of the STL data's triangles ({named}) have")} two corners at one point, so {(dropped == 1 ? "it has" : "they have")} no area, and {(dropped == 1 ? "it is" : "they are")} left out."))
-                .WithValue("triangle", first[0]).WithValue("count", dropped));
+            warnings.Add(TriangleMesh.DroppedWarning("the STL data's ", reader.DroppedTriangles(), dropped));
+        }
+
+        if (reader.TrailingBytes() is > 0 and long trailing)
+        {
+            string worth = trailing % 50 == 0 ? FormattableString.Invariant($" ({trailing / 50} {(trailing == 50 ? "triangle's" : "triangles'")} worth: its header's count may be short)") : "";
+            warnings.Add(Diagnostic.Warning(TrailingData, FormattableString.Invariant(
+                $"The binary STL data has {trailing} bytes after the {reader.FirstCount()} triangles its header counts{worth}; they aren't read.")).WithValue("bytes", trailing));
         }
 
         if (reader.UnterminatedLine() is > 0 and long last)
@@ -299,6 +323,11 @@ public static class Stl
         long count = 0;
         foreach (TriangleMesh mesh in bodies)
         {
+            if (ExchangeTree.OutOfRange(mesh, 1.0, "STL", null) is { } outOfRange)
+            {
+                return Result.Failure(outOfRange, [.. warnings]);
+            }
+
             facets.Add((Single(mesh), Triangles(mesh)));
             count += facets[^1].Triangles.Length;
             cancellationToken.ThrowIfCancellationRequested();
@@ -426,6 +455,18 @@ public static class Stl
 /// <summary>glTF 2.0: models read (as meshes) and written (Kerf's RWGltf tree reader and writer).</summary>
 public static class Gltf
 {
+    /// <summary>
+    /// The warning of glTF data with a primitive that isn't triangles (points, lines) or has no positions, which isn't
+    /// read: <c>exchange.primitive-skipped</c> (decision 4805), its <c>mesh</c> and <c>primitive</c>, from 0.
+    /// </summary>
+    public static DiagnosticCode PrimitiveSkipped { get; } = new("exchange.primitive-skipped");
+
+    /// <summary>
+    /// The warning of glTF data requiring an extension of its materials or textures, read without it:
+    /// <c>exchange.extension-ignored</c> (decision 4805).
+    /// </summary>
+    public static DiagnosticCode ExtensionIgnored { get; } = new("exchange.extension-ignored");
+
     // The placeholder URI of a buffer embedded afterwards, in a glTF written to one stream
     private const string EmbeddedBuffer = "kerf-embedded-buffer.bin";
 
@@ -435,8 +476,10 @@ public static class Gltf
     /// primitives' triangles in one <see cref="TriangleMesh"/>, placed), with its name and colour; a scene of several parts
     /// or a node hierarchy an assembly. A mesh with no triangles (points or lines) is an assembly of nothing.
     /// </summary>
-    /// <returns>The model, with <see cref="Stl.TrianglesDropped"/> where a mesh has triangles with two corners at one
-    /// point, which are left out; or a failure (<c>exchange.malformed</c>).</returns>
+    /// <returns>The model, with warnings: <see cref="PrimitiveSkipped"/> for a primitive of points or lines, or without
+    /// positions, which isn't read; <see cref="ExtensionIgnored"/> for a required extension of the looks only;
+    /// <see cref="Stl.TrianglesDropped"/> where a mesh has triangles with two corners at one point, which are left out. Or
+    /// a failure (<c>exchange.malformed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<ModelNode> Read(Stream stream, GltfReadOptions? options = null, CancellationToken cancellationToken = default)
@@ -478,6 +521,12 @@ public static class Gltf
         try
         {
             var warnings = new List<Diagnostic>();
+            foreach ((string code, string message, int mesh, int primitive) in reader.Warnings)
+            {
+                Diagnostic warning = Diagnostic.Warning(new DiagnosticCode(code), message);
+                warnings.Add(mesh < 0 ? warning : warning.WithValue("mesh", mesh).WithValue("primitive", primitive));
+            }
+
             return ExchangeTree.FromTree(tree, productNames: false, meshes: true, warnings) is { } model
                 ? Result<ModelNode>.Success(model, [.. warnings])
                 : Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The glTF data holds no mesh."));
@@ -594,6 +643,11 @@ public static class Gltf
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.Millimetres() / 1000.0, Generator = options.Producer });
+        if (ExchangeTree.OutOfRange([model], options.Unit.Millimetres() / 1000.0, "glTF") is { } outOfRange)
+        {
+            return Result.Failure(outOfRange);
+        }
+
         Engine.Exchange.Documents.Tree tree;
         var warnings = new List<Diagnostic>();
         try
@@ -688,6 +742,11 @@ public static class ThreeMf
             OutputLengthUnit = options.FileUnit is { } file ? file.Millimetres() / 1000.0 : null,
             Producer = options.Producer,
         });
+        if (ExchangeTree.OutOfRange(items, options.Unit.Millimetres() / (options.FileUnit ?? options.Unit).Millimetres(), "3MF") is { } outOfRange)
+        {
+            return Result.Failure(outOfRange);
+        }
+
         Engine.Exchange.Documents.Tree tree;
         var warnings = new List<Diagnostic>();
         try
@@ -757,6 +816,11 @@ public static class Obj
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new ObjTreeWriter(new ObjWriterOptions { Scale = options.Scale, ZUpToYUp = options.YUp, WriteNormals = options.Normals, Producer = options.Producer });
+        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ") is { } outOfRange)
+        {
+            return Result.Failure(outOfRange);
+        }
+
         Engine.Exchange.Documents.Tree tree;
         var warnings = new List<Diagnostic>();
         try

@@ -36,6 +36,82 @@ internal static class ExchangeTree
     /// <summary>A warning that faces of the model read are invalid: <c>exchange.invalid-face</c> (decision 2314).</summary>
     public static DiagnosticCode InvalidFace { get; } = new("exchange.invalid-face");
 
+    /// <summary>
+    /// The failure of a writer given a coordinate past <see cref="Stl.MaxCoordinate"/> once in the file's unit
+    /// (<paramref name="scale"/> from the model's): <c>exchange.out-of-range</c> (decision 4805), with the mesh's
+    /// <c>point</c> (from 0) and the <c>limit</c>; null where every number fits. A file holds single precision (STL, 3MF,
+    /// glTF), whose range ends at about 3.4e38, past which a number is written as infinity; and Kerf's readers refuse a
+    /// corner past the limit, so no writer writes a file Kerf would refuse. A shape part is judged by its bounding box.
+    /// </summary>
+    public static Diagnostic? OutOfRange(IReadOnlyList<ModelNode> roots, double scale, string format)
+    {
+        foreach (ModelNode root in roots)
+        {
+            if (OutOfRange(root, new Placement(), scale, format) is { } failure)
+            {
+                return failure;
+            }
+        }
+
+        return null;
+    }
+
+    private static Diagnostic? OutOfRange(ModelNode node, Placement placement, double scale, string format)
+    {
+        if (node.Mesh is { } mesh)
+        {
+            return OutOfRange(placement.IsIdentity ? mesh : mesh.Placed(placement.Transformation), scale, format, node.Name);
+        }
+
+        if (node.Shape is { } shape)
+        {
+            Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
+            Kerf.Geometry.BoundingBox box = Kerf.Measurement.MeasureOperations.BoundingBox(placed);
+            if (box.IsEmpty)
+            {
+                return null;
+            }
+
+            double furthest = box.IsInfinite ? double.PositiveInfinity
+                : new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.Max(v => Math.Abs(v)) * Math.Abs(scale);
+            return furthest > Stl.MaxCoordinate
+                ? Diagnostic.Error(Stl.OutOfRange, FormattableString.Invariant(
+                    $"{node.Name ?? "A part"} reaches {furthest:G} from the origin in the {format} file's unit, past the {Stl.MaxCoordinate:G} a mesh file may hold and Kerf reads back, so it isn't written."))
+                    .WithValue(DiagnosticValue.Limit, Stl.MaxCoordinate)
+                : null;
+        }
+
+        Placement inner = placement * node.Placement;
+        foreach (ModelNode child in node.Children)
+        {
+            if (OutOfRange(child, inner, scale, format) is { } failure)
+            {
+                return failure;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A mesh's first coordinate past <see cref="Stl.MaxCoordinate"/> once scaled, as <see cref="OutOfRange(IReadOnlyList{ModelNode}, double, string)"/>.</summary>
+    public static Diagnostic? OutOfRange(TriangleMesh mesh, double scale, string format, string? name)
+    {
+        ReadOnlySpan<double> p = mesh.Positions.Span;
+        double factor = Math.Abs(scale);
+        for (int i = 0; i < p.Length; i++)
+        {
+            double v = Math.Abs(p[i]) * factor;
+            if (!(v <= Stl.MaxCoordinate))
+            {
+                return Diagnostic.Error(Stl.OutOfRange, FormattableString.Invariant(
+                        $"Point {i / 3} of {name ?? "the mesh"} is {v:G} from the origin in the {format} file's unit, past the {Stl.MaxCoordinate:G} a mesh file may hold and Kerf reads back, so it isn't written."))
+                    .WithValue("point", i / 3).WithValue(DiagnosticValue.Limit, Stl.MaxCoordinate);
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Whether meshing a part for a writer stopped at a limit: the mesh's size, or a face refused (decision 1942).</summary>
     internal static bool IsMeshRefused(Exception e) => e is MeshTooLargeException or MeshFaceRefusedException;
 

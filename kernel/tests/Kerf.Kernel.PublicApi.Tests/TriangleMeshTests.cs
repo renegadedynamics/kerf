@@ -415,4 +415,253 @@ public class TriangleMeshTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(25.4, size, 1e-12);
         Assert.Contains("no name", warned.Message, StringComparison.Ordinal);
     }
+
+    // ---- the fix round (decision 4805) ----
+
+    public static TheoryData<double, string> FarCoordinates()
+    {
+        var data = new TheoryData<double, string>();
+        foreach (double x in new[] { 1e39, 1e300, 2e9, -2e9 })
+        {
+            foreach (string writer in new[] { "stl", "stl text", "stl of a model", "3mf", "obj", "glb", "gltf" })
+            {
+                data.Add(x, writer);
+            }
+        }
+
+        return data;
+    }
+
+    private static Result Write(string writer, TriangleMesh mesh, Stream stream) => writer switch
+    {
+        "stl" => Stl.Write(mesh, stream),
+        "stl text" => Stl.Write(mesh, stream, new StlWriteOptions { Ascii = true }),
+        "stl of a model" => Stl.Write(ModelNode.Part(mesh), stream),
+        "3mf" => ThreeMf.Write(ModelNode.Part(mesh), stream),
+        "obj" => Obj.Write(ModelNode.Part(mesh), stream),
+        "glb" => Gltf.Write(ModelNode.Part(mesh), stream, new GltfWriteOptions { Binary = true, Unit = LengthUnit.Metre }),
+        _ => Gltf.Write(ModelNode.Part(mesh), stream, new GltfWriteOptions { Unit = LengthUnit.Metre }),
+    };
+
+    [Theory]
+    [MemberData(nameof(FarCoordinates))]
+    public void Every_writer_refuses_a_coordinate_past_what_Kerf_reads_back_naming_the_point(double x, string writer)
+    {
+        // 1e39 is past single precision (written as Infinity), 1e300 threw from glTF's JSON writer, and 2e9 was written
+        // in a file Stl.Read then refused
+        var mesh = new TriangleMesh([0, 0, 0, x, 0, 0, 0, 1, 0], [0, 1, 2]);
+        var stream = new MemoryStream();
+        Result written = Write(writer, mesh, stream);
+        Assert.False(written.IsSuccess);
+        Assert.Equal(Stl.OutOfRange, written.Error!.Code);
+        Assert.True(written.Error.TryGetValue("point", out double point), written.Error.Message);
+        Assert.Equal(1, point);
+        Assert.True(written.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(Stl.MaxCoordinate, limit);
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
+    public void A_coordinate_at_the_limit_is_written_and_read_back()
+    {
+        var mesh = new TriangleMesh([0, 0, 0, Stl.MaxCoordinate, 0, 0, 0, 1, 0], [0, 1, 2]);
+        var stream = new MemoryStream();
+        Assert.True(Stl.Write(mesh, stream).IsSuccess);
+        Assert.True(Stl.Read(new MemoryStream(stream.ToArray())).IsSuccess);
+        // The limit is in the file's unit: a 3MF in micrometres holds a thousand times the millimetres
+        var far = new TriangleMesh([0, 0, 0, 2e6, 0, 0, 0, 1, 0], [0, 1, 2]);
+        Assert.True(ThreeMf.Write(ModelNode.Part(far), new MemoryStream()).IsSuccess);
+        Result micrometres = ThreeMf.Write(ModelNode.Part(far), new MemoryStream(), new ThreeMfWriteOptions { FileUnit = LengthUnit.Micrometre });
+        Assert.Equal(Stl.OutOfRange, micrometres.Error!.Code);
+        // A shape far out is refused too, by its bounds
+        Shape box = Fixtures.Box().Located(new Placement(Transform3D.Translation(new Vector3D(3e9, 0, 0))));
+        Assert.Equal(Stl.OutOfRange, ThreeMf.Write(ModelNode.Part(box), new MemoryStream()).Error!.Code);
+    }
+
+    [Fact]
+    public void The_largest_coordinate_is_one_number()
+    {
+        Assert.Equal(Stl.MaxCoordinate, TriangleMesh.Make([0, 0, 0, 1e9, 0, 0, 0, 1, 0], [0, 1, 2]).Value.GetPoint(1).X);
+        Assert.Equal(Stl.OutOfRange, TriangleMesh.Make([0, 0, 0, 1.0000001e9, 0, 0, 0, 1, 0], [0, 1, 2]).Error!.Code);
+    }
+
+    [Fact]
+    public void Make_drops_what_no_file_can_hold_and_says_so_with_the_readers_codes()
+    {
+        // Triangle 2 (from 1) repeats an index; triangle 3 has two corners of equal numbers, -0 and 0 alike
+        Result<TriangleMesh> made = TriangleMesh.Make([0, 0, 0, 10, 0, 0, 0, 10, 0, -0.0, 0, 0], [0, 1, 2, 1, 1, 2, 3, 0, 2, 0, 2, 1]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(new[] { 0, 1, 2, 0, 2, 1 }, made.Value.Corners.ToArray());
+        Assert.Equal(4, made.Value.PointCount); // points kept as given
+        Diagnostic warned = Assert.Single(made.Diagnostics);
+        Assert.Equal(Stl.TrianglesDropped, warned.Code);
+        Assert.True(warned.TryGetValue("triangle", out double first));
+        Assert.Equal(2, first);
+        Assert.True(warned.TryGetValue("count", out double count));
+        Assert.Equal(2, count);
+        Assert.Contains("(2, 3)", warned.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Make_fails_with_a_code_where_the_data_is_wrong()
+    {
+        Result<TriangleMesh> nan = TriangleMesh.Make([0, 0, 0, 1, double.NaN, 0, 0, 1, 0], [0, 1, 2]);
+        Assert.Equal(Stl.NotFinite, nan.Error!.Code);
+        Assert.True(nan.Error.TryGetValue("point", out double point));
+        Assert.Equal(1, point);
+        Result<TriangleMesh> index = TriangleMesh.Make([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2, 0, 1, 7]);
+        Assert.Equal(new DiagnosticCode("exchange.malformed"), index.Error!.Code);
+        Assert.True(index.Error.TryGetValue("triangle", out double triangle));
+        Assert.Equal(2, triangle);
+        Assert.Equal(new DiagnosticCode("exchange.malformed"), TriangleMesh.Make([0, 0, 0, 1], [0, 1, 2]).Error!.Code);
+        Result<TriangleMesh> none = TriangleMesh.Make([0, 0, 0, 1, 0, 0], [0, 0, 1, 1, 1, 0]);
+        Assert.Contains("Every one of the 2 triangles", none.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(new DiagnosticCode("exchange.malformed"), TriangleMesh.Make([0, 0, 0], []).Error!.Code);
+    }
+
+    // The box's binary STL, its header's count as given
+    private static byte[] BoxBinary(uint? count = null)
+    {
+        var stream = new MemoryStream();
+        Assert.True(Stl.Write(Fixtures.Box().Mesh().Value.ToTriangleMesh()!, stream, new StlWriteOptions { Producer = null }).IsSuccess);
+        byte[] data = stream.ToArray();
+        data[0] = 0xFF; // probed as binary, as such data usually is
+        if (count is { } c)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), c);
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void A_binary_count_one_short_reads_its_count_and_says_the_triangle_left()
+    {
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(BoxBinary(11)));
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(11, read.Value.TriangleCount);
+        Diagnostic warned = Assert.Single(read.Diagnostics);
+        Assert.Equal(Stl.TrailingData, warned.Code);
+        Assert.True(warned.TryGetValue("bytes", out double bytes));
+        Assert.Equal(50, bytes);
+        Assert.Contains("1 triangle's worth", warned.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_binary_count_of_none_over_triangles_is_refused_saying_so()
+    {
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(BoxBinary(0)));
+        Assert.False(read.IsSuccess);
+        Assert.Contains("counts no triangles, but 600 bytes follow it", read.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Junk_after_a_whole_binary_file_is_said_not_read_as_a_header()
+    {
+        byte[] whole = BoxBinary();
+        byte[] junk = [.. whole, .. Enumerable.Range(0, 100).Select(i => (byte)((i * 37 + 11) % 256))];
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(junk));
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(12, read.Value.TriangleCount);
+        Diagnostic warned = Assert.Single(read.Diagnostics);
+        Assert.Equal(Stl.TrailingData, warned.Code);
+        Assert.Contains("100 bytes after the 12 triangles", warned.Message, StringComparison.Ordinal);
+        // A second binary file after the first, whole, is read as before
+        Result<TriangleMesh> two = Stl.Read(new MemoryStream([.. whole, .. whole]));
+        Assert.True(two.IsSuccess, two.Error?.Message);
+        Assert.Equal(24, two.Value.TriangleCount);
+        Assert.Empty(two.Diagnostics);
+    }
+
+    [Fact]
+    public void Text_cut_after_endloop_is_refused_naming_the_line()
+    {
+        List<string> lines = BoxText();
+        int endloop = 1 + 7 * 4 + 6; // the fifth triangle's endloop
+        AssertRefusedAtLine(ReadText(lines.Take(endloop)), endloop + 1);
+    }
+
+    [Fact]
+    public void A_dos_end_of_file_mark_after_endsolid_is_the_end()
+    {
+        byte[] text = Encoding.ASCII.GetBytes(string.Join("\r\n", BoxText()) + "\r\n\x1a");
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(text));
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(12, read.Value.TriangleCount);
+        Assert.Empty(read.Diagnostics);
+    }
+
+    [Fact]
+    public void Minus_zero_and_zero_are_one_point()
+    {
+        // OpenSCAD writes -0: the box's origin corner written so in two of its triangles
+        List<string> lines = [.. BoxText().Select((l, i) => i is 3 or 10 ? l.Replace("vertex 0 0 0", "vertex -0 0 -0", StringComparison.Ordinal) : l)];
+        Assert.Contains("vertex -0 0 -0", string.Join("\n", lines), StringComparison.Ordinal);
+        Result<TriangleMesh> read = ReadText(lines);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(8, read.Value.PointCount);
+        Assert.Equal(12, read.Value.TriangleCount);
+        Assert.Empty(read.Diagnostics);
+        Assert.Equal(0, OpenEdges(read.Value.Corners.ToArray()));
+    }
+
+    [Fact]
+    public void When_every_triangle_is_dropped_the_failure_says_so()
+    {
+        Result<TriangleMesh> read = ReadText(["solid s", "facet normal 0 0 0", "outer loop", "vertex 0 0 0", "vertex 0 0 0", "vertex 1 0 0", "endloop", "endfacet", "endsolid s"]);
+        Assert.False(read.IsSuccess);
+        Assert.Contains("The STL data's one triangle has two corners at one point", read.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Each_unnamed_unit_is_said_with_its_own_size()
+    {
+        // A pair of parts, each in a unit converted without a name: one an inch's, the other a foot's
+        var stream = new MemoryStream();
+        Assert.True(Step.Write(ModelNode.Assembly([ModelNode.Part(Fixtures.Box(), "left"), ModelNode.Part(Fixtures.Cylinder(), "right")], "pair"), stream).IsSuccess);
+        string text = Encoding.ASCII.GetString(stream.ToArray());
+        var units = System.Text.RegularExpressions.Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)[^;]*SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)\s*\)\s*;");
+        Assert.True(units.Count >= 3, $"{units.Count} length units");
+        foreach ((System.Text.RegularExpressions.Match unit, double size, int id) in new[] { (units[^1], 304.8, 9100), (units[^2], 25.4, 9000) })
+        {
+            string id0 = unit.Groups[1].Value;
+            string replaced = FormattableString.Invariant(
+                $"#{id0} = ( CONVERSION_BASED_UNIT('',#{id + 2}) LENGTH_UNIT() NAMED_UNIT(#{id + 1}) );\n#{id + 1} = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);\n#{id + 2} = LENGTH_MEASURE_WITH_UNIT({size},#{id + 3});\n#{id + 3} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );");
+            text = text.Remove(unit.Index, unit.Length).Insert(unit.Index, replaced);
+        }
+
+        Result<ModelNode> read = Step.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        List<Diagnostic> unnamed = [.. read.Diagnostics.Where(d => d.Code == Step.UnitUnnamed)];
+        Assert.Equal(2, unnamed.Count);
+        var sizes = unnamed.Select(d => d.TryGetValue("millimetres", out double mm) ? mm : double.NaN).Order().ToList();
+        Assert.Equal(25.4, sizes[0], 1e-9);
+        Assert.Equal(304.8, sizes[1], 1e-9);
+        Assert.All(unnamed, d => Assert.Single(new[] { "'left'", "'right'", "'pair'" }, n => d.Message.Contains(n, StringComparison.Ordinal)));
+        Assert.Contains("of 304.8 mm", unnamed.Single(d => d.Message.Contains("304.8", StringComparison.Ordinal)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_glTF_primitive_of_points_or_lines_is_said_not_read()
+    {
+        // One mesh of two primitives on three points: a triangle, and the points themselves (mode 0)
+        byte[] buffer = new byte[36];
+        float[] p = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+        for (int i = 0; i < 9; i++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(buffer.AsSpan(4 * i), p[i]);
+        }
+
+        string json = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],"
+                      + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}},{\"attributes\":{\"POSITION\":0},\"mode\":0}]}],"
+                      + "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],"
+                      + "\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],"
+                      + $"\"buffers\":[{{\"byteLength\":36,\"uri\":\"data:application/octet-stream;base64,{Convert.ToBase64String(buffer)}\"}}]}}";
+        Result<ModelNode> read = Gltf.Read(new MemoryStream(Encoding.UTF8.GetBytes(json)));
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Diagnostic warned = Assert.Single(read.Diagnostics, d => d.Code == Gltf.PrimitiveSkipped);
+        Assert.True(warned.TryGetValue("primitive", out double primitive));
+        Assert.Equal(1, primitive);
+        Assert.Contains("points", warned.Message, StringComparison.Ordinal);
+    }
 }

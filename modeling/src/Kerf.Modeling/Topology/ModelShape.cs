@@ -98,9 +98,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>
     /// The length units the STEP file this object was read from declares, by the names it gives them ("INCH",
     /// "millimetre"; "" for a unit it converts without naming), each once, in the order met: its lengths were converted
-    /// from them to millimetres (the kernel's decisions 4704 and 4804). Set on the root of what <c>ImportStep</c> returns,
-    /// kept as it is moved, labelled or coloured, and empty otherwise, and for an object made from it by an operation that
-    /// changes its geometry (a scale, a Boolean), whose lengths aren't the file's any more.
+    /// from them to millimetres (the kernel's decisions 4704 and 4804). Set on the root of what <c>ImportStep</c> returns
+    /// and kept as it is moved, turned, located, labelled or coloured, which share its geometry; empty otherwise, and on
+    /// every object an operation makes from it with new geometry: a scale and a Boolean, and a mirror too, which builds a
+    /// mirrored copy of the geometry though it changes no length (decision 4805: one rule, by what is built, not by
+    /// which transformations happen to keep lengths).
     /// </summary>
     public System.Collections.Immutable.ImmutableArray<string> FileUnits { get; private set; } = [];
 
@@ -201,6 +203,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var before = this;
         var copy = Placed(result).WithRecord(history);
         copy._lineage = _lineage?.Through(record, before._shape, before.KeyOf, copy._shape);
+        // New geometry: its lengths aren't the file's (FileUnits), as Rewrapped's
+        copy.FileUnits = [];
         return copy;
     }
 

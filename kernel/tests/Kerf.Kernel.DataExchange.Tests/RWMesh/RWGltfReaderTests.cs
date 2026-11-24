@@ -122,7 +122,7 @@ public class RWGltfReaderTests
 
         Tree? aTree = Read(Model(null, [0, 1, 1, 2], 1), out TreeReader aReader);
         Assert.NotNull(aTree);
-        Assert.Contains(aReader.Warnings, w => w.Contains("mode 1", StringComparison.Ordinal));
+        Assert.Contains(aReader.Warnings, w => w.Code == "exchange.primitive-skipped" && w.Message.Contains("lines", StringComparison.Ordinal));
         Assert.Empty(aTree.Flatten()); // an empty node: an empty assembly
     }
 

@@ -48,8 +48,8 @@ public static class Step
 
     /// <summary>
     /// The warning of a read some of whose parts declare a length unit converted from another but given no name (a
-    /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 4804), naming them, its
-    /// <c>millimetres</c> value the unit's size (the first such unit's). Their lengths are converted by its factor, rightly;
+    /// <c>CONVERSION_BASED_UNIT('', …)</c>): <c>exchange.unit-unnamed</c> (decision 4804), one for each size of such
+    /// a unit, naming its parts, its <c>millimetres</c> value that size. Their lengths are converted by its factor, rightly;
     /// <see cref="ModelNode.FileUnits"/> holds it as the empty name. It isn't <see cref="UnitMissing"/>: the file says the
     /// unit, only not its name.
     /// </summary>
@@ -311,24 +311,24 @@ public static class Step
     }
 
     /// <summary>
-    /// The warning of data some of whose parts declare a length unit without a name (<see cref="UnitUnnamed"/>), naming
-    /// them, the first eight, with the unit's size; null where none does (decision 4804).
+    /// The warnings of data some of whose parts declare a length unit without a name (<see cref="UnitUnnamed"/>): one for
+    /// each size of such a unit, naming its parts (the first eight) with the size as <c>millimetres</c>, in the order the
+    /// sizes are first met; none where no part has one (decision 4804). Two unnamed units of different sizes are two
+    /// units, and each part is converted from its own.
     /// </summary>
-    private static Diagnostic? UnitUnnamedWarning(List<(string Part, string? Unit, double Millimetres)> declared)
+    private static IEnumerable<Diagnostic> UnitUnnamedWarnings(List<(string Part, string? Unit, double Millimetres)> declared)
     {
-        List<(string Part, string? Unit, double Millimetres)> unnamed = [.. declared.Where(d => d.Unit is { Length: 0 })];
-        if (unnamed.Count == 0)
+        // NaN (a size that couldn't be worked out) is a group of its own
+        foreach (var group in declared.Where(d => d.Unit is { Length: 0 }).GroupBy(d => double.IsNaN(d.Millimetres) ? double.NaN : d.Millimetres))
         {
-            return null;
+            List<string> parts = [.. group.Select(d => d.Part).Distinct(StringComparer.Ordinal)];
+            string named = string.Join(", ", parts.Take(8).Select(p => $"'{p}'")) + (parts.Count > 8 ? FormattableString.Invariant($" and {parts.Count - 8} more") : "");
+            double millimetres = group.Key;
+            string size = double.IsNaN(millimetres) ? " (of a size that can't be worked out)" : FormattableString.Invariant($" of {millimetres:G} mm");
+            var warning = Diagnostic.Warning(UnitUnnamed, FormattableString.Invariant(
+                $"The STEP data gives the length unit of {(parts.Count == 1 ? "a part" : "some parts")} ({named}) no name: its lengths are converted from that unit{size} to millimetres."));
+            yield return double.IsNaN(millimetres) ? warning : warning.WithValue("millimetres", millimetres);
         }
-
-        List<string> parts = [.. unnamed.Select(d => d.Part).Distinct(StringComparer.Ordinal)];
-        string named = string.Join(", ", parts.Take(8).Select(p => $"'{p}'")) + (parts.Count > 8 ? FormattableString.Invariant($" and {parts.Count - 8} more") : "");
-        double millimetres = unnamed[0].Millimetres;
-        string size = double.IsNaN(millimetres) ? "" : FormattableString.Invariant($" of {millimetres:G} mm");
-        var warning = Diagnostic.Warning(UnitUnnamed, FormattableString.Invariant(
-            $"The STEP data gives the length unit of {(parts.Count == 1 ? "a part" : "some parts")} ({named}) no name: its lengths are converted from that unit{size} to millimetres."));
-        return double.IsNaN(millimetres) ? warning : warning.WithValue("millimetres", millimetres);
     }
 
     /// <summary>
@@ -439,7 +439,7 @@ public static class Step
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             model = model with { FileUnits = units };
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), UnitMissingWarning(declared), UnitUnnamedWarning(declared), UnitsMixedWarning(units) }.OfType<Diagnostic>()];
+                [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units)).OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
