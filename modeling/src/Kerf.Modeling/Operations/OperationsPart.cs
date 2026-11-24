@@ -86,10 +86,13 @@ public static partial class Operations
     /// <param name="options">The direction, both ways, a taper and the clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="toExtrude"/> is null.</exception>
     /// <exception cref="ArgumentException">A face is non-planar and no direction is given.</exception>
-    /// <exception cref="InvalidOperationException">The tapered solid can't be built, as when the taper collapses the face.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toExtrude"/> has no faces but
-    /// isn't empty (a sketch of points, a curve), carrying what it has. An empty one gives an empty part.
+    /// isn't empty (a sketch of points, a curve), carrying what it has. An empty one gives an empty part. A taper fails
+    /// rather than be wrong: <see cref="ModelingDiagnostics.TaperChangesShape"/> past the length at which a face's outline,
+    /// moved by the taper, changes shape (that length its <see cref="DiagnosticValue.Bound"/>);
+    /// <see cref="ModelingDiagnostics.TaperNotOffset"/> where the kernel can't offset the outline;
+    /// <see cref="ModelingDiagnostics.TaperInexact"/> where the solid built isn't the taper, carrying it.
     /// </returns>
     public static Result<Part> Extrude(Shape toExtrude, double amount, ExtrudeOptions? options = null) =>
         Failures.Try(() => ExtrudeOrThrow(toExtrude, amount, options));

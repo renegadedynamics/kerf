@@ -64,7 +64,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch WithValue(string id, double value)
   public Point2D Position(string point)
   public Result<SketchSolution> Solve()
-  public Result<SketchSolution> Solve(SketchSolveOptions options)
+  public Result<SketchSolution> Solve(SketchSolveOptions options, CancellationToken cancellationToken = default)
   public SketchConstraint Constraint(string id)
   public SketchEntity Entity(string id)
   public bool Contains(string id)
@@ -83,9 +83,12 @@ public static class Kerf.Sketching.SketchCodes
   public static DiagnosticCode Conflicting { get; }
   public static DiagnosticCode Degenerate { get; }
   public static DiagnosticCode Flipped { get; }
+  public static DiagnosticCode LineShrunk { get; }
   public static DiagnosticCode NotConverged { get; }
   public static DiagnosticCode ProjectionDegenerate { get; }
   public static DiagnosticCode Redundant { get; }
+  public static DiagnosticCode SideChosen { get; }
+  public static DiagnosticCode SuspectedConflict { get; }
   public static DiagnosticCode Unsatisfied { get; }
 public sealed record Kerf.Sketching.SketchConstraint : IEquatable<SketchConstraint>
   public ImmutableArray<string> References { get; }
@@ -149,12 +152,6 @@ public sealed record Kerf.Sketching.SketchFreeEntity : IEquatable<SketchFreeEnti
   public SketchFreeEntity(string Id, ImmutableArray<string> Coordinates)
   public ImmutableArray<string> Coordinates { get; init; }
   public string Id { get; init; }
-public sealed record Kerf.Sketching.SketchIssue : IEquatable<SketchIssue>
-  public SketchIssue(Severity Severity, DiagnosticCode Code, string Message, ImmutableArray<string> Ids)
-  public DiagnosticCode Code { get; init; }
-  public ImmutableArray<string> Ids { get; init; }
-  public Severity Severity { get; init; }
-  public string Message { get; init; }
 public sealed record Kerf.Sketching.SketchLine : SketchEntity, IEquatable<SketchEntity>, IEquatable<SketchLine>
   public Point2D End { get; }
   public Point2D Start { get; }
@@ -171,9 +168,9 @@ public sealed record Kerf.Sketching.SketchResidual : IEquatable<SketchResidual>
   public string Id { get; init; }
 public sealed class Kerf.Sketching.SketchSolution
   public ConstrainedSketch Sketch { get; }
+  public ImmutableArray<Diagnostic> Issues { get; }
   public ImmutableArray<SketchEntity> Entities { get; }
   public ImmutableArray<SketchFreeEntity> FreeEntities { get; }
-  public ImmutableArray<SketchIssue> Issues { get; }
   public ImmutableArray<SketchMeasure> DrivenValues { get; }
   public ImmutableArray<SketchResidual> Residuals { get; }
   public Plane Plane { get; }
@@ -202,3 +199,11 @@ public sealed record Kerf.Sketching.SketchSpline : SketchEntity, IEquatable<Sket
   public Point2D Evaluate(double parameter)
   public bool Equals(SketchSpline? other)
   public override int GetHashCode()
+public static class Kerf.Sketching.SketchValues
+  public const string Apart = "apart"
+  public const string DrawnLength = "drawn-length"
+  public const string Equations = "equations"
+  public const string Length = "length"
+  public const string RedundantEquations = "redundant-equations"
+  public const string Residual = "residual"
+  public const string Within = "within"

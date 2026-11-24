@@ -9,7 +9,11 @@ public enum JoinKind
 {
     /// <summary>A circular arc between the two parallel arcs: a rounded corner.</summary>
     Arc,
-    /// <summary>The two parallel arcs are joined along their tangents.</summary>
+    /// <summary>
+    /// The two parallel arcs joined along their tangents, as OCCT names it; OCCT never built it (its offsets test only for
+    /// <see cref="Arc"/> and <see cref="Intersection"/>, so it took an accidental mix of their branches), and Kerf's offsets
+    /// refuse it with <c>offset.join-refused</c> (decision 3205). Kept as OCCT's enumeration has it.
+    /// </summary>
     Tangent,
     /// <summary>The two parallel arcs are extended until they meet: a sharp corner.</summary>
     Intersection,
