@@ -214,10 +214,10 @@ public class ShapeHistoryTests
 
     static readonly (string Name, Func<ModelShape, Select, IEnumerable<Shape>> Of)[] Selectors =
     [
-        ("faces", (s, sel) => s.Faces(sel).Upcast()),
-        ("edges", (s, sel) => s.Edges(sel).Upcast()),
-        ("vertices", (s, sel) => s.Vertices(sel).Upcast()),
-        ("solids", (s, sel) => s.Solids(sel).Upcast()),
+        ("faces", (s, sel) => s.Faces(sel).Value.Upcast()),
+        ("edges", (s, sel) => s.Edges(sel).Value.Upcast()),
+        ("vertices", (s, sel) => s.Vertices(sel).Value.Upcast()),
+        ("solids", (s, sel) => s.Solids(sel).Value.Upcast()),
     ];
 
     static Dictionary<(string, Select), List<string>> Answers(ModelShape shape, Func<Shape, Shape>? restore = null)
@@ -374,8 +374,8 @@ public class AlgebraSelectTests
     public void OperationsOtherThanBooleans()
     {
         var rounded = Ops.Fillet(new Box(10, 10, 10).Edges().ParallelTo(Axis.Z), 1).Value;
-        Assert.Equal(4, rounded.Faces(Select.Last).Count);
-        Assert.Equal(16, rounded.Edges(Select.New).Count);
+        Assert.Equal(4, rounded.Faces(Select.Last).Value.Count);
+        Assert.Equal(16, rounded.Edges(Select.New).Value.Count);
     }
 
     [Fact]
@@ -385,33 +385,33 @@ public class AlgebraSelectTests
         cross += CompoundObjects.Rectangle(2, 8);
         // the four points where the arms cross are new; the second rectangle's corners and the arms' surviving edges
         // are last
-        Assert.Equal(4, cross.Vertices(Select.New).Count);
-        Assert.Equal(8, cross.Vertices(Select.Last).Count);
-        Assert.Empty(cross.Edges(Select.New));
-        Assert.Equal(6, cross.Edges(Select.Last).Count);
-        Assert.All(cross.Vertices(Select.New), v => Assert.True(Math.Abs(v.X) == 1 && Math.Abs(v.Y) == 1));
+        Assert.Equal(4, cross.Vertices(Select.New).Value.Count);
+        Assert.Equal(8, cross.Vertices(Select.Last).Value.Count);
+        Assert.Empty(cross.Edges(Select.New).Value);
+        Assert.Equal(6, cross.Edges(Select.Last).Value.Count);
+        Assert.All(cross.Vertices(Select.New).Value, v => Assert.True(Math.Abs(v.X) == 1 && Math.Abs(v.Y) == 1));
     }
 
     [Fact]
     public void FusedPart()
     {
         var part = CompoundObjects.Box(10, 10, 10) + new Pos(z: 5) * CompoundObjects.Cylinder(2, 5, onBase: true);
-        var last = part.Faces(Select.Last);
+        var last = part.Faces(Select.Last).Value;
         Assert.Equal(2, last.Count);
         Assert.All(last, f => Assert.True(f.Center().Z > 5));
-        Assert.Single(part.Solids(Select.New));
+        Assert.Single(part.Solids(Select.New).Value);
     }
 
     [Fact]
     public void CutAndIntersectedParts()
     {
         var holed = CompoundObjects.Box(10, 10, 10) - CompoundObjects.Cylinder(1, 20);
-        Assert.Single(holed.Faces(Select.Last));
-        Assert.Equal(GeomType.Cylinder, holed.Faces(Select.Last)[0].GeomType);
-        Assert.Equal(2, holed.Edges(Select.New).Count);
+        Assert.Single(holed.Faces(Select.Last).Value);
+        Assert.Equal(GeomType.Cylinder, holed.Faces(Select.Last).Value[0].GeomType);
+        Assert.Equal(2, holed.Edges(Select.New).Value.Count);
         var bar = CompoundObjects.Box(10, 10, 10) & CompoundObjects.Box(30, 2, 2);
-        Assert.Equal(4, bar.Faces(Select.Last).Count);
-        Assert.Empty(bar.Faces(Select.New));
+        Assert.Equal(4, bar.Faces(Select.Last).Value.Count);
+        Assert.Empty(bar.Faces(Select.New).Value);
     }
 
     [Fact]
@@ -420,8 +420,8 @@ public class AlgebraSelectTests
         var three = CompoundObjects.Box(10, 10, 10)
                     + new Pos(z: 5) * CompoundObjects.Cylinder(1, 5, onBase: true)
                     + new Pos(x: 5) * CompoundObjects.Sphere(1);
-        Assert.Single(three.Faces(Select.Last));
-        Assert.Equal(GeomType.Sphere, three.Faces(Select.Last)[0].GeomType);
+        Assert.Single(three.Faces(Select.Last).Value);
+        Assert.Equal(GeomType.Sphere, three.Faces(Select.Last).Value[0].GeomType);
     }
 
     /// <summary>A multi-piece left operand: none of its untouched pieces is last.</summary>
@@ -431,7 +431,7 @@ public class AlgebraSelectTests
         var two = CompoundObjects.Rectangle(2, 2) + new Pos(x: 5) * CompoundObjects.Rectangle(2, 2);
         var plus = two + new Pos(x: 5) * CompoundObjects.Rectangle(1, 4);
         Assert.Equal(2, plus.Faces().Count);
-        Assert.Single(plus.Faces(Select.Last));
+        Assert.Single(plus.Faces(Select.Last).Value);
     }
 
     /// <summary>Connected edges are joined without a boolean; the join records too.</summary>
@@ -440,16 +440,16 @@ public class AlgebraSelectTests
     {
         var bent = new Curve((Shape)Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))) + Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0));
         Assert.Equal(2, bent.Edges().Count);
-        Assert.Single(bent.Edges(Select.Last));
-        Assert.Empty(bent.Edges(Select.New));
+        Assert.Single(bent.Edges(Select.Last).Value);
+        Assert.Empty(bent.Edges(Select.New).Value);
         // both ends of the new line, including the one it shares with the old
-        Assert.Equal(2, bent.Vertices(Select.Last).Count);
-        Assert.Empty(bent.Vertices(Select.New));
+        Assert.Equal(2, bent.Vertices(Select.Last).Value.Count);
+        Assert.Empty(bent.Vertices(Select.New).Value);
         // collinear lines are cleaned into one edge, which still carries the record
         var straight = new Curve((Shape)Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))) + Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(2, 0, 0));
         Assert.Single(straight.Edges());
-        Assert.Single(straight.Edges(Select.Last));
-        Assert.Empty(straight.Vertices(Select.New));
+        Assert.Single(straight.Edges(Select.Last).Value);
+        Assert.Empty(straight.Vertices(Select.New).Value);
         // three edges joined into an empty curve: everything was brought in
         var chain = new Curve() + new Shape[]
         {
@@ -457,18 +457,17 @@ public class AlgebraSelectTests
             Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0)),
             Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 1, 0)),
         };
-        Assert.Equal(3, chain.Edges(Select.Last).Count);
+        Assert.Equal(3, chain.Edges(Select.Last).Value.Count);
     }
 
-    /// <summary>A sketch given its faces records nothing: nothing is selected, with a warning that it's unknown, not none.</summary>
+    /// <summary>A sketch given its faces records nothing: asking what it made fails, as it's unknown, not none.</summary>
     [Fact]
     public void AShapeWithNoRecordCannotAnswer()
     {
-        using var warnings = Warnings.Capture();
-        Assert.Empty(CompoundObjects.Rectangle(8, 2).Vertices(Select.New));
-        var warning = Assert.Single(warnings.Raised);
-        Assert.Equal(ModelingDiagnostics.NoHistory, warning.Code);
-        Assert.Contains("no record", warning.Message);
-        Assert.Equal(4, CompoundObjects.Rectangle(8, 2).Vertices(Select.All).Count);
+        var made = CompoundObjects.Rectangle(8, 2).Vertices(Select.New);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.NoHistory, made.Error!.Code);
+        Assert.Contains("no record", made.Error.Message);
+        Assert.Equal(4, CompoundObjects.Rectangle(8, 2).Vertices().Count);
     }
 }

@@ -253,20 +253,40 @@ public enum ReliefType
     ConstantWidth,
 }
 
-/// <summary>How much of a shape a selector returns.</summary>
+/// <summary>Which sub-shapes of an object to pick by the record of the operation that made it.</summary>
 /// <remarks>
-/// <see cref="Last"/> and <see cref="New"/> read the record of the operation that made the shape
-/// (<see cref="ModelShape.History"/>). Asked of a shape with none, they select nothing and raise the warning
-/// <see cref="ModelingDiagnostics.NoHistory"/>: what the operation made is then unknown, not none.
+/// <see cref="Last"/> and <see cref="New"/> read the record of the operation that made the object
+/// (<see cref="ModelShape.History"/>): <c>part.Faces(Select.Last)</c>. Asked of an object with none, they fail with
+/// <see cref="ModelingDiagnostics.NoHistory"/>: what the operation made is then unknown, not none. All of them is
+/// <c>part.Faces()</c>. What an earlier step made, through the steps since, is <see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>.
+/// There is no zero member: <c>default(Select)</c> is refused with <see cref="ArgumentOutOfRangeException"/>.
 /// </remarks>
 public enum Select
 {
-    /// <summary>Every feature of the kind.</summary>
-    All,
     /// <summary>The features the last operation brought in or created.</summary>
-    Last,
+    Last = 1,
     /// <summary>Only the features that existed in no input of the last operation.</summary>
-    New,
+    New = 2,
+}
+
+/// <summary>
+/// What "made by" adds to the sub-shapes wholly made by the step asked about
+/// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>); flags, to combine.
+/// </summary>
+[Flags]
+public enum MadeByIncluding
+{
+    /// <summary>Only what is wholly the step's own.</summary>
+    Own = 0,
+    /// <summary>
+    /// Also what is partly the step's and partly another's: a face merged from the faces of two steps, as where a boss is
+    /// flush with a plate's side, or a sub-shape partly from a shape with no record taken in after the step.
+    /// </summary>
+    Shared = 1,
+    /// <summary>Also what a later step generated from what the step made: a fillet's faces, from the edges it rounded.</summary>
+    Generated = 2,
+    /// <summary>Also the copies a mirror or a pattern made of what the step made.</summary>
+    Copies = 4,
 }
 
 /// <summary>2D offset types.</summary>

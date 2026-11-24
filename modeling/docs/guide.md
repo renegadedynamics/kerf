@@ -288,6 +288,11 @@ var near = part.Faces().Between(Axis.Z, 0, 5);
 their `Not…`/`…Descending` forms cover build123d's `filter_by`, `sort_by`, `group_by` and `filter_by_position`.
 Ordinary LINQ (`Where(e => e.Length > 5)`, `First()`, `Last()`) works too; `ToShapeList()` makes a list again.
 
+`edge.MeetsSmoothly(other)` says whether two edges share an end and run on into each other there without a corner,
+whichever way each runs: following it from edge to edge gives a tangent chain, such as the eight edges round a box's top
+after its upright edges are filleted. `ConnectedEdges(parent, ContinuityLevel.C1)` finds the smooth neighbours the
+same way.
+
 ### What an operation made: Select.New and Select.Last
 
 Each object keeps the kernel's record of the operation that made it (`History`), so a selection can ask what that
@@ -296,11 +301,15 @@ picks out a feature by how it was made rather than where it is, so it still hold
 
 ```csharp
 Part block = Extrude(new Rectangle(40, 20), 10).Value;
-var made = block.Faces(Select.New);                        // the four sides and the top, not the profile
+var made = block.Faces(Select.New).Value;                  // the four sides and the top, not the profile
 Part holed = block - new Pos(z: 10) * new Cylinder(4, 8);
-var rim = holed.Edges(Select.New);                         // the circle the cut made in the top
+var rim = holed.Edges(Select.New).Value;                   // the circle the cut made in the top
 Part rounded = Fillet(rim, 1).Value;                       // so the round follows the hole
 ```
+
+`Faces(Select.New)` and its kin return a `Result`: a list, empty where the operation made none, or the failure
+`modeling.no-history` where the object has no record, so "unknown" can't be read as "none". All of an object's faces
+are `Faces()`.
 
 What each operation records:
 
@@ -320,8 +329,55 @@ What each operation records:
 A tapered `Extrude`, `Sweep`, `Thicken`, `Offset` with openings (a shell) or of a sketch or curve, a `Loft` with
 `clean: false`, and an object given its shape (`new Part(solid)`, an import) have no record yet: the kernel keeps parts
 of their input as copies it doesn't name, and those would be called new. Their `History` is null, and `Select.New` and
-`Select.Last` select nothing and raise the warning `modeling.no-history`, so an empty selection that means "unknown"
-can be told from one that means "none". Check `History` first where it matters. Moving an object keeps its record.
+`Select.Last` fail with `modeling.no-history`. A tapered extrusion keeps its record only where the kernel's names what
+became of every part of its profile. Moving an object keeps its record.
+
+### What a step made, through the steps after it
+
+`Select.New` answers only of the operation that made the object. What an earlier step made, asked of an object made
+from it through any number of later steps, is `FacesMadeBy`, `EdgesMadeBy` and `VerticesMadeBy`, naming the step by
+the object it made:
+
+```csharp
+Part plate = new Box(60, 40, 10);
+Part boss = Extrude(new Pos(z: 5) * new Rectangle(20, 10), 8).Value;
+Part joined = plate + boss;
+Part rounded = Fillet(joined.EdgesMadeBy(boss).Value.Where(e => e.Center().Z > 12.9), 1).Value;
+var bosses = rounded.FacesMadeBy(boss).Value;                                   // its four walls and its top, trimmed
+var withRounds = rounded.FacesMadeBy(boss, MadeByIncluding.Generated).Value;    // and the four rounds made from its edges
+```
+
+Each object knows who made each of its faces, edges and vertices, worked out as its operation ran, so asking costs a
+look-up and needs none of the objects in between. A face is credited to the step that made it, not to a Boolean that
+combined it:
+
+- A step makes what it creates from nothing and what it generates from sub-shapes of another kind (a fillet's rounds,
+  from edges). What a later step keeps or rebuilds stays its maker's: the boss's walls, trimmed by the fillet, are the
+  boss's.
+- **A solid's `Offset`** keeps each face its maker's, moved out, and makes the rounds at its edges and corners.
+- **Join and intersect** make only what they truly create, whichever operand is which: `plate + boss` and
+  `boss + plate` credit the same faces to the boss.
+- **Cut** makes what its tool leaves (a pocket's walls and floor); the target's faces stay the target's. The tool made
+  none of the result, which is an answer: an empty list.
+- **Extrude, Revolve, Loft, Sweep and Thicken** make everything of their result, the profile's own face too.
+- **Mirror and patterns** make their copies, each remembering what it copies: `MadeByIncluding.Copies` adds the copies
+  of what the step made. `Mirror(part, plane)` and `locations * part` (a list of locations, even of one) copy;
+  `location * part` moves, and `part.Mirror(plane)` transforms, and what they move stays its maker's.
+- **A face merged from the faces of two steps** (a boss flush with a plate's side) is left out and said, as the warning
+  `modeling.made-by-shared` carrying it; `MadeByIncluding.Shared` includes it.
+
+A feature made by several operations (an extrusion and the join that puts it on its target) is asked about all of
+them: `rounded.FacesMadeBy([boss, joined])`. A failure says the answer is unknown, never an empty list:
+`modeling.no-history` where an object has no record, `modeling.made-by-unknown` where the way from the step passes an
+operation that recorded nothing (a shell, a sketch's offset, an import joined on), or the step asked about is one,
+carrying the faces that might be the step's,
+and `modeling.not-in-history` where the object isn't known to have been made through the step. An object given as a
+kernel shape (`plate + (Shape)boss`) brings no record, so what came from it is unknown from there on. `Fillet`,
+`Chamfer` and `Draft` take the record from the target given (`Fillet(part, edges, 1)`), or from the object the edges
+or faces were selected from.
+
+`rounded.Trace(edge, bar)` gives the edge of `bar` that `edge` came from, through every step since, where `bar`'s
+step made it; tracing each of the edge's vertices tells which end is which, however the part has been turned.
 
 ### Selectors from a pick
 
@@ -594,15 +650,15 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   confirmed throws `ModelingException` with `measurement.unconfirmed`, naming the face and why. It's rare: one measure
   in about 1,600 over OCCT's test shapes, at a precision far tighter than these use.
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
-- **Warnings raised where no result can carry them** (the shorthands, `Select.New`, `Tessellate`) go to every
+- **Warnings raised where no result can carry them** (the shorthands, `Tessellate`) go to every
   `Warnings.Capture()` scope open on the flow: `Messages` gives their words, and `Diagnostics` each as a `Diagnostic`
   with its code and shapes, to tell them apart:
 
 ```csharp
 using var warnings = Warnings.Capture();
-var faces = part.Faces(Select.New);
+part.Tessellate(0.005, 0.5);
 foreach (Diagnostic w in warnings.Diagnostics)
-    Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // modeling.no-history: 0 shapes
+    Console.WriteLine($"{w.Code}: {w.Shapes.Length} shapes");   // meshing.deflection-exceeded: 1 shapes
 ```
 
 ## 7. Meshing
