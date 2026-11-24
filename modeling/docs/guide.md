@@ -325,12 +325,17 @@ What each operation records:
   is last). Where something other than the start face's wedge stands behind the start inside the outline (a boss, a
   far wall), the hole starts at its start plane, and its rim there is the tool's, so last.
 - **`Mirror`**: nothing new. Each face is one of the input's mirrored, which `History.Modified` gives.
+- **A tapered `Extrude`, `Sweep` of a face, `Thicken`**: as an extrusion, the walls and the far end are new, the face
+  they started from isn't.
+- **`Offset` with openings (a shell)**: the walls offset inside (or outside) and the rounds between them are new; the
+  walls it keeps and the rim round each opening aren't.
 
-A tapered `Extrude`, `Sweep`, `Thicken`, `Offset` with openings (a shell) or of a sketch or curve, a `Loft` with
-`clean: false`, and an object given its shape (`new Part(solid)`, an import) have no record yet: the kernel keeps parts
-of their input as copies it doesn't name, and those would be called new. Their `History` is null, and `Select.New` and
-`Select.Last` fail with `modeling.no-history`. A tapered extrusion keeps its record only where the kernel's names what
-became of every part of its profile. Moving an object keeps its record.
+These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
+must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
+thickened both ways (it ends up inside and goes), a taper built by the loft it falls back on, a multi-section sweep, a
+sweep of curves, an `Offset` of a sketch or curve, a `Loft` with `clean: false`, and an object given its shape
+(`new Part(solid)`, an import) have no record: their `History` is null, and `Select.New` and `Select.Last` fail with
+`modeling.no-history`. Moving an object keeps its record.
 
 ### What a step made, through the steps after it
 
@@ -354,7 +359,9 @@ combined it:
 - A step makes what it creates from nothing and what it generates from sub-shapes of another kind (a fillet's rounds,
   from edges). What a later step keeps or rebuilds stays its maker's: the boss's walls, trimmed by the fillet, are the
   boss's.
-- **A solid's `Offset`** keeps each face its maker's, moved out, and makes the rounds at its edges and corners.
+- **A solid's `Offset`** keeps each face its maker's, moved out, and makes the rounds at its edges and corners. **A
+  shell** likewise: the walls it keeps, those offset from them and the rim round an opening are their makers'; it makes
+  the rounds and the edges where its offset walls meet.
 - **Join and intersect** make only what they truly create, whichever operand is which: `plate + boss` and
   `boss + plate` credit the same faces to the boss.
 - **Cut** makes what its tool leaves (a pocket's walls and floor); the target's faces stay the target's. The tool made
@@ -369,7 +376,7 @@ combined it:
 A feature made by several operations (an extrusion and the join that puts it on its target) is asked about all of
 them: `rounded.FacesMadeBy([boss, joined])`. A failure says the answer is unknown, never an empty list:
 `modeling.no-history` where an object has no record, `modeling.made-by-unknown` where the way from the step passes an
-operation that recorded nothing (a shell, a sketch's offset, an import joined on), or the step asked about is one,
+operation that recorded nothing (a sketch's offset, an import joined on), or the step asked about is one,
 carrying the faces that might be the step's,
 and `modeling.not-in-history` where the object isn't known to have been made through the step. An object given as a
 kernel shape (`plate + (Shape)boss`) brings no record, so what came from it is unknown from there on. `Fillet`,
@@ -400,6 +407,20 @@ the X, Y or Z axis, 1 for a filter by type or direction, 2 for the smallest or l
 (`GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`) come before an inner group (`GroupBy(Axis.X)[5]`), which a new
 feature can move, and anything of end groups and filters before the distance from the origin, which moving the part
 changes.
+
+A selector's steps are `Selector.Step` values, one for each selection that takes plain values: by geometry type
+(`OfGeomType`, `NotOfGeomType`), convexity (`OfConvexity`, `NotOfConvexity`, `GroupByConvexity`), direction
+(`ParallelTo`, `NotParallelTo`, `ParallelToPlane`, `NotParallelToPlane`), position (`Between`, `GroupByAxis`,
+`OrderByAxis`), measure (`WithValue`, `WithoutValue`, `GroupByKey`, `OrderByKey`) and distance to a point
+(`OrderByDistanceTo`). Each writes itself as the call it stands for, so a selector's text is C#:
+
+```csharp
+var pocketFloor = new Selector(ShapeType.Edge, [new Selector.OfConvexity(Convexity.Concave), new Selector.Between(Axis.Z, 0, 5)]);
+Console.WriteLine(pocketFloor);                       // Edges().Where(Convexity.Concave).Between(Axis.Z, 0, 5)
+```
+
+`Selector.For` searches only by end and inner groups along the axes, by type, by direction and by the smallest or
+largest measure; the other steps are for selections written by hand and kept.
 
 ## 5. Fillets, chamfers and shells
 
