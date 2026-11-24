@@ -170,8 +170,8 @@ public class Shape1DTests
     {
         var c = Edge.MakeCircle(1, startAngle: 0, endAngle: 180);
         Check.AlmostEqual(new Point3D(0, 1, 0), c.Center(), 5);
-        Check.AlmostEqual(new Point3D(0, 0.6366197723675814, 0), c.Center(CenterOf.Mass), 5);
-        Check.AlmostEqual(new Point3D(0, 0.5, 0), c.Center(CenterOf.BoundingBox), 5);
+        Check.AlmostEqual(new Point3D(0, 0.6366197723675814, 0), c.Center(CenterOf.Mass)!.Value, 5);
+        Check.AlmostEqual(new Point3D(0, 0.5, 0), c.Center(CenterOf.BoundingBox)!.Value, 5);
         c = default(Edge);
         Assert.Throws<InvalidOperationException>(() => c.Center());
     }
@@ -391,7 +391,7 @@ public class Shape1DTests
         Assert.Equal(6, offsetWire.Edges().Where(GeomType.Line).Count);
         Assert.Equal(2, offsetWire.Edges().Where(GeomType.Circle).Count);
         var offsetWireRight = baseWire.Offset2D(0.1, side: Side.Right);
-        Check.AlmostEqual(0.5, offsetWireRight.Edges().Where(GeomType.Circle).OrderBy(ShapeKey.Radius)[^1].Radius, 4);
+        Check.AlmostEqual(0.5, offsetWireRight.Edges().Where(GeomType.Circle).OrderBy(ShapeKey.Radius)[^1].Radius!.Value, 4);
     }
 
     [Fact]

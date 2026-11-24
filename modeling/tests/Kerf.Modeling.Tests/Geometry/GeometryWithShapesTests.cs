@@ -197,7 +197,8 @@ public class PlaneWithShapesTests
     [Fact]
     public void ShiftOriginVector()
     {
-        var b = Ops.Fillet(new Box(4, 4, 2).Edges().ParallelTo(Axis.Z), 0.5).Value;
+        var plate = new Box(4, 4, 2);
+        var b = Ops.Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 0.5).Value;
         var top = b.Faces().OrderBy(Axis.Z)[^1];
         var reference = top.Edges().Where(GeomType.Circle).GroupBy(Axis.X)[^1].OrderBy(Axis.Y)[0].ArcCenter;
         var pln = new Plane(top, xDir: new Vector3D(0, 1, 0)).ShiftOrigin(reference);

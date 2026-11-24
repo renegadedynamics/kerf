@@ -279,7 +279,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStep(Block(), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportLimits(MaxBytes: 1000)).Error!.Code.Value);
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportOptions { Limits = new ImportLimits(MaxBytes: 1000) }).Error!.Code.Value);
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStep(Block(), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportLimits(MaxEntities: 50)).Error!.Code.Value);
+        Assert.Equal("exchange.limit-exceeded", Importers.ImportStep(stream, new ImportOptions { Limits = new ImportLimits(MaxEntities: 50) }).Error!.Code.Value);
     }
 
     [Fact]
@@ -349,7 +349,8 @@ public partial class ExchangeTests
             else
                 Assert.Equal(84 + 12 * 50, stream.Length);
             stream.Position = 0;
-            var face = Importers.ImportStl(stream).Value;
+            // One return type for a model read from a file: an STL's is a sketch of the one face holding its triangles
+            var face = Assert.IsType<Sketch>(Importers.ImportStl(stream).Value).SingleFace();
             var (vertices, triangles) = face.Tessellate(1);
             Assert.Equal(12, triangles.Count);
             Assert.Equal(8, vertices.Count);   // nodes merged
@@ -378,7 +379,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStl(new Box(1, 2, 3), stream);
         stream.Position = 0;
-        var face = Importers.ImportStl(stream, Unit.Meter).Value;
+        var face = Importers.ImportStl(stream, Unit.Meter).Value.SingleFace();
         var (min, max) = Extent(face);
         Check.AlmostEqual(3000, max.Z - min.Z, 3);
         Assert.Throws<ArgumentException>(() => Importers.ImportStl(new MemoryStream(), Unit.Gram));
@@ -390,7 +391,7 @@ public partial class ExchangeTests
         var stream = new MemoryStream();
         Exporters3D.ExportStl(new Sphere(5), stream);
         stream.Position = 0;
-        Assert.Equal("exchange.malformed", Importers.ImportStl(stream, limits: new ImportLimits(MaxTriangles: 10)).Error!.Code.Value);
+        Assert.Equal("exchange.malformed", Importers.ImportStl(stream, options: new ImportOptions { Limits = new ImportLimits(MaxTriangles: 10) }).Error!.Code.Value);
         Assert.Equal("exchange.malformed", Importers.ImportStl(new MemoryStream("solid x\nfacet garbage"u8.ToArray())).Error!.Code.Value);
     }
 

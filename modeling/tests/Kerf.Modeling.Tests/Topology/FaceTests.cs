@@ -74,8 +74,8 @@ public class FaceTests
     public void Center()
     {
         var testFace = Face.Make(Wire.MakePolygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0), new Point3D(0, 0, 0)]));
-        Check.AlmostEqual(new Point3D(2.0 / 3, 1.0 / 3, 0), testFace.Center(CenterOf.Mass), 1);
-        Check.AlmostEqual(new Point3D(0.5, 0.5, 0), testFace.Center(CenterOf.BoundingBox), 5);
+        Check.AlmostEqual(new Point3D(2.0 / 3, 1.0 / 3, 0), testFace.Center(CenterOf.Mass)!.Value, 1);
+        Check.AlmostEqual(new Point3D(0.5, 0.5, 0), testFace.Center(CenterOf.BoundingBox)!.Value, 5);
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class FaceTests
         var target3 = sphere.SingleFace();
         circle = Plane.YZ.Offset(15) * Obj.Circle(5);
         var projectedWire = Wire.Make(circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0].Edges().GroupBy(Axis.X)[0]);
-        var perimeter = Edge.MakeCircle(projectedWire.Edges()[0].Radius,
+        var perimeter = Edge.MakeCircle(projectedWire.Edges()[0].Radius!.Value,
                                         new Plane(projectedWire.Edges()[0].ArcCenter, zDir: new Vector3D(1, 0, 0)));
 
         Assert.True(target3.Seams[0].DistanceTo(perimeter) < 1e-5);
@@ -301,7 +301,7 @@ public class FaceTests
     {
         var box = new Box(20, 20, 5);
         var openBox = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z)[^1]] }).Value;
-        var filleted = Ops.Fillet(openBox.Edges(), 0.5).Value;
+        var filleted = Ops.Fillet(openBox, openBox.Edges(), 0.5).Value;
 
         var outsideFillets = filleted.Faces().Where(f => f.IsCircularConvex).ToShapeList();
         var insideFillets = filleted.Faces().Where(f => f.IsCircularConcave).ToShapeList();
@@ -977,7 +977,7 @@ public class FaceTests
         var w1 = Wire.Make([l1, l2]);
         var revolvedShell = Shell.Revolve(w1, 180, Axis.Y);
         Check.Is<Shell>(revolvedShell);
-        Check.AlmostEqual(2, revolvedShell.Edges().OrderBy(Axis.Y).Last().Radius, 5);
+        Check.AlmostEqual(2, revolvedShell.Edges().OrderBy(Axis.Y).Last().Radius!.Value, 5);
     }
 
     [Fact]

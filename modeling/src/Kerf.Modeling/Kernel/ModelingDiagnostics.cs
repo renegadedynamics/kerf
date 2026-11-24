@@ -6,9 +6,10 @@ namespace Kerf.Modeling;
 /// (<c>boolean.self-interfering-shape</c>, <c>fillet.walking-failed</c>), with the operation said in the message.
 /// </summary>
 /// <remarks>
-/// A failed operation (<see cref="Operations.Fillet(IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
-/// <see cref="Importers.ImportStep(Stream, ImportLimits?, CancellationToken, string)"/>…) returns a failed
-/// <see cref="Result{T}"/> carrying these diagnostics. Misuse (a null argument, an index out of range)
+/// A failed operation (<see cref="Operations.Fillet(Shape, IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
+/// <see cref="Importers.ImportStep(Stream, ImportOptions?, CancellationToken)"/>…) returns a failed
+/// <see cref="Result{T}"/> carrying these diagnostics; a shorthand that can't return a result (an operator, a constructor, a
+/// property) throws them as a <see cref="ModelingException"/>. Misuse (a null argument, an index out of range)
 /// throws .NET's argument exceptions.
 /// </remarks>
 public static class ModelingDiagnostics
@@ -47,7 +48,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A convex polyhedron couldn't be made: the points' hull has no volume (fewer than four distinct points, or all on
-    /// one line or in one plane), a coordinate isn't finite, or the solid wasn't valid: <c>modeling.hull-failed</c>.
+    /// one line or in one plane), a coordinate isn't finite, or the solid wasn't valid; or <c>MakeHull</c>'s edges lie
+    /// along one line, so their hull bounds no face: <c>modeling.hull-failed</c>.
     /// </summary>
     public static DiagnosticCode HullFailed { get; } = new("modeling.hull-failed");
 
@@ -76,6 +78,13 @@ public static class ModelingDiagnostics
     /// The loop's edges are the diagnostic's shapes: <c>modeling.loop-touches-itself</c>.
     /// </summary>
     public static DiagnosticCode LoopTouchesItself { get; } = new("modeling.loop-touches-itself");
+
+    /// <summary>
+    /// The curves given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> don't close into a loop, so they bound no
+    /// face; the message gives the open loop's ends, and the curves given are the diagnostic's shapes:
+    /// <c>modeling.loop-not-closed</c>.
+    /// </summary>
+    public static DiagnosticCode LoopNotClosed { get; } = new("modeling.loop-not-closed");
 
     /// <summary>An arc or line meant to end at a limit, or at another curve, never meets it: <c>modeling.limit-not-reached</c>.</summary>
     public static DiagnosticCode LimitNotReached { get; } = new("modeling.limit-not-reached");
@@ -137,12 +146,19 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A step of a <see cref="Selector"/> can't be applied to the shapes it was given: a group by radius over straight edges,
-    /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> throws it as a
-    /// <see cref="ModelingException"/>, whose error carries the step's index, from 0 (a whole number), as its
+    /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> returns it as a failure, whose
+    /// error carries the step's index, from 0 (a whole number), as its
     /// <see cref="DiagnosticValue.Step"/> value, and the shapes the step couldn't measure each alone: none where it fails only
     /// on them together, which is then not known which: <c>modeling.selector-not-applicable</c>.
     /// </summary>
     public static DiagnosticCode SelectorNotApplicable { get; } = new("modeling.selector-not-applicable");
+
+    /// <summary>
+    /// Shapes were sorted or grouped by a measure one of them hasn't (<see cref="ShapeKey"/>): a straight edge by its radius, a
+    /// planar face by a length it has none of; the shape is the diagnostic's: <c>modeling.not-measurable</c>. A selector's step
+    /// that meets it fails with <see cref="SelectorNotApplicable"/>.
+    /// </summary>
+    public static DiagnosticCode NotMeasurable { get; } = new("modeling.not-measurable");
 
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");
@@ -183,16 +199,4 @@ public static class ModelingDiagnostics
     /// shape may be invalid (a face reaching far beyond the rest), or the point too near a curved surface.
     /// </summary>
     public static DiagnosticCode ClassificationUnknown { get; } = new("modeling.classification-unknown");
-
-    /// <summary>
-    /// What an operation made that isn't valid, from the exception a shorthand threw for it (<c>result.invalid</c>): the
-    /// operators and constructors can't return a <see cref="Result{T}"/>, whose <c>TryGetInvalid</c> gives the same. To look at
-    /// or to draw, not to build on (decision 1742). <see cref="ModelingException.TryGetInvalid"/> is the same.
-    /// </summary>
-    public static bool TryGetInvalid(Exception failure, out Shape invalid)
-    {
-        ArgumentNullException.ThrowIfNull(failure);
-        invalid = Failures.InvalidOf(failure) ?? default;
-        return Failures.InvalidOf(failure) is not null;
-    }
 }

@@ -84,7 +84,7 @@ public class EdgeWireSmokeTests
     public void CircleHasRadiusAndCenter()
     {
         var circle = Edge.MakeCircle(2);
-        Check.AlmostEqual(2, circle.Radius);
+        Check.AlmostEqual(2, circle.Radius!.Value);
         Check.AlmostEqual(4 * Math.PI, circle.Length);
         Check.AlmostEqual(new Point3D(0, 0, 0), circle.ArcCenter);
         Assert.True(circle.IsClosed);

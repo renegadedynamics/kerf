@@ -218,8 +218,6 @@ public class ShellAddTests
         var left = Face.MakeRect(10, 10);
         var right = new Pos(10, 0, 0) * Face.MakeRect(10, 10);
         AssertSewn(Shell.Make([left]) + right, 1);
-        using (new SkipClean())
-            AssertSewn(Shell.Make([left]) + right, 2);
     }
 
     [Fact]

@@ -40,8 +40,15 @@ public static partial class Operations
     /// The number of points along each edge used to find the Voronoi vertices, the candidates for the centre of the
     /// largest empty circle.
     /// </param>
-    /// <exception cref="ArgumentException">The edge wasn't taken from a shape, or the geometry is unsuitable.</exception>
-    public static Sketch FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100)
+    /// <returns>
+    /// The face rounded, or a failure, <see cref="ModelingDiagnostics.NoSolution"/>, where the geometry takes no full round:
+    /// the edge hasn't a neighbour at each end, or the arc's ends can't be found on them.
+    /// </returns>
+    /// <exception cref="ArgumentException">The edge wasn't taken from a shape.</exception>
+    public static Result<Sketch> FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100) =>
+        Failures.Try(() => FullRoundOrThrow(edge, parent, invert, voronoiPointCount));
+
+    private static Sketch FullRoundOrThrow(Edge edge, Shape parent, bool invert, int voronoiPointCount)
     {
         // Phase 5: in builder mode the result is combined with mode (replacing the builder's sketch by default)
 
@@ -50,7 +57,9 @@ public static partial class Operations
         // full_round could be enhanced to handle the case of a face composed of two edges.
         var connectedEdges = OneD.ConnectedEdges(edge, parent);
         if (connectedEdges.Count != 2)
-            throw new ArgumentException("Invalid geometry - 3 or more edges required");
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A full round replaces an edge between two neighbours, and this one has {connectedEdges.Count}: the face needs 3 or more edges.",
+                shapes: edge);
 
         List<Edge> edgeGroup = [edge, .. connectedEdges];
         var fractions = Enumerable.Range(0, voronoiPointCount + 1).Select(i => i / (double)voronoiPointCount).ToList();
@@ -100,7 +109,9 @@ public static partial class Operations
         {
             var trimmed = connected.Split(splitPlane);
             if (trimmed.Count == 0)
-                throw new ArgumentException("Invalid geometry to create the end arc");
+                throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                    "The full round's arc can't end on this neighbouring edge: the largest circle that fits doesn't reach it.",
+                    shapes: connected);
             trimmedConnectedEdges.Add((Edge)trimmed[0]);
         }
 
@@ -224,17 +235,24 @@ public static partial class Operations
     /// tail, a second closed curve) is an error, where build123d's <c>make_face</c> drops it silently. An edge given twice,
     /// or one lying along another, isn't left out. For faces from any set of curves, use <c>MakeRegions</c>.
     /// </summary>
-    /// <exception cref="ArgumentException">An object isn't an edge, wire or curve, or the edges don't close into a loop
-    /// ("Face can only be created with closed wires").</exception>
-    /// <exception cref="ModelingException">Edges given aren't part of the closed loop, <c>modeling.curves-left-out</c>: the
-    /// message says how many and where the first is, and the error's shapes are those edges.</exception>
-    /// <exception cref="ModelingException">The loop touches itself (two lobes meeting at a corner), so it bounds no single
-    /// face, <c>modeling.loop-touches-itself</c>: the message says where, and the error's shapes are the loop's edges.</exception>
-    public static Sketch MakeFace(IEnumerable<Shape> edges)
+    /// <returns>
+    /// The face, in a sketch (no edges give an empty one), or a failure: <see cref="ModelingDiagnostics.LoopNotClosed"/>
+    /// where the edges don't close into a loop, carrying them; <see cref="ModelingDiagnostics.CurvesLeftOut"/> where edges
+    /// given aren't part of the closed loop, the message saying how many and where the first is, the error's shapes those
+    /// edges; <see cref="ModelingDiagnostics.LoopTouchesItself"/> where the loop touches itself (two lobes meeting at a
+    /// corner), so it bounds no single face, the message saying where, the error's shapes the loop's edges.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
+    public static Result<Sketch> MakeFace(IEnumerable<Shape> edges)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        return Failures.Try(() => MakeFaceOrThrow(edges));
+    }
+
+    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges)
     {
         // Phase 5: in builder mode the edges default to the pending edges, and the face is combined with mode
-        if (edges is null)
-            throw new ArgumentException("No objects to create a face");
         var outerEdges = new List<Edge>();
         foreach (var item in edges)
         {
@@ -250,6 +268,11 @@ public static partial class Operations
         // One closed wire of them all is the face, as it always was; otherwise the loop among them, if there is one, so
         // that what's left out is said whatever the order (unit 16F)
         var loop = wires.Count == 1 && wires[0].IsClosed ? wires[0] : LoopAmong(outerEdges) ?? wires[0];
+        if (!loop.IsClosed)
+            throw Failures.Expected(ModelingDiagnostics.LoopNotClosed,
+                $"MakeFace makes one face from one closed loop, and the edges given don't close: the loop is open from "
+                + $"{Point(loop.PositionAt(0))} to {Point(loop.PositionAt(1))}. Close it, or use MakeRegions for faces from any set of curves.",
+                shapes: [.. outerEdges.Select(e => (Shape)e)]);
         Face pendingFace;
         try
         {
@@ -376,29 +399,41 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>
-    public static Sketch MakeFace(Shape edges) => MakeFace([edges]);
+    public static Result<Sketch> MakeFace(Shape edges) => MakeFace([edges]);
 
     // ---- make_hull ----
 
     /// <summary>A face (in a Sketch) from the convex hull of the edges.</summary>
-    public static Sketch MakeHull(IEnumerable<Edge> edges)
+    /// <returns>The face, in a sketch (no edges give an empty one), or a failure, <see cref="ModelingDiagnostics.HullFailed"/>,
+    /// where the hull bounds no face (the edges lie along one line), carrying them.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    public static Result<Sketch> MakeHull(IEnumerable<Edge> edges)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        return Failures.Try(() => MakeHullOrThrow(edges));
+    }
+
+    private static Sketch MakeHullOrThrow(IEnumerable<Edge> edges)
     {
         // Phase 5: in builder mode the edges default to the pending edges and the sketch's edges, and the face is
         // combined with mode
-        if (edges is null)
-            throw new ArgumentException("No objects to create a hull");
         var hullEdges = edges.ToList();
         if (hullEdges.Count == 0)
             return new Sketch();   // a hull of no edges is nothing
 
-        var pendingFace = Face.Make(Wire.MakeConvexHull(hullEdges));
+        var hull = Wire.MakeConvexHull(hullEdges);
+        // Edges along one line have a hull that doesn't close, which bounds no face
+        if (!hull.IsClosed)
+            throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges bounds no face: they lie along one line.",
+                                    shapes: [.. hullEdges.Select(e => (Shape)e)]);
+        var pendingFace = Face.Make(hull);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
         return new Sketch([pendingFace]);
     }
 
     /// <inheritdoc cref="MakeHull(IEnumerable{Edge})"/>
-    public static Sketch MakeHull(Edge edge) => MakeHull([edge]);
+    public static Result<Sketch> MakeHull(Edge edge) => MakeHull([edge]);
 
     // ---- trace ----
 
@@ -406,11 +441,18 @@ public static partial class Operations
     /// Faces made from edges, wires or curves by sweeping a perpendicular line of <paramref name="lineWidth"/> along them,
     /// fused into a Sketch. Connected edges are traced together, for neat transitions.
     /// </summary>
-    public static Sketch Trace(IEnumerable<Shape> lines, double lineWidth = 1)
+    /// <returns>The faces, in a sketch (nothing to trace gives an empty one), or a failure where the sweep or the fuse
+    /// can't be built, with the kernel's code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+    public static Result<Sketch> Trace(IEnumerable<Shape> lines, double lineWidth = 1)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        return Failures.TryWarned(null, () => TraceOrThrow(lines, lineWidth));
+    }
+
+    private static Sketch TraceOrThrow(IEnumerable<Shape> lines, double lineWidth)
     {
         // Phase 5: in builder mode the lines default to the pending edges, and the faces are combined with mode
-        if (lines is null)
-            throw new ArgumentException("No objects to trace");
         var traceEdges = lines.SelectMany(l => l.Edges()).ToList();
         if (traceEdges.Count == 0)
             return new Sketch();   // tracing nothing is nothing
@@ -430,5 +472,5 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Trace(IEnumerable{Shape}, double)"/>
-    public static Sketch Trace(Shape lines, double lineWidth = 1) => Trace([lines], lineWidth);
+    public static Result<Sketch> Trace(Shape lines, double lineWidth = 1) => Trace([lines], lineWidth);
 }

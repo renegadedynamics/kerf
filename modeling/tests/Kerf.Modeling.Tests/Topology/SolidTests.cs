@@ -106,7 +106,7 @@ public class SolidTests
         var taperSolid = Solid.ExtrudeTaper(rectHole, direction, taper);
         var offsetAmt = -direction.Magnitude * Math.Tan(taper * Math.PI / 180);
         var hole = taperSolid.Edges().Where(GeomType.Circle).OrderBy(Axis.Z)[^1];
-        Check.AlmostEqual(0.25 - offsetAmt, hole.Radius, 5);
+        Check.AlmostEqual(0.25 - offsetAmt, hole.Radius!.Value, 5);
     }
 
     [Fact]

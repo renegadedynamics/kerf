@@ -87,18 +87,16 @@ public class OneSetOfShapesTests
     }
 
     [Fact]
-    public void AnOperationTakesItsTargetFromTheListOrTheCaller()
+    public void AnOperationTakesItsTargetFromTheCaller()
     {
+        // The forms that found the target from the list, which a LINQ step lost, are gone (decision 4109)
         Part box = new Box(10, 10, 10);
         var edges = box.Edges().ParallelTo(Axis.Z);
-        Part fromList = Fillet(edges, 1).Value;
+        Part fromList = Fillet(box, edges, 1).Value;
         Part fromCaller = Fillet(box, edges.ToList(), 1).Value;
         Assert.Equal(fromList.Volume, fromCaller.Volume, 9);
-
-        // A single edge has no origin: it names its target
         Part one = Fillet(box, edges[0], 1).Value;
         Assert.True(one.Volume < 1000);
-        Assert.Throws<ArgumentException>(() => Fillet(edges.ToList(), 1));
     }
 
     [Fact]

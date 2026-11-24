@@ -96,7 +96,7 @@ public class PlacedMeshTests
         "torus" => new Torus(10, 3).Shape,
         "part 47" => Part47(),
         "hole" => (new Box(30, 30, 10) - new Pos(4, 3, 0) * new Rotation(0, 0, 20) * new Cylinder(3, 12)).Shape,
-        "fillet of a join" => Fillet(new Part(Part47()).Edges().GroupBy(Axis.Z).Last(), 1).Value.Shape,
+        "fillet of a join" => new Part(Part47()) is var joined ? Fillet(joined, joined.Edges().GroupBy(Axis.Z).Last(), 1).Value.Shape : default,
         _ => Extrude((Sketch)(new Pos(12, 0, 0) * new Ellipse(8, 3)), 6).Value.Shape,
     };
 

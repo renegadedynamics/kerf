@@ -112,10 +112,10 @@ public static partial class Operations
         Revolve(Shapes(profiles), axis, revolutionArc, clean);
 
     /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>
-    public static Sketch MakeFace<T>(IEnumerable<T> edges) where T : IShape => MakeFace(Shapes(edges));
+    public static Result<Sketch> MakeFace<T>(IEnumerable<T> edges) where T : IShape => MakeFace(Shapes(edges));
 
     /// <inheritdoc cref="Trace(IEnumerable{Shape}, double)"/>
-    public static Sketch Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : IShape => Trace(Shapes(lines), lineWidth);
+    public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : IShape => Trace(Shapes(lines), lineWidth);
 
     private static IEnumerable<Shape> Shapes<T>(IEnumerable<T> shapes) where T : IShape
     {
@@ -141,14 +141,14 @@ public static partial class Operations
     // ---- chamfer ----
 
     /// <summary>
-    /// The 3D object the edges were taken from, with the edges chamfered: <paramref name="length"/> on one side and
+    /// <paramref name="target"/>, a 3D object, with the edges chamfered: <paramref name="length"/> on one side and
     /// <paramref name="length2"/> (or the length that makes <paramref name="angle"/> degrees) on the other, measured on
     /// <paramref name="reference"/> if given (which the edges must belong to). Past a convex arc whose radius is no more
     /// than the length on its face, it's refused, unless <paramref name="options"/> say to collapse such corners
     /// (<see cref="ChamferOptions.TightCorners"/>).
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// No edges are given, they weren't taken from a 3D object, both <paramref name="length2"/> and <paramref name="angle"/>
+    /// No edges are given, the target isn't a 3D object, both <paramref name="length2"/> and <paramref name="angle"/>
     /// are given, or <paramref name="reference"/> is given without either.
     /// </exception>
     /// <returns>
@@ -156,42 +156,33 @@ public static partial class Operations
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own (taken
     /// from another copy of it), carrying them.
     /// </returns>
-    public static Result<Part> Chamfer(IEnumerable<Edge> edges, double length, double? length2 = null, double? angle = null, Face? reference = null,
-                                       ChamferOptions? options = null) =>
-        Failures.Try(() => (Part)ChamferCore(TargetOf(edges, "chamfer"), edges.Select(e => (Shape)e), length, length2, angle, reference, options));
-
-    /// <summary>The edges of <paramref name="target"/> chamfered (see <see cref="Chamfer(IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/>).</summary>
     public static Result<Part> Chamfer(Shape target, IEnumerable<Edge> edges, double length, double? length2 = null, double? angle = null, Face? reference = null,
                                        ChamferOptions? options = null) =>
         Failures.Try(() => (Part)ChamferCore(target, edges.Select(e => (Shape)e), length, length2, angle, reference, options));
 
-    /// <inheritdoc cref="Chamfer(IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/>
+    /// <inheritdoc cref="Chamfer(Shape, IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/>
     public static Result<Part> Chamfer(Shape target, Edge edge, double length, double? length2 = null, double? angle = null, Face? reference = null,
                                        ChamferOptions? options = null) =>
         Chamfer(target, [edge], length, length2, angle, reference, options);
 
     /// <summary>
-    /// The 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire) the vertices were taken from, with the corners at
+    /// <paramref name="target"/>, a 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire), with the corners at
     /// the vertices chamfered: <paramref name="length"/> along one edge and <paramref name="length2"/> (or the length that
     /// makes <paramref name="angle"/> degrees) along the other, <paramref name="length"/> being measured along
     /// <paramref name="reference"/> if given. The vertices at the ends of an open wire are skipped.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// No vertices are given, they weren't taken from a 1D, 2D or sheet object, both <paramref name="length2"/> and
+    /// No vertices are given, the target isn't a 1D, 2D or sheet object, both <paramref name="length2"/> and
     /// <paramref name="angle"/> are given, or <paramref name="reference"/> is given without either.
     /// </exception>
     /// <returns>
     /// The object chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces
     /// or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
     /// </returns>
-    public static Result<ModelShape> Chamfer(IEnumerable<Vertex> vertices, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
-        Failures.Try(() => ChamferCore(TargetOf(vertices, "chamfer"), vertices.Select(v => (Shape)v), length, length2, angle, reference));
-
-    /// <summary>The vertices of <paramref name="target"/> chamfered (see <see cref="Chamfer(IEnumerable{Vertex}, double, double?, double?, Edge?)"/>).</summary>
     public static Result<ModelShape> Chamfer(Shape target, IEnumerable<Vertex> vertices, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
         Failures.Try(() => ChamferCore(target, vertices.Select(v => (Shape)v), length, length2, angle, reference));
 
-    /// <inheritdoc cref="Chamfer(IEnumerable{Vertex}, double, double?, double?, Edge?)"/>
+    /// <inheritdoc cref="Chamfer(Shape, IEnumerable{Vertex}, double, double?, double?, Edge?)"/>
     public static Result<ModelShape> Chamfer(Shape target, Vertex vertex, double length, double? length2 = null, double? angle = null, Edge? reference = null) =>
         Chamfer(target, [vertex], length, length2, angle, reference);
 
@@ -271,45 +262,37 @@ public static partial class Operations
 
     // ---- fillet ----
 
-    /// <summary>The 3D object the edges were taken from, with the edges filleted.</summary>
+    /// <summary><paramref name="target"/>, a 3D object, with the edges filleted.</summary>
     /// <remarks>
     /// 3D fillets propagate along chains of tangent edges (around a rounded slot, or the top of a box whose vertical edges
     /// were rounded earlier), which OpenCascade offers no way to stop: fillet the whole chain in one call, with the radius
     /// that suits it.
     /// </remarks>
-    /// <exception cref="ArgumentException">No edges are given, or they weren't taken from a 3D object.</exception>
+    /// <exception cref="ArgumentException">No edges are given, or the target isn't a 3D object.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> when the fillet can't be built,
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own (taken from another copy of
     /// it), carrying them.
     /// </returns>
-    public static Result<Part> Fillet(IEnumerable<Edge> edges, double radius) =>
-        Failures.Try(() => (Part)FilletCore(TargetOf(edges, "fillet"), edges.Select(e => (Shape)e), radius));
-
-    /// <summary>The edges of <paramref name="target"/> filleted (see <see cref="Fillet(IEnumerable{Edge}, double)"/>).</summary>
     public static Result<Part> Fillet(Shape target, IEnumerable<Edge> edges, double radius) =>
         Failures.Try(() => (Part)FilletCore(target, edges.Select(e => (Shape)e), radius));
 
-    /// <inheritdoc cref="Fillet(IEnumerable{Edge}, double)"/>
+    /// <inheritdoc cref="Fillet(Shape, IEnumerable{Edge}, double)"/>
     public static Result<Part> Fillet(Shape target, Edge edge, double radius) => Fillet(target, [edge], radius);
 
     /// <summary>
-    /// The 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire) the vertices were taken from, with the corners at
+    /// <paramref name="target"/>, a 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire), with the corners at
     /// the vertices filleted. The vertices at the ends of an open wire are skipped.
     /// </summary>
-    /// <exception cref="ArgumentException">No vertices are given, or they weren't taken from a 1D, 2D or sheet object.</exception>
+    /// <exception cref="ArgumentException">No vertices are given, or the target isn't a 1D, 2D or sheet object.</exception>
     /// <returns>
     /// The object filleted, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces or
     /// curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
     /// </returns>
-    public static Result<ModelShape> Fillet(IEnumerable<Vertex> vertices, double radius) =>
-        Failures.Try(() => FilletCore(TargetOf(vertices, "fillet"), vertices.Select(v => (Shape)v), radius));
-
-    /// <summary>The vertices of <paramref name="target"/> filleted (see <see cref="Fillet(IEnumerable{Vertex}, double)"/>).</summary>
     public static Result<ModelShape> Fillet(Shape target, IEnumerable<Vertex> vertices, double radius) =>
         Failures.Try(() => FilletCore(target, vertices.Select(v => (Shape)v), radius));
 
-    /// <inheritdoc cref="Fillet(IEnumerable{Vertex}, double)"/>
+    /// <inheritdoc cref="Fillet(Shape, IEnumerable{Vertex}, double)"/>
     public static Result<ModelShape> Fillet(Shape target, Vertex vertex, double radius) => Fillet(target, [vertex], radius);
 
     private static ModelShape FilletCore(Shape target, IEnumerable<Shape> objects, double radius)
@@ -358,17 +341,6 @@ public static partial class Operations
             default:
                 throw DimensionFailure("fillet", target);
         }
-    }
-
-    /// <summary>The shape the first of the objects was taken out of, which a chamfer or fillet rebuilds.</summary>
-    /// <summary>The shape a selection was taken out of, which a chamfer or fillet rebuilds.</summary>
-    private static Shape TargetOf<T>(IEnumerable<T> objects, string operation) where T : IShape
-    {
-        if (objects is null)
-            throw new ArgumentException("No objects provided");
-        if (objects is ShapeList<T> { Origin: { IsEmpty: false } origin })
-            return origin.AsShape();
-        throw new ArgumentException($"Nothing to {operation}: select from a shape, or give the shape as the first argument");
     }
 
     /// <summary>
@@ -645,6 +617,29 @@ public static partial class Operations
 
     /// <summary>The curve offset in its plane.</summary>
     public static Result<Curve> Offset(Curve obj, double amount, OffsetOptions? options = null) => Offset([(Shape)obj], amount, options).Narrowed<Curve>();
+
+    // ---- hollow ----
+
+    /// <summary>
+    /// The part shelled to <paramref name="thickness"/> (positive outwards, negative inwards), with the faces among
+    /// <see cref="OffsetOptions.Openings"/> removed to open it; with none, a closed hollow solid (where <c>Offset</c> would
+    /// give the solid grown or shrunk). <see cref="OffsetOptions.Kind"/> shapes the corners; the options for edges don't
+    /// apply. <c>part.Hollow(faces, thickness)</c> is its shorthand, which throws the failure as a
+    /// <see cref="ModelingException"/>.
+    /// </summary>
+    /// <returns>
+    /// The part, or a failure: the kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c> where the thickness doesn't
+    /// fit, saying what does; <see cref="ModelingDiagnostics.OffsetFailed"/> where the shell can't be built otherwise;
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> where an opening isn't the part's own, carrying it.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="OffsetOptions.Kind"/> is neither Kind.Arc nor Kind.Intersection.</exception>
+    public static Result<Part> Hollow(Part target, double thickness, OffsetOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        options ??= OffsetOptions.Default;
+        return Failures.TryWarned(null, () => new Part(target.Hollow(options.Openings, thickness, kind: options.Kind)));
+    }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>
     private static Wire AsWire(Shape offset) => offset.IsWire() ? (Wire)offset : Wire.Make((Edge)offset);

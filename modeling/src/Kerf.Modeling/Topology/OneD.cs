@@ -56,8 +56,7 @@ internal static class OneD
                 sum = self.Fuse(summands);
             }
         }
-        if (SkipClean.Clean)
-            sum = sum.Clean();
+        sum = sum.Clean();
         // A single edge is returned as an Edge, with the record of how it was made
         return sum.Edges().Count == 1 ? (Shape)sum.SingleEdge().MadeBy(sum.History) : sum;
     }

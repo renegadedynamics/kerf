@@ -104,7 +104,7 @@ public class IntroductoryExamplesTests
             new ThreePointArc(new Point3D(Length, Width, 0), new Point3D(Width, Width * 1.5, 0), new Point3D(0.0, Width, 0)),
             new Line(new Point3D(0.0, Width, 0), new Point3D(0, 0, 0)),
         ]).Value;
-        return Extrude(MakeFace(lines), Thickness).Value;
+        return Extrude(MakeFace(lines).Value, Thickness).Value;
     }
 
     // 5. Moving the current working point
@@ -142,7 +142,7 @@ public class IntroductoryExamplesTests
         ];
         Shape ln = new Polyline(pts);
         ln += Mirror(ln, Plane.YZ);
-        var sk8 = MakeFace(Plane.YZ * ln);
+        var sk8 = MakeFace(Plane.YZ * ln).Value;
         return Extrude(sk8, -l).Value.Clean();
     }
 
@@ -150,8 +150,8 @@ public class IntroductoryExamplesTests
     private static Shape Ex9()
     {
         Shape ex9 = new Box(Length, Width, Thickness);
-        ex9 = Chamfer(ex9.Edges().GroupBy(Axis.Z)[^1], length: 4).Value;
-        return Fillet(ex9.Edges().ParallelTo(Axis.Z), radius: 5).Value;
+        ex9 = Chamfer(ex9, ex9.Edges().GroupBy(Axis.Z)[^1], length: 4).Value;
+        return Fillet(ex9, ex9.Edges().ParallelTo(Axis.Z), radius: 5).Value;
     }
 
     // 10. Select last edges and hole
@@ -161,15 +161,15 @@ public class IntroductoryExamplesTests
         var snapshot = ex10.Edges();
         ex10 -= new Hole(Width / 4, depth: Thickness);
         var lastEdges = ex10.Edges().Except(snapshot);
-        return Fillet(lastEdges.GroupBy(Axis.Z)[^1], 2).Value;
+        return Fillet(ex10, lastEdges.GroupBy(Axis.Z)[^1], 2).Value;
     }
 
     // 11. A face as a workplane, grid locations
     private static Shape Ex11()
     {
         Shape ex11 = new Box(Length, Width, Thickness);
-        ex11 = Chamfer(ex11.Edges().GroupBy(Axis.Z)[^1], 4).Value;
-        ex11 = Fillet(ex11.Edges().ParallelTo(Axis.Z), 5).Value;
+        ex11 = Chamfer(ex11, ex11.Edges().GroupBy(Axis.Z)[^1], 4).Value;
+        ex11 = Fillet(ex11, ex11.Edges().ParallelTo(Axis.Z), 5).Value;
         var last = ex11.Edges();
         ex11 -= new Hole(Width / 4, depth: Thickness);
         ex11 = Fillet(ex11, ex11.Edges().Except(last).OrderBy(Axis.Z).Last(), 2).Value;
@@ -187,7 +187,7 @@ public class IntroductoryExamplesTests
         var l2 = new Line(l1.PositionAt(0), new Point3D(60, 0, 0));
         var l3 = new Line(l2.PositionAt(1), new Point3D(0, 0, 0));
         var l4 = new Line(l3.PositionAt(1), l1.PositionAt(1));
-        return Extrude(MakeFace([l1, l2, l3, l4]), 10).Value;
+        return Extrude(MakeFace([l1, l2, l3, l4]).Value, 10).Value;
     }
 
     // 13. Counterbore and countersink holes, polar locations
@@ -225,14 +225,14 @@ public class IntroductoryExamplesTests
         var l5 = new Line(l4.PositionAt(1), new Point3D(0, l4.PositionAt(1).Y, 0));
         Shape ln = new Curve().Add([l1, l2, l3, l4, l5]).Value;
         ln += Mirror(ln, Plane.YZ);
-        return Extrude(MakeFace(ln), c).Value;
+        return Extrude(MakeFace(ln).Value, c).Value;
     }
 
     // 16. Mirroring 3D objects
     private static Shape Ex16()
     {
         Shape sk16 = new Rectangle(Length, Width);
-        sk16 = Fillet(sk16.Vertices(), Length / 10).Value;
+        sk16 = Fillet(sk16, sk16.Vertices(), Length / 10).Value;
         var circles = new GridLocations(Length / 4, 0, 3, 1).Select(loc => (Shape)(loc * new Circle(Length / 12)));
         sk16 = sk16 - circles - new Rectangle(Length, Width, align: new Alignment(Align.Min, Align.Min));
         var single = Extrude(Plane.XZ * sk16, Length).Value;
@@ -254,8 +254,8 @@ public class IntroductoryExamplesTests
     {
         double a = 4, b = 5;
         Shape ex18 = new Box(Length, Width, Thickness);
-        ex18 = Chamfer(ex18.Edges().GroupBy(Axis.Z)[^1], a).Value;
-        ex18 = Fillet(ex18.Edges().ParallelTo(Axis.Z), b).Value;
+        ex18 = Chamfer(ex18, ex18.Edges().GroupBy(Axis.Z)[^1], a).Value;
+        ex18 = Fillet(ex18, ex18.Edges().ParallelTo(Axis.Z), b).Value;
         var sk18 = new Plane(ex18.Faces().OrderBy(Axis.Z).First()) * new Rectangle(2 * b, 2 * b);
         ex18 -= Extrude(sk18, -Thickness).Value;
         return ex18;
@@ -310,7 +310,7 @@ public class IntroductoryExamplesTests
     {
         var l1 = new Polyline(new Point3D(-25, 35, 0), new Point3D(-25, 0, 0), new Point3D(-20, 0, 0), new Point3D(-20, 5, 0), new Point3D(-15, 10, 0), new Point3D(-15, 35, 0));
         var l2 = new Line(l1.PositionAt(1), l1.PositionAt(0));
-        Shape sk23 = MakeFace([l1, l2]);
+        Shape sk23 = MakeFace([l1, l2]).Value;
         sk23 += new Pos(0, 35) * new Circle(25);
         sk23 = Plane.XZ * Split(sk23, bisectBy: Plane.ZY);
         return Revolve(sk23, Axis.Z).Value;
@@ -375,9 +375,9 @@ public class IntroductoryExamplesTests
         var l3 = new Line(l2.PositionAt(1), new Point3D(l2.PositionAt(1).X, 0, 0));
         Shape ln29 = l1 + l2 + l3;
         ln29 += Mirror(ln29);
-        var sk29 = MakeFace(ln29);
+        var sk29 = MakeFace(ln29).Value;
         Shape ex29 = Extrude(sk29, -(h + b)).Value;
-        ex29 = Fillet(ex29.Edges(), radius: w / 6).Value;
+        ex29 = Fillet(ex29, ex29.Edges(), radius: w / 6).Value;
         var neck = new Plane(ex29.Faces().OrderBy(Axis.Z).Last()) * new Circle(t);
         ex29 += Extrude(neck, n).Value;
         var necktopf = ex29.Faces().OrderBy(Axis.Z).Last();
@@ -390,7 +390,7 @@ public class IntroductoryExamplesTests
         Point3D[] pts = [new Point3D(0, 0, 0), new Point3D(20, 20, 0), new Point3D(40, 0, 0), new Point3D(0, -40, 0), new Point3D(-60, 0, 0), new Point3D(0, 100, 0), new Point3D(100, 0, 0)];
         double[] wts = [1.0, 1.0, 2.0, 3.0, 4.0, 2.0, 1.0];
         var ln = new Polyline(pts) + new Bezier(pts, wts);
-        return Extrude(MakeFace(ln), -10).Value;
+        return Extrude(MakeFace(ln).Value, -10).Value;
     }
 
     // 31. Nesting locations

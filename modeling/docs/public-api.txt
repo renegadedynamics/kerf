@@ -10,7 +10,7 @@ public class Kerf.Modeling.Airfoil : BaseLineObject, IEquatable<ModelShape>, ISh
   public double MaxCamber { get; }
   public double Thickness { get; }
   public string Code { get; }
-  public static (double, double, double) ParseNaca4(string value)
+  public static (double MaxCamber, double CamberPos, double Thickness) ParseNaca4(string value)
 public enum Kerf.Modeling.Align
   Min = 0
   Center = 1
@@ -34,7 +34,7 @@ public class Kerf.Modeling.Assembly : ModelShape, IEquatable<ModelShape>, IShape
   public Assembly(IEnumerable<ModelShape> children, string label = "", Color? color = default)
   public Assembly(Shape shape, string label = "", Color? color = default)
   public IReadOnlyList<ModelShape> Children { get; }
-  public (bool, (ModelShape?, ModelShape?), double) DoChildrenIntersect(bool includeParent = false, double tolerance = 1E-05)
+  public (bool Intersect, (ModelShape? A, ModelShape? B) Shapes, double Volume) DoChildrenIntersect(bool includeParent = false, double tolerance = 1E-05)
   public Assembly WithChildren(IEnumerable<ModelShape> children)
   public override string ToString()
 public readonly struct Kerf.Modeling.Axis : IEquatable<Axis>, IFormattable, IGeometry
@@ -101,7 +101,7 @@ public class Kerf.Modeling.Bezier : BaseEdgeObject, IEquatable<ModelShape>, ISha
   public Bezier(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
   public Bezier(params Point3D[] controlPoints)
 public class Kerf.Modeling.BlendCurve : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
-  public BlendCurve(Edge curve0, Edge curve1, ContinuityLevel continuity = ContinuityLevel.C2, (Point3D, Point3D)? endPoints = default, (double, double)? tangentScalars = default)
+  public BlendCurve(Edge curve0, Edge curve1, ContinuityLevel continuity = ContinuityLevel.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
 public static class Kerf.Modeling.BoundingBoxExtensions
   public static Point3D Center(this BoundingBox box)
   public static Vector3D ToAlignOffset(this BoundingBox box, Alignment align)
@@ -162,12 +162,12 @@ public enum Kerf.Modeling.ColorIndex
 public static class Kerf.Modeling.CompoundExtensions
   public static Compound Extrude(Shell obj, Vector3D direction)
   public static Compound Make(IEnumerable<Shape> shapes)
-  public static Compound Make<T>(IEnumerable<T> shapes)
-  public static IEnumerable<Shape> ChildShapes<TSelf>(this TSelf self)
-  public static Shape Unwrap<TSelf>(this TSelf self, bool fully = true)
-  public static ShapeList<Compound> Compounds<TSelf>(this TSelf self)
-  public static ShapeList<T> ElementsOfType<T>(this IShape3D self)
-  public static int get_Count<TSelf>(TSelf self)
+  public static Compound Make<T>(IEnumerable<T> shapes) where T : IShape
+  public static IEnumerable<Shape> ChildShapes<TSelf>(this TSelf self) where TSelf : IShape3D
+  public static Shape Unwrap<TSelf>(this TSelf self, bool fully = true) where TSelf : IShape3D
+  public static ShapeList<Compound> Compounds<TSelf>(this TSelf self) where TSelf : IShape
+  public static ShapeList<T> ElementsOfType<T>(this IShape3D self) where T : struct, IShape<T>
+  public static int get_Count<TSelf>(TSelf self) where TSelf : IShape3D
 public class Kerf.Modeling.Cone : BasePartObject, IEquatable<ModelShape>, IShape, IShape3D
   public Cone(double bottomRadius, double topRadius, double height, double arcSize = 360, Rotation? rotation = default, Alignment? align = default)
   public Alignment Align { get; }
@@ -221,11 +221,11 @@ public class Kerf.Modeling.Curve : ModelShape, IEquatable<ModelShape>, IShape, I
   public Location LocationAt(double position)
   public Point3D PositionAt(double position)
   public Result<Curve> Add(params IEnumerable<Shape> others)
-  public Result<Curve> Add<T>(IEnumerable<T> others)
+  public Result<Curve> Add<T>(IEnumerable<T> others) where T : IShape
   public Result<Curve> Common(params IEnumerable<Shape> others)
-  public Result<Curve> Common<T>(IEnumerable<T> others)
+  public Result<Curve> Common<T>(IEnumerable<T> others) where T : IShape
   public Result<Curve> Subtract(params IEnumerable<Shape> others)
-  public Result<Curve> Subtract<T>(IEnumerable<T> others)
+  public Result<Curve> Subtract<T>(IEnumerable<T> others) where T : IShape
   public Vector3D TangentAt(double position)
   public override ShapeList<Wire> Wires(Select select = Select.All)
   public static Curve op_Addition(Curve a, IEnumerable<ModelShape> b)
@@ -354,7 +354,7 @@ public sealed class Kerf.Modeling.ExportDxf : Export2D
   public ExportDxf AddLayer(string name, ColorIndex? color = default, double? lineWeight = default, LineType? lineType = default)
   public ExportDxf AddNotes(IEnumerable<DrawingNote> notes, string layer = "")
   public ExportDxf AddShape(IShape shape, string layer = "")
-  public ExportDxf AddShape<T>(IEnumerable<T> shapes, string layer = "")
+  public ExportDxf AddShape<T>(IEnumerable<T> shapes, string layer = "") where T : IShape
   public Result Write(Stream stream, CancellationToken cancellationToken = default)
   public Result Write(string path, CancellationToken cancellationToken = default)
   public Task<Result> WriteAsync(Stream stream, CancellationToken cancellationToken = default)
@@ -395,8 +395,8 @@ public enum Kerf.Modeling.Extrinsic
   ZXZ = 10
   ZYZ = 11
 public static class Kerf.Modeling.FaceExtensions
-  public static (double, double) ParamAtPoint(this Face self, Point3D point, bool normalize = true)
-  public static (double, double)? get_Radii(Face self)
+  public static (double Major, double Minor)? get_Radii(Face self)
+  public static (double U, double V) ParamAtPoint(this Face self, Point3D point, bool normalize = true)
   public static Axis? get_AxisOfRotation(Face self)
   public static Convexity get_Convexity(Face self)
   public static Face Chamfer2D(this Face self, double distance, double distance2, IEnumerable<Vertex> vertices, Edge? edge = default)
@@ -411,7 +411,7 @@ public static class Kerf.Modeling.FaceExtensions
   public static Face MakeSurface(Wire exterior, IEnumerable<Point3D>? surfacePoints = default, IEnumerable<Wire>? interiorWires = default)
   public static Face MakeSurfaceFromArrayOfPoints(IReadOnlyList<IReadOnlyList<Point3D>> points, double tolerance = 0.01, (double, double, double)? smoothing = default, int minDeg = 1, int maxDeg = 3)
   public static Face MakeSurfaceFromCurves(Edge edge1, Edge edge2)
-  public static Face MakeSurfacePatch(IEnumerable<(Edge, Face, ContinuityLevel)>? edgeFaceConstraints = default, IEnumerable<Edge>? edgeConstraints = default, IEnumerable<Point3D>? pointConstraints = default)
+  public static Face MakeSurfacePatch(IEnumerable<(Edge Edge, Face Face, ContinuityLevel Continuity)>? edgeFaceConstraints = default, IEnumerable<Edge>? edgeConstraints = default, IEnumerable<Point3D>? pointConstraints = default)
   public static Face Revolve(Edge profile, double angle, Axis axis)
   public static Face Sweep(Shape profile, Shape path, Transition transition = Transition.Transformed)
   public static Face WithoutHoles(this Face self)
@@ -524,23 +524,28 @@ public sealed record Kerf.Modeling.ImportLimits : IEquatable<ImportLimits>
   public long MaxBytes { get; init; }
   public long MaxTriangles { get; init; }
   public static ImportLimits Default { get; }
+public sealed record Kerf.Modeling.ImportOptions : IEquatable<ImportOptions>
+  public ImportOptions()
+  public ImportLimits Limits { get; init; }
+  public static ImportOptions Default { get; }
+  public string? Name { get; init; }
 public static class Kerf.Modeling.Importers
-  public static Result<Face> ImportStl(Stream stream, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Result<Face> ImportStl(string fileName, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Result<ModelShape> ImportGltf(Stream stream, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Result<ModelShape> ImportGltf(string fileName, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Result<ModelShape> ImportStep(Stream stream, ImportLimits? limits = default, CancellationToken cancellationToken = default, string name = "STEP data")
-  public static Result<ModelShape> ImportStep(string fileName, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Result<Shape> ImportBrep(Stream stream, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Result<Shape> ImportBrep(string fileName, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Task<Result<Face>> ImportStlAsync(Stream stream, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Task<Result<Face>> ImportStlAsync(string fileName, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Task<Result<ModelShape>> ImportGltfAsync(Stream stream, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Task<Result<ModelShape>> ImportGltfAsync(string fileName, Unit modelUnit = Unit.Millimeter, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Task<Result<ModelShape>> ImportStepAsync(Stream stream, ImportLimits? limits = default, string name = "STEP data", CancellationToken cancellationToken = default)
-  public static Task<Result<ModelShape>> ImportStepAsync(string fileName, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Task<Result<Shape>> ImportBrepAsync(Stream stream, ImportLimits? limits = default, CancellationToken cancellationToken = default)
-  public static Task<Result<Shape>> ImportBrepAsync(string fileName, ImportLimits? limits = default, CancellationToken cancellationToken = default)
+  public static Result<ModelShape> ImportBrep(Stream stream, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<ModelShape> ImportBrep(string fileName, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<ModelShape> ImportGltf(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<ModelShape> ImportGltf(string fileName, Unit modelUnit = Unit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<ModelShape> ImportStep(Stream stream, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<ModelShape> ImportStep(string fileName, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<ModelShape> ImportStl(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<ModelShape> ImportStl(string fileName, Unit modelUnit = Unit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<ModelShape>> ImportBrepAsync(Stream stream, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<ModelShape>> ImportBrepAsync(string fileName, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<ModelShape>> ImportGltfAsync(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<ModelShape>> ImportGltfAsync(string fileName, Unit modelUnit = Unit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<ModelShape>> ImportStepAsync(Stream stream, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<ModelShape>> ImportStepAsync(string fileName, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<ModelShape>> ImportStlAsync(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<ModelShape>> ImportStlAsync(string fileName, Unit modelUnit = Unit.Millimeter, ImportOptions? options = default, CancellationToken cancellationToken = default)
 public class Kerf.Modeling.IntersectingLine : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public IntersectingLine(Point3D start, Vector3D direction, Shape other)
 public enum Kerf.Modeling.Intrinsic
@@ -711,7 +716,7 @@ public sealed class Kerf.Modeling.ModelHistory
   public bool IsRemoved(Shape shape)
   public static ModelHistory FromHistory(ShapeHistory? history, IEnumerable<Shape>? before = default, IEnumerable<Shape>? brought = default)
   public static ModelHistory FromRelocation(Shape before, Shape after)
-  public static ModelHistory? Of<T>(IEnumerable<T> shapes)
+  public static ModelHistory? Of<T>(IEnumerable<T> shapes) where T : IShape
 public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape, IShape3D
   public Color? Color { get; }
   public ModelHistory? History { get; }
@@ -719,6 +724,7 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public ShapeType ShapeType { get; }
   public bool ForConstruction { get; }
   public string Label { get; }
+  public Result<MassProperties> Measure(Dimension? dimension = default)
   public Shape AsShape()
   public ShapeList<Edge> Edges(Select select = Select.All)
   public ShapeList<Face> Faces(Select select = Select.All)
@@ -750,30 +756,30 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public static bool op_Inequality(ModelShape? a, ModelShape? b)
   public virtual ShapeList<Wire> Wires(Select select = Select.All)
 public static class Kerf.Modeling.ModelShapeOperations
-  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Location> locations, T s)
-  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Plane> planes, T s)
-  public static T Clean<T>(this T shape)
-  public static T Fix<T>(this T shape)
-  public static T Located<T>(this T shape, Location location)
-  public static T Mirror<T>(this T shape, Plane? mirrorPlane = default)
-  public static T Moved<T>(this T shape, Location location)
-  public static T Moved<T>(this T shape, Plane plane)
-  public static T Rotate<T>(this T shape, Axis axis, double angle, bool transform = false)
-  public static T Scale<T>(this T shape, Vector3D factors, Point3D? about = default)
-  public static T Scale<T>(this T shape, double factor, Point3D? about = default)
-  public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
-  public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix)
-  public static T TransformShape<T>(this T shape, GeneralTransform3D matrix)
-  public static T Transformed<T>(this T shape, Vector3D? rotate = default, Vector3D? offset = default)
-  public static T Translate<T>(this T shape, Vector3D vector, bool transform = false)
-  public static T WithColor<T>(this T shape, Color? color)
-  public static T WithForConstruction<T>(this T shape, bool forConstruction = true)
-  public static T WithLabel<T>(this T shape, string label)
-  public static T WithLocation<T>(this T shape, Location location)
-  public static T WithOrientation<T>(this T shape, Vector3D orientation)
-  public static T WithPosition<T>(this T shape, Point3D position)
-  public static T op_Multiply<T>(Location location, T s)
-  public static T op_Multiply<T>(Plane plane, T s)
+  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Location> locations, T s) where T : ModelShape
+  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Plane> planes, T s) where T : ModelShape
+  public static T Clean<T>(this T shape) where T : ModelShape
+  public static T Fix<T>(this T shape) where T : ModelShape
+  public static T Located<T>(this T shape, Location location) where T : ModelShape
+  public static T Mirror<T>(this T shape, Plane? mirrorPlane = default) where T : ModelShape
+  public static T Moved<T>(this T shape, Location location) where T : ModelShape
+  public static T Moved<T>(this T shape, Plane plane) where T : ModelShape
+  public static T Rotate<T>(this T shape, Axis axis, double angle, bool transform = false) where T : ModelShape
+  public static T Scale<T>(this T shape, Vector3D factors, Point3D? about = default) where T : ModelShape
+  public static T Scale<T>(this T shape, double factor, Point3D? about = default) where T : ModelShape
+  public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false) where T : ModelShape
+  public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix) where T : ModelShape
+  public static T TransformShape<T>(this T shape, GeneralTransform3D matrix) where T : ModelShape
+  public static T Transformed<T>(this T shape, Vector3D? rotate = default, Vector3D? offset = default) where T : ModelShape
+  public static T Translate<T>(this T shape, Vector3D vector, bool transform = false) where T : ModelShape
+  public static T WithColor<T>(this T shape, Color? color) where T : ModelShape
+  public static T WithForConstruction<T>(this T shape, bool forConstruction = true) where T : ModelShape
+  public static T WithLabel<T>(this T shape, string label) where T : ModelShape
+  public static T WithLocation<T>(this T shape, Location location) where T : ModelShape
+  public static T WithOrientation<T>(this T shape, Vector3D orientation) where T : ModelShape
+  public static T WithPosition<T>(this T shape, Point3D position) where T : ModelShape
+  public static T op_Multiply<T>(Location location, T s) where T : ModelShape
+  public static T op_Multiply<T>(Plane plane, T s) where T : ModelShape
 public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ChamferFailed { get; }
   public static DiagnosticCode ClassificationUnknown { get; }
@@ -790,6 +796,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode KernelInvalidArgument { get; }
   public static DiagnosticCode LimitNotReached { get; }
   public static DiagnosticCode LoftFailed { get; }
+  public static DiagnosticCode LoopNotClosed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
   public static DiagnosticCode MixedDimensions { get; }
   public static DiagnosticCode NoFaces { get; }
@@ -797,6 +804,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode NoRegions { get; }
   public static DiagnosticCode NoSolution { get; }
   public static DiagnosticCode NotCleaned { get; }
+  public static DiagnosticCode NotMeasurable { get; }
   public static DiagnosticCode ObjectFailed { get; }
   public static DiagnosticCode OffsetFailed { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
@@ -805,7 +813,6 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SweepWarning { get; }
   public static DiagnosticCode TextFailed { get; }
   public static DiagnosticCode ThickenFailed { get; }
-  public static bool TryGetInvalid(Exception failure, out Shape invalid)
 public sealed class Kerf.Modeling.ModelingException : InvalidOperationException, ISerializable
   public Diagnostic Error { get; }
   public ImmutableArray<Diagnostic> Diagnostics { get; }
@@ -827,25 +834,25 @@ public static class Kerf.Modeling.Operations
   public static ModelShape BoundingBox(Part obj)
   public static ModelShape BoundingBox(Shape obj)
   public static ModelShape BoundingBox(Sketch obj)
-  public static ModelShape BoundingBox<T>(IEnumerable<T> objects)
+  public static ModelShape BoundingBox<T>(IEnumerable<T> objects) where T : IShape
   public static ModelShape Mirror(IEnumerable<Shape> objects, Plane? about = default)
   public static ModelShape Mirror(Shape obj, Plane? about = default)
-  public static ModelShape Mirror<T>(IEnumerable<T> objects, Plane? about = default)
+  public static ModelShape Mirror<T>(IEnumerable<T> objects, Plane? about = default) where T : IShape
   public static ModelShape Project(IEnumerable<Shape> objects, Plane workplane)
   public static ModelShape Project(Shape obj, Plane workplane)
-  public static ModelShape Project<T>(IEnumerable<T> objects, Plane workplane)
+  public static ModelShape Project<T>(IEnumerable<T> objects, Plane workplane) where T : IShape
   public static ModelShape Scale(IEnumerable<Shape> objects, Vector3D by, Point3D? about = default)
   public static ModelShape Scale(IEnumerable<Shape> objects, double by = 1, Point3D? about = default)
   public static ModelShape Scale(Shape obj, Vector3D by, Point3D? about = default)
   public static ModelShape Scale(Shape obj, double by = 1, Point3D? about = default)
-  public static ModelShape Scale<T>(IEnumerable<T> objects, Vector3D by, Point3D? about = default)
-  public static ModelShape Scale<T>(IEnumerable<T> objects, double by = 1, Point3D? about = default)
+  public static ModelShape Scale<T>(IEnumerable<T> objects, Vector3D by, Point3D? about = default) where T : IShape
+  public static ModelShape Scale<T>(IEnumerable<T> objects, double by = 1, Point3D? about = default) where T : IShape
   public static ModelShape Split(IEnumerable<Shape> objects, IShape2D bisectBy, Keep keep = Keep.Top)
   public static ModelShape Split(IEnumerable<Shape> objects, Plane? bisectBy = default, Keep keep = Keep.Top)
   public static ModelShape Split(Shape obj, IShape2D bisectBy, Keep keep = Keep.Top)
   public static ModelShape Split(Shape obj, Plane? bisectBy = default, Keep keep = Keep.Top)
-  public static ModelShape Split<T>(IEnumerable<T> objects, IShape2D bisectBy, Keep keep = Keep.Top)
-  public static ModelShape Split<T>(IEnumerable<T> objects, Plane? bisectBy = default, Keep keep = Keep.Top)
+  public static ModelShape Split<T>(IEnumerable<T> objects, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape
+  public static ModelShape Split<T>(IEnumerable<T> objects, Plane? bisectBy = default, Keep keep = Keep.Top) where T : IShape
   public static Part Mirror(Part obj, Plane? about = default)
   public static Part Scale(Part obj, Vector3D by, Point3D? about = default)
   public static Part Scale(Part obj, double by, Point3D? about = default)
@@ -857,7 +864,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Curve> MakeBSpline(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree, IEnumerable<double>? weights = default, bool periodic = false)
   public static Result<Curve> MakeBezier(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
   public static Result<Curve> MakeBezier(params Point3D[] controlPoints)
-  public static Result<Curve> MakeBlendCurve(Edge curve0, Edge curve1, ContinuityLevel continuity = ContinuityLevel.C2, (Point3D, Point3D)? endPoints = default, (double, double)? tangentScalars = default)
+  public static Result<Curve> MakeBlendCurve(Edge curve0, Edge curve1, ContinuityLevel continuity = ContinuityLevel.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
   public static Result<Curve> MakeCenterArc(Point3D center, double radius, double startAngle, CurveLimit arcLimit)
   public static Result<Curve> MakeCenterArc(Point3D center, double radius, double startAngle, double arcSize)
   public static Result<Curve> MakeConstrainedArcs(Tangent tangencyOne, Point3D center, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = default)
@@ -897,39 +904,35 @@ public static class Kerf.Modeling.Operations
   public static Result<Curve> MakeThreePointArc(IEnumerable<Point3D> points)
   public static Result<Curve> MakeThreePointArc(Point3D point1, Point3D point2, Point3D point3)
   public static Result<Curve> Offset(Curve obj, double amount, Operations.OffsetOptions? options = default)
-  public static Result<ModelShape> Chamfer(IEnumerable<Vertex> vertices, double length, double? length2 = default, double? angle = default, Edge? reference = default)
   public static Result<ModelShape> Chamfer(Shape target, IEnumerable<Vertex> vertices, double length, double? length2 = default, double? angle = default, Edge? reference = default)
   public static Result<ModelShape> Chamfer(Shape target, Vertex vertex, double length, double? length2 = default, double? angle = default, Edge? reference = default)
-  public static Result<ModelShape> Fillet(IEnumerable<Vertex> vertices, double radius)
   public static Result<ModelShape> Fillet(Shape target, IEnumerable<Vertex> vertices, double radius)
   public static Result<ModelShape> Fillet(Shape target, Vertex vertex, double radius)
   public static Result<ModelShape> Offset(IEnumerable<Shape> objects, double amount, Operations.OffsetOptions? options = default)
   public static Result<ModelShape> Offset(Shape obj, double amount, Operations.OffsetOptions? options = default)
-  public static Result<ModelShape> Offset<T>(IEnumerable<T> objects, double amount, Operations.OffsetOptions? options = default)
+  public static Result<ModelShape> Offset<T>(IEnumerable<T> objects, double amount, Operations.OffsetOptions? options = default) where T : IShape
   public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, IEnumerable<Edge> path, Operations.SweepOptions? options = default)
   public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, Shape path, Operations.SweepOptions? options = default)
   public static Result<ModelShape> Sweep(Shape section, IEnumerable<Edge> path, Operations.SweepOptions? options = default)
   public static Result<ModelShape> Sweep(Shape section, Shape path, Operations.SweepOptions? options = default)
-  public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, Operations.SweepOptions? options = default)
-  public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, Operations.SweepOptions? options = default)
-  public static Result<Part> Chamfer(IEnumerable<Edge> edges, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
+  public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, Operations.SweepOptions? options = default) where T : IShape
+  public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, Operations.SweepOptions? options = default) where T : IShape
   public static Result<Part> Chamfer(Shape target, Edge edge, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
   public static Result<Part> Chamfer(Shape target, IEnumerable<Edge> edges, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
   public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Location> at, double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default)
   public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Location> at, double radius, double counterSinkRadius, double counterSinkAngle, double? depth = default)
   public static Result<Part> CutHole(Part part, IEnumerable<Location> at, double radius, double? depth = default)
-  public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle)
   public static Result<Part> Draft(Shape target, Face face, Plane neutralPlane, double angle)
   public static Result<Part> Draft(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle)
   public static Result<Part> Extrude(IEnumerable<Face> toExtrude, Until until, Shape target, Operations.ExtrudeOptions? options = default)
   public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, Operations.ExtrudeOptions? options = default)
   public static Result<Part> Extrude(Shape toExtrude, Until until, Shape target, Operations.ExtrudeOptions? options = default)
   public static Result<Part> Extrude(Shape toExtrude, double amount, Operations.ExtrudeOptions? options = default)
-  public static Result<Part> Fillet(IEnumerable<Edge> edges, double radius)
   public static Result<Part> Fillet(Shape target, Edge edge, double radius)
   public static Result<Part> Fillet(Shape target, IEnumerable<Edge> edges, double radius)
+  public static Result<Part> Hollow(Part target, double thickness, Operations.OffsetOptions? options = default)
   public static Result<Part> Loft(IEnumerable<Shape> sections, bool ruled = false, bool clean = true)
-  public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true)
+  public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
   public static Result<Part> MakeBox(double length, double width, double height, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeCone(double bottomRadius, double topRadius, double height, double arcSize = 360, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeConvexPolyhedron(IEnumerable<Point3D> points, Rotation? rotation = default, Alignment? align = default)
@@ -943,21 +946,27 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Offset(Part obj, double amount, Operations.OffsetOptions? options = default)
   public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = default, double revolutionArc = 360, bool clean = true)
   public static Result<Part> Revolve(Shape profile, Axis? axis = default, double revolutionArc = 360, bool clean = true)
-  public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = default, double revolutionArc = 360, bool clean = true)
+  public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = default, double revolutionArc = 360, bool clean = true) where T : IShape
   public static Result<Part> Sweep(Face section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Part> Sweep(Shell section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Part> Sweep(Sketch section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Part> Thicken(IEnumerable<Face> toThicken, double amount, Operations.ThickenOptions? options = default)
   public static Result<Part> Thicken(Shape toThicken, double amount, Operations.ThickenOptions? options = default)
+  public static Result<Sketch> FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100)
   public static Result<Sketch> MakeCircle(double radius, double arcSize = 360, Alignment? align = default)
   public static Result<Sketch> MakeEllipse(double xRadius, double yRadius, double rotation = 0, Alignment? align = default)
+  public static Result<Sketch> MakeFace(IEnumerable<Shape> edges)
+  public static Result<Sketch> MakeFace(Shape edges)
+  public static Result<Sketch> MakeFace<T>(IEnumerable<T> edges) where T : IShape
+  public static Result<Sketch> MakeHull(Edge edge)
+  public static Result<Sketch> MakeHull(IEnumerable<Edge> edges)
   public static Result<Sketch> MakePolygon(IEnumerable<Point3D> points, double rotation = 0, Alignment? align = default)
   public static Result<Sketch> MakePolygon(params Point3D[] points)
   public static Result<Sketch> MakeRectangle(double width, double height, double rotation = 0, Alignment? align = default)
   public static Result<Sketch> MakeRectangleRounded(double width, double height, double radius, double rotation = 0, Alignment? align = default)
   public static Result<Sketch> MakeRegions(IEnumerable<Shape> curves, Plane? plane = default)
   public static Result<Sketch> MakeRegions(Shape curves, Plane? plane = default)
-  public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Plane? plane = default)
+  public static Result<Sketch> MakeRegions<T>(IEnumerable<T> curves, Plane? plane = default) where T : IShape
   public static Result<Sketch> MakeRegularPolygon(double radius, int sideCount, bool majorRadius = true, double rotation = 0, Alignment? align = default)
   public static Result<Sketch> MakeSlotCenterPoint(Point3D center, Point3D point, double height, double rotation = 0)
   public static Result<Sketch> MakeSlotCenterToCenter(double centerSeparation, double height, double rotation = 0)
@@ -967,28 +976,22 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> MakeTrapezoid(double width, double height, double leftSideAngle, double? rightSideAngle = default, double rotation = 0, Alignment? align = default)
   public static Result<Sketch> MakeTriangle(double? sideA = default, double? sideB = default, double? sideC = default, double? angleA = default, double? angleB = default, double? angleC = default, Alignment? align = default, double rotation = 0)
   public static Result<Sketch> Offset(Sketch obj, double amount, Operations.OffsetOptions? options = default)
+  public static Result<Sketch> Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0, bool clean = true)
+  public static Result<Sketch> Section(Shape obj, Plane? sectionBy = default, double height = 0, bool clean = true)
   public static Result<Sketch> Sweep(BaseEdgeObject section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Sketch> Sweep(BaseLineObject section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Sketch> Sweep(Curve section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Sketch> Sweep(Edge section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Sketch> Sweep(Wire section, Shape path, Operations.SweepOptions? options = default)
-  public static Result<Text> MakeText(string txt, double fontSize, string font = "Arial", string? fontPath = default, FontStyle fontStyle = FontStyle.Regular, (TextAlign, TextAlign)? textAlign = default, Alignment? align = default, IShape1D? path = default, double positionOnPath = 0, double? singleLineWidth = default, double rotation = 0)
-  public static Sketch FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100)
-  public static Sketch MakeFace(IEnumerable<Shape> edges)
-  public static Sketch MakeFace(Shape edges)
-  public static Sketch MakeFace<T>(IEnumerable<T> edges)
-  public static Sketch MakeHull(Edge edge)
-  public static Sketch MakeHull(IEnumerable<Edge> edges)
+  public static Result<Sketch> Trace(IEnumerable<Shape> lines, double lineWidth = 1)
+  public static Result<Sketch> Trace(Shape lines, double lineWidth = 1)
+  public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : IShape
+  public static Result<Text> MakeText(string txt, double fontSize, string font = "Arial", string? fontPath = default, FontStyle fontStyle = FontStyle.Regular, (TextAlign Horizontal, TextAlign Vertical)? textAlign = default, Alignment? align = default, IShape1D? path = default, double positionOnPath = 0, double? singleLineWidth = default, double rotation = 0)
   public static Sketch Mirror(Sketch obj, Plane? about = default)
   public static Sketch Scale(Sketch obj, Vector3D by, Point3D? about = default)
   public static Sketch Scale(Sketch obj, double by, Point3D? about = default)
-  public static Sketch Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0, bool clean = true)
-  public static Sketch Section(Shape obj, Plane? sectionBy = default, double height = 0, bool clean = true)
   public static Sketch Split(Sketch obj, IShape2D bisectBy, Keep keep = Keep.Top)
   public static Sketch Split(Sketch obj, Plane? bisectBy = default, Keep keep = Keep.Top)
-  public static Sketch Trace(IEnumerable<Shape> lines, double lineWidth = 1)
-  public static Sketch Trace(Shape lines, double lineWidth = 1)
-  public static Sketch Trace<T>(IEnumerable<T> lines, double lineWidth = 1)
 public sealed record Kerf.Modeling.Operations.ChamferOptions : IEquatable<Operations.ChamferOptions>
   public ChamferOptions()
   public TightCorners TightCorners { get; init; }
@@ -1048,11 +1051,13 @@ public class Kerf.Modeling.Part : ModelShape, IEquatable<ModelShape>, IShape, IS
   public Part(IEnumerable<Solid> solids, string label = "", Color? color = default)
   public Part(Shape shape, string label = "", Color? color = default)
   public Result<Part> Add(params IEnumerable<Shape> others)
-  public Result<Part> Add<T>(IEnumerable<T> others)
+  public Result<Part> Add<T>(IEnumerable<T> others) where T : IShape
   public Result<Part> Common(params IEnumerable<Shape> others)
-  public Result<Part> Common<T>(IEnumerable<T> others)
+  public Result<Part> Common<T>(IEnumerable<T> others) where T : IShape
   public Result<Part> Subtract(params IEnumerable<Shape> others)
-  public Result<Part> Subtract<T>(IEnumerable<T> others)
+  public Result<Part> Subtract<T>(IEnumerable<T> others) where T : IShape
+  public SizeLimit? ChamferSizeLimit(IEnumerable<Edge> edges)
+  public SizeLimit? FilletSizeLimit(IEnumerable<Edge> edges)
   public static Part op_Addition(Part a, IEnumerable<ModelShape> b)
   public static Part op_Addition(Part a, IEnumerable<Shape> b)
   public static Part op_Addition(Part a, Shape b)
@@ -1112,8 +1117,8 @@ public sealed class Kerf.Modeling.Plane : IEquatable<Plane>, IFormattable, IGeom
   public Point3D ToLocalCoords(Point3D point)
   public Point3D? Intersect(Point3D point)
   public ShapeList<Shape> Intersect(Shape shape)
-  public T FromLocalCoords<T>(T shape)
-  public T ToLocalCoords<T>(T shape)
+  public T FromLocalCoords<T>(T shape) where T : IShape
+  public T ToLocalCoords<T>(T shape) where T : IShape
   public bool Contains(Axis axis, double tolerance = 1E-06)
   public bool Contains(Point3D point, double tolerance = 1E-06)
   public bool Equals(Plane? other)
@@ -1249,7 +1254,7 @@ public sealed class Kerf.Modeling.Selector : IEquatable<Selector>
   public Selector(ShapeType of, IEnumerable<Selector.Step> steps)
   public IReadOnlyList<Selector.Step> Steps { get; }
   public ShapeType Of { get; }
-  public ShapeList<Shape> Apply(Shape shape)
+  public Result<ShapeList<Shape>> Apply(Shape shape)
   public bool Equals(Selector? other)
   public override bool Equals(object? obj)
   public override int GetHashCode()
@@ -1276,132 +1281,131 @@ public sealed record Kerf.Modeling.Selector.ParallelTo : Selector.Step, IEquatab
   public override string ToString()
 public abstract record Kerf.Modeling.Selector.Step : IEquatable<Selector.Step>
 public static class Kerf.Modeling.Shape1DExtensions
-  public static Edge PerpendicularLine<TSelf>(this TSelf self, double length, double uValue, Plane? plane = default)
-  public static IReadOnlyList<Location> DistributeLocations<TSelf>(this TSelf self, int count, double start = 0, double stop = 1, bool positionsOnly = false)
-  public static IReadOnlyList<Location> Locations<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter, FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = default)
-  public static IReadOnlyList<Location> Locations<TSelf>(this TSelf self, double deflection, FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = default)
-  public static IReadOnlyList<Point3D> Positions<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter)
-  public static IReadOnlyList<Point3D> Positions<TSelf>(this TSelf self, double deflection)
-  public static IShape1D Offset2D<TSelf>(this TSelf self, double distance, Kind kind = Kind.Arc, Side side = Side.Both, bool closed = true, Plane? plane = default, bool asBSpline = true)
-  public static Location LocationAt<TSelf>(this TSelf self, double distance, PositionMode mode = PositionMode.Parameter, FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = default)
-  public static Plane? CommonPlane<TSelf, T>(this TSelf self, IEnumerable<T> lines, double tolerance = 1E-06)
-  public static Plane? CommonPlane<TSelf>(this TSelf self, IEnumerable<IShape1D?> lines, double tolerance = 1E-06)
-  public static Plane? CommonPlane<TSelf>(this TSelf self, params IShape1D?[] lines)
-  public static Point3D EndPoint<TSelf>(this TSelf self)
-  public static Point3D PositionAt<TSelf>(this TSelf self, double position, PositionMode mode = PositionMode.Parameter)
-  public static Point3D StartPoint<TSelf>(this TSelf self)
-  public static ShapeList<Edge> CurvatureComb<TSelf>(this TSelf self, int count = 100, double? maxToothSize = default)
-  public static ShapeList<IShape1D> Project<TSelf>(this TSelf self, Face face, Vector3D direction, bool closest = true)
-  public static Vector3D DerivativeAt<TSelf>(this TSelf self, CurvePosition position, int order = 2, PositionMode mode = PositionMode.Parameter)
-  public static Vector3D Normal<TSelf>(this TSelf self)
-  public static Vector3D TangentAt<TSelf>(this TSelf self)
-  public static Vector3D TangentAt<TSelf>(this TSelf self, CurvePosition position, PositionMode mode = PositionMode.Parameter)
-  public static bool get_IsForward<TSelf>(TSelf self)
-  public static double ParamAt<TSelf>(this TSelf self, double position)
-  public static double ParamAtPoint<TSelf>(this TSelf self, Point3D point, bool normalize = true)
-  public static double TangentAngleAt<TSelf>(this TSelf self, double locationParam = 0.5, PositionMode mode = PositionMode.Parameter, Plane? plane = default)
-  public static double get_Length<TSelf>(TSelf self)
-  public static double get_Radius<TSelf>(TSelf self)
+  public static Edge PerpendicularLine<TSelf>(this TSelf self, double length, double uValue, Plane? plane = default) where TSelf : IShape1D
+  public static IReadOnlyList<Location> DistributeLocations<TSelf>(this TSelf self, int count, double start = 0, double stop = 1, bool positionsOnly = false) where TSelf : IShape1D
+  public static IReadOnlyList<Location> Locations<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter, FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = default) where TSelf : IShape1D
+  public static IReadOnlyList<Location> Locations<TSelf>(this TSelf self, double deflection, FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = default) where TSelf : IShape1D
+  public static IReadOnlyList<Point3D> Positions<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
+  public static IReadOnlyList<Point3D> Positions<TSelf>(this TSelf self, double deflection) where TSelf : IShape1D
+  public static IShape1D Offset2D<TSelf>(this TSelf self, double distance, Kind kind = Kind.Arc, Side side = Side.Both, bool closed = true, Plane? plane = default, bool asBSpline = true) where TSelf : IShape1D
+  public static Location LocationAt<TSelf>(this TSelf self, double distance, PositionMode mode = PositionMode.Parameter, FrameMethod frameMethod = FrameMethod.Frenet, Vector3D? xDir = default) where TSelf : IShape1D
+  public static Plane? CommonPlane<TSelf, T>(this TSelf self, IEnumerable<T> lines, double tolerance = 1E-06) where TSelf : IShape1D where T : IShape1D
+  public static Plane? CommonPlane<TSelf>(this TSelf self, IEnumerable<IShape1D?> lines, double tolerance = 1E-06) where TSelf : IShape1D
+  public static Plane? CommonPlane<TSelf>(this TSelf self, params IShape1D?[] lines) where TSelf : IShape1D
+  public static Point3D EndPoint<TSelf>(this TSelf self) where TSelf : IShape1D
+  public static Point3D PositionAt<TSelf>(this TSelf self, double position, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
+  public static Point3D StartPoint<TSelf>(this TSelf self) where TSelf : IShape1D
+  public static ShapeList<Edge> CurvatureComb<TSelf>(this TSelf self, int count = 100, double? maxToothSize = default) where TSelf : IShape1D
+  public static ShapeList<IShape1D> Project<TSelf>(this TSelf self, Face face, Vector3D direction, bool closest = true) where TSelf : IShape1D
+  public static Vector3D DerivativeAt<TSelf>(this TSelf self, CurvePosition position, int order = 2, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
+  public static Vector3D Normal<TSelf>(this TSelf self) where TSelf : IShape1D
+  public static Vector3D TangentAt<TSelf>(this TSelf self) where TSelf : IShape1D
+  public static Vector3D TangentAt<TSelf>(this TSelf self, CurvePosition position, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
+  public static bool get_IsForward<TSelf>(TSelf self) where TSelf : IShape1D
+  public static double ParamAt<TSelf>(this TSelf self, double position) where TSelf : IShape1D
+  public static double ParamAtPoint<TSelf>(this TSelf self, Point3D point, bool normalize = true) where TSelf : IShape1D
+  public static double TangentAngleAt<TSelf>(this TSelf self, double locationParam = 0.5, PositionMode mode = PositionMode.Parameter, Plane? plane = default) where TSelf : IShape1D
+  public static double get_Length<TSelf>(TSelf self) where TSelf : IShape1D
+  public static double? get_Radius<TSelf>(TSelf self) where TSelf : IShape1D
 public static class Kerf.Modeling.Shape2DExtensions
-  public static (IReadOnlyList<Face>, IReadOnlyList<Face>) SplitByPerimeter<TSelf>(this TSelf self, IShape1D perimeter)
-  public static IReadOnlyList<(Point3D, Vector3D)> FindIntersectionPoints<TSelf>(this TSelf self, Axis other, double tolerance = 1E-06)
-  public static Shape SplitByPerimeter<TSelf>(this TSelf self, IShape1D perimeter, Keep keep)
+  public static (IReadOnlyList<Face> Inside, IReadOnlyList<Face> Outside) SplitByPerimeter<TSelf>(this TSelf self, IShape1D perimeter) where TSelf : IShape2D
+  public static IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints<TSelf>(this TSelf self, Axis other, double tolerance = 1E-06) where TSelf : IShape2D
+  public static Shape SplitByPerimeter<TSelf>(this TSelf self, IShape1D perimeter, Keep keep) where TSelf : IShape2D
 public static class Kerf.Modeling.Shape2DOperations
-  public static T Offset<T>(this T shape, double amount)
+  public static T Offset<T>(this T shape, double amount) where T : IShape2D
 public static class Kerf.Modeling.Shape2DOperators
-  public static T op_UnaryNegation<T>(T shape)
+  public static T op_UnaryNegation<T>(T shape) where T : struct, IShape<T>, IShape2D
 public static class Kerf.Modeling.Shape3DExtensions
-  public static IReadOnlyList<(Point3D, Vector3D)> FindIntersectionPoints<TSelf>(this TSelf self, Axis other, double tolerance = 1E-06)
-  public static Shape Chamfer<TSelf>(this TSelf self, double length, double? length2, IEnumerable<Edge> edgeList, Face? face = default, Operations.ChamferOptions? options = default)
-  public static Shape DraftPrism<TSelf>(this TSelf self, Face? basis, IReadOnlyList<IShape2D> bounds, double? depth = default, double taper = 0, Face? upToFace = default, bool thruAll = true, bool additive = true)
-  public static Shape DraftPrism<TSelf>(this TSelf self, Face? basis, IReadOnlyList<Wire> bounds, double? depth = default, double taper = 0, Face? upToFace = default, bool thruAll = true, bool additive = true)
-  public static Shape Fillet<TSelf>(this TSelf self, double radius, IEnumerable<Edge> edgeList)
-  public static Shape Hollow<TSelf>(this TSelf self, IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, Kind kind = Kind.Arc)
-  public static Shape Offset3D<TSelf>(this TSelf self, IEnumerable<Face>? openings, double thickness, double tolerance = 0.0001, Kind kind = Kind.Arc)
-  public static bool IsInside<TSelf>(this TSelf self, Point3D point, double tolerance = 1E-06)
-  public static double MaxChamfer<TSelf>(this TSelf self, IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
-  public static double MaxFillet<TSelf>(this TSelf self, IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
+  public static IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints<TSelf>(this TSelf self, Axis other, double tolerance = 1E-06) where TSelf : IShape3D
+  public static Result<double> MaxChamfer<TSelf>(this TSelf self, IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10) where TSelf : IShape3D
+  public static Result<double> MaxFillet<TSelf>(this TSelf self, IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10) where TSelf : IShape3D
+  public static Shape Chamfer<TSelf>(this TSelf self, double length, double? length2, IEnumerable<Edge> edgeList, Face? face = default, Operations.ChamferOptions? options = default) where TSelf : IShape3D
+  public static Shape DraftPrism<TSelf>(this TSelf self, Face? basis, IReadOnlyList<IShape2D> bounds, double? depth = default, double taper = 0, Face? upToFace = default, bool thruAll = true, bool additive = true) where TSelf : IShape3D
+  public static Shape DraftPrism<TSelf>(this TSelf self, Face? basis, IReadOnlyList<Wire> bounds, double? depth = default, double taper = 0, Face? upToFace = default, bool thruAll = true, bool additive = true) where TSelf : IShape3D
+  public static Shape Fillet<TSelf>(this TSelf self, double radius, IEnumerable<Edge> edgeList) where TSelf : IShape3D
+  public static Shape Hollow<TSelf>(this TSelf self, IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, Kind kind = Kind.Arc) where TSelf : IShape3D
+  public static bool IsInside<TSelf>(this TSelf self, Point3D point, double tolerance = 1E-06) where TSelf : IShape3D
 public static class Kerf.Modeling.ShapeExtensions
-  public static (IReadOnlyList<Point3D>, IReadOnlyList<(int, int, int)>) Tessellate<TSelf>(this TSelf self, double tolerance, double angularTolerance = 0.1)
-  public static (Point3D, Point3D) ClosestPoints<TSelf>(this TSelf self, Point3D point)
-  public static (Point3D, Point3D) ClosestPoints<TSelf>(this TSelf self, Shape other)
-  public static (ShapeList<Shape>, ShapeList<Shape>) SplitBoth<TSelf>(this TSelf self, Plane tool)
-  public static (ShapeList<Shape>, ShapeList<Shape>) SplitBoth<TSelf>(this TSelf self, Shape tool)
-  public static (double, Point3D, Point3D) DistanceToWithClosestPoints<TSelf>(this TSelf self, Point3D point)
-  public static (double, Point3D, Point3D) DistanceToWithClosestPoints<TSelf>(this TSelf self, Shape other)
-  public static (double, double, double) get_StaticMoments<TSelf>(TSelf self)
-  public static BoundingBox Bounds<TSelf>(this TSelf self, bool optimal = true)
-  public static Compound SingleCompound<TSelf>(this TSelf self)
-  public static Convexity ConvexityOf<TSelf>(this TSelf self, Edge edge)
-  public static Convexity ConvexityOf<TSelf>(this TSelf self, Face face)
-  public static Convexity ConvexityOf<TSelf>(this TSelf self, Vertex vertex, Face? through = default)
-  public static Edge SingleEdge<TSelf>(this TSelf self)
-  public static Face SingleFace<TSelf>(this TSelf self)
-  public static GeomType get_GeomType<TSelf>(TSelf self)
-  public static IEnumerable<double> Distances<TSelf>(this TSelf self, params IEnumerable<Shape> others)
-  public static IReadOnlyList<(Direction3D, double)> get_PrincipalProperties<TSelf>(TSelf self)
-  public static IReadOnlyList<Shape> Entities<TSelf>(this TSelf self, ShapeType type)
-  public static ImmutableArray<ImmutableArray<double>> get_MatrixOfInertia<TSelf>(TSelf self)
-  public static Location get_Location<TSelf>(TSelf self)
-  public static MeshNode TriangulateTree<TSelf>(this TSelf self, MeshTolerances? tolerances = default)
-  public static OrientedBoundBox OrientedBoundingBox<TSelf>(this TSelf self)
-  public static Point3D Center<TSelf>(this TSelf self)
-  public static Point3D Center<TSelf>(this TSelf self, CenterOf centerOf)
-  public static Point3D CombinedCenter<T>(IEnumerable<T> objects, CenterOf centerOf = CenterOf.Mass)
-  public static Point3D get_Position<TSelf>(TSelf self)
-  public static Shape Cut<TSelf, T>(this TSelf self, IEnumerable<T> toCut, bool? parallelVolumes = default)
-  public static Shape Cut<TSelf>(this TSelf self, params IEnumerable<Shape> toCut)
-  public static Shape Fuse<TSelf, T>(this TSelf self, IEnumerable<T> toFuse, bool glue = false, double? tolerance = default, bool? parallelVolumes = default)
-  public static Shape Fuse<TSelf>(this TSelf self, IEnumerable<Shape> toFuse, bool glue = false, double? tolerance = default, bool? parallelVolumes = default)
-  public static Shape Fuse<TSelf>(this TSelf self, params Shape[] toFuse)
+  public static (IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles) Tessellate<TSelf>(this TSelf self, double tolerance, double angularTolerance = 0.1) where TSelf : IShape
+  public static (Point3D OnThis, Point3D OnOther) ClosestPoints<TSelf>(this TSelf self, Point3D point) where TSelf : IShape
+  public static (Point3D OnThis, Point3D OnOther) ClosestPoints<TSelf>(this TSelf self, Shape other) where TSelf : IShape
+  public static (ShapeList<Shape> Top, ShapeList<Shape> Bottom) SplitBoth<TSelf>(this TSelf self, Plane tool) where TSelf : IShape
+  public static (ShapeList<Shape> Top, ShapeList<Shape> Bottom) SplitBoth<TSelf>(this TSelf self, Shape tool) where TSelf : IShape
+  public static (double Distance, Point3D OnThis, Point3D OnOther) DistanceToWithClosestPoints<TSelf>(this TSelf self, Point3D point) where TSelf : IShape
+  public static (double Distance, Point3D OnThis, Point3D OnOther) DistanceToWithClosestPoints<TSelf>(this TSelf self, Shape other) where TSelf : IShape
+  public static (double Mx, double My, double Mz) get_StaticMoments<TSelf>(TSelf self) where TSelf : IShape
+  public static BoundingBox Bounds<TSelf>(this TSelf self, bool optimal = true) where TSelf : IShape
+  public static Compound SingleCompound<TSelf>(this TSelf self) where TSelf : IShape
+  public static Convexity ConvexityOf<TSelf>(this TSelf self, Edge edge) where TSelf : IShape
+  public static Convexity ConvexityOf<TSelf>(this TSelf self, Face face) where TSelf : IShape
+  public static Convexity ConvexityOf<TSelf>(this TSelf self, Vertex vertex, Face? through = default) where TSelf : IShape
+  public static Edge SingleEdge<TSelf>(this TSelf self) where TSelf : IShape
+  public static Face SingleFace<TSelf>(this TSelf self) where TSelf : IShape
+  public static GeomType get_GeomType<TSelf>(TSelf self) where TSelf : IShape
+  public static IEnumerable<double> Distances<TSelf>(this TSelf self, params IEnumerable<Shape> others) where TSelf : IShape
+  public static IReadOnlyList<(Direction3D Axis, double Moment)> get_PrincipalProperties<TSelf>(TSelf self) where TSelf : IShape
+  public static IReadOnlyList<Shape> Entities<TSelf>(this TSelf self, ShapeType type) where TSelf : IShape
+  public static ImmutableArray<ImmutableArray<double>> get_MatrixOfInertia<TSelf>(TSelf self) where TSelf : IShape
+  public static Location get_Location<TSelf>(TSelf self) where TSelf : IShape
+  public static MeshNode TriangulateTree<TSelf>(this TSelf self, MeshTolerances? tolerances = default) where TSelf : IShape
+  public static OrientedBoundBox OrientedBoundingBox<TSelf>(this TSelf self) where TSelf : IShape
+  public static Point3D Center<TSelf>(this TSelf self) where TSelf : IShape
+  public static Point3D CombinedCenter<T>(IEnumerable<T> objects, CenterOf centerOf = CenterOf.Mass) where T : IShape
+  public static Point3D get_Position<TSelf>(TSelf self) where TSelf : IShape
+  public static Point3D? Center<TSelf>(this TSelf self, CenterOf centerOf) where TSelf : IShape
+  public static Shape Cut<TSelf, T>(this TSelf self, IEnumerable<T> toCut, bool? parallelVolumes = default) where TSelf : IShape where T : IShape
+  public static Shape Cut<TSelf>(this TSelf self, params IEnumerable<Shape> toCut) where TSelf : IShape
+  public static Shape Fuse<TSelf, T>(this TSelf self, IEnumerable<T> toFuse, bool glue = false, double? tolerance = default, bool? parallelVolumes = default) where TSelf : IShape where T : IShape
+  public static Shape Fuse<TSelf>(this TSelf self, IEnumerable<Shape> toFuse, bool glue = false, double? tolerance = default, bool? parallelVolumes = default) where TSelf : IShape
+  public static Shape Fuse<TSelf>(this TSelf self, params Shape[] toFuse) where TSelf : IShape
   public static Shape ShapeOf(Axis axis)
   public static Shape ShapeOf(IShape shape)
   public static Shape ShapeOf(Location location)
   public static Shape ShapeOf(Plane plane)
   public static Shape ShapeOf(Point3D point)
-  public static ShapeList<Edge> Edges<TSelf>(this TSelf self)
-  public static ShapeList<Face> Faces<TSelf>(this TSelf self)
-  public static ShapeList<Face> FacesIntersectedByAxis<TSelf>(this TSelf self, Axis axis, double tolerance = 0.0001)
-  public static ShapeList<Face> ProjectFaces<TSelf>(this TSelf self, Compound faces, IShape1D path, double start = 0)
-  public static ShapeList<Face> ProjectFaces<TSelf>(this TSelf self, IEnumerable<Face> faces, IShape1D path, double start = 0)
-  public static ShapeList<Shape> GetTopLevelShapes<TSelf>(this TSelf self)
-  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, IEnumerable<CurveLimit> toIntersect, double tolerance = 1E-06, bool includeTouched = false, bool? parallelVolumes = default)
-  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, IEnumerable<Shape> toIntersect, double tolerance = 1E-06, bool includeTouched = false, bool? parallelVolumes = default)
-  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, params CurveLimit[] toIntersect)
-  public static ShapeList<Shape> Split<TSelf>(this TSelf self, Plane tool, Keep keep = Keep.Top)
-  public static ShapeList<Shape> Split<TSelf>(this TSelf self, Shape tool, Keep keep = Keep.Top)
-  public static ShapeList<Shape> Touch<TSelf>(this TSelf self, Shape other, double tolerance = 1E-06)
-  public static ShapeList<Shell> Shells<TSelf>(this TSelf self)
-  public static ShapeList<Solid> Solids<TSelf>(this TSelf self)
-  public static ShapeList<Vertex> Vertices<TSelf>(this TSelf self)
-  public static ShapeList<Wire> Wires<TSelf>(this TSelf self)
-  public static ShapeMesh Triangulate<TSelf>(this TSelf self, MeshTolerances? tolerances = default)
-  public static ShapeMesh Triangulate<TSelf>(this TSelf self, double linearDeflection, double angularDeflection = 0.2, bool relative = false)
-  public static ShapeType get_ShapeType<TSelf>(TSelf self)
-  public static Shell SingleShell<TSelf>(this TSelf self)
-  public static Solid SingleSolid<TSelf>(this TSelf self)
-  public static Vector3D get_OrientationAngles<TSelf>(TSelf self)
-  public static Vertex SingleVertex<TSelf>(this TSelf self)
-  public static Wire SingleWire<TSelf>(this TSelf self)
-  public static bool SameAs<TSelf, TOther>(this TSelf self, TOther other)
-  public static bool get_IsEmpty<TSelf>(TSelf self)
-  public static bool get_IsManifold<TSelf>(TSelf self)
-  public static bool get_IsValid<TSelf>(TSelf self)
-  public static double ComputeVolume<TSelf>(this TSelf self, bool? parallelVolumes = default)
-  public static double Distance<TSelf>(this TSelf self, Shape other)
-  public static double DistanceTo<TSelf>(this TSelf self, Point3D point)
-  public static double DistanceTo<TSelf>(this TSelf self, Shape other)
-  public static double RadiusOfGyration<TSelf>(this TSelf self, Axis axis)
-  public static double get_Area<TSelf>(TSelf self)
-  public static double get_Volume<TSelf>(TSelf self)
-  public static string Describe<TSelf>(this TSelf self)
-  public static string ShowTopology<TSelf>(this TSelf self, ShapeType limitClass = ShapeType.Vertex, bool? showCenter = default)
-public sealed class Kerf.Modeling.ShapeGroups<T, TKey> : IEnumerable, IEnumerable<ShapeList<T>>, IReadOnlyCollection<ShapeList<T>>, IReadOnlyList<ShapeList<T>>
-  public IReadOnlyList<TKey?> Keys { get; }
+  public static ShapeList<Edge> Edges<TSelf>(this TSelf self) where TSelf : IShape
+  public static ShapeList<Face> Faces<TSelf>(this TSelf self) where TSelf : IShape
+  public static ShapeList<Face> FacesIntersectedByAxis<TSelf>(this TSelf self, Axis axis, double tolerance = 0.0001) where TSelf : IShape
+  public static ShapeList<Face> ProjectFaces<TSelf>(this TSelf self, Compound faces, IShape1D path, double start = 0) where TSelf : IShape
+  public static ShapeList<Face> ProjectFaces<TSelf>(this TSelf self, IEnumerable<Face> faces, IShape1D path, double start = 0) where TSelf : IShape
+  public static ShapeList<Shape> GetTopLevelShapes<TSelf>(this TSelf self) where TSelf : IShape
+  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, IEnumerable<CurveLimit> toIntersect, double tolerance = 1E-06, bool includeTouched = false, bool? parallelVolumes = default) where TSelf : IShape
+  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, IEnumerable<Shape> toIntersect, double tolerance = 1E-06, bool includeTouched = false, bool? parallelVolumes = default) where TSelf : IShape
+  public static ShapeList<Shape> Intersect<TSelf>(this TSelf self, params CurveLimit[] toIntersect) where TSelf : IShape
+  public static ShapeList<Shape> Split<TSelf>(this TSelf self, Plane tool, Keep keep = Keep.Top) where TSelf : IShape
+  public static ShapeList<Shape> Split<TSelf>(this TSelf self, Shape tool, Keep keep = Keep.Top) where TSelf : IShape
+  public static ShapeList<Shape> Touch<TSelf>(this TSelf self, Shape other, double tolerance = 1E-06) where TSelf : IShape
+  public static ShapeList<Shell> Shells<TSelf>(this TSelf self) where TSelf : IShape
+  public static ShapeList<Solid> Solids<TSelf>(this TSelf self) where TSelf : IShape
+  public static ShapeList<Vertex> Vertices<TSelf>(this TSelf self) where TSelf : IShape
+  public static ShapeList<Wire> Wires<TSelf>(this TSelf self) where TSelf : IShape
+  public static ShapeMesh Triangulate<TSelf>(this TSelf self, MeshTolerances? tolerances = default) where TSelf : IShape
+  public static ShapeMesh Triangulate<TSelf>(this TSelf self, double linearDeflection, double angularDeflection = 0.2, bool relative = false) where TSelf : IShape
+  public static ShapeType get_ShapeType<TSelf>(TSelf self) where TSelf : struct, IShape<TSelf>
+  public static Shell SingleShell<TSelf>(this TSelf self) where TSelf : IShape
+  public static Solid SingleSolid<TSelf>(this TSelf self) where TSelf : IShape
+  public static Vector3D get_OrientationAngles<TSelf>(TSelf self) where TSelf : IShape
+  public static Vertex SingleVertex<TSelf>(this TSelf self) where TSelf : IShape
+  public static Wire SingleWire<TSelf>(this TSelf self) where TSelf : IShape
+  public static bool SameAs<TSelf, TOther>(this TSelf self, TOther other) where TSelf : IShape where TOther : IShape
+  public static bool get_IsEmpty<TSelf>(TSelf self) where TSelf : IShape
+  public static bool get_IsManifold<TSelf>(TSelf self) where TSelf : IShape
+  public static bool get_IsValid<TSelf>(TSelf self) where TSelf : IShape
+  public static double ComputeVolume<TSelf>(this TSelf self, bool? parallelVolumes = default) where TSelf : IShape
+  public static double Distance<TSelf>(this TSelf self, Shape other) where TSelf : IShape
+  public static double DistanceTo<TSelf>(this TSelf self, Point3D point) where TSelf : IShape
+  public static double DistanceTo<TSelf>(this TSelf self, Shape other) where TSelf : IShape
+  public static double RadiusOfGyration<TSelf>(this TSelf self, Axis axis) where TSelf : IShape
+  public static double get_Area<TSelf>(TSelf self) where TSelf : IShape
+  public static double get_Volume<TSelf>(TSelf self) where TSelf : IShape
+  public static string Describe<TSelf>(this TSelf self) where TSelf : IShape
+  public static string ShowTopology<TSelf>(this TSelf self, ShapeType limitClass = ShapeType.Vertex, bool? showCenter = default) where TSelf : IShape
+public sealed class Kerf.Modeling.ShapeGroups<T, TKey> : IEnumerable, IEnumerable<ShapeList<T>>, IReadOnlyCollection<ShapeList<T>>, IReadOnlyList<ShapeList<T>> where T : IShape
+  public IReadOnlyList<TKey> Keys { get; }
   public ShapeList<T> this[int index] { get; }
   public int Count { get; }
   public IEnumerator<ShapeList<T>> GetEnumerator()
-  public ShapeList<T> Group(TKey? key)
+  public ShapeList<T> Group(TKey key)
   public ShapeList<T> GroupFor(T shape)
   public override string ToString()
 public enum Kerf.Modeling.ShapeKey
@@ -1411,8 +1415,8 @@ public enum Kerf.Modeling.ShapeKey
   Volume = 3
   Distance = 4
 public static class Kerf.Modeling.ShapeList
-  public static ShapeList<T> Create<T>(ReadOnlySpan<T> shapes)
-public sealed class Kerf.Modeling.ShapeList<T> : IEnumerable, IEnumerable<T>, IEquatable<ShapeList<T>>, IReadOnlyCollection<T>, IReadOnlyList<T>
+  public static ShapeList<T> Create<T>(ReadOnlySpan<T> shapes) where T : IShape
+public sealed class Kerf.Modeling.ShapeList<T> : IEnumerable, IEnumerable<T>, IEquatable<ShapeList<T>>, IReadOnlyCollection<T>, IReadOnlyList<T> where T : IShape
   public ShapeList(IEnumerable<T> shapes)
   public IShape? Origin { get; }
   public ShapeList<T> this[Range range] { get; }
@@ -1436,7 +1440,7 @@ public sealed class Kerf.Modeling.ShapeList<T> : IEnumerable, IEnumerable<T>, IE
   public ShapeList<T> Except(IEnumerable<T> other)
   public ShapeList<T> Intersect(IEnumerable<T> other)
   public ShapeList<T> Where(Func<T, bool> predicate)
-  public ShapeList<TOther> OfType<TOther>()
+  public ShapeList<TOther> OfType<TOther>() where TOther : struct, IShape<TOther>
   public ShapeList<Vertex> Vertices()
   public ShapeList<Wire> Wires()
   public Shell SingleShell()
@@ -1458,70 +1462,70 @@ public sealed class Kerf.Modeling.ShapeMesh
   public int TriangleCount { get; }
   public static ShapeMesh Empty { get; }
 public static class Kerf.Modeling.ShapeOperations
-  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Location> locations, T s)
-  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Plane> planes, T s)
-  public static ModelShape WithColor<T>(this T shape, Color? color)
-  public static ModelShape WithForConstruction<T>(this T shape, bool forConstruction = true)
-  public static ModelShape WithLabel<T>(this T shape, string label)
-  public static T Clean<T>(this T shape)
-  public static T Fix<T>(this T shape)
-  public static T Located<T>(this T shape, Location location)
-  public static T Mirror<T>(this T shape, Plane? mirrorPlane = default)
-  public static T Moved<T>(this T shape, Location location)
-  public static T Moved<T>(this T shape, Plane plane)
-  public static T Rotate<T>(this T shape, Axis axis, double angle, bool transform = false)
-  public static T Scale<T>(this T shape, Vector3D factors, Point3D? about = default)
-  public static T Scale<T>(this T shape, double factor, Point3D? about = default)
-  public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false)
-  public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix)
-  public static T TransformShape<T>(this T shape, GeneralTransform3D matrix)
-  public static T Transformed<T>(this T shape, Vector3D? rotate = default, Vector3D? offset = default)
-  public static T Translate<T>(this T shape, Vector3D vector, bool transform = false)
-  public static T WithLocation<T>(this T shape, Location location)
-  public static T WithOrientation<T>(this T shape, Vector3D orientation)
-  public static T WithPosition<T>(this T shape, Point3D position)
-  public static T op_Multiply<T>(Location location, T s)
-  public static T op_Multiply<T>(Plane plane, T s)
+  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Location> locations, T s) where T : struct, IShape<T>
+  public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Plane> planes, T s) where T : struct, IShape<T>
+  public static ModelShape WithColor<T>(this T shape, Color? color) where T : struct, IShape<T>
+  public static ModelShape WithForConstruction<T>(this T shape, bool forConstruction = true) where T : struct, IShape<T>
+  public static ModelShape WithLabel<T>(this T shape, string label) where T : struct, IShape<T>
+  public static T Clean<T>(this T shape) where T : struct, IShape<T>
+  public static T Fix<T>(this T shape) where T : struct, IShape<T>
+  public static T Located<T>(this T shape, Location location) where T : struct, IShape<T>
+  public static T Mirror<T>(this T shape, Plane? mirrorPlane = default) where T : struct, IShape<T>
+  public static T Moved<T>(this T shape, Location location) where T : struct, IShape<T>
+  public static T Moved<T>(this T shape, Plane plane) where T : struct, IShape<T>
+  public static T Rotate<T>(this T shape, Axis axis, double angle, bool transform = false) where T : struct, IShape<T>
+  public static T Scale<T>(this T shape, Vector3D factors, Point3D? about = default) where T : struct, IShape<T>
+  public static T Scale<T>(this T shape, double factor, Point3D? about = default) where T : struct, IShape<T>
+  public static T ToSplines<T>(this T shape, int degree = 3, double tolerance = 0.001, bool nurbs = false) where T : struct, IShape<T>
+  public static T TransformGeometry<T>(this T shape, GeneralTransform3D matrix) where T : struct, IShape<T>
+  public static T TransformShape<T>(this T shape, GeneralTransform3D matrix) where T : struct, IShape<T>
+  public static T Transformed<T>(this T shape, Vector3D? rotate = default, Vector3D? offset = default) where T : struct, IShape<T>
+  public static T Translate<T>(this T shape, Vector3D vector, bool transform = false) where T : struct, IShape<T>
+  public static T WithLocation<T>(this T shape, Location location) where T : struct, IShape<T>
+  public static T WithOrientation<T>(this T shape, Vector3D orientation) where T : struct, IShape<T>
+  public static T WithPosition<T>(this T shape, Point3D position) where T : struct, IShape<T>
+  public static T op_Multiply<T>(Location location, T s) where T : struct, IShape<T>
+  public static T op_Multiply<T>(Plane plane, T s) where T : struct, IShape<T>
 public static class Kerf.Modeling.ShapeOperators
-  public static Shape op_Addition<T>(T a, IEnumerable<Shape> b)
-  public static Shape op_Addition<T>(T a, IEnumerable<T> b)
-  public static Shape op_Addition<T>(T a, Shape b)
-  public static Shape op_BitwiseAnd<T>(T a, IEnumerable<Shape> b)
-  public static Shape op_BitwiseAnd<T>(T a, Shape b)
-  public static Shape op_Subtraction<T>(T a, IEnumerable<Shape> b)
-  public static Shape op_Subtraction<T>(T a, IEnumerable<T> b)
-  public static Shape op_Subtraction<T>(T a, Shape b)
+  public static Shape op_Addition<T>(T a, IEnumerable<Shape> b) where T : struct, IShape<T>
+  public static Shape op_Addition<T>(T a, IEnumerable<T> b) where T : struct, IShape<T>
+  public static Shape op_Addition<T>(T a, Shape b) where T : struct, IShape<T>
+  public static Shape op_BitwiseAnd<T>(T a, IEnumerable<Shape> b) where T : struct, IShape<T>
+  public static Shape op_BitwiseAnd<T>(T a, Shape b) where T : struct, IShape<T>
+  public static Shape op_Subtraction<T>(T a, IEnumerable<Shape> b) where T : struct, IShape<T>
+  public static Shape op_Subtraction<T>(T a, IEnumerable<T> b) where T : struct, IShape<T>
+  public static Shape op_Subtraction<T>(T a, Shape b) where T : struct, IShape<T>
 public static class Kerf.Modeling.ShapeSelection
-  public static ShapeGroups<T, Convexity> GroupByConvexity<T>(this IEnumerable<T> shapes)
-  public static ShapeGroups<T, TKey> GroupByValue<T, TKey>(this IEnumerable<T> shapes, Func<T, TKey> key, IComparer<TKey>? comparer = default)
-  public static ShapeGroups<T, double> GroupBy<T>(this IEnumerable<T> shapes, Axis axis, int digits = 6)
-  public static ShapeGroups<T, double> GroupBy<T>(this IEnumerable<T> shapes, IShape1D path, int digits = 6)
-  public static ShapeGroups<T, double> GroupBy<T>(this IEnumerable<T> shapes, ShapeKey key, int digits = 6)
-  public static ShapeGroups<T, double> GroupByValue<T>(this IEnumerable<T> shapes, Func<T, double> key, int digits = 6)
-  public static ShapeList<T> Between<T>(this IEnumerable<T> shapes, Axis axis, double minimum, double maximum, bool includeMinimum = true, bool includeMaximum = true)
-  public static ShapeList<T> NotParallelTo<T>(this IEnumerable<T> shapes, Axis axis, double tolerance = 1E-05)
-  public static ShapeList<T> NotParallelTo<T>(this IEnumerable<T> shapes, Plane plane, double tolerance = 1E-05)
-  public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, Axis axis)
-  public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, IShape1D path)
-  public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, ShapeKey key)
-  public static ShapeList<T> OrderByDescending<T>(this IEnumerable<T> shapes, Axis axis)
-  public static ShapeList<T> OrderByDescending<T>(this IEnumerable<T> shapes, IShape1D path)
-  public static ShapeList<T> OrderByDescending<T>(this IEnumerable<T> shapes, ShapeKey key)
-  public static ShapeList<T> OrderByDescendingDistanceTo<T>(this IEnumerable<T> shapes, Point3D point)
-  public static ShapeList<T> OrderByDescendingDistanceTo<T>(this IEnumerable<T> shapes, Shape other)
-  public static ShapeList<T> OrderByDistanceTo<T>(this IEnumerable<T> shapes, Point3D point)
-  public static ShapeList<T> OrderByDistanceTo<T>(this IEnumerable<T> shapes, Shape other)
-  public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Axis axis, double tolerance = 1E-05)
-  public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Plane plane, double tolerance = 1E-05)
-  public static ShapeList<T> ToShapeList<T>(this IEnumerable<T> shapes)
-  public static ShapeList<T> Where<T>(this IEnumerable<T> shapes, Convexity convexity)
-  public static ShapeList<T> Where<T>(this IEnumerable<T> shapes, GeomType geomType)
-  public static ShapeList<T> WhereNot<T>(this IEnumerable<T> shapes, Convexity convexity)
-  public static ShapeList<T> WhereNot<T>(this IEnumerable<T> shapes, GeomType geomType)
-  public static ShapeList<T> WithValue<T, TValue>(this IEnumerable<T> shapes, Func<T, TValue> measure, TValue value, double tolerance = 1E-06)
-  public static ShapeList<T> WithValue<T>(this IEnumerable<T> shapes, ShapeKey key, double value, double tolerance = 1E-06)
-  public static ShapeList<T> WithoutValue<T, TValue>(this IEnumerable<T> shapes, Func<T, TValue> measure, TValue value, double tolerance = 1E-06)
-  public static ShapeList<T> WithoutValue<T>(this IEnumerable<T> shapes, ShapeKey key, double value, double tolerance = 1E-06)
+  public static ShapeGroups<T, Convexity> GroupByConvexity<T>(this IEnumerable<T> shapes) where T : IShape
+  public static ShapeGroups<T, TKey> GroupByValue<T, TKey>(this IEnumerable<T> shapes, Func<T, TKey> key, IComparer<TKey>? comparer = default) where T : IShape
+  public static ShapeGroups<T, double> GroupBy<T>(this IEnumerable<T> shapes, Axis axis, int digits = 6) where T : IShape
+  public static ShapeGroups<T, double> GroupBy<T>(this IEnumerable<T> shapes, IShape1D path, int digits = 6) where T : IShape
+  public static ShapeGroups<T, double> GroupBy<T>(this IEnumerable<T> shapes, ShapeKey key, int digits = 6) where T : IShape
+  public static ShapeGroups<T, double> GroupByValue<T>(this IEnumerable<T> shapes, Func<T, double> key, int digits = 6) where T : IShape
+  public static ShapeList<T> Between<T>(this IEnumerable<T> shapes, Axis axis, double minimum, double maximum, bool includeMinimum = true, bool includeMaximum = true) where T : IShape
+  public static ShapeList<T> NotParallelTo<T>(this IEnumerable<T> shapes, Axis axis, double tolerance = 1E-05) where T : IShape
+  public static ShapeList<T> NotParallelTo<T>(this IEnumerable<T> shapes, Plane plane, double tolerance = 1E-05) where T : IShape
+  public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, Axis axis) where T : IShape
+  public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, IShape1D path) where T : IShape
+  public static ShapeList<T> OrderBy<T>(this IEnumerable<T> shapes, ShapeKey key) where T : IShape
+  public static ShapeList<T> OrderByDescending<T>(this IEnumerable<T> shapes, Axis axis) where T : IShape
+  public static ShapeList<T> OrderByDescending<T>(this IEnumerable<T> shapes, IShape1D path) where T : IShape
+  public static ShapeList<T> OrderByDescending<T>(this IEnumerable<T> shapes, ShapeKey key) where T : IShape
+  public static ShapeList<T> OrderByDescendingDistanceTo<T>(this IEnumerable<T> shapes, Point3D point) where T : IShape
+  public static ShapeList<T> OrderByDescendingDistanceTo<T>(this IEnumerable<T> shapes, Shape other) where T : IShape
+  public static ShapeList<T> OrderByDistanceTo<T>(this IEnumerable<T> shapes, Point3D point) where T : IShape
+  public static ShapeList<T> OrderByDistanceTo<T>(this IEnumerable<T> shapes, Shape other) where T : IShape
+  public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Axis axis, double tolerance = 1E-05) where T : IShape
+  public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Plane plane, double tolerance = 1E-05) where T : IShape
+  public static ShapeList<T> ToShapeList<T>(this IEnumerable<T> shapes) where T : IShape
+  public static ShapeList<T> Where<T>(this IEnumerable<T> shapes, Convexity convexity) where T : IShape
+  public static ShapeList<T> Where<T>(this IEnumerable<T> shapes, GeomType geomType) where T : IShape
+  public static ShapeList<T> WhereNot<T>(this IEnumerable<T> shapes, Convexity convexity) where T : IShape
+  public static ShapeList<T> WhereNot<T>(this IEnumerable<T> shapes, GeomType geomType) where T : IShape
+  public static ShapeList<T> WithValue<T, TValue>(this IEnumerable<T> shapes, Func<T, TValue> measure, TValue value, double tolerance = 1E-06) where T : IShape
+  public static ShapeList<T> WithValue<T>(this IEnumerable<T> shapes, ShapeKey key, double value, double tolerance = 1E-06) where T : IShape
+  public static ShapeList<T> WithoutValue<T, TValue>(this IEnumerable<T> shapes, Func<T, TValue> measure, TValue value, double tolerance = 1E-06) where T : IShape
+  public static ShapeList<T> WithoutValue<T>(this IEnumerable<T> shapes, ShapeKey key, double value, double tolerance = 1E-06) where T : IShape
 public sealed class Kerf.Modeling.ShapeTrace
   public bool IsDescendant(Shape shape)
   public bool IsGenerated(Shape shape)
@@ -1557,11 +1561,11 @@ public class Kerf.Modeling.Sketch : ModelShape, IEquatable<ModelShape>, IShape, 
   public Sketch(IEnumerable<Shape> shapes, string label = "", Color? color = default)
   public Sketch(Shape shape, string label = "", Color? color = default)
   public Result<Sketch> Add(params IEnumerable<Shape> others)
-  public Result<Sketch> Add<T>(IEnumerable<T> others)
+  public Result<Sketch> Add<T>(IEnumerable<T> others) where T : IShape
   public Result<Sketch> Common(params IEnumerable<Shape> others)
-  public Result<Sketch> Common<T>(IEnumerable<T> others)
+  public Result<Sketch> Common<T>(IEnumerable<T> others) where T : IShape
   public Result<Sketch> Subtract(params IEnumerable<Shape> others)
-  public Result<Sketch> Subtract<T>(IEnumerable<T> others)
+  public Result<Sketch> Subtract<T>(IEnumerable<T> others) where T : IShape
   public static Sketch op_Addition(Sketch a, IEnumerable<ModelShape> b)
   public static Sketch op_Addition(Sketch a, IEnumerable<Shape> b)
   public static Sketch op_Addition(Sketch a, Shape b)
@@ -1570,10 +1574,6 @@ public class Kerf.Modeling.Sketch : ModelShape, IEquatable<ModelShape>, IShape, 
   public static Sketch op_Subtraction(Sketch a, IEnumerable<ModelShape> b)
   public static Sketch op_Subtraction(Sketch a, IEnumerable<Shape> b)
   public static Sketch op_Subtraction(Sketch a, Shape b)
-public sealed class Kerf.Modeling.SkipClean : IDisposable
-  public SkipClean()
-  public static bool Clean { get; }
-  public void Dispose()
 public class Kerf.Modeling.SlotCenterPoint : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public SlotCenterPoint(Point3D center, Point3D point, double height, double rotation = 0)
   public Point3D Point { get; }
@@ -1607,7 +1607,7 @@ public static class Kerf.Modeling.SolidExtensions
   public static Solid MakeCone(double baseRadius, double topRadius, double height, Plane? plane = default, double angle = 360)
   public static Solid MakeCylinder(double radius, double height, Plane? plane = default, double angle = 360)
   public static Solid MakeLoft(IEnumerable<Shape> objects, bool ruled = false)
-  public static Solid MakeLoft<T>(IEnumerable<T> objects, bool ruled = false)
+  public static Solid MakeLoft<T>(IEnumerable<T> objects, bool ruled = false) where T : IShape
   public static Solid MakeSphere(double radius, Plane? plane = default, double angle1 = -90, double angle2 = 90, double angle3 = 360)
   public static Solid MakeTorus(double majorRadius, double minorRadius, Plane? plane = default, double startAngle = 0, double endAngle = 360, double majorAngle = 360)
   public static Solid MakeWedge(double deltaX, double deltaY, double deltaZ, double minX, double minZ, double maxX, double maxZ, Plane? plane = default)
@@ -1669,8 +1669,8 @@ public class Kerf.Modeling.TangentArc : BaseEdgeObject, IEquatable<ModelShape>, 
   public TangentArc(IEnumerable<Point3D> points, Vector3D tangent, bool tangentFromFirst = true)
   public TangentArc(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
 public class Kerf.Modeling.Text : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
-  public Text(string txt, double fontSize, string font = "Arial", string? fontPath = default, FontStyle fontStyle = FontStyle.Regular, (TextAlign, TextAlign)? textAlign = default, Alignment? align = default, IShape1D? path = default, double positionOnPath = 0, double? singleLineWidth = default, double rotation = 0)
-  public (TextAlign, TextAlign) TextAlign { get; }
+  public Text(string txt, double fontSize, string font = "Arial", string? fontPath = default, FontStyle fontStyle = FontStyle.Regular, (TextAlign Horizontal, TextAlign Vertical)? textAlign = default, Alignment? align = default, IShape1D? path = default, double positionOnPath = 0, double? singleLineWidth = default, double rotation = 0)
+  public (TextAlign Horizontal, TextAlign Vertical) TextAlign { get; }
   public Alignment? Align { get; }
   public FontStyle FontStyle { get; }
   public IShape1D? TextPath { get; }
@@ -1702,7 +1702,7 @@ public class Kerf.Modeling.Torus : BasePartObject, IEquatable<ModelShape>, IShap
   public double MinorRadius { get; }
   public double MinorStartAngle { get; }
 public static class Kerf.Modeling.TransformExtensions
-  public static (GeneralTransform3D, Vector3D, GeneralTransform3D) Svd(this GeneralTransform3D m)
+  public static (GeneralTransform3D Left, Vector3D Scales, GeneralTransform3D Right) Svd(this GeneralTransform3D m)
   public static GeneralTransform3D Compose(this GeneralTransform3D m, GeneralTransform3D other)
   public static GeneralTransform3D FromValues(double[,] values)
   public static GeneralTransform3D Rotated(this GeneralTransform3D m, Axis axis, double angle)

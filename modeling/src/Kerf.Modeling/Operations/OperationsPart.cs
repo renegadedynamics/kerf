@@ -26,19 +26,15 @@ public static partial class Operations
     // ---- draft ----
 
     /// <summary>
-    /// The solid the faces were taken from, with a draft of <paramref name="angle"/> degrees applied to the faces about
+    /// <paramref name="target"/>, a solid, with a draft of <paramref name="angle"/> degrees applied to the faces about
     /// <paramref name="neutralPlane"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The faces' shape isn't a single solid.</exception>
+    /// <exception cref="ArgumentException">The target isn't a single solid.</exception>
     /// <returns>
     /// The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made, a face
     /// isn't a plane, cylinder or cone (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
     /// face isn't the target's own.
     /// </returns>
-    public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
-        Failures.Try(() => DraftOrThrow(TargetOf(faces, "draft"), faces, neutralPlane, angle));
-
-    /// <summary>The faces of <paramref name="target"/> drafted (see <see cref="Draft(IEnumerable{Face}, Plane, double)"/>).</summary>
     public static Result<Part> Draft(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
         Failures.Try(() => DraftOrThrow(target, faces, neutralPlane, angle));
 
@@ -76,7 +72,7 @@ public static partial class Operations
         return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]));
     }
 
-    /// <inheritdoc cref="Draft(IEnumerable{Face}, Plane, double)"/>
+    /// <inheritdoc cref="Draft(Shape, IEnumerable{Face}, Plane, double)"/>
     public static Result<Part> Draft(Shape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
 
     // ---- extrude ----
@@ -468,7 +464,16 @@ public static partial class Operations
     /// The cross sections of an object by planes (by default Plane.XZ), each moved <paramref name="height"/> along its
     /// normal.
     /// </summary>
-    public static Sketch Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
+    /// <returns>The sections, in a sketch (an empty object gives an empty one), or a failure where the kernel can't
+    /// intersect the object with a plane, with its code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sectionBy"/> is null.</exception>
+    public static Result<Sketch> Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
+    {
+        ArgumentNullException.ThrowIfNull(sectionBy);
+        return Failures.TryWarned(null, () => SectionOrThrow(obj, sectionBy, height, clean));
+    }
+
+    private static Sketch SectionOrThrow(Shape obj, IEnumerable<Plane> sectionBy, double height, bool clean)
     {
         // Phase 5: in builder mode the object defaults to the builder's part and the planes to its workplanes
 
@@ -493,7 +498,7 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Section(Shape, IEnumerable{Plane}, double, bool)"/>
-    public static Sketch Section(Shape obj, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
+    public static Result<Sketch> Section(Shape obj, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
         Section(obj, [sectionBy ?? Plane.XZ], height, clean);
 
     // ---- thicken ----

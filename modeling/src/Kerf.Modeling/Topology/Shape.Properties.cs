@@ -335,7 +335,8 @@ public static partial class ShapeExtensions
                 case CenterOf.Mass:
                 {
                     var totalMass = list.Sum(o => o.ComputeVolume());
-                    var sum = list.Select(o => o.Center(CenterOf.Mass).ToVector() * o.ComputeVolume()).Aggregate((a, b) => a + b);
+                    // A shape with no centre of mass (a shell) has no volume to weigh it by either
+                    var sum = list.Select(o => (o.Center(CenterOf.Mass) ?? o.Center()).ToVector() * o.ComputeVolume()).Aggregate((a, b) => a + b);
                     return (sum * (1.0 / totalMass)).ToPoint();
                 }
                 case CenterOf.BoundingBox:

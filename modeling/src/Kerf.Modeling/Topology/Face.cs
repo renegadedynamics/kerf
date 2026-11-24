@@ -261,8 +261,8 @@ public static partial class FaceExtensions
         }
 
         /// <summary>
-        /// The length of a planar face (across it, along its plane's X) or a cylindrical one (along its axis), measured on
-        /// the surface itself; null for other faces.
+        /// The length of a planar face (across it, along its plane's X), measured on the surface itself; null for other
+        /// faces. A cylindrical face's length along its axis will come with <c>Face.UvFace</c> (the sheet metal port).
         /// </summary>
         public double? Length
         {
@@ -276,15 +276,13 @@ public static partial class FaceExtensions
                     var vertices = new Plane(self).ToLocalCoords(self).Vertices().OrderBy(Axis.X);
                     return vertices[^1].X - vertices[0].X;
                 }
-                if (self.GeomType == GeomType.Cylinder)
-                    throw new NotImplementedException("Face.Length of a cylindrical face needs Face.UvFace, which comes with the sheet metal port");
                 return null;
             }
         }
 
         /// <summary>
-        /// The width of a planar face (across it, along its plane's Y) or a cylindrical one (the arc it wraps through); null
-        /// for other faces. Length times width is the area of both.
+        /// The width of a planar face (across it, along its plane's Y); null for other faces. A cylindrical face's width (the
+        /// arc it wraps through) will come with <c>Face.UvFace</c> (the sheet metal port).
         /// </summary>
         public double? Width
         {
@@ -297,8 +295,6 @@ public static partial class FaceExtensions
                     var vertices = new Plane(self).ToLocalCoords(self).Vertices().OrderBy(Axis.Y);
                     return vertices[^1].Y - vertices[0].Y;
                 }
-                if (self.GeomType == GeomType.Cylinder && self.Radius is not null)
-                    throw new NotImplementedException("Face.Width of a cylindrical face needs Face.UvFace, which comes with the sheet metal port");
                 return null;
             }
         }
@@ -383,8 +379,6 @@ public static partial class FaceExtensions
         /// The centre of the face: by default its geometric centre, which for a planar face is its centre of mass and
         /// otherwise the middle of its parameter range.
         /// </summary>
-        internal Point3D CenterOfFace() => self.Center(CenterOf.Geometry);
-
         /// <summary>As the other forms of <c>Center</c>.</summary>
         internal Point3D CenterOfFace(CenterOf centerOf)
         {
@@ -546,8 +540,12 @@ public static partial class FaceExtensions
             return plane.Contains(pnt) && 1 - Math.Abs(plane.ZDir.Dot(normal)) < Constants.Tolerance;
         }
 
-        /// <summary>Whether a point lies on the face within a tolerance, its boundary included.</summary>
-        /// <exception cref="ModelingException">It couldn't be decided (<see cref="ModelingDiagnostics.ClassificationUnknown"/>).</exception>
+        /// <summary>
+        /// Whether a point lies on the face within a tolerance, its boundary included: the shorthand of the kernel's
+        /// <c>IsOnFace</c>, whose result is a failure where the point can't be decided.
+        /// </summary>
+        /// <exception cref="ModelingException">It couldn't be decided (<see cref="ModelingDiagnostics.ClassificationUnknown"/>):
+        /// the kernel's <c>face.IsOnFace(point, tolerance)</c> gives that as a failed result.</exception>
         public bool IsInside(Point3D point, double tolerance = 1.0e-6) => TopoUtil.PointOnFace(self, point, tolerance);
 
         /// <summary>
@@ -829,7 +827,7 @@ public static partial class FaceExtensions
             var swept = TopoUtil.Downcast(built.Shape);
             var result = swept.IsFace() ? (Face)swept
                                         : (Face)TopoUtil.Entities(swept, ShapeType.Face).Single();
-            return SkipClean.Clean ? result.Clean() : result;
+            return result.Clean();
         }
     }
 

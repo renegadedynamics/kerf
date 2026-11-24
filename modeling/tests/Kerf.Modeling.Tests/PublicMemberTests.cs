@@ -244,7 +244,7 @@ public class PublicMemberTests
         Check.Near(new Point3D(1, 1, 0), ProjectPoints([Vertex.Make(1, 1, 5)], Plane.XY)[0]);
         Plane projected = ProjectWorkplane(Vertex.Make(0, 0, 0), Vertex.Make(1, 0, 0), new Vector3D(0, 0, 1), 5);
         Assert.Equal(5, projected.Origin.Z, 6);
-        Assert.True(MakeHull(Edge.MakeCircle(2)).Area > 12);
+        Assert.True(MakeHull(Edge.MakeCircle(2)).Value.Area > 12);
 
         Part flat = box;
         // The rectangle's own vertex: another copy's left the corner as it was, and now fails (Swarf's request 14)
@@ -262,17 +262,17 @@ public class PublicMemberTests
     public void Shapes_answer_their_other_questions()
     {
         var box = new Box(2, 2, 2);
-        Check.Near(new Point3D(0, 0, 0), box.Center(CenterOf.BoundingBox));
+        Check.Near(new Point3D(0, 0, 0), box.Center(CenterOf.BoundingBox)!.Value);
 
         var neighbour = box.Moved(new Location(new Point3D(2, 0, 0)));
         Assert.NotEmpty(box.Touch(neighbour));
         // a shape that isn't a compound
         Face side = box.Faces()[0];
-        Assert.Equal(side.Center(), side.Center(CenterOf.Mass));
+        Assert.Equal(side.Center(), side.Center(CenterOf.Mass)!.Value);
         Assert.Empty(side.Touch(side.Moved(new Location(new Point3D(100, 0, 0)))));
         // what the base class answers: no choice of centre, nothing touched
         var vertex = Vertex.Make(1, 2, 3);
-        Assert.Throws<NotSupportedException>(() => vertex.Center(CenterOf.Mass));
+        Assert.Equal(vertex.Center(), vertex.Center(CenterOf.Mass));   // a vertex's centre is its point, whichever is asked
         Assert.Empty(vertex.Touch(box));
 
 
@@ -288,7 +288,7 @@ public class PublicMemberTests
         Assert.True(sheet.CutSheet([new Box(2, 2, 2)]).Area < 16);
 
         Assert.True(box.Triangulate(0.1).NodeCount >= 8);
-        Assert.NotNull(Kerf.Modeling.Operations.Fillet(box.Edges(), 0.1).Value.History?.ToHistory());
+        Assert.NotNull(Kerf.Modeling.Operations.Fillet(box, box.Edges(), 0.1).Value.History?.ToHistory());
     }
 
     [Fact]

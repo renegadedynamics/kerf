@@ -39,9 +39,7 @@ public static partial class Shape2DExtensions
                     "Unable to sew faces into a single connected Shell - faces must meet along shared edges, "
                     + "with at most two faces on an edge", e);
             }
-            if (SkipClean.Clean)
-                sum = sum.Clean();
-            return sum;
+            return sum.Clean();
         }
 
         /// <summary>

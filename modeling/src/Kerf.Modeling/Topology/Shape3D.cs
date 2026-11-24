@@ -12,9 +12,6 @@ public static partial class Shape3DExtensions
     extension<TSelf>(TSelf self) where TSelf : IShape3D
     {
 
-        /// <summary>The centre of mass (by default) or of the bounding box; the geometric centre isn't supported.</summary>
-        internal Point3D CenterOfShape3D() => self.Center(CenterOf.Mass);
-
         /// <summary>As the other forms of <c>Center</c>.</summary>
         internal Point3D CenterOfShape3D(CenterOf centerOf)
         {
@@ -37,8 +34,8 @@ public static partial class Shape3DExtensions
         /// </summary>
         /// <exception cref="ArgumentException">An edge isn't on the face, or the options' time limit isn't positive (other than
         /// <see cref="Timeout.InfiniteTimeSpan"/>) or is over 49 days.</exception>
-        /// <exception cref="InvalidOperationException">
-        /// The chamfer can't be made: the shorthand's failure; <see cref="Operations.Chamfer(IEnumerable{Edge},
+        /// <exception cref="ModelingException">
+        /// The chamfer can't be made: the shorthand's failure; <see cref="Operations.Chamfer(Shape, IEnumerable{Edge},
         /// double, double?, double?, Face?, Operations.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
         /// or <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
         /// </exception>
@@ -125,9 +122,9 @@ public static partial class Shape3DExtensions
         }
 
         /// <summary>The edges of this shape filleted with a radius.</summary>
-        /// <exception cref="InvalidOperationException">
+        /// <exception cref="ModelingException">
         /// The fillet can't be made: the shorthand's failure, whose message says which edges failed and why.
-        /// <see cref="Operations.Fillet(IEnumerable{Edge}, double)"/> returns it as a result, with the code
+        /// <see cref="Operations.Fillet(Shape, IEnumerable{Edge}, double)"/> returns it as a result, with the code
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
@@ -177,19 +174,23 @@ public static partial class Shape3DExtensions
         /// built, or else that less what the shape's tolerance there needs, if that can; otherwise found by a binary search to within
         /// <paramref name="tolerance"/>, which doesn't try what the geometry says can't fit.
         /// </summary>
-        /// <exception cref="InvalidOperationException">No value was found within <paramref name="maxIterations"/>; or, as a
-        /// <see cref="ModelingException"/> with <see cref="ModelingDiagnostics.ForeignSelection"/>, an edge isn't this shape's own.</exception>
+        /// <returns>
+        /// The radius, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> where no radius that builds was found within
+        /// <paramref name="maxIterations"/> halvings, <see cref="ModelingDiagnostics.ForeignSelection"/> where an edge isn't this
+        /// shape's own, carrying it. The kernel's <c>FilletSizeLimit</c> (on a <see cref="Part"/>, its own) gives the geometry's
+        /// upper bound without trying.
+        /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
-        public double MaxFillet(IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
+        public Result<double> MaxFillet(IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
         {
             if (!self.IsValid)
                 throw new ArgumentException("Invalid Shape");
             var edges = edgeList.Select(e => e).ToList();
             // As Fillet's: the selection's failure, where the kernel refused the argument
             if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to fillet") is { } foreign)
-                throw foreign;
+                return Result<double>.Failure(foreign.Diagnostics);
             return Shape3DExtensions.Largest(self.AsShape().FilletSizeLimit(edges), r => self.AsShape().Fillet(edges, r).IsSuccess,
-                                             2 * self.Bounds().Diagonal, tolerance, maxIterations);
+                                             2 * self.Bounds().Diagonal, tolerance, maxIterations, ModelingDiagnostics.FilletFailed, "fillet radius");
         }
 
         /// <summary>
@@ -199,27 +200,33 @@ public static partial class Shape3DExtensions
         /// otherwise found by the same binary search as <c>MaxFillet</c>, to within <paramref name="tolerance"/>, which doesn't try
         /// what the geometry says can't fit. build123d has no <c>max_chamfer</c>.
         /// </summary>
-        /// <exception cref="InvalidOperationException">No value was found within <paramref name="maxIterations"/>; or, as a
-        /// <see cref="ModelingException"/> with <see cref="ModelingDiagnostics.ForeignSelection"/>, an edge isn't this shape's own.</exception>
+        /// <returns>
+        /// The length, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> where no length that builds was found within
+        /// <paramref name="maxIterations"/> halvings, <see cref="ModelingDiagnostics.ForeignSelection"/> where an edge isn't this
+        /// shape's own, carrying it. The kernel's <c>ChamferSizeLimit</c> (on a <see cref="Part"/>, its own) gives the geometry's
+        /// upper bound without trying.
+        /// </returns>
         /// <exception cref="ArgumentException">The shape isn't valid.</exception>
-        public double MaxChamfer(IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
+        public Result<double> MaxChamfer(IEnumerable<Edge> edgeList, double tolerance = 0.1, int maxIterations = 10)
         {
             if (!self.IsValid)
                 throw new ArgumentException("Invalid Shape");
             var edges = edgeList.Select(e => e).ToList();
             if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edges, "edge", "to chamfer") is { } foreign)
-                throw foreign;
+                return Result<double>.Failure(foreign.Diagnostics);
             return Shape3DExtensions.Largest(self.AsShape().ChamferSizeLimit(edges), d => self.AsShape().Chamfer(edges, d).IsSuccess,
-                                             2 * self.Bounds().Diagonal, tolerance, maxIterations);
+                                             2 * self.Bounds().Diagonal, tolerance, maxIterations, ModelingDiagnostics.ChamferFailed, "chamfer length");
         }
 
         /// <summary>
         /// This shape shelled to a <paramref name="thickness"/> (positive outwards, negative inwards), the given faces removed to
-        /// open it; with no faces, a closed hollow solid.
+        /// open it; with no faces, a closed hollow solid. The shorthand of <see cref="Operations.Hollow"/>, which returns the
+        /// failure this throws.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is neither Kind.Arc nor Kind.Intersection.</exception>
-        /// <exception cref="InvalidOperationException">OCCT can't build the shell; or, as a <see cref="ModelingException"/> with
-        /// <see cref="ModelingDiagnostics.ForeignSelection"/>, a face isn't this shape's own.</exception>
+        /// <exception cref="ModelingException">The shell can't be built (<see cref="ModelingDiagnostics.OffsetFailed"/>, or the
+        /// kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c>, saying what fits); or a face isn't this shape's own
+        /// (<see cref="ModelingDiagnostics.ForeignSelection"/>).</exception>
         public Shape Hollow(IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, Kind kind = Kind.Arc)
         {
             var faceList = faces?.ToList() ?? [];
@@ -238,7 +245,7 @@ public static partial class Shape3DExtensions
                 throw Failures.Failed(made.Diagnostics);
             // OCCT can report success and still hand back a null shape
             if (!made.TryGetValue(out var thick) || thick.Shape.IsNull)
-                throw new InvalidOperationException("hollow Error, an alternative kind may resolve this error");
+                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. An alternative kind may resolve this error.");
             var shellShape = thick.Shape;
             if (faceList.Count > 0)
                 return (shellShape);
@@ -261,11 +268,11 @@ public static partial class Shape3DExtensions
         }
 
         /// <summary>
-        /// This shape offset by <paramref name="thickness"/> (positive outwards), with <paramref name="openings"/> removed.
+        /// This shape offset by <paramref name="thickness"/> (positive outwards), with <paramref name="openings"/> removed:
+        /// <see cref="Operations.Offset(Part, double, Operations.OffsetOptions?)"/>'s solids, which returns the failure this
+        /// throws as a <see cref="ModelingException"/>.
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is neither Kind.Arc nor Kind.Intersection.</exception>
-        /// <exception cref="InvalidOperationException">OCCT can't build the offset.</exception>
-        public Shape Offset3D(IEnumerable<Face>? openings, double thickness, double tolerance = 0.0001, Kind kind = Kind.Arc)
+        internal Shape Offset3D(IEnumerable<Face>? openings, double thickness, double tolerance = 0.0001, Kind kind = Kind.Arc)
         {
             var faceList = openings?.ToList() ?? [];
             if (kind is not (Kind.Arc or Kind.Intersection))
@@ -287,7 +294,7 @@ public static partial class Shape3DExtensions
                     : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed; another kind of join may work.", made);
             var solid = thick.Shape;
             if (solid.IsNull)
-                throw new InvalidOperationException("offset Error, an alternative kind may resolve this error");
+                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The offset couldn't be built: the kernel made no shape. Another kind of join may work.");
             if (solid.Type == ShapeType.Solid)
                 solid = ThreeD.ForwardSolid((Solid)solid);
             var result = (solid);
@@ -381,17 +388,18 @@ public static partial class Shape3DExtensions
     /// then the largest size below it that isn't taken as the limit, if that works, and otherwise halving (0, <paramref name="windowMax"/>),
     /// without trying at or past the limit, which can't fit (decision 1900).
     /// </summary>
-    internal static double Largest(SizeLimit? proved, Func<double, bool> works, double windowMax, double tolerance, int maxIterations)
+    internal static Result<double> Largest(SizeLimit? proved, Func<double, bool> works, double windowMax, double tolerance, int maxIterations,
+                                           DiagnosticCode failed, string what)
     {
         double? limit = proved?.Value;
-        double Search(double windowMin, double windowMax, int iteration)
+        double? Search(double windowMin, double windowMax, int iteration)
         {
             var windowMid = (windowMin + windowMax) / 2;
             // The last try failed, but the window has closed on one that worked
             if (iteration == maxIterations && windowMin > 0 && windowMid - windowMin <= tolerance)
                 return windowMin;
             if (iteration == maxIterations)
-                throw new InvalidOperationException($"Failed to find the max value within {Formatting.Number(tolerance)} in {maxIterations}");
+                return null;
             // Do these numbers work? If not, try the smaller window. Past the limit they don't, so it isn't asked (decision 1900):
             // the same halving, so the same answer, without the tries that can't fit
             if (windowMid >= limit || !works(windowMid))
@@ -402,12 +410,14 @@ public static partial class Shape3DExtensions
         if (proved is { } most)
         {
             if (works(most.Value))
-                return most.Value;
+                return Result<double>.Success(most.Value);
             // Where the limit itself can't be built, just below it often can: an arc's chamfer to a point, a fillet using up a face
             if (most.JustBelow > 0 && works(most.JustBelow))
-                return most.JustBelow;
+                return Result<double>.Success(most.JustBelow);
         }
-        return Search(0.0, windowMax, 0);
+        return Search(0.0, windowMax, 0) is { } found ? Result<double>.Success(found)
+            : Result<double>.Failure(Diagnostic.Error(failed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                  $"No {what} that builds was found to within {Formatting.Number(tolerance)} in {maxIterations} halvings: none may fit.")));
     }
 
     /// <summary>

@@ -67,18 +67,20 @@ public static partial class Shape1DExtensions
         /// <summary>The length.</summary>
         public double Length => self.IsEmpty ? 0.0 : self.AsShape().IntegrateLength();
 
-        /// <summary>The radius of the circle the edge lies on; for a wire, that of its first edge.</summary>
-        /// <exception cref="InvalidOperationException">The curve isn't a circle.</exception>
-        public double Radius
+        /// <summary>
+        /// The radius of the circle the edge lies on; for a wire, that of its first edge; null where the curve isn't a circle
+        /// (a line, an ellipse, a spline), as a face's <c>Radius</c> is for a face that isn't a cylinder or sphere.
+        /// </summary>
+        public double? Radius
         {
             get
             {
+                if (self.IsEmpty)
+                    return null;
                 if (self.AsShape().TryAs<Wire>(out _))
                     // A wire: its comp curve reports OtherCurve, so ask its first edge
                     return self.Edges()[0].Radius;
-                if (!((Edge)self.AsShape()).AsCurve().TryGetCircle(out var circle))
-                    throw new InvalidOperationException("Shape could not be reduced to a circle");
-                return circle.Radius;
+                return ((Edge)self.AsShape()).AsCurve().TryGetCircle(out var circle) ? circle.Radius : null;
             }
         }
 
@@ -180,9 +182,6 @@ public static partial class Shape1DExtensions
             var p = curve.Evaluate(self.IsForward ? curve.Range.Max : curve.Range.Min);
             return p;
         }
-
-        /// <summary>The centre: the point half way along (by default), the centre of mass, or of the bounding box.</summary>
-        internal Point3D CenterOfShape1D() => self.Center(CenterOf.Geometry);
 
         /// <summary>As the other forms of <c>Center</c>.</summary>
         internal Point3D CenterOfShape1D(CenterOf centerOf)

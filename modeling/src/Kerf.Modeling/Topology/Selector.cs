@@ -30,12 +30,13 @@ public sealed class Selector : IEquatable<Selector>
     public IReadOnlyList<Step> Steps { get; }
 
     /// <summary>The sub-shapes of <paramref name="shape"/> this selects.</summary>
-    /// <exception cref="ModelingException">
-    /// A step can't be applied to the shapes it was given (<see cref="ModelingDiagnostics.SelectorNotApplicable"/>): a group by
-    /// radius over straight edges, say, as when the model a selector was kept for has changed. The error names the step, as its
-    /// <see cref="DiagnosticValue.Step"/> value (from 0) and in words, and carries the shapes the step couldn't measure.
-    /// </exception>
-    public ShapeList<Shape> Apply(Shape shape)
+    /// <returns>
+    /// The sub-shapes, or a failure where a step can't be applied to the shapes it was given
+    /// (<see cref="ModelingDiagnostics.SelectorNotApplicable"/>): a group by radius over straight edges, say, as when the model
+    /// a selector was kept for has changed. The error names the step, as its <see cref="DiagnosticValue.Step"/> value (from 0)
+    /// and in words, and carries the shapes the step couldn't measure.
+    /// </returns>
+    public Result<ShapeList<Shape>> Apply(Shape shape)
     {
         var selected = Of switch
         {
@@ -49,12 +50,14 @@ public sealed class Selector : IEquatable<Selector>
             {
                 selected = Steps[i].Apply(selected);
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException || Failures.IsKernelFailure(e))
+            // A measure a shape hasn't (modeling.not-measurable), or one the kernel couldn't confirm: the layer's own failures,
+            // never a caller's misuse, which still throws
+            catch (Exception e) when (Failures.IsKernelFailure(e))
             {
-                throw NotApplicable(i, selected, e);
+                return Result<ShapeList<Shape>>.Failure(NotApplicable(i, selected, e).Diagnostics);
             }
         }
-        return selected;
+        return Result<ShapeList<Shape>>.Success(selected);
     }
 
     // A step that threw, said as the selector's failure: which step, and which of the shapes it was given it can't measure, each
@@ -69,7 +72,7 @@ public sealed class Selector : IEquatable<Selector>
                 step.Apply(new ShapeList<Shape>([s]));
                 return false;
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (Failures.IsKernelFailure(e))
             {
                 return true;
             }
@@ -238,7 +241,7 @@ public sealed class Selector : IEquatable<Selector>
         ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(maxSteps);
 
-        var all = new Selector(of, []).Apply(shape);
+        var all = new Selector(of, []).Apply(shape).Value;
         var index = new Dictionary<Shape, int>(all.Count, ShapeComparer.Same);
         for (int i = 0; i < all.Count; i++)
             index.TryAdd(all[i], i);
@@ -256,7 +259,9 @@ public sealed class Selector : IEquatable<Selector>
         {
             var selector = new Selector(of, steps);
             // The search models the selectors; applying one is the proof
-            var result = selector.Apply(shape);
+            // A selector the search found may still not apply (a measure the search's model has that a step's can't take)
+            if (!selector.Apply(shape).TryGetValue(out var result))
+                continue;
             if (result.Count == wanted.Count && wanted.SetEquals(result))
                 found.Add(selector);
             if (found.Count == count)
@@ -438,8 +443,8 @@ public sealed class Selector : IEquatable<Selector>
             {
                 return get();
             }
-            catch (Exception e) when (Failures.IsKernelFailure(e) || e is InvalidOperationException or ArgumentException or NotSupportedException
-                                       or NotImplementedException)
+            // A measure a candidate hasn't (modeling.not-measurable) or the kernel couldn't confirm: no move by it
+            catch (Exception e) when (Failures.IsKernelFailure(e))
             {
                 return null;
             }

@@ -494,7 +494,8 @@ public class EdgeTests
     public void ConvexitySmooth()
     {
         // a fillet meets the faces it blends into without a crease
-        var rounded = Fillet(new Box(10, 10, 10).Edges(), 2).Value;
+        var box = new Box(10, 10, 10);
+        var rounded = Fillet(box, box.Edges(), 2).Value;
         Assert.All(rounded.Edges(), e => Assert.Equal(Convexity.Smooth, rounded.ConvexityOf(e)));
         Assert.DoesNotContain(rounded.Edges(), e => rounded.ConvexityOf(e) == Convexity.Concave);
         // a seam has the same face on both sides

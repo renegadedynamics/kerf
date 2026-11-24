@@ -99,7 +99,8 @@ public static class FirstLoadProbe
 {
     public static string Work()
     {
-        Part rounded = Operations.Fillet(new Box(10, 10, 10).Edges(), 1).Value;
+        Part cube = new Box(10, 10, 10);
+        Part rounded = Operations.Fillet(cube, cube.Edges(), 1).Value;
         Part part = rounded - new Cylinder(2, 20);
         using var step = new MemoryStream();
         if (!Exporters3D.ExportStep(part, step).IsSuccess)

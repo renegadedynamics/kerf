@@ -424,13 +424,13 @@ public class EmptyShapeOperationsTests
             ("scale", () => Ops.Scale(new Part(), 2), typeof(Part)),
             ("split", () => Ops.Split(new Part(), Plane.XY), typeof(Part)),
             ("project", () => Ops.Project(default(Face), Plane.XY), typeof(Assembly)),   // a null shape has no dimension
-            ("section", () => Ops.Section(new Part(), Plane.XY), typeof(Sketch)),
+            ("section", () => Ops.Section(new Part(), Plane.XY).Value, typeof(Sketch)),
             ("thicken", () => Ops.Thicken(new Sketch(), 1).Value, typeof(Part)),
             ("sweep", () => Ops.Sweep(new Sketch(), line).Value, typeof(Part)),
             ("loft", () => Ops.Loft([default(Face), default(Face)]).Value, typeof(Part)),
-            ("make_face", () => Ops.MakeFace(new Curve()), typeof(Sketch)),
-            ("make_hull", () => Ops.MakeHull(new Curve().Edges()), typeof(Sketch)),
-            ("trace", () => Ops.Trace(new Curve(), 1), typeof(Sketch)),
+            ("make_face", () => Ops.MakeFace(new Curve()).Value, typeof(Sketch)),
+            ("make_hull", () => Ops.MakeHull(new Curve().Edges()).Value, typeof(Sketch)),
+            ("trace", () => Ops.Trace(new Curve(), 1).Value, typeof(Sketch)),
             ("bounding_box", () => Ops.BoundingBox(new Part()), typeof(Part)),
         ];
         foreach (var (name, operation, cls) in cases)
@@ -452,8 +452,6 @@ public class EmptyShapeOperationsTests
     [Fact]
     public void OperationsThatNeedSomething()
     {
-        Assert.Contains("Nothing to fillet", Assert.Throws<ArgumentException>(() => Ops.Fillet(ShapeList<Edge>.Empty, 1)).Message);
-        Assert.Contains("Nothing to chamfer", Assert.Throws<ArgumentException>(() => Ops.Chamfer(ShapeList<Edge>.Empty, 1)).Message);
         Assert.Contains("empty path", Assert.Throws<ArgumentException>(() => Ops.Sweep(new Rectangle(1, 1), new Curve())).Message);
         Assert.Contains("empty tool",
                         Assert.Throws<ArgumentException>(() => Solid.MakeBox(1, 1, 1).Split(default(Face))).Message);
