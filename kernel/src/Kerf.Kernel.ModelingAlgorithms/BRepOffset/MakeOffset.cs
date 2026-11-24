@@ -5183,7 +5183,44 @@ internal sealed partial class MakeOffset
             it.ChangeValue() = InternalFinal(it.Value());
         }
 
+        InternalAppendKept(shape0, _generated);
         return _generated;
+    }
+
+    /// <summary>
+    /// Kerf: appends to <paramref name="list"/> what stands in the result for the caller's sub-shape <paramref name="s0"/> where
+    /// the run kept it but wrote into it (an edge given a pcurve on a wall it meets, and the faces and vertices above and below
+    /// it), so that it is in the result as a new TShape (unit 10H5). OCCT keeps such a shape in place, the same shape, and names
+    /// it nowhere; here it is modified into what stands for it, or a record would call a thick solid's kept walls and a
+    /// thickened face's own side new (Swarf's request 27).
+    /// </summary>
+    internal void InternalAppendKept(in Shape s0, NCollection_List<Shape> list)
+    {
+        if (s0.IsNull || !global::Kerf.Engine.Topology.History.IsSupportedType(s0))
+        {
+            return;
+        }
+        if (_resMap.Count == 0)
+        {
+            Exploration.MapShapes(_offsetShape, _resMap);
+        }
+        if (_resMap.Contains(s0))
+        {
+            return;
+        }
+        Shape now = InternalFinal(InternalCopied(s0));
+        if (now.IsSame(s0) || !_resMap.Contains(now))
+        {
+            return;
+        }
+        for (NCollection_List<Shape>.Iterator it = new(list); it.More(); it.Next())
+        {
+            if (it.Value().IsSame(now))
+            {
+                return;
+            }
+        }
+        list.Append(now);
     }
 
     //=================================================================================================

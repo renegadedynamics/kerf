@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Collections;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Filling;
 using Kerf.Engine.Construction.Helix;
@@ -283,7 +284,11 @@ public static class Sweeps
                 return new EngineOutcome(false, static () => default,
                                          Failure: Diagnostic.Error(NotSolid, "The sweep couldn't be closed into a solid."));
             }
-            return MakerOutcome.Done(pipe, inputs, () => StatusDiagnostics.ToDiagnostic(pipe.GetStatus()));
+            if (!pipe.IsDone)
+            {
+                return MakerOutcome.Done(pipe, inputs, () => StatusDiagnostics.ToDiagnostic(pipe.GetStatus()));
+            }
+            return new EngineOutcome(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs));
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
            options.MakeSolid ? static made => EnclosesNothing(made, "The sweep") : null);
     }
@@ -433,6 +438,87 @@ public static class Sweeps
         }
         Shape result = sweep.Shape();
         return new EngineOutcome(true, () => result, MakerOutcome.HistoryOf(new SweepHistory(sweep, result), [profile]));
+    }
+
+    /// <summary>
+    /// A sweep's history: OCCT's, plus where the first and last sections are in the result. The sweep places a copy of each
+    /// profile on the spine (decision 926), so the first profile's edges and vertices at the start of the result are copies
+    /// OCCT's history names nowhere, and a record would call them new: each is modified into its copy at the start, and
+    /// the last profile's generates its copy at the end (Swarf's request 27; decision 32710). A copy is found through what
+    /// OCCT does name: the edge of the first section that bounds a face the profile's edge generated, the vertex of it
+    /// that ends an edge the profile's vertex generated. Where that isn't exactly one, nothing is added, and the record
+    /// leaves the profile's edge unnamed, as before.
+    /// </summary>
+    private sealed class PipeHistory : History.IAlgorithm
+    {
+        private readonly MakePipeShell _pipe;
+        private readonly Dictionary<Shape, Shape> _first = new(ShapeHasher.Instance);
+        private readonly Dictionary<Shape, Shape> _last = new(ShapeHasher.Instance);
+
+        public PipeHistory(MakePipeShell pipe, Shape[] sections)
+        {
+            _pipe = pipe;
+            Shape first = pipe.FirstShape(), last = pipe.LastShape();
+            Map(sections[0], first, _first);
+            if (!last.IsNull && !last.IsSame(first))
+            {
+                Map(sections[^1], last, _last);
+            }
+        }
+
+        // Each edge and vertex of the profile to its copy in the section at one end, where that is one shape
+        private void Map(Shape profile, Shape section, Dictionary<Shape, Shape> into)
+        {
+            if (profile.IsNull || section.IsNull)
+            {
+                return;
+            }
+            var sectionEdges = new IndexedSet<Shape>(ShapeHasher.Instance);
+            Exploration.MapShapes(section, ShapeType.Edge, sectionEdges);
+            var sectionVertices = new IndexedSet<Shape>(ShapeHasher.Instance);
+            Exploration.MapShapes(section, ShapeType.Vertex, sectionVertices);
+            foreach (ShapeType type in (ReadOnlySpan<ShapeType>)[ShapeType.Edge, ShapeType.Vertex])
+            {
+                var subs = new IndexedSet<Shape>(ShapeHasher.Instance);
+                Exploration.MapShapes(profile, type, subs);
+                for (int i = 0; i < subs.Count; i++)
+                {
+                    Shape sub = subs[i];
+                    // What the profile's edge or vertex swept out (faces, or edges), and the copies at this end it touches
+                    var touching = new List<Shape>();
+                    foreach (Shape swept in _pipe.Generated(sub))
+                    {
+                        for (var explorer = new Explorer(swept, type); explorer.More(); explorer.Next())
+                        {
+                            Shape candidate = explorer.Current();
+                            if ((type == ShapeType.Edge ? sectionEdges : sectionVertices).Contains(candidate)
+                                && !touching.Any(t => t.IsSame(candidate)))
+                            {
+                                touching.Add(candidate);
+                            }
+                        }
+                    }
+                    if (touching.Count == 1 && !touching[0].IsSame(sub))
+                    {
+                        into[sub] = touching[0];
+                    }
+                }
+            }
+        }
+
+        public bool IsDeleted(in Shape s) => !_first.ContainsKey(s) && !_last.ContainsKey(s) && _pipe.IsDeleted(s);
+
+        public IEnumerable<Shape> Modified(in Shape s)
+        {
+            IReadOnlyList<Shape> modified = _pipe.Modified(s);
+            return _first.TryGetValue(s, out Shape copy) && !modified.Any(m => m.IsSame(copy)) ? [.. modified, copy] : modified;
+        }
+
+        public IEnumerable<Shape> Generated(in Shape s)
+        {
+            IReadOnlyList<Shape> generated = _pipe.Generated(s);
+            return _last.TryGetValue(s, out Shape copy) && !generated.Any(g => g.IsSame(copy)) ? [.. generated, copy] : generated;
+        }
     }
 
     /// <summary>
