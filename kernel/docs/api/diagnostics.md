@@ -285,14 +285,20 @@ healing reported on, with a vertex off its edge's curve or bounded by two edges 
 often the model places it) and the STEP identifiers of the faces they were read from, the first eight. Both codes are
 properties of `Step`: `Step.EntitySkipped`, `Step.InvalidFace`.
 
-`exchange.unit-missing` is a warning on a STEP read that succeeded (decision 4704): the data declares no length unit,
-so its lengths were read as millimetres; a part drawn in inches would be 25.4 times too small. `exchange.units-mixed`
+`exchange.unit-missing` is a warning on a STEP read that succeeded (decision 4704): a part's context declares no
+length unit, so its lengths were read as millimetres; it names the parts (the first eight). A part drawn in inches
+would be 25.4 times too small. `exchange.units-mixed`
 is a warning that it declares more than one, each part converted from its own; its message names them, as does the
 model's `ModelNode.FileUnits`. Properties of `Step`: `Step.UnitMissing`, `Step.UnitsMixed`.
 
 `exchange.not-finite` is the failure of an STL read (`Stl.NotFinite`, decision 4705): a triangle's corner holds a
-number that isn't finite (NaN, an infinity, or text past a double such as `1e999`). It carries `triangle`, the first
-such triangle, from 0.
+number that isn't finite (NaN, an infinity, or text past a double such as `1e999`). `exchange.out-of-range`
+(`Stl.OutOfRange`) is one further than `Stl.MaxCoordinate`, 1e15, from the origin, and carries that as `limit`. Each
+carries `triangle`, the first such triangle, from 1, as its message counts.
+
+`meshing.points-unshared` is a warning of `Mesher.Mesh` and of the writers given a shape (`Mesher.PointsUnshared`,
+decision 4701): edges whose points couldn't be shared between their faces, named in `Shapes`, where the mesh may be
+open.
 
 ## The public operations' own codes (unit 10L2)
 

@@ -241,6 +241,10 @@ public class PlacedMeshTests
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = "solid by name" });
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Producer = new string('x', 81) });
         Assert.ThrowsAny<ArgumentException>(() => new StlWriteOptions { Tolerance = 0 });
+        // The layer's options refuse the same as they are set
+        Assert.ThrowsAny<ArgumentException>(() => new StlExportOptions { Producer = "solid by name" });
+        Assert.ThrowsAny<ArgumentException>(() => new ThreeMfExportOptions { Producer = "Écrit" });
+        Assert.ThrowsAny<ArgumentException>(() => new GltfExportOptions { Producer = new string('x', 81) });
     }
 
     [Theory]

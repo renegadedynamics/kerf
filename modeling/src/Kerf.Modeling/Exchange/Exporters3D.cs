@@ -50,6 +50,14 @@ internal static class ExportTolerances
 
     public static double Checked(double value, string name) =>
         value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
+
+    /// <summary>A writer's mark as every format can hold it: printable ASCII, at most 80 characters, as an STL header.</summary>
+    public static string? CheckedProducer(string? value, string name, bool stl = false) =>
+        value is not null && (value.Length > 80 || value.Any(c => c is < ' ' or > '~'))
+            ? throw new ArgumentException("The producer's name must be printable ASCII of at most 80 characters, as an STL header holds it.", name)
+            : stl && value is not null && value.TrimStart().StartsWith("solid", StringComparison.OrdinalIgnoreCase)
+                ? throw new ArgumentException("An STL's mark can't begin \"solid\": a binary file would look like text.", name)
+                : value;
 }
 
 /// <summary>How <c>ExportStl</c> meshes and writes STL.</summary>
@@ -69,9 +77,9 @@ public sealed record StlExportOptions
 
     /// <summary>
     /// The writer's mark (decision 4703): the binary header's text, or the name after <c>solid</c> in ASCII; null for
-    /// none. Printable ASCII of at most 80 characters, not beginning "solid".
+    /// none. Printable ASCII of at most 80 characters, not beginning "solid"; another throws as it is set.
     /// </summary>
-    public string? Producer { get; init; } = ExportTolerances.Producer;
+    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer), stl: true); } = ExportTolerances.Producer;
 }
 
 /// <summary>How <c>ExportGltf</c> meshes and writes glTF.</summary>
@@ -92,8 +100,9 @@ public sealed record GltfExportOptions
     /// <summary>The most two neighbouring facets may turn, in radians.</summary>
     public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
 
-    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 4703); null for none.</summary>
-    public string? Producer { get; init; } = ExportTolerances.Producer;
+    /// <summary>The writer's mark, the file's <c>asset.generator</c> (decision 4703); null for none. Printable ASCII, at most
+    /// 80 characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer)); } = ExportTolerances.Producer;
 }
 
 /// <summary>How <c>Export3mf</c> meshes and writes 3MF.</summary>
@@ -114,8 +123,9 @@ public sealed record ThreeMfExportOptions
     /// <summary>The most two neighbouring facets may turn, in radians.</summary>
     public double Angle { get; init => field = ExportTolerances.Checked(value, nameof(Angle)); } = ExportTolerances.Angle;
 
-    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 4703); null for none.</summary>
-    public string? Producer { get; init; } = ExportTolerances.Producer;
+    /// <summary>The writer's mark, the model's <c>Application</c> metadata (decision 4703); null for none. Printable ASCII, at
+    /// most 80 characters; another throws as it is set.</summary>
+    public string? Producer { get; init => field = ExportTolerances.CheckedProducer(value, nameof(Producer)); } = ExportTolerances.Producer;
 }
 
 /// <summary>

@@ -110,11 +110,13 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   the shortest that reads back the same, and never with an exponent.
 - **Units** in the API are explicit (`LengthUnit`): shapes are in millimetres unless a reader's options say otherwise.
   A writer's `Unit` is the shapes'; STEP's and 3MF's `FileUnit` is the unit the file is written in, the numbers
-  converted to it (decision 4704). A model read from STEP names the units its file declares (`ModelNode.FileUnits`),
-  and warns of none (`exchange.unit-missing`, read as millimetres) or several (`exchange.units-mixed`).
+  converted to it (decision 4704). A model read from STEP names the units its parts' geometry declares
+  (`ModelNode.FileUnits`), and warns of a part with none (`exchange.unit-missing`, naming it, read as millimetres) or of
+  several units (`exchange.units-mixed`).
 - **STL is binary by its length** (decision 4705): data of 84 bytes and 50 for each triangle its header counts is read
   as binary, whatever its first bytes; otherwise its first bytes decide, as OCCT's. A corner that isn't a finite number
-  is refused, `exchange.not-finite`, its `triangle` value the first such triangle from 0.
+  is refused, `exchange.not-finite`, and one past 1e15 is `exchange.out-of-range`, each with its `triangle` value, the
+  first such triangle from 1.
 
 ## Async reading and writing
 

@@ -666,7 +666,7 @@ A closed part's mesh is written closed, wherever it is placed: in 3MF the faces 
 slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces has the same coordinates in each (since
 0.5.1, and for parts placed after a Boolean of moved parts since 0.10). `ExportStep` and `Export3mf` in inches write
 inches, the model's millimetres converted (before 0.10 they wrote the millimetres labelled as inches). A STEP file read
-names the units it declares, and warns of none (`exchange.unit-missing`).
+names the units it declares, and warns of a part that declares none (`exchange.unit-missing`, naming it).
 
 Every exporter and importer returns a `Result`. A missing folder or file is `DirectoryNotFoundException` or
 `FileNotFoundException`, as everywhere in .NET; a file past `ImportLimits` (size, nesting) is

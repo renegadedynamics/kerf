@@ -7,7 +7,10 @@
   triangles on the shared points, those of no area at a pole left out). **Breaking:** a placed shape's `Positions` and
   `FaceMesh.GetNodes()` change in the last digits, each node now its point's numbers, and a shape moved, turned or
   mirrored meshes as its as-drawn mesh moved, where it was meshed placed (a few such shapes get other diagonals);
-  counts and layout are unchanged. A caller comparing a placed mesh with a stored one takes the new one.
+  counts and layout are unchanged. A caller comparing a placed mesh with a stored one takes the new one. New warning:
+  `meshing.points-unshared` (`Mesher.PointsUnshared`), from `Mesh` and the writers given a shape, naming edges whose
+  points couldn't be shared (a face without the edge's polygon, or polygons of different lengths), where the mesh may be
+  open.
 - **The mesh writers mesh to a distance and an angle, and nothing else** (Swarf's request 16; decision 4702).
   **Breaking:** `StlWriteOptions`, `ThreeMfWriteOptions`, `ObjWriteOptions` and `GltfWriteOptions` lose `Mesh` (a
   `MeshOptions`, which could be relative) for `Tolerance`, the most a facet may stand off the surface in the model's
@@ -27,12 +30,14 @@
   OBJ shares a part's vertices between its faces (`f v//vn`).
 - **A STEP or 3MF file in another unit holds its lengths converted** (Swarf's request 40; decision 4704). New:
   `StepWriteOptions.FileUnit` and `ThreeMfWriteOptions.FileUnit`, the file's unit (null: the shapes' own `Unit`).
-  New: `ModelNode.FileUnits`, the length units a STEP file read declares, by its names, on the model's root; and the
-  warnings `exchange.unit-missing` (none declared: read as millimetres; `Step.UnitMissing`) and `exchange.units-mixed`
-  (several; `Step.UnitsMixed`). **A behaviour change:** a STEP read declaring no unit, or several, now warns.
+  New: `ModelNode.FileUnits`, the length units a STEP file read declares for its parts' geometry, by its names, on the
+  model's root; and the warnings `exchange.unit-missing` (a part whose context declares none, named, read as
+  millimetres; `Step.UnitMissing`) and `exchange.units-mixed` (parts in more than one unit; `Step.UnitsMixed`). **A
+  behaviour change:** such a read now warns.
 - **A binary STL is read as binary by its length; a corner that isn't finite is refused** (Swarf's request 39;
   decision 4705). A binary STL of 10,800 triangles of small coordinates under a header of zeros read as no triangles,
   taken for text; data whose length is 84 bytes and 50 for each triangle it counts is now binary, whatever its first
   bytes. **Breaking:** a corner holding NaN, an infinity or text such as `1e999` fails with `exchange.not-finite`
-  (`Stl.NotFinite`), its `triangle` value the first such triangle from 0, where it was read; a caller that wants such
-  data repairs it first.
+  (`Stl.NotFinite`), and one further than `Stl.MaxCoordinate` (1e15) from the origin with `exchange.out-of-range`
+  (`Stl.OutOfRange`, carrying the `limit`), each with its `triangle` value, the first such triangle from 1; such data
+  was read, or threw `ArgumentException` from the mesh's normals. A caller that wants such data repairs it first.
