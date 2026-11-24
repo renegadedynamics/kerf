@@ -95,8 +95,9 @@ public static partial class ShapeExtensions
         /// pocket, Smooth where a fillet meets the face it blends into, and Saddle for an edge that turns one way at one end
         /// and the other way at the other. A seam edge is Smooth.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The edge lies on one face only, or more than two faces meet at it.</exception>
-        public Convexity ConvexityOf(Edge edge) => Shape1DExtensions.ConvexityIn(edge, self.AsShape());
+        /// <returns>The convexity, or null where there's no crease to classify: the edge lies on one face only (a sheet's
+        /// boundary), or more than two faces meet at it.</returns>
+        public Convexity? ConvexityOf(Edge edge) => Shape1DExtensions.ConvexityIn(edge, self.AsShape());
 
         /// <summary>
         /// How this shape sits around a vertex of it. Through a face, the vertex is a corner of that face: Convex at the
@@ -117,7 +118,7 @@ public static partial class ShapeExtensions
                 if (sub.TryAs(out Face face) && sub.IsFace())
                     return self.ConvexityOf(face);
                 if (sub.TryAs(out Edge edge) && sub.IsEdge())
-                    return self.ConvexityOf(edge);
+                    return Shape1DExtensions.ConvexityNeeded(edge, self.AsShape());
                 if (sub.TryAs(out Vertex vertex) && sub.IsVertex())
                     return self.ConvexityOf(vertex, through);
             }

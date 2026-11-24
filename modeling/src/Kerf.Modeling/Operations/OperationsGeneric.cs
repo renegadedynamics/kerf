@@ -633,10 +633,16 @@ public static partial class Operations
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> where an opening isn't the part's own, carrying it.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><see cref="OffsetOptions.Kind"/> is neither Kind.Arc nor Kind.Intersection.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="OffsetOptions.Kind"/> is neither Kind.Arc nor Kind.Intersection,
+    /// or <paramref name="thickness"/> is zero or not a number.</exception>
+    /// <exception cref="InvalidOperationException">The part is empty: misuse, as for <c>Measure</c>.</exception>
     public static Result<Part> Hollow(Part target, double thickness, OffsetOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(target);
+        // Misuse throws before the operation runs, so it isn't read as the hollow's failure
+        target.NeedsGeometry("shell to hollow");
+        if (!double.IsFinite(thickness) || thickness == 0)
+            throw new ArgumentOutOfRangeException(nameof(thickness), thickness, "A hollow's thickness must be a non-zero number.");
         options ??= OffsetOptions.Default;
         return Failures.TryWarned(null, () => new Part(target.Hollow(options.Openings, thickness, kind: options.Kind)));
     }
@@ -836,7 +842,9 @@ public static partial class Operations
 
     /// <summary>Sections swept along a path of edges, which must join into a wire.</summary>
     /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, SweepOptions?)"/>
-    /// <exception cref="ArgumentException">The edges don't join into a wire, or there are no sections.</exception>
+    /// <exception cref="ArgumentException">There are no sections.</exception>
+    /// <returns>As the other forms, or a failure, <see cref="ModelingDiagnostics.PathNotJoined"/>, where the path's edges don't
+    /// join into a wire, carrying them.</returns>
     public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, IEnumerable<Edge> path, SweepOptions? options = null) =>
         Failures.TryWarned(ModelingDiagnostics.SweepWarning, () => SweepOrThrow(sections, path, options));
 
@@ -849,7 +857,9 @@ public static partial class Operations
         }
         catch (ArgumentException e) when (!Diagnostic.IsKernelFailure(e))
         {
-            throw new ArgumentException("The path's edges don't join into a wire.", nameof(path), e);
+            // Edges a caller drew that don't meet end to end: a failure of the geometry, not misuse
+            throw Failures.Expected(ModelingDiagnostics.PathNotJoined, "The path's edges don't join end to end into one wire.",
+                                    inner: e, shapes: [.. path.Select(p => (Shape)p)]);
         }
         return SweepCore(sections, pathWire, options ?? SweepOptions.Default);
     }

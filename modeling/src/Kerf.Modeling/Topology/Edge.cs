@@ -29,9 +29,9 @@ public static partial class EdgeExtensions
         /// <exception cref="InvalidOperationException">The parent is empty.</exception>
         public ShapeList<Face> ConnectedFaces(Shape parent) => new(OneD.ConnectedFaces(self, parent));
 
-        /// <summary>The centre of the circle or ellipse the edge lies on.</summary>
-        /// <exception cref="InvalidOperationException">The edge is neither.</exception>
-        public Point3D ArcCenter
+        /// <summary>The centre of the circle or ellipse the edge lies on; null for an edge on any other curve.</summary>
+        /// <exception cref="InvalidOperationException">The edge is empty.</exception>
+        public Point3D? ArcCenter
         {
             get
             {
@@ -54,7 +54,7 @@ public static partial class EdgeExtensions
                         return loc;
                     }
                     default:
-                        throw new InvalidOperationException($"{type} has no arc center");
+                        return null;
                 }
             }
         }
@@ -135,7 +135,7 @@ public static partial class EdgeExtensions
                 self.TryGetCurve(out var curve, out _);
                 var pnt = point;
                 if (curve is null || !curve.TryProjectNearest(pnt, out var nearestPoint))
-                    throw new InvalidOperationException("The point can't be projected onto the edge's curve");
+                    throw Failures.Expected(DiagnosticCode.NotConverged, "The point couldn't be projected onto the edge's curve.", shapes: self);
                 projected = nearestPoint.Parameter;
             }
             {
@@ -166,7 +166,9 @@ public static partial class EdgeExtensions
                     }
                 }
             }
-            throw new InvalidOperationException("Unable to find parameter, Edge is too complex");
+            // A failure of the search on this curve, not misuse: said with the kernel's code for a search that didn't converge
+            throw Failures.Expected(DiagnosticCode.NotConverged, "No parameter was found for the point: the search along the edge didn't converge.",
+                                    shapes: self);
         }
 
         // ---- Edits ----

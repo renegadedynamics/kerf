@@ -118,7 +118,7 @@ public class FaceTests
         circle = Plane.YZ.Offset(15) * Obj.Circle(5);
         var projectedWire = Wire.Make(circle.ProjectToShape(sphere, new Vector3D(-1, 0, 0))[0].Edges().GroupBy(Axis.X)[0]);
         var perimeter = Edge.MakeCircle(projectedWire.Edges()[0].Radius!.Value,
-                                        new Plane(projectedWire.Edges()[0].ArcCenter, zDir: new Vector3D(1, 0, 0)));
+                                        new Plane(projectedWire.Edges()[0].ArcCenter!.Value, zDir: new Vector3D(1, 0, 0)));
 
         Assert.True(target3.Seams[0].DistanceTo(perimeter) < 1e-5);
         var (inside3, outside3) = target3.SplitByPerimeter(perimeter);
@@ -335,7 +335,7 @@ public class FaceTests
 
         outer = Wire.Make(Edge.MakeCircle(10, endAngle: 180));
         Assert.Throws<ArgumentException>(() => Face.Make(outer, inners));
-        Assert.Throws<ArgumentException>(() => Face.Make(Wire.MakeCircle(10, Plane.XZ), inners));
+        Assert.Throws<ModelingException>(() => Face.Make(Wire.MakeCircle(10, Plane.XZ), inners));
 
         outer = Wire.MakeCircle(10);
         inners =
@@ -446,7 +446,7 @@ public class FaceTests
 
         Assert.Throws<ArgumentException>(() => Face.Make(top, [bottom], surface: default(Face)));
         Assert.Throws<ArgumentException>(() => Face.Make(Wire.Make(Edge.MakeLine(new Point3D(0, 0, 7), new Point3D(2, 0, 7))), surface: wall));
-        Assert.Throws<InvalidOperationException>(() => Face.Make(Wire.Make(Edge.MakeCircle(3, Plane.XY.Offset(7))), surface: wall));
+        Assert.Throws<ModelingException>(() => Face.Make(Wire.Make(Edge.MakeCircle(3, Plane.XY.Offset(7))), surface: wall));
     }
 
     [Fact]
@@ -615,10 +615,10 @@ public class FaceTests
     [Fact]
     public void MakeSurfaceErrorChecking()
     {
-        Assert.Throws<InvalidOperationException>(() => Face.MakeSurface([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<ModelingException>(() => Face.MakeSurface([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
+        Assert.Throws<ModelingException>(() =>
             Face.MakeSurface([Edge.MakeCircle(50)], surfacePoints: [new Point3D(0, 0, -50), new Point3D(0, 0, 50)]));
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<ModelingException>(() =>
             Face.MakeSurface([Edge.MakeCircle(50)], interiorWires: [Wire.MakeCircle(5, Plane.XZ)]));
     }
 
@@ -681,9 +681,9 @@ public class FaceTests
     [Fact]
     public void MakeSurfacePatchErrorChecking()
     {
-        Assert.Throws<InvalidOperationException>(() => Face.MakeSurfacePatch(edgeConstraints: [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
-        Assert.Throws<InvalidOperationException>(() => Face.MakeSurfacePatch(edgeConstraints: []));
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<ModelingException>(() => Face.MakeSurfacePatch(edgeConstraints: [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))]));
+        Assert.Throws<ArgumentException>(() => Face.MakeSurfacePatch(edgeConstraints: []));   // nothing to fill: misuse
+        Assert.Throws<ModelingException>(() =>
             Face.MakeSurfacePatch(edgeConstraints: [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 1, 0))]));
     }
 
@@ -784,7 +784,7 @@ public class FaceTests
 
         // Non planar
         var cylinder = Solid.MakeCylinder(1, 2).Faces().Where(GeomType.Cylinder)[0];
-        Assert.Throws<InvalidOperationException>(() => cylinder.AxesOfSymmetry);
+        Assert.Empty(cylinder.AxesOfSymmetry);   // no answer for a curved face: empty, not a throw
 
         // Test a variety of shapes
         var rectMin = Face.MakeRect(1, 2, new Plane(new Point3D(0.5, 1, 0)));
@@ -1067,7 +1067,7 @@ public class SurfaceOffsetTests
     public void CollapseIsRejected()
     {
         // Offsetting a cylinder by its own radius leaves nothing
-        var e = Assert.Throws<InvalidOperationException>(() => QuarterCylinder().Offset(5.0));
+        var e = Assert.Throws<ModelingException>(() => QuarterCylinder().Offset(5.0));
         Assert.Contains("collapsed", e.Message);
     }
 

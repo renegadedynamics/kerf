@@ -17,8 +17,8 @@ public static partial class SolidExtensions
         internal Solid TopoSolid => (Solid)self;
 
         /// <summary>The solid with a draft of <paramref name="angle"/> degrees applied to planar, cylindrical or conical faces.</summary>
-        /// <exception cref="InvalidOperationException">
-        /// The draft can't be added to a face, or built: the shorthand's failure.
+        /// <exception cref="ModelingException">
+        /// The draft can't be added to a face, or built, or a face isn't a plane, cylinder or cone: the shorthand's failure.
         /// <see cref="Operations.Draft(Shape, IEnumerable{Face}, Plane, double)"/> returns it as a result, with the code
         /// <see cref="ModelingDiagnostics.DraftFailed"/> and the face as the error's shape.
         /// </exception>
@@ -27,9 +27,8 @@ public static partial class SolidExtensions
             var faceList = faces.ToList();
             foreach (var face in faceList)
                 if (face.GeomType is not (GeomType.Plane or GeomType.Cylinder or GeomType.Cone))
-                    throw new ArgumentException(
-                        $"Face {face} has unsupported geometry type {face.GeomType.ToString().ToUpperInvariant()}. "
-                        + "Only PLANAR, CYLINDRICAL, and CONICAL faces are supported.");
+                    throw Failures.Expected(ModelingDiagnostics.DraftFailed,
+                        $"The face to draft is a {face.GeomType}: a draft takes planes, cylinders and cones only.", shapes: face);
             var dir = neutralPlane.ZDir.ToDirection();
             var pln = neutralPlane.ToPlane3D();
             var drafted = self.Draft(faceList.Select(f => f), dir, angle * Constants.DegToRad, pln);
@@ -353,7 +352,8 @@ public static partial class SolidExtensions
         /// A face or shell thickened along its normals by <paramref name="depth"/> (positive or negative). For a face,
         /// <paramref name="normalOverride"/> says which way is up, flipping the face's normal if it points the other way.
         /// </summary>
-        /// <exception cref="InvalidOperationException">OCCT can't thicken the surface.</exception>
+        /// <exception cref="ModelingException">The surface can't be thickened (<see cref="ModelingDiagnostics.ThickenFailed"/>,
+        /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(Shape, double, Operations.ThickenOptions?)"/>.</exception>
         public static Solid Thicken(IShape2D surface, double depth, Vector3D? normalOverride = null) =>
             Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(surface, depth, normalOverride));
     }
@@ -512,7 +512,8 @@ public static partial class SolidExtensions
         var intersectOp = Failures.Get(TopoUtil.Boolean(BooleanKind.Common, [target], [extrusion]), () => "intersect");
         var intersection = intersectOp.Shape;
         if (!intersection.Explore<Face>().Any())
-            throw new ArgumentException("No intersection: extrusion does not contact target");
+            throw Failures.Expected(ModelingDiagnostics.LimitNotReached,
+                                    "The extrusion doesn't reach the target: it passes beside it or runs away from it.", shapes: target);
         var history = intersectOp.History;
         var modifiedTargetFaces = new List<Shape>();
         foreach (var targetFace in target.Explore<Face>())
@@ -523,13 +524,15 @@ public static partial class SolidExtensions
         var surfaces = TopoUtil.TopLevelShapes(sewn).Select(s =>
             s.IsFace() ? (IShape2D)(Face)s
             : s.IsShell() ? (Shell)s
-            : throw new InvalidOperationException($"Invalid sewn shape {TopoUtil.TypeName(s)}")).ToList();
+            : throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed,
+                                     $"Where the extrusion meets the target it made a {TopoUtil.TypeName(s)}, not faces it could stop at.", shapes: s)).ToList();
         var limit = SolidExtensions.SurfaceReached(surfaces, profile, until == Until.Next);
 
         // 4: split the extrusion by that surface
         var pieces = extrusion.Split(limit.AsShape(), Keep.All);
         if (pieces.Count < 2)
-            throw new ArgumentException("the surface reached does not cut the extrusion - the profile lies in it, or only touches it");
+            throw Failures.Expected(ModelingDiagnostics.LimitNotReached,
+                                    "The surface the extrusion reaches doesn't cut it: the profile lies in it, or only touches it.", shapes: limit.AsShape());
 
         // 5: the profile is the extrusion's own base face and survives the split, so return the piece that holds it, its
         // record the extrusion's then the split's
@@ -543,7 +546,7 @@ public static partial class SolidExtensions
             if (piece.Faces().Any(f => Math.Abs(f.Area - profile.Area) <= Constants.Tolerance * Math.Max(1, profile.Area)
                                        && (f.Center() - center).Magnitude <= Constants.Tolerance))
                 return (Solid)piece;   // a copy of the profile no record names, so none answers for the profile
-        throw new InvalidOperationException("The extrusion is empty.");
+        throw Failures.Expected(ModelingDiagnostics.ExtrudeFailed, "The extrusion up to the target is empty: no piece of it holds the profile.", shapes: profile);
     }
 
     /// <summary>

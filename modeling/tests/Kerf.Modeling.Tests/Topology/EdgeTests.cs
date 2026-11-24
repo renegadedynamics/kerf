@@ -54,8 +54,8 @@ public class EdgeTests
     [Fact]
     public void ArcCenter()
     {
-        Check.AlmostEqual(new Point3D(0, 0, 0), Edge.MakeEllipse(2, 1).ArcCenter, 5);
-        Assert.Throws<InvalidOperationException>(() => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 1)).ArcCenter);
+        Check.AlmostEqual(new Point3D(0, 0, 0), Edge.MakeEllipse(2, 1).ArcCenter!.Value, 5);
+        Assert.Null(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 1)).ArcCenter);
     }
 
     [Fact]
@@ -133,8 +133,8 @@ public class EdgeTests
             Edge.MakeEllipse(1, 0.5, plane: new Plane(new Point3D(1, 2, 3)), endAngle: 30),
         ];
         foreach (var edge in edges)
-            Check.AlmostEqual(new Point3D(1, 2, 3), edge.ArcCenter, 5);
-        Assert.Throws<InvalidOperationException>(() => Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).ArcCenter);
+            Check.AlmostEqual(new Point3D(1, 2, 3), edge.ArcCenter!.Value, 5);
+        Assert.Null(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 0)).ArcCenter);
     }
 
     [Fact]
@@ -527,8 +527,9 @@ public class EdgeTests
     {
         var e = Assert.Throws<InvalidOperationException>(() => default(Compound).ConvexityOf(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0))));
         Assert.Contains("no valid parent", e.Message);
-        e = Assert.Throws<InvalidOperationException>(() => { var rect = Face.MakeRect(1, 1); return rect.ConvexityOf(rect.Edges()[0]); });
-        Assert.Contains("one face only", e.Message);
+        // An edge on one face only has no crease to classify: null, not a throw
+        var rect = Face.MakeRect(1, 1);
+        Assert.Null(rect.ConvexityOf(rect.Edges()[0]));
     }
 
     [Fact]

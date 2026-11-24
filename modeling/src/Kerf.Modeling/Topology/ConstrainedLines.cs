@@ -52,7 +52,7 @@ public static partial class EdgeExtensions
         /// circle, the short arc, the long one or both between the two tangency points.
         /// </summary>
         /// <exception cref="ArgumentException">The radius isn't positive.</exception>
-        /// <exception cref="InvalidOperationException">No tangent arc exists.</exception>
+        /// <exception cref="ModelingException">No tangent arc exists (<see cref="ModelingDiagnostics.NoSolution"/>).</exception>
         public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Tangent tangencyTwo, double radius, Sagitta sagitta = Sagitta.Short)
         {
             if (radius <= 0)
@@ -155,7 +155,8 @@ internal static class ConstrainedSolvers
 
     // The solutions, or the solver's failure (or no solution) as build123d's error
     private static ImmutableArray<T> Solved<T>(Result<ImmutableArray<T>> result, string message) =>
-        result.TryGetValue(out var solutions) && solutions.Length > 0 ? solutions : throw new InvalidOperationException(message);
+        result.TryGetValue(out var solutions) && solutions.Length > 0 ? solutions
+            : throw Failures.Expected(ModelingDiagnostics.NoSolution, message, result.IsFailure ? result.Diagnostics : default);
 
     private static Edge EdgeFromCircle(CircleCurve2D circle, double u1, double u2) =>
         Failures.Get(Edge.FromCurve(new TrimmedCurve2D(circle, u1, u2, true), SurfXY), () => "make an arc");
@@ -194,7 +195,7 @@ internal static class ConstrainedSolvers
     internal static Edge EdgeFromLine(Point2D p1, Point2D p2) =>
         Edge.Line(new Point3D(p1.X, p1.Y, 0), new Point3D(p2.X, p2.Y, 0)).TryGetValue(out var edge)
             ? edge
-            : throw new InvalidOperationException("Failed to build edge from line contacts");
+            : throw Failures.Expected(ModelingDiagnostics.NoSolution, "The line between the contacts couldn't be made: they are the same point.");
 
     // ---- Arcs ----
 

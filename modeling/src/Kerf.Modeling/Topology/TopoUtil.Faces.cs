@@ -200,7 +200,8 @@ internal static partial class TopoUtil
             throw new ArgumentException("Cannot build face(s): outer wire is not closed");
         var verification = MakeCompound([outerWire, .. inner]);
         if (!verification.TryFindSurface(-1, out _, onlyPlane: true))
-            throw new ArgumentException("Cannot build face(s): wires not planar");
+            throw Failures.Expected(ModelingDiagnostics.NotPlanar, "The wires don't lie in one plane, so they bound no planar face.",
+                                    shapes: [outerWire, .. inner.Select(w => (Shape)w)]);
 
         var topoWire = (Wire)Fix(outerWire);
         var holes = new List<Wire>();
@@ -213,10 +214,11 @@ internal static partial class TopoUtil
         // The fix below checks the face
         var made = Face.FromWires(topoWire, holes, onlyPlane: true, checkResult: false);
         if (!made.TryGetValue(out var face))
-            throw new ArgumentException($"Cannot build face(s): {made.Error!.Code.Value}");
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made from its wires.", made);
         // The fix can split a face too narrow for its tolerance into pieces (a superellipse 1.5e-7 wide, decision 2029)
         var fixedFace = Failures.Get(face.FixFace(checkResult), () => "fix face").Shape;
-        return fixedFace.TryAs(out Face one) ? one : throw new ArgumentException($"Cannot build face(s): fixing the face made a {fixedFace.Type}");
+        return fixedFace.TryAs(out Face one) ? one
+            : throw Failures.Expected(ModelingDiagnostics.FaceFailed, $"The wires bound no single face: fixing the face made a {fixedFace.Type}.", shapes: fixedFace);
     }
 
     /// <summary>
@@ -228,13 +230,13 @@ internal static partial class TopoUtil
         surfaceFace.TryGetSurface(out var surface);
         var made = Face.FromSurface(surface!, boundary: outerWire, holes: innerWires ?? [], checkResult: false);
         if (!made.TryGetValue(out var built))
-            throw new ArgumentException($"Cannot build face(s): {made.Error!.Code.Value}");
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The face couldn't be made on the surface from its wires.", made);
         var fixedShape = Fix(built);
         if (fixedShape.Type != ShapeType.Face)
-            throw new InvalidOperationException("Cannot build face(s): the wires do not bound one face");
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The wires bound no single face on the surface.", shapes: fixedShape);
         var result = (Face)fixedShape;
         if (!result.Validate(SerialCheck).IsValid)
-            throw new InvalidOperationException("Cannot build face(s): the wires do not lie on the surface");
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The wires don't lie on the surface, so the face isn't valid.", shapes: result);
         return result;
     }
 

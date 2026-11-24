@@ -879,6 +879,7 @@ public class OperationsGenericTests
     {
         var e1 = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0));
         var e2 = Edge.MakeLine(new Point3D(2, 0, 0), new Point3D(3, 0, 0));
-        Assert.Throws<ArgumentException>(() => Sweep(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 1, 0)), new ShapeList<Edge>([e1, e2])));
+        var swept = Sweep(Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 1, 0)), new ShapeList<Edge>([e1, e2]));
+        Assert.Equal(ModelingDiagnostics.PathNotJoined, swept.Error!.Code);
     }
 }

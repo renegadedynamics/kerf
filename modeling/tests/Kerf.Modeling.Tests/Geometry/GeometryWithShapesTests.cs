@@ -200,7 +200,7 @@ public class PlaneWithShapesTests
         var plate = new Box(4, 4, 2);
         var b = Ops.Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 0.5).Value;
         var top = b.Faces().OrderBy(Axis.Z)[^1];
-        var reference = top.Edges().Where(GeomType.Circle).GroupBy(Axis.X)[^1].OrderBy(Axis.Y)[0].ArcCenter;
+        var reference = top.Edges().Where(GeomType.Circle).GroupBy(Axis.X)[^1].OrderBy(Axis.Y)[0].ArcCenter!.Value;
         var pln = new Plane(top, xDir: new Vector3D(0, 1, 0)).ShiftOrigin(reference);
         var p = b - Ops.Extrude(pln * (new Pos(0.5, 0.5) * new Rectangle(2, 2, align: Align.Min)), -1).Value;
         Check.AlmostEqual(b.Volume - 2 * 2 * 1, p.Volume, 5);

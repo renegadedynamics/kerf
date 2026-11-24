@@ -253,7 +253,7 @@ public static partial class Shape2DExtensions
         /// A curved surface offset by exactly its radius of curvature collapses and is rejected. Offsetting further turns the
         /// surface inside out, which OCCT reports as success and isn't detected.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">The offset collapsed or failed.</exception>
+        /// <exception cref="ModelingException">The offset collapsed or failed (<see cref="ModelingDiagnostics.OffsetFailed"/>).</exception>
         internal Shape OffsetCore(double amount)
         {
             if (amount == 0)
@@ -276,7 +276,7 @@ public static partial class Shape2DExtensions
             if (self.AsShape().TryAs<Face>(out _) && result.Faces().Count == 1)
                 result = result.Faces()[0];
             if (result.Area <= Constants.Tolerance)
-                throw new InvalidOperationException($"Offsetting by {amount} collapsed the {typeof(TSelf).Name} onto itself");
+                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"Offsetting by {Formatting.Number(amount)} collapsed the {typeof(TSelf).Name} onto itself.");
             return result;
         }
     }

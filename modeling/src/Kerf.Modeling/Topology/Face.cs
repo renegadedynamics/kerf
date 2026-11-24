@@ -68,7 +68,8 @@ public static partial class FaceExtensions
         /// or towards points around the outline) are tested by splitting the face along each and mirroring one half onto the
         /// other.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The face is empty or isn't planar.</exception>
+        /// <remarks>A face that isn't planar has none here: the list is empty (the question isn't asked of curved faces).</remarks>
+        /// <exception cref="InvalidOperationException">The face is empty.</exception>
         public IReadOnlyList<Axis> AxesOfSymmetry
         {
             get
@@ -76,7 +77,7 @@ public static partial class FaceExtensions
                 if (self.IsEmpty)
                     throw new InvalidOperationException("An empty face has no axes of symmetry.");
                 if (self.IsPlanar is null)
-                    throw new InvalidOperationException("Only a planar face has axes of symmetry.");
+                    return [];
                 var cog = self.Center();
                 var normal = self.NormalAt();
                 var innerWires = self.InnerWires();
@@ -376,10 +377,9 @@ public static partial class FaceExtensions
         }
 
         /// <summary>
-        /// The centre of the face: by default its geometric centre, which for a planar face is its centre of mass and
-        /// otherwise the middle of its parameter range.
+        /// The centre of the face, as the other forms of <c>Center</c>: by default its geometric centre, which for a planar face
+        /// is its centre of mass and otherwise the middle of its parameter range.
         /// </summary>
-        /// <summary>As the other forms of <c>Center</c>.</summary>
         internal Point3D CenterOfFace(CenterOf centerOf)
         {
             self.NeedsGeometry("center");
@@ -415,7 +415,7 @@ public static partial class FaceExtensions
         private (double U, double V) NearestParameters(Point3D point)
         {
             if (!self.AsSurface().TryProjectNearest(point, out var nearest))
-                throw new InvalidOperationException("The point can't be projected onto the face's surface");
+                throw Failures.Expected(DiagnosticCode.NotConverged, "The point couldn't be projected onto the face's surface.", shapes: self);
             return (nearest.U, nearest.V);
         }
 
@@ -556,8 +556,7 @@ public static partial class FaceExtensions
         {
             var made = self.WithHoles(interiorWires.Select(w => w), checkResult: false);
             if (!made.TryGetValue(out var holed))
-                throw new InvalidOperationException("The inner wires can't be added as holes to the non-planar face.",
-                                                    Failures.Failed(made.Diagnostics));
+                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The inner wires can't be added as holes to the face.", made);
             return Failures.Valid(holed.Fix(), "The face with holes");
         }
 
@@ -707,7 +706,8 @@ public static partial class FaceExtensions
         /// <summary>
         /// A possibly non-planar face bounded by a wire (or edges), optionally refined by points on the surface, with holes.
         /// </summary>
-        /// <exception cref="InvalidOperationException">OCCT can't build the face, or it isn't valid.</exception>
+        /// <exception cref="ArgumentException">An edge of the exterior is empty, or there are none.</exception>
+        /// <exception cref="ModelingException">The face can't be built, or isn't valid (<see cref="ModelingDiagnostics.FaceFailed"/>).</exception>
         public static Face MakeSurface(IEnumerable<Edge> exterior, IEnumerable<Point3D>? surfacePoints = null, IEnumerable<Wire>? interiorWires = null)
         {
             var edges = exterior.ToList();
@@ -728,7 +728,7 @@ public static partial class FaceExtensions
             }
             face = face.Fix();
             if (!face.IsValid)
-                throw new InvalidOperationException("non planar face is invalid");
+                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The non-planar face made from the exterior isn't valid.", shapes: face);
             return face;
         }
 
@@ -765,6 +765,8 @@ public static partial class FaceExtensions
         /// A possibly non-planar patch bounded by edges, each optionally tangent (or curvature) continuous with a support face,
         /// optionally refined by points on the surface.
         /// </summary>
+        /// <exception cref="ArgumentException">No edge constraints are given.</exception>
+        /// <exception cref="ModelingException">The patch can't be built, or isn't valid (<see cref="ModelingDiagnostics.FaceFailed"/>).</exception>
         public static Face MakeSurfacePatch(IEnumerable<(Edge Edge, Face Face, ContinuityLevel Continuity)>? edgeFaceConstraints = null,
                                             IEnumerable<Edge>? edgeConstraints = null, IEnumerable<Point3D>? pointConstraints = null)
         {
@@ -782,7 +784,7 @@ public static partial class FaceExtensions
             var options = FillOptions.Default with { Points = [.. (pointConstraints ?? []).Select(p => p)] };
             var result = FaceExtensions.BuildFilling(boundaries, options, "Error building non-planar face with provided constraints").Fix();
             if (!result.IsValid || result.IsEmpty)
-                throw new InvalidOperationException("Non planar face is invalid");
+                throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The non-planar face made from the constraints isn't valid, or is empty.");
             return result;
         }
 
@@ -807,7 +809,7 @@ public static partial class FaceExtensions
                     ShapeType.Face => [(Face)top],
                     ShapeType.Shell => top.Faces(),
                     ShapeType.Solid => new ShapeList<Face>(TopoUtil.Entities(top, ShapeType.Face).Select(f => (Face)f)),
-                    _ => throw new InvalidOperationException($"SewedShape returned a {TopoUtil.TypeName(top)} which was unexpected"),
+                    _ => throw Failures.Expected(ModelingDiagnostics.FaceFailed, $"Sewing the faces made a {TopoUtil.TypeName(top)}, not faces or shells.", shapes: top),
                 });
             }
             return groups;
@@ -840,8 +842,9 @@ public static partial class FaceExtensions
         /// untrimmed, where that face places it), or on the plane the wires lie in when no surface is given. The wires must
         /// lie on the surface; they aren't projected onto it.
         /// </summary>
-        /// <exception cref="ArgumentException">A wire isn't closed, the wires aren't planar (without a surface), or the surface is empty.</exception>
-        /// <exception cref="InvalidOperationException">The wires don't lie on the surface.</exception>
+        /// <exception cref="ArgumentException">A wire isn't closed, or the surface is empty.</exception>
+        /// <exception cref="ModelingException">The wires aren't planar (without a surface), <see cref="ModelingDiagnostics.NotPlanar"/>;
+        /// or they bound no single face, or don't lie on the surface, <see cref="ModelingDiagnostics.FaceFailed"/>.</exception>
         public static Face Make(Wire outerWire, IEnumerable<Wire>? innerWires = null, Face? surface = null) => FaceExtensions.MakeFromWires(outerWire, innerWires, surface);
     }
 
@@ -875,11 +878,11 @@ public static partial class FaceExtensions
     {
         // OCCT's filling of no boundary isn't done; the kernel's refuses the argument
         if (boundaries.Count == 0)
-            throw new InvalidOperationException(error);
+            throw new ArgumentException(error);
         // The callers fix the face and check it
         var filled = Surfaces.Fill(boundaries, options with { CheckResult = false });
         if (!filled.TryGetValue(out var face))
-            throw new InvalidOperationException(error, Failures.Failed(filled.Diagnostics));
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, error, filled.Diagnostics);
         return face.Shape;
     }
 
@@ -895,8 +898,7 @@ public static partial class FaceExtensions
         // The caller fixes the face and checks it
         var made = surfaceFace.WithHoles(holes, checkResult: false);
         if (!made.TryGetValue(out var face))
-            throw new InvalidOperationException("The inner wires can't be added as holes to the non-planar face.",
-                                                Failures.Failed(made.Diagnostics));
+            throw Failures.Expected(ModelingDiagnostics.FaceFailed, "The inner wires can't be added as holes to the non-planar face.", made);
         return face;
     }
 

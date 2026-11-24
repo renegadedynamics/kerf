@@ -421,11 +421,23 @@ public static partial class Operations
         if (hullEdges.Count == 0)
             return new Sketch();   // a hull of no edges is nothing
 
-        var hull = Wire.MakeConvexHull(hullEdges);
-        // Edges along one line have a hull that doesn't close, which bounds no face
-        if (!hull.IsClosed)
+        Shape[] given = [.. hullEdges.Select(e => (Shape)e)];
+        Wire hull;
+        try
+        {
+            // Through Doing, so the kernel's own failure (its null object) is the layer's to catch
+            hull = Failures.Doing(() => "hull", () => Wire.MakeConvexHull(hullEdges));
+        }
+        catch (ModelingException e)
+        {
+            // Edges of next to no size have no hull the kernel can make: said as the hull's failure, the kernel's after it
+            throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges couldn't be made: they have next to no size.",
+                                    e.Diagnostics, e, given);
+        }
+        // Edges along one line have a hull that runs there and back, closed or not: it bounds no face, or one of no area
+        if (!hull.IsClosed || AlongOneLine(hull))
             throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges bounds no face: they lie along one line.",
-                                    shapes: [.. hullEdges.Select(e => (Shape)e)]);
+                                    shapes: given);
         var pendingFace = Face.Make(hull);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
@@ -434,6 +446,19 @@ public static partial class Operations
 
     /// <inheritdoc cref="MakeHull(IEnumerable{Edge})"/>
     public static Result<Sketch> MakeHull(Edge edge) => MakeHull([edge]);
+
+    // Whether a hull is straight lines whose corners all lie on one line, within the tolerance or a billionth of its size
+    private static bool AlongOneLine(Wire hull)
+    {
+        if (hull.Edges().Any(e => e.GeomType != GeomType.Line))
+            return false;
+        var points = hull.Vertices().Select(v => v.Point).ToList();
+        var a = points[0];
+        var b = points.MaxBy(p => (p - a).Magnitude);
+        var along = b - a;
+        double length = along.Magnitude, within = Constants.Tolerance + 1e-9 * length;
+        return length <= within || points.All(p => (p - a).Cross(along).Magnitude / length <= within);
+    }
 
     // ---- trace ----
 
@@ -444,9 +469,13 @@ public static partial class Operations
     /// <returns>The faces, in a sketch (nothing to trace gives an empty one), or a failure where the sweep or the fuse
     /// can't be built, with the kernel's code.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="lineWidth"/> isn't a positive number.</exception>
     public static Result<Sketch> Trace(IEnumerable<Shape> lines, double lineWidth = 1)
     {
         ArgumentNullException.ThrowIfNull(lines);
+        // A width of nothing, or less, traces nothing a caller could mean: misuse, checked before any geometry
+        if (!(lineWidth > 0) || double.IsInfinity(lineWidth))
+            throw new ArgumentOutOfRangeException(nameof(lineWidth), lineWidth, "A trace's line width must be a positive number.");
         return Failures.TryWarned(null, () => TraceOrThrow(lines, lineWidth));
     }
 

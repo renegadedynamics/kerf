@@ -420,10 +420,24 @@ public partial class Part : ModelShape
     /// if the edges say nothing. <see cref="Shape3DExtensions.MaxFillet"/> finds the largest that builds.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
-    public global::Kerf.Fillets.SizeLimit? FilletSizeLimit(IEnumerable<Edge> edges)
+    /// <exception cref="ArgumentException">No edges are given.</exception>
+    /// <exception cref="InvalidOperationException">The part is empty.</exception>
+    /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>,
+    /// as <c>Fillet</c> fails), carrying it.</exception>
+    public global::Kerf.Fillets.SizeLimit? FilletSizeLimit(IEnumerable<Edge> edges) =>
+        global::Kerf.Fillets.FilletOperations.FilletSizeLimit(Shape, OwnEdges(edges, "to fillet"));
+
+    // The edges, checked as Fillet checks them: another copy's are the selection's failure, not the kernel's argument error
+    private List<Edge> OwnEdges(IEnumerable<Edge> edges, string purpose)
     {
         ArgumentNullException.ThrowIfNull(edges);
-        return Shape.IsNull ? null : global::Kerf.Fillets.FilletOperations.FilletSizeLimit(Shape, edges);
+        this.NeedsGeometry("edges");
+        var list = edges.ToList();
+        if (list.Count == 0)
+            throw new ArgumentException("No edges are given.", nameof(edges));
+        if (Failures.Foreign(Edges().Select(e => (Shape)e), list, "edge", purpose) is { } foreign)
+            throw foreign;
+        return list;
     }
 
     /// <summary>
@@ -432,11 +446,12 @@ public partial class Part : ModelShape
     /// <see cref="Shape3DExtensions.MaxChamfer"/> finds the largest that builds.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
-    public global::Kerf.Fillets.SizeLimit? ChamferSizeLimit(IEnumerable<Edge> edges)
-    {
-        ArgumentNullException.ThrowIfNull(edges);
-        return Shape.IsNull ? null : global::Kerf.Fillets.FilletOperations.ChamferSizeLimit(Shape, edges);
-    }
+    /// <exception cref="ArgumentException">No edges are given.</exception>
+    /// <exception cref="InvalidOperationException">The part is empty.</exception>
+    /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>),
+    /// carrying it.</exception>
+    public global::Kerf.Fillets.SizeLimit? ChamferSizeLimit(IEnumerable<Edge> edges) =>
+        global::Kerf.Fillets.FilletOperations.ChamferSizeLimit(Shape, OwnEdges(edges, "to chamfer"));
 }
 
 /// <summary>

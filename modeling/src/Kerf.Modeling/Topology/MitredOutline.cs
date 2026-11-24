@@ -135,7 +135,9 @@ internal sealed class MitredOutline
                 sides.Add(new(false, p0.X, p0.Y, p1.X, p1.Y, Distance((p0.X, p0.Y), (p1.X, p1.Y)), t0.X, t0.Y, 0, 0, 0, 0));
             else
             {
-                var (centre, radius) = (e.ArcCenter, e.Radius);
+                // Read as an arc, the edge is a circle's, so it has a centre and a radius
+                var (centre, radius) = (e.ArcCenter ?? throw new InvalidOperationException("A mitred outline's arc has no centre."),
+                                        e.Radius ?? throw new InvalidOperationException("A mitred outline's arc has no radius."));
                 // The sweep, signed as the travel turns: left (anticlockwise) where the centre lies to its left
                 var left = t0.X * (centre.Y - p0.Y) - t0.Y * (centre.X - p0.X) > 0;
                 var length = e.Length;

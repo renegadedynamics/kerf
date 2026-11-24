@@ -111,13 +111,13 @@ public class CurveObjectTests
     public void EllipticalStartArc()
     {
         var a = new EllipticalStartArc(new Point3D(1, 1, 0), new Vector3D(0, 1, 0), 3, 1, 90, majorAxisDir: new Vector3D(1, 1, 0));
-        Check.AlmostEqual(new Point3D(-1.2360679775, -0.7888543819998, 0), a.Edge.ArcCenter, 5);
+        Check.AlmostEqual(new Point3D(-1.2360679775, -0.7888543819998, 0), a.Edge.ArcCenter!.Value, 5);
         // On BuildLine(Plane.XZ)
-        Check.AlmostEqual(new Point3D(-1.2360679775, 0, -0.7888543819998), (Plane.XZ * a).Edge.ArcCenter, 5);
+        Check.AlmostEqual(new Point3D(-1.2360679775, 0, -0.7888543819998), (Plane.XZ * a).Edge.ArcCenter!.Value, 5);
         Check.IsShape(a);
 
         var b = new EllipticalStartArc(new Point3D(0, 1, 0), new Vector3D(-1, 0, 0), 5, 1, 180, startAngle: 90);
-        Check.AlmostEqual(new Point3D(0, 0, 0), b.Edge.ArcCenter, 5);
+        Check.AlmostEqual(new Point3D(0, 0, 0), b.Edge.ArcCenter!.Value, 5);
         Check.AlmostEqual(new Point3D(0, -1, 0), b.PositionAt(1), 5);
 
         var e = Assert.Throws<ArgumentException>(() => new EllipticalStartArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 5, 3, 90));

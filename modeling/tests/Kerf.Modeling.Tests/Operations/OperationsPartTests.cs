@@ -181,15 +181,17 @@ public class OperationsPartTests
         Check.AlmostEqual(0, rib.Bounds().Min.Z, 6);
         Check.AlmostEqual(7 - Math.Sqrt(36 - 25), rib.Bounds().Max.Z, 4);
         Check.AlmostEqual(72.302, rib.Volume, 2);
-        var e = Assert.Throws<ArgumentException>(() => Extrude(cross, Until.Next, body).Value);
-        Assert.Contains("does not cut the extrusion", e.Message);
+        var failed = Extrude(cross, Until.Next, body);
+        Assert.Equal(ModelingDiagnostics.LimitNotReached, failed.Error!.Code);
+        Assert.Contains("doesn't cut it", failed.Error.Message);
     }
 
     [Fact]
     public void ExtrudeUntilErrors()
     {
-        Assert.Throws<ArgumentException>(() =>
-            Extrude(new Rectangle(1, 1), Until.Next, new Pos(0, 0, -10) * new Box(1, 1, 1), new ExtrudeOptions { Direction = new Vector3D(0, 0, 1) }));
+        // Away from the target: a failed result with its code, where it threw ArgumentException
+        var missed = Extrude(new Rectangle(1, 1), Until.Next, new Pos(0, 0, -10) * new Box(1, 1, 1), new ExtrudeOptions { Direction = new Vector3D(0, 0, 1) });
+        Assert.Equal(ModelingDiagnostics.LimitNotReached, missed.Error!.Code);
     }
 
     [Fact]

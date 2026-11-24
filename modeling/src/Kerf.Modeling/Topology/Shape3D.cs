@@ -223,12 +223,18 @@ public static partial class Shape3DExtensions
         /// open it; with no faces, a closed hollow solid. The shorthand of <see cref="Operations.Hollow"/>, which returns the
         /// failure this throws.
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is neither Kind.Arc nor Kind.Intersection.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is neither Kind.Arc nor Kind.Intersection, or
+        /// <paramref name="thickness"/> is zero or not a number.</exception>
+        /// <exception cref="InvalidOperationException">The shape is empty.</exception>
         /// <exception cref="ModelingException">The shell can't be built (<see cref="ModelingDiagnostics.OffsetFailed"/>, or the
         /// kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c>, saying what fits); or a face isn't this shape's own
         /// (<see cref="ModelingDiagnostics.ForeignSelection"/>).</exception>
         public Shape Hollow(IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, Kind kind = Kind.Arc)
         {
+            // Nothing to hollow, or a thickness that isn't one, is misuse, checked before any geometry
+            self.NeedsGeometry("shell to hollow");
+            if (!double.IsFinite(thickness) || thickness == 0)
+                throw new ArgumentOutOfRangeException(nameof(thickness), thickness, "A hollow's thickness must be a non-zero number.");
             var faceList = faces?.ToList() ?? [];
             if (kind is not (Kind.Arc or Kind.Intersection))
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is Kind.Arc or Kind.Intersection.");

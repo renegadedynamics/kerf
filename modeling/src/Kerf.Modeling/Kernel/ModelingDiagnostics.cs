@@ -86,7 +86,10 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode LoopNotClosed { get; } = new("modeling.loop-not-closed");
 
-    /// <summary>An arc or line meant to end at a limit, or at another curve, never meets it: <c>modeling.limit-not-reached</c>.</summary>
+    /// <summary>
+    /// An arc or line meant to end at a limit, or at another curve, never meets it; or an extrusion up to a target doesn't
+    /// reach it, or the surface it reaches doesn't cut it: <c>modeling.limit-not-reached</c>.
+    /// </summary>
     public static DiagnosticCode LimitNotReached { get; } = new("modeling.limit-not-reached");
 
     /// <summary>
@@ -159,6 +162,26 @@ public static class ModelingDiagnostics
     /// that meets it fails with <see cref="SelectorNotApplicable"/>.
     /// </summary>
     public static DiagnosticCode NotMeasurable { get; } = new("modeling.not-measurable");
+
+    /// <summary>
+    /// Curves that must lie in one plane to make a face (<see cref="Operations.MakeFace(IEnumerable{Shape})"/>, <c>Face.Make</c>
+    /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>.
+    /// </summary>
+    public static DiagnosticCode NotPlanar { get; } = new("modeling.not-planar");
+
+    /// <summary>
+    /// A face couldn't be made from wires that are closed and planar (or on the surface given): they bound more than one face,
+    /// or don't lie on the surface, or the kernel refused them: <c>modeling.face-failed</c>, the kernel's error after it.
+    /// </summary>
+    public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
+
+    /// <summary>An extrusion up to a target made nothing, or something that isn't a face or shell where it met the target:
+    /// <c>modeling.extrude-failed</c>.</summary>
+    public static DiagnosticCode ExtrudeFailed { get; } = new("modeling.extrude-failed");
+
+    /// <summary>A sweep's path edges don't join end to end into one wire; they are the diagnostic's shapes:
+    /// <c>modeling.path-not-joined</c>.</summary>
+    public static DiagnosticCode PathNotJoined { get; } = new("modeling.path-not-joined");
 
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");

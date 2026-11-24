@@ -111,8 +111,6 @@ public class OneWayToFailTests
         Assert.Equal(10, largest.Value, 6);
         Assert.Equal(10, box.FilletSizeLimit(top)!.Value.Value, 9);
         Assert.Equal(10, box.ChamferSizeLimit(top)!.Value.Value, 9);
-        // Another shape's edges are misuse, as the kernel's limit says
-        Assert.ThrowsAny<ArgumentException>(() => new Box(20, 20, 20).FilletSizeLimit(top));
     }
 
     // ---- importers: options and the token last, one return type ----
@@ -133,5 +131,91 @@ public class OneWayToFailTests
         var garbage = new MemoryStream("ISO-10303-21;\nHEADER;\ngarbage"u8.ToArray());
         var named = Importers.ImportStep(garbage, new ImportOptions { Name = "the bracket" });
         Assert.StartsWith("Could not import the bracket:", named.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // ---- the review's round: failures that threw ----
+
+    [Fact]
+    public void A_hull_of_collinear_edges_fails_with_its_code()
+    {
+        // Two or three lines along one line made a closed there-and-back hull, a "valid" face of no area
+        Edge[] two = [Edge.MakeLine(P(0, 0), P(5, 0)), Edge.MakeLine(P(6, 0), P(10, 0))];
+        Edge[] three = [.. two, Edge.MakeLine(P(-3, 0), P(-1, 0))];
+        Assert.Equal(ModelingDiagnostics.HullFailed, MakeHull(two).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.HullFailed, MakeHull(three).Error!.Code);
+        Assert.Equal(3, MakeHull(three).Error!.Shapes.Length);
+        // An edge of next to no size: the hull's code, not the kernel's null object
+        Assert.Equal(ModelingDiagnostics.HullFailed, MakeHull(Edge.MakeLine(P(0, 0), P(1e-9, 0))).Error!.Code);
+    }
+
+    [Fact]
+    public void A_face_of_a_loop_that_isnt_planar_is_a_failed_result()
+    {
+        Curve bent = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 5), new Point3D(0, 10, 0)], close: true);
+        var made = MakeFace(bent);
+        Assert.Equal(ModelingDiagnostics.NotPlanar, made.Error!.Code);
+        Assert.Equal("modeling.not-planar", made.Error.Code.Value);
+        // The shorthand throws the same, as the layer's one exception
+        Assert.Equal(ModelingDiagnostics.NotPlanar, Assert.Throws<ModelingException>(() => Face.Make(bent.Wires()[0])).Error.Code);
+    }
+
+    [Fact]
+    public void An_extrusion_up_to_a_target_it_misses_is_a_failed_result()
+    {
+        var target = new Pos(100, 0, 0) * new Box(10, 10, 10);
+        var made = Extrude(new Rectangle(4, 4), Until.Next, target);
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.LimitNotReached, made.Error!.Code);
+    }
+
+    [Fact]
+    public void A_sweep_along_edges_that_dont_join_is_a_failed_result()
+    {
+        Edge[] apart = [Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10)), Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(0, 0, 30))];
+        var swept = Sweep([new Circle(1)], apart);
+        Assert.Equal(ModelingDiagnostics.PathNotJoined, swept.Error!.Code);
+    }
+
+    [Fact]
+    public void Queries_with_no_answer_are_null()
+    {
+        Assert.Null(Edge.MakeLine(P(0, 0), P(1, 0)).ArcCenter);
+        Assert.Equal(new Point3D(0, 0, 0), Edge.MakeCircle(2).ArcCenter!.Value);
+        Assert.Empty(new Cylinder(5, 10).Faces().Where(GeomType.Cylinder)[0].AxesOfSymmetry);
+        var sheet = Face.MakeRect(10, 10);
+        Assert.Null(sheet.ConvexityOf(sheet.Edges()[0]));
+        var cube = new Box(1, 1, 1);
+        Assert.Equal(Convexity.Convex, cube.ConvexityOf(cube.Edges()[0]));
+        Assert.Null(new Helix(10, 20, 3).Edges()[0].Normal());
+        Assert.NotNull(Edge.MakeCircle(2).Normal());
+        // An empty edge is misuse, as its centre is
+        Assert.Throws<InvalidOperationException>(() => new Edge().Radius);
+        Assert.Throws<InvalidOperationException>(() => new Edge().Center(CenterOf.Mass));
+    }
+
+    [Fact]
+    public void Vertices_in_common_are_the_vertex_where_they_meet()
+    {
+        var a = Vertex.Make(new Point3D(1, 2, 3));
+        Assert.True(((Shape)(a & Vertex.Make(new Point3D(1, 2, 3)))).IsSame(a));
+        Assert.True(TopoUtilIsNothing(a & Vertex.Make(new Point3D(5, 2, 3))));
+    }
+
+    private static bool TopoUtilIsNothing(Shape shape) => shape.IsNull || shape.IsEmpty;
+
+    [Fact]
+    public void Misuse_throws_and_failures_are_results()
+    {
+        var box = new Box(20, 20, 20);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, 0));
+        Assert.Throws<InvalidOperationException>(() => Hollow(new Part(), -1));
+        var line = Edge.MakeLine(P(0, 0), P(10, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, -1));
+        // Another copy's edges are the selection's failure, as Fillet's are
+        var copy = new Box(20, 20, 20);
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, Assert.Throws<ModelingException>(() => box.FilletSizeLimit(copy.Edges())).Error.Code);
+        Assert.Throws<InvalidOperationException>(() => new Part().FilletSizeLimit(box.Edges()));
     }
 }

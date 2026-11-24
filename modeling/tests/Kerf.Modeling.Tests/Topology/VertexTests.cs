@@ -53,7 +53,7 @@ public class VertexTests
 
     [Fact]
     public void NoIntersect() =>
-        Assert.Throws<NotSupportedException>(() => Vertex.Make(1, 2, 3) & Vertex.Make(5, 6, 7));
+        Assert.True((Vertex.Make(1, 2, 3) & Vertex.Make(5, 6, 7)).IsNull);   // apart, they have nothing in common
 
     [Fact]
     public void ALoneVertexHasNothingToClassifyAgainst()
@@ -86,7 +86,7 @@ public class EdgeWireSmokeTests
         var circle = Edge.MakeCircle(2);
         Check.AlmostEqual(2, circle.Radius!.Value);
         Check.AlmostEqual(4 * Math.PI, circle.Length);
-        Check.AlmostEqual(new Point3D(0, 0, 0), circle.ArcCenter);
+        Check.AlmostEqual(new Point3D(0, 0, 0), circle.ArcCenter!.Value);
         Assert.True(circle.IsClosed);
         var arc = Edge.MakeCircle(1, startAngle: 0, endAngle: 90);
         Check.AlmostEqual(new Point3D(1, 0, 0), arc.StartPoint());

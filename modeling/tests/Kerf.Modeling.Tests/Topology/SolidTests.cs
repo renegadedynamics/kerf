@@ -446,8 +446,9 @@ public class SolidDraftTests
     {
         // Unsupported face geometry is rejected: a toroidal face
         var torus = Solid.MakeTorus(5, 1);
-        var e = Assert.Throws<ArgumentException>(() => torus.Draft([torus.Faces()[0]], _neutralPlane, 5));
-        Assert.Contains("unsupported geometry type", e.Message);
+        var e = Assert.Throws<ModelingException>(() => torus.Draft([torus.Faces()[0]], _neutralPlane, 5));
+        Assert.Equal(ModelingDiagnostics.DraftFailed, e.Error.Code);
+        Assert.Contains("a draft takes planes, cylinders and cones only", e.Message);
     }
 
     [Fact]

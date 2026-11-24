@@ -75,8 +75,42 @@
   `ArithmeticException`.
 - **The shorthands' failures are `ModelingException`:** `Triangulate`'s was already (the guide said
   `InvalidOperationException`); `Offset3D`'s and `Hollow`'s "made no shape" were plain `InvalidOperationException`s
-  (decision 4106). `MakeHull` of edges along one line fails with `modeling.hull-failed`, where it threw
-  `ArgumentException` "Face can only be created with closed wires".
+  (decision 4106). `MakeHull` of edges along one line (one, or several whose hull runs there and back) fails with
+  `modeling.hull-failed`, where it threw `ArgumentException` "Face can only be created with closed wires" or succeeded
+  with a face of no area; of edges of next to no size, with `modeling.hull-failed` where it failed with the kernel's
+  `engine.null-object`.
+- **Breaking: more failures that threw .NET's exceptions are coded** (decisions 4105 and 4113). New:
+  `modeling.not-planar`, `modeling.face-failed`, `modeling.extrude-failed`, `modeling.path-not-joined`
+  (`ModelingDiagnostics.NotPlanar`, `FaceFailed`, `ExtrudeFailed`, `PathNotJoined`).
+  - `MakeFace` of a closed loop that isn't planar fails with `modeling.not-planar`; `Face.Make` throws it as a
+    `ModelingException` (it threw `ArgumentException` "wires not planar"), and `modeling.face-failed` where the wires
+    bound no single face or don't lie on the surface (it threw `ArgumentException` or `InvalidOperationException`).
+    `Face.MakeSurface`, `MakeSurfacePatch`, `MakeHoles` and `SewFaces` throw `modeling.face-failed` too, and
+    `MakeSurfacePatch` given no constraints throws `ArgumentException` (misuse; it threw `InvalidOperationException`).
+  - `Extrude(…, Until, target)` fails with `modeling.limit-not-reached` where the extrusion misses the target or the
+    surface it reaches doesn't cut it (it threw `ArgumentException`), and `modeling.extrude-failed` where it made nothing.
+  - `Sweep` along edges that don't join end to end fails with `modeling.path-not-joined` (it threw `ArgumentException`).
+  - `Solid.Draft` of a face that isn't a plane, cylinder or cone throws `modeling.draft-failed` as a `ModelingException`.
+  - An edge's or face's parameter search that doesn't converge (`ParamAtPoint`, the projection) throws the kernel's
+    `numerics.not-converged` as a `ModelingException`; a polyline whose segments don't make one wire,
+    `modeling.object-failed`; `ConstrainedLines`' no-solution, `modeling.no-solution`; a 2D offset that collapses,
+    `modeling.offset-failed`.
+  **What a caller does:** read the result, or catch `ModelingException`.
+- **Breaking: more queries with no answer are null** (decision 4113): `Edge.ArcCenter` is `Point3D?` (null for an edge
+  that isn't on a circle or ellipse; it threw), a non-planar face's `AxesOfSymmetry` is empty (it threw),
+  `ConvexityOf(Edge)` is `Convexity?` (null for an edge on one face only or on more than two; it threw), and a curve's
+  `Normal()` is `Vector3D?` (null for a curve not in a plane, a helix; it threw). An empty edge's or wire's `Radius` is
+  misuse, `InvalidOperationException`, as its `Center` is. **What a caller does:** test for null.
+- **`Vertex & Vertex` is defined** (decision 4113): the vertex where they meet, or nothing; it threw
+  `NotSupportedException`.
+- **Misuse throws before an operation runs** (decision 4113): `Hollow` (both forms) of a thickness that is zero or not a
+  number throws `ArgumentOutOfRangeException`, and of an empty part `InvalidOperationException` (they failed with
+  `kernel.invalid-argument` or `modeling.offset-failed`); `Trace` of a width that isn't positive throws
+  `ArgumentOutOfRangeException` (zero threw `ArgumentException`, a negative width succeeded). `Part.FilletSizeLimit` and
+  `ChamferSizeLimit` of another copy's edges throw `ModelingException` with `modeling.foreign-selection`, as `Fillet`
+  fails, rather than the kernel's argument error.
+- **`Selector.For` passes over a selector it found that then doesn't apply** (decision 4101), where it threw: it gives
+  the others.
 - **The API record prints generic constraints, tuple element names and a type parameter's `?` exactly** (decision 4112):
   `Result<T>.Value` is `T`, not `T?`; `IsInside<TSelf>(…) where TSelf : IShape3D`; `(double Major, double Minor)? Radii`.
   No API changed with it.

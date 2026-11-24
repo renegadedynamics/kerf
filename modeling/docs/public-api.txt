@@ -302,7 +302,7 @@ public static class Kerf.Modeling.EdgeExtensions
   public static IReadOnlyList<Point3D> FindIntersections(this Edge self, double tolerance = 1E-06)
   public static IReadOnlyList<double> FindTangent(this Edge self, double angle)
   public static IShape1D Close(this Edge self)
-  public static Point3D get_ArcCenter(Edge self)
+  public static Point3D? get_ArcCenter(Edge self)
   public static ShapeList<Edge> ConnectedEdges(this Edge self, Shape parent, ContinuityLevel continuity = ContinuityLevel.C0)
   public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Point3D center)
   public static ShapeList<Edge> MakeConstrainedArcs(Tangent tangencyOne, Tangent tangencyTwo, Tangent tangencyThree, Sagitta sagitta = Sagitta.Short)
@@ -788,6 +788,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode DraftFailed { get; }
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }
+  public static DiagnosticCode ExtrudeFailed { get; }
+  public static DiagnosticCode FaceFailed { get; }
   public static DiagnosticCode FilletFailed { get; }
   public static DiagnosticCode ForeignSelection { get; }
   public static DiagnosticCode HoleChangedSolids { get; }
@@ -805,8 +807,10 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode NoSolution { get; }
   public static DiagnosticCode NotCleaned { get; }
   public static DiagnosticCode NotMeasurable { get; }
+  public static DiagnosticCode NotPlanar { get; }
   public static DiagnosticCode ObjectFailed { get; }
   public static DiagnosticCode OffsetFailed { get; }
+  public static DiagnosticCode PathNotJoined { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SplineFailed { get; }
@@ -1301,9 +1305,9 @@ public static class Kerf.Modeling.Shape1DExtensions
   public static ShapeList<Edge> CurvatureComb<TSelf>(this TSelf self, int count = 100, double? maxToothSize = default) where TSelf : IShape1D
   public static ShapeList<IShape1D> Project<TSelf>(this TSelf self, Face face, Vector3D direction, bool closest = true) where TSelf : IShape1D
   public static Vector3D DerivativeAt<TSelf>(this TSelf self, CurvePosition position, int order = 2, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
-  public static Vector3D Normal<TSelf>(this TSelf self) where TSelf : IShape1D
   public static Vector3D TangentAt<TSelf>(this TSelf self) where TSelf : IShape1D
   public static Vector3D TangentAt<TSelf>(this TSelf self, CurvePosition position, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
+  public static Vector3D? Normal<TSelf>(this TSelf self) where TSelf : IShape1D
   public static bool get_IsForward<TSelf>(TSelf self) where TSelf : IShape1D
   public static double ParamAt<TSelf>(this TSelf self, double position) where TSelf : IShape1D
   public static double ParamAtPoint<TSelf>(this TSelf self, Point3D point, bool normalize = true) where TSelf : IShape1D
@@ -1339,9 +1343,9 @@ public static class Kerf.Modeling.ShapeExtensions
   public static (double Mx, double My, double Mz) get_StaticMoments<TSelf>(TSelf self) where TSelf : IShape
   public static BoundingBox Bounds<TSelf>(this TSelf self, bool optimal = true) where TSelf : IShape
   public static Compound SingleCompound<TSelf>(this TSelf self) where TSelf : IShape
-  public static Convexity ConvexityOf<TSelf>(this TSelf self, Edge edge) where TSelf : IShape
   public static Convexity ConvexityOf<TSelf>(this TSelf self, Face face) where TSelf : IShape
   public static Convexity ConvexityOf<TSelf>(this TSelf self, Vertex vertex, Face? through = default) where TSelf : IShape
+  public static Convexity? ConvexityOf<TSelf>(this TSelf self, Edge edge) where TSelf : IShape
   public static Edge SingleEdge<TSelf>(this TSelf self) where TSelf : IShape
   public static Face SingleFace<TSelf>(this TSelf self) where TSelf : IShape
   public static GeomType get_GeomType<TSelf>(TSelf self) where TSelf : IShape
