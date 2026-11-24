@@ -41,6 +41,29 @@ internal static partial class SketchSolver
     /// </summary>
     internal static Outcome Run(SketchSystem system, double[] start)
     {
+        var outcome = Attempt(system, start);
+        if (Held(system.Rows, outcome))
+            return outcome;
+
+        // Failed from the drawing: from the drawing with each angle more than 45° from holding turned to hold, its first
+        // line, then its second (Turned); the first that holds is the solve's, else the drawing's failure stands. The
+        // steps of every attempt are counted
+        int steps = outcome.Steps;
+        foreach (bool first in (ReadOnlySpan<bool>)[true, false])
+        {
+            if (Turned(system.Rows, start, first) is not { } turned)
+                break;
+            var again = Attempt(system, turned);
+            steps += again.Steps;
+            if (Held(system.Rows, again))
+                return again with { Steps = steps };
+        }
+
+        return outcome with { Steps = steps };
+    }
+
+    private static Outcome Attempt(SketchSystem system, double[] start)
+    {
         var problem = Problem(system.Sketch, system.Rows, system.VariableCount, dragged: false);
         int m = problem.RowCount;
         var x = (double[])start.Clone();
@@ -53,6 +76,87 @@ internal static partial class SketchSolver
         if (MaxAbs(r) <= ConstrainedSketch.Tolerance)
             steps += Newton(problem, start, null, 0, Size(start), ref x, ref r, ref jacobian);
         return new(x, r, steps);
+    }
+
+    /// <summary>
+    /// The start turned for a solve that failed from the drawing, where an angle a row asks for is more than 45° from the
+    /// angle drawn (two lines drawn parallel, to be made perpendicular): each such row's first direction turned about its
+    /// middle to the nearer angle that holds it (<paramref name="first"/>), or its second (otherwise), keeping its length;
+    /// null if no row is so far. The angle's row, (c·cross(u, v) − s·dot(u, v))/|v| = |u|·sin(φ − θ), falls as fast by
+    /// shrinking u as by turning it, and from a quarter turn away by shrinking alone, so the solve met it by collapsing a
+    /// line: the nearest way, but never what was asked (Swarf's request 18). A turn keeps the lengths, and is tried only
+    /// once the solve has failed, so a sketch that solves from its drawing solves to the same bits. Only + − × ÷ and √
+    /// (decision 2482).
+    /// </summary>
+    private static double[]? Turned(Row[] rows, double[] start, bool first)
+    {
+        double[]? x = null;
+        foreach (var row in rows)
+        {
+            var t = row.T1;
+            if (t.Kind != TermKind.Angle || row.T2.Kind != TermKind.None || row.Constant != 0)
+                continue;
+            var at = x ?? start;
+            double ux = at[t.I1] - at[t.I0], uy = at[t.I1 + 1] - at[t.I0 + 1];
+            double vx = at[t.I3] - at[t.I2], vy = at[t.I3 + 1] - at[t.I2 + 1];
+            double lu = Math.Sqrt(ux * ux + uy * uy), lv = Math.Sqrt(vx * vx + vy * vy);
+            if (lu == 0 || lv == 0)
+                continue;
+            double c = t.D0, s = t.D1;
+            double off = c * (ux * vy - uy * vx) - s * (ux * vx + uy * vy);   // |u|·|v|·sin(φ − θ)
+            double along = c * (ux * vx + uy * vy) + s * (ux * vy - uy * vx); // |u|·|v|·cos(φ − θ)
+            if (!(Math.Abs(off) > Math.Abs(along)))
+                continue;
+            x ??= (double[])start.Clone();
+            if (first)
+            {
+                // u along v turned back by θ (φ = θ), or the opposite way (φ = θ + 180°), whichever is nearer u's own way
+                double wx = (c * vx + s * vy) / lv, wy = (c * vy - s * vx) / lv;
+                double sign = wx * ux + wy * uy >= 0 ? 1 : -1;
+                Place(x, t.I0, t.I1, sign * wx, sign * wy, lu);
+            }
+            else
+            {
+                // v along u turned on by θ, or the opposite way, whichever is nearer v's own way
+                double wx = (c * ux - s * uy) / lu, wy = (s * ux + c * uy) / lu;
+                double sign = wx * vx + wy * vy >= 0 ? 1 : -1;
+                Place(x, t.I2, t.I3, sign * wx, sign * wy, lv);
+            }
+        }
+
+        return x;
+
+        // The segment from a to b, about its middle, along the unit direction (dx, dy), of the length given
+        static void Place(double[] x, int a, int b, double dx, double dy, double length)
+        {
+            double mx = 0.5 * x[a] + 0.5 * x[b], my = 0.5 * x[a + 1] + 0.5 * x[b + 1];
+            double hx = 0.5 * length * dx, hy = 0.5 * length * dy;
+            x[a] = mx - hx;
+            x[a + 1] = my - hy;
+            x[b] = mx + hx;
+            x[b + 1] = my + hy;
+        }
+    }
+
+    // Whether a solve's end holds: every residual within the tolerance, and every direction an angle's row reads of a length
+    // (a line collapsed to meet an angle is the failure a turned start is tried for)
+    private static bool Held(Row[] rows, Outcome outcome)
+    {
+        if (!(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance))
+            return false;
+        var x = outcome.X;
+        foreach (var row in rows)
+        {
+            var t = row.T1;
+            if (t.Kind != TermKind.Angle)
+                continue;
+            double ux = x[t.I1] - x[t.I0], uy = x[t.I1 + 1] - x[t.I0 + 1];
+            double vx = x[t.I3] - x[t.I2], vy = x[t.I3 + 1] - x[t.I2 + 1];
+            if (!(Math.Sqrt(ux * ux + uy * uy) > ConstrainedSketch.Tolerance) || !(Math.Sqrt(vx * vx + vy * vy) > ConstrainedSketch.Tolerance))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -106,8 +210,10 @@ internal static partial class SketchSolver
         var hDiagonal = new double[n];
         var rhs = new double[n + m];
         int steps = 0;
+        var cancellation = Cancellation.Current;
         while (steps < MaxSteps)
         {
+            cancellation.ThrowIfCancellationRequested();
             steps++;
             Array.Fill(hDiagonal, damping);
             problem.Assemble(ldl, jacobian, hDiagonal, 1, null, x);
@@ -250,15 +356,17 @@ internal static partial class SketchSolver
 
         // 17B's diagnostics (sketching/docs/diagnostics.md): freedom, redundancy and flips; a conflict named on failure
         var diagnosis = SketchDiagnostics.Analyse(system, outcome, solved, Diagnose(system, outcome, largest, solved), depth);
-        var issue = diagnosis.Error;
-        ImmutableArray<SketchIssue> said = Degenerated(system.Sketch) is { } degenerated ? [.. diagnosis.Warnings, degenerated] : diagnosis.Warnings;
-        ImmutableArray<SketchIssue> issues = issue is null ? said : [issue, .. said];
+        var error = diagnosis.Error;
+        ImmutableArray<Diagnostic> warnings = [.. diagnosis.Warnings, .. SidesChosen(system)];
+        if (Degenerated(system.Sketch) is { } degenerated)
+            warnings = warnings.Add(degenerated);
+        // The solution holds the result's diagnostics, the same list in the same order: one set, read from either
+        ImmutableArray<Diagnostic> issues = error is null ? warnings : [.. warnings, error];
         var solution = new SketchSolution(solved, driven.ToImmutable(), residuals.MoveToImmutable(), outcome.Steps, issues,
                                           diagnosis.DegreesOfFreedom, diagnosis.FreeEntities);
-        ImmutableArray<Diagnostic> warnings = [.. said.Select(w => Diagnostic.Warning(w.Code, w.Message))];
-        return issue is null
-            ? Result<SketchSolution>.Success(solution, warnings)
-            : Result<SketchSolution>.Invalid(solution, Diagnostic.Error(issue.Code, issue.Message), warnings);
+        return error is null
+            ? Result<SketchSolution>.Success(solution, issues)
+            : Result<SketchSolution>.Invalid(solution, issues);
     }
 
     /// <summary>
@@ -292,16 +400,26 @@ internal static partial class SketchSolver
     }
 
     // The warning that reference geometry's projection degenerated, naming the entities in the sketch's order; null if none did
-    private static SketchIssue? Degenerated(ConstrainedSketch sketch)
+    private static Diagnostic? Degenerated(ConstrainedSketch sketch)
     {
         var degenerated = sketch.Entities.Where(e => e.Degenerated is not null).ToArray();
         if (degenerated.Length == 0)
             return null;
         string message = "Projected geometry degenerated: " + string.Join("; ", degenerated.Select(e => e.Degenerated)) + ".";
-        return new SketchIssue(Severity.Warning, SketchCodes.ProjectionDegenerate, message, [.. degenerated.Select(e => e.Id)]);
+        return Issue.Warning(SketchCodes.ProjectionDegenerate, message, degenerated.Select(e => e.Id));
     }
 
-    private static SketchIssue? Diagnose(SketchSystem system, Outcome outcome, double[] largest, ConstrainedSketch solved)
+    // A warning for each constraint drawn on neither side whose side the solve chose (Swarf's request 25), in the rows' order
+    private static IEnumerable<Diagnostic> SidesChosen(SketchSystem system) =>
+        system.ChosenSides.Select(c =>
+        {
+            string id = system.Owners[c.Owner];
+            string message = $"'{id}' is met on a side the solve chose: {c.Drawn}, so neither side was nearer. If it is meant to be on the other "
+                             + "side, draw it a little way off on that side.";
+            return Issue.Warning(SketchCodes.SideChosen, message, [id, .. c.Entities]);
+        });
+
+    private static Diagnostic? Diagnose(SketchSystem system, Outcome outcome, double[] largest, ConstrainedSketch solved)
     {
 
         // Not converged: the owners furthest from holding, the furthest first (ties in the solver's order)
@@ -313,7 +431,7 @@ internal static partial class SketchSolver
             string more = far.Length > 3 ? $" and {far.Length - 3} more" : "";
             string message = $"The sketch didn't converge: after {outcome.Steps} steps {far.Length} of its constraints were still more than "
                              + $"{Mm(ConstrainedSketch.Tolerance)} from holding, the furthest {named}{more}.";
-            return new SketchIssue(Severity.Error, SketchCodes.NotConverged, message, [.. far.Select(k => system.Owners[k])]);
+            return Issue.Error(SketchCodes.NotConverged, message, far.Select(k => system.Owners[k]));
         }
 
         // Collapsed geometry, in the sketch's order
@@ -327,7 +445,7 @@ internal static partial class SketchSolver
         if (collapsed.Count > 0)
         {
             string message = "The solved sketch has collapsed: " + string.Join("; ", collapsed.Select(c => $"'{c.Id}' {c.Why}")) + ".";
-            return new SketchIssue(Severity.Error, SketchCodes.Degenerate, message, [.. collapsed.Select(c => c.Id)]);
+            return Issue.Error(SketchCodes.Degenerate, message, collapsed.Select(c => c.Id));
         }
 
         // What no equation says
@@ -344,7 +462,7 @@ internal static partial class SketchSolver
         if (failed.Count > 0)
         {
             string message = "Every equation holds, but not every constraint: " + string.Join("; ", failed.Select(f => $"'{f.Id}' {f.Why}")) + ".";
-            return new SketchIssue(Severity.Error, SketchCodes.Unsatisfied, message, [.. failed.Select(f => f.Id)]);
+            return Issue.Error(SketchCodes.Unsatisfied, message, failed.Select(f => f.Id));
         }
 
         return null;

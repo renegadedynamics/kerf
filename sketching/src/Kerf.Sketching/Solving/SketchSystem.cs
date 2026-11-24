@@ -45,6 +45,13 @@ internal enum CheckKind : byte
     Unwritable,
 }
 
+/// <summary>
+/// A constraint that keeps the side it was drawn on, drawn on neither (within the tolerance), with a distance to meet that
+/// isn't zero, so the solve chose the side (Swarf's request 25): its owner, how it was drawn in words, and the entities
+/// concerned, by id.
+/// </summary>
+internal readonly record struct ChosenSide(int Owner, string Drawn, string[] Entities);
+
 /// <summary>A tangency between curves written as a distance (no point in common by the constraints), as drawn: outside each other or not.</summary>
 internal readonly record struct CurveTangent(int Owner, string First, string Second, bool Outside);
 
@@ -65,6 +72,7 @@ internal sealed class SketchSystem
     private readonly List<string> _owners = [];
     private readonly List<Check> _checks = [];
     private readonly List<CurveTangent> _curveTangents = [];
+    private readonly List<ChosenSide> _chosenSides = [];
     private readonly int[] _together;                                                        // each point's class of points held together, by x index
     private readonly Dictionary<string, List<int>> _heldOn = new(StringComparer.Ordinal);   // lookup only: the points held on each curve, by x index
     private readonly Dictionary<string, int> _parameters;                                    // lookup only: each On a spline's parameter, by the constraint's id
@@ -161,6 +169,7 @@ internal sealed class SketchSystem
         Owners = [.. _owners];
         Checks = [.. _checks];
         CurveTangents = [.. _curveTangents];
+        ChosenSides = [.. _chosenSides];
     }
 
     public ConstrainedSketch Sketch { get; }
@@ -188,6 +197,9 @@ internal sealed class SketchSystem
 
     /// <summary>The tangencies between curves written as distances, in the rows' order (unit 17E).</summary>
     public CurveTangent[] CurveTangents { get; }
+
+    /// <summary>The constraints whose side the solve chose, drawn on neither, in the rows' order (Swarf's request 25).</summary>
+    public ChosenSide[] ChosenSides { get; }
 
     public int Offset(string entityId) => _offsets[entityId];
 
@@ -234,6 +246,19 @@ internal sealed class SketchSystem
 
     // +1 if the drawn value is >= 0, else -1: the side a constraint keeps as drawn
     private static double Side(double drawn) => drawn >= 0 ? 1.0 : -1.0;
+
+    // Whether X was drawn on the line AB within the tolerance: no side of it drawn
+    private bool DrawnOn(int x, int a, int b)
+    {
+        double dx = X(b) - X(a), dy = X(b + 1) - X(a + 1);
+        double length = Math.Sqrt(dx * dx + dy * dy);
+        return length > 0 && !(Math.Abs(DrawnCross(x, a, b)) > ConstrainedSketch.Tolerance * length);
+    }
+
+    // A side the solve will choose: the constraint was drawn on neither, and asks for a distance that isn't zero, so
+    // either side is as near (Swarf's request 25). Entities named by the heads of the references, each once.
+    private void Chosen(int owner, string drawn, params string[] references) =>
+        _chosenSides.Add(new ChosenSide(owner, drawn, [.. references.Select(r => r.Contains('.') ? r[..r.IndexOf('.')] : r).Distinct()]));
 
     // cross(B − A, X − A) at the drawn positions
     private double DrawnCross(int x, int a, int b) =>
@@ -433,12 +458,17 @@ internal sealed class SketchSystem
                 {
                     var (a1, _) = L(refs[0]);
                     var (a2, b2) = L(refs[1]);
+                    if (v > ConstrainedSketch.Tolerance && DrawnOn(a1, a2, b2))
+                        Chosen(owner, $"'{refs[0]}' was drawn on the line of '{refs[1]}'", refs[0], refs[1]);
                     Add(owner, Term.PointLine(a1, a2, b2, Side(DrawnCross(a1, a2, b2))), -v);
                 }
                 else if (firstLine || secondLine)
                 {
-                    var (a, b) = L(firstLine ? refs[0] : refs[1]);
-                    int p = P(firstLine ? refs[1] : refs[0]);
+                    var (line, point) = firstLine ? (refs[0], refs[1]) : (refs[1], refs[0]);
+                    var (a, b) = L(line);
+                    int p = P(point);
+                    if (v > ConstrainedSketch.Tolerance && DrawnOn(p, a, b))
+                        Chosen(owner, $"'{point}' was drawn on the line of '{line}'", point, line);
                     Add(owner, Term.PointLine(p, a, b, Side(DrawnCross(p, a, b))), -v);
                 }
                 else if (v == 0)
@@ -461,6 +491,8 @@ internal sealed class SketchSystem
             {
                 int axis = k.Kind == SketchConstraintKind.HorizontalDistance ? 0 : 1;
                 int p = P(refs[0]) + axis, q = P(refs[1]) + axis;
+                if (k.Value!.Value > ConstrainedSketch.Tolerance && !(Math.Abs(X(q) - X(p)) > ConstrainedSketch.Tolerance))
+                    Chosen(owner, $"'{refs[0]}' and '{refs[1]}' were drawn {(axis == 0 ? "one above the other" : "level")}", refs[0], refs[1]);
                 double s = Side(X(q) - X(p));
                 Add(owner, Term.Linear(q, s, p, -s), -k.Value!.Value);
                 break;
@@ -608,12 +640,17 @@ internal sealed class SketchSystem
             var (a, b) = L(line);
             int c = Center(round);
             double side = Side(DrawnCross(c, a, b));
+            bool chosen = DrawnOn(c, a, b);
+            if (chosen)
+                Chosen(owner, $"the centre of '{round}' was drawn on the line of '{line}'", line, round);
             if (Shared(line, round, out _, out int onRound))
             {
                 // Held at a shared point P: the line along the circle's tangent there, (P − c)·d = 0, a simple root where
-                // the distance's is a double one; the side drawn is checked once the equations hold (unit 17E)
+                // the distance's is a double one; the side drawn is checked once the equations hold (unit 17E), and where
+                // none was drawn, either is the solve's, said so
                 Add(owner, Term.Angle(c, onRound, a, b, 0, 1));
-                _checks.Add(new Check(owner, CheckKind.TangentSide, c, a, b, C: side));
+                if (!chosen)
+                    _checks.Add(new Check(owner, CheckKind.TangentSide, c, a, b, C: side));
                 return;
             }
 
@@ -630,6 +667,8 @@ internal sealed class SketchSystem
         double r1 = DrawnRadius(first), r2 = DrawnRadius(second);
         bool outside = Math.Abs(drawn - (r1 + r2)) <= Math.Abs(drawn - Math.Abs(r1 - r2));
         double s = Side(r1 - r2);
+        if (!outside && !(Math.Abs(r1 - r2) > ConstrainedSketch.Tolerance))
+            Chosen(owner, $"'{first}' and '{second}' were drawn the same size, so neither was drawn inside the other", first, second);
         if (Shared(first, second, out int p1, out int p2))
         {
             // Held at a shared point: the two radii through it in line, cross(P₁ − c₁, P₂ − c₂) = 0 (unit 17E)
@@ -657,11 +696,16 @@ internal sealed class SketchSystem
             var (a, b) = L(line);
             int c = Center(ellipse);
             double side = Side(DrawnCross(c, a, b));
+            bool chosen = DrawnOn(c, a, b);
+            if (chosen)
+                Chosen(owner, $"the centre of '{ellipse}' was drawn on the line of '{line}'", line, ellipse);
             if (Shared(line, ellipse, out _, out int onEllipse))
             {
-                // The line along the ellipse's tangent at the shared point; the side drawn checked once the equations hold
+                // The line along the ellipse's tangent at the shared point; the side drawn checked once the equations hold,
+                // and where none was drawn, either is the solve's, said so
                 Add(owner, Term.EllipseNormal(onEllipse, c, Minor(ellipse), a, b));
-                _checks.Add(new Check(owner, CheckKind.TangentSide, c, a, b, C: side));
+                if (!chosen)
+                    _checks.Add(new Check(owner, CheckKind.TangentSide, c, a, b, C: side));
                 return;
             }
 

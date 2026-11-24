@@ -72,8 +72,10 @@ internal static partial class SketchSolver
         double objective = Objective(x, anchor, weighted);
         double damping = floor, regularisation = floor > 0 ? DragRegularisation : MultiplierRegularisation;
         int steps = 0, failures = 0;
+        var cancellation = Cancellation.Current;
         while (steps < MaxNewtonSteps && failures < MaxNewtonFailures)
         {
+            cancellation.ThrowIfCancellationRequested();
             steps++;
             for (int j = 0; j < n; j++)
                 hDiagonal[j] = (weighted is null || weighted[j] ? 1.0 : 0.0) + damping;

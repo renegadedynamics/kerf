@@ -581,8 +581,11 @@ public sealed partial class ConstrainedSketch
     /// positions where every constraint holds within <see cref="Tolerance"/>, deterministically (the same numbers, bit for
     /// bit, on every platform and runtime Kerf runs on; decision 2482). A success carries the solved geometry and the
     /// driven dimensions; a failure says why (<see cref="SketchCodes"/>) and carries the last positions reached
-    /// (<see cref="Result{T}.TryGetInvalid"/>).
+    /// (<see cref="Result{T}.TryGetInvalid"/>). What the solve reports is the result's diagnostics, each naming the
+    /// constraints and entities it concerns (<see cref="Diagnostic.Ids"/>). It obeys the cancellation in force
+    /// (<see cref="Cancellation.Current"/>), at every step of the solve and of the search for a conflict.
     /// </summary>
+    /// <exception cref="OperationCanceledException">The cancellation in force was cancelled.</exception>
     public Result<SketchSolution> Solve() => Solving.SketchSolver.Solve(this);
 
     /// <summary>
@@ -591,13 +594,20 @@ public sealed partial class ConstrainedSketch
     /// can from where it is now. A point the constraints hold doesn't move, and the solve still succeeds. A drag isn't a
     /// constraint: it never makes a sketch fail, and isn't in the residuals. Solving the last frame's
     /// <see cref="SketchSolution.Sketch"/> with the next target is how a view drags a point (sketching/docs/dragging.md).
-    /// With no drags it is <see cref="Solve()"/>, bit for bit.
+    /// With no drags it is <see cref="Solve()"/>, bit for bit. It obeys <paramref name="cancellationToken"/> if it is given
+    /// one, else the cancellation in force (<see cref="Cancellation.Current"/>), at every step: a view dragging a point
+    /// can stop the last frame's solve when the next begins.
     /// </summary>
     /// <exception cref="ArgumentException">A drag names no point of the sketch, a point is dragged twice, or a target isn't finite.</exception>
-    public Result<SketchSolution> Solve(SketchSolveOptions options)
+    /// <exception cref="OperationCanceledException">The solve was cancelled.</exception>
+    public Result<SketchSolution> Solve(SketchSolveOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return Solving.SketchSolver.Solve(this, options);
+        if (!cancellationToken.CanBeCanceled)
+            return Solving.SketchSolver.Solve(this, options);
+        // The solve's steps read the cancellation in force, so a token of its own is put in force for it
+        using (Cancellation.Use(cancellationToken))
+            return Solving.SketchSolver.Solve(this, options);
     }
 
     // ---- The solver's view ----

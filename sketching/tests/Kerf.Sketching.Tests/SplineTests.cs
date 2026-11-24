@@ -239,7 +239,7 @@ public class SplineTests
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchCodes.Conflicting, result.Error!.Code);
         Assert.True(result.TryGetInvalid(out var last));
-        var issue = last.Issues[0];
+        var issue = last.Issues[^1];
         Assert.Contains("t", issue.Ids);
         Assert.Contains("v", issue.Ids);
     }

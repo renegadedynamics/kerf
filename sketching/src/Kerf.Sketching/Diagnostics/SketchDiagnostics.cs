@@ -19,7 +19,7 @@ internal enum DiagnosticsDepth : byte
 }
 
 /// <summary>What the diagnostics found: the error that fails the solve (if any), the warnings, and the freedom left.</summary>
-internal sealed record Diagnosis(SketchIssue? Error, ImmutableArray<SketchIssue> Warnings, int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> FreeEntities);
+internal sealed record Diagnosis(Diagnostic? Error, ImmutableArray<Diagnostic> Warnings, int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> FreeEntities);
 
 /// <summary>
 /// The diagnostics of a solve (unit 17B; sketching/docs/diagnostics.md): the degrees of freedom and what is free, from the
@@ -34,9 +34,9 @@ internal static class SketchDiagnostics
     /// <summary>How many more rounds of the damped phase the second certificate may take to reach a stationary point.</summary>
     private const int MoreRounds = 5;
 
-    private static bool Searches(SketchIssue issue) => issue.Code == SketchCodes.NotConverged || issue.Code == SketchCodes.Degenerate;
+    private static bool Searches(Diagnostic issue) => issue.Code == SketchCodes.NotConverged || issue.Code == SketchCodes.Degenerate;
 
-    public static Diagnosis Analyse(SketchSystem system, SketchSolver.Outcome outcome, ConstrainedSketch solved, SketchIssue? issue, DiagnosticsDepth depth)
+    public static Diagnosis Analyse(SketchSystem system, SketchSolver.Outcome outcome, ConstrainedSketch solved, Diagnostic? issue, DiagnosticsDepth depth)
     {
         if (depth == DiagnosticsDepth.None)
             return new Diagnosis(issue, [], -1, []);
@@ -44,13 +44,13 @@ internal static class SketchDiagnostics
         var freedom = Freedom(context, outcome.X);
         if (issue is not null)
         {
-            var error = issue;
-            if (depth == DiagnosticsDepth.Full && Searches(issue))
-                error = Conflict(context, issue, outcome.Residuals) ?? issue;
-            return new Diagnosis(error, [], freedom.DegreesOfFreedom, freedom.Free);
+            if (depth != DiagnosticsDepth.Full || !Searches(issue))
+                return new Diagnosis(issue, [], freedom.DegreesOfFreedom, freedom.Free);
+            var (conflict, suspected) = Conflict(context, issue, outcome.Residuals);
+            return new Diagnosis(conflict ?? issue, suspected is null ? [] : [suspected], freedom.DegreesOfFreedom, freedom.Free);
         }
 
-        var warnings = ImmutableArray.CreateBuilder<SketchIssue>();
+        var warnings = ImmutableArray.CreateBuilder<Diagnostic>();
         var touching = Touching(context, solved);
         var paired = new HashSet<string>(touching.SelectMany(t => t.Ids.Take(2)), StringComparer.Ordinal);   // membership only
         warnings.AddRange(freedom.Warnings.Where(w => w.Code != SketchCodes.Ambiguous || !w.Ids.Any(paired.Contains)));
@@ -237,7 +237,7 @@ internal static class SketchDiagnostics
 
     // ---- Degrees of freedom, free coordinates, redundancy ----
 
-    private sealed record FreedomResult(int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> Free, ImmutableArray<SketchIssue> Warnings);
+    private sealed record FreedomResult(int DegreesOfFreedom, ImmutableArray<SketchFreeEntity> Free, ImmutableArray<Diagnostic> Warnings);
 
     /// <summary>
     /// The most rows within <see cref="NearBound"/> of dependent that the second-order test looks at (each takes a basis
@@ -326,7 +326,7 @@ internal static class SketchDiagnostics
 
         int dof = n - (m - dependent.Count);
         double[]? complement = null;
-        var warnings = new List<SketchIssue>();
+        var warnings = new List<Diagnostic>();
         if (singular.Count > 0)
         {
             // Counted where the refused singular rows touch, to second order (the accepted ones count already); to first
@@ -351,7 +351,7 @@ internal static class SketchDiagnostics
 
         // Redundancy: each constraint with a refused row, in id order (the rows were offered in that order), with the
         // owners its refused rows are combinations of
-        var redundant = ImmutableArray.CreateBuilder<SketchIssue>();
+        var redundant = ImmutableArray.CreateBuilder<Diagnostic>();
         int d = 0;
         while (d < dependent.Count)
         {
@@ -389,7 +389,8 @@ internal static class SketchDiagnostics
             string message = sources.Length == 0
                 ? $"'{id}' {how}: it holds whatever the other constraints do here."
                 : $"'{id}' {how}: it follows from {Names(sources)}. The sketch is solved; remove '{id}' or make it a driven dimension.";
-            redundant.Add(new SketchIssue(Severity.Warning, SketchCodes.Redundant, message, [id, .. sources]));
+            redundant.Add(Issue.Warning(SketchCodes.Redundant, message, [id, .. sources])
+                              .WithValue(SketchValues.Equations, rows).WithValue(SketchValues.RedundantEquations, refused));
         }
 
         redundant.AddRange(warnings);
@@ -518,10 +519,10 @@ internal static class SketchDiagnostics
     }
 
     // One warning for each set of constraints the singular rows concern, in the order found
-    private static List<SketchIssue> SingularWarnings(Context context, List<SingularRow> singular, bool counted)
+    private static List<Diagnostic> SingularWarnings(Context context, List<SingularRow> singular, bool counted)
     {
         var system = context.System;
-        var warnings = new List<SketchIssue>();
+        var warnings = new List<Diagnostic>();
         var said = new HashSet<string>(StringComparer.Ordinal);   // membership only
         foreach (var s in singular)
         {
@@ -535,7 +536,8 @@ internal static class SketchDiagnostics
                   + $"for them touching; the positions where they touch are only within about {Mm(s.Precision)}."
                 : $"The constraints {Names(ids)} only just hold together here: their equations depend on one another at this point though not near "
                   + "it, so the degrees of freedom and redundancy can't be judged here for certain.";
-            warnings.Add(new SketchIssue(Severity.Warning, SketchCodes.Ambiguous, message, [.. ids]));
+            var warning = Issue.Warning(SketchCodes.Ambiguous, message, ids);
+            warnings.Add(counted ? Issue.With(warning, SketchValues.Within, s.Precision) : warning);
         }
 
         return warnings;
@@ -655,13 +657,15 @@ internal static class SketchDiagnostics
 
     /// <summary>
     /// The smallest set of constraints that can't all hold, as an error replacing 17A's not-converged or degenerate one, or
-    /// null if none is certified (sketching/docs/diagnostics.md, "Conflicting constraints").
+    /// null if none is certified (sketching/docs/diagnostics.md, "Conflicting constraints"); and, where none is but the
+    /// solve didn't converge, the fewest constraints the search found the solver can't meet together, as a warning of its
+    /// own beside 17A's error, which names those still unmet (Swarf's request 28).
     /// </summary>
-    private static SketchIssue? Conflict(Context context, SketchIssue issue, double[] residuals)
+    private static (Diagnostic? Conflict, Diagnostic? Suspected) Conflict(Context context, Diagnostic issue, double[] residuals)
     {
         var all = context.Constraints;
         if (all.Length == 0)
-            return null;
+            return (null, null);
 
         // The search runs over a few constraints where it can, not all (unit 17F): those the failed solve left unsatisfied,
         // with the constraints next to them by the variables they share, ring by ring, until they fail on their own. A
@@ -672,25 +676,29 @@ internal static class SketchDiagnostics
         // be certified; if it isn't, or no few fail, the search runs over every constraint, as before.
         if (Candidates(context, residuals) is { } candidates && QuickXplain(context, [], candidates) is { Count: > 0 } few
             && Certified(context, few) is { } conflict)
-            return conflict;
+            return (conflict, null);
         var set = QuickXplain(context, [], all);
         if (set.Count == 0)
-            return null;
+            return (null, null);
         if (Certified(context, set) is { } certified)
-            return certified;
+            return (certified, null);
 
-        string[] ids = [.. set.Select(k => context.System.Owners[k])];
-
-        // Not certified: 17A's failure stands, naming the smallest set the solver can't meet together
+        // Not certified: 17A's failure stands, and the smallest set the solver can't meet together is named apart from the
+        // constraints still unmet, which the error names
         if (issue.Code != SketchCodes.NotConverged)
-            return null;
-        string note = $" No conflict among them is certain: {Names(ids)} {(ids.Length == 1 ? "is the one constraint" : "are the fewest constraints")} "
-                      + "the solver can't meet together, though they may have a solution it didn't reach from the drawing.";
-        return issue with { Message = issue.Message + note, Ids = [.. issue.Ids, .. ids.Where(id => !issue.Ids.Contains(id))] };
+            return (null, null);
+        set.Sort();
+        string[] ids = [.. set.Select(k => context.System.Owners[k])];
+        string message = ids.Length == 1
+            ? $"'{ids[0]}' is a constraint the solver can't meet even on its own, but it isn't certain that it can't hold: it may have a "
+              + "solution the solver didn't reach from the drawing."
+            : $"{Names(ids)} are the fewest constraints the solver can't meet together, but no conflict among them is certain: they may "
+              + "have a solution it didn't reach from the drawing.";
+        return (null, Issue.Warning(SketchCodes.SuspectedConflict, message, ids));
     }
 
     /// <summary>The conflict a set found by the search is, if one of the two certificates holds; else null.</summary>
-    private static SketchIssue? Certified(Context context, List<int> set)
+    private static Diagnostic? Certified(Context context, List<int> set)
     {
         set.Sort();
         var system = context.System;
@@ -705,7 +713,11 @@ internal static class SketchDiagnostics
             {
                 string cid = system.Owners[c];
                 string[] rest = [.. others.Select(k => system.Owners[k])];
-                string message = projected.Length == 0
+                // A constraint alone has no others to hold first: it is said on its own (Swarf's request 18, where the list
+                // of the others was empty, "Where  hold")
+                string message = projected.Length == 0 && rest.Length == 0
+                    ? $"The constraint '{cid}' can't hold: it is {Mm(residual)} from holding and can't be brought nearer; remove or change it."
+                    : projected.Length == 0
                     ? $"The constraints {Names(ids)} conflict: they can't all hold. Where {Names(rest)} {(rest.Length == 1 ? "holds" : "hold")}, "
                       + $"'{cid}' is {Mm(residual)} from holding and can't be brought nearer without breaking {(rest.Length == 1 ? "it" : "them")}; "
                       + "remove or change one of them."
@@ -713,7 +725,7 @@ internal static class SketchDiagnostics
                       + (rest.Length == 0 ? "" : $"{Names(rest)} {(rest.Length == 1 ? "holds" : "hold")} and ")
                       + $"the projected geometry stays, '{cid}' is {Mm(residual)} from holding and can't be brought nearer; "
                       + (ids.Length == 1 ? $"remove or change '{cid}'." : "remove or change one of the constraints.");
-                return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [cid, .. rest, .. projected]);
+                return Issue.With(Issue.Error(SketchCodes.Conflicting, message, [cid, .. rest, .. projected]), SketchValues.Residual, residual);
             }
         }
 
@@ -724,7 +736,7 @@ internal static class SketchDiagnostics
             string message = (projected.Length == 0 ? $"The constraints {Names(ids)} conflict" : WithProjected(ids, projected))
                              + ": they can't all hold near the drawing. The nearest they come leaves "
                              + $"'{system.Owners[furthest]}' {Mm(far)} from holding; remove or change one of them.";
-            return new SketchIssue(Severity.Error, SketchCodes.Conflicting, message, [.. ordered]);
+            return Issue.With(Issue.Error(SketchCodes.Conflicting, message, ordered), SketchValues.Residual, far);
         }
 
         return null;
@@ -858,6 +870,8 @@ internal static class SketchDiagnostics
             }
         }
 
+        // Each subset solved is a step of the search, which can be long on a large sketch: it obeys the cancellation
+        Cancellation.Current.ThrowIfCancellationRequested();
         var subsystem = Subsystem(context, owners);
         var outcome = SketchSolver.Run(subsystem, start ?? subsystem.Start);
         x = outcome.X;
@@ -1223,9 +1237,9 @@ internal static class SketchDiagnostics
     /// leave the touching points up to about √(2·tolerance·size) from where they should be. That, twice over, is how near
     /// the two points must be.
     /// </summary>
-    private static List<SketchIssue> Touching(Context context, ConstrainedSketch solved)
+    private static List<Diagnostic> Touching(Context context, ConstrainedSketch solved)
     {
-        var found = new List<SketchIssue>();
+        var found = new List<Diagnostic>();
         var tangents = context.System.CurveTangents;
         if (tangents.Length < 2)
             return found;
@@ -1248,7 +1262,8 @@ internal static class SketchDiagnostics
                                  + "there: the degrees of freedom and redundancy can't be judged there for certain, and the curves' positions there are only "
                                  + $"within about {Mm(near / 2)}. If they are meant to touch at one point, add a point there on each curve (On), and the "
                                  + "tangencies are written at it.";
-                found.Add(new SketchIssue(Severity.Warning, SketchCodes.Ambiguous, message, [ida, idb, .. curves]));
+                var warning = Issue.Warning(SketchCodes.Ambiguous, message, [ida, idb, .. curves]);
+                found.Add(Issue.With(Issue.With(warning, SketchValues.Within, near / 2), SketchValues.Apart, SketchEntity.Distance(pa, pb)));
             }
         }
 
@@ -1297,7 +1312,7 @@ internal static class SketchDiagnostics
     /// The configuration signs of the drawing that the solution changed, as one warning, or null (sketching/docs/diagnostics.md,
     /// "Flips"). Each sign is compared only where it is clear, a length of more than the tolerance, both drawn and solved.
     /// </summary>
-    private static SketchIssue? Flips(ConstrainedSketch drawn, ConstrainedSketch solved)
+    private static Diagnostic? Flips(ConstrainedSketch drawn, ConstrainedSketch solved)
     {
         var what = new List<string>();
         var entities = new List<string>();
@@ -1405,7 +1420,7 @@ internal static class SketchDiagnostics
         if (what.Count == 0)
             return null;
         string message = "The solution differs from the drawing: " + string.Join("; ", what) + ". Check it is the shape meant, or redraw it nearer.";
-        return new SketchIssue(Severity.Warning, SketchCodes.Flipped, message, [.. entities, .. constraints]);
+        return Issue.Warning(SketchCodes.Flipped, message, [.. entities, .. constraints]);
     }
 
     // Both clearly signed (beyond the tolerance), and of opposite signs
