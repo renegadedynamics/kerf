@@ -206,7 +206,8 @@ public class StepAssemblyTests
         Assert.Contains("INCH", Encoding.Latin1.GetString(stream.ToArray()));
         stream.Position = 0;
         var read = Assert.IsType<Assembly>(Importers.ImportStep(stream).Value);
-        Check.AlmostEqual(Fixture().Parts()[0].Placed.Volume * Math.Pow(25.4, 3), read.Parts()[0].Placed.Volume, 1);
+        // Converted, not labelled (the kernel's decision 4704): the part reads back at its own size
+        Check.AlmostEqual(Fixture().Parts()[0].Placed.Volume, read.Parts()[0].Placed.Volume, 1);
     }
 
     [Fact]
