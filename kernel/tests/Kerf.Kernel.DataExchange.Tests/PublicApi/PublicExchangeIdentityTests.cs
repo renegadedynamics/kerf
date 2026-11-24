@@ -64,7 +64,9 @@ public class PublicExchangeIdentityTests
         foreach (Shape shape in Shapes())
         {
             var before = new MemoryStream();
-            Assert.True(new ApiWriter().Write(MeshedCopy(shape, 0.01, 0.2), before));
+            var writer = new ApiWriter();
+            writer.SetASCIIMode(false);
+            Assert.True(writer.Write(MeshedCopy(shape, 0.01, 0.2), before));
 
             var after = new MemoryStream();
             Assert.True(Stl.Write(Mesher.Mesh(shape, Options(0.01, 0.2)).Value, after).IsSuccess);

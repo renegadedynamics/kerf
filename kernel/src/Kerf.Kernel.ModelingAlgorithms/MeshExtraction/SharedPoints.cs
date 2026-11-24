@@ -56,9 +56,19 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
     /// </summary>
     public int[] Of(in Face face, Triangulation tri, in Placement loc)
     {
+        int[] ids = new int[tri.NodeCount + 1];
+        Of(face, tri, loc, ids);
+        return ids;
+    }
+
+    /// <summary>
+    /// <see cref="Of(in Face, Triangulation, in Placement)"/> written into <paramref name="ids"/>, of one more entry than
+    /// the triangulation has nodes (entry 0 is unused): a slice of the caller's buffer, so nothing is allocated for it.
+    /// </summary>
+    public void Of(in Face face, Triangulation tri, in Placement loc, Span<int> ids)
+    {
         int nbNodes = tri.NodeCount;
-        int[] ids = new int[nbNodes + 1];
-        Array.Fill(ids, -1);
+        ids.Fill(-1);
         var pending = new List<(int Node, Shape Key, int Index)>();
         for (var exp = new Explorer(face, ShapeType.Edge); exp.More(); exp.Next())
         {
@@ -137,8 +147,6 @@ internal sealed class SharedPoints(Transform3D? last, int capacity = 16)
                 ids[node] = New(tri, loc, node, shared: false);
             }
         }
-
-        return ids;
     }
 
     private int New(Triangulation tri, in Placement loc, int node, bool shared)

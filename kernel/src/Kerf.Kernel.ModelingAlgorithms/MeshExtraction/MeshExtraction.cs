@@ -140,7 +140,7 @@ internal static class MeshExtraction
     private sealed class Builder(int theNodeFloats, int theIndices, int theFaces, int theEdges, Transform3D? theLast)
     {
         private readonly SharedPoints _shared = new(theLast, theNodeFloats / 3);
-        private readonly int[] _nodePoints = new int[theNodeFloats / 3];
+        private readonly int[] _nodePoints = new int[theNodeFloats / 3 + 1]; // node k's point at k + 1
         public readonly float[] Positions = new float[theNodeFloats];
         public readonly float[] Normals = new float[theNodeFloats];
         public readonly int[] Triangles = new int[theIndices];
@@ -180,11 +180,16 @@ internal static class MeshExtraction
             // (the face's own, or the last placement's)
             bool toFlip = isReversed != (trsf.IsNegative != (theLast is { IsNegative: true }));
             // Each node is its point, shared with the faces meeting it at an edge or vertex: the same numbers in each
-            int[] points = _shared.Of(face, tri, location);
+            // Written straight into the nodes' points (node k at k + 1), the face's unused entry 0 the slot before its
+            // first node, the last face's last node's, kept
+            int first = _nodeFloats / 3;
+            Span<int> points = _nodePoints.AsSpan(first, tri.NodeCount + 1);
+            int before = _nodePoints[first];
+            _shared.Of(face, tri, location, points);
+            _nodePoints[first] = before;
             for (int i = 1; i <= aTri.NodeCount; ++i)
             {
                 Point3D p = _shared[points[i]];
-                _nodePoints[_nodeFloats / 3] = points[i];
                 Positions[_nodeFloats] = (float)p.X;
                 Positions[_nodeFloats + 1] = (float)p.Y;
                 Positions[_nodeFloats + 2] = (float)p.Z;
@@ -256,7 +261,7 @@ internal static class MeshExtraction
                         int first = (int)FaceNodes[index];
                         for (int i = 1; i <= polygon.NodeCount; ++i)
                         {
-                            AddPoint(_shared[_nodePoints[first + polygon.Node(i) - 1]]);
+                            AddPoint(_shared[_nodePoints[first + polygon.Node(i)]]);
                         }
                     }
                     else
@@ -315,7 +320,7 @@ internal static class MeshExtraction
             EdgePoints[_edge] = _points.Count / 3;
             // The points' buffer as it is, allocated once at the nodes' count: the points used are its first PointCount
             return new global::Kerf.Engine.Meshing.MeshBuffers(Positions, Normals, Triangles, FaceNodes, FaceTriangles, FaceTypes, [.. _points],
-                                   EdgePoints, EdgeTypes) { NodePoints = _nodePoints, SharedPoints = _shared.Buffer, PointCount = _shared.Count };
+                                   EdgePoints, EdgeTypes) { NodePoints = _nodePoints.AsMemory(1), SharedPoints = _shared.Buffer, PointCount = _shared.Count };
         }
     }
 }
@@ -371,7 +376,7 @@ internal sealed class MeshBuffers
     public int[] EdgeTypes { get; }
 
     /// <summary>The point of each face node (<see cref="SharedPoints"/>): nodes of one point hold the same numbers.</summary>
-    public int[] NodePoints { get; init; } = [];
+    public ReadOnlyMemory<int> NodePoints { get; init; }
 
     /// <summary>The points, x, y, z each, in double precision, placed (the last placement too): the first
     /// <see cref="PointCount"/> of them; the buffer may hold room for more.</summary>

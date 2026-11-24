@@ -122,6 +122,18 @@ public sealed class ShapeMesh
     private readonly FaceMesh[] _faces;
     private readonly EdgePolyline[] _edges;
     private readonly double[] _points; // the points in double precision, x, y, z each
+    private float[]? _single; // the points in single precision, made when first asked for (a viewer needs only Positions)
+
+    private static float[] Single(double[] points, int count)
+    {
+        var single = new float[3 * count];
+        for (int i = 0; i < single.Length; i++)
+        {
+            single[i] = (float)points[i];
+        }
+
+        return single;
+    }
 
     internal ShapeMesh(Shape shape, MeshOptions options, MeshBuffers buffers, IReadOnlyList<Shape> faces, IReadOnlyList<Shape> edges,
                        Engine.Meshing.Triangulation?[] triangulations, Placement[] placements, bool hideFaces = false)
@@ -135,13 +147,6 @@ public sealed class ShapeMesh
         NodePoints = buffers.NodePoints;
         _points = buffers.SharedPoints;
         PointCount = buffers.PointCount;
-        var single = new float[3 * PointCount];
-        for (int i = 0; i < single.Length; i++)
-        {
-            single[i] = (float)_points[i];
-        }
-
-        Points = single;
         _faces = new FaceMesh[faces.Count];
         for (int i = 0; i < _faces.Length; i++)
         {
@@ -198,7 +203,7 @@ public sealed class ShapeMesh
     /// The points the faces' nodes are, each once, x, y, z each (decision 4701): a vertex of the shape is one point, and
     /// so is each node along an edge, whichever faces meet there; the other nodes are each a point of their own.
     /// </summary>
-    public ReadOnlyMemory<float> Points { get; }
+    public ReadOnlyMemory<float> Points => LazyInitializer.EnsureInitialized(ref _single, () => Single(_points, PointCount));
 
     /// <summary>The point of each node of <see cref="Positions"/>, an index into <see cref="Points"/>.</summary>
     public ReadOnlyMemory<int> NodePoints { get; }
