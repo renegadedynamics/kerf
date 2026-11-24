@@ -15,7 +15,8 @@
   `modeling.not-in-history` (`NotInHistory`) where the object isn't known to have been made through the step.
 - **`ModelShape.Trace(subShape, maker)`: the sub-shape of an earlier object that a vertex, edge or face came from**
   (Swarf's requests 22 and 27). Through every step since, however the part has been moved or turned; tracing an edge's
-  vertices says which end is which. New public API.
+  vertices says which end is which. A vertex, edge or face: a solid, shell, wire or compound throws
+  `ArgumentException`. New public API.
 - **`edge.MeetsSmoothly(other)`: whether two edges share an end and run on into each other without a corner, whichever
   way each runs** (Swarf's request 20; decision 32707). New public API. **A fix:** `ConnectedEdges(parent,
   ContinuityLevel.C1)` (and `C2`) graded continuity only of edges running one into the next, so two smooth edges that

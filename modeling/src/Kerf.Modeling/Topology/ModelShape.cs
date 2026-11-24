@@ -478,9 +478,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <see cref="FacesMadeBy(ModelShape, MadeByIncluding)"/>'s, and <see cref="ModelingDiagnostics.ForeignSelection"/>
     /// where <paramref name="subShape"/> isn't this object's.
     /// </returns>
+    /// <exception cref="ArgumentException"><paramref name="subShape"/> is a solid, shell, wire or compound, which hold
+    /// sub-shapes of many makers rather than come from one.</exception>
     public Result<ShapeList<T>> Trace<T>(T subShape, ModelShape maker) where T : struct, IShape<T>
     {
         ArgumentNullException.ThrowIfNull(maker);
+        if (!subShape.AsShape().IsNull && subShape.AsShape().Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+            throw new ArgumentException($"Trace follows a vertex, edge or face, not a {subShape.AsShape().Type}.", nameof(subShape));
         if (Unanswerable(_lineage, [maker], out var asked, out var before) is { } failure)
             return Result<ShapeList<T>>.Failure(failure);
         var lineage = _lineage!;

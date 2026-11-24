@@ -319,6 +319,10 @@ internal sealed class Lineage
                 if (!makers.IsEmpty)
                     credit = Credit.Generated(self, sub, makers);
             }
+            // A solid no record names (the kernel's seldom do) is unknown, never the step's: a solid holds what came from
+            // every step, and calling it the step's own would read as "made by none of the others"
+            if (credit is null && sub.Type == ShapeType.Solid)
+                credit = Credit.Unrecorded(step);
             // The step's own from nothing isn't held: CreditOf answers it
             if (credit is not null)
                 credits[sub] = credit;

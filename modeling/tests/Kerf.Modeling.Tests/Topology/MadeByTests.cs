@@ -419,6 +419,23 @@ public class MadeByTests
         Assert.Empty(rounded.Trace(round, bar).Value);
     }
 
+    [Fact]
+    public void ASolidIsNotTracedAndIsNeverTheStepsOwnUnnamed()
+    {
+        var boss = Boss();
+        var joined = Plate + boss;
+        var rounded = Ops.Fillet(joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
+        // Trace follows a vertex, edge or face: a solid holds what many steps made
+        Assert.Throws<ArgumentException>(() => joined.Trace(joined.Solids()[0], Plate));
+        Assert.Throws<ArgumentException>(() => rounded.Trace(rounded.Shells()[0], Plate));
+        // What a step made of a solid no record names is unknown, never "none" nor the step's own
+        var lineage = rounded.Lineage!;
+        var credit = lineage.CreditOf(rounded.Solids()[0]);
+        Assert.False(credit.IsKnown);
+        Assert.Empty(credit.Makers);
+        Assert.Equal(boss.Lineage!.Step, Assert.Single(boss.Lineage.CreditOf(boss.Solids()[0]).Makers));   // an extrusion made its solid
+    }
+
     // ---- whether two edges meet smoothly (request 20) ----
 
     [Fact]
