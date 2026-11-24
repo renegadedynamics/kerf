@@ -655,7 +655,7 @@ internal class SClassifier
     /// </summary>
     internal global::Kerf.Engine.Foundation.UndecidedPointException Undecided() => new(Diagnostic.Error(global::Kerf.Measurement.MeasureOperations.ClassificationUnknown,
         string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's B-spline and Bézier faces took more than {PointBudget:N0} patches" : "every line the classifier tried from it touches a B-spline or Bézier face too closely to prove where it crosses")}. A point a little away from it can be decided.")));
+            $"Whether the point ({_point.X:G9}, {_point.Y:G9}, {_point.Z:G9}) is inside the solid couldn't be decided: {(_exhausted ? $"proving where its lines cross the solid's B-spline and Bézier faces took more than {PointBudget:N0} patches" : "no line the classifier tried from it could be proved to cross the solid's B-spline and Bézier faces where it does")}. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close).")));
 
     /// <summary>
     /// Kerf (decision 9501): the result as <see cref="State"/> gives it, but <see cref="Containment.Unknown"/> where the point

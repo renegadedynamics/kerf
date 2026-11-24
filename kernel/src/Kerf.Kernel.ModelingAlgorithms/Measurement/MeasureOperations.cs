@@ -253,8 +253,9 @@ public static class MeasureOperations
         /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
         /// crossing of a line from the point with the shape's faces; where a face is a B-spline or Bézier surface, the
         /// crossings nearer than the one that decided are proved from its poles (decision 9501), so a line grazing a thin
-        /// face (a thread's flank) can't miss one. Where every line it tries touches such a face too closely to prove, the
-        /// answer is <see cref="Containment.Unknown"/>, not a guess; a point a little away from it is decided.
+        /// face (a thread's flank) can't miss one. Where no line it tries can be proved, or the proof's work for the point runs
+        /// out, the answer is <see cref="Containment.Unknown"/>, not a guess: the point may be too near a curved surface, or the
+        /// shape invalid (decision 9502).
         /// </remarks>
         public Containment ClassifyPoint(Point3D point, double tolerance = Tolerances.Confusion) =>
             KeptClassifiers.State(NotNull(shape.AsShape()), point, tolerance);

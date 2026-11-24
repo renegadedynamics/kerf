@@ -153,7 +153,7 @@ internal static class Failures
         Containment state = shape.ClassifyPoint(point, tolerance);
         return state != Containment.Unknown ? state
             : throw Expected(ModelingDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: every line the classifier tried from it touches a curved face too closely to prove where it crosses. A point a little away from it can be decided."));
+                $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the solid couldn't be decided: no line the classifier tried from it could be proved to cross the solid's curved faces where it does. The point may be too near a curved surface, or the shape may be invalid (a face reaching far beyond the rest, or shells that don't close)."));
     }
 
     /// <summary>

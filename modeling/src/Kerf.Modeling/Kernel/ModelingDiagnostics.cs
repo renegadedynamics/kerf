@@ -179,8 +179,8 @@ public static class ModelingDiagnostics
     /// Whether a point is inside a solid couldn't be decided: <c>modeling.classification-unknown</c> (kernel decision 9501).
     /// The kernel's classifier proves its ray's crossings with each B-spline or Bézier face, and where every line it tries
     /// touches such a face so that they can't be proved, it says the point's containment is unknown rather than guess. Said
-    /// by <see cref="Shape3DExtensions.IsInside"/> and the hole operations, which throw it; another point a little off this
-    /// one is decided.
+    /// by <see cref="Shape3DExtensions.IsInside"/>, a face's <c>IsInside</c> and the hole operations, which throw it. The
+    /// shape may be invalid (a face reaching far beyond the rest), or the point too near a curved surface.
     /// </summary>
     public static DiagnosticCode ClassificationUnknown { get; } = new("modeling.classification-unknown");
 

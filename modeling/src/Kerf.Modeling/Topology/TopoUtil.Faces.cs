@@ -86,8 +86,18 @@ internal static partial class TopoUtil
     };
 
     /// <summary>Whether a point lies on a face, its boundary included, within a tolerance.</summary>
-    internal static bool PointOnFace(Face face, Point3D point, double tolerance = Constants.Tolerance) =>
-        face.IsOnFace(point, tolerance);
+    internal static bool PointOnFace(Face face, Point3D point, double tolerance = Constants.Tolerance)
+    {
+        try
+        {
+            return face.IsOnFace(point, tolerance);
+        }
+        catch (ArithmeticException e) when (Diagnostic.FromException(e).Code == MeasureOperations.ClassificationUnknown)
+        {
+            // The kernel couldn't decide (decision 9502): the modelling layer's failure, as IsInside gives it, never .NET's
+            throw Failures.Expected(ModelingDiagnostics.ClassificationUnknown, Diagnostic.FromException(e).Message);
+        }
+    }
 
     /// <summary>BRepCheck_Analyzer's own defaults, serial: for the checks of single faces the modelling layer makes.</summary>
     internal static readonly ValidationOptions SerialCheck = new() { Parallel = false };

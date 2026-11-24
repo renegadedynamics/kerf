@@ -130,8 +130,8 @@ public class InvalidResultTests
 
     // The over-filleted box's broken faces reach some 1e20 out, and the Boolean's builder must classify a point there, where
     // no line from it can be placed near the box to better than about 1e4: it can't be decided (decision 9502), so the
-    // Boolean fails saying so, with its check or without. Before, the classifier's guess was read as outside, the Boolean
-    // built an invalid result, and failed with result.invalid, or succeeded with the check off
+    // Boolean fails saying so, with its check or without, and names its invalid object. Before, the classifier's guess was
+    // read as outside, the Boolean built an invalid result, and failed with result.invalid, or succeeded with the check off
     [Fact]
     public void A_boolean_of_an_invalid_shape_fails()
     {
@@ -143,6 +143,8 @@ public class InvalidResultTests
             Assert.Equal(MeasureOperations.ClassificationUnknown, result.Error!.Code);
             Assert.Contains("couldn't be decided", result.Error.Message, StringComparison.Ordinal);
             Assert.False(result.TryGetValue(out _));
+            // The invalid object is named after it, validated only now that the Boolean has failed so
+            Assert.Contains(result.Diagnostics, d => d.IsError && d.Message.StartsWith("The Boolean's object 1 isn't valid", StringComparison.Ordinal));
         }
 
         Assert.True(Box20().Cut(cylinder).IsSuccess);
