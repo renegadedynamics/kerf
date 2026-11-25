@@ -21,3 +21,10 @@
   `result.invalid`, "The cut's result can't be shown right: … its tolerance, 10.850852, which its inputs' don't explain, is
   too large to tell". **What a caller does:** nothing, unless it relies on such a Boolean succeeding: a new failure says
   the result couldn't be shown right. A cut by several tools costs more to check: a thread's sleeve by its screw, core and bore 27% to 53% more bytes and 30% to 60% more time than on the base, and a plate less 25 cylinders and spheres 14% more bytes; a Boolean of one object and one tool costs what it did.
+- **The Boolean check asks points of the inputs' faces that lie on the result's boundary, and faces the result kept
+  whole, against the other input** (decision 9603). It passed such points as agreeing, so a result that kept a piece of
+  material bounded by faces deep inside a tool passed: request 44's box with the screw and core moved 1e-6 or 2e-6 along
+  the axis kept a column of the blank inside the core, a second solid of 11.1, valid and a success. A point on the
+  result's boundary that belongs inside or outside it, deep in or out of the other input, now proves the result wrong.
+  **Behaviour changes, each a wrong success that is now right:** those cuts are made again (`boolean.fuzzy-value`) and
+  right. **What a caller does:** nothing. A check costs 0% to 5% more bytes on ordinary cuts by several tools.

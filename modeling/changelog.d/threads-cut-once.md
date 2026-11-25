@@ -8,3 +8,7 @@
   9602). A sphere of radius 25, 1e-5 off a box over half of it, was cut into an invalid whole sphere (a vertex of 49.9);
   its clean was valid and proved wrong, and the result as made, which no point of the check could see past, was returned
   as a success. It is now made again, and right. **What a caller does:** nothing.
+- **A cut that left a piece of its object inside one of its tools, as a solid of its own, no longer succeeds** (kernel
+  decision 9603). A 20 × 20 × 8 box less an M3 screw and its core, moved 1e-6 or 2e-6 along their axis, kept a column
+  of the box inside the core, 3158.163 for 3147.060, valid and with no diagnostic. It is now made again and right, with
+  the warning `boolean.fuzzy-value`. **What a caller does:** nothing.
