@@ -29,7 +29,8 @@
   swept round a bend of radius 3 was returned valid, of exactly the Pappus volume, passing through its own axis. The
   loft's check finds crossings and folds within short knot spans too, and refuses a solid of negative volume: a closed
   ring of five hexagons was valid at -2,670. **What a caller does:** read the code; a smaller profile or a gentler bend
-  may build the sweep. `CheckResult = false` builds it unchecked.
-- **Breaking: `Face.Chamfer2D` refuses a chamfer longer than its edge with `fillet.too-large`** (decision 10208), naming
-  the edge, with the most each chamfer could take of it as `limit`, where it built a valid face of the wrong shape (a 10
+  may build the sweep. `CheckResult = false` builds it unchecked. A checked loft through crossing wires now fails with
+  `construction.loft-folds` where it failed with `result.invalid`, carrying the loft as before.
+- **Breaking: `Face.Chamfer2D` refuses a chamfer longer than its edge with `fillet.too-large`, checked or not**
+  (decision 10208), before it's built, naming the edge, with the most each chamfer could take of it as `limit`, where it built a valid face of the wrong shape (a 10
   by 2 rectangle chamfered 2.5 at both corners of a short side kept its area of 20) or failed with an internal error.
