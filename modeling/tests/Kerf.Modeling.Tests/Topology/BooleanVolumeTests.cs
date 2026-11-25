@@ -47,27 +47,29 @@ public class BooleanVolumeTests
         (Shape cylinder, Shape tool) = Crossed();
         Shape made = WithVertexTolerance(cylinder, 1e-4), cleaned = WithVertexTolerance(cylinder, 5);
 
-        // What the test stands on
+        // What the test stands on. The clean, the cylinder whole with a vertex of 5, passed the check until kernel decision
+        // 9602, as its tolerance hid every point; it now can't be shown right, and the layer's rule of decision 2277 is the
+        // second guard
         Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], made, 0));
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0));
+        Assert.Contains("can't be shown right", BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0)?.Message, StringComparison.Ordinal);
         Assert.True(cleaned.Validate().IsValid);
 
-        // The result as made is what's wrong, and it's that one the Boolean is made again for
+        // The result is wrong whichever is asked, and the Boolean is made again for it
         var history = new ModelHistory([cylinder], [tool]);
-        (Shape result, _, Diagnostic? wrong) = ShapeExtensions.Checked(BooleanKind.Cut, [cylinder], [tool], null, cleaned, history, made, history, made: true, proved: false);
+        (_, _, Diagnostic? wrong) = ShapeExtensions.Checked(BooleanKind.Cut, [cylinder], [tool], null, cleaned, history, made, history, made: true, proved: false);
         Assert.NotNull(wrong);
         Assert.Equal(DiagnosticCode.InvalidResult, wrong.Code);
-        Assert.True(result.IsSame(made));
     }
 
     // A result the kernel proved right as made keeps a clean that raises its tolerance only if the volume is the same: here the
-    // right cut as made, and for its clean the cylinder untouched with a vertex's tolerance at 5, which the check passes
+    // right cut as made, and for its clean the cylinder untouched with a vertex's tolerance at 5, which the check passed
     [Fact]
     public void A_clean_that_raises_the_tolerance_of_a_result_proved_right_and_changes_its_volume_is_left_out()
     {
         (Shape cylinder, Shape tool) = Crossed();
         Shape made = BooleanOperations.Cut([cylinder], [tool]).Value.Shape, cleaned = WithVertexTolerance(cylinder, 5);
-        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0));
+        // Passed by the check until kernel decision 9602, as its tolerance hid every point; either way it's left out
+        Assert.NotNull(BooleanVolumes.Check(BooleanVolumeRule.Cut, [cylinder], [tool], cleaned, 0));
 
         var history = new ModelHistory([cylinder], [tool]);
         using var warnings = Warnings.Capture();

@@ -190,7 +190,10 @@ public static partial class ShapeExtensions
         if (made && !(proved && result.IsSame(uncleaned)) && RuleOf(operation) is { } rule
             && BooleanVolumes.Check(rule, arg, tool, result, options?.FuzzyValue ?? 0) is { } wrong)
         {
-            if (result.IsSame(uncleaned) || !proved && BooleanVolumes.Check(rule, arg, tool, uncleaned, options?.FuzzyValue ?? 0) is not null)
+            // The result as made stands in only if it's valid too: a sphere less a box over half of it, as made, was invalid with a
+            // vertex of 49.9, which no point of the check could see past, and was returned (kernel decision 9602)
+            if (result.IsSame(uncleaned) || !proved && BooleanVolumes.Check(rule, arg, tool, uncleaned, options?.FuzzyValue ?? 0) is not null
+                || !uncleaned.Validate().IsValid)
                 return (result, history, wrong);
             Warnings.Note(ModelingDiagnostics.NotCleaned, "Boolean operation unable to clean: that would change its result's volume");
             return (uncleaned, uncleanedHistory, null);
