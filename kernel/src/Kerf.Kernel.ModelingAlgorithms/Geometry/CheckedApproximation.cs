@@ -36,9 +36,9 @@ internal static class CheckedApproximation
         var tolerance = options.Tolerance;
         var (first, last) = (curve.Range.Min, curve.Range.Max);
         var breaks = Breaks(curve, first, last);
-        var (whole, wholeDone) = Fit(curve, first, last, options);
+        var whole = Fit(curve, first, last, options);
         var largest = whole is { } fit ? Deviation(curve, fit, breaks) : double.PositiveInfinity;
-        if (whole is { } accepted && wholeDone && largest <= tolerance)
+        if (whole is { } accepted && largest <= tolerance)
         {
             accepted.Freeze();
             return accepted;
@@ -53,9 +53,9 @@ internal static class CheckedApproximation
         while (pending.Count > 0)
         {
             var (a, b, halvings) = pending.Pop();
-            var (piece, done) = Fit(curve, a, b, options);
+            var piece = Fit(curve, a, b, options);
             var off = piece is { } p ? Deviation(curve, p, Breaks(curve, a, b)) : double.PositiveInfinity;
-            if (piece is { } good && done && off <= tolerance)
+            if (piece is { } good && off <= tolerance)
             {
                 pieces.Add(good);
                 continue;
@@ -91,13 +91,14 @@ internal static class CheckedApproximation
         return Result<BSplineCurve3D>.Failure(error);
     }
 
-    // The curve between a and b approximated, unfrozen (null where OCCT's approximation made nothing), and whether OCCT
-    // says it reached the tolerance; one that didn't is measured only so a failure can say how near it came
-    private static (BSplineCurve3D? Fit, bool Done) Fit(Curve3D curve, double a, double b, ConversionOptions options)
+    // The curve between a and b approximated, unfrozen, or null where OCCT's approximation made nothing. Whether it is
+    // within the tolerance is the dense check's to say, not OCCT's own estimate (IsDone), which is made at other points:
+    // a piece the check finds within is kept, so a failure never names a nearest approximation inside the tolerance
+    private static BSplineCurve3D? Fit(Curve3D curve, double a, double b, ConversionOptions options)
     {
         Curve3D piece = a == curve.Range.Min && b == curve.Range.Max ? curve : new TrimmedCurve3D(curve, a, b);
         var approx = new ApproxCurve(piece, options.Tolerance, options.Continuity, options.MaxSegments, options.MaxDegree);
-        return approx.HasResult ? (approx.InternalCurve(), approx.IsDone && approx.MaxError() <= options.Tolerance) : (null, false);
+        return approx.HasResult ? approx.InternalCurve() : null;
     }
 
     // Where the curve's continuity breaks between a and b (its own spans, as the approximation's continuity needs them),

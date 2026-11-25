@@ -269,7 +269,12 @@ public static partial class GeometryOperations
                 {
                     try
                     {
-                        return GeomConvert.CurveToBSplineCurve(source);
+                        return GeomConvert.CurveToBSplineCurve(source, options.Parametrization switch
+                        {
+                            ConicParametrization.QuasiAngular => ParameterisationType.QuasiAngular,
+                            ConicParametrization.RationalC1 => ParameterisationType.RationalC1,
+                            _ => ParameterisationType.TgtThetaOver2,
+                        });
                     }
                     catch (Exception caught) when (Refusal.IsFailure(caught))
                     {

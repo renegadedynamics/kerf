@@ -2,8 +2,8 @@
   piece by piece where the whole misses, and otherwise fails with the new `geometry.conversion-inexact`** (decision
   3212; the owner's "wrong must be loud"). OCCT's approximation returned a result whether or not it reached its
   tolerance, and `ToBSpline` kept it: the offset of a closed cubic of 31 spans, asked for 1e-7, came back 0.2 mm off with
-  no diagnostic. An approximation is now kept only where OCCT says it is within the tolerance and a check at the ends of
-  the curve's and the approximation's spans and eight points between each two agrees, at the same parameter. Otherwise
+  no diagnostic. An approximation is now kept where a check at the ends of the curve's and the approximation's spans and
+  eight points between each two finds it within the tolerance, at the same parameter. Otherwise
   the curve is approximated between its own breaks of continuity, halved up to four times where a piece still misses,
   and the pieces joined, keeping the parameter, each join as smooth as the options ask where the curve allows. The
   failure carries `largest` (the nearest found) and `tolerance`. A curve approximated well whole is as before.
