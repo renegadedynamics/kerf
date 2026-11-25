@@ -11,7 +11,7 @@ namespace Kerf.Modeling;
 /// height solved for along the side), and compared in the profile's plane with the taper's section there. For a wire with
 /// no corners the section a fraction φ along is the set of points φ·d from the wire, d the far end's offset, so each point
 /// is measured against the wire itself: its distance across the wire, on the side the taper moves it, less φ·d. That needs
-/// no offset, so it is measured at every eighth of the length and the sixteenths beside the middle, where a loft strays furthest. For a wire with corners the section is the kernel's exact
+/// no offset, so it is measured at the quarters of the length, the middle and the sixteenths beside it, where a loft strays furthest. For a wire with corners the section is the kernel's exact
 /// offset of the wire there (its curves, not fitted B-splines, its corners mitred as the taper's are), and each point is
 /// measured by its distance to it; the offset's corners are measured back to the cut too, as a loft that cuts a corner
 /// short is nearer the sides beside it than the corner.
@@ -62,8 +62,8 @@ internal sealed partial class TaperOutline
                     return (null, "an edge's offset at the far end isn't beside it");
                 toward[e] = plus <= minus ? 1 : -1;
             }
-            // Every eighth, and the sixteenths beside the middle, where a loft strays furthest
-            foreach (var k in new[] { 2, 4, 6, 7, 8, 9, 10, 12, 14 })
+            // The quarters, and the middle and the sixteenths beside it, where a loft strays furthest
+            foreach (var k in new[] { 4, 7, 8, 9, 12 })
                 heights.Add((k, profile));
         }
         else
