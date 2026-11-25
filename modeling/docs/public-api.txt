@@ -846,6 +846,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SweepWarning { get; }
+  public static DiagnosticCode TaperApproximate { get; }
   public static DiagnosticCode TaperChangesShape { get; }
   public static DiagnosticCode TaperInexact { get; }
   public static DiagnosticCode TaperNotOffset { get; }

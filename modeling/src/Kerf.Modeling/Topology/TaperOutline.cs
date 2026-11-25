@@ -32,7 +32,7 @@ namespace Kerf.Modeling;
 /// end's offset, which its loft needs anyway.
 /// </para>
 /// </remarks>
-internal sealed class TaperOutline
+internal sealed partial class TaperOutline
 {
     // The pieces Simpson's rule may use at most, so the samples are kept by sixteenths of the length
     private const int MostPieces = 16;
@@ -145,13 +145,9 @@ internal sealed class TaperOutline
     /// </summary>
     public (double Volume, double Tolerance) Expected(int i)
     {
-        // What the kernel can resolve (decision 3206): a loft's sides are its approximation of the surfaces between the two
-        // outlines, made to within the tolerance of them (ThruSections' 1e-6, Kerf.Modeling's tolerance), and the far end's
-        // offset curves fitted with B-splines are within a tenth of it. So a loft right to the tolerance can hold anything
-        // within its sides' area (about the length times the perimeter) times the tolerance of the taper's volume, and only
-        // a solid further off is known to be wrong. A tenth of that refused Liberation Sans's O, right to a few parts in
-        // 10⁷; a solid whose sides lie on average further off than the tolerance is still refused. The volume's own
-        // rounding, a part in 10⁹, is added below
+        // The volume is a second guard now (decision 3206): the sides measured decide. Its allowance is the sides' area
+        // times the tolerance, what a loft right to the tolerance can hold of the taper's volume, the volume's own
+        // rounding (a part in 10⁹) added below
         var tolerance = _height * _perimeters[i] * Constants.Tolerance;
         if (_mitred[i] is { } mitred)
         {
@@ -263,23 +259,74 @@ internal sealed class TaperOutline
     }
 
     /// <summary>
-    /// The failure for <paramref name="made"/>, a solid whose volume <paramref name="volume"/> isn't its taper's
-    /// <paramref name="expected"/>: <see cref="ModelingDiagnostics.TaperInexact"/>, carrying it (decision 1860) and both
-    /// figures as its values (decision 3207). <paramref name="what"/> names it: "its solid" where it is the whole profile's,
-    /// otherwise the piece it is, so the figures are never read as the profile's when they aren't.
+    /// The failure for <paramref name="made"/>, a solid that couldn't be confirmed as the taper (<paramref name="verdict"/>,
+    /// "came out wrong" or "couldn't be confirmed"): <see cref="ModelingDiagnostics.TaperInexact"/>, carrying it (decision
+    /// 1860), <paramref name="volume"/> and <paramref name="expected"/> as its values, and <paramref name="wire"/> where those
+    /// are one wire's loft's rather than the carried solid's (decision 3207). <paramref name="what"/> names what the figures
+    /// are: "its solid" where they're the whole profile's, otherwise the piece, so they're never read as the profile's when
+    /// they aren't. <paramref name="after"/> follows it: why the whole solid couldn't be made, with its own code.
     /// </summary>
-    public ModelingException Inexact(Shape made, string what, double volume, double expected, string how)
+    public ModelingException Inexact(Shape made, string verdict, string what, double volume, double expected, int? wire, string how,
+                                     IEnumerable<Diagnostic>? after = null)
     {
         var (holds, wanted) = Apart(volume, expected);
         var whose = what == "its solid" ? "the profile's sides" : "its sides";
-        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} came out wrong: {what} holds {holds}, "
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} {verdict}: {what} holds {holds}, "
                       + $"where {whose} carried along the taper hold {wanted}. {how}";
         var error = Diagnostic.Error(ModelingDiagnostics.TaperInexact, message)
                               .WithValue(VolumeValue, volume)
-                              .WithValue(ExpectedValue, expected)
-                              .WithShapes([made]);
-        return Failures.Wrong(made, error);
+                              .WithValue(ExpectedValue, expected);
+        if (wire is { } w)
+            error = error.WithValue(WireValue, w);
+        error = error.WithShapes([made]);
+        var failure = Failures.Failed([error, .. after ?? []]);
+        failure.Invalid = made;
+        return failure;
     }
+
+    /// <summary>
+    /// The warning for a taper built whose sides stray beyond the tolerance from the taper's
+    /// (<see cref="ModelingDiagnostics.TaperApproximate"/>): the largest distance, in loft <paramref name="wire"/>, and that
+    /// loft's mean, as its values and in its words (decision 3206).
+    /// </summary>
+    public Diagnostic Approximate(Shape made, int wire, Deviation deviation)
+    {
+        var which = _wires.Count == 1 ? "its sides lie" : wire == 0 ? "the sides of its outer outline lie"
+                    : _wires.Count == 2 ? "the sides of its hole lie" : $"the sides of hole {wire} of its {_wires.Count - 1} lie";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} up to {Number(deviation.Largest)} "
+                      + $"from the taper's ({Number(deviation.Mean)} on average), {Number(deviation.Along * Length)} along, beyond Kerf.Modeling's "
+                      + $"tolerance, {Number(Constants.Tolerance)}. Kerf lofts a profile with free-form sides to its outline offset at the far end, "
+                      + "and the loft's surface only approaches the taper's; a smaller taper or a shorter extrusion brings it nearer, and a straight "
+                      + "extrusion is exact.";
+        return Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
+                         .WithValue(LargestValue, deviation.Largest)
+                         .WithValue(MeanValue, deviation.Mean)
+                         .WithValue(ToleranceValue, Constants.Tolerance)
+                         .WithValue(WireValue, wire)
+                         .WithShapes([made]);
+    }
+
+    /// <summary>How far the taper moves wire <paramref name="i"/> at the far end.</summary>
+    public double FarOffset(int i) => Math.Abs(_far[i]);
+
+    /// <summary>
+    /// About the area of wire <paramref name="i"/>'s sides as the volume sees it, the length times its mean perimeter: an
+    /// outline moved out by d grows by about 2π·d, so over the length by π times the far end's offset (more than a wire
+    /// drawn in has, which is what a guard wants).
+    /// </summary>
+    public double SideArea(int i) => _height * (_perimeters[i] + Math.PI * Math.Abs(_far[i]));
+
+    /// <summary>The name of the values for which wire of the profile (0 the outer, then its holes) a diagnostic's figures are.</summary>
+    public const string WireValue = "wire";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for its sides' largest distance from the taper's.</summary>
+    public const string LargestValue = "largest";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for their mean distance from the taper's.</summary>
+    public const string MeanValue = "mean";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for the tolerance they're judged by.</summary>
+    public const string ToleranceValue = "tolerance";
 
     /// <summary>The name of <see cref="ModelingDiagnostics.TaperInexact"/>'s value for the volume of the solid it carries.</summary>
     public const string VolumeValue = "volume";

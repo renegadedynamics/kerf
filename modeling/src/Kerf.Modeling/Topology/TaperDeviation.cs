@@ -1,0 +1,319 @@
+namespace Kerf.Modeling;
+
+/// <summary>
+/// How far a loft built for one wire of a taper strays from the taper's true sides, measured on its sides themselves
+/// (decision 3206): what decides whether the loft is the taper, as its volume can't (a loft's errors on either side of the
+/// true surface cancel in the volume, a dozen to one for Liberation Sans's c).
+/// </summary>
+/// <remarks>
+/// <para>
+/// The loft's sides are cut at heights along the length, each point of the cut found on the side's surface itself (the
+/// height solved for along the side), and compared in the profile's plane with the taper's section there. For a wire with
+/// no corners the section a fraction φ along is the set of points φ·d from the wire, d the far end's offset, so each point
+/// is measured against the wire itself: its distance across the wire, on the side the taper moves it, less φ·d. That needs
+/// no offset, so it is measured at every eighth of the length and the sixteenths beside the middle, where a loft strays furthest. For a wire with corners the section is the kernel's exact
+/// offset of the wire there (its curves, not fitted B-splines, its corners mitred as the taper's are), and each point is
+/// measured by its distance to it; the offset's corners are measured back to the cut too, as a loft that cuts a corner
+/// short is nearer the sides beside it than the corner.
+/// </para>
+/// <para>
+/// Each distance is found by Newton's method on the curve from its nearest of a set of points along it, to rounding: the
+/// measure's own error is far below the tolerance (a few 10⁻⁸ against an independent dense one on Liberation Sans).
+/// </para>
+/// </remarks>
+internal sealed partial class TaperOutline
+{
+    // Points along each side face at each height, and the points along each curve the nearest is first sought among
+    private const int AlongEachFace = 32;
+    private const int SeedsEachEdge = 16;
+
+    /// <summary>What a loft's sides were measured to be: their largest and mean distance from the taper's, and where along.</summary>
+    public readonly record struct Deviation(double Largest, double Mean, double Along);
+
+    /// <summary>
+    /// How far <paramref name="loft"/>, built for wire <paramref name="i"/>, lies from the taper's sides; or, where it can't
+    /// be measured, null and why.
+    /// </summary>
+    public (Deviation? Measured, string Why) Measure(int i, Shape loft)
+    {
+        var o = _plane.Origin;
+        var (ax, ay, az) = (_plane.XDir, _plane.YDir, _plane.ZDir);
+        // The extrusion in the profile's plane's terms: the sections slide across the plane by its slant
+        var (dx, dy, dz) = (Dot(_direction, ax), Dot(_direction, ay), Dot(_direction, az));
+        var smooth = _mitred[i] is null && _corners[i] == 0;
+        var far = Math.Abs(_far[i]);
+        List<(int Sixteenths, Reference Section)> heights = [];
+        Reference? profile = null;
+        int[]? toward = null;
+        if (smooth)
+        {
+            profile = new Reference(_wires[i]);
+            // Which way across each edge the taper moves it: towards the far end's exact offset
+            if (At(i, MostPieces) is not { Outcome: Outcome.Same, Wire: { } farWire })
+                return (null, "the kernel couldn't offset the outline as far as the far end");
+            var farEnd = new Reference(farWire);
+            toward = new int[profile.Count];
+            for (int e = 0; e < profile.Count; e++)
+            {
+                var (x, y, nx, ny) = profile.MiddleOf(e);
+                var plus = farEnd.Foot(x + far * nx, y + far * ny).Distance;
+                var minus = farEnd.Foot(x - far * nx, y - far * ny).Distance;
+                if (Math.Min(plus, minus) > far / 10)
+                    return (null, "an edge's offset at the far end isn't beside it");
+                toward[e] = plus <= minus ? 1 : -1;
+            }
+            // Every eighth, and the sixteenths beside the middle, where a loft strays furthest
+            foreach (var k in new[] { 2, 4, 6, 7, 8, 9, 10, 12, 14 })
+                heights.Add((k, profile));
+        }
+        else
+        {
+            // The kernel's offsets the rule for the volume made, with the quarters and the middle at least
+            var made = _samples.Keys.Where(key => key.Wire == i && key.Sixteenths > 0 && key.Sixteenths < MostPieces).Select(key => key.Sixteenths);
+            foreach (var k in made.Concat([4, 8, 12]).Distinct().Order())
+            {
+                if (At(i, k) is not { Outcome: Outcome.Same, Wire: { } section })
+                    return (null, $"the kernel couldn't offset the outline {Number(Length * k / MostPieces)} along, to measure the loft against");
+                heights.Add((k, new Reference(section)));
+            }
+        }
+
+        double largest = 0, sum = 0, weights = 0, along = 0;
+        var sides = new List<(FaceSurface Surface, bool HeightIsV, double A0, double A1, double W0, double W1)>();
+        foreach (var face in loft.Faces())
+        {
+            var surface = face.ToSurface();
+            var (u, v) = surface.Bounds;
+            double Z(double a, double b) => Dot(surface.Evaluate(a, b) - o, az);
+            var (um, vm) = ((u.Min + u.Max) / 2, (v.Min + v.Max) / 2);
+            var (alongU, alongV) = (Math.Abs(Z(u.Max, vm) - Z(u.Min, vm)), Math.Abs(Z(um, v.Max) - Z(um, v.Min)));
+            // The caps, flat across the length
+            if (Math.Max(alongU, alongV) <= 1e-9 * Math.Abs(dz))
+                continue;
+            var heightIsV = alongV >= alongU;
+            sides.Add(heightIsV ? (surface, true, u.Min, u.Max, v.Min, v.Max) : (surface, false, v.Min, v.Max, u.Min, u.Max));
+        }
+        if (sides.Count == 0)
+            return (null, "the loft has no sides");
+
+        var cuts = new List<(int Side, int J, double X, double Y, double Deviation)>();
+        // Where along a side its points are: closer towards its ends (as Chebyshev's nodes), where a loft can stretch its
+        // parameter, and the bracket between a point's neighbours that the search near it keeps to
+        double Spot(int s, int j) => j < 0 ? sides[s].A0 : j >= AlongEachFace ? sides[s].A1
+            : sides[s].A0 + (sides[s].A1 - sides[s].A0) * (1 - Math.Cos(Math.PI * (j + 0.5) / AlongEachFace)) / 2;
+        foreach (var (k, section) in heights)
+        {
+            var fraction = k / (double)MostPieces;
+            var height = fraction * dz;
+            // Side s cut at a: the point in the plane (slid back by the slant), how fast it moves along, and its deviation
+            (double X, double Y, double Speed, double Deviation)? CutAt(int s, double a)
+            {
+                var (surface, heightIsV, _, _, w0, w1) = sides[s];
+                if (Cut(surface, heightIsV, a, w0, w1, height, o, az) is not { } point)
+                    return null;
+                var (x, y) = (Dot(point.Point - o, ax) - fraction * dx, Dot(point.Point - o, ay) - fraction * dy);
+                if (!smooth)
+                    return (x, y, point.Speed, section.Foot(x, y).Distance);
+                var foot = profile!.Foot(x, y);
+                return (x, y, point.Speed, Math.Abs(toward![foot.Edge] * ((x - foot.X) * foot.Nx + (y - foot.Y) * foot.Ny) - fraction * far));
+            }
+            cuts.Clear();
+            for (int s = 0; s < sides.Count; s++)
+            {
+                var (a0, a1) = (sides[s].A0, sides[s].A1);
+                for (int j = 0; j < AlongEachFace; j++)
+                {
+                    if (CutAt(s, Spot(s, j)) is not { } cut)
+                        continue;
+                    var weight = cut.Speed * (a1 - a0) * Math.PI / (2 * AlongEachFace) * Math.Sin(Math.PI * (j + 0.5) / AlongEachFace);
+                    sum += cut.Deviation * weight;
+                    weights += weight;
+                    cuts.Add((s, j, cut.X, cut.Y, cut.Deviation));
+                }
+            }
+            if (cuts.Count == 0)
+                return (null, $"no side of the loft reaches {Number(Length * fraction)} along");
+            // The furthest points found, each sought further between its neighbours along its side: the points are even in
+            // the side's parameter, which a loft can stretch towards a side's end
+            foreach (var (s, j, _, _, _) in cuts.OrderByDescending(c => c.Deviation).Take(4).ToList())
+            {
+                var most = -Golden(at => CutAt(s, at) is { } c ? -c.Deviation : double.PositiveInfinity, Spot(s, j - 1), Spot(s, j + 1));
+                if (double.IsFinite(most) && most > largest)
+                    (largest, along) = (most, fraction);
+            }
+            foreach (var c in cuts)
+                if (c.Deviation > largest)
+                    (largest, along) = (c.Deviation, fraction);
+            if (smooth)
+                continue;
+            // The offset's corners back to the cut, where a loft cutting a corner short is furthest from it: the nearest
+            // point of the cut, sought between the neighbours of the nearest point on each of the four sides nearest
+            foreach (var (vx, vy) in section.Vertices)
+            {
+                var nearest = double.PositiveInfinity;
+                var bySide = cuts.GroupBy(c => c.Side).Select(g => g.MinBy(c => Sq(c.X - vx, c.Y - vy))).OrderBy(c => Sq(c.X - vx, c.Y - vy)).Take(4);
+                foreach (var (s, j, _, _, _) in bySide)
+                    nearest = Math.Min(nearest, Golden(at => CutAt(s, at) is { } c ? Math.Sqrt(Sq(c.X - vx, c.Y - vy)) : double.PositiveInfinity,
+                                                       Spot(s, j - 1), Spot(s, j + 1)));
+                if (double.IsFinite(nearest) && nearest > largest)
+                    (largest, along) = (nearest, fraction);
+            }
+        }
+        return (new Deviation(largest, weights > 0 ? sum / weights : 0, along), "");
+    }
+
+    // The point of a side at a height, its height parameter solved by Newton's method from where the height is linear
+    // between the side's ends, and how fast it moves along the side there; null where the side doesn't reach the height
+    private static (Point3D Point, double Speed)? Cut(FaceSurface surface, bool heightIsV, double a, double w0, double w1, double height,
+                                                      Point3D origin, Direction3D up)
+    {
+        Point3D At(double w) => heightIsV ? surface.Evaluate(a, w) : surface.Evaluate(w, a);
+        var (z0, z1) = (Dot(At(w0) - origin, up), Dot(At(w1) - origin, up));
+        var slack = 1e-9 * Math.Max(1, Math.Abs(z1 - z0));
+        if (height < Math.Min(z0, z1) - slack || height > Math.Max(z0, z1) + slack || z0 == z1)
+            return null;
+        var w = w0 + (height - z0) / (z1 - z0) * (w1 - w0);
+        for (int step = 0; step < 30; step++)
+        {
+            var d = heightIsV ? surface.Derivatives(a, w, 1) : surface.Derivatives(w, a, 1);
+            var (dw, da) = heightIsV ? (d.DV, d.DU) : (d.DU, d.DV);
+            var miss = Dot(d.Point - origin, up) - height;
+            var rate = Dot(dw, up);
+            if (Math.Abs(miss) <= 1e-13 * Math.Max(1, Math.Abs(height)))
+                return (d.Point, da.Magnitude);
+            if (rate == 0)
+                return null;
+            w = Math.Clamp(w - miss / rate, Math.Min(w0, w1), Math.Max(w0, w1));
+        }
+        return null;
+    }
+
+    // The least of f between a and b, by golden sections
+    private static double Golden(Func<double, double> f, double a, double b)
+    {
+        const double r = 0.6180339887498949;
+        double c = b - r * (b - a), d = a + r * (b - a), fc = f(c), fd = f(d);
+        var least = Math.Min(f(a), f(b));
+        for (int step = 0; step < 40; step++)
+        {
+            if (fc < fd)
+            {
+                (b, d, fd) = (d, c, fc);
+                c = b - r * (b - a);
+                fc = f(c);
+            }
+            else
+            {
+                (a, c, fc) = (c, d, fd);
+                d = a + r * (b - a);
+                fd = f(d);
+            }
+        }
+        return Math.Min(least, Math.Min(fc, fd));
+    }
+
+    private static double Dot(Vector3D v, Direction3D d) => v.X * d.X + v.Y * d.Y + v.Z * d.Z;
+
+    private static double Sq(double x, double y) => x * x + y * y;
+
+    /// <summary>
+    /// A wire in the profile's plane (local coordinates, z = 0) to measure points against: the nearest point of it to each,
+    /// and the normal there.
+    /// </summary>
+    private sealed class Reference
+    {
+        private readonly List<(EdgeCurve Curve, double T0, double T1)> _edges = [];
+        private readonly List<(int Edge, double T, double X, double Y)> _seeds = [];
+        // Each seed's neighbours' parameters on its edge, which the search from it keeps between
+        private readonly List<(double Low, double High)> _brackets = [];
+
+        public Reference(Wire wire)
+        {
+            foreach (var edge in wire.Edges())
+            {
+                var curve = edge.AsCurve();
+                var (t0, t1) = (curve.Range.Min, curve.Range.Max);
+                _edges.Add((curve, t0, t1));
+                for (int s = 0; s <= SeedsEachEdge; s++)
+                {
+                    var t = t0 + (t1 - t0) * s / SeedsEachEdge;
+                    var p = curve.Evaluate(t);
+                    _seeds.Add((_edges.Count - 1, t, p.X, p.Y));
+                    _brackets.Add((t0 + (t1 - t0) * Math.Max(0, s - 1) / SeedsEachEdge, t0 + (t1 - t0) * Math.Min(SeedsEachEdge, s + 1) / SeedsEachEdge));
+                }
+            }
+        }
+
+        public int Count => _edges.Count;
+
+        /// <summary>The ends of the edges.</summary>
+        public IEnumerable<(double X, double Y)> Vertices =>
+            _edges.SelectMany(e => new[] { e.Curve.Evaluate(e.T0), e.Curve.Evaluate(e.T1) }).Select(p => (p.X, p.Y));
+
+        /// <summary>The middle of edge <paramref name="e"/> and its unit normal there, left of the curve's direction.</summary>
+        public (double X, double Y, double Nx, double Ny) MiddleOf(int e)
+        {
+            var (curve, t0, t1) = _edges[e];
+            var d = curve.Derivatives((t0 + t1) / 2, 1);
+            var length = Math.Sqrt(Sq(d.D1.X, d.D1.Y));
+            return (d.Point.X, d.Point.Y, d.D1.Y / length, -d.D1.X / length);
+        }
+
+        /// <summary>
+        /// The nearest point of the wire to (x, y): from the nearest seed, and the nearest on any other edge (where the
+        /// nearest point lies past a seed's edge's end), each refined by Newton's method on its curve.
+        /// </summary>
+        public (double Distance, int Edge, double X, double Y, double Nx, double Ny) Foot(double x, double y)
+        {
+            int first = 0, second = -1;
+            for (int s = 1; s < _seeds.Count; s++)
+                if (Sq(_seeds[s].X - x, _seeds[s].Y - y) < Sq(_seeds[first].X - x, _seeds[first].Y - y))
+                    first = s;
+            for (int s = 0; s < _seeds.Count; s++)
+                if (_seeds[s].Edge != _seeds[first].Edge
+                    && (second < 0 || Sq(_seeds[s].X - x, _seeds[s].Y - y) < Sq(_seeds[second].X - x, _seeds[second].Y - y)))
+                    second = s;
+            var e = _seeds[first].Edge;
+            var foot = Refine(first, x, y);
+            if (second >= 0 && Refine(second, x, y) is var other && other.Distance < foot.Distance)
+                foot = other;
+            // An edge that closes on itself (a closed spline, an ellipse) runs on past its end at its start: from the
+            // seed at its other end too
+            var (curve, t0, t1) = _edges[e];
+            if (Sq(curve.Evaluate(t0).X - curve.Evaluate(t1).X, curve.Evaluate(t0).Y - curve.Evaluate(t1).Y) <= 1e-24
+                && (foot.T == t0 || foot.T == t1))
+            {
+                var across = _seeds.FindIndex(q => q.Edge == e && q.T == (foot.T == t0 ? t1 : t0));
+                if (across >= 0 && Refine(across, x, y) is var round && round.Distance < foot.Distance)
+                    foot = round;
+            }
+            return (foot.Distance, foot.Edge, foot.X, foot.Y, foot.Nx, foot.Ny);
+        }
+
+        // Newton's method from a seed, kept between its neighbours, where the nearest point lies when the seeds are dense
+        // enough: a step out of that (towards a far side of a thin ellipse, say) is held at its end
+        private (double Distance, int Edge, double T, double X, double Y, double Nx, double Ny) Refine(int seed, double x, double y)
+        {
+            var (e, t, _, _) = _seeds[seed];
+            var (curve, _, _) = _edges[e];
+            var (t0, t1) = _brackets[seed];
+            CurveDerivatives d = default;
+            for (int step = 0; step < 30; step++)
+            {
+                d = curve.Derivatives(t, 2);
+                var (ex, ey) = (d.Point.X - x, d.Point.Y - y);
+                var slope = ex * d.D1.X + ey * d.D1.Y;
+                var speed = Sq(d.D1.X, d.D1.Y);
+                var curving = speed + ex * d.D2.X + ey * d.D2.Y;
+                // Where the curve bends away faster than the point (curving ≤ 0), Gauss-Newton's step, which still descends
+                var next = Math.Clamp(t - slope / (curving > 0 ? curving : speed), t0, t1);
+                if (Math.Abs(next - t) <= 1e-15 * Math.Max(1, Math.Abs(t)))
+                    break;
+                t = next;
+            }
+            d = curve.Derivatives(t, 1);
+            var length = Math.Sqrt(Sq(d.D1.X, d.D1.Y));
+            return (Math.Sqrt(Sq(d.Point.X - x, d.Point.Y - y)), e, t, d.Point.X, d.Point.Y, d.D1.Y / length, -d.D1.X / length);
+        }
+    }
+}
