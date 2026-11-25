@@ -54,13 +54,23 @@ public static class Sweeps
     /// </summary>
     public static DiagnosticCode LoftFolds { get; } = new("construction.loft-folds");
 
+    /// <summary>
+    /// A sweep whose surface folds back on itself or crosses itself, or whose solid's volume comes out less than nothing, so
+    /// its volume is wrong, though the validity check passes it: <c>construction.sweep-folds</c>, carrying it. A circle of
+    /// radius 4.5 swept round a bend of radius 3 was such a sweep, a torus whose tube passes through its axis.
+    /// </summary>
+    public static DiagnosticCode SweepFolds { get; } = new("construction.sweep-folds");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(SweepFailed, "The sweep couldn't be built.");
 
     /// <summary>
     /// A problem if the shape's solids enclose nothing, which the validity check can pass (decision 1927). Against its
     /// area, so it holds at any size, and a sliver at 1e-6 of a right angle still passes.
     /// </summary>
-    private static Diagnostic? EnclosesNothing(in Shape shape, string what)
+    /// <remarks>Kerf: given <paramref name="inverted"/>, a volume that comes out less than nothing is that problem too: a loft or
+    /// a sweep that turns inside out where it crosses itself (decision 10207), as a closed ring of five hexagons lofted to
+    /// -2,670.</remarks>
+    private static Diagnostic? EnclosesNothing(in Shape shape, string what, DiagnosticCode? inverted = null)
     {
         if (shape.AllSolids().IsEmpty)
         {
@@ -70,9 +80,16 @@ public static class Sweeps
         try
         {
             double area = shape.IntegrateArea();
-            return area > 0 && Math.Abs(shape.IntegrateVolume()) > 1e-10 * Math.Pow(area, 1.5)
-                ? null
-                : Diagnostic.Error(NoVolume, $"{what} encloses no volume.");
+            double volume = shape.IntegrateVolume();
+            if (!(area > 0 && Math.Abs(volume) > 1e-10 * Math.Pow(area, 1.5)))
+            {
+                return Diagnostic.Error(NoVolume, $"{what} encloses no volume.");
+            }
+
+            return inverted is { } code && volume < 0
+                ? Diagnostic.Error(code, FormattableString.Invariant(
+                    $"{what}'s volume comes out at {volume:G6}, less than nothing: it turns inside out where it crosses itself, and its volume is wrong."))
+                : null;
         }
         catch (Kerf.Engine.Foundation.UnconfirmedMeasureException e)
         {
@@ -295,10 +312,19 @@ public static class Sweeps
             {
                 return MakerOutcome.Done(pipe, inputs, () => StatusDiagnostics.ToDiagnostic(pipe.GetStatus()));
             }
-            return new EngineOutcome(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs));
+            // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 10207)
+            EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs));
+            return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
-           options.MakeSolid ? static made => EnclosesNothing(made, "The sweep") : null);
+           made => SurfaceFolds.Problem(made, SweepFolds, "sweep", SweepAdvice) ?? Validity.Problem(made, "The sweep's result")
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", SweepFolds) : null));
     }
+
+    private const string LoftAdvice = "Its sections may be too few or too far apart for a smooth loft between them, or turned so that the loft has to "
+                                      + "twist through itself: more sections, a ruled loft, or sections turned alike may build it.";
+
+    private const string SweepAdvice = "The profile may be too large for the path's bends, or the path may cross itself: a smaller profile or a gentler bend "
+                                       + "may build it.";
 
     // OCCT #304 and #302 (decision 2357): a profile written by FreeCAD with a vertex of tolerance 2e8, a hundred
     // million times its width, made the sweep's vertices at both ends of the spine one vertex, and its last edge then
@@ -387,8 +413,8 @@ public static class Sweeps
             // Checked below, a fold first: a folded loft is often invalid too, and the fold is what went wrong
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The loft's result" : null,
-           made => SurfaceFolds.LoftProblem(made) ?? Validity.Problem(made, "The loft's result")
-                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft") : null));
+           made => SurfaceFolds.Problem(made, LoftFolds, "loft", LoftAdvice, meshed: options.Ruled) ?? Validity.Problem(made, "The loft's result")
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", LoftFolds) : null));
     }
 
     /// <summary>The ruled face between two edges (OCCT's <c>BRepFill::Face</c>).</summary>

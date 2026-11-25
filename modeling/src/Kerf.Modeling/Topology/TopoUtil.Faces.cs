@@ -204,15 +204,40 @@ internal static partial class TopoUtil
         return (built ?? Failures.Get(made, () => "loft")).Shape;
     }
 
-    // The loft's first or last section, if it's a wire that doesn't lie in one plane; a closed loft has no ends
+    // The loft's first or last section, if it's a wire that doesn't lie in one plane; a closed loft has no ends. Asked only of
+    // a loft that came out invalid, so to a billionth of its size: a section warped by less than its edges' tolerance (1e-7
+    // to 5e-7) is planar to them, yet its cap came out invalid, and it's the warp that did it
     private static (Wire Wire, bool First)? NonPlanarEnd(List<Shape> sections)
     {
         if (sections.Count > 2 && sections[0].IsWire() && sections[^1].IsWire() && sections[0].IsSame(sections[^1]))
             return null;
         foreach (var (section, first) in new[] { (sections[0], true), (sections[^1], false) })
-            if (section.IsWire() && !section.TryFindSurface(-1, out _, onlyPlane: true))
+            if (section.IsWire() && OutOfPlane((Wire)section) is var (off, size) && off > 1e-9 * Math.Max(1.0, size))
                 return ((Wire)section, first);
         return null;
+    }
+
+    // How far the wire's points (nine along each edge) lie from their plane (Newell's normal through their centroid), and
+    // its size: the kernel's plane search allows the edges' tolerance, which a cap made of it doesn't
+    private static (double Off, double Size) OutOfPlane(Wire wire)
+    {
+        var points = wire.Edges().SelectMany(e => Enumerable.Range(0, 9).Select(i => e.PositionAt(i / 8.0))).ToList();
+        if (points.Count < 3)
+            return (0, 0);
+        var centre = new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+        double nx = 0, ny = 0, nz = 0;
+        for (int i = 0; i < points.Count; i++)
+        {
+            var (a, b) = (points[i], points[(i + 1) % points.Count]);
+            nx += (a.Y - b.Y) * (a.Z + b.Z);
+            ny += (a.Z - b.Z) * (a.X + b.X);
+            nz += (a.X - b.X) * (a.Y + b.Y);
+        }
+        double length = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+        double size = points.Max(p => (p - centre).Magnitude);
+        if (!(length > 0))
+            return (double.PositiveInfinity, size);
+        return (points.Max(p => Math.Abs(((p.X - centre.X) * nx + (p.Y - centre.Y) * ny + (p.Z - centre.Z) * nz) / length)), size);
     }
 
     /// <summary>A planar face from an outer wire and holes.</summary>
