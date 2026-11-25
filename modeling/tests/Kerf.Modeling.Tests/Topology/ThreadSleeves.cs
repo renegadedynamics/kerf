@@ -16,6 +16,14 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
     /// <summary>A 20 × 20 box, top at z = 0, the hole's length deep, in place of the sleeve's cylinder (through only).</summary>
     public bool InBox { get; init; }
 
+    /// <summary>How far the screw, its core and its bore are moved along the axis: a few tolerances puts the wall's corners
+    /// near the blank's top instead of on it.</summary>
+    public double Shift { get; init; }
+
+    /// <summary>How many starts the thread has: as many screws, a pitch apart, each rising a lead (the starts times the pitch)
+    /// a turn, its side the form and then the root up to the next start.</summary>
+    public int Starts { get; init; } = 1;
+
     // ISO 68-1: the minor diameter is the major less 1.0825 pitches (5H/4, H = √3/2 P)
     private const double MinorDepth = 1.0825317547305482;
 
@@ -26,6 +34,8 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
     private const double Wall = 0.5;
 
     private double P => Pitch;
+
+    private double Lead => Pitch * Starts;
 
     private double RMajor => (Major + Allowance) / 2;
 
@@ -41,10 +51,10 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
     private double CoreRadius => (Inner + RMinor) / 2;
 
     // The screw's lowest point: a pitch and a half past a through hole's far end, at a blind hole's floor (Threads.ScrewBottom)
-    private double Bottom => Through ? -Length - 1.5 * P : -Length;
+    private double Bottom => (Through ? -Length - 1.5 * Lead : -Length) + Shift;
 
     // Whole turns from the bottom to a pitch and a half above the top (Threads.TurnsReaching)
-    private int Turns => Math.Max(1, (int)Math.Ceiling((1.5 * P - Bottom) / P - 1 - 1e-9));
+    private int Turns => Math.Max(1, (int)Math.Ceiling((1.5 * Lead - Bottom) / Lead - 1 - 1e-9));
 
     private double CoreBottom => Bottom + 1.25 * P;
 
@@ -74,12 +84,14 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
     /// <summary>The tools cut in one go: the screw, the core, the bore (blind) and the cone (with a lead-in).</summary>
     public List<Shape> Tools()
     {
-        var tools = new List<Shape>
+        var tools = new List<Shape>();
+        for (int start = 0; start < Starts; start++)
         {
-            (Shape)Screw(),
-            new Cylinder(CoreRadius, P / 2 - CoreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min))
-                .Moved(new Location(new Vector3D(0, 0, CoreBottom))).Shape,
-        };
+            tools.Add(Screw(start));
+        }
+
+        tools.Add(new Cylinder(CoreRadius, P / 2 - CoreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min))
+            .Moved(new Location(new Vector3D(0, 0, CoreBottom))).Shape);
         if (!Through)
         {
             tools.Add(new Cylinder(RMinor - Hair, BoreTop + Length, align: new Alignment(Align.Center, Align.Center, Align.Min))
@@ -95,33 +107,39 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
         return tools;
     }
 
-    // The form's side in the axial plane, a pitch tall, centred on an external thread's crest; (radius, height), bottom up
-    private (double R, double Z)[] Side() =>
-    [
-        (RMinor, -P / 2), (RMinor, -3 * P / 8), (RMajor, -P / 16), (RMajor, P / 16), (RMinor, 3 * P / 8), (RMinor, P / 2),
-    ];
+    // The form's side in the axial plane, a pitch tall, centred on an external thread's crest; (radius, height), bottom up;
+    // with several starts, the root on up to a lead above the form's foot
+    private (double R, double Z)[] Side()
+    {
+        (double R, double Z)[] form =
+        [
+            (RMinor, -P / 2), (RMinor, -3 * P / 8), (RMajor, -P / 16), (RMajor, P / 16), (RMinor, 3 * P / 8), (RMinor, P / 2),
+        ];
+        return Starts == 1 ? form : [.. form, (RMinor, Lead - P / 2)];
+    }
 
     // The screw: the side closed by the inner wall, carried round the helix turn by turn, each face ruled between two one-turn
     // helices, sewn into one solid (Swarf's Threads.Screw)
-    private Solid Screw()
+    private Solid Screw(int start)
     {
         var side = Side();
+        double top = side[^1].Z;
         var profile = new List<(double R, double Z)> { (Inner, -P / 2) };
         profile.AddRange(side);
-        profile.Add((Inner, P / 2));
-        double centre = Bottom + P / 2;
-        Edge Turn(double r, double z) => Edge.MakeHelix(P, P, r, new Point3D(0, 0, z), leftHanded: LeftHanded);
+        profile.Add((Inner, top));
+        double centre = Bottom + P / 2 + start * P;
+        Edge Turn(double r, double z) => Edge.MakeHelix(Lead, Lead, r, new Point3D(0, 0, z), leftHanded: LeftHanded);
         var faces = new List<Face>();
         for (int t = 0; t < Turns; t++)
         {
-            double z = centre + t * P;
+            double z = centre + t * Lead;
             var helices = side.Select(p => Turn(p.R, z + p.Z)).ToList();
             for (int k = 0; k + 1 < helices.Count; k++)
             {
                 faces.Add(Face.MakeSurfaceFromCurves(helices[k], helices[k + 1]));
             }
 
-            Edge low = Turn(Inner, z - P / 2), high = Turn(Inner, z + P / 2);
+            Edge low = Turn(Inner, z - P / 2), high = Turn(Inner, z + top);
             faces.Add(Face.MakeSurfaceFromCurves(low, high));
             if (t == 0)
             {
@@ -136,35 +154,43 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
 
         Face end = Face.Make(Wire.MakePolygon(profile.Select(p => new Point3D(p.R, 0, centre + p.Z))));
         faces.Add(end);
-        faces.Add(end.Moved(new Location(new Vector3D(0, 0, Turns * P))));
+        faces.Add(end.Moved(new Location(new Vector3D(0, 0, Turns * Lead))));
         return Solid.Make(Shell.Make(faces, 1e-6));
     }
 
-    // The side's radius at the height h in [-P/2, P/2] of the profile
+    // The side's radius at the height h of the profile, from its foot at -P/2 to its top
     private double SideAt(double h)
     {
         var s = Side();
+        double r = 0;
         for (int k = 0; k + 1 < s.Length; k++)
         {
             var (r1, z1) = s[k];
             var (r2, z2) = s[k + 1];
             if (h >= z1 && h <= z2)
             {
-                return z2 == z1 ? Math.Max(r1, r2) : r1 + (r2 - r1) * (h - z1) / (z2 - z1);
+                r = Math.Max(r, z2 == z1 ? Math.Max(r1, r2) : r1 + (r2 - r1) * (h - z1) / (z2 - z1));
             }
         }
 
-        return 0;
+        return r;
     }
 
     // The sweep angle at which the screw's profile is at the angle θ round the axis, less whole turns: θ right-hand, −θ left
     private double FirstSweep(double theta) => LeftHanded ? (2 * Math.PI - theta) % (2 * Math.PI) : theta;
 
     // The radius out to which the tools take material at (θ, z): each tool reaches the axis or overlaps one that does (the
-    // core and the bore are wider than the screw's inner wall), so what they take there is [0, R]
-    private double Reach(double theta, double z)
+    // core and the bore are wider than the screw's inner wall), so what they take there is [0, R]. With only the screw, what it
+    // takes is [Inner, R], given as the root of R² − Inner², or 0, so the integral below is the same
+    private double Reach(double theta, double z, bool screwOnly)
     {
         double r = 0;
+        if (screwOnly)
+        {
+            double side = ScrewAt(theta, z);
+            return side > 0 ? Math.Sqrt(side * side - Inner * Inner) : 0;
+        }
+
         if (z >= CoreBottom && z <= P / 2)
         {
             r = CoreRadius;
@@ -180,19 +206,29 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
             r = Math.Max(r, Tip + (ConeTop - Tip) * (z - Low) / ConeHeight);
         }
 
-        double centre = Bottom + P / 2, first = FirstSweep(theta);
-        for (int k = 0; k <= Turns; k++)
-        {
-            double phi = first + 2 * Math.PI * k;
-            if (phi > 2 * Math.PI * Turns)
-            {
-                break;
-            }
+        return Math.Max(r, ScrewAt(theta, z));
+    }
 
-            double h = z - (centre + phi / (2 * Math.PI) * P);
-            if (Math.Abs(h) <= P / 2)
+    // The screw's outer radius at (θ, z), the side's at the profile's height there, or 0 where the screw isn't
+    private double ScrewAt(double theta, double z)
+    {
+        double r = 0, first = FirstSweep(theta), top = Side()[^1].Z;
+        for (int start = 0; start < Starts; start++)
+        {
+            double centre = Bottom + P / 2 + start * P;
+            for (int k = 0; k <= Turns; k++)
             {
-                r = Math.Max(r, SideAt(h));
+                double phi = first + 2 * Math.PI * k;
+                if (phi > 2 * Math.PI * Turns)
+                {
+                    break;
+                }
+
+                double h = z - (centre + phi / (2 * Math.PI) * Lead);
+                if (h >= -P / 2 && h <= top)
+                {
+                    r = Math.Max(r, SideAt(h));
+                }
             }
         }
 
@@ -204,19 +240,28 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
     /// between the outline's breaks (where R² is a quadratic, so the rule is exact; with a lead-in each piece is halved
     /// sixteen times, as the cone crosses the form between breaks), in θ by the midpoint rule at 2048 angles.
     /// </summary>
-    public double Removed()
+    public double Removed() => Removed(screwOnly: false);
+
+    /// <summary>The volume the screw alone takes from the blank, integrated as <see cref="Removed()"/> is.</summary>
+    public double ScrewRemoved() => Removed(screwOnly: true);
+
+    private double Removed(bool screwOnly)
     {
         const int angles = 2048;
-        double[] form = [-P / 2, -3 * P / 8, -P / 16, P / 16, 3 * P / 8, P / 2];
-        double centre = Bottom + P / 2, total = 0;
+        double[] form = [.. Side().Select(p => p.Z)];
+        double total = 0;
         for (int i = 0; i < angles; i++)
         {
             double theta = (i + 0.5) * 2 * Math.PI / angles, first = FirstSweep(theta);
             var breaks = new List<double> { -Tall, 0, CoreBottom, P / 2, -Length, BoreTop, Low, Low + ConeHeight };
-            for (int k = 0; k <= Turns; k++)
+            for (int start = 0; start < Starts; start++)
             {
-                double at = centre + (first + 2 * Math.PI * k) / (2 * Math.PI) * P;
-                breaks.AddRange(form.Select(dz => at + dz));
+                double centre = Bottom + P / 2 + start * P;
+                for (int k = 0; k <= Turns; k++)
+                {
+                    double at = centre + (first + 2 * Math.PI * k) / (2 * Math.PI) * Lead;
+                    breaks.AddRange(form.Select(dz => at + dz));
+                }
             }
 
             var zs = breaks.Where(z => z >= -Tall && z <= 0).Distinct().Order().ToList();
@@ -234,7 +279,7 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
 
                     // Just inside the piece's ends, so a step in R at a break (a tool's end) is read on the piece's own side
                     double e = (b - a) * 1e-9;
-                    double fa = Square(Reach(theta, a + e)), fm = Square(Reach(theta, (a + b) / 2)), fb = Square(Reach(theta, b - e));
+                    double fa = Square(Reach(theta, a + e, screwOnly)), fm = Square(Reach(theta, (a + b) / 2, screwOnly)), fb = Square(Reach(theta, b - e, screwOnly));
                     sum += (b - a) / 6 * (fa + 4 * fm + fb) / 2;
                 }
             }
@@ -248,5 +293,5 @@ internal sealed record ThreadSleeve(double Major, double Pitch, double Allowance
     private static double Square(double x) => x * x;
 
     public override string ToString() =>
-        $"M{Major} × {Pitch}, allowance {Allowance}, {(Through ? "through" : "blind")} {Length}, {(LeftHanded ? "left" : "right")}-hand{(LeadIn ? ", lead-in" : "")}{(Cone is { } c ? $", cone {c}" : "")}{(InBox ? ", in a box" : "")}";
+        $"M{Major} × {Pitch}, allowance {Allowance}, {(Through ? "through" : "blind")} {Length}, {(LeftHanded ? "left" : "right")}-hand{(LeadIn ? ", lead-in" : "")}{(Cone is { } c ? $", cone {c}" : "")}{(InBox ? ", in a box" : "")}{(Shift != 0 ? $", the screw moved {Shift:G2}" : "")}{(Starts > 1 ? $", {Starts} starts" : "")}";
 }

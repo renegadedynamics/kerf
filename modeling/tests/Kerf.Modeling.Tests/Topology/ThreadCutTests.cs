@@ -71,6 +71,96 @@ public class ThreadCutTests
     }
 
     /// <summary>
+    /// The review's near touches (kernel decision 9602): the screw, its core and its bore moved along the axis by a few
+    /// tolerances, so the wall's double corner is near the blank's top instead of on it, at M5 through 10 mm (either hand), M6
+    /// blind 6 mm left-hand and M10 through 12.75 mm; each as the whole cut and as the screw alone.
+    /// </summary>
+    public static TheoryData<int, double, bool> NearTouches()
+    {
+        var data = new TheoryData<int, double, bool>();
+        for (int which = 0; which < 4; which++)
+        {
+            foreach (double shift in new[] { 3e-7, -3e-7, 5e-7, -5e-7, 1e-6, -1e-6, 1.5e-6, -1.5e-6, 2e-6, -2e-6, 3e-6, -3e-6, 5e-6, -5e-6 })
+            {
+                foreach (bool screwAlone in new[] { false, true })
+                {
+                    data.Add(which, shift, screwAlone);
+                }
+            }
+        }
+
+        return data;
+    }
+
+    // Before decision 9602 these gave, on Kerf's integration and on the branch of decision 9601 alike, valid results of the
+    // wrong volume with no diagnostic: the blank whole, or with only the core cut, the screw's faces kept as a shell of their
+    // own. Each is now right, or fails with a code; never a success that's wrong
+    [Theory]
+    [MemberData(nameof(NearTouches))]
+    public void A_sleeve_whose_corner_is_near_the_blanks_top_is_cut_right_or_fails_with_a_code(int which, double shift, bool screwAlone)
+    {
+        ThreadSleeve sleeve = which switch
+        {
+            0 => new(5, 0.8, 0, 10, Through: true, LeftHanded: false),
+            1 => new(5, 0.8, 0, 10, Through: true, LeftHanded: true),
+            2 => new(6, 1, 0, 6, Through: false, LeftHanded: true),
+            _ => new(10, 1.5, 0, 12.75, Through: true, LeftHanded: false),
+        };
+        sleeve = sleeve with { Shift = shift };
+        List<Shape> tools = sleeve.Tools();
+        Result<Part> made = sleeve.Blank().Subtract(screwAlone ? tools.Take(1) : tools);
+        if (!made.TryGetValue(out Part? cut))
+        {
+            Assert.NotNull(made.Error);
+            Assert.False(string.IsNullOrEmpty(made.Error!.Code.Value));
+            return;
+        }
+
+        double expected = sleeve.BlankVolume - (screwAlone ? sleeve.ScrewRemoved() : sleeve.Removed());
+        Assert.True(cut.IsValid, sleeve.ToString());
+        Assert.True(Math.Abs(cut.Volume - expected) <= 1e-6 * sleeve.BlankVolume, $"{sleeve}{(screwAlone ? ", the screw alone" : "")}: {cut.Volume} against {expected}");
+    }
+
+    // The review's three-start M10 through 12 mm, left-hand: on Kerf's integration and on decision 9601's branch it removed
+    // nothing, the blank whole (1246.4 for 464.7), valid and a success. Its raw result's vertex grows to 10.9 and its builders
+    // leave faces out (kernel decision 9602, occt-issues.md); it now fails with a code, and would pass here if made right
+    [Fact]
+    public void A_three_start_thread_cuts_right_or_fails_with_a_code()
+    {
+        var sleeve = new ThreadSleeve(10, 1.5, 0, 12, Through: true, LeftHanded: true) { Starts = 3 };
+        Result<Part> made = sleeve.Blank().Subtract(sleeve.Tools());
+        if (!made.TryGetValue(out Part? cut))
+        {
+            Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
+            return;
+        }
+
+        double expected = sleeve.BlankVolume - sleeve.Removed();
+        Assert.True(cut.IsValid);
+        Assert.True(Math.Abs(cut.Volume - expected) <= 1e-6 * sleeve.BlankVolume, $"{cut.Volume} against {expected}");
+    }
+
+    // The review's sphere of radius 25 at y = 1e-5 less everything above y = 0 (OCCT #825's second sphere, by a box): the cut
+    // as made is invalid, the whole sphere with a vertex of 49.9, and Kerf.Modeling returned it, a success, as its clean
+    // was proved wrong and the result as made stood in without being validated. It's now made again and right
+    [Fact]
+    public void A_sphere_a_hair_off_the_cut_through_its_middle_loses_its_half()
+    {
+        const double r = 25, y = 1e-5;
+        Part sphere = new Sphere(r).Moved(new Location(new Vector3D(0, y, 0)));
+        Result<Part> made = sphere.Subtract(new Box(120, 60, 120, align: new Alignment(Align.Center, Align.Min, Align.Center)).Shape);
+        double expected = 4.0 / 3 * Math.PI * r * r * r - Math.PI * (r + y) * (r + y) * (3 * r - (r + y)) / 3;
+        if (!made.TryGetValue(out Part? cut))
+        {
+            Assert.Fail(made.Error!.Message);
+            return;
+        }
+
+        Assert.True(cut.IsValid);
+        Assert.Equal(1, cut.Volume / expected, 1e-6);
+    }
+
+    /// <summary>
     /// The whole sweep, M3 to M12 at both allowances, one to four diameters deep, either hand, blind and through, with and
     /// without the lead-in in the same cut: 448 cuts, about 15 minutes on one thread, so only with KERF_THREAD_SWEEP=1.
     /// </summary>
