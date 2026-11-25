@@ -91,21 +91,72 @@ internal static class OneD
             var common = VertexExtensions.CommonVertex(given, otherEdge);
             if (common.IsEmpty)
                 continue;
-            var u1 = given.ParameterOf(common);
-            var u2 = otherEdge.ParameterOf(common);
-            var actual = given.ToCurve().ContinuityWith(otherEdge.ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance);
-            var level = actual switch
+            var level = ContinuityLevel.C0;
+            if (continuity > ContinuityLevel.C0 && MeetsSmoothly(given, otherEdge))
             {
-                Continuity.C0 => ContinuityLevel.C0,
-                Continuity.G1 or Continuity.C1 => ContinuityLevel.C1,
-                _ => ContinuityLevel.C2,
-            };
+                // The kernel grades continuity only of edges that run on one into the other (one ends where the next starts),
+                // so two smooth edges that both end at the vertex read as a corner (Swarf's request 20): graded both ways,
+                // the better is the one that runs on, as the smoothness was decided without the edges' directions
+                var u1 = given.ParameterOf(common);
+                var u2 = otherEdge.ParameterOf(common);
+                var actual = (Continuity)Math.Max(
+                    (int)given.ToCurve().ContinuityWith(otherEdge.ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance),
+                    (int)given.ToCurve().ContinuityWith(((Edge)otherEdge.Reversed()).ToCurve(), u1, u2, Constants.Tolerance, Constants.Tolerance));
+                level = actual switch
+                {
+                    Continuity.C0 or Continuity.G1 or Continuity.C1 => ContinuityLevel.C1,
+                    _ => ContinuityLevel.C2,
+                };
+            }
             if (level >= continuity && !connected.Any(c => c.IsSame(other)))
                 connected.Add(other);
         }
         return relocation.IsIdentity
             ? new ShapeList<Edge>(connected.Select(e => (Edge)e))
             : new ShapeList<Edge>(connected.Select(e => (Edge)e.Moved(relocation)));
+    }
+
+    /// <summary>
+    /// Whether two edges meet smoothly: at each end they share they leave it in opposite directions, within
+    /// <see cref="Constants.Tolerance"/> radians; false if they share none. Judged by the directions leaving the vertex, so
+    /// which way each edge runs doesn't count.
+    /// </summary>
+    internal static bool MeetsSmoothly(Edge a, Edge b)
+    {
+        if (a.IsEmpty || b.IsEmpty)
+            throw new ArgumentException("An edge is empty: there is nothing to meet.");
+        if (a.IsSame(b))
+            throw new ArgumentException("The two edges are the same edge.");
+        bool shared = false;
+        foreach (var va in a.Explore<Vertex>())
+        {
+            if (!b.Explore<Vertex>().Any(vb => vb.IsSame(va)))
+                continue;
+            shared = true;
+            var point = va.Point;
+            var leavingA = Leaving(a, point);
+            var leavingB = Leaving(b, point);
+            // Smooth here if some way off along one is straight back along the other
+            if (!leavingA.Any(la => leavingB.Any(lb => la.AngleTo(-lb) <= Constants.Tolerance)))
+                return false;
+        }
+        return shared;
+
+        // The directions an edge leaves a point at its ends: one, or two for a closed edge's seam
+        static List<Vector3D> Leaving(Edge edge, Point3D at)
+        {
+            // The nearer end is the vertex's; a closed edge's ends are both
+            var (start, end) = (edge.StartPoint(), edge.EndPoint());
+            bool closed = (start - end).Magnitude <= Constants.Tolerance;
+            bool atStart = closed || (start - at).Magnitude <= (end - at).Magnitude;
+            bool atEnd = closed || !atStart;
+            var directions = new List<Vector3D>(2);
+            if (atStart)
+                directions.Add(edge.TangentAt(0));
+            if (atEnd)
+                directions.Add(-edge.TangentAt(1));
+            return directions;
+        }
     }
 
     internal static List<Face> ConnectedFaces(Edge edge, Shape parent) => ConnectedFaces((IShape1D)edge, parent);

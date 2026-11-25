@@ -28,7 +28,7 @@
   kernel's `measurement.unconfirmed` where they throw it. `Volume`, `Area` and `Center()` are its shorthands.
 - **Breaking: a warning an operation's result carries no longer reaches the `Warnings.Capture()` scopes too** (decision
   4103; Swarf's request 14 follow-up, the review's row 3(a)). A scope collects what no result carries: the shorthands'
-  warnings, `Select.New`'s, `Tessellate`'s, and those of an operation that then failed. So a caller reading both the
+  warnings, `Tessellate`'s, and those of an operation that then failed. So a caller reading both the
   result and the scope sees each warning once, where it saw it twice. An operation inside another (a hole's Boolean)
   hands its warnings to the outer result. **What a caller does:** read an operation's warnings from its result; drop
   any de-duplication of the scope against it.
@@ -114,13 +114,14 @@
   it threw `ArgumentException` "Edges are disconnected": every `Sweep` form and `Offset` of a curve fail with it.
   **What a caller does:** read the result, or catch `ModelingException`.
 - **Breaking: `Split` and `Project` return results** (decision 4114). `Split` by a face or shell that doesn't reach the
-  object fails with the new `modeling.not-split` (it gave nothing). `Project` projects a sketch's or curve's faces and
+  object keeps it, or leaves it out, by the side of the face's surface, as before, with the new warning
+  `modeling.not-split` (it was quiet). `Project` projects a sketch's or curve's faces and
   edges (it passed over them) and fails with the new `modeling.nothing-projected` where nothing projects from what was
   given (a part's solids, or edges alone), where it gave an empty assembly or curve. **What a caller does:** `.Value`, or
   read the result; project a part's faces.
 - **`MaxFillet`/`MaxChamfer` of no edges throw `ArgumentException`** (it was the kernel's internal argument exception),
-  **`Hollow` too thick for a curved face fails with the kernel's `offset.too-large`**, the most that fits as its limit
-  (it said the kernel made no shape), and **`Thicken` of zero or not a number throws `ArgumentOutOfRangeException`**
+  **`Hollow` too thick for a convex round face fails with the kernel's `offset.too-large`**, naming the face, its radius
+  (the most that fits) as its `limit` value (it said the kernel made no shape, or only that it couldn't be built), and **`Thicken` of zero or not a number throws `ArgumentOutOfRangeException`**
   (it failed with `kernel.invalid-argument`) (decision 4114).
 - **`Selector.For` passes over a selector it found that then doesn't apply** (decision 4101), where it threw: it gives
   the others.

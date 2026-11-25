@@ -19,7 +19,7 @@ public static partial class SolidExtensions
         /// <summary>The solid with a draft of <paramref name="angle"/> degrees applied to planar, cylindrical or conical faces.</summary>
         /// <exception cref="ModelingException">
         /// The draft can't be added to a face, or built, or a face isn't a plane, cylinder or cone: the shorthand's failure.
-        /// <see cref="Operations.Draft(Shape, IEnumerable{Face}, Plane, double)"/> returns it as a result, with the code
+        /// <see cref="Operations.Draft(IShape, IEnumerable{Face}, Plane, double)"/> returns it as a result, with the code
         /// <see cref="ModelingDiagnostics.DraftFailed"/> and the face as the error's shape.
         /// </exception>
         public Solid Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle)

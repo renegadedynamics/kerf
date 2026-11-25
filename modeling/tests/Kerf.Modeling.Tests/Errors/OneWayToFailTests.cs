@@ -244,11 +244,13 @@ public class OneWayToFailTests
         var box = new Box(10, 10, 10);
         Result<Part> halved = Split(box, Plane.XY);
         Assert.Equal(500, halved.Value.Volume, 6);
-        // A finite face that misses the box has no side of it to keep: a failure, where it gave 0 solids
+        // A finite face that misses the box cuts nothing: kept or left out by its side, as before, but said, where it was quiet
         var away = new Pos(100, 0, 0) * Face.MakeRect(5, 5);
         var missed = Split(box, away);
-        Assert.Equal(ModelingDiagnostics.NotSplit, missed.Error!.Code);
-        Assert.Equal(2, missed.Error.Shapes.Length);
+        Assert.True(missed.IsSuccess);
+        var warning = Assert.Single(missed.Diagnostics);
+        Assert.Equal(ModelingDiagnostics.NotSplit, warning.Code);
+        Assert.Equal(2, warning.Shapes.Length);
     }
 
     [Fact]
@@ -258,8 +260,8 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.NothingProjected, projected.Error!.Code);
         Assert.Contains("only faces project", projected.Error.Message, StringComparison.Ordinal);
         // A sketch's faces, held in a compound, project
-        var sketch = Plane.XZ * new Rectangle(4, 2);
-        Assert.NotEmpty(Project(sketch, Plane.XY.Offset(-10)).Value.Faces());
+        var sketch = Plane.XY.Offset(5) * new Rectangle(4, 2);
+        Assert.NotEmpty(Project(sketch, Plane.XY).Value.Faces());
     }
 
     [Fact]

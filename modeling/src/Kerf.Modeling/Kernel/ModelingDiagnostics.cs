@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 /// (<c>boolean.self-interfering-shape</c>, <c>fillet.walking-failed</c>), with the operation said in the message.
 /// </summary>
 /// <remarks>
-/// A failed operation (<see cref="Operations.Fillet(Shape, IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
+/// A failed operation (<see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
 /// <see cref="Importers.ImportStep(Stream, ImportOptions?, CancellationToken)"/>…) returns a failed
 /// <see cref="Result{T}"/> carrying these diagnostics; a shorthand that can't return a result (an operator, a constructor, a
 /// property) throws them as a <see cref="ModelingException"/>. Misuse (a null argument, an index out of range)
@@ -187,8 +187,9 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PathNotJoined { get; } = new("modeling.path-not-joined");
 
     /// <summary>
-    /// A face or shell given to <c>Split</c> doesn't reach an object, so it has no top or bottom there to keep; the object and
-    /// the splitter are the diagnostic's shapes: <c>modeling.not-split</c>.
+    /// A warning, not a failure: a face or shell given to <c>Split</c> doesn't reach an object, so nothing of it was cut; it is
+    /// kept whole, or left out, by the side of the splitter's surface it lies on. The object and the splitter are the
+    /// diagnostic's shapes: <c>modeling.not-split</c>.
     /// </summary>
     public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
 
@@ -223,11 +224,32 @@ public static class ModelingDiagnostics
     public static DiagnosticCode CurvesEncloseNothing { get; } = new("modeling.curves-enclose-nothing");
 
     /// <summary>
-    /// A warning from <see cref="Select.New"/> or <see cref="Select.Last"/> asked of an object with no record of the operation
-    /// that made it (its <see cref="ModelShape.History"/> is null): the selection is empty because what the operation made
-    /// is unknown, not because it made nothing: <c>modeling.no-history</c>.
+    /// <see cref="Select.New"/> or <see cref="Select.Last"/> asked of an object with no record of the operation that made it
+    /// (its <see cref="ModelShape.History"/> is null), or what a step made asked of or about one
+    /// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>): what the operation made is unknown, so it fails
+    /// rather than answer "none": <c>modeling.no-history</c>.
     /// </summary>
     public static DiagnosticCode NoHistory { get; } = new("modeling.no-history");
+
+    /// <summary>
+    /// What a step made can't be told of an object (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>,
+    /// <see cref="ModelShape.Trace{T}(T, ModelShape)"/>): on the way from the step to it, an operation took in a shape with
+    /// no record of how it was made, so the sub-shapes that came from it might be the step's. The failure carries them:
+    /// <c>modeling.made-by-unknown</c>.
+    /// </summary>
+    public static DiagnosticCode MadeByUnknown { get; } = new("modeling.made-by-unknown");
+
+    /// <summary>
+    /// What a step made was asked of an object not known to have been made through it: <c>modeling.not-in-history</c>.
+    /// </summary>
+    public static DiagnosticCode NotInHistory { get; } = new("modeling.not-in-history");
+
+    /// <summary>
+    /// A warning from <see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/> and its kin: sub-shapes partly made
+    /// by the step asked about and partly by another (a face of a boss flush with a plate's side, merged with the plate's)
+    /// were left out, as <see cref="MadeByIncluding.Shared"/> wasn't asked for. It carries them: <c>modeling.made-by-shared</c>.
+    /// </summary>
+    public static DiagnosticCode MadeByShared { get; } = new("modeling.made-by-shared");
 
     /// <summary>
     /// A tapered extrusion can't be built as asked: its profile's outline, moved in (or out) by the taper along the length,

@@ -134,10 +134,10 @@ internal static class ShapeTransforms
     }
 
     /// <summary>The record after a transformation: the one before, then what the transformation did.</summary>
-    internal static ModelHistory ThroughTransform(ModelHistory record, Shape before, Built<Shape> built) =>
+    internal static ModelHistory ThroughTransform(ModelHistory record, ModelHistory transformation) =>
         new ModelHistory(record.Before, record.Brought)
             .Merge(record)
-            .Merge(ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [before], built.Shape));
+            .Merge(transformation);
 }
 
 /// <summary>
@@ -284,10 +284,12 @@ public static class ModelShapeOperations
             if (shape.IsEmpty)
                 return shape;
             var built = ShapeTransforms.Apply(shape.Shape, transformation);
-            var copy = shape.Rewrapped(built.Shape);
-            if (shape.History is { } record)
-                copy = copy.MadeBy(ShapeTransforms.ThroughTransform(record, shape.Shape, built));
-            return (T)copy;
+            if (shape.History is null && shape.Lineage is null)
+                return (T)shape.Rewrapped(built.Shape);
+            // The same step, moved: its record and who made what, carried through what the transformation did
+            var moved = ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [shape.Shape], built.Shape);
+            var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
+            return (T)shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved);
         }
 
         /// <summary>A copy placed at <paramref name="location"/> in the absolute sense, sharing this object's geometry.</summary>
@@ -311,13 +313,18 @@ public static class ModelShapeOperations
             if (unified is null)
                 return shape;
             var record = shape.HistoryHere();
-            return (T)shape.Placed(cleaned).MadeBy(record is null ? unified : record.Merge(unified));
+            return (T)shape.ThroughStep(cleaned, record is null ? unified : record.Merge(unified), unified);
         }
 
         /// <summary>The object fixed by the kernel's healing if it isn't valid, else this object.</summary>
         public T Fix() => shape.IsEmpty || shape.IsValid ? shape : (T)shape.Rewrapped(TopoUtil.Fix(shape.Shape));
 
-        /// <summary>A copy mirrored about <paramref name="mirrorPlane"/> (default <see cref="Plane.XY"/>), without the original.</summary>
+        /// <summary>
+        /// A copy mirrored about <paramref name="mirrorPlane"/> (default <see cref="Plane.XY"/>), without the original. A
+        /// transformation, as a move is: the same step, which still made every face of it
+        /// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>). <see cref="Operations.Mirror(Part, Plane?)"/> is a
+        /// copying step, whose faces are its own.
+        /// </summary>
         public T Mirror(Plane? mirrorPlane = null) => shape.Applied(ShapeTransforms.Mirror(mirrorPlane));
 
         /// <summary>
@@ -368,9 +375,14 @@ public static class ModelShapeOperations
         public T Transformed(Vector3D? rotate = null, Vector3D? offset = null) =>
             shape.Applied(ShapeTransforms.Euler(rotate ?? Vector3D.Zero, offset ?? Vector3D.Zero));
 
-        /// <summary>A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary surfaces stay as they are, by ShapeCustom's defaults.</summary>
+        /// <summary>
+        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>; planes and elementary
+        /// surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or lineage: what made it
+        /// is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
+        /// </summary>
         public T ToSplines(int degree = 3, double tolerance = 1e-3, bool nurbs = false) =>
-            (T)shape.Placed(ShapeTransforms.ToSplines(shape.Shape, degree, tolerance, nurbs));
+            // The record and lineage name sub-shapes this copy doesn't have, so kept they would answer wrongly
+            (T)shape.Rewrapped(ShapeTransforms.ToSplines(shape.Shape, degree, tolerance, nurbs));
 
         /// <summary>A copy at <paramref name="location"/> (build123d's <c>location</c> setter).</summary>
         public T WithLocation(Location location) => shape.IsEmpty ? shape : shape.PlacedAs(shape.Shape.Located(location.Wrapped));
@@ -396,10 +408,23 @@ public static class ModelShapeOperations
         /// <summary>The object moved onto a plane (build123d's <c>plane * shape</c>).</summary>
         public static T operator *(Plane plane, T s) => s.Moved(plane);
 
-        /// <summary>A copy of the object moved by each location.</summary>
-        public static IReadOnlyList<T> operator *(IEnumerable<Location> locations, T s) => [.. locations.Select(l => s.Moved(l))];
+        /// <summary>
+        /// A copy of the object moved by each location: a pattern, one step that made every copy, each remembering what it
+        /// copies (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/> with <see cref="MadeByIncluding.Copies"/>).
+        /// A list of one location is a pattern of one copy, credited to the pattern; one location alone moves the object
+        /// (<c>location * part</c>), which stays what its step made.
+        /// </summary>
+        public static IReadOnlyList<T> operator *(IEnumerable<Location> locations, T s)
+        {
+            var step = new HistoryStep("Pattern");
+            return [.. locations.Select(l => (T)s.Moved(l).CopiedBy(step))];
+        }
 
-        /// <summary>A copy of the object moved onto each plane.</summary>
-        public static IReadOnlyList<T> operator *(IEnumerable<Plane> planes, T s) => [.. planes.Select(p => s.Moved(p))];
+        /// <summary>A copy of the object moved onto each plane: a pattern, as for locations.</summary>
+        public static IReadOnlyList<T> operator *(IEnumerable<Plane> planes, T s)
+        {
+            var step = new HistoryStep("Pattern");
+            return [.. planes.Select(p => (T)s.Moved(p).CopiedBy(step))];
+        }
     }
 }

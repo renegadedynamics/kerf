@@ -640,10 +640,10 @@ public class OperationsGenericTests
     [Fact]
     public void ProjectEdgesKeepsOnlyFaces()
     {
-        // As build123d's algebra mode, which keeps the faces of each projection
-        var projection = Project([Edge.MakeLine(new Point3D(0, 1, 2), new Point3D(3, 4, 5)), Edge.MakeLine(new Point3D(-1, 2, 3), new Point3D(-4, 5, -6))], Plane.XY).Value;
-        Check.Is<Compound>(projection);
-        Assert.Empty(projection.Edges());
+        // As build123d's algebra mode, which keeps the faces of each projection: edges alone give none, which is a failure
+        // saying so (decision 4114), where it was an empty Curve
+        var projection = Project([Edge.MakeLine(new Point3D(0, 1, 2), new Point3D(3, 4, 5)), Edge.MakeLine(new Point3D(-1, 2, 3), new Point3D(-4, 5, -6))], Plane.XY);
+        Assert.Equal(ModelingDiagnostics.NothingProjected, projection.Error!.Code);
     }
 
     [Fact]

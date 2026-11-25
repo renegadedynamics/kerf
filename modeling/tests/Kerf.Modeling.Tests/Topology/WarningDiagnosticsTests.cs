@@ -11,15 +11,17 @@ public class WarningDiagnosticsTests
     [Fact]
     public void A_warning_comes_with_its_code_and_its_words()
     {
-        var part = new Part(new Box(10, 10, 10).SingleSolid());
+        // Two squares offset inwards by 1.5: the small one closes up and is left out, said with its code
+        var squares = new Rectangle(10, 10) + new Pos(20, 0, 0) * new Rectangle(2, 2);
         using var warnings = Warnings.Capture();
-        Assert.Empty(part.Faces(Select.New));
-        // Before: the words alone, "Select.New selected nothing: this Part has no record …"
-        var warning = Assert.Single(warnings.Diagnostics);
-        Assert.Equal(ModelingDiagnostics.NoHistory, warning.Code);
+        var offset = Operations.Offset(squares, -1.5);
+        Assert.True(offset.IsSuccess);
+        // The result carries it, once: the scope doesn't (decision 4103)
+        var warning = Assert.Single(offset.Diagnostics);
+        Assert.Empty(warnings.Diagnostics);
+        Assert.Equal(ModelingDiagnostics.OffsetFailed, warning.Code);
         Assert.Equal(Severity.Warning, warning.Severity);
-        Assert.Equal(warnings.Messages[0], warning.Message);
-        Assert.StartsWith("Select.New selected nothing", warning.Message, StringComparison.Ordinal);
+        Assert.StartsWith("1 of the 2 faces close up", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]

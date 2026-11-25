@@ -220,18 +220,24 @@ public class Kerf.Modeling.Curve : ModelShape, IEquatable<ModelShape>, IShape, I
   public Curve(Shape shape, string label = "", Color? color = default)
   public Location LocationAt(double position)
   public Point3D PositionAt(double position)
-  public Result<Curve> Add(params IEnumerable<Shape> others)
+  public Result<Curve> Add(params IEnumerable<IShape> others)
   public Result<Curve> Add<T>(IEnumerable<T> others) where T : IShape
-  public Result<Curve> Common(params IEnumerable<Shape> others)
+  public Result<Curve> Common(params IEnumerable<IShape> others)
   public Result<Curve> Common<T>(IEnumerable<T> others) where T : IShape
-  public Result<Curve> Subtract(params IEnumerable<Shape> others)
+  public Result<Curve> Subtract(params IEnumerable<IShape> others)
   public Result<Curve> Subtract<T>(IEnumerable<T> others) where T : IShape
   public Vector3D TangentAt(double position)
-  public override ShapeList<Wire> Wires(Select select = Select.All)
+  public override Result<ShapeList<Wire>> Wires(Select select)
+  public override ShapeList<Wire> Wires()
+  public static Curve op_Addition(Curve a, Curve b)
   public static Curve op_Addition(Curve a, IEnumerable<ModelShape> b)
   public static Curve op_Addition(Curve a, IEnumerable<Shape> b)
   public static Curve op_Addition(Curve a, Shape b)
+  public static Curve op_BitwiseAnd(Curve a, Curve b)
+  public static Curve op_BitwiseAnd(Curve a, IEnumerable<ModelShape> b)
+  public static Curve op_BitwiseAnd(Curve a, IEnumerable<Shape> b)
   public static Curve op_BitwiseAnd(Curve a, Shape b)
+  public static Curve op_Subtraction(Curve a, Curve b)
   public static Curve op_Subtraction(Curve a, IEnumerable<ModelShape> b)
   public static Curve op_Subtraction(Curve a, IEnumerable<Shape> b)
   public static Curve op_Subtraction(Curve a, Shape b)
@@ -318,6 +324,7 @@ public static class Kerf.Modeling.EdgeExtensions
   public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, Edge other, double tolerance = 1E-06)
   public static ShapeList<Vertex> FindIntersectionPoints(this Edge self, double tolerance = 1E-06)
   public static bool GeomEqual(this Edge self, Edge other, double tolerance = 1E-06, int numInterpolationPoints = 5)
+  public static bool MeetsSmoothly(this Edge self, Edge other)
   public static bool get_IsInfinite(Edge self)
 public sealed class Kerf.Modeling.EdgeMesh
   public GeomType Type { get; }
@@ -683,6 +690,11 @@ public class Kerf.Modeling.LocationList : IEnumerable, IEnumerable<Location>, IR
   public IEnumerator<Location> GetEnumerator()
 public class Kerf.Modeling.Locations : LocationList, IEnumerable, IEnumerable<Location>, IReadOnlyCollection<Location>, IReadOnlyList<Location>
   public Locations(params IEnumerable<object> points)
+[Flags] public enum Kerf.Modeling.MadeByIncluding
+  Own = 0
+  Shared = 1
+  Generated = 2
+  Copies = 4
 public sealed class Kerf.Modeling.MeshNode
   public Color? Color { get; }
   public IReadOnlyList<MeshNode> Children { get; }
@@ -725,12 +737,24 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public bool ForConstruction { get; }
   public string Label { get; }
   public Result<MassProperties> Measure(Dimension? dimension = default)
+  public Result<ShapeList<Edge>> Edges(Select select)
+  public Result<ShapeList<Edge>> EdgesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Edge>> EdgesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Face>> Faces(Select select)
+  public Result<ShapeList<Face>> FacesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Face>> FacesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Shell>> Shells(Select select)
+  public Result<ShapeList<Solid>> Solids(Select select)
+  public Result<ShapeList<T>> Trace<T>(T subShape, ModelShape maker) where T : struct, IShape<T>
+  public Result<ShapeList<Vertex>> Vertices(Select select)
+  public Result<ShapeList<Vertex>> VerticesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Vertex>> VerticesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
   public Shape AsShape()
-  public ShapeList<Edge> Edges(Select select = Select.All)
-  public ShapeList<Face> Faces(Select select = Select.All)
-  public ShapeList<Shell> Shells(Select select = Select.All)
-  public ShapeList<Solid> Solids(Select select = Select.All)
-  public ShapeList<Vertex> Vertices(Select select = Select.All)
+  public ShapeList<Edge> Edges()
+  public ShapeList<Face> Faces()
+  public ShapeList<Shell> Shells()
+  public ShapeList<Solid> Solids()
+  public ShapeList<Vertex> Vertices()
   public bool Equals(ModelShape? other)
   public override bool Equals(object? obj)
   public override int GetHashCode()
@@ -754,7 +778,8 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public static Wire op_Explicit(ModelShape model)
   public static bool op_Equality(ModelShape? a, ModelShape? b)
   public static bool op_Inequality(ModelShape? a, ModelShape? b)
-  public virtual ShapeList<Wire> Wires(Select select = Select.All)
+  public virtual Result<ShapeList<Wire>> Wires(Select select)
+  public virtual ShapeList<Wire> Wires()
 public static class Kerf.Modeling.ModelShapeOperations
   public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Location> locations, T s) where T : ModelShape
   public static IReadOnlyList<T> op_Multiply<T>(IEnumerable<Plane> planes, T s) where T : ModelShape
@@ -800,14 +825,19 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoopNotClosed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
+  public static DiagnosticCode MadeByShared { get; }
+  public static DiagnosticCode MadeByUnknown { get; }
   public static DiagnosticCode MixedDimensions { get; }
   public static DiagnosticCode NoFaces { get; }
   public static DiagnosticCode NoHistory { get; }
   public static DiagnosticCode NoRegions { get; }
   public static DiagnosticCode NoSolution { get; }
   public static DiagnosticCode NotCleaned { get; }
+  public static DiagnosticCode NotInHistory { get; }
   public static DiagnosticCode NotMeasurable { get; }
   public static DiagnosticCode NotPlanar { get; }
+  public static DiagnosticCode NotSplit { get; }
+  public static DiagnosticCode NothingProjected { get; }
   public static DiagnosticCode ObjectFailed { get; }
   public static DiagnosticCode OffsetFailed { get; }
   public static DiagnosticCode PathNotJoined { get; }
@@ -831,8 +861,6 @@ public static class Kerf.Modeling.Operations
   public static Curve Mirror(Curve obj, Plane? about = default)
   public static Curve Scale(Curve obj, Vector3D by, Point3D? about = default)
   public static Curve Scale(Curve obj, double by, Point3D? about = default)
-  public static Curve Split(Curve obj, IShape2D bisectBy, Keep keep = Keep.Top)
-  public static Curve Split(Curve obj, Plane? bisectBy = default, Keep keep = Keep.Top)
   public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Point3D> points, Plane workplane)
   public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Vertex> points, Plane workplane)
   public static IReadOnlyList<Point3D> ProjectPoints(Point3D point, Plane workplane)
@@ -845,26 +873,15 @@ public static class Kerf.Modeling.Operations
   public static ModelShape Mirror(IEnumerable<Shape> objects, Plane? about = default)
   public static ModelShape Mirror(Shape obj, Plane? about = default)
   public static ModelShape Mirror<T>(IEnumerable<T> objects, Plane? about = default) where T : IShape
-  public static ModelShape Project(IEnumerable<Shape> objects, Plane workplane)
-  public static ModelShape Project(Shape obj, Plane workplane)
-  public static ModelShape Project<T>(IEnumerable<T> objects, Plane workplane) where T : IShape
   public static ModelShape Scale(IEnumerable<Shape> objects, Vector3D by, Point3D? about = default)
   public static ModelShape Scale(IEnumerable<Shape> objects, double by = 1, Point3D? about = default)
   public static ModelShape Scale(Shape obj, Vector3D by, Point3D? about = default)
   public static ModelShape Scale(Shape obj, double by = 1, Point3D? about = default)
   public static ModelShape Scale<T>(IEnumerable<T> objects, Vector3D by, Point3D? about = default) where T : IShape
   public static ModelShape Scale<T>(IEnumerable<T> objects, double by = 1, Point3D? about = default) where T : IShape
-  public static ModelShape Split(IEnumerable<Shape> objects, IShape2D bisectBy, Keep keep = Keep.Top)
-  public static ModelShape Split(IEnumerable<Shape> objects, Plane? bisectBy = default, Keep keep = Keep.Top)
-  public static ModelShape Split(Shape obj, IShape2D bisectBy, Keep keep = Keep.Top)
-  public static ModelShape Split(Shape obj, Plane? bisectBy = default, Keep keep = Keep.Top)
-  public static ModelShape Split<T>(IEnumerable<T> objects, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape
-  public static ModelShape Split<T>(IEnumerable<T> objects, Plane? bisectBy = default, Keep keep = Keep.Top) where T : IShape
   public static Part Mirror(Part obj, Plane? about = default)
   public static Part Scale(Part obj, Vector3D by, Point3D? about = default)
   public static Part Scale(Part obj, double by, Point3D? about = default)
-  public static Part Split(Part obj, IShape2D bisectBy, Keep keep = Keep.Top)
-  public static Part Split(Part obj, Plane? bisectBy = default, Keep keep = Keep.Top)
   public static Plane ProjectWorkplane(Point3D origin, Vector3D xDir, Vector3D projectionDir, double distance)
   public static Plane ProjectWorkplane(Vertex origin, Vertex xDir, Vector3D projectionDir, double distance)
   public static Result<Curve> MakeAirfoil(string airfoilCode, int pointCount = 50, bool finiteTE = false)
@@ -911,32 +928,43 @@ public static class Kerf.Modeling.Operations
   public static Result<Curve> MakeThreePointArc(IEnumerable<Point3D> points)
   public static Result<Curve> MakeThreePointArc(Point3D point1, Point3D point2, Point3D point3)
   public static Result<Curve> Offset(Curve obj, double amount, Operations.OffsetOptions? options = default)
-  public static Result<ModelShape> Chamfer(Shape target, IEnumerable<Vertex> vertices, double length, double? length2 = default, double? angle = default, Edge? reference = default)
-  public static Result<ModelShape> Chamfer(Shape target, Vertex vertex, double length, double? length2 = default, double? angle = default, Edge? reference = default)
-  public static Result<ModelShape> Fillet(Shape target, IEnumerable<Vertex> vertices, double radius)
-  public static Result<ModelShape> Fillet(Shape target, Vertex vertex, double radius)
+  public static Result<Curve> Split(Curve obj, IShape2D bisectBy, Keep keep = Keep.Top)
+  public static Result<Curve> Split(Curve obj, Plane? bisectBy = default, Keep keep = Keep.Top)
+  public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? length2 = default, double? angle = default, Edge? reference = default)
+  public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? length2 = default, double? angle = default, Edge? reference = default)
+  public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius)
+  public static Result<ModelShape> Fillet(IShape target, Vertex vertex, double radius)
   public static Result<ModelShape> Offset(IEnumerable<Shape> objects, double amount, Operations.OffsetOptions? options = default)
   public static Result<ModelShape> Offset(Shape obj, double amount, Operations.OffsetOptions? options = default)
   public static Result<ModelShape> Offset<T>(IEnumerable<T> objects, double amount, Operations.OffsetOptions? options = default) where T : IShape
+  public static Result<ModelShape> Project(IEnumerable<Shape> objects, Plane workplane)
+  public static Result<ModelShape> Project(Shape obj, Plane workplane)
+  public static Result<ModelShape> Project<T>(IEnumerable<T> objects, Plane workplane) where T : IShape
+  public static Result<ModelShape> Split(IEnumerable<Shape> objects, IShape2D bisectBy, Keep keep = Keep.Top)
+  public static Result<ModelShape> Split(IEnumerable<Shape> objects, Plane? bisectBy = default, Keep keep = Keep.Top)
+  public static Result<ModelShape> Split(Shape obj, IShape2D bisectBy, Keep keep = Keep.Top)
+  public static Result<ModelShape> Split(Shape obj, Plane? bisectBy = default, Keep keep = Keep.Top)
+  public static Result<ModelShape> Split<T>(IEnumerable<T> objects, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape
+  public static Result<ModelShape> Split<T>(IEnumerable<T> objects, Plane? bisectBy = default, Keep keep = Keep.Top) where T : IShape
   public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, IEnumerable<Edge> path, Operations.SweepOptions? options = default)
   public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, Shape path, Operations.SweepOptions? options = default)
   public static Result<ModelShape> Sweep(Shape section, IEnumerable<Edge> path, Operations.SweepOptions? options = default)
   public static Result<ModelShape> Sweep(Shape section, Shape path, Operations.SweepOptions? options = default)
   public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, Operations.SweepOptions? options = default) where T : IShape
   public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, Operations.SweepOptions? options = default) where T : IShape
-  public static Result<Part> Chamfer(Shape target, Edge edge, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
-  public static Result<Part> Chamfer(Shape target, IEnumerable<Edge> edges, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
+  public static Result<Part> Chamfer(IShape target, Edge edge, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
+  public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double length, double? length2 = default, double? angle = default, Face? reference = default, Operations.ChamferOptions? options = default)
   public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Location> at, double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default)
   public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Location> at, double radius, double counterSinkRadius, double counterSinkAngle, double? depth = default)
   public static Result<Part> CutHole(Part part, IEnumerable<Location> at, double radius, double? depth = default)
-  public static Result<Part> Draft(Shape target, Face face, Plane neutralPlane, double angle)
-  public static Result<Part> Draft(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle)
+  public static Result<Part> Draft(IShape target, Face face, Plane neutralPlane, double angle)
+  public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, double angle)
   public static Result<Part> Extrude(IEnumerable<Face> toExtrude, Until until, Shape target, Operations.ExtrudeOptions? options = default)
   public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, Operations.ExtrudeOptions? options = default)
   public static Result<Part> Extrude(Shape toExtrude, Until until, Shape target, Operations.ExtrudeOptions? options = default)
   public static Result<Part> Extrude(Shape toExtrude, double amount, Operations.ExtrudeOptions? options = default)
-  public static Result<Part> Fillet(Shape target, Edge edge, double radius)
-  public static Result<Part> Fillet(Shape target, IEnumerable<Edge> edges, double radius)
+  public static Result<Part> Fillet(IShape target, Edge edge, double radius)
+  public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius)
   public static Result<Part> Hollow(Part target, double thickness, Operations.OffsetOptions? options = default)
   public static Result<Part> Loft(IEnumerable<Shape> sections, bool ruled = false, bool clean = true)
   public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
@@ -954,6 +982,8 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = default, double revolutionArc = 360, bool clean = true)
   public static Result<Part> Revolve(Shape profile, Axis? axis = default, double revolutionArc = 360, bool clean = true)
   public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = default, double revolutionArc = 360, bool clean = true) where T : IShape
+  public static Result<Part> Split(Part obj, IShape2D bisectBy, Keep keep = Keep.Top)
+  public static Result<Part> Split(Part obj, Plane? bisectBy = default, Keep keep = Keep.Top)
   public static Result<Part> Sweep(Face section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Part> Sweep(Shell section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Part> Sweep(Sketch section, Shape path, Operations.SweepOptions? options = default)
@@ -985,6 +1015,8 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> Offset(Sketch obj, double amount, Operations.OffsetOptions? options = default)
   public static Result<Sketch> Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0, bool clean = true)
   public static Result<Sketch> Section(Shape obj, Plane? sectionBy = default, double height = 0, bool clean = true)
+  public static Result<Sketch> Split(Sketch obj, IShape2D bisectBy, Keep keep = Keep.Top)
+  public static Result<Sketch> Split(Sketch obj, Plane? bisectBy = default, Keep keep = Keep.Top)
   public static Result<Sketch> Sweep(BaseEdgeObject section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Sketch> Sweep(BaseLineObject section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Sketch> Sweep(Curve section, Shape path, Operations.SweepOptions? options = default)
@@ -997,8 +1029,6 @@ public static class Kerf.Modeling.Operations
   public static Sketch Mirror(Sketch obj, Plane? about = default)
   public static Sketch Scale(Sketch obj, Vector3D by, Point3D? about = default)
   public static Sketch Scale(Sketch obj, double by, Point3D? about = default)
-  public static Sketch Split(Sketch obj, IShape2D bisectBy, Keep keep = Keep.Top)
-  public static Sketch Split(Sketch obj, Plane? bisectBy = default, Keep keep = Keep.Top)
 public sealed record Kerf.Modeling.Operations.ChamferOptions : IEquatable<Operations.ChamferOptions>
   public ChamferOptions()
   public TightCorners TightCorners { get; init; }
@@ -1057,21 +1087,25 @@ public class Kerf.Modeling.Part : ModelShape, IEquatable<ModelShape>, IShape, IS
   public Part(IEnumerable<Shape> shapes, string label = "", Color? color = default)
   public Part(IEnumerable<Solid> solids, string label = "", Color? color = default)
   public Part(Shape shape, string label = "", Color? color = default)
-  public Result<Part> Add(params IEnumerable<Shape> others)
+  public Result<Part> Add(params IEnumerable<IShape> others)
   public Result<Part> Add<T>(IEnumerable<T> others) where T : IShape
-  public Result<Part> Common(params IEnumerable<Shape> others)
+  public Result<Part> Common(params IEnumerable<IShape> others)
   public Result<Part> Common<T>(IEnumerable<T> others) where T : IShape
-  public Result<Part> Subtract(params IEnumerable<Shape> others)
+  public Result<Part> Subtract(params IEnumerable<IShape> others)
   public Result<Part> Subtract<T>(IEnumerable<T> others) where T : IShape
   public SizeLimit? ChamferSizeLimit(IEnumerable<Edge> edges)
   public SizeLimit? FilletSizeLimit(IEnumerable<Edge> edges)
   public static Part op_Addition(Part a, IEnumerable<ModelShape> b)
   public static Part op_Addition(Part a, IEnumerable<Shape> b)
+  public static Part op_Addition(Part a, Part b)
   public static Part op_Addition(Part a, Shape b)
+  public static Part op_BitwiseAnd(Part a, IEnumerable<ModelShape> b)
   public static Part op_BitwiseAnd(Part a, IEnumerable<Shape> b)
+  public static Part op_BitwiseAnd(Part a, Part b)
   public static Part op_BitwiseAnd(Part a, Shape b)
   public static Part op_Subtraction(Part a, IEnumerable<ModelShape> b)
   public static Part op_Subtraction(Part a, IEnumerable<Shape> b)
+  public static Part op_Subtraction(Part a, Part b)
   public static Part op_Subtraction(Part a, Shape b)
 public sealed class Kerf.Modeling.Plane : IEquatable<Plane>, IFormattable, IGeometry
   public Plane(Axis axis, Vector3D? xDir = default)
@@ -1254,7 +1288,6 @@ public enum Kerf.Modeling.Sagitta
 public class Kerf.Modeling.SagittaArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public SagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
 public enum Kerf.Modeling.Select
-  All = 0
   Last = 1
   New = 2
 public sealed class Kerf.Modeling.Selector : IEquatable<Selector>
@@ -1567,20 +1600,24 @@ public class Kerf.Modeling.Sketch : ModelShape, IEquatable<ModelShape>, IShape, 
   public Sketch(IEnumerable<Face> faces, string label = "", Color? color = default)
   public Sketch(IEnumerable<Shape> shapes, string label = "", Color? color = default)
   public Sketch(Shape shape, string label = "", Color? color = default)
-  public Result<Sketch> Add(params IEnumerable<Shape> others)
+  public Result<Sketch> Add(params IEnumerable<IShape> others)
   public Result<Sketch> Add<T>(IEnumerable<T> others) where T : IShape
-  public Result<Sketch> Common(params IEnumerable<Shape> others)
+  public Result<Sketch> Common(params IEnumerable<IShape> others)
   public Result<Sketch> Common<T>(IEnumerable<T> others) where T : IShape
-  public Result<Sketch> Subtract(params IEnumerable<Shape> others)
+  public Result<Sketch> Subtract(params IEnumerable<IShape> others)
   public Result<Sketch> Subtract<T>(IEnumerable<T> others) where T : IShape
   public static Sketch op_Addition(Sketch a, IEnumerable<ModelShape> b)
   public static Sketch op_Addition(Sketch a, IEnumerable<Shape> b)
   public static Sketch op_Addition(Sketch a, Shape b)
+  public static Sketch op_Addition(Sketch a, Sketch b)
+  public static Sketch op_BitwiseAnd(Sketch a, IEnumerable<ModelShape> b)
   public static Sketch op_BitwiseAnd(Sketch a, IEnumerable<Shape> b)
   public static Sketch op_BitwiseAnd(Sketch a, Shape b)
+  public static Sketch op_BitwiseAnd(Sketch a, Sketch b)
   public static Sketch op_Subtraction(Sketch a, IEnumerable<ModelShape> b)
   public static Sketch op_Subtraction(Sketch a, IEnumerable<Shape> b)
   public static Sketch op_Subtraction(Sketch a, Shape b)
+  public static Sketch op_Subtraction(Sketch a, Sketch b)
 public class Kerf.Modeling.SlotCenterPoint : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public SlotCenterPoint(Point3D center, Point3D point, double height, double rotation = 0)
   public Point3D Point { get; }

@@ -18,7 +18,7 @@ namespace Kerf.Modeling;
 /// <b>Each warning reaches a caller once.</b> A warning an operation's <see cref="Result{T}"/> carries in its
 /// <c>Diagnostics</c> (<c>Operations.Sweep</c>, a Boolean's <c>Add</c>, <c>CutHole</c>…) isn't collected by the scopes open
 /// round the operation; a scope collects what no result carries: the shorthands' warnings (the operators, the objects'
-/// constructors, the topological shapes' methods), <c>Select.New</c>'s and <c>Tessellate</c>'s, and those of an operation
+/// constructors, the topological shapes' methods), <c>Tessellate</c>'s, and those of an operation
 /// that failed.
 /// </para>
 /// </remarks>
@@ -146,7 +146,7 @@ public sealed class WarningScope : IDisposable
     /// <see cref="Result{T}"/> (<c>Operations.Sweep</c>, a Boolean's <c>Add</c>, <c>Text</c>…) puts the warnings it raised
     /// in the result's <c>Diagnostics</c>, and those are its caller's only copy. A scope collects what no result carries:
     /// the shorthands' warnings (the operators, the objects' constructors, the topological shapes' methods),
-    /// <c>Select.New</c>'s, <c>Tessellate</c>'s, and those raised by an operation that then failed. So a caller that reads
+    /// <c>Tessellate</c>'s, and those raised by an operation that then failed. So a caller that reads
     /// both the result and the scope sees each warning once.
     /// </para>
     /// </remarks>

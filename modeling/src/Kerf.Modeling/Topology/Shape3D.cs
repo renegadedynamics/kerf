@@ -35,7 +35,7 @@ public static partial class Shape3DExtensions
         /// <exception cref="ArgumentException">An edge isn't on the face, or the options' time limit isn't positive (other than
         /// <see cref="Timeout.InfiniteTimeSpan"/>) or is over 49 days.</exception>
         /// <exception cref="ModelingException">
-        /// The chamfer can't be made: the shorthand's failure; <see cref="Operations.Chamfer(Shape, IEnumerable{Edge},
+        /// The chamfer can't be made: the shorthand's failure; <see cref="Operations.Chamfer(IShape, IEnumerable{Edge},
         /// double, double?, double?, Face?, Operations.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
         /// or <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
         /// </exception>
@@ -124,7 +124,7 @@ public static partial class Shape3DExtensions
         /// <summary>The edges of this shape filleted with a radius.</summary>
         /// <exception cref="ModelingException">
         /// The fillet can't be made: the shorthand's failure, whose message says which edges failed and why.
-        /// <see cref="Operations.Fillet(Shape, IEnumerable{Edge}, double)"/> returns it as a result, with the code
+        /// <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/> returns it as a result, with the code
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
@@ -257,12 +257,13 @@ public static partial class Shape3DExtensions
             // OCCT can report success and still hand back a null shape
             if (!made.TryGetValue(out var thick) || thick.Shape.IsNull)
             {
-                // The kernel's thick solid made nothing: its plain offset by the same says why where a face is moved past its
-                // centre, with the most that fits as its limit
-                var offset = self.AsShape().Offset(thickness, options);
-                if (PassedACentre(offset))
-                    throw Failures.Failed(offset.Diagnostics);
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. An alternative kind may resolve this error.");
+                // The kernel made nothing, or only "couldn't be built": where a round face would be moved past its centre, say so,
+                // with the most that fits as the limit (Kerf's own, from the face's radius)
+                if (Shape3DExtensions.PastACentre(self.AsShape(), thickness) is { } past)
+                    throw Failures.Failed([past, .. made.IsFailure ? made.Diagnostics : []]);
+                throw made.IsFailure
+                    ? Failures.Expected(ModelingDiagnostics.OffsetFailed, "An alternative kind may resolve this error.", made)
+                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. An alternative kind may resolve this error.");
             }
             var shellShape = thick.Shape;
             if (faceList.Count > 0)
@@ -384,6 +385,37 @@ public static partial class Shape3DExtensions
             foreach (var warning in made.Diagnostics)
                 Warnings.Warn(warning);
         return made;
+    }
+
+    /// <summary>
+    /// The kernel's <c>offset.too-large</c> for a shell of <paramref name="thickness"/> inwards that moves a convex cylindrical,
+    /// spherical or toroidal face of <paramref name="shape"/> past its centre of curvature, the face as its shape and its
+    /// radius (the most that fits) as its <see cref="DiagnosticValue.Limit"/>; or null if none would be.
+    /// </summary>
+    internal static Diagnostic? PastACentre(Shape shape, double thickness)
+    {
+        if (thickness >= 0 || !shape.TryAs(out Solid _) && shape.Solids().Count == 0)
+            return null;
+        Face? tightest = null;
+        double most = double.PositiveInfinity;
+        foreach (var face in shape.Faces())
+        {
+            double? radius = face.GeomType is GeomType.Cylinder or GeomType.Sphere ? face.Radius
+                : face.GeomType == GeomType.Torus && face.Radii is { } radii ? radii.Minor : null;
+            if (radius is not { } r || r >= most)
+                continue;
+            // Convex where its centre of curvature, a radius in from the face's middle, lies in the solid
+            var at = face.Center();
+            var inward = face.NormalAt(at) * -r;
+            if (global::Kerf.Measurement.MeasureOperations.ClassifyPoint(shape, at + inward, Constants.Tolerance) is Containment.In or Containment.On)
+                (tightest, most) = (face, r);
+        }
+        if (tightest is not { } bent || -thickness < most - Constants.Tolerance)
+            return null;
+        return Diagnostic.Error(OffsetOperations.TooLarge, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                   $"The hollow solid is too thick: {Formatting.Number(-thickness)} inwards moves a face of radius {Formatting.Number(most)} past its centre of curvature; the most that fits is {Formatting.Number(most)}."))
+               .WithShapes([bent])
+               .WithValue(DiagnosticValue.Limit, most);
     }
 
     // An offset that failed because a face was moved past a centre it curves about, or faces moved inwards met those facing them,

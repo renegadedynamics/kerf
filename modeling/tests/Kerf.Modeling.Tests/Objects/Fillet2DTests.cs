@@ -335,8 +335,10 @@ public class Fillet2DTests
         var w2 = Wire.Combine([ln1, ln2, new Line(ln1.PositionAt(1), ln2.PositionAt(1)), new Line(ln1.PositionAt(0), ln2.PositionAt(0))])[0];
         Assert.Equal("100 001 001 100 100 001 100 100 new 0111001100", Record(w2, w2.Fillet2D(5, w2.Vertices().OrderBy(Axis.Y).TakeLast(2))));
 
+        // A face's: as its wire's, the sides trimmed aren't new, now that the face's record starts from the face (it started
+        // from nothing, and called them new)
         var face = Face.MakeRect(4, 3);
-        Assert.Equal("001 001 001 001 100 100 100 100 new 1111111111111111", Record(face, face.Fillet2D(0.5, face.Vertices())));
+        Assert.Equal("001 001 001 001 100 100 100 100 new 1111111101010101", Record(face, face.Fillet2D(0.5, face.Vertices())));
 
         // The record of a single corner keeps what the vertex generated as well as its removal
         var vertex = w.Vertices()[1];

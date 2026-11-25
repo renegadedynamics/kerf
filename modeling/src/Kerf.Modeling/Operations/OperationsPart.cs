@@ -35,12 +35,13 @@ public static partial class Operations
     /// isn't a plane, cylinder or cone (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
     /// face isn't the target's own.
     /// </returns>
-    public static Result<Part> Draft(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
-        Failures.Try(() => DraftOrThrow(target, faces, neutralPlane, angle));
+    public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
+        Failures.Try(() => DraftOrThrow(Given(target), faces, neutralPlane, angle, target as ModelShape));
 
-    internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle)
+    internal static Part DraftOrThrow(Shape target, IEnumerable<Face> faces, Plane neutralPlane, double angle, ModelShape? given)
     {
         using var log = HistoryLog.Open();
+        log.Bring(given);
         var faceList = faces.ToList();
 
         // Faces from another copy of the part are a selection's failure, as for a fillet or chamfer
@@ -69,11 +70,11 @@ public static partial class Operations
         var newSolid = parentSolids[0].Draft(faceList, neutralPlane, angle);
 
         // Phase 5: in builder mode the drafted solid replaces the builder's part
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]));
+        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft");
     }
 
-    /// <inheritdoc cref="Draft(Shape, IEnumerable{Face}, Plane, double)"/>
-    public static Result<Part> Draft(Shape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
+    /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Plane, double)"/>
+    public static Result<Part> Draft(IShape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
 
     // ---- extrude ----
 
@@ -213,9 +214,13 @@ public static partial class Operations
             newSolids = [.. newSolids.Select((s, i) => prisms && TopoUtil.NothingToCleanAfterExtruding(faces[i], normals[i]) ? s : s.Clean())];
         }
 
-        // A taper records nothing: its draft rebuilds the profile's edges without naming them, so they would be called new.
-        // Select.New says it doesn't know, rather than give a wrong list
-        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(taper == 0 ? Recorded([.. faces], newSolids) : null);
+        // A taper's record is kept only where it names what became of every part of the profile: a step that rebuilds the
+        // profile's edges without naming them (the loft a taper falls back on) would have them called new. Then Select.New
+        // says it doesn't know, rather than give a wrong list. Who made what needs no record: all of it is the extrusion's
+        var record = Recorded([.. faces], newSolids);
+        if (taper != 0 && record is not null && !record.NamesAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids)))
+            record = null;
+        return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude");
     }
 
     // ---- loft ----
@@ -357,7 +362,7 @@ public static partial class Operations
         if (clean)
             newSolid = newSolid.Clean();
 
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]));
+        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.ConsumeAll, "Loft");
     }
 
     /// <summary>The permutations of 0 … n - 1 in lexicographic order, as Python's <c>itertools.permutations</c>.</summary>
@@ -454,7 +459,7 @@ public static partial class Operations
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
-        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids));
+        return (Part)new Part(newSolids).MadeBy(Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve");
     }
 
     /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, double, bool)"/>
@@ -561,6 +566,7 @@ public static partial class Operations
             newSolids = [newSolids[0].Fuse(newSolids.Skip(1))];
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
-        return new Part(newSolids);
+        // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
+        return (Part)new Part(newSolids).MadeBy(null, CreditRule.ConsumeAll, "Thicken");
     }
 }
