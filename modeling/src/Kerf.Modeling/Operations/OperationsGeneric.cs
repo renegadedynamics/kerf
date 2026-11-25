@@ -870,11 +870,20 @@ public static partial class Operations
                 // (whose surface's sides can't be told reliably): that fails, never dropped or kept as if split. One wholly on a
                 // side of a planar splitter's plane (touching it included) is kept whole, or left out, by that side, with a
                 // warning that nothing was cut
-                var what = ObjectWord(obj);
                 var planar = PlaneOf(by);
-                foreach (var piece in TopoUtil.TopLevelShapes(TopoUtil.Downcast(obj)))
+                var pieces = TopoUtil.TopLevelShapes(TopoUtil.Downcast(obj));
+                for (int n = 0; n < pieces.Count; n++)
                 {
+                    var piece = pieces[n];
+                    // The solid named as a caller would find it: "the second solid of the part"
+                    var what = pieces.Count == 1 ? ObjectWord(obj) : $"the {Ordinal(n)} {TopoUtil.KindName(piece).ToLowerInvariant()} of {ObjectWord(obj)}";
                     var (top, bottom) = splitBoth(piece);
+                    // Divided, but with every piece on one side: a closed splitter (a sphere's face) or one that curls round has
+                    // no top or bottom, so which pieces to keep can't be told
+                    if (top.Count + bottom.Count > 1 && (top.Count == 0 || bottom.Count == 0))
+                        throw Failures.Expected(ModelingDiagnostics.NotSplit,
+                            $"The face or shell to split by divides {what}, but every piece lies on one side of it, so it has no top or bottom to keep: a closed splitter (a sphere's face, say) has neither. Split by a plane or an open face.",
+                            shapes: [piece, by]);
                     if (top.Count + bottom.Count <= 1)
                     {
                         if (planar is not { } plane || PlaneDivides(piece, plane))
@@ -908,6 +917,12 @@ public static partial class Operations
         }
         return OfInputDimension(objectList, newObjects);
     }
+
+    private static string Ordinal(int index) => index switch
+    {
+        0 => "first", 1 => "second", 2 => "third", 3 => "fourth", 4 => "fifth",
+        _ => $"{index + 1}th",
+    };
 
     // "the part", "the sketch", "the curve": an object by its dimension, as a caller names it
     private static string ObjectWord(Shape obj) => TopoUtil.Dim(obj) switch

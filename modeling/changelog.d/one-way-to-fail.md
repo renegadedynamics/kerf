@@ -118,7 +118,12 @@
   warning `modeling.not-split` (it was quiet); where the face's surface meets or passes through it (a face too small, or
   beside it on its mid-plane), it fails with `modeling.not-split` (Top gave nothing, Bottom and All the whole object,
   silently). Each solid of a part is judged alone, as a list of them is, and a curved splitter that doesn't divide a solid
-  fails, as its surface's sides can't be told reliably (decision 4116). `Project` projects a sketch's or curve's faces and
+  fails, as its surface's sides can't be told reliably (decision 4116). A splitter that divides a solid but leaves every
+  piece on one side (a closed one, a sphere's face) fails with `modeling.not-split` too, where `Keep.Bottom` gave nothing
+  (older than this branch), and the words name which solid of a part (decision 4117).
+- **`Hollow` of a part holding loose faces, shells or curves beside its solids fails with `modeling.mixed-dimensions`**,
+  and an opening that is no solid's face with `modeling.foreign-selection` (decision 4117), where both were dropped
+  without a word. `Project` projects a sketch's or curve's faces and
   edges (it passed over them) and fails with the new `modeling.nothing-projected` where nothing projects from what was
   given (a part's solids, or edges alone), where it gave an empty assembly or curve. **What a caller does:** `.Value`, or
   read the result; project a part's faces.

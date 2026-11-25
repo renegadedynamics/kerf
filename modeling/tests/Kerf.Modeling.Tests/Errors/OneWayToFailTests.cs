@@ -369,4 +369,48 @@ public class OneWayToFailTests
         Assert.Equal(2 * (1000 - 6 * 6 * 6), hollowed.Value.Volume, 6);
         Assert.Equal(2, hollowed.Value.Solids().Count);
     }
+
+    // ---- round 6: closed splitters, loose shapes in a hollow ----
+
+    [Fact]
+    public void A_closed_splitter_has_no_top_or_bottom_to_keep()
+    {
+        // A sphere's face wholly inside a box divides it, but every piece is on one side: Bottom gave nothing, quietly
+        var box = new Box(10, 10, 10);
+        var sphere = new Sphere(4).Faces()[0];
+        foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
+        {
+            var split = Split(box, sphere, keep);
+            Assert.Equal(ModelingDiagnostics.NotSplit, split.Error!.Code);
+            Assert.Contains("no top or bottom to keep", split.Error.Message, StringComparison.Ordinal);
+        }
+        // A sphere cutting the box's corners, and a cylinder right through, still split
+        var corners = Split(box, new Sphere(6).Faces()[0], Keep.Both);
+        Assert.Equal(1000, corners.Value.Volume, 3);
+        Assert.True(corners.Value.Solids().Count > 1);
+        Assert.Equal(2, Split(box, new Cylinder(3, 20).Faces().Where(GeomType.Cylinder)[0], Keep.Both).Value.Solids().Count);
+    }
+
+    [Fact]
+    public void A_failed_split_names_which_solid_of_the_part()
+    {
+        // A face across the first box only: the second isn't divided
+        var split = Split(TwoBoxes, Face.MakeRect(12, 12), Keep.Top);
+        // Named by its place in the part, and carried, so a caller can find it: the box at x = 30
+        Assert.Matches("the (first|second) solid of the part", split.Error!.Message);
+        Assert.Equal(30, split.Error.Shapes[0].Center().X, 6);
+    }
+
+    [Fact]
+    public void A_hollow_refuses_loose_shapes_and_openings_on_no_solid()
+    {
+        var loose = new Pos(60, 0, 0) * Face.MakeRect(4, 4);
+        var part = new Part([.. TwoBoxes.Solids().Select(s => (Shape)s), loose]);
+        Assert.Equal(ModelingDiagnostics.MixedDimensions, Hollow(part, -2).Error!.Code);
+        var single = new Part([new Box(10, 10, 10).SingleSolid(), loose]);
+        Assert.Equal(ModelingDiagnostics.MixedDimensions, Hollow(single, -2).Error!.Code);
+        // An opening that is no solid's face would open nothing
+        var stray = Hollow(TwoBoxes, -2, new OffsetOptions { Openings = [Face.MakeRect(4, 4)] });
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, stray.Error!.Code);
+    }
 }

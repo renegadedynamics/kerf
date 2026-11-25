@@ -253,6 +253,17 @@ public static partial class Shape3DExtensions
             var options = new OffsetOptions { Tolerance = tolerance, Intersection = true, Join = join };
             var target = self.AsShape();
             var solids = self.Solids();
+            // Only solids are hollowed: a part holding loose faces, shells or curves beside them would lose them without a word
+            if (target.Type != ShapeType.Solid && solids.Count > 0 && TopoUtil.TopLevelShapes(TopoUtil.Downcast(target)).Any(t => t.Type != ShapeType.Solid))
+                throw Failures.MixedDimensions("hollow", target);
+            // An opening that is no solid's face (a loose face's) would open nothing
+            var solidFaces = new HashSet<Shape>(solids.SelectMany(solid => solid.Faces()).Select(f => (Shape)f), ShapeComparer.Same);
+            Shape[] stray = [.. faceList.Where(f => !solidFaces.Contains(f)).Select(f => (Shape)f)];
+            if (stray.Length > 0)
+                throw Failures.Expected(ModelingDiagnostics.ForeignSelection,
+                    stray.Length == 1 ? "The face to leave open isn't a face of any of the shape's solids, so it would open nothing."
+                                      : $"{stray.Length} of the faces to leave open aren't faces of any of the shape's solids, so they would open nothing.",
+                    shapes: stray);
             if (target.Type != ShapeType.Solid && solids.Count > 1)
             {
                 // A part of several solids: each hollowed as it would be alone, with its own openings, the results together

@@ -189,7 +189,8 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A face or shell given to <c>Split</c> doesn't divide a solid: a warning where the solid lies wholly on one side of a
     /// planar splitter's plane (it is kept whole, or left out, by that side), a failure where that plane passes through it or
-    /// the splitter is curved (no side of it to keep). The solid and the splitter are the diagnostic's shapes:
+    /// the splitter is curved (no side of it to keep), or where it divides a solid but every piece lies on one side of it (a
+    /// closed splitter, a sphere's face, has no top or bottom). The solid and the splitter are the diagnostic's shapes:
     /// <c>modeling.not-split</c>.
     /// </summary>
     public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
