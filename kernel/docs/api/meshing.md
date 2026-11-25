@@ -131,16 +131,18 @@ succeeds with these warnings:
 
 - `meshing.faces-not-meshed` (`Mesher.FacesNotMeshed`): some faces have no triangles.
 - `meshing.deflection-exceeded` (`Mesher.DeflectionExceeded`, decision 2071): some faces are further from their
-  surfaces than the deflection. Every face's mesh is measured once it's made, whatever its surface: a plane's, a
-  cylinder's, a sphere's and a cone's triangles by a bound in closed form (a concave distance under its tangent plane),
-  any other surface's at seven points of each triangle (its middle, its medians' midpoints and its sides' midpoints),
-  each measured to a point of the surface, so never under its distance. Spheres and tori are also measured as they're
-  meshed and refined until they keep to it. A face still further than its deflection is left as it is, and the warning
-  names it: `Shapes` holds the faces, the message gives how many, their indices in `ShapeMesh.Faces` (the first ten),
-  and the furthest one's distance from its surface in model units and as a share of its deflection (at a relative
-  deflection, the one relative mode works out for that face), and its values `largest` and `tolerance` carry those two
-  figures. A B-spline extrusion meshed at 0.001 is 0.0107 from its surface, and a spline revolved, meshed at 0.01, 1.037
-  times its deflection; neither was said before. Between a triangle's samples a free-form face isn't measured. The mesh is the same with
+  surfaces than the deflection. Every face's mesh is bounded once it's made, whatever its surface (decisions 10201,
+  10209): a plane's, a sphere's and a cylinder's triangles exactly, a cone's by a bound in closed form, any other
+  surface's by its points' distances on a grid over each triangle (4 by 4, then 8 and 16 with the points projected onto
+  the surface where that's needed to decide) plus the linear interpolation's error from the surface's second
+  derivatives. Those are bounded in closed form on a torus and elsewhere sampled at the triangle's corners and middle and
+  doubled: the bound holds wherever a second derivative stays within twice the largest sampled over a triangle. Spheres
+  and tori are also measured as they're meshed and refined until they keep to it. A face whose bound is past its
+  deflection is left as it is, and the warning names it: `Shapes` holds the faces, the message gives how many, their
+  indices in `ShapeMesh.Faces` (the first ten), the furthest one's bound in model units and as a share of its deflection
+  (at a relative deflection, the one relative mode works out for that face) and the furthest point measured; the values
+  `largest` (the bound), `measured` and `tolerance` carry them. A B-spline extrusion meshed at 0.001 is 0.0107 from its
+  surface, a spline revolved at 0.01 1.037 times its deflection, a duct loft at 0.01 1.027 times; none was said before. The mesh is the same with
   or without it.
 
 ```csharp

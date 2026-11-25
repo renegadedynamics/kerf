@@ -1664,6 +1664,7 @@ public static class Kerf.Modeling.ShellExtensions
   public static Shell MakeSheet(IEnumerable<Face> faces, bool mergeCoplanar = false)
   public static Shell Revolve(Shape profile, double angle, Axis axis)
   public static Shell Sweep(Shape profile, Shape path, Transition transition = Transition.Transformed)
+  public static Shell SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool isFrenet = false, SweepMode? binormal = default)
 public enum Kerf.Modeling.Side
   Left = 0
   Right = 1

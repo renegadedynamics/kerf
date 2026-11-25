@@ -201,7 +201,8 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `construction.impossible-contact` | `BRepBuilderAPI_PipeError::BRepBuilderAPI_ImpossibleContact` | The profile can't keep contact with the guide. |
 | `construction.loft-not-done` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotDone` | The loft couldn't be built. |
 | `construction.loft-sections-differ` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_NotSameTopology` | The sections don't have the same number of edges, or are mixed open and closed. Also Kerf.Modeling's `Loft` of faces with different numbers of holes, naming them (`Sweeps.LoftSectionsDiffer`) |
-| `construction.loft-folds` | `Sweeps.Loft` (checked) | The loft's surface folds back on itself, so it crosses itself and its volume is wrong, though the validity check passes it: found where neighbouring normals of a face turn over and still do as they're halved down to a millionth of the face. It names the face and the point, carrying the loft (`Sweeps.LoftFolds`) |
+| `construction.loft-folds` | `Sweeps.Loft` (checked) | The loft's surface folds back on itself or crosses itself, or its solid's volume comes out below nothing, so its volume is wrong, though the validity check passes it: found where neighbouring normals of a face turn over and still do as they're halved, or where the faces' grids cross and still do sampled finer. It names the face and the point, carrying the loft (`Sweeps.LoftFolds`; decisions 10203, 10207) |
+| `construction.sweep-folds` | `Sweeps.Sweep` (checked) | As `construction.loft-folds`, for a sweep, and a torus whose tube passes through its axis (a profile wider than the path's bend) (`Sweeps.SweepFolds`; decision 10207) |
 | `construction.loft-sections-inconsistent` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_ProfilesInconsistent` | The sections are inconsistent: a vertex is given where a wire is needed, or the reverse. |
 | `construction.loft-wrong-usage` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_WrongUsage` | A vertex section is allowed only first or last. |
 | `construction.loft-null-curve` | `BRepFill_ThruSectionErrorStatus::BRepFill_ThruSectionErrorStatus_Null3DCurve` | An edge of a section has no 3D curve. |
@@ -341,7 +342,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `draft.face-failed` | `FeatureOperations.Draft` | A face can't be drafted, with the face |
 | `feature.failed` | `FeatureOperations` | A feature failed with no status |
 | `meshing.faces-not-meshed` | `Mesher` (warning) | Some faces couldn't be meshed: they have no triangles |
-| `meshing.deflection-exceeded` | `Mesher`, the glTF, 3MF and OBJ writers, `Render`, `ToScene` (warning) | Some faces' meshes are further from their surfaces than the deflection, as measured on every face once meshed (a bound in closed form for planes, cylinders, spheres and cones, seven points a triangle elsewhere), with the faces and the values `largest` and `tolerance` (decision 2071; branch fix/silent-wrongs) |
+| `meshing.deflection-exceeded` | `Mesher`, the glTF, 3MF and OBJ writers, `Render`, `ToScene` (warning) | Some faces' meshes may be further from their surfaces than the deflection, by a bound on every face once meshed (exact for planes, spheres and cylinders, in closed form for cones, a grid's points plus the interpolation's error from the second derivatives elsewhere), with the faces and the values `largest` (the bound), `measured` (the furthest point measured) and `tolerance` (decisions 2071, 10201, 10209) |
 
 ## The modelling layer
 

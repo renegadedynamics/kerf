@@ -81,8 +81,9 @@ Result<Part> bar = Extrude(outline, 8);                 // 7597.876
 Sketch profile = new Location(Plane.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Min, Align.Min));
 Result<Part> ring = Revolve(profile.Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z);   // π(15² − 10²)·10
 
-// A loft between sections. It's checked: one whose surface folds back on itself fails (construction.loft-folds), as
-// does a solid whose first or last section isn't planar, which can't be capped (modeling.not-planar)
+// A loft between sections. It's checked: one whose surface folds back on itself or crosses itself fails
+// (construction.loft-folds; a sweep, construction.sweep-folds), as does a solid whose first or last section isn't planar,
+// which can't be capped (modeling.not-planar)
 Sketch bottom = new Rectangle(20, 20);
 Sketch top = new Location(new Vector3D(0, 0, 30)) * new Circle(6);
 Result<Part> loft = Loft([bottom, top]);
@@ -746,10 +747,11 @@ var m = result.Value;                                            // Positions, N
   relative to each edge's size). A mesh you have made already is written as it is with the kernel's writers
   (`Kerf.Exchange.Stl.Write(mesh, stream)`, `ThreeMf.Write([ModelNode.Part(mesh, "name")], stream)`).
 - **A mesh further from the surface than the deflection says so,** with the warning `meshing.deflection-exceeded`:
-  every face's mesh is measured once made, whatever its surface (planes, cylinders, spheres and cones by a bound, other
-  surfaces at seven points of each triangle), spheres and tori are refined as they're meshed until they keep to it, and
-  a face still over it is left as it is and named, the furthest distance and the tolerance in the warning's values
-  `largest` and `tolerance`. A B-spline extrusion meshed at 0.001 mm is 0.0107 mm off, and the warning says so. The
+  every face's mesh is bounded once made, whatever its surface (planes, spheres and cylinders exactly, other surfaces by
+  a grid's points plus the interpolation's error from their second derivatives), spheres and tori are refined as
+  they're meshed until they keep to it, and a face whose bound is past it is left as it is and named, the bound, the
+  furthest point measured and the tolerance in the warning's values `largest`, `measured` and `tolerance`. A B-spline
+  extrusion meshed at 0.001 mm is 0.0107 mm off, and the warning says so. The
   exports give it in their results' `Diagnostics`; `Triangulate`, `Tessellate` and `TriangulateTree` raise it to
   `Warnings` (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
 
@@ -757,7 +759,7 @@ var m = result.Value;                                            // Positions, N
 Part rod = new Cylinder(10, 40);
 Part pin = Fillet(rod, rod.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
 var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = 0.5, Relative = true });
-foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning meshing.deflection-exceeded: Face 2 is … 1.021 times the deflection
+foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning meshing.deflection-exceeded: Face 2 is … 1.032 times the deflection
 ```
 
 ## 8. Import and export
