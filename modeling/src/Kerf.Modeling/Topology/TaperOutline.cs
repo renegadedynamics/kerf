@@ -58,9 +58,16 @@ internal sealed partial class TaperOutline
 
     private readonly record struct Sample(Outcome Outcome, Wire? Wire, double Area, string Why, ModelingException? Failure);
 
-    /// <summary>The outline of <paramref name="profile"/> tapered as <c>Solid.ExtrudeTaper</c> takes its arguments.</summary>
-    public TaperOutline(Face profile, Vector3D direction, double taper, bool flipInner)
+    // Which of the faces an Extrude was given this one is, for the diagnostics' value `face`; null from Solid.ExtrudeTaper
+    private readonly int? _face;
+
+    /// <summary>
+    /// The outline of <paramref name="profile"/> tapered as <c>Solid.ExtrudeTaper</c> takes its arguments;
+    /// <paramref name="face"/> is its index among the faces an <c>Extrude</c> was given, which its diagnostics carry.
+    /// </summary>
+    public TaperOutline(Face profile, Vector3D direction, double taper, bool flipInner, int? face = null)
     {
+        _face = face;
         _profile = profile;
         _plane = new Plane(profile);
         _direction = direction;
@@ -348,6 +355,8 @@ internal sealed partial class TaperOutline
                               .WithValue(ExpectedValue, expected);
         if (wire is { } w)
             error = error.WithValue(WireValue, w);
+        if (_face is { } f)
+            error = error.WithValue(FaceValue, f);
         // How far the refused loft's sides were measured to stray, where they were
         if (measured is { } m)
             error = error.WithValue(LargestValue, m.Largest).WithValue(MeanValue, m.Mean);
@@ -376,14 +385,14 @@ internal sealed partial class TaperOutline
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} strays from the taper's sides by "
                       + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ExtrudeOptions.TaperDeviationLimit). {whose} holds "
                       + $"{Percent(volumeError)} its taper's volume. {char.ToUpperInvariant(how[0])}{how[1..]}{approaches}; a straight extrusion is exact.";
-        return Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
-                         .WithValue(LargestValue, deviation.Largest)
-                         .WithValue(MeanValue, deviation.Mean)
-                         .WithValue(ToleranceValue, Constants.Tolerance)
-                         .WithValue(LimitValue, limit)
-                         .WithValue(VolumeErrorValue, volumeError)
-                         .WithValue(WireValue, wire)
-                         .WithShapes([made]);
+        var warning = Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
+                                .WithValue(LargestValue, deviation.Largest)
+                                .WithValue(MeanValue, deviation.Mean)
+                                .WithValue(ToleranceValue, Constants.Tolerance)
+                                .WithValue(LimitValue, limit)
+                                .WithValue(VolumeErrorValue, volumeError)
+                                .WithValue(WireValue, wire);
+        return (_face is { } f ? warning.WithValue(FaceValue, f) : warning).WithShapes([made]);
     }
 
     /// <summary>
@@ -415,6 +424,9 @@ internal sealed partial class TaperOutline
 
     /// <summary>The name of the values for which wire of the profile (0 the outer, then its holes) a diagnostic's figures are.</summary>
     public const string WireValue = "wire";
+
+    /// <summary>The name of the value for which of the faces an <c>Extrude</c> was given (0-based, in order) a diagnostic concerns.</summary>
+    public const string FaceValue = "face";
 
     /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for its sides' largest distance from the taper's.</summary>
     public const string LargestValue = "largest";

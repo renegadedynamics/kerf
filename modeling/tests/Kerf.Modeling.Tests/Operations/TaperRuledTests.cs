@@ -353,6 +353,53 @@ public class TaperRuledTests
         Assert.Contains("and the loft failed:", result.Error.Message);
     }
 
+    // ---- Which face a diagnostic concerns (decision 3215) ----
+
+    private static double FaceOf(Result<Part> result)
+    {
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.TaperInexact, result.Error!.Code);
+        Assert.True(result.Error.TryGetValue(TaperOutline.FaceValue, out var face), "no face value");
+        return face;
+    }
+
+    [Fact]
+    public void A_refusal_names_the_face_it_concerns_among_those_extruded()
+    {
+        // Liberation Sans's tP: at a limit of 5e-8 the t's ruled sides (3.5e-8) are accepted and the P's (6.3e-8) refused,
+        // whichever order the faces come in; the refusal says which of them it is
+        var (t, p) = (TaperProfiles.Letters("tP")[0], TaperProfiles.Letters("tP")[1]);
+        var options = new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 5e-8 };
+        Assert.Equal(1, FaceOf(Extrude([t, p], 1, options)));
+        Assert.Equal(0, FaceOf(Extrude([p, t], 1, options)));
+    }
+
+    [Fact]
+    public void A_refusal_names_the_face_whichever_order_the_plate_and_its_island_are_drawn()
+    {
+        // A plate with a square window, drafted, and the blob standing in the window as a face of its own, ruled: refused at
+        // a limit of 1e-9, naming the blob by its place among the faces given
+        var plate = Face.MakeRect(60, 60).MakeHoles([Wire.MakeRect(40, 44)]);
+        var blob = TaperProfiles.Blob();
+        var options = new ExtrudeOptions { Taper = 10, TaperDeviationLimit = 1e-9 };
+        Assert.Equal(1, FaceOf(Extrude([plate, blob], 4, options)));
+        Assert.Equal(0, FaceOf(Extrude([blob, plate], 4, options)));
+    }
+
+    [Fact]
+    public void The_warning_names_its_face_too_and_the_shorthand_names_none()
+    {
+        var deviation = new TaperOutline.Deviation(2e-5, 1e-5, 0.5);
+        var how = "Kerf lofted its sides";
+        var given = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true, face: 2);
+        Assert.True(given.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out var face));
+        Assert.Equal(2, face);
+        var alone = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true);
+        Assert.False(alone.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out _));
+        var shorthand = Assert.Throws<ModelingException>(() => Solid.ExtrudeTaper(TaperProfiles.Letters("t")[0], new Vector3D(0, 0, 1), 1, deviationLimit: 1e-9));
+        Assert.False(shorthand.Error.TryGetValue("face", out _));
+    }
+
     // ---- The record (decision 3211) ----
 
     [Fact]

@@ -26,3 +26,6 @@
   an arc's oblique cone is smooth as a B-spline. A wire whose loft fallback fails too says why it was lofted before the
   loft's own failure. The referee works out a section with corners on its own (decision 3213), so a right ruled taper is
   no longer refused where the kernel's offset misplaces a corner (a crescent's horn, slanted).
+- **New: the value `face` on `modeling.taper-approximate` and `modeling.taper-inexact` from `Extrude`**: the 0-based
+  index of the face concerned among those extruded, in order, beside `wire` (kernel decision 3215). A caller tapering
+  several faces at once knows whose a warning or refusal is without tapering each alone.

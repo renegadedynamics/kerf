@@ -282,7 +282,10 @@ public static class ModelingDiagnostics
     /// holes'), its message naming the loft refused. Where <c>volume</c> and <c>expected</c> are that loft's own rather
     /// than the whole solid's (a hole reaching through the outer wall, or the whole solid not made, when the loft is
     /// carried alone), the error carries <c>wire</c> too, the loft's wire (0 the outer outline, then the holes), and the
-    /// message says so; why the whole couldn't be made follows, with its own code (decision 3207).
+    /// message says so; why the whole couldn't be made follows, with its own code (decision 3207). From
+    /// <see cref="Operations.Extrude(Shape, double, Operations.ExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
+    /// index of the face it concerns among those extruded, in the order given (decision 3215), so a caller extruding several
+    /// faces knows whose it is without extruding each alone.
     /// </summary>
     public static DiagnosticCode TaperInexact { get; } = new("modeling.taper-inexact");
 
@@ -295,7 +298,9 @@ public static class ModelingDiagnostics
     /// <c>largest</c>, the largest distance found, in millimetres; <c>mean</c>, that loft's mean; <c>tolerance</c>, the
     /// tolerance it's judged by; <c>limit</c>, the limit it was built within; <c>volume-error</c>, that loft's volume's
     /// relative error against its taper's; <c>wire</c>, the wire whose loft strays furthest (0 the outer outline, then the
-    /// holes). The words give the figures too.
+    /// holes); and, from <see cref="Operations.Extrude(Shape, double, Operations.ExtrudeOptions?)"/>, <c>face</c>, the
+    /// 0-based index of the face it concerns among those extruded, in the order given (decision 3215), within which
+    /// <c>wire</c> names the loop. The words give the figures too.
     /// </summary>
     public static DiagnosticCode TaperApproximate { get; } = new("modeling.taper-approximate");
 

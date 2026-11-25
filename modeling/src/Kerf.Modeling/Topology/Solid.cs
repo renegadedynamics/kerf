@@ -402,7 +402,14 @@ public static partial class SolidExtensions
             : ((Solid)difference);
     }
 
-    private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit)
+    /// <summary>
+    /// <see cref="ExtrudeTaper"/> of the face at <paramref name="index"/> among those an <c>Extrude</c> was given, its
+    /// taper diagnostics carrying that index as their value <c>face</c> (decision 3215).
+    /// </summary>
+    internal static Solid ExtrudeTaperOf(Face profile, Vector3D direction, double taper, double deviationLimit, int index) =>
+        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index));
+
+    private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit, int? index = null)
     {
         var pull = direction.Normalized();
         // A side split in two (two edges on one line to the tolerance, or on one circle, meeting smoothly) would be drafted
@@ -422,7 +429,7 @@ public static partial class SolidExtensions
 
         // The outline the sections follow: a taper past where it changes shape would be a solid crossing itself, so it
         // fails first, saying how far along (Swarf's request 32), as does one the kernel can't offset (31)
-        var outline = new TaperOutline(profile, direction, taper, flipInner);
+        var outline = new TaperOutline(profile, direction, taper, flipInner, index);
         if (outline.ShapeFailure() is { } changes)
             throw changes;
 
