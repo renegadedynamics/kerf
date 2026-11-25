@@ -155,20 +155,16 @@ internal sealed partial class TaperOutline
             var (exact, error) = mitred.Volume(_far[i], _height);
             return (exact, tolerance + 1e-9 * Math.Abs(exact) + 10 * error);
         }
-        if (_corners[i] == 0)
+        if (_corners[i] == 0 && OffsetDoesntFold(i))
         {
             // A smooth closed curve, no corner at all: offset by d it holds A + P·d + π·d² while it keeps its shape (Steiner's
-            // formula, its tangent turning once round). The far end's offset, which the loft needs anyway, confirms it: if its
-            // area isn't that, the rule below decides
-            var at = At(i, MostPieces);
+            // formula, its tangent turning once round), exactly, where the kernel's offset of it can be a few parts in 10⁶
+            // off (the bumped circle of radius 50 drawn in 5° over 4: 7739.6015 against Steiner's 7739.5865). It keeps its
+            // shape where its offset neither folds back (1 + κ·d stays positive along it) nor changes shape otherwise,
+            // which the shape's check has judged by the kernel's offset (decision 3210)
             var far = _far[i];
-            var steiner = _areas[i] + _perimeters[i] * far + Math.PI * far * far;
-            if (at.Outcome == Outcome.Same
-                && Math.Abs(at.Area - steiner) <= _perimeters[i] * Math.Abs(far) * Constants.Tolerance / 100 + 1e-9 * Math.Abs(steiner))
-            {
-                var exact = _height * (_areas[i] + _perimeters[i] * far / 2 + Math.PI * far * far / 3);
-                return (exact, tolerance + 1e-9 * Math.Abs(exact));
-            }
+            var exact = _height * (_areas[i] + _perimeters[i] * far / 2 + Math.PI * far * far / 3);
+            return (exact, tolerance + 1e-9 * Math.Abs(exact));
         }
         var previous = Simpson(i, 2);
         if (_quadratic[i])
@@ -185,6 +181,78 @@ internal sealed partial class TaperOutline
         // as far as the estimate can say, never refused for the estimate's own error
         var left = Math.Abs(Simpson(i, MostPieces) - Simpson(i, MostPieces / 2)) / 15;
         return (previous, tolerance + 1e-9 * Math.Abs(previous) + 10 * left);
+    }
+
+    /// <summary>
+    /// Whether wire <paramref name="i"/>, offset as far as the far end, stays a curve with no cusp: each arc's offset keeps
+    /// a positive radius and each free-form edge's 1 + κ·d stays positive along it, κ its curvature (decision 3210).
+    /// </summary>
+    private bool OffsetDoesntFold(int i)
+    {
+        try
+        {
+            foreach (var side in SidesOf(_wires[i]))
+            {
+                if (side.Kind == SideKind.Arc && !(side.Radius + side.Away * _far[i] > 0))
+                    return false;
+                if (side.Kind == SideKind.Free)
+                    CheckNoFold(side, _far[i]);
+            }
+            return true;
+        }
+        catch (RuledFailure)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The record of wire <paramref name="i"/>'s ruled solid (decision 3211), in terms of <paramref name="wire"/>, the
+    /// profile's own wire it was made from, and <paramref name="profile"/>: each edge made its side and its far edge and
+    /// became its near edge, each vertex made its corner's edge and its far vertex and became its near vertex, and the
+    /// profile, for the outer wire, became the near cap and made the far one. Null if the local wire's edges and vertices
+    /// can't be matched to the profile's one for one, so no record answers rather than a wrong one.
+    /// </summary>
+    public ModelHistory? RuledRecord(int i, RuledPieces pieces, Wire wire, Face profile)
+    {
+        var (local, given) = (_wires[i].OrderedEdges().ToList(), wire.OrderedEdges().ToList());
+        if (local.Count != given.Count)
+            return null;
+        var match = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        var near = 1e-7 * Math.Max(1, _perimeters[i]);
+        for (int k = 0; k < local.Count; k++)
+        {
+            if (_plane.FromLocalCoords(local[k].PositionAt(0.5)).DistanceTo(given[k].PositionAt(0.5)) > near)
+                return null;
+            match[local[k]] = given[k];
+        }
+        var vertices = wire.Vertices();
+        foreach (var vertex in _wires[i].Vertices())
+        {
+            var at = _plane.FromLocalCoords(vertex.Point);
+            var found = vertices.Where(v => v.Point.DistanceTo(at) <= near).ToList();
+            if (found.Count != 1)
+                return null;
+            match[vertex] = found[0];
+        }
+        Dictionary<Shape, List<Shape>>? Given(Dictionary<Shape, List<Shape>> map)
+        {
+            var result = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
+            foreach (var (from, to) in map)
+            {
+                if (!match.TryGetValue(from, out var mine))
+                    return null;
+                result[mine] = to;
+            }
+            return result;
+        }
+        if (Given(pieces.Modified) is not { } modified || Given(pieces.Generated) is not { } generated)
+            return null;
+        var record = ModelHistory.FromAlgorithm(s => modified.TryGetValue(s, out var m) ? m : [],
+                                                s => generated.TryGetValue(s, out var g) ? g : [], [wire], pieces.Solid);
+        if (i == 0)
+            record = record.AddModified(profile, pieces.NearCap).AddGenerated(profile, pieces.FarCap);
+        return record.WithInputs([profile], []);
     }
 
     /// <summary>
@@ -291,22 +359,23 @@ internal sealed partial class TaperOutline
 
     /// <summary>
     /// The warning for a taper built whose sides stray beyond the tolerance from the taper's, within the limit
-    /// (<see cref="ModelingDiagnostics.TaperApproximate"/>): the largest distance, in loft <paramref name="wire"/>, that
-    /// loft's mean, its volume's relative error and the limit, as its values and in its words (decision 3206).
-    /// <paramref name="lofted"/> says truly why the profile was lofted.
+    /// (<see cref="ModelingDiagnostics.TaperApproximate"/>): the largest distance, in the solid of wire <paramref name="wire"/>
+    /// (its loft, or its sides ruled), that solid's mean, its volume's relative error and the limit, as its values and in
+    /// its words (decision 3206). <paramref name="how"/> says truly how that wire was built, and why it was lofted.
     /// </summary>
-    public Diagnostic Approximate(Shape made, int wire, Deviation deviation, double volumeError, double limit, string lofted)
+    public Diagnostic Approximate(Shape made, int wire, Deviation deviation, double volumeError, double limit, string how, bool ruled)
     {
-        var which = _wires.Count == 1 ? "its loft" : wire == 0 ? "the loft of its outer outline"
-                    : _wires.Count == 2 ? "the loft of its hole" : $"the loft of hole {wire} of its {_wires.Count - 1}";
-        // Whose volume the figure is: a hole's loft's error isn't the profile's solid's (the D's hole's loft holds 0.0046%
-        // less than its taper's, the letter 0.0054% more), so it's named as the loft's
-        var whose = _wires.Count == 1 ? "The loft" : wire == 0 ? "The outer outline's loft"
-                    : _wires.Count == 2 ? "The hole's loft" : $"Hole {wire}'s loft";
+        var noun = ruled ? "ruled solid" : "loft";
+        var which = _wires.Count == 1 ? $"its {noun}" : wire == 0 ? $"the {noun} of its outer outline"
+                    : _wires.Count == 2 ? $"the {noun} of its hole" : $"the {noun} of hole {wire} of its {_wires.Count - 1}";
+        // Whose volume the figure is: a hole's loft's error isn't the profile's solid's (the D's hole's loft held 0.0046%
+        // less than its taper's, the letter 0.0054% more), so it's named as the hole's
+        var whose = _wires.Count == 1 ? $"The {noun}" : wire == 0 ? $"The outer outline's {noun}"
+                    : _wires.Count == 2 ? $"The hole's {noun}" : $"Hole {wire}'s {noun}";
+        var approaches = ruled ? "" : ", and a loft only approaches the taper's sides";
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} strays from the taper's sides by "
                       + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ExtrudeOptions.TaperDeviationLimit). {whose} holds "
-                      + $"{Percent(volumeError)} its taper's volume. {char.ToUpperInvariant(lofted[0])}{lofted[1..]}, and a loft only approaches the "
-                      + "taper's sides; a straight extrusion is exact.";
+                      + $"{Percent(volumeError)} its taper's volume. {char.ToUpperInvariant(how[0])}{how[1..]}{approaches}; a straight extrusion is exact.";
         return Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
                          .WithValue(LargestValue, deviation.Largest)
                          .WithValue(MeanValue, deviation.Mean)

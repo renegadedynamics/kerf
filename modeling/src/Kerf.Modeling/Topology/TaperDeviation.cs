@@ -34,9 +34,12 @@ internal sealed partial class TaperOutline
 
     /// <summary>
     /// How far <paramref name="loft"/>, built for wire <paramref name="i"/>, lies from the taper's sides; or, where it can't
-    /// be measured, null and why.
+    /// be measured, null and why. With <paramref name="trimmed"/> (a wire's sides ruled, decision 3208), each side is
+    /// measured only where its face is at each height, between its trims there, as a ruled side's surface runs on past the
+    /// corners its face is trimmed at: the trims are read from the face's own curves on its surface, so the clip needs
+    /// nothing of how the sides were built. The distances themselves are measured as for a loft.
     /// </summary>
-    public (Deviation? Measured, string Why) Measure(int i, Shape loft)
+    public (Deviation? Measured, string Why) Measure(int i, Shape loft, bool trimmed = false)
     {
         var o = _plane.Origin;
         var (ax, ay, az) = (_plane.XDir, _plane.YDir, _plane.ZDir);
@@ -82,6 +85,8 @@ internal sealed partial class TaperOutline
 
         double largest = 0, sum = 0, weights = 0, along = 0;
         var sides = new List<(FaceSurface Surface, bool HeightIsV, double A0, double A1, double W0, double W1)>();
+        // A trimmed side's boundaries across the length: the curves of its edges, in its parameters, that climb it
+        var trims = new List<List<(Curve2D Curve, double T0, double T1)>>();
         foreach (var face in loft.Faces())
         {
             var surface = face.ToSurface();
@@ -94,6 +99,17 @@ internal sealed partial class TaperOutline
                 continue;
             var heightIsV = alongV >= alongU;
             sides.Add(heightIsV ? (surface, true, u.Min, u.Max, v.Min, v.Max) : (surface, false, v.Min, v.Max, u.Min, u.Max));
+            var climbing = new List<(Curve2D, double, double)>();
+            if (trimmed)
+                foreach (var edge in face.Edges())
+                    if (edge.TryGetCurveOnFace(face, out var pcurve, out var range) && pcurve is not null)
+                    {
+                        var (p0, p1) = (pcurve.Evaluate(range.Min), pcurve.Evaluate(range.Max));
+                        var (h0, h1) = heightIsV ? (p0.Y, p1.Y) : (p0.X, p1.X);
+                        if (Math.Abs(h1 - h0) > 1e-9 * Math.Max(1, Math.Abs(h1) + Math.Abs(h0)))
+                            climbing.Add((pcurve, range.Min, range.Max));
+                    }
+            trims.Add(climbing);
         }
         if (sides.Count == 0)
             return (null, "the loft has no sides");
@@ -101,8 +117,10 @@ internal sealed partial class TaperOutline
         var cuts = new List<(int Side, int J, double X, double Y, double Deviation)>();
         // Where along a side its points are: closer towards its ends (as Chebyshev's nodes), where a loft can stretch its
         // parameter, and the bracket between a point's neighbours that the search near it keeps to
-        double Spot(int s, int j) => j < 0 ? sides[s].A0 : j >= AlongEachFace ? sides[s].A1
-            : sides[s].A0 + (sides[s].A1 - sides[s].A0) * (1 - Math.Cos(Math.PI * (j + 0.5) / AlongEachFace)) / 2;
+        // A trimmed side's are between its trims at the height measured
+        var spans = sides.Select(side => (side.A0, side.A1)).ToArray();
+        double Spot(int s, int j) => j < 0 ? spans[s].A0 : j >= AlongEachFace ? spans[s].A1
+            : spans[s].A0 + (spans[s].A1 - spans[s].A0) * (1 - Math.Cos(Math.PI * (j + 0.5) / AlongEachFace)) / 2;
 
         // The loft cut a fraction along, against the taper's section there: the furthest distance found, and the sum of
         // the distances weighted by the length of cut each stands for; null where no side reaches that far
@@ -123,9 +141,12 @@ internal sealed partial class TaperOutline
             }
             double most = 0, total = 0, length = 0;
             cuts.Clear();
+            if (trimmed)
+                for (int s = 0; s < sides.Count; s++)
+                    spans[s] = Span(s, height);
             for (int s = 0; s < sides.Count; s++)
             {
-                var (a0, a1) = (sides[s].A0, sides[s].A1);
+                var (a0, a1) = spans[s];
                 for (int j = 0; j < AlongEachFace; j++)
                 {
                     if (CutAt(s, Spot(s, j)) is not { } cut)
@@ -163,6 +184,38 @@ internal sealed partial class TaperOutline
                 }
             }
             return (most, total, length);
+        }
+
+        // Side s's parameters between its trims at a height, where its height is linear in its parameter across it (a
+        // ruled side's is), each trim's crossing of the height found on its curve by halving
+        (double, double) Span(int s, double height)
+        {
+            var (surface, heightIsV, a0, a1, w0, w1) = sides[s];
+            if (trims[s].Count < 2)
+                return (a0, a1);
+            var middle = (a0 + a1) / 2;
+            double Z(double w) => Dot((heightIsV ? surface.Evaluate(middle, w) : surface.Evaluate(w, middle)) - o, az);
+            var (z0, z1) = (Z(w0), Z(w1));
+            var at = w0 + (height - z0) / (z1 - z0) * (w1 - w0);
+            double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+            foreach (var (curve, t0, t1) in trims[s])
+            {
+                double H(double t) => heightIsV ? curve.Evaluate(t).Y : curve.Evaluate(t).X;
+                double A(double t) => heightIsV ? curve.Evaluate(t).X : curve.Evaluate(t).Y;
+                var (lowT, highT) = (t0, t1);
+                var rising = H(t1) > H(t0);
+                for (int step = 0; step < 60; step++)
+                {
+                    var mid = (lowT + highT) / 2;
+                    if (H(mid) < at == rising)
+                        lowT = mid;
+                    else
+                        highT = mid;
+                }
+                var a = A((lowT + highT) / 2);
+                (lo, hi) = (Math.Min(lo, a), Math.Max(hi, a));
+            }
+            return (Math.Max(a0, lo), Math.Min(a1, hi));
         }
 
         var measured = new List<(double Fraction, double Largest)>();

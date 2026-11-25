@@ -209,9 +209,13 @@ Sweep([section], path, new SweepOptions { IsFrenet = true });
 A tapered extrusion's section is the face's outline moved in (or out) with sharp corners, so it is right only while
 that keeps the outline's shape. Past the length where a side would shrink away, a slot close or the outline split, it
 fails with `modeling.taper-changes-shape`, its `bound` the length at which the outline first changes; where the kernel
-can't offset the outline, with `modeling.taper-not-offset`; and where the solid built (drafted, or lofted for free-form
-sides) can't be confirmed as the taper, with `modeling.taper-inexact`, carrying the whole solid to look at and its volume
-and the taper's as the values `volume` and `expected`. A lofted taper's sides are measured against the taper's: within
+can't offset the outline, with `modeling.taper-not-offset`; and where the solid built can't be confirmed as the taper,
+with `modeling.taper-inexact`, carrying the whole solid to look at and its volume and the taper's as the values `volume`
+and `expected`. Sides that are planes, cylinders or cones along the face's normal are drafted; any others are ruled
+exactly, each edge joined point for point to its own offset at the far end (a line's side a plane, an arc's a cone, a
+free-form edge's a ruled surface to its offset within 1e-7 mm), and a wire whose sides can't be ruled (a free-form side
+that would have to run on past its end) is lofted, the words saying why. Sides that aren't drafted are measured against
+the taper's: within
 the tolerance it is built; past it, within `ExtrudeOptions.TaperDeviationLimit` (0.05 mm by default), it is built with
 the warning `modeling.taper-approximate`, whose values `largest` and `mean` say how far they stray, in millimetres, for
 the caller to judge; past the limit, or with its volume more than 0.1% off, it is refused.
@@ -344,7 +348,7 @@ What each operation records:
 
 These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
 must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
-thickened both ways (it ends up inside and goes), a taper built by the loft it falls back on, a multi-section sweep, a
+thickened both ways (it ends up inside and goes), a taper built by the loft it falls back on for any of its wires, a multi-section sweep, a
 sweep of curves, an `Offset` of a sketch or curve, a `Loft` with `clean: false`, and an object given its shape
 (`new Part(solid)`, an import) have no record: their `History` is null, and `Select.New` and `Select.Last` fail with
 `modeling.no-history`. Moving an object keeps its record.
