@@ -328,7 +328,7 @@ What each operation records:
 - **A tapered `Extrude`, `Sweep` of a face, `Thicken`**: as an extrusion, the walls and the far end are new, the face
   they started from isn't.
 - **`Offset` with openings (a shell)**: the walls offset inside (or outside) and the rounds between them are new; the
-  walls it keeps and the rim round each opening aren't.
+  walls it keeps, the rim round each opening and the pieces left of an edge between two openings aren't.
 
 These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
 must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
@@ -418,6 +418,10 @@ A selector's steps are `Selector.Step` values, one for each selection that takes
 var pocketFloor = new Selector(ShapeType.Edge, [new Selector.OfConvexity(Convexity.Concave), new Selector.Between(Axis.Z, 0, 5)]);
 Console.WriteLine(pocketFloor);                       // Edges().Where(Convexity.Concave).Between(Axis.Z, 0, 5)
 ```
+
+The one difference: a group step whose index is past the groups there are (`GroupBy(Axis.Y)[40]`) selects nothing,
+where its text, run, throws as an index past a list's end does. A step that can't measure what it is given (the length
+of a cylindrical face) fails with `modeling.selector-not-applicable`, naming the step and the shapes.
 
 `Selector.For` searches only by end and inner groups along the axes, by type, by direction and by the smallest or
 largest measure; the other steps are for selections written by hand and kept.
