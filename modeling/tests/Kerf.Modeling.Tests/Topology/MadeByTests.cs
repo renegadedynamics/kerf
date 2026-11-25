@@ -239,34 +239,32 @@ public class MadeByTests
     }
 
     [Fact]
-    public void AShellRecordsNothingSoWhatCameThroughItIsUnknown()
+    public void AShellsRecordKeepsWhatCameThroughItItsMakers()
     {
-        // The kernel's shell keeps the faces it doesn't open as copies it doesn't name: no record, so made-by says unknown
+        // The kernel's shell names the faces it doesn't open as kept (decision 32710), so made-by answers through it: the walls
+        // kept, the walls offset from them and the rim are the box's, as for a solid's offset
         var box = new Box(20, 20, 20);
         var top = box.Faces().Single(f => Near(f.Center().Z, 10));
         var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [top] }).Value;
-        Assert.Null(shell.History);
+        Assert.NotNull(shell.History);
         var boxes = shell.FacesMadeBy(box);
-        Assert.False(boxes.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.MadeByUnknown, boxes.Error!.Code);
-        Assert.Equal(11, boxes.Error.Shapes.Length);
+        Assert.True(boxes.IsSuccess, boxes.Error?.Message);
+        Assert.Equal(11, boxes.Value.Count);
         // A step after it answers for what it made itself
         var rounded = Ops.Fillet(shell, shell.Edges().Where(e => Near(e.Center().Z, -10) && Near(Math.Abs(e.Center().X), 10)), 1).Value;
         Assert.Equal(2, rounded.FacesMadeBy(rounded).Value.Count);
+        Assert.Equal(11, rounded.FacesMadeBy(box).Value.Count);
     }
 
     [Fact]
     public void AStepThatRecordedNothingIsUnknownAskedAboutItself()
     {
         // Unknown, never "none": what an unrecorded step made might be any of its result
-        var box = new Box(20, 20, 20);
-        var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
-        Assert.Equal(ModelingDiagnostics.MadeByUnknown, shell.FacesMadeBy(shell).Error!.Code);
-        Assert.Equal(ModelingDiagnostics.MadeByUnknown, shell.EdgesMadeBy(shell).Error!.Code);
-        var joined = shell + new Pos(0, 0, -12) * new Box(4, 4, 4);
-        Assert.Equal(ModelingDiagnostics.MadeByUnknown, joined.FacesMadeBy(shell).Error!.Code);
         var offset = Ops.Offset(new Rectangle(10, 10), 1).Value;
         Assert.Equal(ModelingDiagnostics.MadeByUnknown, offset.FacesMadeBy(offset).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, offset.EdgesMadeBy(offset).Error!.Code);
+        var joined = (Sketch)offset + new Pos(20, 0) * new Rectangle(4, 4);
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, joined.FacesMadeBy(offset).Error!.Code);
         // New geometry made from an object's keeps no record it can't answer for
         var boss = Boss();
         var plateAndBoss = Plate + boss;

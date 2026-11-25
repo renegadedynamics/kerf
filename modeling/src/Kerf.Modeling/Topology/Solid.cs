@@ -332,7 +332,7 @@ public static partial class SolidExtensions
         public static Shape Sweep(IShape2D section, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepMode? mode = null,
                                   Transition transition = Transition.Transformed) =>
             section.AsShape().TryAs(out Face face)
-                ? SolidExtensions.SweepCore(face.OuterWire(), face.InnerWires(), path, makeSolid, isFrenet, mode, transition)
+                ? SolidExtensions.SweepCore(face.OuterWire(), face.InnerWires(), path, makeSolid, isFrenet, mode, transition, face)
                 : throw new ArgumentException("section must be a Face or a Wire");
 
         /// <inheritdoc cref="Sweep(IShape2D, IShape1D, bool, bool, SweepMode?, Transition)"/>
@@ -464,9 +464,15 @@ public static partial class SolidExtensions
                     draftWrong = $"The draft of its sides wasn't the taper ({wrong}), and a loft was tried instead. ";
             }
             if (result is { } madeBy)
+            {
+                // The draft rebuilds the profile's edges and vertices, on its sides' new surfaces, and names them nowhere: each
+                // is where the profile's face, rebuilt, meets the side its edge made (decision 32710)
+                var rebuilt = ProfileRebuilt(profile, prism, prismBuilt.History, draft!.History, madeBy);
                 result = madeBy.MadeBy(
                     ModelHistory.FromAlgorithm(s => prismBuilt.History.Modified(s), s => prismBuilt.History.Generated(s), [(Shape)profile], prism)
-                    .Merge(ModelHistory.FromAlgorithm(s => draft!.History.Modified(s), s => draft!.History.Generated(s), [prism], result.Value)));
+                    .Merge(ModelHistory.FromAlgorithm(s => rebuilt.TryGetValue(s, out var image) ? [.. draft!.History.Modified(s), image] : draft!.History.Modified(s),
+                                                      s => draft!.History.Generated(s), [prism], result.Value)));
+            }
         }
         if (result is null)
         {
@@ -496,6 +502,59 @@ public static partial class SolidExtensions
             result = solids.Count > 1 ? (Solid)solids[0].Cut(solids.Skip(1)) : solids[0];
         }
         return result.Value;
+    }
+
+    /// <summary>
+    /// Where a tapered extrusion's draft put the profile's edges and vertices, keyed by the prism's (the profile's own, or the
+    /// copies the prism made where it had to write into them, which its record names): an edge is the one edge the profile's
+    /// face, as the draft rebuilt it, shares with the drafted side the edge made; a vertex the one vertex the images of its
+    /// edges share. One that isn't exactly one shape is left out, and the record, unnamed for it, is dropped by its check.
+    /// </summary>
+    private static Dictionary<Shape, Shape> ProfileRebuilt(Face profile, Shape prism, ShapeHistory prismHistory, ShapeHistory draft, Solid result)
+    {
+        var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        var inPrism = new HashSet<Shape>(ModelHistory.TrackedSubshapes([prism]), ShapeComparer.Same);
+        // The prism's own form of a sub-shape of the profile, or null where that isn't one shape
+        Shape? InPrism(Shape sub)
+        {
+            if (inPrism.Contains(sub))
+                return sub;
+            var copies = prismHistory.Modified(sub).Where(inPrism.Contains).ToList();
+            return copies.Count == 1 ? copies[0] : null;
+        }
+        var present = new HashSet<Shape>(result.Faces().Select(f => (Shape)f), ShapeComparer.Same);
+        if (InPrism(profile) is not { } prismProfile)
+            return images;
+        var bottoms = draft.Modified(prismProfile).Where(present.Contains).ToList();
+        if (bottoms.Count != 1)
+            return images;
+        var bottomEdges = bottoms[0].Edges();
+        var edgeImages = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        foreach (var edge in profile.Edges())
+        {
+            if (InPrism(edge) is not { } prismEdge)
+                continue;
+            if (bottomEdges.Any(e => e.IsSame(prismEdge)))
+            {
+                edgeImages[edge] = prismEdge;
+                continue;
+            }
+            var sides = prismHistory.Generated(edge).Where(s => s.IsFace()).SelectMany(s => draft.Generated(s).Concat(draft.Modified(s)))
+                                    .Where(present.Contains).ToList();
+            var shared = bottomEdges.Where(e => sides.Any(side => side.Edges().Any(se => se.IsSame(e)))).ToList();
+            if (shared.Count == 1)
+                images[prismEdge] = edgeImages[edge] = shared[0];
+        }
+        foreach (var vertex in profile.Vertices())
+        {
+            var meeting = profile.Edges().Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
+            if (meeting.Count == 0 || !meeting.All(e => edgeImages.ContainsKey(e)) || InPrism(vertex) is not { } prismVertex)
+                continue;
+            var common = edgeImages[meeting[0]].Vertices().Where(v => meeting.All(e => edgeImages[e].Vertices().Any(w => w.IsSame(v)))).ToList();
+            if (common.Count == 1 && !common[0].IsSame(prismVertex))
+                images[prismVertex] = common[0];
+        }
+        return images;
     }
 
     private static Solid ExtrudeUntilCore(Face profile, Shape target, Vector3D direction, Until until)
@@ -586,11 +645,46 @@ public static partial class SolidExtensions
     }
 
     private static Shape SweepCore(Wire outerWire, IReadOnlyList<Wire> innerWires, IShape1D path, bool makeSolid, bool isFrenet,
-                                   SweepMode? mode, Transition transition) =>
-        Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, makeSolid, isFrenet, mode, transition));
+                                   SweepMode? mode, Transition transition, Face? profile = null) =>
+        Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, makeSolid, isFrenet, mode, transition, profile));
+
+    // A swept face's record (decision 32710): the kernel's names where each edge and vertex of its wire went, the copy at the start
+    // modified from it and the one at the end generated; the face itself is the cap at the start, which those copies bound, and
+    // generates the cap at the end. A cap that isn't one face holding them all is left unnamed, so the record is dropped later
+    private static Shape SweptFrom(Built<Shape> swept, Wire wire, Face? profile, bool outer)
+    {
+        if (HistoryLog.Current is null)
+            return swept.Shape;
+        var record = ModelHistory.FromHistory(swept.History, [wire]);
+        if (profile is { } face)
+        {
+            if (outer)
+            {
+                var edges = wire.Edges().Select(e => (Shape)e).ToList();
+                // The walls the edges swept out, which a one-edge profile's copy bounds too
+                var walls = edges.SelectMany(e => record.Generated(e)).Where(g => g.IsFace()).ToList();
+                if (CapOf(swept.Shape, edges.SelectMany(e => record.Modified(e)), walls) is { } start)
+                    record = record.AddModified(face, start);
+                if (CapOf(swept.Shape, edges.SelectMany(e => record.Generated(e)).Where(g => g.IsEdge()), walls) is { } end)
+                    record = record.AddGenerated(face, end);
+            }
+            record = record.WithInputs([face], []);
+        }
+        return swept.Shape.MadeBy(record);
+
+        // The one face of the sweep, not a wall, bounded by every one of the copies, or null
+        static Shape? CapOf(Shape swept, IEnumerable<Shape> copies, List<Shape> walls)
+        {
+            var bounds = copies.ToList();
+            if (bounds.Count == 0)
+                return null;
+            var caps = swept.Faces().Where(f => !walls.Any(w => w.IsSame(f)) && bounds.All(b => f.Edges().Any(e => e.IsSame(b)))).ToList();
+            return caps.Count == 1 ? caps[0] : null;
+        }
+    }
 
     private static Shape SweepShapes(Wire outerWire, IReadOnlyList<Wire> innerWires, IShape1D path, bool makeSolid, bool isFrenet,
-                                     SweepMode? mode, Transition transition)
+                                     SweepMode? mode, Transition transition, Face? profile)
     {
         var shapes = new List<Shape>();
         var pathWire = TopoUtil.AsWire(path);
@@ -604,7 +698,7 @@ public static partial class SolidExtensions
             shapes.Add(swept.TryGetInvalid(out _)
                 ? throw Failures.Expected(Sweeps.SweepFailed, "A path with a sharp corner needs transition=Transition.RIGHT or "
                                           + "Transition.ROUND, or a filleted path, and the section must be small enough to turn each corner.", swept)
-                : Failures.GetWarned(swept, () => "sweep").Shape);
+                : SweptFrom(Failures.GetWarned(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
             // The holes turn as the outside does, in the frame it ended up in
             options = options with
             {
@@ -616,7 +710,7 @@ public static partial class SolidExtensions
         }
         var outer = shapes[0];
         if (shapes.Count > 1)
-            outer = outer.Cut(shapes.Skip(1));
+            outer = outer.Cut(shapes.Skip(1)).AfterSteps(shapes);
         return makeSolid ? SolidExtensions.EnclosingSomething(outer, mode) : outer;
     }
 
@@ -696,7 +790,8 @@ public static partial class SolidExtensions
         foreach (var warning in thickened.Diagnostics)
             if (!warning.IsError)
                 Warnings.Warn(warning);
-        return (solid.Shape);
+        // The kernel's record names the side it keeps, a copy, as modified into it (decision 32710)
+        return solid.Shape.MadeFrom(solid.History, [surface.AsShape()]);
     }
 }
 

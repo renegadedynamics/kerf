@@ -627,8 +627,19 @@ public static partial class Operations
         }
 
         List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
+        var record = Recorded(objectList, made);
+        // A shell keeps every face it doesn't open as a wall: a record that doesn't say where one of them, or one of their edges
+        // or vertices, went would call its kept self new. What is left of an opening (its rim, an edge between two openings
+        // cut where the walls meet it) must be named too. Failing either, the record is dropped and Select.New says it
+        // doesn't know (decisions 32710, 32712)
+        if (record is not null && openingList.Count > 0)
+        {
+            var walls = solids.SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f);
+            if (!record.KeepsAllOf(walls, TopoUtil.MakeCompound(made), everyPiece: true, alsoPiecesOf: openingList.Select(f => (Shape)f)))
+                record = null;
+        }
         // A solid's offset or shell rebuilds its faces, which stay their makers'; the rims of its openings are its own
-        return OfInputDimension(objectList, made).MadeBy(Recorded(objectList, made), CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset");
+        return OfInputDimension(objectList, made).MadeBy(record, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset");
     }
 
     /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, OffsetOptions?)"/>
@@ -1031,8 +1042,7 @@ public static partial class Operations
 
     private static ModelShape SweepCore(IEnumerable<Shape> sections, Wire pathWire, SweepOptions options)
     {
-        // No record: the kernel's sweep gives the section's edges at the start of the result as copies its record doesn't
-        // name, which would be called new. Select.New says it doesn't know, rather than give a wrong list
+        using var log = HistoryLog.Open();
         var (multisection, isFrenet, transition, normal, binormal, clean) =
             (options.Multisection, options.IsFrenet, options.Transition, options.Normal, options.Binormal, options.Clean);
         var sectionList = sections?.ToList() ?? [];
@@ -1084,7 +1094,15 @@ public static partial class Operations
 
         // Everything a sweep makes is its own, whatever its record says: the sections are consumed
         if (newSolids.Count > 0)
-            return new Part(newSolids).MadeBy(null, CreditRule.ConsumeAll, "Sweep");
+        {
+            // A face swept is the cap at the start of its solid, its edges and vertices that cap's (decision 32710): a record
+            // that doesn't say where one went would call its copy new, so it is dropped and Select.New says it doesn't know.
+            // A multi-section sweep and a sweep of curves record nothing, so are unknown too
+            var record = multisection || edgeList.Count > 0 ? null : Recorded(faceList.Select(f => (Shape)f), newSolids);
+            if (record is not null && !record.KeepsAllOf(faceList.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
+                record = null;
+            return new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Sweep");
+        }
         return new Sketch(newShells).MadeBy(null, CreditRule.ConsumeAll, "Sweep");
     }
 }

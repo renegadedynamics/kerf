@@ -342,10 +342,9 @@ public static partial class Shape3DExtensions
             var result = (solid);
             // The solid can be inverted: if so, reverse it
             result = result.Volume < 0 ? (result.Reversed()) : result;
-            // Recorded only without openings, where every face is made from one of the input's and none is kept (turning the
-            // solid forward or over keeps its faces). With openings the kernel keeps the input's other faces as copies its
-            // record doesn't name, which would be called new: no record, so Select.New says it doesn't know
-            return faceList.Count == 0 ? result.MadeFrom(thick.History, [self.AsShape()]) : result;
+            // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
+            // as modified into what stands for them (decision 32710); Operations.Offset checks that it names every one
+            return result.MadeFrom(thick.History, [self.AsShape()]);
         }
 
         internal ShapeList<Shape>? IntersectCoreOfShape3D(object other, double tolerance, bool includeTouched)

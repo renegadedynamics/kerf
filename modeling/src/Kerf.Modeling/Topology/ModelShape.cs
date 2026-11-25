@@ -226,7 +226,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         if (record is null)
             return Lineage.AllUnknown(step, ancestors, gaps);
         // A record that doesn't say what became of every part of what the step was given would credit the rest, rebuilt
-        // unnamed, to the step: unknown instead, said by FacesMadeBy (the taper's NamesAllOf guards its record likewise)
+        // unnamed, to the step: unknown instead, said by FacesMadeBy (the operations that keep what they were given guard
+        // their records more closely: KeepsAllOf)
         if (record.Unaccounted(inputs.Select(i => i._shape), made._shape).Count > 0)
             return Lineage.AllUnknown(step, ancestors, gaps);
         var credits = new Dictionary<Shape, Credit>(ShapeComparer.Same);
