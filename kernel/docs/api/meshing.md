@@ -131,13 +131,16 @@ succeeds with these warnings:
 
 - `meshing.faces-not-meshed` (`Mesher.FacesNotMeshed`): some faces have no triangles.
 - `meshing.deflection-exceeded` (`Mesher.DeflectionExceeded`, decision 2071): some faces are further from their
-  surfaces than the deflection. Spheres and tori are measured as they're meshed and refined until they keep to it; a face
-  that can't be refined further is left as it is, and the warning names it: `Shapes` holds the faces, and the message
-  gives how many, their indices in `ShapeMesh.Faces` (the first ten), and the furthest one's distance from its surface
-  in model units and as a share of its deflection (at a relative deflection, the one relative mode works out for that
-  face). The figures are the mesher's own measure, a point a triangle, which finds the misses over 3.5% and can miss
-  smaller ones. Met only at relative deflections, on small fillet tori beside a long boundary edge, up to 1.14 times out
-  (decisions 2056, 2057); other kinds of surface aren't measured, so it says nothing of them. The mesh is the same with
+  surfaces than the deflection. Every face's mesh is measured once it's made, whatever its surface: a plane's, a
+  cylinder's, a sphere's and a cone's triangles by a bound in closed form (a concave distance under its tangent plane),
+  any other surface's at seven points of each triangle (its middle, its medians' midpoints and its sides' midpoints),
+  each measured to a point of the surface, so never under its distance. Spheres and tori are also measured as they're
+  meshed and refined until they keep to it. A face still further than its deflection is left as it is, and the warning
+  names it: `Shapes` holds the faces, the message gives how many, their indices in `ShapeMesh.Faces` (the first ten),
+  and the furthest one's distance from its surface in model units and as a share of its deflection (at a relative
+  deflection, the one relative mode works out for that face), and its values `largest` and `tolerance` carry those two
+  figures. A B-spline extrusion meshed at 0.001 is 0.0107 from its surface, and a spline revolved, meshed at 0.01, 1.037
+  times its deflection; neither was said before. Between a triangle's samples a free-form face isn't measured. The mesh is the same with
   or without it.
 
 ```csharp

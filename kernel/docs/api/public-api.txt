@@ -1763,6 +1763,7 @@ public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
 public static class Kerf.Construction.Sweeps
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixTolerance { get; }
+  public static DiagnosticCode LoftFolds { get; }
   public static DiagnosticCode LoftSectionsDiffer { get; }
   public static DiagnosticCode NoVolume { get; }
   public static DiagnosticCode NotSolid { get; }
@@ -2591,6 +2592,7 @@ public sealed record Kerf.Offsets.Offset2DOptions : IEquatable<Offset2DOptions>
   public bool Open { get; init; }
   public static Offset2DOptions Default { get; }
 public static class Kerf.Offsets.OffsetOperations
+  public static DiagnosticCode Approximate { get; }
   public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
