@@ -23,7 +23,7 @@
   around a tapered `Extrude`; where it is `modeling.taper-changes-shape`, a taper shorter than its `bound` (at the same
   angle) may be built; at the bound itself, and past it, it fails; `modeling.taper-not-offset` and `modeling.taper-inexact` are Kerf's limits
   (free-form sides are lofted, and a loft is exact only where each point keeps to its offset), for which a straight
-  extrusion builds. A caller that checked a taper's volume itself may lean on these checks: Kerf's tolerance is a part in
-  10⁹ of the volume plus 10⁻⁸ of the sides' area (10⁻⁷ where they are free-form), tighter than a part in 10⁵. A taper of lines and
+  extrusion builds. A caller that checked a taper's volume itself may lean on these checks: Kerf measures a lofted taper's
+  sides against the taper's and says how far they stray (decision 3206), which a volume can't. A taper of lines and
   arcs is checked by arithmetic and its far end, with no offset and no volume (17% to 38% more bytes, the time within
   noise); a lofted one by the area of its far end's offset and its volume (an ellipse, 41%); see decision 3204.

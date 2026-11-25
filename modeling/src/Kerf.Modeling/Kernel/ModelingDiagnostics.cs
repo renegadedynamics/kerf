@@ -271,12 +271,33 @@ public static class ModelingDiagnostics
     public static DiagnosticCode TaperNotOffset { get; } = new("modeling.taper-not-offset");
 
     /// <summary>
-    /// A tapered extrusion came out wrong: the solid Kerf built (by drafting the sides, or by lofting the profile to its
-    /// offset at the far end, as for sides that are B-splines or ellipses meeting another side at a corner) doesn't hold
-    /// the volume the profile's sides carried along the taper hold: <c>modeling.taper-inexact</c>. The message gives both. The
-    /// solid is the error's shape and the failure's invalid value, to look at, not to build on (decision 1742).
+    /// A tapered extrusion couldn't be confirmed as the taper: <c>modeling.taper-inexact</c>. Kerf measures a lofted taper
+    /// (free-form sides, or lines and arcs whose draft failed) on its sides against the taper's (decision 3206), and
+    /// refuses it where they stray further than <see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>, where its volume
+    /// is more than 0.1% from the taper's, where they couldn't be measured (the kernel couldn't offset the outline where
+    /// they're measured), or where its volume is further off than the distances measured allow. The message gives the
+    /// volumes, and the largest distance in millimetres and against the tolerance, and the error carries the volumes as its
+    /// values <c>volume</c> and <c>expected</c>. The solid is the error's shape and the failure's invalid value, to look at,
+    /// not to build on (decision 1742): for a profile with holes, the whole solid tried (the outer outline's loft cut by its
+    /// holes'), its message naming the loft refused. Where <c>volume</c> and <c>expected</c> are that loft's own rather
+    /// than the whole solid's (a hole reaching through the outer wall, or the whole solid not made, when the loft is
+    /// carried alone), the error carries <c>wire</c> too, the loft's wire (0 the outer outline, then the holes), and the
+    /// message says so; why the whole couldn't be made follows, with its own code (decision 3207).
     /// </summary>
     public static DiagnosticCode TaperInexact { get; } = new("modeling.taper-inexact");
+
+    /// <summary>
+    /// A warning: a tapered extrusion was built, but its sides stray from the taper's by more than Kerf.Modeling's
+    /// tolerance, within <see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>: <c>modeling.taper-approximate</c>
+    /// (decision 3206, for the owner to confirm). Kerf lofts a profile with free-form sides (and lines and arcs whose draft
+    /// failed) to its outline offset at the far end, and measures the loft's sides against the taper's; how far a maker
+    /// accepts within the limit is theirs to decide, so the solid is built and this says how far. Its values:
+    /// <c>largest</c>, the largest distance found, in millimetres; <c>mean</c>, that loft's mean; <c>tolerance</c>, the
+    /// tolerance it's judged by; <c>limit</c>, the limit it was built within; <c>volume-error</c>, that loft's volume's
+    /// relative error against its taper's; <c>wire</c>, the wire whose loft strays furthest (0 the outer outline, then the
+    /// holes). The words give the figures too.
+    /// </summary>
+    public static DiagnosticCode TaperApproximate { get; } = new("modeling.taper-approximate");
 
     /// <summary>
     /// Whether a point is inside a solid couldn't be decided: <c>modeling.classification-unknown</c> (kernel decision 9501).

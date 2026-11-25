@@ -210,7 +210,11 @@ A tapered extrusion's section is the face's outline moved in (or out) with sharp
 that keeps the outline's shape. Past the length where a side would shrink away, a slot close or the outline split, it
 fails with `modeling.taper-changes-shape`, its `bound` the length at which the outline first changes; where the kernel
 can't offset the outline, with `modeling.taper-not-offset`; and where the solid built (drafted, or lofted for free-form
-sides) doesn't hold the taper's volume, with `modeling.taper-inexact`, carrying it to look at.
+sides) can't be confirmed as the taper, with `modeling.taper-inexact`, carrying the whole solid to look at and its volume
+and the taper's as the values `volume` and `expected`. A lofted taper's sides are measured against the taper's: within
+the tolerance it is built; past it, within `ExtrudeOptions.TaperDeviationLimit` (0.05 mm by default), it is built with
+the warning `modeling.taper-approximate`, whose values `largest` and `mean` say how far they stray, in millimetres, for
+the caller to judge; past the limit, or with its volume more than 0.1% off, it is refused.
 
 ### Regions: faces from any curves
 

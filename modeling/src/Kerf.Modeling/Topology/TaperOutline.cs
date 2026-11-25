@@ -32,7 +32,7 @@ namespace Kerf.Modeling;
 /// end's offset, which its loft needs anyway.
 /// </para>
 /// </remarks>
-internal sealed class TaperOutline
+internal sealed partial class TaperOutline
 {
     // The pieces Simpson's rule may use at most, so the samples are kept by sixteenths of the length
     private const int MostPieces = 16;
@@ -50,7 +50,6 @@ internal sealed class TaperOutline
     private readonly int[] _corners;
     private readonly double[] _areas;
     private readonly bool[] _quadratic;
-    private readonly bool[] _exact;         // lines and arcs only: the far end's outline needs no B-spline fitted
     private readonly double[] _perimeters;
     private readonly Dictionary<(int Wire, int Sixteenths), Sample> _samples = [];
 
@@ -75,19 +74,18 @@ internal sealed class TaperOutline
         _height = Math.Abs(direction.Dot(_plane.ZDir));
         _mitred = [.. _wires.Select(MitredOutline.Of)];
         var n = _wires.Count;
-        (_corners, _areas, _quadratic, _exact, _perimeters) = (new int[n], new double[n], new bool[n], new bool[n], new double[n]);
+        (_corners, _areas, _quadratic, _perimeters) = (new int[n], new double[n], new bool[n], new double[n]);
         for (int i = 0; i < n; i++)
         {
             if (_mitred[i] is { } mitred)
             {
-                (_areas[i], _perimeters[i], _quadratic[i], _exact[i]) = (mitred.Area, mitred.Perimeter, mitred.Quadratic, true);
+                (_areas[i], _perimeters[i], _quadratic[i]) = (mitred.Area, mitred.Perimeter, mitred.Quadratic);
                 continue;
             }
             var corners = Corners(_wires[i]);
             _corners[i] = corners.Count;
             _quadratic[i] = corners.All(c => c.Straight);
             _areas[i] = Face.Make(_wires[i]).Area;
-            _exact[i] = _wires[i].Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle);
             _perimeters[i] = _wires[i].Length;
         }
     }
@@ -147,10 +145,10 @@ internal sealed class TaperOutline
     /// </summary>
     public (double Volume, double Tolerance) Expected(int i)
     {
-        // Fitting B-splines to offset curves moves the far end's outline up to a tenth of the tolerance; elsewhere the
-        // volume's own rounding, a part in 10⁹, with an allowance of the tolerance over the side's area for the kernel's
-        // measure of curved faces
-        var tolerance = _height * _perimeters[i] * (_exact[i] ? Constants.Tolerance / 100 : Constants.Tolerance / 10);
+        // The volume is a second guard now (decision 3206): the sides measured decide. Its allowance is the sides' area
+        // times the tolerance, what a loft right to the tolerance can hold of the taper's volume, the volume's own
+        // rounding (a part in 10⁹) added below
+        var tolerance = _height * _perimeters[i] * Constants.Tolerance;
         if (_mitred[i] is { } mitred)
         {
             // The outline's exact areas along the length, integrated; where the rule's error can't be made tiny, it is added
@@ -261,17 +259,117 @@ internal sealed class TaperOutline
     }
 
     /// <summary>
-    /// The failure for <paramref name="made"/>, a solid whose volume <paramref name="volume"/> isn't the taper's
-    /// <paramref name="expected"/>: <see cref="ModelingDiagnostics.TaperInexact"/>, carrying it (decision 1860).
+    /// The failure for <paramref name="made"/>, a solid that couldn't be confirmed as the taper (<paramref name="verdict"/>,
+    /// "came out wrong" or "couldn't be confirmed"): <see cref="ModelingDiagnostics.TaperInexact"/>, carrying it (decision
+    /// 1860), <paramref name="volume"/> and <paramref name="expected"/> as its values, and <paramref name="wire"/> where those
+    /// are one wire's loft's rather than the carried solid's (decision 3207). <paramref name="what"/> names what the figures
+    /// are: "its solid" where they're the whole profile's, otherwise the piece, so they're never read as the profile's when
+    /// they aren't. <paramref name="after"/> follows it: why the whole solid couldn't be made, with its own code. Where
+    /// the refused loft's sides were measured, <paramref name="measured"/> gives their largest and mean distances as the
+    /// values <c>largest</c> and <c>mean</c>.
     /// </summary>
-    public ModelingException Inexact(Shape made, double volume, double expected, string how)
+    public ModelingException Inexact(Shape made, Deviation? measured, string verdict, string what, double volume, double expected, int? wire,
+                                     string how, IEnumerable<Diagnostic>? after = null)
     {
         var (holds, wanted) = Apart(volume, expected);
-        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} came out wrong: its solid holds {holds}, "
-                      + $"where the profile's sides carried along the taper hold {wanted}. {how}";
-        var error = Diagnostic.Error(ModelingDiagnostics.TaperInexact, message).WithShapes([made]);
-        return Failures.Wrong(made, error);
+        var whose = what == "its solid" ? "the profile's sides" : "its sides";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} {verdict}: {what} holds {holds}, "
+                      + $"where {whose} carried along the taper hold {wanted}. {how}";
+        var error = Diagnostic.Error(ModelingDiagnostics.TaperInexact, message)
+                              .WithValue(VolumeValue, volume)
+                              .WithValue(ExpectedValue, expected);
+        if (wire is { } w)
+            error = error.WithValue(WireValue, w);
+        // How far the refused loft's sides were measured to stray, where they were
+        if (measured is { } m)
+            error = error.WithValue(LargestValue, m.Largest).WithValue(MeanValue, m.Mean);
+        error = error.WithShapes([made]);
+        var failure = Failures.Failed([error, .. after ?? []]);
+        failure.Invalid = made;
+        return failure;
     }
+
+    /// <summary>
+    /// The warning for a taper built whose sides stray beyond the tolerance from the taper's, within the limit
+    /// (<see cref="ModelingDiagnostics.TaperApproximate"/>): the largest distance, in loft <paramref name="wire"/>, that
+    /// loft's mean, its volume's relative error and the limit, as its values and in its words (decision 3206).
+    /// <paramref name="lofted"/> says truly why the profile was lofted.
+    /// </summary>
+    public Diagnostic Approximate(Shape made, int wire, Deviation deviation, double volumeError, double limit, string lofted)
+    {
+        var which = _wires.Count == 1 ? "its loft" : wire == 0 ? "the loft of its outer outline"
+                    : _wires.Count == 2 ? "the loft of its hole" : $"the loft of hole {wire} of its {_wires.Count - 1}";
+        // Whose volume the figure is: a hole's loft's error isn't the profile's solid's (the D's hole's loft holds 0.0046%
+        // less than its taper's, the letter 0.0054% more), so it's named as the loft's
+        var whose = _wires.Count == 1 ? "The loft" : wire == 0 ? "The outer outline's loft"
+                    : _wires.Count == 2 ? "The hole's loft" : $"Hole {wire}'s loft";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} strays from the taper's sides by "
+                      + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ExtrudeOptions.TaperDeviationLimit). {whose} holds "
+                      + $"{Percent(volumeError)} its taper's volume. {char.ToUpperInvariant(lofted[0])}{lofted[1..]}, and a loft only approaches the "
+                      + "taper's sides; a straight extrusion is exact.";
+        return Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
+                         .WithValue(LargestValue, deviation.Largest)
+                         .WithValue(MeanValue, deviation.Mean)
+                         .WithValue(ToleranceValue, Constants.Tolerance)
+                         .WithValue(LimitValue, limit)
+                         .WithValue(VolumeErrorValue, volumeError)
+                         .WithValue(WireValue, wire)
+                         .WithShapes([made]);
+    }
+
+    /// <summary>
+    /// How far a loft strays, in words: the largest distance in millimetres, its ratio to the tolerance, the mean, and how
+    /// far along.
+    /// </summary>
+    public string Distance(Deviation deviation) => string.Create(CultureInfo.InvariantCulture,
+        $"{Millimetres(deviation.Largest)}, {deviation.Largest / Constants.Tolerance:N0} times Kerf.Modeling's tolerance of {Millimetres(Constants.Tolerance)} "
+        + $"({Millimetres(deviation.Mean)} on average, the furthest {Number(deviation.Along * Length)} along)");
+
+    /// <summary>A distance in millimetres, to three significant figures.</summary>
+    public static string Millimetres(double value) => value.ToString("G3", CultureInfo.InvariantCulture) + " mm";
+
+    /// <summary>
+    /// A relative error in words: "0.0512% more than" or "1.02% less than"; unsigned, the percentage alone.
+    /// </summary>
+    public static string Percent(double error, bool signed = true)
+    {
+        var size = (Math.Abs(error) * 100).ToString("G3", CultureInfo.InvariantCulture) + "%";
+        return !signed ? size : error >= 0 ? $"{size} more than" : $"{size} less than";
+    }
+
+    /// <summary>
+    /// About the area of wire <paramref name="i"/>'s sides as the volume sees it, the length times its mean perimeter: an
+    /// outline moved out by d grows by about 2π·d, so over the length by π times the far end's offset (more than a wire
+    /// drawn in has, which is what a guard wants).
+    /// </summary>
+    public double SideArea(int i) => _height * (_perimeters[i] + Math.PI * Math.Abs(_far[i]));
+
+    /// <summary>The name of the values for which wire of the profile (0 the outer, then its holes) a diagnostic's figures are.</summary>
+    public const string WireValue = "wire";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for its sides' largest distance from the taper's.</summary>
+    public const string LargestValue = "largest";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for their mean distance from the taper's.</summary>
+    public const string MeanValue = "mean";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for the tolerance they're judged by.</summary>
+    public const string ToleranceValue = "tolerance";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for the deviation limit it was built within.</summary>
+    public const string LimitValue = "limit";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for the loft's volume's relative error.</summary>
+    public const string VolumeErrorValue = "volume-error";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperInexact"/>'s value for the volume of the solid it carries.</summary>
+    public const string VolumeValue = "volume";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperInexact"/>'s value for the volume its taper holds.</summary>
+    public const string ExpectedValue = "expected";
+
+    /// <summary><paramref name="a"/> to as many digits as show it isn't <paramref name="b"/> (six at least).</summary>
+    public static string Figure(double a, double b) => Apart(a, b).A;
 
     // Simpson's rule on the offset's areas over the length, in the given number of pieces (even, dividing 16)
     private double Simpson(int i, int pieces)

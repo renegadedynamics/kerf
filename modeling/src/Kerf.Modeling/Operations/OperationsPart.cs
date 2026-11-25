@@ -93,10 +93,12 @@ public static partial class Operations
     /// rather than be wrong: <see cref="ModelingDiagnostics.TaperChangesShape"/> past the length at which a face's outline,
     /// moved by the taper, changes shape (that length its <see cref="DiagnosticValue.Bound"/>);
     /// <see cref="ModelingDiagnostics.TaperNotOffset"/> where the kernel can't offset the outline;
-    /// <see cref="ModelingDiagnostics.TaperInexact"/> where the solid built isn't the taper, carrying it.
+    /// <see cref="ModelingDiagnostics.TaperInexact"/> where the solid built can't be confirmed as the taper, carrying it. A
+    /// taper built whose sides stray from the taper's beyond the tolerance carries the warning
+    /// <see cref="ModelingDiagnostics.TaperApproximate"/>, saying how far; so do the warnings of the steps it took.
     /// </returns>
     public static Result<Part> Extrude(Shape toExtrude, double amount, ExtrudeOptions? options = null) =>
-        Failures.Try(() => ExtrudeOrThrow(toExtrude, amount, options));
+        Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude, amount, options));
 
     internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ExtrudeOptions? options)
     {
@@ -116,7 +118,7 @@ public static partial class Operations
 
     /// <inheritdoc cref="Extrude(Shape, double, ExtrudeOptions?)"/>
     public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, ExtrudeOptions? options = null) =>
-        Failures.Try(() => ExtrudeOrThrow(toExtrude, amount, options));
+        Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude, amount, options));
 
     internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, double amount, ExtrudeOptions? options)
     {
@@ -190,7 +192,7 @@ public static partial class Operations
                 {
                     newSolids.Add(taper == 0
                         ? Solid.Extrude(face, normal * a * sign)
-                        : Solid.ExtrudeTaper(face, normal * a * sign, taper));
+                        : Solid.ExtrudeTaper(face, normal * a * sign, taper, deviationLimit: options.TaperDeviationLimit));
                 }
                 else
                 {
