@@ -227,19 +227,42 @@ public class ThreadCutTests
         Assert.Equal(1, cut.Volume / expected, 1e-6);
     }
 
+    // The third review: the same sphere 2e-5, 5e-6 and 1e-6 off the box, whose first result is right (32724.8845 for
+    // 32724.8842 at 2e-5), was refused by decision 9603's first version. A point 18.75 inside the removed half was held by
+    // the result's degenerate face at the pole, whose 2D classifier said inside, and so counted as on the result's
+    // boundary. The check now passes a first result that's right, and refuses one that's wrong
+    [Theory]
+    [InlineData(2e-5)]
+    [InlineData(5e-6)]
+    [InlineData(1e-6)]
+    public void A_sphere_near_the_cut_through_its_middle_is_judged_right_when_it_is(double y)
+    {
+        const double r = 25;
+        Shape sphere = new Sphere(r).Moved(new Location(new Vector3D(0, y, 0))).Shape;
+        Shape box = new Box(120, 60, 120, align: new Alignment(Align.Center, Align.Min, Align.Center)).Shape;
+        double expected = 4.0 / 3 * Math.PI * r * r * r - Math.PI * (r + y) * (r + y) * (3 * r - (r + y)) / 3;
+        Result<Built<Shape>> raw = BooleanOperations.Cut([sphere], [box], new BooleanOptions { CheckResult = false });
+        Assert.True(raw.IsSuccess);
+        Shape made = raw.Value!.Shape;
+        bool right = made.IsValid && Math.Abs(made.Volume - expected) <= 1e-7 * expected;
+        Diagnostic? check = BooleanVolumes.Check(BooleanVolumeRule.Cut, [sphere], [box], made);
+        Assert.True(right == check is null, $"{made.Volume} against {expected}, valid {made.IsValid}: {check?.Message ?? "passed"}");
+    }
+
     /// <summary>
     /// The whole sweep, M3 to M12 at both allowances, one to four diameters deep, either hand, blind and through, with and
-    /// without the lead-in in the same cut: 448 cuts, about 15 minutes on one thread, so only with KERF_THREAD_SWEEP=1.
+    /// without the lead-in in the same cut: 448 cuts, about 15 minutes on one thread, so only with KERF_THREAD_SWEEP=1. One
+    /// case at a time, as one test of all of them ran silent past the test runner's hang limit. Without the switch, one
+    /// case of each hand stands for them.
     /// </summary>
-    [Fact]
-    public void Every_size_hand_depth_and_allowance_cuts_first_time()
+    public static TheoryData<double, double, double, int, bool, bool, bool> Sweep()
     {
         if (Environment.GetEnvironmentVariable("KERF_THREAD_SWEEP") != "1")
         {
-            return;
+            return new() { { 8, 1.25, 0.2, 1, false, false, true }, { 12, 1.75, 0, 1, true, true, false } };
         }
 
-        var wrong = new List<string>();
+        var data = new TheoryData<double, double, double, int, bool, bool, bool>();
         foreach (var (major, pitch) in Sizes)
         {
             foreach (bool leadIn in new[] { false, true })
@@ -252,15 +275,7 @@ public class ThreadCutTests
                         {
                             for (int k = 1; k <= 4; k++)
                             {
-                                var sleeve = new ThreadSleeve(major, pitch, allowance, k * major, through, left, leadIn);
-                                try
-                                {
-                                    CutsFirstTime(sleeve);
-                                }
-                                catch (Exception e) when (e is Xunit.Sdk.XunitException or ModelingException)
-                                {
-                                    wrong.Add($"{sleeve}: {e.Message}");
-                                }
+                                data.Add(major, pitch, allowance, k, through, left, leadIn);
                             }
                         }
                     }
@@ -268,8 +283,14 @@ public class ThreadCutTests
             }
         }
 
-        Assert.Empty(wrong);
+        return data;
     }
+
+    [Theory]
+    [MemberData(nameof(Sweep))]
+    public void Every_size_hand_depth_and_allowance_cuts_first_time(double major, double pitch, double allowance, int diameters, bool through,
+                                                                    bool leftHanded, bool leadIn) =>
+        CutsFirstTime(new ThreadSleeve(major, pitch, allowance, diameters * major, through, leftHanded, leadIn));
 
     // The cut succeeds without being made again (no warning that it was made the other way round, with a fuzzy value or with
     // its crossings apart), is valid, and takes what the tools' outline does
