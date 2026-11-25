@@ -5208,19 +5208,40 @@ internal sealed partial class MakeOffset
         {
             return;
         }
-        Shape now = InternalFinal(InternalCopied(s0));
-        if (now.IsSame(s0) || !_resMap.Contains(now))
+        Shape copied = InternalCopied(s0);
+        Shape now = InternalFinal(copied);
+        if (!now.IsSame(s0) && _resMap.Contains(now))
         {
-            return;
+            AppendOnce(list, now);
         }
+        // An edge between two openings is cut where the walls meet it (MakeLoops.BuildOnContext, the "connection between 2
+        // caps"), and its pieces kept under the walls are its image. OCCT names them nowhere and calls the edge removed, so a
+        // record would call the solid's own edge, in pieces, new (decision 32710)
+        if (copied.Type == ShapeType.Edge && _imageOffset.HasImage(copied))
+        {
+            NCollection_List<Shape> pieces = new();
+            _imageOffset.LastImage(copied, pieces);
+            for (NCollection_List<Shape>.Iterator it = new(pieces); it.More(); it.Next())
+            {
+                Shape piece = InternalFinal(it.Value());
+                if (!piece.IsSame(s0) && _resMap.Contains(piece))
+                {
+                    AppendOnce(list, piece);
+                }
+            }
+        }
+    }
+
+    private static void AppendOnce(NCollection_List<Shape> list, in Shape s)
+    {
         for (NCollection_List<Shape>.Iterator it = new(list); it.More(); it.Next())
         {
-            if (it.Value().IsSame(now))
+            if (it.Value().IsSame(s))
             {
                 return;
             }
         }
-        list.Append(now);
+        list.Append(s);
     }
 
     //=================================================================================================

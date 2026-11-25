@@ -57,6 +57,32 @@ public class KeptInTheRecordTests
     }
 
     [Fact]
+    public void A_hollow_box_names_the_pieces_of_an_edge_between_two_openings()
+    {
+        // The top and the +X side open: the edge between them is cut where the walls at y = -10 and y = 10 meet it, and its
+        // two 2 mm pieces under those walls are it, modified, not new
+        Solid box = Solid.Box(20, 20, 20).Value;
+        Face top = box.AllFaces().MaxBy(f => f.AllVertices().Min(v => v.Point.Z));
+        Face side = box.AllFaces().MaxBy(f => f.AllVertices().Min(v => v.Point.X));
+        Built<Solid> hollow = box.Hollow([top, side], -2).Value;
+        Shape input = box, result = hollow.Shape;
+        foreach (var of in new Func<Shape, Shape[]>[] { Faces, Edges, Vertices })
+            Assert.Equal(0, Unsaid(hollow.History, input, result, of));
+        Edge between = box.AllEdges().Single(e => top.AllEdges().Any(t => t.IsSame(e)) && side.AllEdges().Any(s => s.IsSame(e)));
+        Assert.False(hollow.History.IsRemoved(between));
+        var pieces = hollow.History.Modified(between);
+        Assert.Equal(2, pieces.Count);
+        Assert.All(pieces, p => Assert.Contains(result.AllEdges(), r => r.IsSame(p)));
+        // Each 2 mm long, one at each end of the edge
+        Assert.All(pieces, p => Assert.Equal(2, p.AllVertices().Max(v => v.Point.Y) - p.AllVertices().Min(v => v.Point.Y), 9));
+        Assert.Equal(2, pieces.SelectMany(p => p.AllVertices()).Select(v => Math.Round(v.Point.Y, 6)).Distinct().Count(y => between.AllVertices().Any(b => Math.Abs(b.Point.Y - y) < 1e-6)));
+        // The four walls offset inside, their eleven new edges and eight new corners
+        Assert.Equal(4, New(hollow.History, input, result, Faces));
+        Assert.Equal(11, New(hollow.History, input, result, Edges));
+        Assert.Equal(8, New(hollow.History, input, result, Vertices));
+    }
+
+    [Fact]
     public void A_thickened_face_names_the_side_it_keeps()
     {
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
