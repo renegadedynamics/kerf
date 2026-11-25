@@ -124,7 +124,7 @@ public class DeterminismTests
             && Math.Abs(Math.Min(e.StartPoint().Y, e.EndPoint().Y) - y0) < 1e-9 && Math.Abs(Math.Max(e.StartPoint().Y, e.EndPoint().Y) - y1) < 1e-9);
         return Profile(new ConstrainedSketch(Plane.XY.Offset(10))
             .Project("back", Side(0, 30, 40, 30)).Project("right", Side(40, 0, 40, 30))
-            .Project("hole", plate.Edges().Single(e => e.GeomType == GeomType.Circle && Math.Abs(e.ArcCenter.Z) < 1e-9)));
+            .Project("hole", plate.Edges().Single(e => e.GeomType == GeomType.Circle && Math.Abs(e.ArcCenter!.Value.Z) < 1e-9)));
     }
 
     /// <summary>The tab and ring of <see cref="ProjectedSketch"/>, on its references "back", "right" and "hole".</summary>

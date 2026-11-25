@@ -13,9 +13,13 @@ public static partial class ShapeExtensions
         /// <summary>The centre of the shape, by the calculation its kind uses by default.</summary>
         public Point3D Center() => CenterOfShape(self.AsShape());
 
-        /// <summary>The centre of the shape by a chosen calculation.</summary>
-        /// <exception cref="NotSupportedException">The kind of shape doesn't offer a choice.</exception>
-        public Point3D Center(CenterOf centerOf) => CenterOfShape(self.AsShape(), centerOf);
+        /// <summary>
+        /// The centre of the shape by a chosen calculation, or null where its kind has no centre of that kind: a solid's or a
+        /// compound's <see cref="CenterOf.Geometry"/>, a shell's but by its <see cref="CenterOf.BoundingBox"/>. A vertex's is its
+        /// point, whichever is asked.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The shape is empty.</exception>
+        public Point3D? Center(CenterOf centerOf) => CenterOfShape(self.AsShape(), centerOf);
 
         /// <summary>Where this shape touches <paramref name="other"/> at its boundary: for faces, solids and compounds.</summary>
         public ShapeList<Shape> Touch(Shape other, double tolerance = 1e-6) => TouchOf(self.AsShape(), other, tolerance);
@@ -57,18 +61,22 @@ public static partial class ShapeExtensions
         };
     }
 
-    private static Point3D CenterOfShape(Shape s, CenterOf centerOf)
+    private static Point3D? CenterOfShape(Shape s, CenterOf centerOf)
     {
         if (TopoUtil.IsNothing(s))
             s.NeedsGeometry("center");
-        return s.Type switch
+        return (s.Type, centerOf) switch
         {
-            ShapeType.Edge => ((Edge)s).CenterOfShape1D(centerOf),
-            ShapeType.Wire => ((Wire)s).CenterOfShape1D(centerOf),
-            ShapeType.Face => ((Face)s).CenterOfFace(centerOf),
-            ShapeType.Solid => ((Solid)s).CenterOfShape3D(centerOf),
-            ShapeType.Compound or ShapeType.CompSolid => CompoundExtensions.CenterOf(s, centerOf),
-            _ => throw new NotSupportedException($"{s.Type}.Center doesn't take a CenterOf"),
+            (ShapeType.Vertex, _) => ((Vertex)s).CenterOfVertex(),
+            (ShapeType.Edge, _) => ((Edge)s).CenterOfShape1D(centerOf),
+            (ShapeType.Wire, _) => ((Wire)s).CenterOfShape1D(centerOf),
+            (ShapeType.Face, _) => ((Face)s).CenterOfFace(centerOf),
+            // A solid, a compound and a shell have no geometric centre apart from their mass's or their box's
+            (ShapeType.Shell, CenterOf.BoundingBox) or (ShapeType.Solid or ShapeType.Compound or ShapeType.CompSolid, CenterOf.BoundingBox) =>
+                s.Bounds().Center(),
+            (ShapeType.Solid, CenterOf.Mass) => ((Solid)s).CenterOfShape3D(CenterOf.Mass),
+            (ShapeType.Compound or ShapeType.CompSolid, CenterOf.Mass) => CompoundExtensions.CenterOf(s, CenterOf.Mass),
+            _ => null,
         };
     }
 

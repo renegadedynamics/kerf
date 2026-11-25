@@ -919,7 +919,8 @@ public class JernArc : BaseEdgeObject
     private JernArc(Point3D start, Edge arc) : base(arc)
     {
         Start = start;
-        CenterPoint = arc.ArcCenter;
+        // The arc is a circle's, so it has a centre
+        CenterPoint = arc.ArcCenter!.Value;
         EndOfArc = arc.PositionAt(1);
     }
 
@@ -1116,7 +1117,8 @@ public class Polyline : BaseLineObject
             edges.Add(Edge.MakeLine(edges[^1].PositionAt(1), edges[0].PositionAt(0)));
         // The segments run end to end, so they make one wire; were that ever not so, the rest would be lost (unit 16F)
         var wires = Wire.Combine(edges);
-        return wires.Count == 1 ? wires[0] : throw new InvalidOperationException($"The polyline's segments made {wires.Count} wires, not one.");
+        return wires.Count == 1 ? wires[0]
+            : throw Failures.Expected(ModelingDiagnostics.ObjectFailed, $"The polyline's segments made {wires.Count} wires, not one.");
     }
 }
 

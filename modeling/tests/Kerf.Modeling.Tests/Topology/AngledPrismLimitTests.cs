@@ -48,7 +48,7 @@ public class AngledPrismLimitTests
         // ChFi3d built 4.4, with no top left for a fillet to be tangent to; it's refused now, as 8 was
         Refused(Fillet(hex, TopLoop(hex), 4.4), "4.330127019");
         Refused(Fillet(hex, TopLoop(hex), 8), "4.330127019");
-        Assert.Equal(4.330127019, hex.MaxFillet(TopLoop(hex)), 1e-9);
+        Assert.Equal(4.330127019, hex.MaxFillet(TopLoop(hex)).Value, 1e-9);
     }
 
     [Fact]

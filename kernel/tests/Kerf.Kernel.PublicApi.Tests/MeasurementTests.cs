@@ -134,8 +134,8 @@ public class MeasurementTests
         DistanceSolution solution = Assert.Single(distance.Solutions);
         Assert.Equal(SupportKind.Face, solution.SupportA);
         Assert.Equal(SupportKind.Face, solution.SupportB);
-        Assert.True(main.IsOnFace(solution.OnA, 1e-5));
-        Assert.True(part.IsOnFace(solution.OnB, 1e-5));
+        Assert.True(main.IsOnFace(solution.OnA, 1e-5).Value);
+        Assert.True(part.IsOnFace(solution.OnB, 1e-5).Value);
     }
 
     [Fact]

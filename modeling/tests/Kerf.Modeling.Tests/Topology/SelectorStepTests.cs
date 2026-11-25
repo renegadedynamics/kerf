@@ -70,7 +70,7 @@ public class SelectorStepTests
         var selector = new Selector(ShapeType.Face, [step]);
         Assert.Equal("Faces()." + call, selector.ToString());
         var expected = Expected(call);
-        var selected = selector.Apply(Plate);
+        var selected = selector.Apply(Plate).Value;
         // The same faces in the same order: a sort is a step too
         Assert.Equal(expected.Count, selected.Count);
         for (int i = 0; i < expected.Count; i++)
@@ -86,15 +86,15 @@ public class SelectorStepTests
         var expected = Plate.Edges().Where(Convexity.Concave);
         // The pocket's floor and its walls meet in concave edges: its four upright corners and the floor's four sides
         Assert.Equal(8, expected.Count);
-        Assert.Equal(expected.Select(e => (Shape)e), concave.Apply(Plate), ShapeComparer.Same);
+        Assert.Equal(expected.Select(e => (Shape)e), concave.Apply(Plate).Value, ShapeComparer.Same);
 
         var notConvex = new Selector(ShapeType.Edge, [new Selector.NotOfConvexity(Convexity.Convex)]);
         Assert.Equal("Edges().WhereNot(Convexity.Convex)", notConvex.ToString());
-        Assert.Equal(Plate.Edges().WhereNot(Convexity.Convex).Select(e => (Shape)e), notConvex.Apply(Plate), ShapeComparer.Same);
+        Assert.Equal(Plate.Edges().WhereNot(Convexity.Convex).Select(e => (Shape)e), notConvex.Apply(Plate).Value, ShapeComparer.Same);
 
         var first = new Selector(ShapeType.Edge, [new Selector.GroupByConvexity(0)]);
         Assert.Equal("Edges().GroupByConvexity().First()", first.ToString());
-        Assert.Equal(Plate.Edges().GroupByConvexity().First().Select(e => (Shape)e), first.Apply(Plate), ShapeComparer.Same);
+        Assert.Equal(Plate.Edges().GroupByConvexity().First().Select(e => (Shape)e), first.Apply(Plate).Value, ShapeComparer.Same);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class SelectorStepTests
         Assert.Equal("Edges().Where(GeomType.Line).NotParallelTo(Axis.Z).Between(Axis.Z, 4.5, 5.5).OrderByDescending(ShapeKey.Length)", steps.ToString());
         var expected = Plate.Edges().Where(GeomType.Line).NotParallelTo(Axis.Z).Between(Axis.Z, 4.5, 5.5).OrderByDescending(ShapeKey.Length);
         Assert.Equal(8, expected.Count);
-        Assert.Equal(expected.Select(e => (Shape)e), steps.Apply(Plate), ShapeComparer.Same);
+        Assert.Equal(expected.Select(e => (Shape)e), steps.Apply(Plate).Value, ShapeComparer.Same);
     }
 
     [Fact]
@@ -145,12 +145,13 @@ public class SelectorStepTests
     public void AStepByAMeasureNotYetWrittenForAShapeIsNotApplicable()
     {
         // A cylindrical face's length needs Face.UvFace, not yet ported: the step can't be applied, said as the selector's
-        // failure naming the hole's wall, not a bare NotImplementedException
+        // failure naming the hole's wall (it threw a bare NotImplementedException)
         foreach (var step in new Selector.Step[] { new Selector.OrderByKey(ShapeKey.Length), new Selector.GroupByKey(ShapeKey.Length, 0),
                                                    new Selector.WithValue(ShapeKey.Length, 5) })
         {
-            var e = Assert.Throws<ModelingException>(() => new Selector(ShapeType.Face, [step]).Apply(Plate));
-            Assert.Equal(ModelingDiagnostics.SelectorNotApplicable, e.Error.Code);
+            var e = new Selector(ShapeType.Face, [step]).Apply(Plate);
+            Assert.False(e.IsSuccess);
+            Assert.Equal(ModelingDiagnostics.SelectorNotApplicable, e.Error!.Code);
             // The shapes it names are the hole's wall (a sort of one shape measures nothing, so a sort may name none)
             Assert.All(e.Error.Shapes, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
             if (step is Selector.WithValue)
@@ -158,7 +159,7 @@ public class SelectorStepTests
         }
         // Over the planar faces alone it applies
         Assert.Equal(Plate.Faces().Where(GeomType.Plane).Count,
-                     new Selector(ShapeType.Face, [new Selector.OfGeomType(GeomType.Plane), new Selector.OrderByKey(ShapeKey.Length)]).Apply(Plate).Count);
+                     new Selector(ShapeType.Face, [new Selector.OfGeomType(GeomType.Plane), new Selector.OrderByKey(ShapeKey.Length)]).Apply(Plate).Value.Count);
     }
 
     [Fact]
@@ -168,7 +169,7 @@ public class SelectorStepTests
         // groups now, and the step selects nothing, where the C# indexer it is written as throws
         var past = new Selector(ShapeType.Face, [new Selector.GroupByAxis(Axis.Y, 40)]);
         Assert.Equal("Faces().GroupBy(Axis.Y)[40]", past.ToString());
-        Assert.Empty(past.Apply(Plate));
+        Assert.Empty(past.Apply(Plate).Value);
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Plate.Faces().GroupBy(Axis.Y)[40]);
     }
 }

@@ -351,10 +351,13 @@ An operation of Kerf.Modeling that fails in the kernel returns a failed `Result<
 - `fuse of a Box with a Cylinder failed: Some of the arguments are self-interfering shapes` (the inputs by class)
 - `extrude until / extrude failed: the geometry can't be constructed: BRepSweep_Translation::Constructor`
 
-The operations that return results are `Operations`' (`Fillet`, `Chamfer`, `Extrude`, `Loft`, `Revolve`, `Sweep`,
-`Offset`, `Thicken`, `Draft`), the algebra's `Add`, `Subtract` and `Common`, and the importers. The shorthands that can't
-return one (the operators `+ - &`, the objects' constructors such as `new Box(0, 1, 1)`, the topological shapes' own
-methods) throw `InvalidOperationException` with the same message, the kernel's failure inside (unit 10M3). The
+The operations that return results are every operation in `Operations` that can fail (`Fillet`, `Chamfer`, `Extrude`,
+`Loft`, `Revolve`, `Sweep`, `Offset`, `Hollow`, `Thicken`, `Draft`, `Split`, `Project`, `MakeFace`, `MakeHull`,
+`FullRound`, `Section`, `Trace` and the objects' `Make…` twins; `Mirror`, `Scale`, `BoundingBox`, `ProjectPoints` and
+`ProjectWorkplane`, pure computations on a valid shape, return the value), the algebra's `Add`, `Subtract` and `Common`, a `Selector`'s `Apply`, `MaxFillet`, `MaxChamfer`,
+`Measure` and the importers. The shorthands that can't return one (the operators `+ - &`, the objects' constructors such
+as `new Box(0, 1, 1)`, the properties, the topological shapes' own methods) throw `ModelingException` (an
+`InvalidOperationException`) with the same diagnostics, the kernel's failure inside (unit 10M3; batch A1 of 0.10). The
 failures the layer detects itself have codes of their own (`ModelingDiagnostics`), the kernel's diagnostics that led to
 them following:
 
@@ -372,7 +375,15 @@ them following:
 | `modeling.no-faces` | An extrusion, revolution, sweep, thickening or loft section, or a 2D fillet or chamfer, given something with no faces (a sketch of points, a curve); what it was given is the diagnostic's shapes. Nothing at all still gives nothing |
 | `modeling.mixed-dimensions` | A fillet or chamfer of a shape that mixes dimensions, such as a sketch's faces with loose points beside them; the shapes of the lower dimensions are the diagnostic's |
 | `modeling.foreign-selection` | Edges or faces to fillet, chamfer or draft, a chamfer's reference face, an offset's or `Hollow`'s openings, the edges `MaxFillet` or `MaxChamfer` measures, or a 2D or 1D fillet's or chamfer's vertices that aren't the shape's own (taken from another copy of it); they are the diagnostic's shapes |
-| `modeling.selector-not-applicable` | A `Selector`'s step can't be applied to the shapes it was given (a group by radius over straight edges): `Selector.Apply` throws it as a `ModelingException`, carrying the step's index as `step` (a whole number, from 0) and the shapes it couldn't measure each alone; where it fails only on them together, it says so and names none (not known which), where the measure's own `InvalidOperationException` escaped |
+| `modeling.selector-not-applicable` | A `Selector`'s step can't be applied to the shapes it was given (a group by radius over straight edges): `Selector.Apply` returns it as a failure (until 0.10 it threw it as a `ModelingException`), carrying the step's index as `step` (a whole number, from 0) and the shapes it couldn't measure each alone; where it fails only on them together, it says so and names none (not known which); the step's own failure (`modeling.not-measurable`, or an unconfirmed measure) is in its message |
+| `modeling.not-planar` | `MakeFace` or `Face.Make` given wires that don't lie in one plane; the wires are its shapes (0.10) |
+| `modeling.face-failed` | A face that can't be made from closed, planar wires (or on the surface given), and `Face.MakeSurface`'s, `MakeSurfacePatch`'s, `MakeHoles`' and `SewFaces`' failures, the kernel's error after it (0.10) |
+| `modeling.extrude-failed` | An extrusion up to a target that made nothing, or something that isn't faces where it met the target (0.10) |
+| `modeling.path-not-joined` | Edges that must join end to end into one wire don't (every `Sweep` form, `Offset` of a curve, `Wire.Make`); the edges are its shapes, the kernel's `construction.disconnected-wire` after it (0.10) |
+| `modeling.not-split` | `Split` by a face or shell that doesn't divide a solid (each judged alone): a warning where the solid lies wholly on one side of a planar splitter's plane (kept whole, or left out, by that side), a failure where that plane passes through it or the splitter is curved (no side to keep), or where it divides the solid but every piece lies on one side (a closed splitter has no top or bottom); the solid and the splitter are its shapes (0.10) |
+| `modeling.nothing-projected` | `Project` of objects from which nothing projects (a part's solids, or edges and wires alone, which in algebra mode project to no faces); what was given is its shapes (0.10) |
+| `modeling.not-measurable` | Shapes sorted or grouped by a measure one of them hasn't (`ShapeKey`: a straight edge's radius, a vertex's length): thrown as a `ModelingException` naming the shape by `GroupBy`, `OrderBy` and the like, and met by a `Selector`'s step as `modeling.selector-not-applicable` (0.10) |
+| `modeling.loop-not-closed` | `MakeFace` given curves that don't close into a loop: the message gives the open loop's ends, the curves given are the shapes (0.10; it threw `ArgumentException` "Face can only be created with closed wires") |
 | `modeling.not-cleaned` | A warning, not a failure: a result was kept as it was made, not cleaned, because cleaning failed or would have made it invalid or changed its volume. Raised to `Warnings` only, as before, not into a result's diagnostics |
 | `modeling.no-history` | A failure, in the result: `Select.New` or `Select.Last` asked of an object with no record of the operation that made it, or `FacesMadeBy` and its kin asked of or about one (what was made is unknown, not none). It was a warning that selected nothing until batch K7 |
 | `modeling.made-by-unknown` | A failure, in the result of `FacesMadeBy`, `EdgesMadeBy`, `VerticesMadeBy` or `Trace`: on the way from the step asked about to the object, a step recorded nothing (a shell, a sketch's offset) or took in a shape with no record (an object given as a kernel shape), so some sub-shapes might be the step's; they are the diagnostic's shapes |

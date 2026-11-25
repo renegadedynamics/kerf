@@ -22,6 +22,5 @@
   box's edge, modified, where the record called them new and the shell's. A record of a shell, `Thicken`, `Sweep` or
   tapered `Extrude` that leaves any piece of what the operation was given unnamed is dropped, so the answer is
   `modeling.no-history` rather than a wrong list.
-- **`Selector.Apply` fails with `modeling.selector-not-applicable` where a step's measure isn't written for a shape**
-  (decision 32712), such as `OrderBy(ShapeKey.Length)` over a cylindrical face, which threw `NotImplementedException`.
-  A group step past the groups selects nothing, where its text run as C# throws: said in `Selector.Step`'s remarks.
+- **A group step past the groups selects nothing, where its text run as C# throws** (decision 32712): the one
+  difference between a `Selector.Step` and its text, now said in `Selector.Step`'s remarks and the guide.

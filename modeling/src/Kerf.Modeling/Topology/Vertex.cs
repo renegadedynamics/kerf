@@ -143,7 +143,7 @@ public static partial class VertexExtensions
             var kinds = new HashSet<Convexity>();
             var edges = graph.Ancestors(own, ShapeType.Edge);
             foreach (var topoEdge in edges)
-                kinds.Add(Shape1DExtensions.ConvexityIn((Edge)topoEdge, parent));
+                kinds.Add(Shape1DExtensions.ConvexityNeeded((Edge)topoEdge, parent));
             kinds.Remove(Convexity.Smooth);
             return kinds.Count switch
             {

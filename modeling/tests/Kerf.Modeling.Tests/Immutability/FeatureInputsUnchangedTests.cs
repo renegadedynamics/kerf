@@ -64,6 +64,6 @@ public class FeatureInputsUnchangedTests
     public void DraftingTheSidesOfAPartLeavesItAlone()
     {
         Box box = new(10, 6, 4);
-        Untouched(box, () => Ops.Draft(box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-2), 5).Value);
+        Untouched(box, () => Ops.Draft(box, box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-2), 5).Value);
     }
 }

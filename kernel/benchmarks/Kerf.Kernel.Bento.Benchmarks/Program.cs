@@ -42,15 +42,15 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     ("9 chamfer, fillet", () =>
     {
         Part a1 = new Box(Length, Width, Thickness);
-        Part a4 = Chamfer(a1.Edges().GroupBy(Axis.Z)[^1], length: 4).Value;
-        return Fillet(a4.Edges().ParallelTo(Axis.Z), radius: 5).Value;
+        Part a4 = Chamfer(a1, a1.Edges().GroupBy(Axis.Z)[^1], length: 4).Value;
+        return Fillet(a4, a4.Edges().ParallelTo(Axis.Z), radius: 5).Value;
     }),
     // A1 =CAD_PT_BOX(80, 60, 10); A2 =CAD_CUT(A1, CAD_PT_HOLE(60 / 4, 10)); A3 =CAD_PT_FILLET(A2, CAD_SEL_LAST(CAD_SEL_GROUP(CAD_SEL_NEW(A2, A1, {type: "edge"}), "Z")), 2)
     ("10 select last, hole", () =>
     {
         Part a1 = new Box(Length, Width, Thickness);
         Part a2 = a1 - new Hole(Width / 4, depth: Thickness);
-        return Fillet(a2.Edges().Except(a1.Edges()).GroupBy(Axis.Z)[^1], 2).Value;
+        return Fillet(a2, a2.Edges().Except(a1.Edges()).GroupBy(Axis.Z)[^1], 2).Value;
     }),
     // The classic OCC bottle (section 13): a profile, extruded, filleted, a neck added, and hollowed with offset
     ("29 bottle", () =>
@@ -61,8 +61,8 @@ var examples = new (string Name, Func<ModelShape> Build)[]
         var l3 = new Line(l2.PositionAt(1), new Point3D(l2.PositionAt(1).X, 0, 0));
         Curve profile = l1 + l2 + l3;
         profile += Mirror(profile);
-        Part body = Extrude(MakeFace(profile), -(h + b)).Value;
-        body = Fillet(body.Edges(), radius: w / 6).Value;
+        Part body = Extrude(MakeFace(profile).Value, -(h + b)).Value;
+        body = Fillet(body, body.Edges(), radius: w / 6).Value;
         body += Extrude(new Plane(body.Faces().OrderBy(Axis.Z).Last()) * new Circle(t), n).Value;
         return Offset(body, -b, new OffsetOptions { Openings = [body.Faces().OrderBy(Axis.Z).Last()] }).Value;
     }),

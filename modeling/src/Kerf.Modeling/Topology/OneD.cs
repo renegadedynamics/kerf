@@ -56,8 +56,7 @@ internal static class OneD
                 sum = self.Fuse(summands);
             }
         }
-        if (SkipClean.Clean)
-            sum = sum.Clean();
+        sum = sum.Clean();
         // A single edge is returned as an Edge, with the record of how it was made
         return sum.Edges().Count == 1 ? (Shape)sum.SingleEdge().MadeBy(sum.History) : sum;
     }
@@ -472,7 +471,7 @@ public static partial class Shape1DExtensions
                 // Remove the end arcs
                 Point3D[] endpoints = [line.PositionAt(0), line.PositionAt(1)];
                 var offsetEdges = offsetWire.Edges().Where(
-                    e => !(e.GeomType == GeomType.Circle && endpoints.Any(pt => (e.ArcCenter - pt).Magnitude < Constants.Tolerance))).ToShapeList();
+                    e => !(e.GeomType == GeomType.Circle && endpoints.Any(pt => (e.ArcCenter!.Value - pt).Magnitude < Constants.Tolerance))).ToShapeList();
                 var wires = OneD.EdgesToWires(offsetEdges);
                 if (normal is null)
                 {

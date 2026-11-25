@@ -183,8 +183,10 @@ public class RayProofTests
             Assert.Equal(Containment.Unknown, plate.ClassifyPoint(new Point3D(0, 2.59, -3.84)));
             Assert.Equal(MeasureOperations.ClassificationUnknown,
                 Diagnostic.FromException(Assert.ThrowsAny<ArithmeticException>(() => classifier.State())).Code);
-            Assert.Equal(MeasureOperations.ClassificationUnknown,
-                Diagnostic.FromException(Assert.ThrowsAny<ArithmeticException>(() => plate.IsOnFace(new Point3D(0, 2.59, -3.84)))).Code);
+            // IsOnFace's undecided point is a failed result with the code, not a throw
+            Result<bool> onFace = plate.IsOnFace(new Point3D(0, 2.59, -3.84));
+            Assert.True(onFace.IsFailure);
+            Assert.Equal(MeasureOperations.ClassificationUnknown, onFace.Error!.Code);
             Assert.Equal(Containment.Out, plate.ClassifyPoint(new Point3D(0, 2.59, 3)));
             Assert.Equal(Containment.In, plate.ClassifyPoint(new Point3D(8, 8, -4)));
         }

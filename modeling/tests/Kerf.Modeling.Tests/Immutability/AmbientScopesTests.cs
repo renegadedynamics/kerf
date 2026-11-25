@@ -3,15 +3,15 @@ namespace Kerf.Modeling.Tests.Immutability;
 using Kerf.Modeling;
 
 /// <summary>
-/// How the ambient scopes, <see cref="Cancellation.Use"/>, <see cref="Warnings.Capture"/> and <see cref="SkipClean"/>,
-/// behave on many threads and in async code (unit 14G, for the guide's "Running operations in parallel"). Each keeps its
+/// How the ambient scopes, <see cref="Cancellation.Use"/> and <see cref="Warnings.Capture"/>, behave on many threads and in async code (unit 14G, for the guide's "Running operations in parallel"). Each keeps its
 /// state in an <see cref="AsyncLocal{T}"/>: it follows its own thread and async flow, flows into the tasks and parallel
 /// loops started inside it, and isn't seen by other callers. A scope's lifetime is its own (unit 14F): disposed on any
 /// flow, it ends on the flow that opened it and in every task started from it, and nothing reaches it after.
 /// </summary>
 public class AmbientScopesTests
 {
-    // A Boolean the clean changes: two boxes side by side fused, 6 faces cleaned, 10 not
+    // A Boolean the clean changes: two boxes side by side fused, 6 faces cleaned, 10 not; it always cleans now that the
+    // switch that skipped the clean is gone (decision 4110)
     private static int FusedFaces() => (new Box(10, 10, 10) + new Pos(10, 0, 0) * new Box(10, 10, 10)).Faces().Count;
 
     private static void Warn(string message) => Warnings.Note(new DiagnosticCode("test.warning"), message);
@@ -29,7 +29,6 @@ public class AmbientScopesTests
         var skipping = new Thread(() =>
         {
             using var scope = Warnings.Capture();
-            using (new SkipClean())
             using (Cancellation.Use(cancelled.Token))
             {
                 barrier.SignalAndWait();   // both scopes open at once
@@ -63,7 +62,6 @@ public class AmbientScopesTests
         Assert.Equal(6, faces);
         Assert.Equal(["mine"], warnings);
         Assert.Equal(["theirs"], otherWarnings);
-        Assert.True(SkipClean.Clean);
         Assert.False(Cancellation.Current.CanBeCanceled);
     }
 
@@ -73,7 +71,6 @@ public class AmbientScopesTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         using (var scope = Warnings.Capture())
-        using (new SkipClean())
         {
             int[] faces = new int[4];
             Parallel.For(0, faces.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
@@ -81,7 +78,7 @@ public class AmbientScopesTests
                 faces[i] = FusedFaces();
                 Warn($"body {i}");
             });
-            Assert.All(faces, f => Assert.Equal(10, f));   // not cleaned: the SkipClean flowed in
+            Assert.All(faces, f => Assert.Equal(6, f));
             Assert.Equal(4, scope.Messages.Count);   // every body's warning collected
 
             using (Cancellation.Use(cancelled.Token))
@@ -95,7 +92,6 @@ public class AmbientScopesTests
             }
         }
 
-        Assert.True(SkipClean.Clean);
     }
 
     [Fact]
@@ -104,10 +100,8 @@ public class AmbientScopesTests
         // Parallel.For runs bodies on the calling thread too: a scope a body opens and doesn't end stays in the body
         Parallel.For(0, 4, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
         {
-            _ = new SkipClean();
             _ = Warnings.Capture();
         });
-        Assert.True(SkipClean.Clean);
         Assert.Equal(6, FusedFaces());
     }
 
@@ -115,24 +109,22 @@ public class AmbientScopesTests
     public async Task ScopesFollowAwaitsAndDontLeakOutOfAnAsyncMethod()
     {
         using (var scope = Warnings.Capture())
-        using (new SkipClean())
         {
             await Task.Yield();   // the rest may run on another thread
-            Assert.False(SkipClean.Clean);
             Warn("after the await");
             await Task.Run(() => Warn("in a task"));
             Assert.Equal(["after the await", "in a task"], scope.Messages);
         }
 
-        Assert.True(SkipClean.Clean);
 
         // An async method's scopes end with it, even unended: its changes to the flow don't reach its caller
-        await OpenAndForget();
-        Assert.True(SkipClean.Clean);
+        using var source = new CancellationTokenSource();
+        await OpenAndForget(source.Token);
+        Assert.False(Cancellation.Current.CanBeCanceled);
 
-        static async Task OpenAndForget()
+        static async Task OpenAndForget(CancellationToken token)
         {
-            _ = new SkipClean();
+            _ = Cancellation.Use(token);
             await Task.Yield();
         }
     }
@@ -146,25 +138,20 @@ public class AmbientScopesTests
         cancelled.Cancel();
         var task = Task.Run(async () =>
         {
-            var skip = new SkipClean();
             var scope = Warnings.Capture();
             var cancel = Cancellation.Use(cancelled.Token);
             await Task.Run(() =>
             {
-                skip.Dispose();
                 scope.Dispose();
                 cancel.Dispose();
             });
-            bool clean = SkipClean.Clean;
             bool cancelling = Cancellation.Current.CanBeCanceled;
-            Warn("after all three ended");
-            skip.Dispose();   // already ended: does nothing
-            scope.Dispose();
+            Warn("after both ended");
+            scope.Dispose();   // already ended: does nothing
             cancel.Dispose();
-            return (clean, cancelling, scope.Messages, FusedFaces());
+            return (cancelling, scope.Messages, FusedFaces());
         });
-        var (clean, cancelling, messages, faces) = await task;
-        Assert.True(clean);
+        var (cancelling, messages, faces) = await task;
         Assert.False(cancelling);
         Assert.Empty(messages);
         Assert.Equal(6, faces);
@@ -175,24 +162,16 @@ public class AmbientScopesTests
     {
         var task = Task.Run(async () =>
         {
-            using var outerSkip = new SkipClean();
             using var outer = Warnings.Capture();
-            var innerSkip = new SkipClean();
             var inner = Warnings.Capture();
-            await Task.Run(() =>
-            {
-                innerSkip.Dispose();
-                inner.Dispose();
-            });
+            await Task.Run(() => inner.Dispose());
             Warn("after the inner ended");
-            // The outer scopes are open: the clean skipped, the warning theirs
-            return (SkipClean.Clean, outer.Messages, inner.Messages, FusedFaces());
+            // The outer scope is open: the warning is its
+            return (outer.Messages, inner.Messages);
         });
-        var (clean, outerMessages, innerMessages, faces) = await task;
-        Assert.False(clean);
+        var (outerMessages, innerMessages) = await task;
         Assert.Equal(["after the inner ended"], outerMessages);
         Assert.Empty(innerMessages);
-        Assert.Equal(10, faces);
     }
 
     [Fact]
@@ -200,19 +179,15 @@ public class AmbientScopesTests
     {
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        var outerSkip = new SkipClean();
         var outer = Warnings.Capture();
         var outerCancel = Cancellation.Use(cancelled.Token);
-        var innerSkip = new SkipClean();
         var inner = Warnings.Capture();
         var innerCancel = Cancellation.Use(CancellationToken.None);
         try
         {
-            outerSkip.Dispose();
             outer.Dispose();
             outerCancel.Dispose();
             Warn("inner only");
-            Assert.False(SkipClean.Clean);
             Assert.False(Cancellation.Current.CanBeCanceled);
             Assert.Equal(["inner only"], inner.Messages);
             Assert.Empty(outer.Messages);
@@ -221,10 +196,8 @@ public class AmbientScopesTests
         {
             innerCancel.Dispose();
             inner.Dispose();
-            innerSkip.Dispose();
         }
 
-        Assert.True(SkipClean.Clean);
         Assert.False(Cancellation.Current.CanBeCanceled);
     }
 
@@ -232,15 +205,14 @@ public class AmbientScopesTests
     public async Task ATaskThatOutlivesItsScopesNoLongerUsesThem()
     {
         // Fixed by 14F: a task started inside a scope that outlives it doesn't keep it; its later warnings go to the
-        // enclosing scope still open, it cleans again, and the token in force is the one outside
+        // enclosing scope still open, and the token in force is the one outside
         using var release = new SemaphoreSlim(0);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        Task<(bool Clean, bool Cancelling, int Faces)> late;
+        Task<(bool Cancelling, int Faces)> late;
         WarningScope scope;
         using var outer = Warnings.Capture();
         using (scope = Warnings.Capture())
-        using (new SkipClean())
         using (Cancellation.Use(cancelled.Token))
         {
             Warn("inside");
@@ -248,15 +220,14 @@ public class AmbientScopesTests
             {
                 await release.WaitAsync();
                 Warn("after the scope ended");
-                return (SkipClean.Clean, Cancellation.Current.CanBeCanceled, FusedFaces());
+                return (Cancellation.Current.CanBeCanceled, FusedFaces());
             });
         }
 
         release.Release();
-        var (clean, cancelling, faces) = await late;
+        var (cancelling, faces) = await late;
         Assert.Equal(["inside"], scope.Messages);
         Assert.Equal(["inside", "after the scope ended"], outer.Messages);
-        Assert.True(clean);
         Assert.False(cancelling);
         Assert.Equal(6, faces);
     }
@@ -298,6 +269,5 @@ public class AmbientScopesTests
             Assert.DoesNotContain("late", scope.Messages);
         }
 
-        Assert.True(SkipClean.Clean);
     }
 }

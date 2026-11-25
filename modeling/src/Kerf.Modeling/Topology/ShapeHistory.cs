@@ -318,9 +318,10 @@ public sealed class ModelHistory
     {
         try
         {
-            foreach (var p in (Point3D[])[face.Center(CenterOf.Mass), TopoUtil.FacePosition(face, 0.5, 0.5), TopoUtil.FacePosition(face, 0.25, 0.25),
-                                         TopoUtil.FacePosition(face, 0.75, 0.75), TopoUtil.FacePosition(face, 0.25, 0.75), TopoUtil.FacePosition(face, 0.75, 0.25)])
-                if (TopoUtil.PointOnFace(face, p))
+            if (face.Center(CenterOf.Mass) is Point3D centre && TopoUtil.PointOnFace(face, centre))
+                return centre;
+            foreach (var (u, v) in ((double, double)[])[(0.5, 0.5), (0.25, 0.25), (0.75, 0.75), (0.25, 0.75), (0.75, 0.25)])
+                if (TopoUtil.FacePosition(face, u, v) is var p && TopoUtil.PointOnFace(face, p))
                     return p;
         }
         catch (Exception e) when (e is ModelingException or InvalidOperationException || Failures.IsKernelFailure(e))
