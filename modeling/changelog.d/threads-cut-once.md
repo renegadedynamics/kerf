@@ -4,3 +4,7 @@
   hands (M5 through 10 mm with no allowance; left-hand blind holes at M3, M6 and M10; every right-hand through hole
   three or four diameters deep with the cone), and a caller had to make the screw again another way or cut the cone by a
   second `Subtract`. Each now cuts first time. **What a caller does:** nothing; a retry or a second cut kept for this can go.
+- **A Boolean whose clean was proved wrong no longer returns its result as made unless that is valid** (kernel decision
+  9602). A sphere of radius 25, 1e-5 off a box over half of it, was cut into an invalid whole sphere (a vertex of 49.9);
+  its clean was valid and proved wrong, and the result as made, which no point of the check could see past, was returned
+  as a success. It is now made again, and right. **What a caller does:** nothing.
