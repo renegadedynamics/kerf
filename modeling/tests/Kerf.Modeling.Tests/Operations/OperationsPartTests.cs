@@ -31,13 +31,13 @@ public class OperationsPartTests
     [Fact]
     public void SuccessfulDraft()
     {
-        var result = Draft(Sides, NeutralPlane, 5).Value;
+        var result = Draft(_box, Sides, NeutralPlane, 5).Value;
         Assert.IsType<Part>(result);
         Assert.True(_box.Volume < result.Volume);
         Assert.NotNull(result.History);
 
         var box = new Box(10, 10, 10);
-        var drafted = Draft(box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-5), 5).Value;
+        var drafted = Draft(box, box.Faces().NotParallelTo(Axis.Z), Plane.XY.Offset(-5), 5).Value;
         Assert.True(drafted.Volume < 1000);
     }
 
@@ -69,7 +69,8 @@ public class OperationsPartTests
         var box2 = new Box(5, 5, 5).SingleSolid();
         var part = new Part().Add(_box, new Pos(10) * box2).Value;
         Face[] mixed = [part.Faces().OrderBy(Axis.X)[0], part.Faces().OrderBy(Axis.X)[^1]];
-        Assert.Throws<ArgumentException>(() => Draft(mixed, NeutralPlane, 5));
+        // Two solids aren't one solid to draft: misuse
+        Assert.Throws<ArgumentException>(() => Draft(part, mixed, NeutralPlane, 5));
     }
 
     [Fact]
@@ -180,15 +181,17 @@ public class OperationsPartTests
         Check.AlmostEqual(0, rib.Bounds().Min.Z, 6);
         Check.AlmostEqual(7 - Math.Sqrt(36 - 25), rib.Bounds().Max.Z, 4);
         Check.AlmostEqual(72.302, rib.Volume, 2);
-        var e = Assert.Throws<ArgumentException>(() => Extrude(cross, Until.Next, body).Value);
-        Assert.Contains("does not cut the extrusion", e.Message);
+        var failed = Extrude(cross, Until.Next, body);
+        Assert.Equal(ModelingDiagnostics.LimitNotReached, failed.Error!.Code);
+        Assert.Contains("doesn't cut it", failed.Error.Message);
     }
 
     [Fact]
     public void ExtrudeUntilErrors()
     {
-        Assert.Throws<ArgumentException>(() =>
-            Extrude(new Rectangle(1, 1), Until.Next, new Pos(0, 0, -10) * new Box(1, 1, 1), new ExtrudeOptions { Direction = new Vector3D(0, 0, 1) }));
+        // Away from the target: a failed result with its code, where it threw ArgumentException
+        var missed = Extrude(new Rectangle(1, 1), Until.Next, new Pos(0, 0, -10) * new Box(1, 1, 1), new ExtrudeOptions { Direction = new Vector3D(0, 0, 1) });
+        Assert.Equal(ModelingDiagnostics.LimitNotReached, missed.Error!.Code);
     }
 
     [Fact]
@@ -375,7 +378,7 @@ public class OperationsPartTests
 
             var expected = PyMod(size, sign * 360);
             expected = expected == 0 ? sign * 360 : expected;
-            var result = edge.Length / edge.Radius / Math.PI * 180 * sign;
+            var result = edge.Length / edge.Radius!.Value / Math.PI * 180 * sign;
 
             Check.AlmostEqual(fullVolume * Math.Abs(expected) / 360, solid.Volume, 5);
             Check.AlmostEqual(expected, result);
@@ -398,7 +401,7 @@ public class OperationsPartTests
         var l5 = new Spline([l4.PositionAt(1), l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), l4.PositionAt(1) + new Vector3D(0, 5, 0)],
                             tangents: [l4.TangentAt(1), new Vector3D(-1, 0, 0)]);
         var l6 = new Polyline(l5.PositionAt(1), l5.PositionAt(1) + new Vector3D(0, 1, 0), new Point3D(0, l5.PositionAt(1).Y + 1, 0), l1.PositionAt(0));
-        var test = Revolve(MakeFace([l1, l2, l3, l4, l5, l6]), axis: Axis.Y).Value;
+        var test = Revolve(MakeFace([l1, l2, l3, l4, l5, l6]).Value, axis: Axis.Y).Value;
         Assert.True(test.Volume < 22 * 22 * Math.PI * 50);
         Assert.True(test.Volume > 144 * Math.PI * 50);
     }
@@ -410,7 +413,7 @@ public class OperationsPartTests
         var l2 = new RadiusArc(l1.PositionAt(1), new Point3D(20, 10, 0), 50);
         var l3 = new Line(l2.PositionAt(1), new Point3D(20, 0, 0));
         var l4 = new Line(l3.PositionAt(1), l1.PositionAt(0));
-        var test = Revolve(MakeFace([l1, l2, l3, l4]), axis: Axis.X).Value;
+        var test = Revolve(MakeFace([l1, l2, l3, l4]).Value, axis: Axis.X).Value;
         Assert.True(test.Volume < 244 * Math.PI * 20);
         Assert.True(test.Volume > 100 * Math.PI * 20);
     }
@@ -427,30 +430,30 @@ public class OperationsPartTests
     [Fact]
     public void SectionCircle()
     {
-        Check.AlmostEqual(100 * Math.PI, Section(new Sphere(10)).Area, 5);
-        Check.AlmostEqual(100 * Math.PI, Section(new Sphere(10), Plane.XZ).Area, 5);
+        Check.AlmostEqual(100 * Math.PI, Section(new Sphere(10)).Value.Area, 5);
+        Check.AlmostEqual(100 * Math.PI, Section(new Sphere(10), Plane.XZ).Value.Area, 5);
     }
 
     [Fact]
     public void SectionHeight()
     {
         // A sphere's section 6 above its centre is a circle of radius 8
-        Check.AlmostEqual(64 * Math.PI, Section(new Sphere(10), Plane.XY, height: 6).Area, 5);
+        Check.AlmostEqual(64 * Math.PI, Section(new Sphere(10), Plane.XY, height: 6).Value.Area, 5);
     }
 
     [Fact]
     public void SectionManyPlanes()
     {
-        var sec = Section(new Sphere(10), [Plane.XY, Plane.YZ]);
+        var sec = Section(new Sphere(10), [Plane.XY, Plane.YZ]).Value;
         Assert.Equal(2, sec.Faces().Count);
     }
 
     [Fact]
     public void SectionMovedObject()
     {
-        var sec = Section(new Pos(-100, 100) * new Sphere(10), Plane.XY);
+        var sec = Section(new Pos(-100, 100) * new Sphere(10), Plane.XY).Value;
         Assert.Single(sec.Faces());
-        Check.AlmostEqual(10, sec.SingleFace().SingleEdge().Radius, 5);
+        Check.AlmostEqual(10, sec.SingleFace().SingleEdge().Radius!.Value, 5);
         Check.AlmostEqual(new Point3D(-100, 100, 0), sec.SingleFace().Center(), 5);
     }
 
@@ -466,17 +469,17 @@ public class OperationsPartTests
     [Fact]
     public void SplitSphere()
     {
-        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), keep: Keep.Top).Volume, 5);
-        Assert.Equal(2, Split(new Sphere(10), keep: Keep.Both).Solids().Count);
-        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), bisectBy: Plane.YZ, keep: Keep.Top).Volume, 5);
+        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), keep: Keep.Top).Value.Volume, 5);
+        Assert.Equal(2, Split(new Sphere(10), keep: Keep.Both).Value.Solids().Count);
+        Check.AlmostEqual(2.0 / 3 * 1000 * Math.PI, Split(new Sphere(10), bisectBy: Plane.YZ, keep: Keep.Top).Value.Volume, 5);
     }
 
     [Fact]
     public void SplitWrappedObject()
     {
         var obj = new Box(1, 1, 1);
-        var filleted = Fillet(obj.Edges().GroupBy(Axis.Z).Last(), 0.1).Value;
-        var right = Split(filleted, bisectBy: Plane.YZ, keep: Keep.Top);
+        var filleted = Fillet(obj, obj.Edges().GroupBy(Axis.Z).Last(), 0.1).Value;
+        var right = Split(filleted, bisectBy: Plane.YZ, keep: Keep.Top).Value;
         Assert.True(right.Volume < filleted.Volume);
     }
 

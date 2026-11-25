@@ -198,16 +198,16 @@ public class PublicMemberCheckedTests
         Check.Near(new Point3D(-1, 1, 1), mirrored.Center());
         Assert.Equal(8.0, mirrored.Volume, 6);
 
-        ModelShape top = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Top);
+        ModelShape top = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Top).Value;
         Assert.Equal(4.0, top.Volume, 6);
         Assert.True(top.Center().Z > 0);
-        ModelShape bottom = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Bottom);
+        ModelShape bottom = Split(new Part[] { new Box(2, 2, 2) }, Plane.XY, Keep.Bottom).Value;
         Assert.True(bottom.Center().Z < 0);
 
         // a planar face bisects as its plane does
         Face bisector = Face.MakeRect(10, 10);
         IShape2D shape2D = bisector;
-        ModelShape byFace = Split(new Part[] { new Box(2, 2, 2) }, shape2D, Keep.Top);
+        ModelShape byFace = Split(new Part[] { new Box(2, 2, 2) }, shape2D, Keep.Top).Value;
         Assert.Equal(4.0, byFace.Volume, 6);
     }
 

@@ -26,19 +26,15 @@ public static partial class Operations
     // ---- draft ----
 
     /// <summary>
-    /// The solid the faces were taken from, with a draft of <paramref name="angle"/> degrees applied to the faces about
+    /// <paramref name="target"/>, a solid, with a draft of <paramref name="angle"/> degrees applied to the faces about
     /// <paramref name="neutralPlane"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The faces' shape isn't a single solid.</exception>
+    /// <exception cref="ArgumentException">The target isn't a single solid.</exception>
     /// <returns>
     /// The drafted part, or the failure (<see cref="ModelingDiagnostics.DraftFailed"/>) if the draft can't be made, a face
     /// isn't a plane, cylinder or cone (those faces are its shapes), or <see cref="ModelingDiagnostics.ForeignSelection"/> if a
     /// face isn't the target's own.
     /// </returns>
-    public static Result<Part> Draft(IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
-        Failures.Try(() => DraftOrThrow(TargetOf(faces, "draft"), faces, neutralPlane, angle, ObjectOf(faces)));
-
-    /// <summary>The faces of <paramref name="target"/> drafted (see <see cref="Draft(IEnumerable{Face}, Plane, double)"/>).</summary>
     public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, double angle) =>
         Failures.Try(() => DraftOrThrow(Given(target), faces, neutralPlane, angle, target as ModelShape));
 
@@ -77,7 +73,7 @@ public static partial class Operations
         return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.Carry, "Draft");
     }
 
-    /// <inheritdoc cref="Draft(IEnumerable{Face}, Plane, double)"/>
+    /// <inheritdoc cref="Draft(IShape, IEnumerable{Face}, Plane, double)"/>
     public static Result<Part> Draft(IShape target, Face face, Plane neutralPlane, double angle) => Draft(target, [face], neutralPlane, angle);
 
     // ---- extrude ----
@@ -222,7 +218,7 @@ public static partial class Operations
         // profile's edges without naming them (the loft a taper falls back on) would have them called new. Then Select.New
         // says it doesn't know, rather than give a wrong list. Who made what needs no record: all of it is the extrusion's
         var record = Recorded([.. faces], newSolids);
-        if (taper != 0 && record is not null && !record.NamesAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids)))
+        if (taper != 0 && record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
             record = null;
         return (Part)new Part(new ShapeList<Shape>(newSolids).Solids()).MadeBy(record, CreditRule.ConsumeAll, "Extrude");
     }
@@ -476,7 +472,16 @@ public static partial class Operations
     /// The cross sections of an object by planes (by default Plane.XZ), each moved <paramref name="height"/> along its
     /// normal.
     /// </summary>
-    public static Sketch Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
+    /// <returns>The sections, in a sketch (an empty object gives an empty one), or a failure where the kernel can't
+    /// intersect the object with a plane, with its code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sectionBy"/> is null.</exception>
+    public static Result<Sketch> Section(Shape obj, IEnumerable<Plane> sectionBy, double height = 0.0, bool clean = true)
+    {
+        ArgumentNullException.ThrowIfNull(sectionBy);
+        return Failures.TryWarned(null, () => SectionOrThrow(obj, sectionBy, height, clean));
+    }
+
+    private static Sketch SectionOrThrow(Shape obj, IEnumerable<Plane> sectionBy, double height, bool clean)
     {
         // Phase 5: in builder mode the object defaults to the builder's part and the planes to its workplanes
 
@@ -501,7 +506,7 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Section(Shape, IEnumerable{Plane}, double, bool)"/>
-    public static Sketch Section(Shape obj, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
+    public static Result<Sketch> Section(Shape obj, Plane? sectionBy = null, double height = 0.0, bool clean = true) =>
         Section(obj, [sectionBy ?? Plane.XZ], height, clean);
 
     // ---- thicken ----
@@ -512,12 +517,18 @@ public static partial class Operations
     /// says which way is up.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="toThicken"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="amount"/> is zero or not a number.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toThicken"/> has no faces but
     /// isn't empty, carrying what it has.
     /// </returns>
-    public static Result<Part> Thicken(Shape toThicken, double amount, ThickenOptions? options = null) =>
-        Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
+    public static Result<Part> Thicken(Shape toThicken, double amount, ThickenOptions? options = null)
+    {
+        // A thickness of nothing, or not a number, is misuse, checked first as Hollow checks it
+        if (!double.IsFinite(amount) || amount == 0)
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+        return Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
+    }
 
     internal static Part ThickenOrThrow(Shape toThicken, double amount, ThickenOptions? options)
     {
@@ -541,8 +552,7 @@ public static partial class Operations
 
     private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ThickenOptions options)
     {
-        // No record: the kernel's names the far face, but not the face it keeps (a copy, as the kernel never writes into its
-        // input) nor the walls, which would all be called new. Select.New says it doesn't know, rather than give a wrong list
+        using var log = HistoryLog.Open();
         var (normalOverride, both, clean) = (options.NormalOverride, options.Both, options.Clean);
         var newSolids = new List<Shape>();
         foreach (var face in faces)
@@ -552,10 +562,16 @@ public static partial class Operations
                 newSolids.Add(Solid.Thicken(face, amount, faceNormal * sign));
         }
         if (newSolids.Count > 1)
-            newSolids = [newSolids[0].Fuse(newSolids.Skip(1))];
+            newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];
         if (clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
+        // Each face is kept as one side of its solid, the far side generated from it and the walls from its edges: a record
+        // that doesn't say where a face, edge or vertex went would call its kept self new, so it is dropped and Select.New
+        // says it doesn't know (decision 32710). Thickened both ways, the face is inside and goes, so that is unknown too
+        var record = Recorded([.. faces], newSolids);
+        if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
+            record = null;
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
-        return (Part)new Part(newSolids).MadeBy(null, CreditRule.ConsumeAll, "Thicken");
+        return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken");
     }
 }

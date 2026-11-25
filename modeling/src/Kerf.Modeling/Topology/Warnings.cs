@@ -14,6 +14,13 @@ namespace Kerf.Modeling;
 /// parallel loops started from it, and nothing after: disposing it ends it everywhere, on whichever thread or task the
 /// <c>Dispose</c> runs, and a warning raised once <c>Dispose</c> has returned (by a task that outlived the scope, say)
 /// goes to the enclosing scopes still open, not to it.
+/// <para>
+/// <b>Each warning reaches a caller once.</b> A warning an operation's <see cref="Result{T}"/> carries in its
+/// <c>Diagnostics</c> (<c>Operations.Sweep</c>, a Boolean's <c>Add</c>, <c>CutHole</c>…) isn't collected by the scopes open
+/// round the operation; a scope collects what no result carries: the shorthands' warnings (the operators, the objects'
+/// constructors, the topological shapes' methods), <c>Tessellate</c>'s, and those of an operation
+/// that failed.
+/// </para>
 /// </remarks>
 public static class Warnings
 {
@@ -30,7 +37,13 @@ public static class Warnings
     ///     ShowWarnings(warnings.Messages);
     /// }
     /// </code></example>
-    public static WarningScope Capture() => Current.Value = new WarningScope(WarningScope.Live(Current.Value));
+    public static WarningScope Capture() => Current.Value = new WarningScope(WarningScope.Live(Current.Value), forResult: false);
+
+    /// <summary>
+    /// A scope for an operation that returns a <see cref="Result{T}"/>, collecting what it raises: the scopes round it see
+    /// only what its result doesn't carry, handed on when it ends (<see cref="Failures.TryWarned{T}"/>).
+    /// </summary>
+    internal static WarningScope CaptureForResult() => Current.Value = new WarningScope(WarningScope.Live(Current.Value), forResult: true);
 
     /// <summary>
     /// A warning for the scopes open, which an operation that returns a result also adds to the result's diagnostics: a
@@ -53,8 +66,28 @@ public static class Warnings
         if (warning.IsError)
             warning = warning with { Severity = Severity.Warning };
         Trace.TraceWarning(warning.Message);
-        for (var scope = Current.Value; scope is not null; scope = scope.Parent)
-            scope.Add(warning, forResults);
+        Raise(Current.Value, warning, forResults);
+    }
+
+    /// <summary>
+    /// <paramref name="warning"/> to each scope still open from <paramref name="from"/> out, as far as the first open for an
+    /// operation's result: that operation decides, when it ends, whether its result carries the warning or the scopes round
+    /// it get it, so a caller meets it once.
+    /// </summary>
+    internal static void Raise(WarningScope? from, Diagnostic warning, bool forResults)
+    {
+        for (var scope = from; scope is not null; scope = scope.Parent)
+            if (scope.Add(warning, forResults) && scope.ForResult)
+                return;
+    }
+
+    /// <summary>Whether a scope still open from <paramref name="scope"/> out is an operation's (one that returns a result).</summary>
+    internal static bool InOperation(WarningScope? scope)
+    {
+        for (var s = WarningScope.Live(scope); s is not null; s = WarningScope.Live(s.Parent))
+            if (s.ForResult)
+                return true;
+        return false;
     }
 
     /// <summary>Ends <paramref name="scope"/> here too, if it is this flow's innermost.</summary>
@@ -72,9 +105,16 @@ public sealed class WarningScope : IDisposable
     // Set under the lock, so no warning is added once Dispose has returned
     private volatile bool _ended;
 
-    internal WarningScope(WarningScope? parent) => Parent = parent;
+    internal WarningScope(WarningScope? parent, bool forResult)
+    {
+        Parent = parent;
+        ForResult = forResult;
+    }
 
     internal WarningScope? Parent { get; }
+
+    // Opened by an operation that returns a result, rather than by a caller (Warnings.CaptureForResult)
+    internal bool ForResult { get; }
 
     /// <summary>The innermost scope from <paramref name="scope"/> out that hasn't ended.</summary>
     internal static WarningScope? Live(WarningScope? scope)
@@ -102,13 +142,12 @@ public sealed class WarningScope : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>A warning an operation's result carries reaches the scope too.</b> An operation that returns a
+    /// <b>A warning an operation's result carries isn't collected here.</b> An operation that returns a
     /// <see cref="Result{T}"/> (<c>Operations.Sweep</c>, a Boolean's <c>Add</c>, <c>Text</c>…) puts the warnings it raised
-    /// in the result's <c>Diagnostics</c>, and every scope open around it collects them as well, so a caller that reads
-    /// both sees each twice. Read the result's for the operation's own warnings, and the scope's for those no result
-    /// carries (the shorthands, <c>Tessellate</c>). The two copies are equal (<c>Equals</c>), but for a
-    /// sweep's, which the result gives under <c>modeling.sweep-warning</c> and the scope under the kernel's own code; a
-    /// caller that reads both drops from the scope's those the result has.
+    /// in the result's <c>Diagnostics</c>, and those are its caller's only copy. A scope collects what no result carries:
+    /// the shorthands' warnings (the operators, the objects' constructors, the topological shapes' methods),
+    /// <c>Tessellate</c>'s, and those raised by an operation that then failed. So a caller that reads
+    /// both the result and the scope sees each warning once.
     /// </para>
     /// </remarks>
     /// <example><code>
@@ -149,15 +188,17 @@ public sealed class WarningScope : IDisposable
         }
     }
 
-    // Tasks started in the scope may warn from several threads at once; an ended scope takes nothing
-    internal void Add(Diagnostic warning, bool forResults)
+    // Tasks started in the scope may warn from several threads at once; an ended scope takes nothing. Whether it took it
+    internal bool Add(Diagnostic warning, bool forResults)
     {
         if (_ended)
-            return;
+            return false;
         lock (_raised)
         {
-            if (!_ended)
-                _raised.Add((warning, forResults));
+            if (_ended)
+                return false;
+            _raised.Add((warning, forResults));
+            return true;
         }
     }
 

@@ -219,7 +219,8 @@ internal static class OffsetLimits
             {
                 continue;
             }
-            if (images(face).Any(image => image.Type == ShapeType.Face && !image.IsSame(face) && result.AllFaces().Any(f => f.IsSame(image))))
+            if (images(face).Any(image => image.Type == ShapeType.Face && !image.IsSame(face) && !KeptAsItWas((Face)image, face)
+                                          && result.AllFaces().Any(f => f.IsSame(image))))
             {
                 string most = bend.Radius.ToString("G12", CultureInfo.CurrentCulture);
                 return Diagnostic.Error(OffsetOperations.TooLarge,
@@ -231,6 +232,11 @@ internal static class OffsetLimits
         }
         return null;
     }
+
+    // A face a thick solid keeps as a wall, in the result as what stands for it (written into, as an edge given a pcurve): its
+    // history names it modified into that, but it is the face itself, on its own surface, not its offset
+    private static bool KeptAsItWas(Face image, Face face) =>
+        Tool.Surface(image, out Placement at) is { } surface && ReferenceEquals(surface, Tool.Surface(face, out Placement was)) && at.IsEqual(was);
 
     /// <summary>How far under the distance at which two faces meet a failure is still said to be theirs: a hundredth of it.</summary>
     private const double NearlyMeet = 0.01;
@@ -440,7 +446,8 @@ internal static class OffsetLimits
     {
         Vector3D inward = new Vector3D(outward) * -1;
         Point3D across = centre.Translated(inward * gap), halfway = centre.Translated(inward * (gap / 2));
-        return to.IsOnFace(across, tolerance) && global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, halfway, tolerance) == Containment.In;
+        return global::Kerf.Engine.Classification.KeptClassifiers.Decided(to, across, tolerance) == Containment.On
+            && global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, halfway, tolerance) == Containment.In;
     }
 
     // From a point to the nearest point of an axis

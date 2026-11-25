@@ -130,9 +130,10 @@ public class OperationRecordTests
         });
     }
 
-    // ---- the operations whose kernel record is incomplete: no record, and a warning, not a wrong list ----
+    // ---- the operations whose kernel record is incomplete: no record, and a failure, not a wrong list ----
 
-    public static TheoryData<string> Unrecorded => ["taper", "sweep", "thicken", "shell", "sketch offset", "unclean loft", "given"];
+    // A shell, a thickening, a sweep of a face and a taper keep records now (HistoryRecordsTests); these still don't
+    public static TheoryData<string> Unrecorded => ["thicken both", "multisection sweep", "sketch offset", "unclean loft", "given"];
 
     private static ModelShape Make(string name)
     {
@@ -140,10 +141,8 @@ public class OperationRecordTests
         var box = new Box(10, 10, 10);
         return name switch
         {
-            "taper" => Ops.Extrude(Profile, 5, new Ops.ExtrudeOptions { Taper = 5 }).Value,
-            "sweep" => Ops.Sweep(new Circle(2), path).Value,
-            "thicken" => Ops.Thicken(Profile, 2).Value,
-            "shell" => Ops.Offset(box, -1, new Ops.OffsetOptions { Openings = [box.Faces().OrderBy(Axis.Z).Last()] }).Value,
+            "thicken both" => Ops.Thicken(Profile, 2, new Ops.ThickenOptions { Both = true }).Value,
+            "multisection sweep" => Ops.Sweep([Profile, new Pos(z: 10) * new Rectangle(6, 12)], path, new Ops.SweepOptions { Multisection = true }).Value,
             "sketch offset" => Ops.Offset((Sketch)Profile, 1).Value,
             "unclean loft" => Ops.Loft([Profile, new Pos(z: 10) * new Circle(3)], clean: false).Value,
             _ => new Part(Solid.MakeBox(1, 1, 1)),
@@ -182,15 +181,15 @@ public class OperationRecordTests
     {
         var box = new Box(10, 10, 10);
         var top = box.Edges().GroupBy(Axis.Z).Last();
-        Assert.Equal(4, Ops.Fillet(top, 1).Value.Faces(Select.New).Value.Count);
-        Assert.Equal(12, Ops.Fillet(top, 1).Value.Edges(Select.New).Value.Count);
-        Assert.Equal(4, Ops.Chamfer(top, 1).Value.Faces(Select.New).Value.Count);
+        Assert.Equal(4, Ops.Fillet(box, top, 1).Value.Faces(Select.New).Value.Count);
+        Assert.Equal(12, Ops.Fillet(box, top, 1).Value.Edges(Select.New).Value.Count);
+        Assert.Equal(4, Ops.Chamfer(box, top, 1).Value.Faces(Select.New).Value.Count);
         var cut = box - new Cylinder(2, 20);
         Assert.Empty(cut.Faces(Select.New).Value);
         Assert.Single(cut.Faces(Select.Last).Value);
         Assert.Equal(2, cut.Edges(Select.New).Value.Count);
         var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.5);
-        Assert.Equal(4, Ops.Draft(sides, Plane.XY, 5).Value.Faces(Select.New).Value.Count);
+        Assert.Equal(4, Ops.Draft(box, sides, Plane.XY, 5).Value.Faces(Select.New).Value.Count);
         var loft = Ops.Loft([Profile, new Pos(z: 10) * new Circle(3)]).Value;
         Assert.Equal(loft.Faces().Count, loft.Faces(Select.New).Value.Count);
     }

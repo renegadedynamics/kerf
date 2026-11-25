@@ -8,7 +8,7 @@ namespace Kerf.Modeling;
 // `using static Kerf.Modeling.Operations;` they are in scope by their short names.
 public static partial class Operations
 {
-    /// <summary>How <see cref="Chamfer(IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/> chamfers.</summary>
+    /// <summary>How <see cref="Chamfer(IShape, IEnumerable{Edge}, double, double?, double?, Face?, ChamferOptions?)"/> chamfers.</summary>
     public sealed record ChamferOptions
     {
         /// <summary>The defaults: a chamfer longer than a convex arc's radius on its face is refused.</summary>

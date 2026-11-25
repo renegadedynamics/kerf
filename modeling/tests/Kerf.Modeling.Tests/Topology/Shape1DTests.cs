@@ -153,14 +153,15 @@ public class Shape1DTests
     public void Normal()
     {
         Check.AlmostEqual(new Vector3D(1, 0, 0),
-                          Edge.MakeCircle(1, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(1, 0, 0)), startAngle: 0, endAngle: 60).Normal(), 5);
+                          Edge.MakeCircle(1, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(1, 0, 0)), startAngle: 0, endAngle: 60).Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
-                          Edge.MakeEllipse(1, 0.5, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(1, 1, 0)), startAngle: 0, endAngle: 90).Normal(), 5);
+                          Edge.MakeEllipse(1, 0.5, new Plane(new Point3D(0, 0, 0), zDir: new Vector3D(1, 1, 0)), startAngle: 0, endAngle: 90).Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1),
                           Edge.MakeSpline([new Point3D(1, 0, 0), new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Point3D(0, 1, 0)],
-                                          tangents: [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)]).Normal(), 5);
+                                          tangents: [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)]).Normal()!.Value, 5);
         var line = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 1, 1));
-        Assert.Throws<InvalidOperationException>(() => line.Normal());
+        // A line lies in no single plane: no normal, null rather than a throw; an empty edge is still misuse
+        Assert.Null(line.Normal());
         line = default(Edge);
         Assert.Throws<InvalidOperationException>(() => line.Normal());
     }
@@ -170,8 +171,8 @@ public class Shape1DTests
     {
         var c = Edge.MakeCircle(1, startAngle: 0, endAngle: 180);
         Check.AlmostEqual(new Point3D(0, 1, 0), c.Center(), 5);
-        Check.AlmostEqual(new Point3D(0, 0.6366197723675814, 0), c.Center(CenterOf.Mass), 5);
-        Check.AlmostEqual(new Point3D(0, 0.5, 0), c.Center(CenterOf.BoundingBox), 5);
+        Check.AlmostEqual(new Point3D(0, 0.6366197723675814, 0), c.Center(CenterOf.Mass)!.Value, 5);
+        Check.AlmostEqual(new Point3D(0, 0.5, 0), c.Center(CenterOf.BoundingBox)!.Value, 5);
         c = default(Edge);
         Assert.Throws<InvalidOperationException>(() => c.Center());
     }
@@ -391,7 +392,7 @@ public class Shape1DTests
         Assert.Equal(6, offsetWire.Edges().Where(GeomType.Line).Count);
         Assert.Equal(2, offsetWire.Edges().Where(GeomType.Circle).Count);
         var offsetWireRight = baseWire.Offset2D(0.1, side: Side.Right);
-        Check.AlmostEqual(0.5, offsetWireRight.Edges().Where(GeomType.Circle).OrderBy(ShapeKey.Radius)[^1].Radius, 4);
+        Check.AlmostEqual(0.5, offsetWireRight.Edges().Where(GeomType.Circle).OrderBy(ShapeKey.Radius)[^1].Radius!.Value, 4);
     }
 
     [Fact]

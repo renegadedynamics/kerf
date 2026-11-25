@@ -10,7 +10,7 @@ namespace Kerf.Modeling;
 // Add, Subtract and Common return a Result: a Boolean that fails is a failure a caller should expect, and the kernel's
 // warnings on one that succeeds (boolean.fuzzy-value) are in its Diagnostics. The operators are
 // the shorthand for code whose inputs are known to combine (unit 10M3): an operator can't return a Result and still
-// chain, so it returns the value, and a failure throws InvalidOperationException with the Boolean's message.
+// chain, so it returns the value, and a failure throws ModelingException with the Boolean's diagnostics.
 
 public partial class Part
 {
@@ -467,8 +467,9 @@ internal static class ShapeAlgebra
 
     internal static Shape Common(Shape self, IEnumerable<Shape> others)
     {
+        // A vertex has in common with shapes only itself, where it lies on every one of them
         if (!self.IsNull && self.IsVertex())
-            throw new NotSupportedException("Vertices can't be intersected");
+            return others.All(o => !TopoUtil.IsNothing(o) && self.DistanceTo(o) <= Constants.Tolerance) ? self : default;
         return !self.IsNull && self.IsCompound() ? CommonOfCompound(self, others) : CommonPlain(self, others);
     }
 
@@ -485,8 +486,6 @@ internal static class ShapeAlgebra
         if (found.Count == 0)
             return default;
         var result = found.Count == 1 ? found[0] : ShapeExtensions.MakeComposite(found);
-        if (!SkipClean.Clean)
-            return result;
         // Only tidying, so a clean that spoils a good result is left out, as BoolOp did a moment ago with this same clean (decision 1882)
         var cleaned = result.Clean();
         if (cleaned.IsValid || !result.IsValid)

@@ -42,8 +42,7 @@ public static class MeasureOperations
     /// <c>measurement.classification-unknown</c> (decision 9501). Every line it tried touched a B-spline or Bézier face too
     /// closely to prove where it crosses, or proving it took more work than a point is given. <c>ClassifyPoint</c> and
     /// <c>Classify</c> say so as <see cref="Containment.Unknown"/>; the operations that classify points (Booleans, distances,
-    /// offsets, fillets) fail with this code, and <c>IsOnFace</c> throws an <see cref="ArithmeticException"/> whose
-    /// <see cref="Diagnostic.FromException"/> is it.
+    /// offsets, fillets) fail with this code, and so does <c>IsOnFace</c>'s result.
     /// </summary>
     public static DiagnosticCode ClassificationUnknown { get; } = new("measurement.classification-unknown");
 
@@ -192,11 +191,26 @@ public static class MeasureOperations
         /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>, its <c>IsOnAFace</c>): for faces and shells
         /// as well as solids.
         /// </summary>
+        /// <returns>
+        /// Whether it does, or where the classifier couldn't decide, a failure with <see cref="ClassificationUnknown"/> naming
+        /// the point and why (decision 9501): every line it tried touched a B-spline or Bézier face too closely to prove where
+        /// it crosses, or the proof's work for the point ran out. Never a guess.
+        /// </returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
-        /// <exception cref="ArithmeticException">The classifier couldn't decide (<see cref="ClassificationUnknown"/>).</exception>
-        public bool IsOnFace(Point3D point, double tolerance = Tolerances.Confusion) =>
-            KeptClassifiers.Decided(NotNull(shape.AsShape()), point, tolerance) == Containment.On;
+        public Result<bool> IsOnFace(Point3D point, double tolerance = Tolerances.Confusion)
+        {
+            Shape s = NotNull(shape.AsShape());
+            try
+            {
+                return Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On);
+            }
+            catch (UndecidedPointException undecided)
+            {
+                // An undecided point is a failure a caller should expect near curved faces, so it is a result, not a throw
+                return Result<bool>.Failure(undecided.Diagnostic);
+            }
+        }
     }
 
     extension(Face face)

@@ -14,6 +14,8 @@ public sealed record Kerf.Exchange.BrepWriteOptions : IEquatable<BrepWriteOption
   public bool WithTriangles { get; init; }
   public static BrepWriteOptions Default { get; }
 public static class Kerf.Exchange.Gltf
+  public static DiagnosticCode ExtensionIgnored { get; }
+  public static DiagnosticCode PrimitiveSkipped { get; }
   public static Result Write(ModelNode model, Stream json, Stream buffer, string bufferUri, GltfWriteOptions? options = default, CancellationToken cancellationToken = default)
   public static Result Write(ModelNode model, Stream stream, GltfWriteOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<ModelNode> Read(Stream stream, GltfReadOptions? options = default, CancellationToken cancellationToken = default)
@@ -50,14 +52,14 @@ public sealed record Kerf.Exchange.ModelNode : IEquatable<ModelNode>
   public ImmutableArray<string> FileUnits { get; init; }
   public Placement Placement { get; init; }
   public Shape? Shape { get; init; }
-  public ShapeMesh? Mesh { get; init; }
+  public TriangleMesh? Mesh { get; init; }
   public bool IsPart { get; }
   public string? Name { get; init; }
   public Result<Scene> ToScene(MeshOptions? meshOptions = default, Color? defaultColor = default, CancellationToken cancellationToken = default)
   public Shape ToShape()
   public static ModelNode Assembly(IEnumerable<ModelNode> children, string? name = default, Placement? placement = default, Color? color = default)
   public static ModelNode Part(Shape shape, string? name = default, Color? color = default)
-  public static ModelNode Part(ShapeMesh mesh, string? name = default, Color? color = default)
+  public static ModelNode Part(TriangleMesh mesh, string? name = default, Color? color = default)
 public static class Kerf.Exchange.Obj
   public static Result Write(ModelNode model, Stream obj, Stream? materials = default, string materialsName = "model.mtl", ObjWriteOptions? options = default, CancellationToken cancellationToken = default)
   public static Task<Result> WriteAsync(ModelNode model, Stream obj, Stream? materials = default, string materialsName = "model.mtl", ObjWriteOptions? options = default, CancellationToken cancellationToken = default)
@@ -82,6 +84,7 @@ public static class Kerf.Exchange.Step
   public static DiagnosticCode EntitySkipped { get; }
   public static DiagnosticCode InvalidFace { get; }
   public static DiagnosticCode UnitMissing { get; }
+  public static DiagnosticCode UnitUnnamed { get; }
   public static DiagnosticCode UnitsMixed { get; }
   public static Result Write(ModelNode model, Stream stream, StepWriteOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result Write(Shape shape, Stream stream, StepWriteOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
@@ -120,12 +123,15 @@ public static class Kerf.Exchange.Stl
   public const double MaxCoordinate = 1000000000
   public static DiagnosticCode NotFinite { get; }
   public static DiagnosticCode OutOfRange { get; }
+  public static DiagnosticCode TrailingData { get; }
+  public static DiagnosticCode TrianglesDropped { get; }
+  public static DiagnosticCode Unterminated { get; }
   public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
-  public static Result Write(ShapeMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
-  public static Result<ShapeMesh> Read(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
-  public static Task<Result<ShapeMesh>> ReadAsync(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result Write(TriangleMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<TriangleMesh> Read(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result<TriangleMesh>> ReadAsync(Stream stream, StlReadOptions? options = default, CancellationToken cancellationToken = default)
   public static Task<Result> WriteAsync(ModelNode model, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
-  public static Task<Result> WriteAsync(ShapeMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
+  public static Task<Result> WriteAsync(TriangleMesh mesh, Stream stream, StlWriteOptions? options = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Exchange.StlReadOptions : IEquatable<StlReadOptions>
   public StlReadOptions()
   public LengthUnit Unit { get; init; }
@@ -164,7 +170,7 @@ public readonly struct Kerf.Color : IEquatable<Color>
   public double B { get; }
   public double G { get; }
   public double R { get; }
-  public (double, double, double, double) ToLinear()
+  public (double R, double G, double B, double A) ToLinear()
   public bool Equals(Color other)
   public override bool Equals(object? obj)
   public override int GetHashCode()
@@ -805,14 +811,14 @@ public readonly struct Kerf.Geometry.GeneralTransform3D : IEquatable<GeneralTran
   public static bool op_Inequality(in GeneralTransform3D left, in GeneralTransform3D right)
   public void GetMat4(Span<double> matrix)
 public readonly struct Kerf.Geometry.Grid<T>
-  public Grid(ReadOnlyMemory<T?> values, int rowCount, int columnCount)
-  public ReadOnlyMemory<T?> Values { get; }
-  public T? this[int row, int column] { get; }
+  public Grid(ReadOnlyMemory<T> values, int rowCount, int columnCount)
+  public ReadOnlyMemory<T> Values { get; }
+  public T this[int row, int column] { get; }
   public bool IsEmpty { get; }
   public int ColumnCount { get; }
   public int RowCount { get; }
-  public ReadOnlySpan<T?> Row(int row)
-  public T?[,] ToArray()
+  public ReadOnlySpan<T> Row(int row)
+  public T[,] ToArray()
 public readonly struct Kerf.Geometry.Hyperbola2D : IEquatable<Hyperbola2D>
   public Hyperbola2D()
   public Hyperbola2D(in Axis2D majorAxis, double majorRadius, double minorRadius, bool sense = true)
@@ -1354,8 +1360,8 @@ public readonly struct Kerf.Geometry.Transform3D : IEquatable<Transform3D>
   public bool IsNegative { get; }
   public double ScaleFactor { get; }
   public static Transform3D Identity { get; }
-  public (double, double, double) GetEulerAngles(EulerSequence sequence)
-  public (double, double, double, double) GetQuaternion()
+  public (double Alpha, double Beta, double Gamma) GetEulerAngles(EulerSequence sequence)
+  public (double X, double Y, double Z, double W) GetQuaternion()
   public Matrix4x4 ToMatrix4x4()
   public Transform3D Inverted()
   public Transform3D Multiplied(in Transform3D transform)
@@ -1531,32 +1537,32 @@ public readonly struct Kerf.ParallelVolumes.Scope : IDisposable
 public readonly struct Kerf.Result<T>
   public Diagnostic? Error { get; }
   public ImmutableArray<Diagnostic> Diagnostics { get; }
-  public T? Value { get; }
+  public T Value { get; }
   public bool IsFailure { get; }
   public bool IsSuccess { get; }
-  public Result<TOut> Bind<TOut>(Func<T?, Result<TOut>> next)
-  public Result<TOut> SelectMany<TNext, TOut>(Func<T?, Result<TNext>> next, Func<T?, TNext, TOut> selector)
-  public Result<TOut?> Map<TOut>(Func<T?, TOut?> map)
-  public Result<TOut?> Select<TOut>(Func<T?, TOut?> selector)
-  public T? GetValueOrDefault(T? fallback)
-  public TOut? Match<TOut>(Func<T?, TOut?> success, Func<Diagnostic, TOut?> failure)
-  public bool TryGetInvalid(out T? invalid)
-  public bool TryGetValue(out T? value)
+  public Result<TOut> Bind<TOut>(Func<T, Result<TOut>> next)
+  public Result<TOut> Map<TOut>(Func<T, TOut> map)
+  public Result<TOut> Select<TOut>(Func<T, TOut> selector)
+  public Result<TOut> SelectMany<TNext, TOut>(Func<T, Result<TNext>> next, Func<T, TNext, TOut> selector)
+  public T GetValueOrDefault(T fallback)
+  public TOut Match<TOut>(Func<T, TOut> success, Func<Diagnostic, TOut> failure)
+  public bool TryGetInvalid(out T invalid)
+  public bool TryGetValue(out T value)
   public override string ToString()
-  public static Result<T?> Failure(Diagnostic error, ImmutableArray<Diagnostic> warnings = default)
-  public static Result<T?> Failure(ImmutableArray<Diagnostic> diagnostics)
-  public static Result<T?> Invalid(T? invalid, Diagnostic error, ImmutableArray<Diagnostic> warnings = default)
-  public static Result<T?> Invalid(T? invalid, ImmutableArray<Diagnostic> diagnostics)
-  public static Result<T?> Success(T? value, ImmutableArray<Diagnostic> warnings = default)
-  public static Result<T?> op_Implicit(T? value)
+  public static Result<T> Failure(Diagnostic error, ImmutableArray<Diagnostic> warnings = default)
+  public static Result<T> Failure(ImmutableArray<Diagnostic> diagnostics)
+  public static Result<T> Invalid(T invalid, Diagnostic error, ImmutableArray<Diagnostic> warnings = default)
+  public static Result<T> Invalid(T invalid, ImmutableArray<Diagnostic> diagnostics)
+  public static Result<T> Success(T value, ImmutableArray<Diagnostic> warnings = default)
+  public static Result<T> op_Implicit(T value)
 public readonly struct Kerf.Result
   public Diagnostic? Error { get; }
   public ImmutableArray<Diagnostic> Diagnostics { get; }
   public bool IsFailure { get; }
   public bool IsSuccess { get; }
   public Result Bind(Func<Result> next)
-  public Result<T?> Map<T>(Func<T?> next)
-  public TOut? Match<TOut>(Func<TOut?> success, Func<Diagnostic, TOut?> failure)
+  public Result<T> Map<T>(Func<T> next)
+  public TOut Match<TOut>(Func<TOut> success, Func<Diagnostic, TOut> failure)
   public override string ToString()
   public static Result Failure(Diagnostic error, ImmutableArray<Diagnostic> warnings = default)
   public static Result Failure(ImmutableArray<Diagnostic> diagnostics)
@@ -1592,16 +1598,16 @@ public static class Kerf.Booleans.BooleanOperations
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
   public static Result<Built<Shape>> Common(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Common<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<Built<Shape>> Common<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
   public static Result<Built<Shape>> Cut(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Cut<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<Built<Shape>> Cut<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
   public static Result<Built<Shape>> Fuse(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Fuse<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<Built<Shape>> Fuse<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
   public static Result<Built<Shape>> FuseAll(IReadOnlyList<Shape> shapes, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<Built<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<Built<Shape>> Retry(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<Built<Shape>> Section(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Section<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<Built<Shape>> Section<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
   public static Result<Built<Shape>> Split(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Booleans.BooleanOptions : IEquatable<BooleanOptions>
   public BooleanOptions()
@@ -1691,25 +1697,25 @@ public static class Kerf.Construction.Primitives
   public static Result<Built<Solid>> Wedge(double dx, double dy, double dz, WedgeOptions options, in Frame3D frame)
 public static class Kerf.Construction.ShapeFactory
   public static DiagnosticCode Curves3DIncomplete { get; }
-  public static Result<Built<Shape>> WithCurves3D<TShape>(this TShape shape, double tolerance = 1E-05, Continuity continuity = Continuity.C1, int maxDegree = 14, int maxSegments = 0)
+  public static Result<Built<Shape>> WithCurves3D<TShape>(this TShape shape, double tolerance = 1E-05, Continuity continuity = Continuity.C1, int maxDegree = 14, int maxSegments = 0) where TShape : struct, IShape<TShape>
   public static Result<Edge> Arc(in Circle3D circle, double startAngle, double endAngle)
   public static Result<Edge> Circle(in Circle3D circle)
   public static Result<Edge> FromCurve(Curve2D curve, Surface surface, Interval? range = default, bool computeCurve3D = true)
   public static Result<Edge> FromCurve(Curve3D curve, Interval? range = default)
   public static Result<Edge> Line(Point3D start, Point3D end)
   public static Result<Face> FromPlane(in Plane3D plane, Wire? boundary = default)
-  public static Result<Face> FromSurface(Surface surface, (Interval, Interval)? bounds = default, Wire? boundary = default, IEnumerable<Wire>? holes = default, bool checkResult = true)
+  public static Result<Face> FromSurface(Surface surface, (Interval U, Interval V)? bounds = default, Wire? boundary = default, IEnumerable<Wire>? holes = default, bool checkResult = true)
   public static Result<Face> FromWire(Wire wire, bool onlyPlane = false, bool checkResult = true)
   public static Result<Face> FromWires(Wire outer, IEnumerable<Wire> holes, bool onlyPlane = false, bool checkResult = true)
   public static Result<Face> WithHoles(this Face face, IEnumerable<Wire> holes, bool checkResult = true)
-  public static Result<Shell> FromPolygons(IReadOnlyList<Point3D> points, IEnumerable<(Plane3D, int[])> polygons)
-  public static Result<Shell> FromSurface(Surface surface, (Interval, Interval)? bounds = default)
+  public static Result<Shell> FromPolygons(IReadOnlyList<Point3D> points, IEnumerable<(Plane3D Plane, int[] Corners)> polygons)
+  public static Result<Shell> FromSurface(Surface surface, (Interval U, Interval V)? bounds = default)
   public static Result<Solid> FromShells(IEnumerable<Shell> shells, bool checkResult = true)
   public static Result<Wire> Connect(IEnumerable<Edge> edges)
   public static Result<Wire> FromEdges(IEnumerable<Edge> edges)
   public static Result<Wire> Polygon(ReadOnlySpan<Point3D> points, bool closed = false)
   public static Vertex At(Point3D point)
-  public static bool TryFindSurface<TShape>(this TShape shape, double tolerance, out Surface? surface, bool onlyPlane = false)
+  public static bool TryFindSurface<TShape>(this TShape shape, double tolerance, out Surface? surface, bool onlyPlane = false) where TShape : struct, IShape<TShape>
   public static bool TryGetPlane(this Wire wire, out Plane3D plane)
 public static class Kerf.Construction.ShapeProjections
   public static DiagnosticCode ProjectionEmpty { get; }
@@ -1719,10 +1725,10 @@ public static class Kerf.Construction.ShapeProjections
   public static Result<ImmutableArray<Wire>> Project(Wire wire, Shape target, Point3D eye)
 public static class Kerf.Construction.ShapeTransforms
   public static DiagnosticCode TransformFailed { get; }
-  public static Result<Built<Shape>> Mirrored<TShape>(this TShape shape, in Frame3D plane)
-  public static Result<Built<Shape>> Scaled<TShape>(this TShape shape, Point3D centre, double factor)
-  public static Result<Built<Shape>> Transformed<TShape>(this TShape shape, in GeneralTransform3D transform, bool copyGeometry = false)
-  public static Result<Built<Shape>> Transformed<TShape>(this TShape shape, in Transform3D transform, bool copyGeometry = false)
+  public static Result<Built<Shape>> Mirrored<TShape>(this TShape shape, in Frame3D plane) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Scaled<TShape>(this TShape shape, Point3D centre, double factor) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Transformed<TShape>(this TShape shape, in GeneralTransform3D transform, bool copyGeometry = false) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Transformed<TShape>(this TShape shape, in Transform3D transform, bool copyGeometry = false) where TShape : struct, IShape<TShape>
 public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public SphereOptions()
   public double Angle { get; init; }
@@ -1764,10 +1770,10 @@ public static class Kerf.Construction.Sweeps
   public static DiagnosticCode SweptWithDiscrete { get; }
   public static DiagnosticCode SweptWithFrenet { get; }
   public static Result<Built<Face>> Ruled(Edge first, Edge second)
-  public static Result<Built<Shape>> Extrude<TShape>(this TShape profile, Vector3D direction, ExtrudeOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<Built<Shape>> Extrude<TShape>(this TShape profile, Vector3D direction, ExtrudeOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
   public static Result<Built<Shape>> Loft(IReadOnlyList<Shape> sections, LoftOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Revolve<TShape>(this TShape profile, in Axis3D axis, double angle = 6.283185307179586, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Revolve<TShape>(this TShape profile, in Axis3D axis, double angle, bool copyProfile, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<Built<Shape>> Revolve<TShape>(this TShape profile, in Axis3D axis, double angle = 6.283185307179586, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Revolve<TShape>(this TShape profile, in Axis3D axis, double angle, bool copyProfile, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
   public static Result<Built<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<Built<Shape>> Sweep(Shape profile, Wire spine, SweepOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<Built<Shell>> Ruled(Wire first, Wire second)
@@ -1785,8 +1791,8 @@ public enum Kerf.Construction.TransitionMode
   RoundCorner = 2
 public sealed record Kerf.Construction.WedgeOptions : IEquatable<WedgeOptions>
   public WedgeOptions()
-  public (double, double)? TopMax { get; init; }
-  public (double, double)? TopMin { get; init; }
+  public (double X, double Z)? TopMax { get; init; }
+  public (double X, double Z)? TopMin { get; init; }
   public double? TopLength { get; init; }
 public sealed record Kerf.Drawing.Camera : IEquatable<Camera>
   public Camera()
@@ -1809,7 +1815,7 @@ public sealed record Kerf.Drawing.DirectionalLight : IEquatable<DirectionalLight
   public Vector3D Direction { get; init; }
   public double Intensity { get; init; }
 public sealed class Kerf.Drawing.DrawingNote
-  public (Point2D, Point2D) Bounds { get; }
+  public (Point2D Min, Point2D Max) Bounds { get; }
   public ImmutableArray<ImmutableArray<Curve2D>> Contours { get; }
   public ImmutableArray<NoteLine> Lines { get; }
   public NoteStyle Style { get; }
@@ -1823,7 +1829,7 @@ public static class Kerf.Drawing.DrawingOperations
   public static DiagnosticCode ProjectionFailed { get; }
   public static DiagnosticCode VisibilityWrong { get; }
   public static Result<LineDrawing> ProjectLines(IEnumerable<Shape> shapes, Camera camera, DrawingOptions? options = default, CancellationToken cancellationToken = default)
-  public static Result<LineDrawing> ProjectLines<TShape>(this TShape shape, Camera camera, DrawingOptions? options = default, CancellationToken cancellationToken = default)
+  public static Result<LineDrawing> ProjectLines<TShape>(this TShape shape, Camera camera, DrawingOptions? options = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
 public sealed record Kerf.Drawing.DrawingOptions : IEquatable<DrawingOptions>
   public DrawingOptions()
   public HiddenLineMethod Method { get; init; }
@@ -1856,7 +1862,7 @@ public sealed class Kerf.Drawing.LineDrawing
   public IEnumerable<DrawnEdge> Visible { get; }
   public ImmutableArray<DrawingNote> Notes { get; }
   public ImmutableArray<DrawnEdge> Edges { get; }
-  public (Point2D, Point2D)? GetBounds(bool includeHidden = true)
+  public (Point2D Min, Point2D Max)? GetBounds(bool includeHidden = true)
   public IEnumerable<DrawnEdge> Of(LineKind kind, bool visible)
   public LineDrawing WithNotes(params IEnumerable<DrawingNote> notes)
 public enum Kerf.Drawing.LineKind
@@ -1944,13 +1950,13 @@ public static class Kerf.Drawing.Renderer
   public static MeshOptions DefaultMeshOptions(Shape shape)
   public static Result<RgbaImage> Render(Scene scene, Camera camera, RenderOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<RgbaImage> Render(this ShapeMesh mesh, Camera camera, RenderOptions? options = default, Color? color = default, CancellationToken cancellationToken = default)
-  public static Result<RgbaImage> Render<TShape>(this TShape shape, Camera camera, RenderOptions? options = default, Color? color = default, MeshOptions? meshOptions = default, CancellationToken cancellationToken = default)
+  public static Result<RgbaImage> Render<TShape>(this TShape shape, Camera camera, RenderOptions? options = default, Color? color = default, MeshOptions? meshOptions = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
 public sealed class Kerf.Drawing.RgbaImage
   public RgbaImage(int width, int height, ReadOnlySpan<byte> pixels)
   public ReadOnlyMemory<byte> Pixels { get; }
   public int Height { get; }
   public int Width { get; }
-  public (byte, byte, byte, byte) GetPixel(int x, int y)
+  public (byte R, byte G, byte B, byte A) GetPixel(int x, int y)
 public sealed record Kerf.Drawing.Scene : IEquatable<Scene>
   public Scene(IEnumerable<SceneItem> items)
   public Scene(params SceneItem[] items)
@@ -1968,8 +1974,8 @@ public enum Kerf.Drawing.Shading
   Smooth = 1
 public sealed record Kerf.Drawing.Sheet : IEquatable<Sheet>
   public Sheet(PageSize size, PageOrientation orientation = PageOrientation.Landscape)
-  public (Point2D, Point2D) Frame { get; }
-  public (Point2D, Point2D) TitleBlockArea { get; }
+  public (Point2D Min, Point2D Max) Frame { get; }
+  public (Point2D Min, Point2D Max) TitleBlockArea { get; }
   public ImmutableArray<SheetView> Views { get; init; }
   public PageOrientation Orientation { get; }
   public PageSize Size { get; }
@@ -1992,7 +1998,7 @@ public static class Kerf.Drawing.Svg
   public static string WriteToString(LineDrawing drawing, SvgOptions? options = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Drawing.SvgOptions : IEquatable<SvgOptions>
   public SvgOptions()
-  public (Point2D, Point2D)? Area { get; init; }
+  public (Point2D Min, Point2D Max)? Area { get; init; }
   public Color NoteColor { get; init; }
   public Color? Background { get; init; }
   public LineStyle HiddenStyle { get; init; }
@@ -2041,10 +2047,10 @@ public sealed record Kerf.Features.ExtrudeUntilOptions : IEquatable<ExtrudeUntil
 public static class Kerf.Features.FeatureOperations
   public static DiagnosticCode DraftFaceFailed { get; }
   public static DiagnosticCode Failed { get; }
-  public static Result<Built<Shape>> Draft<TShape>(this TShape shape, IEnumerable<(Face, double)> faces, Direction3D pull, in Plane3D neutralPlane)
-  public static Result<Built<Shape>> Draft<TShape>(this TShape shape, IEnumerable<Face> faces, Direction3D pull, double angle, in Plane3D neutralPlane)
-  public static Result<Built<Shape>> ExtrudeUntil<TShape>(this TShape shape, Face profile, Face sketchFace, double taper, ExtrudeUntilOptions options)
-  public static Result<Built<Shape>> SplitFaces<TShape>(this TShape shape, IEnumerable<(Face, Shape)> splits)
+  public static Result<Built<Shape>> Draft<TShape>(this TShape shape, IEnumerable<(Face Face, double Angle)> faces, Direction3D pull, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Draft<TShape>(this TShape shape, IEnumerable<Face> faces, Direction3D pull, double angle, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> ExtrudeUntil<TShape>(this TShape shape, Face profile, Face sketchFace, double taper, ExtrudeUntilOptions options) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> SplitFaces<TShape>(this TShape shape, IEnumerable<(Face Face, Shape Splitter)> splits) where TShape : struct, IShape<TShape>
   public static Result<SplitFacesResult> SplitAlong(Shape shape, IEnumerable<Edge> edges)
 public sealed record Kerf.Features.SplitFacesResult : IEquatable<SplitFacesResult>
   public SplitFacesResult(Shape Shape, ShapeHistory History, ImmutableArray<Face> Left, ImmutableArray<Face> Right)
@@ -2076,17 +2082,17 @@ public static class Kerf.Fillets.FilletOperations
   public static DiagnosticCode TangentEnd { get; }
   public static DiagnosticCode TimeLimit { get; }
   public static DiagnosticCode TooLarge { get; }
-  public static Result<Built<Face>> Chamfer2D(this Face face, IEnumerable<(Edge, Edge)> corners, double distance, double? distance2 = default, bool checkResult = true)
+  public static Result<Built<Face>> Chamfer2D(this Face face, IEnumerable<(Edge First, Edge Second)> corners, double distance, double? distance2 = default, bool checkResult = true)
   public static Result<Built<Face>> Chamfer2D(this Face face, IEnumerable<Vertex> vertices, double distance, double? distance2 = default, bool checkResult = true)
   public static Result<Built<Face>> Fillet2D(this Face face, IEnumerable<Vertex> vertices, double radius, bool checkResult = true)
-  public static Result<Built<Shape>> Chamfer<TShape>(this TShape shape, IEnumerable<ChamferSpec> edges, ChamferOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Chamfer<TShape>(this TShape shape, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Fillet<TShape>(this TShape shape, IEnumerable<Edge> edges, double radius, FilletOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Fillet<TShape>(this TShape shape, IEnumerable<FilletSpec> edges, FilletOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static SizeLimit? ChamferSizeLimit<TShape>(this TShape shape, IEnumerable<Edge> edges)
-  public static SizeLimit? FilletSizeLimit<TShape>(this TShape shape, IEnumerable<Edge> edges)
-  public static double? ChamferLimit<TShape>(this TShape shape, IEnumerable<Edge> edges)
-  public static double? FilletLimit<TShape>(this TShape shape, IEnumerable<Edge> edges)
+  public static Result<Built<Shape>> Chamfer<TShape>(this TShape shape, IEnumerable<ChamferSpec> edges, ChamferOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Chamfer<TShape>(this TShape shape, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Fillet<TShape>(this TShape shape, IEnumerable<Edge> edges, double radius, FilletOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Fillet<TShape>(this TShape shape, IEnumerable<FilletSpec> edges, FilletOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static SizeLimit? ChamferSizeLimit<TShape>(this TShape shape, IEnumerable<Edge> edges) where TShape : struct, IShape<TShape>
+  public static SizeLimit? FilletSizeLimit<TShape>(this TShape shape, IEnumerable<Edge> edges) where TShape : struct, IShape<TShape>
+  public static double? ChamferLimit<TShape>(this TShape shape, IEnumerable<Edge> edges) where TShape : struct, IShape<TShape>
+  public static double? FilletLimit<TShape>(this TShape shape, IEnumerable<Edge> edges) where TShape : struct, IShape<TShape>
 public sealed record Kerf.Fillets.FilletOptions : IEquatable<FilletOptions>
   public FilletOptions()
   public Continuity InternalContinuity { get; init; }
@@ -2225,7 +2231,7 @@ public static class Kerf.Fonts.TextShapes
   public static Result<Shape> Make(Font font, string text, double size, TextOptions? options = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Geometry.ApproximationOptions : IEquatable<ApproximationOptions>
   public ApproximationOptions()
-  public (double, double, double)? Smoothing { get; init; }
+  public (double Length, double Curvature, double Torsion)? Smoothing { get; init; }
   public Continuity Continuity { get; init; }
   public ParametrizationType Parametrization { get; init; }
   public double Tolerance { get; init; }
@@ -2380,19 +2386,19 @@ public static class Kerf.Healing.HealingOperations
   public static DiagnosticCode NotAClosedShell { get; }
   public static DiagnosticCode SewingFailed { get; }
   public static DiagnosticCode UnifyFailed { get; }
-  public static ImmutableArray<Edge> MisorientedEdges<TShape>(this TShape shape, bool checkInternalEdges = false)
+  public static ImmutableArray<Edge> MisorientedEdges<TShape>(this TShape shape, bool checkInternalEdges = false) where TShape : struct, IShape<TShape>
   public static ImmutableArray<Wire> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool shared = false)
-  public static ImmutableArray<Wire> FreeBoundaries<TShape>(this TShape shape, double tolerance = 0)
-  public static Result<Built<Shape>> ApproximateBSplines<TShape>(this TShape shape, BSplineApproximationOptions? options = default)
-  public static Result<Built<Shape>> ConvertToBSpline<TShape>(this TShape shape, BSplineConversionOptions? options = default)
-  public static Result<Built<Shape>> Fix<TShape>(this TShape shape, FixOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static ImmutableArray<Wire> FreeBoundaries<TShape>(this TShape shape, double tolerance = 0) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> ApproximateBSplines<TShape>(this TShape shape, BSplineApproximationOptions? options = default) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> ConvertToBSpline<TShape>(this TShape shape, BSplineConversionOptions? options = default) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Fix<TShape>(this TShape shape, FixOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
   public static Result<Built<Shape>> FixFace(this Face face, bool checkResult = true)
-  public static Result<Built<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance)
-  public static Result<Built<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance, WireframeFixOptions? options)
+  public static Result<Built<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance, WireframeFixOptions? options) where TShape : struct, IShape<TShape>
   public static Result<Built<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> Unify<TShape>(this TShape shape, UnifyOptions? options = default)
+  public static Result<Built<Shape>> Unify<TShape>(this TShape shape, UnifyOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<Built<Solid>> MakeSolid(this Shell shell)
-  public static ValidationReport Validate<TShape>(this TShape shape, ValidationOptions? options = default)
+  public static ValidationReport Validate<TShape>(this TShape shape, ValidationOptions? options = default) where TShape : struct, IShape<TShape>
 public sealed record Kerf.Healing.SewOptions : IEquatable<SewOptions>
   public SewOptions()
   public bool CheckResult { get; init; }
@@ -2476,8 +2482,8 @@ public sealed record Kerf.Measurement.MassOptions : IEquatable<MassOptions>
   public static MassOptions Default { get; }
 public sealed record Kerf.Measurement.MassProperties : IEquatable<MassProperties>
   public MassProperties()
-  public required (Direction3D, Direction3D, Direction3D) PrincipalAxes { get; init; }
-  public required (double, double, double) PrincipalMoments { get; init; }
+  public required (Direction3D A1, Direction3D A2, Direction3D A3) PrincipalAxes { get; init; }
+  public required (double I1, double I2, double I3) PrincipalMoments { get; init; }
   public required Dimension Dimension { get; init; }
   public required Matrix3x3 Inertia { get; init; }
   public required Point3D CentreOfMass { get; init; }
@@ -2489,21 +2495,21 @@ public static class Kerf.Measurement.MeasureOperations
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode DistanceFailed { get; }
   public static DiagnosticCode Unconfirmed { get; }
-  public static (Point2D, double) ParametersOf(this Face face, Point3D point, double tolerance = 1E-07)
-  public static BoundingBox BoundingBox<TShape>(this TShape shape, bool optimal = false, bool useTriangulation = false)
+  public static (Point2D Parameters, double Gap) ParametersOf(this Face face, Point3D point, double tolerance = 1E-07)
+  public static BoundingBox BoundingBox<TShape>(this TShape shape, bool optimal = false, bool useTriangulation = false) where TShape : struct, IShape<TShape>
   public static Containment Classify(this Face face, Point2D parameters, double tolerance = 1E-07)
   public static Containment Classify(this Solid solid, Point3D point, double tolerance = 1E-07)
-  public static Containment ClassifyPoint<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07)
-  public static ImmutableArray<LineHit> Intersect<TShape>(this TShape shape, in Line3D line, double tolerance = 1E-07)
-  public static MassProperties MassProperties<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default)
-  public static OrientedBox OrientedBox<TShape>(this TShape shape, bool optimal = false)
-  public static Point3D CentreOfArea<TShape>(this TShape shape, MassOptions? options = default)
-  public static Result<DistanceResult> Distance<TShape, TOther>(this TShape shape, TOther other, DistanceOptions? options = default, CancellationToken cancellationToken = default)
-  public static Result<MassProperties> Measure<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default)
-  public static bool IsOnFace<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07)
-  public static double IntegrateArea<TShape>(this TShape shape, MassOptions? options = default)
-  public static double IntegrateLength<TShape>(this TShape shape, MassOptions? options = default)
-  public static double IntegrateVolume<TShape>(this TShape shape, MassOptions? options = default)
+  public static Containment ClassifyPoint<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
+  public static ImmutableArray<LineHit> Intersect<TShape>(this TShape shape, in Line3D line, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
+  public static MassProperties MassProperties<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
+  public static OrientedBox OrientedBox<TShape>(this TShape shape, bool optimal = false) where TShape : struct, IShape<TShape>
+  public static Point3D CentreOfArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
+  public static Result<DistanceResult> Distance<TShape, TOther>(this TShape shape, TOther other, DistanceOptions? options = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
+  public static Result<MassProperties> Measure<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
+  public static Result<bool> IsOnFace<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
+  public static double IntegrateArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
+  public static double IntegrateLength<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
+  public static double IntegrateVolume<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
 public enum Kerf.Measurement.SupportKind
   Vertex = 0
   Edge = 1
@@ -2545,7 +2551,7 @@ public static class Kerf.Meshing.Mesher
   public static DiagnosticCode MeshFailed { get; }
   public static DiagnosticCode PointsUnshared { get; }
   public static DiagnosticCode TooLarge { get; }
-  public static Result<ShapeMesh> Mesh<TShape>(this TShape shape, MeshOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<ShapeMesh> Mesh<TShape>(this TShape shape, MeshOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
 public sealed class Kerf.Meshing.ShapeMesh
   public IReadOnlyList<EdgePolyline> Edges { get; }
   public IReadOnlyList<FaceMesh> Faces { get; }
@@ -2557,11 +2563,11 @@ public sealed class Kerf.Meshing.ShapeMesh
   public ReadOnlyMemory<int> NodePoints { get; }
   public ReadOnlyMemory<int> Triangles { get; }
   public Shape Shape { get; }
-  public Shape TriangulatedShape { get; }
   public int NodeCount { get; }
   public int PointCount { get; }
   public int TriangleCount { get; }
   public Point3D[] GetPoints()
+  public TriangleMesh? ToTriangleMesh()
   public Triangle[] GetPointTriangles()
   public Triangle[] GetTriangles()
 public readonly record struct Kerf.Meshing.Triangle : IEquatable<Triangle>
@@ -2569,6 +2575,15 @@ public readonly record struct Kerf.Meshing.Triangle : IEquatable<Triangle>
   public int A { get; init; }
   public int B { get; init; }
   public int C { get; init; }
+public sealed class Kerf.Meshing.TriangleMesh
+  public TriangleMesh(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+  public ReadOnlyMemory<double> Positions { get; }
+  public ReadOnlyMemory<int> Corners { get; }
+  public int PointCount { get; }
+  public int TriangleCount { get; }
+  public Face ToFace()
+  public Point3D GetPoint(int index)
+  public static Result<TriangleMesh> Make(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
 public sealed record Kerf.Offsets.Offset2DOptions : IEquatable<Offset2DOptions>
   public Offset2DOptions()
   public JoinKind Join { get; init; }
@@ -2584,11 +2599,11 @@ public static class Kerf.Offsets.OffsetOperations
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode Unverified { get; }
   public static Result<Built<Shape>> Offset2D(this Wire wire, double distance, Face plane, Offset2DOptions? options = default)
-  public static Result<Built<Shape>> Offset2D<TShape>(this TShape shape, double distance, Offset2DOptions? options = default)
-  public static Result<Built<Shape>> Offset<TShape>(this TShape shape, double distance, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Shape>> ThickSolid<TShape>(this TShape shape, IEnumerable<Face> openings, double thickness, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<Built<Shape>> Offset2D<TShape>(this TShape shape, double distance, Offset2DOptions? options = default) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> Offset<TShape>(this TShape shape, double distance, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<Built<Shape>> ThickSolid<TShape>(this TShape shape, IEnumerable<Face> openings, double thickness, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
   public static Result<Built<Solid>> Hollow(this Solid solid, IEnumerable<Face> openings, double thickness, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
-  public static Result<Built<Solid>> Thicken<TShape>(this TShape shape, double thickness, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+  public static Result<Built<Solid>> Thicken<TShape>(this TShape shape, double thickness, OffsetOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
 public sealed record Kerf.Offsets.OffsetOptions : IEquatable<OffsetOptions>
   public OffsetOptions()
   public JoinKind Join { get; init; }
@@ -2602,7 +2617,7 @@ public static class Kerf.Offsets.OffsetVolumes
   public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what, CancellationToken cancellationToken = default)
 
 assembly Kerf.Kernel.ModelingData
-public sealed record Kerf.Built<TShape> : IEquatable<Built<TShape>>
+public sealed record Kerf.Built<TShape> : IEquatable<Built<TShape>> where TShape : struct, IShape<TShape>
   public Built(TShape Shape, ShapeHistory History)
   public ShapeHistory History { get; init; }
   public TShape Shape { get; init; }
@@ -3248,7 +3263,7 @@ public sealed class Kerf.Geometry.SphericalSurface : ElementarySurface
   public sealed override double UReversedParameter(double u)
   public sealed override double VReversedParameter(double v)
 public abstract class Kerf.Geometry.Surface : Geometry3D
-  public (Interval, Interval) Bounds { get; }
+  public (Interval U, Interval V) Bounds { get; }
   public SurfaceKind Kind { get; }
   public abstract Continuity Continuity { get; }
   public abstract bool IsUClosed { get; }
@@ -3350,7 +3365,7 @@ public struct Kerf.Topology.CompSolid : IEquatable<CompSolid>, IShape, IShape3D,
   public Shape Located(in Placement placement, bool throwOnInvalid = false)
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
   public bool Equals(CompSolid other)
   public bool IsEqual(in Shape other)
   public bool IsPartner(in Shape other)
@@ -3377,7 +3392,7 @@ public struct Kerf.Topology.Compound : IEquatable<Compound>, IShape, IShape3D, I
   public Shape Located(in Placement placement, bool throwOnInvalid = false)
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
   public bool Equals(Compound other)
   public bool IsEqual(in Shape other)
   public bool IsPartner(in Shape other)
@@ -3415,7 +3430,7 @@ public struct Kerf.Topology.Edge : IEquatable<Edge>, IShape, IShape1D, IShape<Ed
   public Shape Located(in Placement placement, bool throwOnInvalid = false)
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
   public bool Equals(Edge other)
   public bool IsEqual(in Shape other)
   public bool IsPartner(in Shape other)
@@ -3460,7 +3475,7 @@ public sealed class Kerf.Topology.EdgeCurve
   public double ParameterAtLength(double length, double from)
 public struct Kerf.Topology.Face : IEquatable<Face>, IShape, IShape2D, IShape<Face>
   public Face()
-  public (Interval, Interval) UVBounds { get; }
+  public (Interval U, Interval V) UVBounds { get; }
   public Orientation Orientation { get; }
   public Placement Placement { get; }
   public ShapeType Type { get; }
@@ -3476,7 +3491,7 @@ public struct Kerf.Topology.Face : IEquatable<Face>, IShape, IShape2D, IShape<Fa
   public Shape Located(in Placement placement, bool throwOnInvalid = false)
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
   public bool Equals(Face other)
   public bool IsEqual(in Shape other)
   public bool IsPartner(in Shape other)
@@ -3490,7 +3505,7 @@ public struct Kerf.Topology.Face : IEquatable<Face>, IShape, IShape2D, IShape<Fa
   public static bool op_Equality(in Face left, in Face right)
   public static bool op_Inequality(in Face left, in Face right)
 public sealed class Kerf.Topology.FaceSurface
-  public (Interval, Interval) Bounds { get; }
+  public (Interval U, Interval V) Bounds { get; }
   public Face Face { get; }
   public SurfaceKind Kind { get; }
   public Direction3D Normal(double u, double v)
@@ -3505,7 +3520,7 @@ public sealed class Kerf.Topology.FaceSurface
   public bool TryGetTorus(out Torus3D torus)
 public interface Kerf.Topology.IShape
   public Shape AsShape()
-public interface Kerf.Topology.IShape<TSelf> : IShape
+public interface Kerf.Topology.IShape<TSelf> : IShape where TSelf : struct, IShape<TSelf>
   public static abstract ShapeType Type { get; }
 public interface Kerf.Topology.IShape1D : IShape
 public interface Kerf.Topology.IShape2D : IShape
@@ -3529,13 +3544,13 @@ public struct Kerf.Topology.Shape : IEquatable<Shape>, IShape, IShape<Shape>
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
   public Shape Reversed()
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
-  public TShape As<TShape>()
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
+  public TShape As<TShape>() where TShape : struct, IShape<TShape>
   public bool Equals(Shape other)
   public bool IsEqual(in Shape other)
   public bool IsPartner(in Shape other)
   public bool IsSame(in Shape other)
-  public bool TryAs<TShape>(out TShape shape)
+  public bool TryAs<TShape>(out TShape shape) where TShape : struct, IShape<TShape>
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
@@ -3546,7 +3561,7 @@ public sealed class Kerf.Topology.ShapeComparer : IEqualityComparer<Shape>
   public static ShapeComparer Same { get; }
   public bool Equals(Shape x, Shape y)
   public int GetHashCode(Shape obj)
-public sealed class Kerf.Topology.ShapeComparer<T> : IEqualityComparer<T>
+public sealed class Kerf.Topology.ShapeComparer<T> : IEqualityComparer<T> where T : IShape
   public static ShapeComparer<T> Equal { get; }
   public static ShapeComparer<T> Same { get; }
   public bool Equals(T? x, T? y)
@@ -3580,18 +3595,18 @@ public enum Kerf.Topology.ShapeHistoryKind
   Generated = 1
   Removed = 2
 public static class Kerf.Topology.ShapeTraversal
-  public static ImmutableArray<Edge> AllEdges<TShape>(this TShape shape)
-  public static ImmutableArray<Face> AllFaces<TShape>(this TShape shape)
-  public static ImmutableArray<Shape> TopLevelShapes<TShape>(this TShape shape)
-  public static ImmutableArray<Shell> AllShells<TShape>(this TShape shape)
-  public static ImmutableArray<Solid> AllSolids<TShape>(this TShape shape)
-  public static ImmutableArray<Vertex> AllVertices<TShape>(this TShape shape)
-  public static ImmutableArray<Wire> AllWires<TShape>(this TShape shape)
-  public static Shape Moved<TShape>(this TShape shape, in Transform3D transform)
-  public static Shape WithChildren<TShape>(this TShape shape, IEnumerable<Shape> children)
-  public static Shape WithoutChild<TShape>(this TShape shape, Shape child)
-  public static SubShapes<Shape> get_Children<TShape>(TShape shape)
-  public static bool get_IsClosed<TSelf>(TSelf self)
+  public static ImmutableArray<Edge> AllEdges<TShape>(this TShape shape) where TShape : struct, IShape<TShape>
+  public static ImmutableArray<Face> AllFaces<TShape>(this TShape shape) where TShape : struct, IShape<TShape>
+  public static ImmutableArray<Shape> TopLevelShapes<TShape>(this TShape shape) where TShape : struct, IShape<TShape>
+  public static ImmutableArray<Shell> AllShells<TShape>(this TShape shape) where TShape : struct, IShape<TShape>
+  public static ImmutableArray<Solid> AllSolids<TShape>(this TShape shape) where TShape : struct, IShape<TShape>
+  public static ImmutableArray<Vertex> AllVertices<TShape>(this TShape shape) where TShape : struct, IShape<TShape>
+  public static ImmutableArray<Wire> AllWires<TShape>(this TShape shape) where TShape : struct, IShape<TShape>
+  public static Shape Moved<TShape>(this TShape shape, in Transform3D transform) where TShape : struct, IShape<TShape>
+  public static Shape WithChildren<TShape>(this TShape shape, IEnumerable<Shape> children) where TShape : struct, IShape<TShape>
+  public static Shape WithoutChild<TShape>(this TShape shape, Shape child) where TShape : struct, IShape<TShape>
+  public static SubShapes<Shape> get_Children<TShape>(TShape shape) where TShape : struct, IShape<TShape>
+  public static bool get_IsClosed<TSelf>(TSelf self) where TSelf : IShape
 public enum Kerf.Topology.ShapeType
   Compound = 0
   CompSolid = 1
@@ -3616,7 +3631,7 @@ public struct Kerf.Topology.Shell : IEquatable<Shell>, IShape, IShape2D, IShape<
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
   public Shell Reversed()
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
   public bool Equals(Shell other)
   public bool IsEqual(in Shape other)
   public bool IsPartner(in Shape other)
@@ -3643,7 +3658,7 @@ public struct Kerf.Topology.Solid : IEquatable<Solid>, IShape, IShape3D, IShape<
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
   public Solid Reversed()
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
   public bool Equals(Solid other)
   public bool IsEqual(in Shape other)
   public bool IsPartner(in Shape other)
@@ -3656,7 +3671,7 @@ public struct Kerf.Topology.Solid : IEquatable<Solid>, IShape, IShape3D, IShape<
   public static Solid op_Explicit(in Shape shape)
   public static bool op_Equality(in Solid left, in Solid right)
   public static bool op_Inequality(in Solid left, in Solid right)
-public readonly struct Kerf.Topology.SubShapes<TShape> : IEnumerable, IEnumerable<TShape>
+public readonly struct Kerf.Topology.SubShapes<TShape> : IEnumerable, IEnumerable<TShape> where TShape : struct, IShape<TShape>
   public SubShapes<TShape>.Enumerator GetEnumerator()
 public struct Kerf.Topology.SubShapes.Enumerator : IDisposable, IEnumerator, IEnumerator<TShape>
   public TShape Current { get; }
@@ -3686,7 +3701,7 @@ public struct Kerf.Topology.Vertex : IEquatable<Vertex>, IShape, IShape<Vertex>
   public Shape Located(in Placement placement, bool throwOnInvalid = false)
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
   public Vertex Reversed()
   public bool Equals(Vertex other)
   public bool IsEqual(in Shape other)
@@ -3713,7 +3728,7 @@ public struct Kerf.Topology.Wire : IEquatable<Wire>, IShape, IShape1D, IShape<Wi
   public Shape Located(in Placement placement, bool throwOnInvalid = false)
   public Shape Moved(in Placement position, bool throwOnInvalid = false)
   public Shape Oriented(Orientation orientation)
-  public SubShapes<T> Explore<T>(ShapeType? avoid = default)
+  public SubShapes<T> Explore<T>(ShapeType? avoid = default) where T : struct, IShape<T>
   public Wire Reversed()
   public WireCurve ToCurve()
   public bool Equals(Wire other)

@@ -71,9 +71,9 @@ public class CompoundTests
             Solid.MakeBox(2, 2, 2).Located(new Location(new Point3D(-1, -1, -1))),
             Solid.MakeBox(1, 1, 1).Located(new Location(new Point3D(8.5, -0.5, -0.5))),
         ]);
-        Check.AlmostEqual(new Point3D(1, 0, 0), testCompound.Center(CenterOf.Mass), 5);
-        Check.AlmostEqual(new Point3D(4.25, 0, 0), testCompound.Center(CenterOf.BoundingBox), 5);
-        Assert.Throws<ArgumentException>(() => testCompound.Center(CenterOf.Geometry));
+        Check.AlmostEqual(new Point3D(1, 0, 0), testCompound.Center(CenterOf.Mass)!.Value, 5);
+        Check.AlmostEqual(new Point3D(4.25, 0, 0), testCompound.Center(CenterOf.BoundingBox)!.Value, 5);
+        Assert.Null(testCompound.Center(CenterOf.Geometry));
     }
 
     [Fact]

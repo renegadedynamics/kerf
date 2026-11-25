@@ -43,7 +43,7 @@ public class Text : BaseSketchObject
     /// <exception cref="ArgumentException"><paramref name="singleLineWidth"/> isn't positive, or an alignment is for the
     /// other direction.</exception>
     /// <exception cref="FileNotFoundException"><paramref name="fontPath"/> doesn't exist.</exception>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="ModelingException">
     /// The text can't be made: it is empty, a character has no glyph in the font (the message says which), the size isn't
     /// positive, the font file can't be read, or a glyph's face isn't valid. The codes are the kernel's
     /// (<c>text.missing-glyph</c>, <c>font.malformed</c>…); <see cref="Operations.MakeText"/> gives the same as a result.

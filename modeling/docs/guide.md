@@ -46,12 +46,19 @@ runs are quick.
    to each.
 2. **Shapes never change.** Every operation returns a new shape. `part.Moved(…)`, `part.Rotate(…)`, `WithLabel(…)`
    are copies; there's no `shape.location = …`.
-3. **Operations that can fail return `Result<T>`.** Fillet, chamfer, offset, loft, sweep, extrude, revolve, draft,
-   thicken, imports and exports return a `Result`, never throw for a geometric failure. Check it (section 6).
-4. **Operators and constructors can't return a `Result`,** so `a - b` throws `ModelingException` if the Boolean
-   fails, and `new Triangle(…)` if no triangle has those sides. Use the methods `a.Subtract(b)`, `a.Add(b)` and
-   `a.Common(b)`, which return a `Result<Part>` (or `Sketch`, `Curve`), and each object's `Make…` twin
-   (`MakeTriangle(…)`, `MakeSpline(…)`), where a failure is possible and you want to handle it.
+3. **Operations that can fail return `Result<T>`.** Every operation in `Operations` that can fail (fillet, chamfer,
+   offset, hollow, loft, sweep, extrude, revolve, draft, thicken, split, project, `MakeFace`, `MakeHull`, `Section`,
+   `Trace`…), the imports and exports, and a kept `Selector`'s `Apply` return a `Result`; the few that are pure
+   computations on a valid shape (`Mirror`, `Scale`, `BoundingBox`, `ProjectPoints` and `ProjectWorkplane`) return the value. None throws for a failure a caller should expect. Check it
+   (section 6). Only misuse throws .NET's exceptions (a null, a NaN, a size out of range, the wrong kind of shape), and
+   cancellation `OperationCanceledException`.
+4. **Operators, constructors and properties can't return a `Result`,** so each is a shorthand of one that does and
+   throws exactly one type for its failure, `ModelingException`, carrying the `Result`'s diagnostics: `a - b` if the
+   Boolean fails, `new Triangle(…)` if no triangle has those sides, `part.Volume` if it can't be confirmed. Use the
+   methods `a.Subtract(b)`, `a.Add(b)` and `a.Common(b)`, which return a `Result<Part>` (or `Sketch`, `Curve`), each
+   object's `Make…` twin (`MakeTriangle(…)`, `MakeSpline(…)`) and `part.Measure()`, where a failure is possible and you
+   want to handle it. A question a shape's kind may have no answer to is null, never a throw: a line's `Radius`, a
+   solid's `Center(CenterOf.Geometry)`.
 5. **Python names become .NET names:** `fillet` → `Fillet`, `Align.MIN` → `Align.Min`, `edges()` → `Edges()`,
    `sort_by(Axis.Z)` → `OrderBy(Axis.Z)`, `group_by(Axis.Z)[-1]` → `GroupBy(Axis.Z).Last()`. See
    [name-map.md](name-map.md).
@@ -160,14 +167,15 @@ Sketch objects: `Rectangle`, `RectangleRounded`, `Circle`, `Ellipse`, `Polygon`,
 `TangentArc`, `RadiusArc`, `Spline`, `Bezier`, `Helix`, `FilletPolyline` and others, as in build123d.
 
 **`MakeFace` makes one face from one closed loop of curves,** and every curve given must be part of it. A line across
-the loop, a tail or a second loop throws `ModelingException` with `modeling.curves-left-out`, saying how many edges
-were left out and where the first is, the edges as the error's shapes; build123d's `make_face` drops them silently. An
-edge given twice, or lying along the loop, isn't left out. For faces from any set of curves, use `MakeRegions`.
+the loop, a tail or a second loop is a failure with `modeling.curves-left-out`, saying how many edges were left out and
+where the first is, the edges as the error's shapes; build123d's `make_face` drops them silently. Curves that don't
+close fail with `modeling.loop-not-closed`, saying where the loop is open. An edge given twice, or lying along the loop,
+isn't left out. For faces from any set of curves, use `MakeRegions`.
 
 ```csharp
 Curve frame = new Polyline([new Point3D(0, 0, 0), new Point3D(40, 0, 0), new Point3D(40, 20, 0), new Point3D(0, 20, 0)], close: true);
-Sketch panel = MakeFace(frame);   // 800 mm²
-MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
+Sketch panel = MakeFace(frame).Value;   // 800 mm²
+Result<Sketch> divided = MakeFace([frame, new Line(new Point3D(25, 0, 0), new Point3D(25, 20, 0))]);   // modeling.curves-left-out: the divider
 ```
 
 **An object that can't be made from its values throws `ModelingException`,** carrying the error a `Result` would
@@ -304,7 +312,7 @@ Part block = Extrude(new Rectangle(40, 20), 10).Value;
 var made = block.Faces(Select.New).Value;                  // the four sides and the top, not the profile
 Part holed = block - new Pos(z: 10) * new Cylinder(4, 8);
 var rim = holed.Edges(Select.New).Value;                   // the circle the cut made in the top
-Part rounded = Fillet(rim, 1).Value;                       // so the round follows the hole
+Part rounded = Fillet(holed, rim, 1).Value;                // so the round follows the hole
 ```
 
 `Faces(Select.New)` and its kin return a `Result`: a list, empty where the operation made none, or the failure
@@ -325,12 +333,17 @@ What each operation records:
   is last). Where something other than the start face's wedge stands behind the start inside the outline (a boss, a
   far wall), the hole starts at its start plane, and its rim there is the tool's, so last.
 - **`Mirror`**: nothing new. Each face is one of the input's mirrored, which `History.Modified` gives.
+- **A tapered `Extrude`, `Sweep` of a face, `Thicken`**: as an extrusion, the walls and the far end are new, the face
+  they started from isn't.
+- **`Offset` with openings (a shell)**: the walls offset inside (or outside) and the rounds between them are new; the
+  walls it keeps, the rim round each opening and the pieces left of an edge between two openings aren't.
 
-A tapered `Extrude`, `Sweep`, `Thicken`, `Offset` with openings (a shell) or of a sketch or curve, a `Loft` with
-`clean: false`, and an object given its shape (`new Part(solid)`, an import) have no record yet: the kernel keeps parts
-of their input as copies it doesn't name, and those would be called new. Their `History` is null, and `Select.New` and
-`Select.Last` fail with `modeling.no-history`. A tapered extrusion keeps its record only where the kernel's names what
-became of every part of its profile. Moving an object keeps its record.
+These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
+must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
+thickened both ways (it ends up inside and goes), a taper built by the loft it falls back on, a multi-section sweep, a
+sweep of curves, an `Offset` of a sketch or curve, a `Loft` with `clean: false`, and an object given its shape
+(`new Part(solid)`, an import) have no record: their `History` is null, and `Select.New` and `Select.Last` fail with
+`modeling.no-history`. Moving an object keeps its record.
 
 ### What a step made, through the steps after it
 
@@ -354,7 +367,9 @@ combined it:
 - A step makes what it creates from nothing and what it generates from sub-shapes of another kind (a fillet's rounds,
   from edges). What a later step keeps or rebuilds stays its maker's: the boss's walls, trimmed by the fillet, are the
   boss's.
-- **A solid's `Offset`** keeps each face its maker's, moved out, and makes the rounds at its edges and corners.
+- **A solid's `Offset`** keeps each face its maker's, moved out, and makes the rounds at its edges and corners. **A
+  shell** likewise: the walls it keeps, those offset from them and the rim round an opening are their makers'; it makes
+  the rounds and the edges where its offset walls meet.
 - **Join and intersect** make only what they truly create, whichever operand is which: `plate + boss` and
   `boss + plate` credit the same faces to the boss.
 - **Cut** makes what its tool leaves (a pocket's walls and floor); the target's faces stay the target's. The tool made
@@ -369,7 +384,7 @@ combined it:
 A feature made by several operations (an extrusion and the join that puts it on its target) is asked about all of
 them: `rounded.FacesMadeBy([boss, joined])`. A failure says the answer is unknown, never an empty list:
 `modeling.no-history` where an object has no record, `modeling.made-by-unknown` where the way from the step passes an
-operation that recorded nothing (a shell, a sketch's offset, an import joined on), or the step asked about is one,
+operation that recorded nothing (a sketch's offset, an import joined on), or the step asked about is one,
 carrying the faces that might be the step's,
 and `modeling.not-in-history` where the object isn't known to have been made through the step. An object given as a
 kernel shape (`plate + (Shape)boss`) brings no record, so what came from it is unknown from there on. `Fillet`,
@@ -390,7 +405,7 @@ Part box = new Box(30, 30, 10);
 IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);       // up to three, cheapest first
 var forTop = Selector.For(box, box.Edges().GroupBy(Axis.Z).Last().Upcast());
 Console.WriteLine(forTop[0]);                                             // Edges().GroupBy(Axis.Z).Last()
-ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12));            // the top edges of a bigger box
+ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12)).Value;      // the top edges of a bigger box
 ```
 
 Every selector returned has been applied to the shape and selects exactly the picks; the list is empty if nothing of up
@@ -400,6 +415,24 @@ the X, Y or Z axis, 1 for a filter by type or direction, 2 for the smallest or l
 (`GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()`) come before an inner group (`GroupBy(Axis.X)[5]`), which a new
 feature can move, and anything of end groups and filters before the distance from the origin, which moving the part
 changes.
+
+A selector's steps are `Selector.Step` values, one for each selection that takes plain values: by geometry type
+(`OfGeomType`, `NotOfGeomType`), convexity (`OfConvexity`, `NotOfConvexity`, `GroupByConvexity`), direction
+(`ParallelTo`, `NotParallelTo`, `ParallelToPlane`, `NotParallelToPlane`), position (`Between`, `GroupByAxis`,
+`OrderByAxis`), measure (`WithValue`, `WithoutValue`, `GroupByKey`, `OrderByKey`) and distance to a point
+(`OrderByDistanceTo`). Each writes itself as the call it stands for, so a selector's text is C#:
+
+```csharp
+var pocketFloor = new Selector(ShapeType.Edge, [new Selector.OfConvexity(Convexity.Concave), new Selector.Between(Axis.Z, 0, 5)]);
+Console.WriteLine(pocketFloor);                       // Edges().Where(Convexity.Concave).Between(Axis.Z, 0, 5)
+```
+
+The one difference: a group step whose index is past the groups there are (`GroupBy(Axis.Y)[40]`) selects nothing,
+where its text, run, throws as an index past a list's end does. A step that can't measure what it is given (the length
+of a cylindrical face) fails with `modeling.selector-not-applicable`, naming the step and the shapes.
+
+`Selector.For` searches only by end and inner groups along the axes, by type, by direction and by the smallest or
+largest measure; the other steps are for selections written by hand and kept.
 
 ## 5. Fillets, chamfers and shells
 
@@ -418,8 +451,9 @@ With two lengths, or a length and an angle, it's the length on that face that co
 chamfered all round, so one straight edge of a rounded outline is held to the arcs too. `MaxChamfer(edges)`, as
 `MaxFillet`, finds the largest single length that builds: the proved limit where it builds, or else just under it, by
 twice the shape's tolerance there, where that builds (1.6999998 on the box above, whose corners close to a point at
-1.7), and otherwise a search to within 0.1. The kernel's `ChamferSizeLimit` and `FilletSizeLimit` give the limit with
-that tolerance. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
+1.7), and otherwise a search to within 0.1. Both return a `Result<double>`, a failure with the fillet's or chamfer's
+code where the search finds none. The kernel's `ChamferSizeLimit` and `FilletSizeLimit` (on a `Part`, its own
+`part.FilletSizeLimit(edges)`) give the limit with that tolerance, without trying. **Within that tolerance of a limit, either way (1e-7 on most parts), a radius or length is the limit,** for
 fillets and chamfers alike: a chamfer of 5 + 1e-9 on the top rim of a cylinder of radius 5 gives the same cone as 5, and
 10 − 1e-9 on one edge of a 10 mm cube the same half. What a failure says fits is the real limit, the less of an arc's
 radius and a face's width: 4 for the top rim of a cylinder of radius 5 and height 4, and 2 with both rims. **At such a
@@ -462,7 +496,7 @@ var cube = new Box(10, 10, 10);
 Part octahedron = Chamfer(cube, cube.Edges(), 5).Value;                         // 4/3 · 5³ = 166.667
 Part hipped = Chamfer(cube, cube.Edges().GroupBy(Axis.Z).Last(), 5).Value;      // 500 + 100 · 5/3 = 666.667
 Part hex = Extrude(new RegularPolygon(5, 6), 8).Value;
-double most = hex.MaxChamfer(hex.Edges().GroupBy(Axis.Z).Last());              // 4.330127019, the apothem
+double most = hex.MaxChamfer(hex.Edges().GroupBy(Axis.Z).Last()).Value;        // 4.330127019, the apothem
 ```
 
 Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the fillet narrows to nothing at
@@ -605,7 +639,7 @@ if (tooBig.IsFailure)
 // 10, where it uses up the whole width of a face beside the edge. …
 
 if (Fillet(box, topEdges, 2).TryGetValue(out Part? part)) { /* use part */ }
-Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException, with the error, if it failed
+Part p = Fillet(box, topEdges, 2).Value;    // throws InvalidOperationException, with the error, if it failed: your choice
 ```
 
 - `IsSuccess`, `IsFailure`, `Value`, `TryGetValue`, `GetValueOrDefault`, `Error` (the first error) and `Diagnostics`
@@ -648,11 +682,15 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
 - **`Volume`, `Area`, `Center` and the moments are right to their precision, or throw:** each face that isn't a plane,
   cylinder, cone, sphere or torus is checked against an integration ten times finer, and a figure that can't be
   confirmed throws `ModelingException` with `measurement.unconfirmed`, naming the face and why. It's rare: one measure
-  in about 1,600 over OCCT's test shapes, at a precision far tighter than these use.
+  in about 1,600 over OCCT's test shapes, at a precision far tighter than these use. They are shorthands of
+  `part.Measure()`, which returns the mass properties as a `Result` and that failure as a failed one.
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
-- **Warnings raised where no result can carry them** (the shorthands, `Tessellate`) go to every
+- **Each warning reaches you once.** A warning an operation's `Result` carries is in its `Diagnostics` alone. Warnings
+  raised where no result can carry them (the shorthands, `Tessellate`, and an operation that then failed) go to every
   `Warnings.Capture()` scope open on the flow: `Messages` gives their words, and `Diagnostics` each as a `Diagnostic`
-  with its code and shapes, to tell them apart:
+  with its code and shapes, to tell them apart. Reading both the result and the scope, you see each once.
+  **A result's warnings are on the result:** code that takes an operation's `.Value` (or `TryGetValue`) and drops the
+  result, outside an operation that returns a result of its own, drops its warnings with it; read `Diagnostics` first.
 
 ```csharp
 using var warnings = Warnings.Capture();
@@ -670,7 +708,7 @@ var mesh = rounded.Value.Triangulate(0.05);   // linear deflection 0.05, angular
 // mesh.Faces[i].Positions, .Normals, .Triangles; mesh.Edges[i].Points; in the order of Faces() and Edges()
 ```
 
-`Triangulate` throws `InvalidOperationException` if the shape can't be meshed. **When meshing might fail, or you
+`Triangulate` throws `ModelingException`, with the mesher's diagnostics, if the shape can't be meshed. **When meshing might fail, or you
 need to know which faces did, use the kernel's mesher,** which returns a `Result`:
 
 ```csharp
@@ -721,7 +759,8 @@ Exporters3D.Export3mf(part, "part.3mf");
 Exporters3D.ExportBrep(part, "part.brep");
 
 Result<ModelShape> step = Importers.ImportStep("part.step");     // assemblies, labels and colours
-Result<Shape> brep = Importers.ImportBrep("part.brep");
+Result<ModelShape> brep = Importers.ImportBrep("part.brep");     // a Part, Sketch or Curve by what it holds
+Result<ModelShape> mesh = Importers.ImportStl("part.stl", Unit.Millimeter, new ImportOptions { Limits = new ImportLimits(MaxTriangles: 1_000_000) });
 ```
 
 A closed part's mesh is written closed, wherever it is placed: in 3MF the faces share their edges' vertices, so a
@@ -730,9 +769,11 @@ slicer reads it as one watertight mesh; in glTF and STL a vertex shared by faces
 inches, the model's millimetres converted (before 0.10 they wrote the millimetres labelled as inches). A STEP file read
 names the units it declares, and warns of a part that declares none (`exchange.unit-missing`, naming it).
 
-Every exporter and importer returns a `Result`. A missing folder or file is `DirectoryNotFoundException` or
-`FileNotFoundException`, as everywhere in .NET; a file past `ImportLimits` (size, nesting) is
-`InvalidDataException`. A STEP import that had to leave entities out, a
+Every exporter and importer returns a `Result`, and every importer a `Result<ModelShape>`: a `Part`, `Sketch` or
+`Curve` by what was read (an STL's triangles are a sketch of one face), or an `Assembly` where it has children. Each
+takes an `ImportOptions` (the `ImportLimits`, and for STEP a `Name` for the data in its messages) and the cancellation
+token last. A missing folder or file is `DirectoryNotFoundException` or `FileNotFoundException`, as everywhere in .NET;
+data past the limits (size, nesting) fails with `exchange.limit-exceeded`. A STEP import that had to leave entities out, a
 reference to something that isn't in the file say, succeeds with a warning in its `Diagnostics`
 (`exchange.entity-skipped`) that names them, and says so if nothing else was read.
 
@@ -975,15 +1016,16 @@ operations run at once:
   There, keep the workstation collector (the default), or try `GCNoAffinitize`.
 - `GCConserveMemory` and a heap mask over part of the processors didn't help.
 
-**Cancellation, warnings, `SkipClean` and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
+**Cancellation, warnings and `ParallelVolumes` follow the flow of control,** on a thread and through `await` alike (each
 keeps its state in an `AsyncLocal`):
 
-- `using (Cancellation.Use(token)) { … }`, `using (var warnings = Warnings.Capture()) { … }`,
-  `using (new SkipClean()) { … }` and `using (ParallelVolumes.Use()) { … }` apply to the code inside: on its thread,
-  after its `await`s, and in the tasks and `Parallel` loops it starts. A token passed to an operation overrides the one
-  in force, as `parallelVolumes` does the scope's.
+- `using (Cancellation.Use(token)) { … }`, `using (var warnings = Warnings.Capture()) { … }` and
+  `using (ParallelVolumes.Use()) { … }` apply to the code inside: on its thread, after its `await`s, and in the tasks
+  and `Parallel` loops it starts. A token passed to an operation overrides the one in force, as `parallelVolumes` does
+  the scope's. (`SkipClean`, the ambient switch for the Booleans' clean, is gone in 0.10: a Boolean always cleans, and
+  an operation that offers not to takes `Clean` in its options.)
 - Other callers don't see them: two cells computed at once on two threads each collect their own warnings, and one
-  that skips the clean, or is cancelled, doesn't change the other.
+  that is cancelled doesn't change the other.
 - A scope collects the warnings of a `Parallel` loop started inside it, from every thread. A cancelled operation in
   a loop's body throws `OperationCanceledException`, which `Parallel` gathers into an `AggregateException`.
 - An `async` method's scopes end with it, even one it never disposed: its caller doesn't see them.
@@ -1152,7 +1194,7 @@ each a `SketchEdge` with its entity's id. `MakeFace` makes one face from one clo
 every region any set of curves encloses, holes included (section 3).
 
 ```csharp
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));   // the rectangle: 800 mm²
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // the rectangle: 800 mm²
 Part plate = Extrude(face, 5).Value;                                   // 4000
 ```
 
@@ -1251,7 +1293,7 @@ var hexagon = new ConstrainedSketch(Plane.XY)
     .Radius("size", "pitch", 20)
     .Distance("acrossFlats", "s1", "s4");   // driven: 34.641
 SketchSolution solution = hexagon.Solve().Value;
-Sketch face = MakeFace(solution.Edges().Where(e => e.Id != "pitch").Select(e => (Shape)e.Edge));   // 1039.230 (600√3)
+Sketch face = MakeFace(solution.Edges().Where(e => e.Id != "pitch").Select(e => (Shape)e.Edge)).Value;   // 1039.230 (600√3)
 // MakeRegions of every edge: 7 faces, the hexagon and the six pieces of circle round it
 ```
 
@@ -1307,7 +1349,7 @@ var slot = new ConstrainedSketch(Plane.XY)
     .Distance("centres", "left.center", "right.center", 20);
 SketchSolution solution = slot.Solve().Value;                          // fully constrained: 0 freedoms
 var right = (SketchEllipseArc)solution.Entity("right");                // centre (20, 0), major (26, 0)
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));   // 294.248: 20 × 10 + π·6·5
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 294.248: 20 × 10 + π·6·5
 Part bar = Extrude(face, 3).Value;                                     // 882.743
 ```
 
@@ -1359,7 +1401,7 @@ var sketch = new ConstrainedSketch(Plane.XY)
 SketchSolution solution = sketch.Solve().Value;
 var top = (SketchSpline)solution.Entity("top");   // (40, 20), (40, 30), (0, 30), (0, 20); knots 0 0 0 0 1 1 1 1
 Point2D peak = solution.Position("peak");          // (20, 27.5): the top's middle, 20 + 30·t(1 − t) at t = ½
-Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge));   // 1040 mm²: 800 and 240 under the curve
+Sketch face = MakeFace(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // 1040 mm²: 800 and 240 under the curve
 Part block = Extrude(face, 10).Value;                                   // 10400 mm³
 ```
 
@@ -1524,13 +1566,13 @@ Shape whole = plate.Fuse(Extrude([ring, tab], 5).Value);                        
 - **Points and vectors are different types.** `new Point3D(x, y, z)` for a position, `new Vector3D(x, y, z)` for an
   offset or direction; tuples don't convert.
 - **`==` on points is exact.** Use `a.IsNear(b)` to compare with a tolerance.
-- **A fillet or chamfer without its part:** `Fillet(edges, r)` works only when the edges came from one part; pass the
-  part first.
+- **A fillet, chamfer or draft takes its part first:** `Fillet(part, edges, r)`. The forms without it, which found the
+  part from where the edges were selected and failed once a LINQ step had lost that, are gone in 0.10.
 - **Edges, faces or vertices from another copy of the part.** A selection belongs to the shape it was taken from: an
   equal box made again, or the part moved or rebuilt, has edges of its own. `Fillet`, `Chamfer`, `Draft` and
   `Offset`'s `Openings` given another copy's fail with `modeling.foreign-selection`, carrying them, and so do a 2D or
-  1D fillet or chamfer of another copy's vertices, `Hollow`'s openings and `MaxFillet`'s and `MaxChamfer`'s edges
-  (which throw it as a `ModelingException`); select again from the part.
+  1D fillet or chamfer of another copy's vertices, `Hollow`'s openings (the shorthand throws it as a
+  `ModelingException`) and `MaxFillet`'s and `MaxChamfer`'s edges; select again from the part.
 - **Extruding a sketch with no faces.** `Extrude`, `Revolve`, `Sweep`, `Thicken` and `Loft` of a sketch of points, or
   a curve, fail with `modeling.no-faces` ("There's nothing to extrude: no faces were given, only 1 vertex."); a fillet
   or chamfer of a sketch whose faces have loose points beside them fails with `modeling.mixed-dimensions`. An empty

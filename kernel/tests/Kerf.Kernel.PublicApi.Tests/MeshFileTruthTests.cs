@@ -74,10 +74,10 @@ public class MeshFileTruthTests
     {
         byte[] data = GridCube(n);
         Assert.DoesNotContain(data.Take(134), b => b > (byte)'~');
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(data));
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(data));
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(12 * n * n, read.Value.TriangleCount);
-        Assert.Equal(6 * n * n + 2, read.Value.NodeCount); // the grid's points, joined where the faces meet
+        Assert.Equal(6 * n * n + 2, read.Value.PointCount); // the grid's points, joined where the faces meet
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class MeshFileTruthTests
     {
         byte[] data = GridCube(30);
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + 50 * 7 + 12 + 12 * corner + 4), bad);
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(data));
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(data));
         Assert.False(read.IsSuccess);
         Assert.Equal(Stl.NotFinite, read.Error!.Code);
         Assert.True(read.Error.TryGetValue("triangle", out double triangle));
@@ -111,7 +111,7 @@ public class MeshFileTruthTests
     {
         string text = "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n"
                       + $"facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 {bad}\nvertex 1 1 0\nendloop\nendfacet\nendsolid t\n";
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
         Assert.False(read.IsSuccess);
         Assert.Equal(Stl.NotFinite, read.Error!.Code);
         Assert.True(read.Error.TryGetValue("triangle", out double triangle));
@@ -126,7 +126,7 @@ public class MeshFileTruthTests
         // Finite, but a triangle's normal, worked out in single precision, overflows: it threw from the mesh's normals
         byte[] data = GridCube(30);
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + 50 * 7 + 12 + 4), huge);
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(data));
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(data));
         Assert.False(read.IsSuccess);
         Assert.Equal(Stl.OutOfRange, read.Error!.Code);
         Assert.True(read.Error.TryGetValue("triangle", out double triangle));
@@ -139,7 +139,7 @@ public class MeshFileTruthTests
     public void A_text_corner_past_the_largest_coordinate_is_refused_with_a_code()
     {
         string text = "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1e39 0\nendloop\nendfacet\nendsolid t\n";
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(Encoding.ASCII.GetBytes(text)));
         Assert.Equal(Stl.OutOfRange, read.Error!.Code);
     }
 
@@ -156,7 +156,7 @@ public class MeshFileTruthTests
 
         byte[] data = Encoding.ASCII.GetBytes(text.ToString()[..(84 + 50 * 40)]);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), 40);
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(data));
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(data));
         Assert.False(read.IsSuccess);
         Assert.Contains(read.Error!.Code, new[] { Stl.OutOfRange, Stl.NotFinite, new DiagnosticCode("exchange.malformed") });
     }
@@ -244,7 +244,7 @@ public class MeshFileTruthTests
     [InlineData(-9e14f)]
     public void A_triangle_past_a_thousand_kilometres_is_refused_with_a_code(float s)
     {
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)));
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)));
         Assert.Equal(Stl.OutOfRange, read.Error!.Code);
     }
 
@@ -254,9 +254,10 @@ public class MeshFileTruthTests
     [InlineData(9e8f, LengthUnit.Millimetre)]
     public void A_large_triangle_within_the_limit_reads_with_a_unit_normal(float s, LengthUnit unit)
     {
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)), new StlReadOptions { Unit = unit });
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(RightTriangle(s)), new StlReadOptions { Unit = unit });
         Assert.True(read.IsSuccess, read.Error?.Message);
-        ReadOnlySpan<float> n = read.Value.Normals.Span;
+        // The mesh's face, meshed: its normals worked out from its triangles (decision 4705)
+        ReadOnlySpan<float> n = Mesher.Mesh(read.Value.ToFace()).Value.Normals.Span;
         for (int i = 0; i < 3; i++)
         {
             Assert.Equal(0, n[3 * i], 6);
@@ -269,7 +270,7 @@ public class MeshFileTruthTests
     public void A_triangle_of_no_area_reads()
     {
         // Three corners on a line, apart, so the reader keeps the triangle: its normal has no length
-        Result<ShapeMesh> read = Stl.Read(new MemoryStream(OneTriangle(0, 0, 0, 1, 0, 0, 2, 0, 0)));
+        Result<TriangleMesh> read = Stl.Read(new MemoryStream(OneTriangle(0, 0, 0, 1, 0, 0, 2, 0, 0)));
         Assert.True(read.IsSuccess, read.Error?.Message);
         Assert.Equal(1, read.Value.TriangleCount);
     }

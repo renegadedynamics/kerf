@@ -337,7 +337,7 @@ internal static partial class TopoUtil
     {
         face.TryGetSurface(out var surface);
         if (surface is null || !surface.TryProjectNearest(surfacePoint, out var nearest))
-            throw new InvalidOperationException("The point can't be projected onto the face's surface");
+            throw Failures.Expected(DiagnosticCode.NotConverged, "The point couldn't be projected onto the face's surface.", shapes: face);
         return FaceNormalVector(face, nearest.U, nearest.V).Normalized();
     }
 

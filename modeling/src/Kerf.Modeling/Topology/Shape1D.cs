@@ -34,21 +34,25 @@ public readonly record struct CurvePosition
 /// </summary>
 public static partial class Shape1DExtensions
 {
-    /// <summary>How <paramref name="parent"/> sits around an edge of it (see <c>ConvexityOf</c>).</summary>
-    internal static Convexity ConvexityIn(IShape1D edge, Shape parent)
+    /// <summary>
+    /// How <paramref name="parent"/> sits around an edge of it (see <c>ConvexityOf</c>), or null where no crease is there to
+    /// classify: the edge lies on one face only (not its seam), or more than two faces meet at it.
+    /// </summary>
+    internal static Convexity? ConvexityIn(IShape1D edge, Shape parent)
     {
         var faces = OneD.ConnectedFaces(edge, parent);
         if (faces.Count == 1)
-        {
-            if (OneD.IsSeamOf((Edge)edge.AsShape(), faces[0]))
-                return Convexity.Smooth;
-            throw new InvalidOperationException(
-                "this edge lies on one face only, so there is no crease to classify - convexity needs an edge shared by two faces");
-        }
+            return OneD.IsSeamOf((Edge)edge.AsShape(), faces[0]) ? Convexity.Smooth : null;
         if (faces.Count != 2)
-            throw new InvalidOperationException($"{faces.Count} faces meet at this edge - convexity needs exactly two");
+            return null;
         return OneD.DihedralConvexity((Edge)edge.AsShape(), faces[0], faces[1]);
     }
+
+    /// <summary>As <see cref="ConvexityIn"/>, where an answer is needed: the layer's failure where there is none.</summary>
+    internal static Convexity ConvexityNeeded(IShape1D edge, Shape parent) =>
+        ConvexityIn(edge, parent) ?? throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
+            "The edge has no convexity: it lies on one face only, or more than two faces meet at it, so there is no crease to classify.",
+            shapes: edge.AsShape());
 
     extension<TSelf>(TSelf self) where TSelf : IShape1D
     {
@@ -67,18 +71,20 @@ public static partial class Shape1DExtensions
         /// <summary>The length.</summary>
         public double Length => self.IsEmpty ? 0.0 : self.AsShape().IntegrateLength();
 
-        /// <summary>The radius of the circle the edge lies on; for a wire, that of its first edge.</summary>
-        /// <exception cref="InvalidOperationException">The curve isn't a circle.</exception>
-        public double Radius
+        /// <summary>
+        /// The radius of the circle the edge lies on; for a wire, that of its first edge; null where the curve isn't a circle
+        /// (a line, an ellipse, a spline), as a face's <c>Radius</c> is for a face that isn't a cylinder or sphere.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The edge or wire is empty: misuse, as for <c>Center</c>.</exception>
+        public double? Radius
         {
             get
             {
+                self.NeedsGeometry("radius");
                 if (self.AsShape().TryAs<Wire>(out _))
                     // A wire: its comp curve reports OtherCurve, so ask its first edge
                     return self.Edges()[0].Radius;
-                if (!((Edge)self.AsShape()).AsCurve().TryGetCircle(out var circle))
-                    throw new InvalidOperationException("Shape could not be reduced to a circle");
-                return circle.Radius;
+                return ((Edge)self.AsShape()).AsCurve().TryGetCircle(out var circle) ? circle.Radius : null;
             }
         }
 
@@ -180,9 +186,6 @@ public static partial class Shape1DExtensions
             var p = curve.Evaluate(self.IsForward ? curve.Range.Max : curve.Range.Min);
             return p;
         }
-
-        /// <summary>The centre: the point half way along (by default), the centre of mass, or of the bounding box.</summary>
-        internal Point3D CenterOfShape1D() => self.Center(CenterOf.Geometry);
 
         /// <summary>As the other forms of <c>Center</c>.</summary>
         internal Point3D CenterOfShape1D(CenterOf centerOf)
@@ -379,9 +382,9 @@ public static partial class Shape1DExtensions
         /// <summary>As the other forms of <c>CommonPlane</c>.</summary>
         public Plane? CommonPlane(params IShape1D?[] lines) => self.CommonPlane((IEnumerable<IShape1D?>)lines);
 
-        /// <summary>The normal of a planar curve.</summary>
-        /// <exception cref="InvalidOperationException">The curve isn't planar.</exception>
-        public Vector3D Normal()
+        /// <summary>The normal of a planar curve, or null for a curve that doesn't lie in a plane (a helix).</summary>
+        /// <exception cref="InvalidOperationException">The curve is empty.</exception>
+        public Vector3D? Normal()
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find normal of empty edge/wire");
@@ -404,7 +407,8 @@ public static partial class Shape1DExtensions
                 default:
                 {
                     self.AsShape().TryFindSurface(-1, out var surface, onlyPlane: true);
-                    var plane = (surface as PlaneSurface) ?? throw new InvalidOperationException("Normal not defined");
+                    if (surface is not PlaneSurface plane)
+                        return null;
                     var pln = plane.Plane;
                     var axis = pln.Axis;
                     var dir = axis.Direction;

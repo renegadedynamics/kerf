@@ -6,9 +6,10 @@ namespace Kerf.Modeling;
 /// (<c>boolean.self-interfering-shape</c>, <c>fillet.walking-failed</c>), with the operation said in the message.
 /// </summary>
 /// <remarks>
-/// A failed operation (<see cref="Operations.Fillet(IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
-/// <see cref="Importers.ImportStep(Stream, ImportLimits?, CancellationToken, string)"/>…) returns a failed
-/// <see cref="Result{T}"/> carrying these diagnostics. Misuse (a null argument, an index out of range)
+/// A failed operation (<see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/>, <see cref="Part.Subtract"/>,
+/// <see cref="Importers.ImportStep(Stream, ImportOptions?, CancellationToken)"/>…) returns a failed
+/// <see cref="Result{T}"/> carrying these diagnostics; a shorthand that can't return a result (an operator, a constructor, a
+/// property) throws them as a <see cref="ModelingException"/>. Misuse (a null argument, an index out of range)
 /// throws .NET's argument exceptions.
 /// </remarks>
 public static class ModelingDiagnostics
@@ -47,7 +48,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A convex polyhedron couldn't be made: the points' hull has no volume (fewer than four distinct points, or all on
-    /// one line or in one plane), a coordinate isn't finite, or the solid wasn't valid: <c>modeling.hull-failed</c>.
+    /// one line or in one plane), a coordinate isn't finite, or the solid wasn't valid; or <c>MakeHull</c>'s edges lie
+    /// along one line, so their hull bounds no face: <c>modeling.hull-failed</c>.
     /// </summary>
     public static DiagnosticCode HullFailed { get; } = new("modeling.hull-failed");
 
@@ -77,7 +79,17 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode LoopTouchesItself { get; } = new("modeling.loop-touches-itself");
 
-    /// <summary>An arc or line meant to end at a limit, or at another curve, never meets it: <c>modeling.limit-not-reached</c>.</summary>
+    /// <summary>
+    /// The curves given to <see cref="Operations.MakeFace(IEnumerable{Shape})"/> don't close into a loop, so they bound no
+    /// face; the message gives the open loop's ends, and the curves given are the diagnostic's shapes:
+    /// <c>modeling.loop-not-closed</c>.
+    /// </summary>
+    public static DiagnosticCode LoopNotClosed { get; } = new("modeling.loop-not-closed");
+
+    /// <summary>
+    /// An arc or line meant to end at a limit, or at another curve, never meets it; or an extrusion up to a target doesn't
+    /// reach it, or the surface it reaches doesn't cut it: <c>modeling.limit-not-reached</c>.
+    /// </summary>
     public static DiagnosticCode LimitNotReached { get; } = new("modeling.limit-not-reached");
 
     /// <summary>
@@ -137,12 +149,57 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A step of a <see cref="Selector"/> can't be applied to the shapes it was given: a group by radius over straight edges,
-    /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> throws it as a
-    /// <see cref="ModelingException"/>, whose error carries the step's index, from 0 (a whole number), as its
+    /// say, as when the model a selector was kept for has changed. <see cref="Selector.Apply"/> returns it as a failure, whose
+    /// error carries the step's index, from 0 (a whole number), as its
     /// <see cref="DiagnosticValue.Step"/> value, and the shapes the step couldn't measure each alone: none where it fails only
     /// on them together, which is then not known which: <c>modeling.selector-not-applicable</c>.
     /// </summary>
     public static DiagnosticCode SelectorNotApplicable { get; } = new("modeling.selector-not-applicable");
+
+    /// <summary>
+    /// Shapes were sorted or grouped by a measure one of them hasn't (<see cref="ShapeKey"/>): a straight edge by its radius, a
+    /// planar face by a length it has none of; the shape is the diagnostic's: <c>modeling.not-measurable</c>. A selector's step
+    /// that meets it fails with <see cref="SelectorNotApplicable"/>.
+    /// </summary>
+    public static DiagnosticCode NotMeasurable { get; } = new("modeling.not-measurable");
+
+    /// <summary>
+    /// Curves that must lie in one plane to make a face (<see cref="Operations.MakeFace(IEnumerable{Shape})"/>, <c>Face.Make</c>
+    /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>.
+    /// </summary>
+    public static DiagnosticCode NotPlanar { get; } = new("modeling.not-planar");
+
+    /// <summary>
+    /// A face couldn't be made from wires that are closed and planar (or on the surface given): they bound more than one face,
+    /// or don't lie on the surface, or the kernel refused them: <c>modeling.face-failed</c>, the kernel's error after it.
+    /// </summary>
+    public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
+
+    /// <summary>An extrusion up to a target made nothing, or something that isn't a face or shell where it met the target:
+    /// <c>modeling.extrude-failed</c>.</summary>
+    public static DiagnosticCode ExtrudeFailed { get; } = new("modeling.extrude-failed");
+
+    /// <summary>
+    /// Edges that must join end to end into one wire don't: a sweep's path (every form of <c>Sweep</c>), a curve's offset,
+    /// <c>Wire.Make</c>. The edges are the diagnostic's shapes, the kernel's <c>construction.disconnected-wire</c> after it:
+    /// <c>modeling.path-not-joined</c>.
+    /// </summary>
+    public static DiagnosticCode PathNotJoined { get; } = new("modeling.path-not-joined");
+
+    /// <summary>
+    /// A face or shell given to <c>Split</c> doesn't divide a solid: a warning where the solid lies wholly on one side of a
+    /// planar splitter's plane (it is kept whole, or left out, by that side), a failure where that plane passes through it or
+    /// the splitter is curved (no side of it to keep), or where it divides a solid but every piece lies on one side of it (a
+    /// closed splitter, a sphere's face, has no top or bottom). The solid and the splitter are the diagnostic's shapes:
+    /// <c>modeling.not-split</c>.
+    /// </summary>
+    public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
+
+    /// <summary>
+    /// <c>Project</c> made nothing of what it was given: in algebra mode only faces project to something, so solids, shells,
+    /// edges and wires alone give nothing; what was given is the diagnostic's shapes: <c>modeling.nothing-projected</c>.
+    /// </summary>
+    public static DiagnosticCode NothingProjected { get; } = new("modeling.nothing-projected");
 
     /// <summary>An argument the kernel refused, said in context: <c>kernel.invalid-argument</c>.</summary>
     public static DiagnosticCode KernelInvalidArgument { get; } = new("kernel.invalid-argument");
@@ -229,16 +286,4 @@ public static class ModelingDiagnostics
     /// shape may be invalid (a face reaching far beyond the rest), or the point too near a curved surface.
     /// </summary>
     public static DiagnosticCode ClassificationUnknown { get; } = new("modeling.classification-unknown");
-
-    /// <summary>
-    /// What an operation made that isn't valid, from the exception a shorthand threw for it (<c>result.invalid</c>): the
-    /// operators and constructors can't return a <see cref="Result{T}"/>, whose <c>TryGetInvalid</c> gives the same. To look at
-    /// or to draw, not to build on (decision 1742). <see cref="ModelingException.TryGetInvalid"/> is the same.
-    /// </summary>
-    public static bool TryGetInvalid(Exception failure, out Shape invalid)
-    {
-        ArgumentNullException.ThrowIfNull(failure);
-        invalid = Failures.InvalidOf(failure) ?? default;
-        return Failures.InvalidOf(failure) is not null;
-    }
 }

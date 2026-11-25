@@ -25,7 +25,7 @@ public class MadeByTests
         // The boss's top edges, rounded
         var top = joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13));
         Assert.Equal(4, top.Count);
-        var rounded = Ops.Fillet(top, 1).Value;
+        var rounded = Ops.Fillet(joined, top, 1).Value;
 
         // Swarf's boss node is the extrusion and its join: what they made is its four walls and its top, trimmed
         var made = rounded.FacesMadeBy([boss, joined]);
@@ -239,37 +239,36 @@ public class MadeByTests
     }
 
     [Fact]
-    public void AShellRecordsNothingSoWhatCameThroughItIsUnknown()
+    public void AShellsRecordKeepsWhatCameThroughItItsMakers()
     {
-        // The kernel's shell keeps the faces it doesn't open as copies it doesn't name: no record, so made-by says unknown
+        // The kernel's shell names the faces it doesn't open as kept (decision 32710), so made-by answers through it: the walls
+        // kept, the walls offset from them and the rim are the box's, as for a solid's offset
         var box = new Box(20, 20, 20);
         var top = box.Faces().Single(f => Near(f.Center().Z, 10));
         var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [top] }).Value;
-        Assert.Null(shell.History);
+        Assert.NotNull(shell.History);
         var boxes = shell.FacesMadeBy(box);
-        Assert.False(boxes.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.MadeByUnknown, boxes.Error!.Code);
-        Assert.Equal(11, boxes.Error.Shapes.Length);
+        Assert.True(boxes.IsSuccess, boxes.Error?.Message);
+        Assert.Equal(11, boxes.Value.Count);
         // A step after it answers for what it made itself
-        var rounded = Ops.Fillet(shell.Edges().Where(e => Near(e.Center().Z, -10) && Near(Math.Abs(e.Center().X), 10)), 1).Value;
+        var rounded = Ops.Fillet(shell, shell.Edges().Where(e => Near(e.Center().Z, -10) && Near(Math.Abs(e.Center().X), 10)), 1).Value;
         Assert.Equal(2, rounded.FacesMadeBy(rounded).Value.Count);
+        Assert.Equal(11, rounded.FacesMadeBy(box).Value.Count);
     }
 
     [Fact]
     public void AStepThatRecordedNothingIsUnknownAskedAboutItself()
     {
         // Unknown, never "none": what an unrecorded step made might be any of its result
-        var box = new Box(20, 20, 20);
-        var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
-        Assert.Equal(ModelingDiagnostics.MadeByUnknown, shell.FacesMadeBy(shell).Error!.Code);
-        Assert.Equal(ModelingDiagnostics.MadeByUnknown, shell.EdgesMadeBy(shell).Error!.Code);
-        var joined = shell + new Pos(0, 0, -12) * new Box(4, 4, 4);
-        Assert.Equal(ModelingDiagnostics.MadeByUnknown, joined.FacesMadeBy(shell).Error!.Code);
         var offset = Ops.Offset(new Rectangle(10, 10), 1).Value;
         Assert.Equal(ModelingDiagnostics.MadeByUnknown, offset.FacesMadeBy(offset).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, offset.EdgesMadeBy(offset).Error!.Code);
+        var joined = (Sketch)offset + new Pos(20, 0) * new Rectangle(4, 4);
+        Assert.Equal(ModelingDiagnostics.MadeByUnknown, joined.FacesMadeBy(offset).Error!.Code);
         // New geometry made from an object's keeps no record it can't answer for
         var boss = Boss();
-        var rounded = Ops.Fillet((Plate + boss).EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
+        var plateAndBoss = Plate + boss;
+        var rounded = Ops.Fillet(plateAndBoss, plateAndBoss.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
         Assert.Equal(4, rounded.FacesMadeBy(rounded).Value.Count);
         Assert.Equal(ModelingDiagnostics.NoHistory, rounded.ToSplines().FacesMadeBy(rounded).Error!.Code);
     }
@@ -287,7 +286,7 @@ public class MadeByTests
         // A longer chain: a boss joined and rounded, a pocket cut, all of it offset
         var boss = Boss();
         var joined = Plate + boss;
-        var rounded = Ops.Fillet(joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
+        var rounded = Ops.Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
         var tool = Ops.Extrude(new Pos(-20, 10, 5) * new Rectangle(10, 10), -4).Value;
         var cut = rounded - tool;
         var thick = Ops.Offset(cut, 0.5).Value;
@@ -376,7 +375,7 @@ public class MadeByTests
     public void ASketchsFilletAndChamferKeepTheTrimmedSidesTheRectangles()
     {
         var square = new Rectangle(10, 10);
-        foreach (var edited in new[] { Ops.Fillet(square.Vertices(), 1).Value, Ops.Chamfer(square.Vertices(), 1).Value })
+        foreach (var edited in new[] { Ops.Fillet(square, square.Vertices(), 1).Value, Ops.Chamfer(square, square.Vertices(), 1).Value })
         {
             Assert.Equal(4, edited.EdgesMadeBy(square).Value.Count);    // the sides, trimmed
             Assert.Single(edited.FacesMadeBy(square).Value);            // the face, rebuilt
@@ -385,7 +384,7 @@ public class MadeByTests
         }
         // One of two faces edited: the other is kept as it was
         var two = square + new Pos(20, 0, 0) * new Rectangle(4, 4);
-        var one = Ops.Fillet(square.Vertices(), 1).Value;
+        var one = Ops.Fillet(square, square.Vertices(), 1).Value;
         var partly = Ops.Fillet(two, two.Vertices().Where(v => v.Point.X < 10), 1).Value;
         Assert.True(partly.FacesMadeBy(two).IsSuccess, partly.FacesMadeBy(two).Error?.Message);
         Assert.Equal(4, partly.EdgesMadeBy(partly).Value.Count);
@@ -405,7 +404,7 @@ public class MadeByTests
         // Turned half round about Z and its far edges rounded: the edge now leftmost is the other end of the bar
         var turned = bar.Rotate(Axis.Z, 180);
         var far = turned.Edges().Where(e => Near(e.Center().X, -30) && Math.Abs(e.Center().Z) < 1e-6);
-        var rounded = Ops.Fillet(far, 1).Value;
+        var rounded = Ops.Fillet(turned, far, 1).Value;
 
         var now = rounded.Edges().Single(e => Near(e.Center().X, 30) && Near(e.Center().Y, 5) && Math.Abs(e.Center().Z) < 1e-6);
         var traced = rounded.Trace(now, bar);
@@ -424,7 +423,7 @@ public class MadeByTests
     {
         var boss = Boss();
         var joined = Plate + boss;
-        var rounded = Ops.Fillet(joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
+        var rounded = Ops.Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
         // Trace follows a vertex, edge or face: a solid holds what many steps made
         Assert.Throws<ArgumentException>(() => joined.Trace(joined.Solids()[0], Plate));
         Assert.Throws<ArgumentException>(() => rounded.Trace(rounded.Shells()[0], Plate));
@@ -443,7 +442,7 @@ public class MadeByTests
     {
         var box = new Box(20, 20, 10);
         var upright = box.Edges().Where(e => Math.Abs(e.TangentAt().Z) > 1 - 1e-9);
-        var rounded = Ops.Fillet(upright, 2).Value;
+        var rounded = Ops.Fillet(box, upright, 2).Value;
         var top = rounded.Edges().Where(e => Near(e.Center().Z, 5)).ToList();
         Assert.Equal(8, top.Count);
         // The chain from one straight top edge runs round all eight, each meeting the next smoothly
