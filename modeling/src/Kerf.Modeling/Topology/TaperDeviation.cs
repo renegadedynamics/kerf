@@ -15,7 +15,8 @@ namespace Kerf.Modeling;
 /// offset of the wire there (its curves, not fitted B-splines, its corners mitred as the taper's are), and each point is
 /// measured by its distance to it; the offset's corners are measured back to the cut too, as a loft that cuts a corner
 /// short is nearer the sides beside it than the corner. Past the tolerance, the height at which the loft strays furthest
-/// is sought between the heights beside it, so the figure is the largest, not the largest at the heights first tried.
+/// is sought beside the furthest measured (the sixteenths either side, then the top of a parabola through the three), so
+/// the figure is the largest, not the largest at the heights first tried.
 /// </para>
 /// <para>
 /// Each distance is found by Newton's method on the curve from its nearest of a set of points along it, to rounding: the
@@ -175,48 +176,40 @@ internal sealed partial class TaperOutline
             if (level.Largest > largest)
                 (largest, along) = (level.Largest, fraction);
         }
-        // Past the tolerance, the height at which the loft strays furthest is sought between the heights beside it, so the
-        // figure given is the largest, not the largest at the heights first tried (the half disc of the review strays
-        // furthest at 0.41 of its length, between them); a wire with corners is measured there against the kernel's
-        // offset there
+        // Past the tolerance, the height at which the loft strays furthest is sought beside the furthest height measured, so
+        // the figure given is the largest, not the largest at the heights first tried (the half disc of the review strays
+        // furthest at 0.41 of its length): the sixteenths either side of it, then the top of the parabola through the three
+        // highest beside one another. A wire with corners is measured at each against the kernel's offset there
         if (largest > Constants.Tolerance)
         {
-            var at = measured.FindIndex(m => m.Fraction == along);
-            var low = at > 0 ? measured[at - 1].Fraction : 0;
-            var high = at < measured.Count - 1 ? measured[at + 1].Fraction : 1;
-            double Stray(double fraction)
+            double? Stray(double fraction)
             {
                 var section = smooth ? profile! : Offset(i, fraction) is { Outcome: Outcome.Same, Wire: { } w } ? new Reference(w) : null;
-                return section is not null && Level(fraction, section) is { } level ? -level.Largest : double.PositiveInfinity;
+                return section is not null && Level(fraction, section) is { } level ? level.Largest : null;
             }
-            var (where, most) = GoldenAt(Stray, low, high, steps: 12);
-            if (-most > largest)
-                (largest, along) = (-most, where);
+            var step = 1.0 / MostPieces;
+            foreach (var beside in new[] { along - step, along + step })
+                if (beside > 0 && beside < 1 && !measured.Any(m => Math.Abs(m.Fraction - beside) < step / 4) && Stray(beside) is { } found)
+                    measured.Add((beside, found));
+            measured.Sort((a, b) => a.Fraction.CompareTo(b.Fraction));
+            var top = measured.FindIndex(m => m.Largest == measured.Max(n => n.Largest));
+            if (top > 0 && top < measured.Count - 1)
+            {
+                var ((x0, y0), (x1, y1), (x2, y2)) = (measured[top - 1], measured[top], measured[top + 1]);
+                // The vertex of the parabola through the three, where it bends down (a maximum)
+                var bend = (y2 - y1) / (x2 - x1) - (y1 - y0) / (x1 - x0);
+                var below = (x1 - x0) * (y1 - y2) - (x1 - x2) * (y1 - y0);
+                var peak = bend < 0 && below != 0
+                    ? x1 - ((x1 - x0) * (x1 - x0) * (y1 - y2) - (x1 - x2) * (x1 - x2) * (y1 - y0)) / (2 * below)
+                    : x1;
+                if (peak > x0 && peak < x2 && Math.Abs(peak - x1) > 1e-6 && Stray(peak) is { } found)
+                    measured.Add((peak, found));
+            }
+            foreach (var (fraction, found) in measured)
+                if (found > largest)
+                    (largest, along) = (found, fraction);
         }
         return (new Deviation(largest, weights > 0 ? sum / weights : 0, along), "");
-    }
-
-    // The least of f between a and b by golden sections, and where it is
-    private static (double At, double Least) GoldenAt(Func<double, double> f, double a, double b, int steps)
-    {
-        const double r = 0.6180339887498949;
-        double c = b - r * (b - a), d = a + r * (b - a), fc = f(c), fd = f(d);
-        for (int step = 0; step < steps; step++)
-        {
-            if (fc < fd)
-            {
-                (b, d, fd) = (d, c, fc);
-                c = b - r * (b - a);
-                fc = f(c);
-            }
-            else
-            {
-                (a, c, fc) = (c, d, fd);
-                d = a + r * (b - a);
-                fd = f(d);
-            }
-        }
-        return fc < fd ? (c, fc) : (d, fd);
     }
 
     // The point of a side at a height, its height parameter solved by Newton's method from where the height is linear
