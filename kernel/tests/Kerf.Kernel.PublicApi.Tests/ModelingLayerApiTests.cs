@@ -386,13 +386,13 @@ public class ModelingLayerApiTests
     // ---------------------------------------------------------------------------------------------- meshing
 
     [Fact]
-    public void A_mesh_read_keeps_the_shape_read_and_a_shape_mesh_has_none()
+    public void A_mesh_read_is_its_triangles_and_makes_a_face_holding_them()
     {
         var stl = new MemoryStream();
-        Assert.True(Kerf.Exchange.Stl.Write(Kerf.Meshing.Mesher.Mesh(Box()).Value, stl).IsSuccess);
+        Assert.True(Kerf.Exchange.Stl.Write(Kerf.Meshing.Mesher.Mesh(Box()).Value.ToTriangleMesh()!, stl).IsSuccess);
         stl.Position = 0;
-        Kerf.Meshing.ShapeMesh read = Kerf.Exchange.Stl.Read(stl).Value;
-        Assert.Equal(ShapeType.Face, read.TriangulatedShape.Type);
-        Assert.True(Kerf.Meshing.Mesher.Mesh(Box()).Value.TriangulatedShape.IsNull);
+        Kerf.Meshing.TriangleMesh read = Kerf.Exchange.Stl.Read(stl).Value;
+        Assert.Equal(ShapeType.Face, read.ToFace().Type);
+        Assert.Equal(12, Kerf.Meshing.Mesher.Mesh(read.ToFace()).Value.TriangleCount);
     }
 }

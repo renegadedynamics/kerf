@@ -46,7 +46,7 @@ internal sealed class TreeReader
     private const int UNSIGNED_INT = 5125;
     private const int HARD_MAX_DEPTH = 4096; // the node recursion's own bound, whatever the limits say
 
-    private readonly List<string> _warnings = [];
+    private readonly List<(string Code, string Message, int Mesh, int Primitive)> _warnings = [];
 
     /// <summary>A reader with the options (the defaults if null).</summary>
     public TreeReader(ReadOptions? options = null) => Options = options ?? ReadOptions.Default;
@@ -57,8 +57,11 @@ internal sealed class TreeReader
     /// <summary>The last reading's error, or null.</summary>
     public string? Error { get; private set; }
 
-    /// <summary>The last reading's warnings (what was skipped).</summary>
-    public IReadOnlyList<string> Warnings => _warnings;
+    /// <summary>
+    /// The last reading's warnings, what was skipped (Kerf, decision 4805: a code each, and the mesh and primitive, from 0,
+    /// or -1 where none applies).
+    /// </summary>
+    public IReadOnlyList<(string Code, string Message, int Mesh, int Primitive)> Warnings => _warnings;
 
     /// <summary>
     /// Reads glTF or binary glTF (recognised from the data) from the stream; external buffers are opened by
@@ -262,7 +265,7 @@ internal sealed class TreeReader
                 // extensions of materials and textures change only the looks: the geometry reads without them
                 if (name.StartsWith("KHR_materials_", StringComparison.Ordinal) || name.StartsWith("KHR_texture_", StringComparison.Ordinal))
                 {
-                    theReader._warnings.Add($"Required extension {name} ignored (materials only)");
+                    theReader._warnings.Add(("exchange.extension-ignored", $"The glTF data requires the extension {name}, which changes only its looks, so it is read without it.", -1, -1));
                     continue;
                 }
                 throw new FormatError($"Required extension not supported: {name}");
@@ -628,13 +631,13 @@ internal sealed class TreeReader
             long mode = Integer(primitive, "mode", 4);
             if (mode is not (4 or 5 or 6))
             {
-                theReader._warnings.Add($"Mesh {mesh}, primitive {prim}: mode {mode} (not triangles) skipped");
+                theReader._warnings.Add(("exchange.primitive-skipped", FormattableString.Invariant($"Primitive {prim} of the glTF data's mesh {mesh} is {(mode is 0 ? "points" : mode is 1 or 2 or 3 ? "lines" : $"of mode {mode}")}, not triangles, so it isn't read."), mesh, prim));
                 return null;
             }
             if (!primitive.TryGetProperty("attributes", out JsonElement attributes) || attributes.ValueKind != JsonValueKind.Object
                 || !attributes.TryGetProperty("POSITION", out _))
             {
-                theReader._warnings.Add($"Mesh {mesh}, primitive {prim}: no POSITION, skipped");
+                theReader._warnings.Add(("exchange.primitive-skipped", FormattableString.Invariant($"Primitive {prim} of the glTF data's mesh {mesh} has no positions, so it isn't read."), mesh, prim));
                 return null;
             }
             float[] positions = Floats(global::Kerf.Engine.Exchange.Gltf.TreeReader.Context.Index(attributes, "POSITION"), "VEC3", out int nbNodes);

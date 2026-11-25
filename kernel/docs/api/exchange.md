@@ -22,10 +22,12 @@ public static class Step
 
 public static class Stl
 {
-    public static Result<Face> Read(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default);  // a mesh-only face
-    public static Result Write(ShapeMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default);
+    public static Result<TriangleMesh> Read(Stream stream, StlReadOptions? options = null, CancellationToken cancellationToken = default);  // its triangles
+    public static Result Write(TriangleMesh mesh, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default);
     public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default);
     public static DiagnosticCode NotFinite { get; }            // exchange.not-finite: a corner that isn't a finite number
+    public static DiagnosticCode TrianglesDropped { get; }     // exchange.triangles-dropped: two corners at one point, left out (warning)
+    public static DiagnosticCode Unterminated { get; }         // exchange.unterminated: text without its endsolid (warning)
 }
 
 public static class ThreeMf
@@ -51,9 +53,11 @@ public sealed record ModelNode
     public string? Name { get; init; }
     public ColorRgba? Color { get; init; }                     // null: inherit the parent's
     public Transform3D Placement { get; init; } = Transform3D.Identity;   // relative to the parent
-    public Shape? Shape { get; init; }                         // a part; null for an assembly
+    public Shape? Shape { get; init; }                         // a part; null for an assembly or a mesh
+    public TriangleMesh? Mesh { get; init; }                   // a part of triangles (decision 4801); null for an assembly or a shape
     public ImmutableArray<ModelNode> Children { get; init; } = [];
     public static ModelNode Part(Shape shape, string? name = null, ColorRgba? color = null);
+    public static ModelNode Part(TriangleMesh mesh, string? name = null, ColorRgba? color = null);
     public static ModelNode Assembly(IEnumerable<ModelNode> children, string? name = null, Transform3D? placement = null);
     public Shape ToShape();                                     // the parts placed, as one compound
 }
@@ -94,15 +98,19 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   uncertainty and those bounded by two edges or fewer, slivers (decision 2427), as `Validate` checks a face; an invalid one is a warning (`exchange.invalid-face`) with how many faces and
   the STEP ids of the faces they were read from, on a read that still succeeds. `Step.InvalidFace` and
   `Step.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
-- **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `ShapeMesh` already
-  made, as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: so the bytes written are the mesh a
-  caller checked. A part given as a shape is meshed to `Tolerance`, the most a facet may stand off the surface, a
+- **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `TriangleMesh`
+  (meshing.md, decision 4801), as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: its triangles in
+  its order on its points in its order, each to the format's precision, so the bytes written are the mesh a caller
+  checked, and an imported mesh is written exactly, without meshing a face of it. A shape's mesh is written as
+  `ShapeMesh.ToTriangleMesh()` gives it, its triangles on its shared points. A part given as a shape is meshed to `Tolerance`, the most a facet may stand off the surface, a
   distance in the shapes' unit, and `Angle`, in radians: one meaning (decision 4702; before 0.10 the options held a
   `MeshOptions`, which could be relative to each edge's size). A shape is meshed as drawn and placed last (decision
   4701). A closed solid's mesh is written closed: every point the same numbers in every face meeting it, and 3MF and OBJ
   write a vertex per point of the part, so they are closed by their indices too; glTF keeps a face's normals apart from
   its neighbours' and gives a point's copies one position; STL writes each point's numbers. `Stl.Write` is Kerf's own
-  (decision 4701): binary, or ASCII with LF line ends, each number in single precision.
+  (decision 4701): binary, or ASCII with LF line ends, each number in single precision. glTF writes a mesh part as one
+  primitive on its points, so its normals are shared where its triangles share a point (a shape's faces keep theirs
+  apart: give the writer the shape).
 - **The writer's mark** (decision 4703): `Producer`, "Kerf" by default, null for none, is the binary STL's header
   (never beginning "solid") or the name after `solid`, 3MF's `Application` metadata, glTF's `asset.generator` and OBJ's
   first comment. A 3MF of several bodies is `ThreeMf.Write(items)`, each node a build item and an object named by its
@@ -117,6 +125,29 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   as binary, whatever its first bytes; otherwise its first bytes decide, as OCCT's. A corner that isn't a finite number
   is refused, `exchange.not-finite`, and one past 1e9 is `exchange.out-of-range`, each with its `triangle` value, the
   first such triangle from 1.
+- **STL that can't be read is refused, never read in part** (decision 4802). OCCT's reader stopped at a line of text it
+  couldn't read, or at binary data ending before its count, and kept the triangles before it as a success. Kerf's fails
+  with `exchange.malformed` and the `line` (text, from 1, as an editor counts lines, CR LF or LF) or the first missing
+  `triangle` (binary): a vertex line must be `vertex` and three numbers, each followed by white space, so a word, a
+  decimal comma (`1,5`), a unit (`10mm`) or a line cut short fails; a facet must have its `outer loop`, three vertices,
+  `endloop` and `endfacet` (a fourth vertex, a polygon, fails rather than losing a corner); text ending inside a facet
+  fails. Blank lines between facets are passed over. Text ending without `endsolid` after a whole facet is read, with
+  the warning `exchange.unterminated` and its last `line`, as it may have been cut short there.
+- **A triangle left out is said** (decision 4803). The reader joins corners whose numbers are equal into one point, so
+  a triangle with two corners at one point has no area; it is left out, as OCCT did, but with the warning
+  `exchange.triangles-dropped` (its first `triangle`, from 1 in the data's order, and the `count`; the message names
+  the first ten). A triangle with three corners in a line is kept: it holds the mesh closed through those points. glTF's
+  reader says the same of a triangle with two corners at one node.
+- **No writer writes what Kerf wouldn't read back** (decision 4805): a coordinate further than `Stl.MaxCoordinate` (1e9)
+  from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`.
+- **What the readers pass over is said** (decision 4805): bytes after a binary STL's counted triangles that aren't
+  another binary file (`exchange.trailing-data`, its `bytes`; a count one short leaves 50), a glTF primitive of points
+  or lines (`exchange.primitive-skipped`, its `mesh` and `primitive`), a glTF extension of the looks only
+  (`exchange.extension-ignored`). `-0` and `0` are one point; a Ctrl-Z after `endsolid` ends the text.
+- **A unit without a name** (decision 4804): a STEP length unit converted from another but named `''` is a unit, its
+  lengths converted by its factor, rightly: `FileUnits` holds it as `""`, and the read warns `exchange.unit-unnamed`
+  (`Step.UnitUnnamed`), one for each size of such a unit, naming its parts, with the size as `millimetres`, not
+  `exchange.unit-missing`.
 
 ## Async reading and writing
 
@@ -129,7 +160,7 @@ public static Task<Result<ModelNode>> ReadAsync(string path, …);              
 public static Task<Result> WriteAsync(ModelNode model, Stream stream, StepWriteOptions? options = null, …);    // Step, Gltf, ThreeMf, Obj (two streams)
 public static Task<Result<Shape>> ReadAsync(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default);   // Brep
 public static Task<Result> WriteAsync(Shape shape, Stream stream, BrepWriteOptions? options = null, CancellationToken cancellationToken = default);
-public static Task<Result<ShapeMesh>> ReadAsync(Stream stream, StlReadOptions? options = null, …);              // Stl; Gltf's gives a ModelNode
+public static Task<Result<TriangleMesh>> ReadAsync(Stream stream, StlReadOptions? options = null, …);           // Stl; Gltf's gives a ModelNode
 ```
 
 - **Only the I/O is asynchronous.** A reader reads the stream from its position into memory (in chunks, at most the
@@ -167,11 +198,12 @@ Step.Write(model, file, new StepWriteOptions { Unit = LengthUnit.Millimetre }).G
 ```
 
 ```csharp
-Stl.Write(part.Mesh(new MeshOptions { LinearDeflection = 1e-3 }).Value, stream, new StlWriteOptions { Producer = "Written by my app" });
+Stl.Write(part.Mesh(new MeshOptions { LinearDeflection = 1e-3 }).Value.ToTriangleMesh()!, stream, new StlWriteOptions { Producer = "Written by my app" });
 ```
 
 ```csharp
-Face scanned = Stl.Read(stream).Value;            // one face holding the triangles
+TriangleMesh scanned = Stl.Read(stream).Value;    // the triangles, as the file holds them
+Face face = scanned.ToFace();                     // one face holding them, to model with
 ```
 
 ```csharp
@@ -186,7 +218,7 @@ Brep.Write(shape, stream, new BrepWriteOptions { WithTriangles = false });
 | `STEPCAFControl_Reader` with `XdeDoc_Document` (names, colours, assemblies) | `Step.Read` → `ModelNode` |
 | `STEPControl_Writer`, `STEPCAFControl_Writer`, `STEPControl_StepModelType`, `Interface_Static` settings | `Step.Write` with `StepWriteOptions` |
 | `StepFile_ReadLimits` | `ReadLimits` (one record for all readers) |
-| `StlAPI_Writer`, `RWStl.ReadStream` | `Stl.Write(ShapeMesh)` (Kerf's own writer since 0.10), `Stl.Read` |
+| `StlAPI_Writer`, `RWStl.ReadStream` | `Stl.Write(TriangleMesh)` (Kerf's own writer since 0.10), `Stl.Read` |
 | `RWGltf_CafWriter`, `RWGltf_CafReader` | `Gltf.Write`, `Gltf.Read` |
 | `RW3mf_…Writer` | `ThreeMf.Write` |
 | `RWObj_CafReader` | `Obj.Read` |

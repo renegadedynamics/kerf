@@ -59,7 +59,10 @@ public static class Importers
     /// <see cref="Assembly.Children"/> are its components, each placed by its location, with the product names
     /// as labels and the colours (a shape's own, else its product's); one free shape is returned as it is, several in a
     /// compound of them. <see cref="ImportOptions.Name"/> names the data in the messages ("STEP data" if not given). Data
-    /// that refers to other STEP files is refused, as there is no folder to read them from.
+    /// that refers to other STEP files is refused, as there is no folder to read them from. The root's
+    /// <see cref="ModelShape.FileUnits"/> names the length units the file declares, from which every length was converted to
+    /// millimetres, and the reader's warnings come with it: <c>exchange.unit-missing</c> naming parts that declare none (read
+    /// as millimetres), <c>exchange.unit-unnamed</c> for a unit without a name and <c>exchange.units-mixed</c> for several.
     /// </summary>
     public static Result<ModelShape> ImportStep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -130,6 +133,8 @@ public static class Importers
         }
         var root = read.Value;
         ModelShape model = root.Shape is null && root.Children.IsEmpty ? new Assembly(TopoUtil.EmptyCompound()) : FromModel(root);
+        // The units the file declares, on the root, as the kernel's model has them (Swarf's request 49)
+        model = model.WithFileUnits(root.FileUnits);
         // The reader's warnings come with the model: the entities it had to leave out (the kernel's decision 2308)
         return Result<ModelShape>.Success(model, [.. read.Diagnostics]);
     }
@@ -140,9 +145,9 @@ public static class Importers
         Color? color = node.Color;
         if (node.Shape is { } shape)
             return Leaf(shape, label, color);
-        // A mesh read (glTF): the faces holding only its triangles, as they were read
+        // A mesh read (glTF): a face holding only its triangles, as they were read
         if (node.Mesh is { } mesh)
-            return Leaf(mesh.TriangulatedShape, label, color);
+            return Leaf(mesh.ToFace(), label, color);
         // An assembly placed with a scale, which a shape's placement doesn't take (the kernel's decision 2452): one shape,
         // its parts with the scale made part of their geometry
         if (Math.Abs(Math.Abs(node.Placement.Transformation.ScaleFactor) - 1.0) > 1e-14)
@@ -164,7 +169,9 @@ public static class Importers
     /// <summary>
     /// The model of STL data (binary or ASCII): a <see cref="Sketch"/> of one face holding the triangles, with no surface,
     /// fast to read and to show, as build123d's. <paramref name="modelUnit"/> is the data's unit, scaled to millimetres
-    /// (Blender writes metres).
+    /// (Blender writes metres). The kernel's <c>Stl.Read</c> gives the triangles themselves, a <c>TriangleMesh</c>, whose
+    /// <c>ToFace</c> the sketch holds. Text whose line can't be read fails, naming it (<c>exchange.malformed</c> with its
+    /// <c>line</c>), and a triangle with two corners at one point is left out, said (<c>exchange.triangles-dropped</c>).
     /// </summary>
     public static Result<ModelShape> ImportStl(Stream stream, Unit modelUnit = Unit.Millimeter, ImportOptions? options = null,
                                                CancellationToken cancellationToken = default)
@@ -172,7 +179,7 @@ public static class Importers
         ArgumentNullException.ThrowIfNull(stream);
         var stlOptions = StlOptions(modelUnit, options);
         // The face holding the triangles read, with no surface
-        return Stl.Read(stream, stlOptions, cancellationToken).Map(mesh => ModelShape.For(mesh.TriangulatedShape));
+        return Stl.Read(stream, stlOptions, cancellationToken).Map(mesh => ModelShape.For(mesh.ToFace()));
     }
 
     private static StlReadOptions StlOptions(Unit modelUnit, ImportOptions? options) =>
@@ -198,7 +205,7 @@ public static class Importers
         return Read();
 
         async Task<Result<ModelShape>> Read() =>
-            (await Stl.ReadAsync(stream, stlOptions, cancellationToken).ConfigureAwait(false)).Map(mesh => ModelShape.For(mesh.TriangulatedShape));
+            (await Stl.ReadAsync(stream, stlOptions, cancellationToken).ConfigureAwait(false)).Map(mesh => ModelShape.For(mesh.ToFace()));
     }
 
     /// <summary>The model of an STL file, read asynchronously (see the stream form). A missing file throws at once.</summary>
