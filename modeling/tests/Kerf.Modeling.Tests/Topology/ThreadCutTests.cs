@@ -76,13 +76,33 @@ public class ThreadCutTests
     /// blind 6 mm left-hand and M10 through 12.75 mm; each as the whole cut and as the screw alone. The seven the review
     /// named run always; all 112 with KERF_THREAD_SWEEP=1, as they took most of the suite's time.
     /// </summary>
-    public static TheoryData<int, double, bool> NearTouches() => new()
+    public static TheoryData<int, double, bool> NearTouches()
     {
-        { 2, -1e-6, false }, { 2, -5e-7, false }, { 2, 1e-6, true },
-        { 0, 1e-6, false }, { 0, -2e-6, true },
-        { 1, -2e-6, true },
-        { 3, -1e-6, false },
-    };
+        if (Environment.GetEnvironmentVariable("KERF_THREAD_SWEEP") != "1")
+        {
+            return new()
+            {
+                { 2, -1e-6, false }, { 2, -5e-7, false }, { 2, 1e-6, true },
+                { 0, 1e-6, false }, { 0, -2e-6, true },
+                { 1, -2e-6, true },
+                { 3, -1e-6, false },
+            };
+        }
+
+        var data = new TheoryData<int, double, bool>();
+        for (int which = 0; which < 4; which++)
+        {
+            foreach (double shift in new[] { 3e-7, -3e-7, 5e-7, -5e-7, 1e-6, -1e-6, 1.5e-6, -1.5e-6, 2e-6, -2e-6, 3e-6, -3e-6, 5e-6, -5e-6 })
+            {
+                foreach (bool screwAlone in new[] { false, true })
+                {
+                    data.Add(which, shift, screwAlone);
+                }
+            }
+        }
+
+        return data;
+    }
 
     // Before decision 9602 these gave, on Kerf's integration and on the branch of decision 9601 alike, valid results of the
     // wrong volume with no diagnostic: the blank whole, or with only the core cut, the screw's faces kept as a shell of their
@@ -91,33 +111,6 @@ public class ThreadCutTests
     [MemberData(nameof(NearTouches))]
     public void A_sleeve_whose_corner_is_near_the_blanks_top_is_cut_right_or_fails_with_a_code(int which, double shift, bool screwAlone) =>
         Assert.Null(NearTouch(which, shift, screwAlone));
-
-    /// <summary>All 112 of the review's near touches, only with KERF_THREAD_SWEEP=1.</summary>
-    [Fact]
-    public void Every_near_touch_is_cut_right_or_fails_with_a_code()
-    {
-        if (Environment.GetEnvironmentVariable("KERF_THREAD_SWEEP") != "1")
-        {
-            return;
-        }
-
-        var wrong = new List<string>();
-        for (int which = 0; which < 4; which++)
-        {
-            foreach (double shift in new[] { 3e-7, -3e-7, 5e-7, -5e-7, 1e-6, -1e-6, 1.5e-6, -1.5e-6, 2e-6, -2e-6, 3e-6, -3e-6, 5e-6, -5e-6 })
-            {
-                foreach (bool screwAlone in new[] { false, true })
-                {
-                    if (NearTouch(which, shift, screwAlone) is { } said)
-                    {
-                        wrong.Add(said);
-                    }
-                }
-            }
-        }
-
-        Assert.Empty(wrong);
-    }
 
     // What's wrong with a near touch's cut: null if it's right or fails with a code
     private static string? NearTouch(int which, double shift, bool screwAlone)
