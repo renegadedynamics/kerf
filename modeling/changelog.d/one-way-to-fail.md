@@ -113,14 +113,17 @@
 - **Breaking: edges that don't join fail once, in `Wire.Make`, with `modeling.path-not-joined`** (decision 4114), where
   it threw `ArgumentException` "Edges are disconnected": every `Sweep` form and `Offset` of a curve fail with it.
   **What a caller does:** read the result, or catch `ModelingException`.
-- **Breaking: `Split` and `Project` return results** (decision 4114). `Split` by a face or shell that doesn't reach the
-  object keeps it, or leaves it out, by the side of the face's surface, as before, with the new warning
-  `modeling.not-split` (it was quiet). `Project` projects a sketch's or curve's faces and
+- **Breaking: `Split` and `Project` return results** (decision 4114). `Split` by a face or shell that doesn't divide an object
+  keeps it, or leaves it out, by the side of the face's surface where it lies wholly on one side, as before, with the new
+  warning `modeling.not-split` (it was quiet); where the face's surface meets or passes through it (a face too small, or
+  beside it on its mid-plane), it fails with `modeling.not-split` (Top gave nothing, Bottom and All the whole object,
+  silently). `Project` projects a sketch's or curve's faces and
   edges (it passed over them) and fails with the new `modeling.nothing-projected` where nothing projects from what was
   given (a part's solids, or edges alone), where it gave an empty assembly or curve. **What a caller does:** `.Value`, or
   read the result; project a part's faces.
 - **`MaxFillet`/`MaxChamfer` of no edges throw `ArgumentException`** (it was the kernel's internal argument exception),
-  **`Hollow` too thick for a convex round face fails with the kernel's `offset.too-large`**, naming the face, its radius
+  **a closed `Hollow` of a part (an object holding one solid) is built** (it failed with `result.invalid` "from a solid it
+  made a Shell", where the bare solid worked; older than this branch), **`Hollow` too thick for a convex round face fails with the kernel's `offset.too-large`**, naming the face, its radius
   (the most that fits) as its `limit` value (it said the kernel made no shape, or only that it couldn't be built), and **`Thicken` of zero or not a number throws `ArgumentOutOfRangeException`**
   (it failed with `kernel.invalid-argument`) (decision 4114).
 - **`Selector.For` passes over a selector it found that then doesn't apply** (decision 4101), where it threw: it gives

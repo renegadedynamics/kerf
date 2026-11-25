@@ -244,13 +244,36 @@ public class OneWayToFailTests
         var box = new Box(10, 10, 10);
         Result<Part> halved = Split(box, Plane.XY);
         Assert.Equal(500, halved.Value.Volume, 6);
-        // A finite face that misses the box cuts nothing: kept or left out by its side, as before, but said, where it was quiet
-        var away = new Pos(100, 0, 0) * Face.MakeRect(5, 5);
-        var missed = Split(box, away);
-        Assert.True(missed.IsSuccess);
+        // The box wholly on one side of a finite face's surface: kept, or left out, by that side, as before, but said, where
+        // it was quiet
+        var above = Face.MakeRect(5, 5, Plane.XY.Offset(100));
+        var missed = Split(box, above, Keep.Bottom);
+        Assert.Equal(1000, missed.Value.Volume, 6);
         var warning = Assert.Single(missed.Diagnostics);
         Assert.Equal(ModelingDiagnostics.NotSplit, warning.Code);
         Assert.Equal(2, warning.Shapes.Length);
+        Assert.Contains("doesn't reach the part", warning.Message, StringComparison.Ordinal);
+        Assert.True(Split(box, above, Keep.Top).Value.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData("partly inside", 5.0, 0.0, 4.0)]
+    [InlineData("beside on the mid-plane", 20.0, 0.0, 4.0)]
+    [InlineData("wholly inside", 0.0, 0.0, 2.0)]
+    public void A_split_by_a_face_that_meets_the_part_but_doesnt_divide_it_fails(string where, double x, double y, double size)
+    {
+        // The face's surface passes through the box, but the face doesn't cut it in two: no side of it to keep, whatever is
+        // asked, where Top gave nothing and Bottom and All the whole box, each silently
+        _ = where;
+        var box = new Box(10, 10, 10);
+        var splitter = new Pos(x, y, 0) * Face.MakeRect(size, size);
+        foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
+        {
+            var split = Split(box, splitter, keep);
+            Assert.Equal(ModelingDiagnostics.NotSplit, split.Error!.Code);
+            Assert.Contains("meets the part but doesn't divide it", split.Error.Message, StringComparison.Ordinal);
+            Assert.Equal(2, split.Error.Shapes.Length);
+        }
     }
 
     [Fact]
@@ -275,7 +298,26 @@ public class OneWayToFailTests
         Assert.Equal(global::Kerf.Offsets.OffsetOperations.TooLarge, hollowed.Error!.Code);
         Assert.True(hollowed.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(5, most, 6);
+        Assert.Contains("to or past its centre", hollowed.Error.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentOutOfRangeException>(() => Thicken(Face.MakeRect(5, 5), 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => Solid.Thicken(Face.MakeRect(5, 5), double.NaN));
+    }
+
+    [Fact]
+    public void A_closed_hollow_of_any_single_solid_part_is_built()
+    {
+        // An object holds its solid in a compound, which the kernel's thick solid with no openings made a shell of, failing
+        // "from a solid it made a Shell" for an ordinary box; the solid itself is hollowed now
+        var box = new Box(10, 10, 10);
+        Assert.Equal(1000 - 6 * 6 * 6, Hollow(box, -2).Value.Volume, 6);
+        Assert.Equal(1000 - 6 * 6 * 6, box.Hollow([], -2).Volume, 6);
+        var sphere = new Sphere(5);
+        Assert.Equal(4.0 / 3 * Math.PI * (125 - 27), Hollow(sphere, -2).Value.Volume, 3);
+        var joined = new Box(10, 10, 10) + new Pos(0, 0, 5) * new Cylinder(3, 6);
+        Assert.Single(joined.Solids());
+        var hollowJoined = Hollow(joined, -1);
+        Assert.True(hollowJoined.IsSuccess);
+        Assert.True(hollowJoined.Value.Volume < joined.Volume);
+        Assert.True(hollowJoined.Value.IsValid);
     }
 }

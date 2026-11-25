@@ -187,9 +187,9 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PathNotJoined { get; } = new("modeling.path-not-joined");
 
     /// <summary>
-    /// A warning, not a failure: a face or shell given to <c>Split</c> doesn't reach an object, so nothing of it was cut; it is
-    /// kept whole, or left out, by the side of the splitter's surface it lies on. The object and the splitter are the
-    /// diagnostic's shapes: <c>modeling.not-split</c>.
+    /// A face or shell given to <c>Split</c> doesn't divide an object: a warning where the object lies wholly on one side of
+    /// the splitter's surface (it is kept whole, or left out, by that side), a failure where the surface meets or passes
+    /// through it (no side of it to keep). The object and the splitter are the diagnostic's shapes: <c>modeling.not-split</c>.
     /// </summary>
     public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
 

@@ -247,9 +247,14 @@ public static partial class Shape3DExtensions
             // As Offset's openings: the selection's failure, where the kernel refused the argument
             if (Failures.Foreign(self.Faces().Select(f => (Shape)f), faceList, "face", "to leave open") is { } foreign)
                 throw foreign;
-            // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections
+            // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections. An object holds its
+            // solid in a compound, whose thick solid with no openings the kernel's check reads as "from a solid it made a
+            // Shell": the one solid itself is hollowed, as a bare solid always was
             var options = new OffsetOptions { Tolerance = tolerance, Intersection = true, Join = join };
-            var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The hollow solid");
+            var target = self.AsShape();
+            if (target.Type != ShapeType.Solid && self.Solids() is { Count: 1 } only)
+                target = only[0];
+            var made = ThickSolid(target, faceList, thickness, options, "The hollow solid");
             if (made.TryGetInvalid(out _))
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "An alternative kind may resolve this error.", made);
             if (made.IsFailure && PassedACentre(made))
@@ -270,7 +275,7 @@ public static partial class Shape3DExtensions
                 return (shellShape);
             // With no faces removed, make a watertight solid of the two shells
             var shell1 = (shellShape).Shells()[0];
-            var shell2 = self.Shells()[0];
+            var shell2 = target.Shells()[0];
             // The first can be the outer or inner shell depending on the thickness's sign
             var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
             return Failures.Valid(solid.Fix(), "The hollow solid", "An alternative kind may resolve this error.");
@@ -413,7 +418,7 @@ public static partial class Shape3DExtensions
         if (tightest is not { } bent || -thickness < most - Constants.Tolerance)
             return null;
         return Diagnostic.Error(OffsetOperations.TooLarge, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                   $"The hollow solid is too thick: {Formatting.Number(-thickness)} inwards moves a face of radius {Formatting.Number(most)} past its centre of curvature; the most that fits is {Formatting.Number(most)}."))
+                   $"The hollow solid is too thick: {Formatting.Number(-thickness)} inwards moves a face of radius {Formatting.Number(most)} to or past its centre of curvature; the most that fits is {Formatting.Number(most)}."))
                .WithShapes([bent])
                .WithValue(DiagnosticValue.Limit, most);
     }
