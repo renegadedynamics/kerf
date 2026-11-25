@@ -49,7 +49,9 @@ public class MeshDeflectionWarningTests
     public void A_fillet_torus_of_Bottom_over_its_deflection_gives_the_warning_with_its_figures()
     {
         // data/occ's Bottom at a relative deflection of 0.005: three fillet tori over, by 13O's survey and by their
-        // guards; face 123 the furthest, 1.129 times its deflection
+        // guards, face 123 1.129 times its deflection. Measured on every face once meshed (branch fix/silent-wrongs), ten
+        // more are over, each confirmed by Kerf's distance to the face: a B-spline face, eight small spheres (0.0052 to
+        // 0.0071 off) and a cylinder, face 275, the furthest, 1.458 times
         Shape shape = BrepTools.Cleaned(BRepMeshModelKit.ReadDataOcc("Bottom.brep"));
         Result<ShapeMesh> meshed = Mesher.Mesh(shape, Relative(0.005, 0.5));
 
@@ -57,22 +59,61 @@ public class MeshDeflectionWarningTests
         Diagnostic warning = Assert.Single(meshed.Diagnostics);
         Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
         Assert.Equal(Severity.Warning, warning.Severity);
-        Assert.Equal("3 faces (faces 49, 71, 123) are further from their surfaces than the deflection: the furthest, face 123, is "
-                     + "0.1421 from it, 1.129 times the deflection of 0.1258 (relative mode's for that face). The mesher couldn't refine them further.",
+        Assert.Equal("13 faces (faces 31, 49, 71, 123, 126, 138, 272, 275, 285, 295 and 3 more) are further from their surfaces than the "
+                     + "deflection: the furthest, face 275, is 0.1021 from it, 1.458 times the deflection of 0.07 (relative mode's for that face). "
+                     + "The mesher couldn't refine them further.",
                      warning.Message);
+        Assert.Equal(0.1021, warning.Values.Single(v => v.Name == "largest").Value, 4);
+        Assert.Equal(0.07, warning.Values.Single(v => v.Name == "tolerance").Value, 4);
 
-        // The faces named are the mesh's own, by index, and tori
+        // The faces named are the mesh's own, by index: the three tori among them
         List<Shape> faces = MeshExtraction.Faces(shape);
-        Assert.Equal([faces[49], faces[71], faces[123]], warning.Shapes.ToArray(), ShapeComparer.Same);
-        Assert.All(warning.Shapes, f => Assert.Equal(SurfaceKind.Torus, new FaceSurfaceAdaptor(ShapeCasts.Face(f)).GetType()));
+        foreach (int torusFace in new[] { 49, 71, 123 })
+        {
+            Assert.Contains(faces[torusFace], warning.Shapes.ToArray(), ShapeComparer.Same);
+            Assert.Equal(SurfaceKind.Torus, new FaceSurfaceAdaptor(ShapeCasts.Face(faces[torusFace])).GetType());
+        }
 
-        // The figure is the mesh's: measured from the torus at 13 points a triangle, face 123 is as far as the warning says
+        // The figures are the mesh's: measured from the torus at 13 points a triangle, face 123 is 0.1421 from it, as its
+        // guard says; from the cylinder, face 275 is as far as the warning says
         FaceMesh face = meshed.Value.Faces[123];
         Assert.True(face.Face.IsSame(faces[123]));
         Torus3D torus = new FaceSurfaceAdaptor(face.Face).Torus();
-        double furthest = Furthest(torus, face);
-        Assert.InRange(furthest, 0.1421 * 0.995, 0.1421 * 1.005);
+        Assert.InRange(Furthest(torus, face), 0.1421 * 0.995, 0.1421 * 1.005);
+        FaceMesh side = meshed.Value.Faces[275];
+        Cylinder3D cylinder = new FaceSurfaceAdaptor(side.Face).Cylinder();
+        Assert.InRange(Furthest(cylinder, side), 0.1021 * 0.995, 0.1021 * 1.000001);
     }
+
+    // The furthest distance from the cylinder over each triangle's 12 points on a grid of quarters (its corners left out)
+    // and its centroid
+    private static double Furthest(Cylinder3D cylinder, FaceMesh face)
+    {
+        Point3D o = cylinder.Location;
+        Direction3D z = cylinder.Axis.Direction;
+        double worst = 0;
+        Point3D[] nodes = face.GetNodes();
+        foreach (Kerf.Meshing.Triangle t in face.GetTriangles())
+        {
+            Point3D a = nodes[t.A], b = nodes[t.B], c = nodes[t.C];
+            foreach ((double i, double j, double k) in Quarters)
+            {
+                double x = (i * a.X + j * b.X + k * c.X) / 4 - o.X, y = (i * a.Y + j * b.Y + k * c.Y) / 4 - o.Y, w = (i * a.Z + j * b.Z + k * c.Z) / 4 - o.Z;
+                double h = x * z.X + y * z.Y + w * z.Z;
+                double rx = x - h * z.X, ry = y - h * z.Y, rz = w - h * z.Z;
+                worst = Math.Max(worst, Math.Abs(Math.Sqrt(rx * rx + ry * ry + rz * rz) - cylinder.Radius));
+            }
+        }
+
+        return worst;
+    }
+
+    // The weights, in quarters, of a triangle's points on a grid of quarters, its corners left out, and its centroid
+    private static readonly (double, double, double)[] Quarters =
+    [
+        .. from i in Enumerable.Range(0, 5) from j in Enumerable.Range(0, 5 - i) let k = 4 - i - j where i < 4 && j < 4 && k < 4 select ((double)i, (double)j, (double)k),
+        (4.0 / 3, 4.0 / 3, 4.0 / 3),
+    ];
 
     [Fact]
     public void A_mesh_within_its_deflection_gives_no_warning()
@@ -136,7 +177,9 @@ public class MeshDeflectionWarningTests
         Result<ShapeMesh> serial = Mesher.Mesh(FilletedCylinder(), Relative(0.005, 0.5) with { Parallel = false });
         Diagnostic warning = Assert.Single(parallel.Diagnostics);
         Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
-        Assert.StartsWith("Face 2 is further from its surface than the deflection: 0.05438 from it, 1.005 times the deflection of 0.05412", warning.Message);
+        // The torus's guard reads 1.005 times at its medians' midpoints; the measure of every face's mesh once made (branch
+        // fix/silent-wrongs) finds a triangle's middle 1.021 times out, which Kerf's distance to the face confirms
+        Assert.StartsWith("Face 2 is further from its surface than the deflection: 0.05523 from it, 1.021 times the deflection of 0.05412", warning.Message);
         Assert.Equal(warning.Message, Assert.Single(serial.Diagnostics).Message);
         Assert.Equal(parallel.Value.Triangles.ToArray(), serial.Value.Triangles.ToArray());
         Assert.Equal(parallel.Value.Positions.ToArray(), serial.Value.Positions.ToArray());
