@@ -667,10 +667,8 @@ public static partial class Operations
         // doesn't know (decisions 32710, 32712)
         if (record is not null && openingList.Count > 0)
         {
-            var everyFace = solids.SelectMany(s => s.Faces()).Select(f => (Shape)f).ToList();
-            var result = TopoUtil.MakeCompound(made);
-            if (!record.KeepsAllOf(everyFace.Where(f => !openingList.Contains((Face)f, ShapeComparer<Face>.Same)), result)
-                || !record.NamesEveryPieceOf(everyFace, result))
+            var walls = solids.SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f);
+            if (!record.KeepsAllOf(walls, TopoUtil.MakeCompound(made), everyPiece: true, alsoPiecesOf: openingList.Select(f => (Shape)f)))
                 record = null;
         }
         // A solid's offset or shell rebuilds its faces, which stay their makers'; the rims of its openings are its own

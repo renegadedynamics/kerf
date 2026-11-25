@@ -183,6 +183,44 @@ public class HistoryRecordsTests
     }
 
     [Fact]
+    public void ACylinderShelledWithItsTopAndSideOpenKeepsItsRecord()
+    {
+        // Left is a 2 mm disc: the cylinder's bottom kept, the floor offset inside from it, and the band of its side round
+        // them. The floor's rim lies on the open side, but the floor isn't a piece of it (its middle isn't on it), so the
+        // record stands. By hand: of 3 faces the floor is new; of 3 edges (the bottom's rim, the floor's, and the piece of
+        // the side's seam between them) the floor's rim is new; of 2 vertices, the one where the seam's piece meets it
+        var cylinder = new Cylinder(10, 20);
+        var top = cylinder.Faces().Where(f => f.GeomType == GeomType.Plane).MaxBy(f => f.Center().Z)!;
+        var side = cylinder.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var bottomZ = cylinder.Faces().Where(f => f.GeomType == GeomType.Plane).Min(f => f.Center().Z);
+        var shell = (Part)Ops.Offset(cylinder, -2, new Ops.OffsetOptions { Openings = [top, side] }).Value;
+        Assert.NotNull(shell.History);
+        Assert.Equal(3, shell.Faces().Count);
+        var floor = Assert.Single(shell.Faces(Select.New).Value);
+        Assert.Equal(GeomType.Plane, floor.GeomType);
+        Assert.Equal(bottomZ + 2, floor.Center().Z, 6);
+        Assert.Equal(3, shell.Edges().Count);
+        var rim = Assert.Single(shell.Edges(Select.New).Value);
+        Assert.Equal(bottomZ + 2, rim.Center().Z, 6);
+        Assert.Equal(GeomType.Circle, rim.GeomType);
+        Assert.Equal(2, shell.Vertices().Count);
+        Assert.Equal(bottomZ + 2, Assert.Single(shell.Vertices(Select.New).Value).Center().Z, 6);
+        // The side's band is the side, trimmed: the cylinder's
+        Assert.Contains(shell.FacesMadeBy(cylinder).Value, f => f.GeomType == GeomType.Cylinder);
+        // Even with the floor named nowhere (the bottom's "generated" taken out of the record), it isn't taken for a piece of
+        // the side its rim lies on: a point inside it is off the side
+        var bottom = cylinder.Faces().Where(f => f.GeomType == GeomType.Plane).MinBy(f => f.Center().Z)!;
+        var record = shell.History!;
+        var without = ModelHistory.FromHistory(
+            ShapeHistory.Create(record.ToHistory().Entries.Where(entry => !(entry.Initial.IsSame(bottom) && entry.Kind == ShapeHistoryKind.Generated))),
+            record.Before, record.Brought);
+        Assert.Empty(without.Generated(bottom));
+        var given = ModelHistory.TrackedSubshapes([cylinder.Shape]);
+        Assert.DoesNotContain(given, g => without.Modified(g).Concat(without.Generated(g)).Any(m => m.IsSame(floor)));
+        Assert.True(without.NamesEveryPieceOf(cylinder.Faces().Select(f => (Shape)f), shell.Shape));
+    }
+
+    [Fact]
     public void AShellsRecordThatLeavesAPieceUnnamedIsDropped()
     {
         // The guard Operations.Offset puts on a shell's record: the record without the pieces of the edge between the two

@@ -218,70 +218,116 @@ public sealed class ModelHistory
     /// form (a profile an extrusion or sweep stands on, a face a thickening keeps as one side, the walls a shell keeps), one
     /// the record calls removed, or only generated something, was rebuilt without being named, and the record would call
     /// its rebuilt self new (decision 32710). A shape generated from it isn't it. With <paramref name="everyPiece"/>, each
-    /// piece of them in the result must be named too (<see cref="NamesEveryPieceOf"/>).
+    /// piece in the result of those and of <paramref name="alsoPiecesOf"/> (a shell's openings) must be named too
+    /// (<see cref="NamesEveryPieceOf(IEnumerable{Shape}, Shape)"/>).
     /// </summary>
-    internal bool KeepsAllOf(IEnumerable<Shape> kept, Shape result, bool everyPiece = false)
+    internal bool KeepsAllOf(IEnumerable<Shape> kept, Shape result, bool everyPiece = false, IEnumerable<Shape>? alsoPiecesOf = null)
     {
-        var keptList = kept.ToList();
-        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
-        foreach (var sub in TrackedSubshapes(keptList))
+        var resultSubs = TrackedSubshapes([result]);
+        var keptSubs = TrackedSubshapes(kept);
+        var present = new HashSet<Shape>(resultSubs, ShapeComparer.Same);
+        foreach (var sub in keptSubs)
         {
             if (sub.Type == ShapeType.Solid || present.Contains(sub))
                 continue;
-            if (!Modified(sub).Any(present.Contains))
+            if (!_wrapped.Modified(sub).Any(present.Contains))
                 return false;
         }
-        return !everyPiece || NamesEveryPieceOf(keptList, result);
+        return !everyPiece || NamesEveryPieceOf(alsoPiecesOf is null ? keptSubs : [.. keptSubs, .. TrackedSubshapes(alsoPiecesOf)], resultSubs);
     }
 
     /// <summary>
     /// Whether every vertex, edge and face of <paramref name="result"/> that lies on one of <paramref name="given"/>'s, whole
-    /// or in part, is named by this record: as that shape, or as rebuilt from something given. A piece of what an operation
-    /// was given that the record names nowhere would be called new, and its maker the operation, and
+    /// or in part, is named by this record: as that shape, or as rebuilt or generated from something given. A piece of what
+    /// an operation was given that the record names nowhere would be called new, and its maker the operation, and
     /// <see cref="KeepsAllOf"/> doesn't see it when the record calls the whole removed (an edge between a shell's two
-    /// openings, cut where the walls meet it), or names only another of its pieces (decision 32710). Erring the other way,
-    /// a new shape that merely lies on a given one (a face whose every edge does) drops the record, which is loud, not wrong.
+    /// openings, cut where the walls meet it), or names only another of its pieces (decision 32712). Only what the record
+    /// names nowhere is measured, which is seldom anything: a shape it says was generated is taken at its word. Erring the
+    /// other way, a new shape that merely lies on a given one drops the record, which is loud, not wrong.
     /// </summary>
-    internal bool NamesEveryPieceOf(IEnumerable<Shape> given, Shape result)
+    internal bool NamesEveryPieceOf(IEnumerable<Shape> given, Shape result) =>
+        NamesEveryPieceOf(TrackedSubshapes(given), TrackedSubshapes([result]));
+
+    private bool NamesEveryPieceOf(Shape[] givenSubs, Shape[] resultSubs)
     {
-        var subs = TrackedSubshapes(given).Where(s => s.Type != ShapeType.Solid).ToArray();
-        var named = new HashSet<Shape>(subs, ShapeComparer.Same);
-        foreach (var sub in subs)
-            named.UnionWith(Modified(sub));
-        // The given shapes' loose boxes, so that only those near a shape of the result are measured
-        var boxes = subs.Select(s => s.BoundingBox().Enlarged(OnTolerance)).ToArray();
-        foreach (var piece in TrackedSubshapes([result]))
+        var named = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (var sub in givenSubs)
+        {
+            if (sub.Type == ShapeType.Solid || !IsSupportedType(sub))
+                continue;
+            named.Add(sub);
+            named.UnionWith(_wrapped.Modified(sub));
+            named.UnionWith(_wrapped.Generated(sub));
+        }
+        // The given shapes' loose boxes, each made only when something the record names nowhere is to be measured against
+        // it. A piece lies within what it is a piece of, so only a given shape whose box holds the piece's is measured: the
+        // walls a thickening or a taper generates, which their records don't all name, reach past the profile's box
+        BoundingBox?[]? boxes = null;
+        foreach (var piece in resultSubs)
         {
             if (piece.Type == ShapeType.Solid || named.Contains(piece))
                 continue;
+            boxes ??= new BoundingBox?[givenSubs.Length];
             var box = piece.BoundingBox();
-            for (int i = 0; i < subs.Length; i++)
+            for (int i = 0; i < givenSubs.Length; i++)
             {
-                if (subs[i].Type == piece.Type && boxes[i].Intersects(box) && LiesOn(piece, subs[i]))
+                var sub = givenSubs[i];
+                if (sub.Type != piece.Type)
+                    continue;
+                boxes[i] ??= Margined(sub.BoundingBox());
+                if (Holds(boxes[i]!.Value, box) && LiesOn(piece, sub))
                     return false;
             }
         }
         return true;
     }
 
+    // A given shape's box with room for a piece's loose box to differ from its own a little: the tolerance, and a thousandth
+    // of its size (too much room only measures more)
+    private static BoundingBox Margined(BoundingBox box) =>
+        box.IsEmpty ? box : box.Enlarged(OnTolerance + 1e-3 * box.Min.DistanceTo(box.Max));
+
+    // Whether the box holds the piece's; a piece with no box is measured, erring loud
+    private static bool Holds(BoundingBox box, BoundingBox piece) =>
+        piece.IsEmpty || box.IsEmpty || box.Contains(piece.Min) && box.Contains(piece.Max);
+
     // How near a piece must be to lie on what it came from: ten times the modelling tolerance, as a piece cut from an edge
     // where an intersection meets it can sit a little off it, and catching too much only drops a record (loud)
     private const double OnTolerance = 10 * Constants.Tolerance;
 
     // Whether the result's piece lies on the given shape: a vertex at it, an edge along it (five points of it on it), a face
-    // bounded by edges that all lie on it
+    // bounded by edges that all lie on it and with a point inside it on it too (a disc whose rim lies on a cylinder isn't
+    // a piece of the cylinder)
     private static bool LiesOn(Shape piece, Shape on) => piece.Type switch
     {
-        ShapeType.Vertex => on.DistanceTo(piece) <= OnTolerance,
+        ShapeType.Vertex => ((Vertex)piece).Point.DistanceTo(((Vertex)on).Point) <= OnTolerance,
         ShapeType.Edge => !((Edge)piece).IsDegenerated && EdgeLiesOn((Edge)piece, on),
         ShapeType.Face => TopoUtil.Unique(piece, ShapeType.Edge).Select(e => (Edge)e).Where(e => !e.IsDegenerated).ToList() is { Count: > 0 } edges
-                          && edges.All(e => EdgeLiesOn(e, on)),
+                          && edges.All(e => EdgeLiesOn(e, on))
+                          && (PointInside((Face)piece) is not { } inside || on.DistanceTo(inside) <= OnTolerance),
         _ => false,
     };
 
     private static readonly double[] Samples = [0.5, 0, 1, 0.25, 0.75];
 
     private static bool EdgeLiesOn(Edge edge, Shape on) => Samples.All(t => on.DistanceTo(edge.PositionAt(t)) <= OnTolerance);
+
+    // A point inside the face: its centre, or a point of its surface's parameter range, whichever is on it first; none if
+    // none is (a face only its edges are then tested by, which errs loud)
+    private static Point3D? PointInside(Face face)
+    {
+        try
+        {
+            foreach (var p in (Point3D[])[face.Center(CenterOf.Mass), TopoUtil.FacePosition(face, 0.5, 0.5), TopoUtil.FacePosition(face, 0.25, 0.25),
+                                         TopoUtil.FacePosition(face, 0.75, 0.75), TopoUtil.FacePosition(face, 0.25, 0.75), TopoUtil.FacePosition(face, 0.75, 0.25)])
+                if (TopoUtil.PointOnFace(face, p))
+                    return p;
+        }
+        catch (Exception e) when (e is ModelingException or InvalidOperationException || Failures.IsKernelFailure(e))
+        {
+        }
+        return null;
+    }
 
     /// <summary>
     /// This record extended with the knowledge that <paramref name="before"/> was rebuilt into
