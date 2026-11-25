@@ -320,6 +320,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `geometry.intersection-failed` | `Intersect` | The intersection couldn't be computed |
 | `geometry.curve-in-surface`, `geometry.curves-overlap` | `Intersect` (warnings) | A stretch in common, which isn't a point |
 | `construction.failed` | `Primitives`, `ShapeFactory` | A primitive or shape the engine couldn't build, with no status |
+| `construction.curves-apart` | `Edge.FromCurves` | A curve on a surface strays from the edge's curve past its tolerance; value `largest` |
 | `construction.degenerate-polygon` | `Wire.Polygon` | The points coincide |
 | `construction.sweep-failed` | `Sweeps` | A sweep failed with no status |
 | `construction.not-solid` | `Sweeps.Sweep` | Closed profiles, but the sweep couldn't be closed into a solid |
