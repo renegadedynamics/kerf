@@ -580,6 +580,23 @@ public static class BooleanVolumes
             // side of the other input, so it's at least as far from the point as the other input's boundary is, and the
             // point is asked only if that's deep
             bool onResult = inResult == Containment.On;
+            if (onResult && expected != 0 && !empty && result.Deep(point, 2 * (shared.InputTolerance + fuzzyValue) + Tolerances.Confusion))
+            {
+                // On the result's boundary by its parameters or its classifier, but not in 3D: a face's 2D classifier can hold
+                // a point it shouldn't (a sphere's degenerate face at its pole held a point 18.75 from the result, and refused a
+                // right cut), so the boundary is believed only where the point is within the inputs' tolerances of it. A point
+                // held so is classified against the result after all; one the classifier put on it says nothing
+                if (!pointHeld[k])
+                {
+                    continue;
+                }
+                inResult = result.Quick(point);
+                onResult = inResult == Containment.On;
+                if (onResult)
+                {
+                    continue;
+                }
+            }
             bool disagrees = inResult == Containment.Unknown || expected switch
             {
                 0 => !onResult,
