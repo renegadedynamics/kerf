@@ -553,6 +553,9 @@ public static partial class SolidExtensions
             if (furthest is { } f && f.Measured.Largest > Constants.Tolerance)
                 Warnings.Warn(outline.Approximate(result.Value, f.Wire, f.Measured, f.VolumeError, deviationLimit, lofted));
         }
+        // The outline's offsets it was checked against, where one was only near its distance: said once
+        if (outline.ApproximateOffset is { } approximate)
+            Warnings.Warn(approximate with { Message = $"The taper was checked against an offset of its outline that isn't exact. {approximate.Message}" });
         return result.Value;
     }
 

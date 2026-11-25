@@ -71,6 +71,14 @@ public static class OffsetOperations
     /// joins instead, which passed its checks: <c>offset.join-changed</c>.</summary>
     public static DiagnosticCode JoinChanged { get; } = new("offset.join-changed");
 
+    /// <summary>
+    /// A warning: an offset in the plane is near its distance, not exact, as a polyline stood in for an edge (not a line or a
+    /// circle) bending tighter than the distance on the side offset to: <c>offset.approximate</c>. Its values are
+    /// <c>largest</c>, the furthest a point of the offset was measured from its distance, <c>distance</c>, and
+    /// <c>deflection</c>, the polyline's: a thousandth of the distance, or a hundredth where that finer polyline failed.
+    /// </summary>
+    public static DiagnosticCode Approximate { get; } = new("offset.approximate");
+
     /// <summary>The distance passes a centre a face curves about, where its offset turns inside out: a face thickened towards
     /// its axis or centre by its radius or more (the message says the most that fits), or an offset or wall that still holds
     /// such a face, carrying it: <c>offset.too-large</c>. A face thickened carries the radius as its
@@ -255,8 +263,8 @@ public static class OffsetOperations
                     ? new MakeWireOffset((Face)s, options.Join, options.Open)
                     : new MakeWireOffset((Wire)s, options.Join, options.Open);
                 offset.Perform(distance);
-                return MakerOutcome.Done(offset, [s], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
-                    "The offset in the plane couldn't be built: the shape may not be planar, or the distance too large."));
+                return StoodIn(MakerOutcome.Done(offset, [s], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
+                    "The offset in the plane couldn't be built: the shape may not be planar, or the distance too large.")), offset, distance);
             }, Failure, checkedAs: options.CheckResult ? "The offset's result" : null);
         }
     }
@@ -285,10 +293,28 @@ public static class OffsetOperations
                 offset.Init(plane, options.Join, options.Open);
                 offset.AddWire(w);
                 offset.Perform(distance);
-                return MakerOutcome.Done(offset, [w], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
-                    "The offset in the plane couldn't be built: the distance may be too large."));
+                return StoodIn(MakerOutcome.Done(offset, [w], () => Refused(offset) ?? Diagnostic.Error(new DiagnosticCode("offset.not-planar"),
+                    "The offset in the plane couldn't be built: the distance may be too large.")), offset, distance);
             }, Failure, checkedAs: options.CheckResult ? "The offset's result" : null);
         }
+    }
+
+    // The outcome with the warning Approximate, where a polyline stood in for edges bending tighter than the distance: the
+    // offset is right to a part in a thousand of the distance, or a hundred, and not exact, which a caller must be told
+    // (decision 1980 and this branch's) until the exact offset is made there
+    private static EngineOutcome StoodIn(EngineOutcome outcome, MakeWireOffset offset, double distance)
+    {
+        if (!outcome.IsDone || offset.StoodIn is not { } stood)
+        {
+            return outcome;
+        }
+
+        double d = Math.Abs(distance);
+        string message = FormattableString.Invariant(
+            $"The offset in the plane is near its distance, not exact: where an edge bends tighter than {d:G6}, the distance, a polyline stands in for it, so the offset there is up to {stood.Deviation:G3} from its distance ({100 * stood.Deviation / d:G2}% of it). Kerf doesn't yet make the exact offset past a curve's tightest bend.");
+        Diagnostic warning = Diagnostic.Warning(Approximate, message)
+            .WithValue("largest", stood.Deviation).WithValue("distance", d).WithValue("deflection", stood.Deflection);
+        return outcome with { Warnings = [warning] };
     }
 
     // Why the planar offset refused the parallel it made (not at its distance, or crossing itself), or null
