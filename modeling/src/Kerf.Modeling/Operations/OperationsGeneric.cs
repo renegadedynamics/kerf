@@ -875,8 +875,10 @@ public static partial class Operations
                 for (int n = 0; n < pieces.Count; n++)
                 {
                     var piece = pieces[n];
-                    // The solid named as a caller would find it: "the second solid of the part"
-                    var what = pieces.Count == 1 ? ObjectWord(obj) : $"the {Ordinal(n)} {TopoUtil.KindName(piece).ToLowerInvariant()} of {ObjectWord(obj)}";
+                    // The solid named by where it is, as a maker finds it ("the solid at (30, 0, 0) of the part"): the order of a
+                    // part's solids follows how they were built, not anything a maker sees
+                    var what = pieces.Count == 1 ? ObjectWord(obj)
+                        : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.Bounds().Center())} of {ObjectWord(obj)}";
                     var (top, bottom) = splitBoth(piece);
                     // Divided, but with every piece on one side: a closed splitter (a sphere's face) or one that curls round has
                     // no top or bottom, so which pieces to keep can't be told
@@ -917,12 +919,6 @@ public static partial class Operations
         }
         return OfInputDimension(objectList, newObjects);
     }
-
-    private static string Ordinal(int index) => index switch
-    {
-        0 => "first", 1 => "second", 2 => "third", 3 => "fourth", 4 => "fifth",
-        _ => $"{index + 1}th",
-    };
 
     // "the part", "the sketch", "the curve": an object by its dimension, as a caller names it
     private static string ObjectWord(Shape obj) => TopoUtil.Dim(obj) switch

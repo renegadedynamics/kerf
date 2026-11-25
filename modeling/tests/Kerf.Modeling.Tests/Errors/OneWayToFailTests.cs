@@ -396,8 +396,8 @@ public class OneWayToFailTests
     {
         // A face across the first box only: the second isn't divided
         var split = Split(TwoBoxes, Face.MakeRect(12, 12), Keep.Top);
-        // Named by its place in the part, and carried, so a caller can find it: the box at x = 30
-        Assert.Matches("the (first|second) solid of the part", split.Error!.Message);
+        // Named by where it is, and carried, so a maker can find it: the box at x = 30
+        Assert.Contains("the solid at (30, 0, 0) of the part", split.Error!.Message, StringComparison.Ordinal);
         Assert.Equal(30, split.Error.Shapes[0].Center().X, 6);
     }
 

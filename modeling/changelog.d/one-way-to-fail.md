@@ -120,7 +120,7 @@
   silently). Each solid of a part is judged alone, as a list of them is, and a curved splitter that doesn't divide a solid
   fails, as its surface's sides can't be told reliably (decision 4116). A splitter that divides a solid but leaves every
   piece on one side (a closed one, a sphere's face) fails with `modeling.not-split` too, where `Keep.Bottom` gave nothing
-  (older than this branch), and the words name which solid of a part (decision 4117).
+  (older than this branch), and the words name which solid of a part by where it is, "the solid at (30, 0, 0)" (decision 4117).
 - **`Hollow` of a part holding loose faces, shells or curves beside its solids fails with `modeling.mixed-dimensions`**,
   and an opening that is no solid's face with `modeling.foreign-selection` (decision 4117), where both were dropped
   without a word. `Project` projects a sketch's or curve's faces and
