@@ -252,8 +252,15 @@ public static partial class Shape3DExtensions
             // Shell": the one solid itself is hollowed, as a bare solid always was
             var options = new OffsetOptions { Tolerance = tolerance, Intersection = true, Join = join };
             var target = self.AsShape();
-            if (target.Type != ShapeType.Solid && self.Solids() is { Count: 1 } only)
-                target = only[0];
+            var solids = self.Solids();
+            if (target.Type != ShapeType.Solid && solids.Count > 1)
+            {
+                // A part of several solids: each hollowed as it would be alone, with its own openings, the results together
+                var hollowed = solids.Select(solid => (Shape)solid.Hollow(faceList.Where(f => solid.Faces().Any(o => o.IsSame(f))), thickness, tolerance, kind)).ToList();
+                return TopoUtil.MakeCompoundOf(hollowed);
+            }
+            if (target.Type != ShapeType.Solid && solids.Count == 1)
+                target = solids[0];
             var made = ThickSolid(target, faceList, thickness, options, "The hollow solid");
             if (made.TryGetInvalid(out _))
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "An alternative kind may resolve this error.", made);

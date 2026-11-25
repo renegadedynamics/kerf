@@ -117,7 +117,8 @@
   keeps it, or leaves it out, by the side of the face's surface where it lies wholly on one side, as before, with the new
   warning `modeling.not-split` (it was quiet); where the face's surface meets or passes through it (a face too small, or
   beside it on its mid-plane), it fails with `modeling.not-split` (Top gave nothing, Bottom and All the whole object,
-  silently). `Project` projects a sketch's or curve's faces and
+  silently). Each solid of a part is judged alone, as a list of them is, and a curved splitter that doesn't divide a solid
+  fails, as its surface's sides can't be told reliably (decision 4116). `Project` projects a sketch's or curve's faces and
   edges (it passed over them) and fails with the new `modeling.nothing-projected` where nothing projects from what was
   given (a part's solids, or edges alone), where it gave an empty assembly or curve. **What a caller does:** `.Value`, or
   read the result; project a part's faces.

@@ -830,10 +830,13 @@ public static partial class Operations
 
     /// <summary>The objects split by a face or shell, keeping the pieces on top of it, beneath it, or both.</summary>
     /// <returns>
-    /// As the plane's form. Where the face or shell doesn't divide an object: if the object lies wholly on one side of the
-    /// splitter's surface, it is kept whole, or left out, by that side, with the warning
-    /// <see cref="ModelingDiagnostics.NotSplit"/> naming both; if the surface meets or passes through it (the face too small,
-    /// or beside it), there is no side of it to keep, and the split fails with <see cref="ModelingDiagnostics.NotSplit"/>.
+    /// As the plane's form, judged solid by solid (a part and a list of the same solids give one answer). Where the face or
+    /// shell doesn't divide a solid: for a planar splitter, a solid lying wholly on one side of its plane (touching it
+    /// included) is kept whole, or left out, by that side, with the warning <see cref="ModelingDiagnostics.NotSplit"/> naming
+    /// both, and one the plane passes through (the face too small, or beside it) fails with
+    /// <see cref="ModelingDiagnostics.NotSplit"/>, as there is no side of it to keep; a curved splitter must divide every solid
+    /// it's given, and fails with <see cref="ModelingDiagnostics.NotSplit"/> where it doesn't, as the sides of its surface
+    /// can't be told reliably.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="objects"/> or <paramref name="bisectBy"/> is null.</exception>
     public static Result<ModelShape> Split(IEnumerable<Shape> objects, IShape2D bisectBy, Keep keep = Keep.Top)
@@ -861,29 +864,36 @@ public static partial class Operations
         {
             if (splitter is { } by && !TopoUtil.IsNothing(obj))
             {
-                // A face or shell judged by what the split did: an object it divides is split as asked. One it doesn't divide
-                // but meets or straddles (the splitter's surface passes through it, the face too small or beside it) has no side
-                // to keep, so it fails rather than be dropped or kept as if split; one wholly on a side of the surface is kept
-                // whole, or left out, by that side, with a warning that nothing was cut
-                var (top, bottom) = splitBoth(obj);
-                if (top.Count + bottom.Count <= TopoUtil.TopLevelShapes(TopoUtil.Downcast(obj)).Count)
+                // A face or shell is judged by what the split did, solid by solid (each top-level shape of the object), so a
+                // part and a list of the same solids give one answer: a piece it divides is split as asked. One it doesn't
+                // divide has no side to keep where the splitter's surface passes through it, or where the splitter is curved
+                // (whose surface's sides can't be told reliably): that fails, never dropped or kept as if split. One wholly on a
+                // side of a planar splitter's plane (touching it included) is kept whole, or left out, by that side, with a
+                // warning that nothing was cut
+                var what = ObjectWord(obj);
+                var planar = PlaneOf(by);
+                foreach (var piece in TopoUtil.TopLevelShapes(TopoUtil.Downcast(obj)))
                 {
-                    var what = ObjectWord(obj);
-                    if (MeetsSurfaceOf(obj, by))
-                        throw Failures.Expected(ModelingDiagnostics.NotSplit,
-                            $"The face or shell to split by meets {what} but doesn't divide it, so there is no side of it to keep: make the splitter reach right across, or split by a plane.",
-                            shapes: [obj, by]);
-                    Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.NotSplit,
-                        $"The face or shell to split by doesn't reach {what}, so nothing of it was cut: it is kept whole on the side of the splitter's surface it lies on, or left out if that's the side not kept.")
-                        .WithShapes([obj, by]));
+                    var (top, bottom) = splitBoth(piece);
+                    if (top.Count + bottom.Count <= 1)
+                    {
+                        if (planar is not { } plane || PlaneDivides(piece, plane))
+                            throw Failures.Expected(ModelingDiagnostics.NotSplit,
+                                planar is null
+                                    ? $"The curved face or shell to split by doesn't divide {what}, so there is no side of it to keep: a curved splitter must cut right through each solid it's given."
+                                    : $"The face or shell to split by meets {what} but doesn't divide it, so there is no side of it to keep: make the splitter reach right across, or split by a plane.",
+                                shapes: [piece, by]);
+                        Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.NotSplit,
+                            $"The face or shell to split by doesn't reach {what}, so nothing of it was cut: it is kept whole on the side of the splitter's plane it lies on, or left out if that's the side not kept.")
+                            .WithShapes([piece, by]));
+                    }
+                    newObjects.AddRange(keep switch
+                    {
+                        Keep.Bottom => bottom,
+                        Keep.Top => top,
+                        _ => [.. top, .. bottom],
+                    });
                 }
-                newObjects.AddRange(keep switch
-                {
-                    Keep.Both => [.. top, .. bottom],
-                    Keep.Bottom => bottom,
-                    Keep.Top => top,
-                    _ => split(obj),
-                });
                 continue;
             }
             // A side with nothing on it adds nothing
@@ -908,19 +918,23 @@ public static partial class Operations
         _ => $"the {TopoUtil.KindName(obj).ToLowerInvariant()}",
     };
 
-    // Whether the surface a splitter lies on passes through an object: for a planar face or shell, whether its whole plane
-    // divides it (an object that only touches the plane, a line ending on it, lies on a side); else whether the splitter
-    // reaches it at all
-    private static bool MeetsSurfaceOf(Shape obj, Shape splitter)
+    // The one plane a planar face or shell lies in, or null for a curved splitter (or faces in several planes)
+    private static Plane? PlaneOf(Shape splitter)
     {
         var faces = splitter.Faces();
-        if (faces.Count > 0 && faces.All(f => f.IsPlanar is not null) && new Plane(faces[0]) is var plane
-            && faces.All(f => Math.Abs(plane.ToLocalCoords(f.Center()).Z) <= Constants.Tolerance && new Plane(f).ZDir.Cross(plane.ZDir).Magnitude <= 1e-9))
-        {
-            var (top, bottom) = obj.SplitBoth(plane);
-            return top.Count > 0 && bottom.Count > 0;
-        }
-        return obj.DistanceTo(splitter) <= Constants.Tolerance;
+        if (faces.Count == 0 || faces.Any(f => f.IsPlanar is null))
+            return null;
+        var plane = new Plane(faces[0]);
+        return faces.All(f => Math.Abs(plane.ToLocalCoords(f.Center()).Z) <= Constants.Tolerance && new Plane(f).ZDir.Cross(plane.ZDir).Magnitude <= 1e-9)
+            ? plane : null;
+    }
+
+    // Whether a plane passes through a solid: its whole plane divides it (one only touching it, a line ending on it, lies on
+    // a side)
+    private static bool PlaneDivides(Shape piece, Plane plane)
+    {
+        var (top, bottom) = piece.SplitBoth(plane);
+        return top.Count > 0 && bottom.Count > 0;
     }
 
     // ---- sweep ----

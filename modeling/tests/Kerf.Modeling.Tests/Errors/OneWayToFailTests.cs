@@ -320,4 +320,53 @@ public class OneWayToFailTests
         Assert.True(hollowJoined.Value.Volume < joined.Volume);
         Assert.True(hollowJoined.Value.IsValid);
     }
+
+    // ---- round 5: each solid judged alone, curved splitters must divide, several solids hollowed ----
+
+    private static Part TwoBoxes => new Box(10, 10, 10) + new Pos(30, 0, 0) * new Box(10, 10, 10);
+
+    [Theory]
+    [InlineData(0.0, 12.0)]
+    [InlineData(10.0, 32.0)]
+    public void A_part_and_a_list_of_its_solids_split_alike(double x, double width)
+    {
+        // A face on z = 0 across the first box only, or across it and partly into the second: the second isn't divided
+        // and the plane passes through it, so no side of it can be kept, where Top quietly dropped it
+        var part = TwoBoxes;
+        Assert.Equal(2, part.Solids().Count);
+        var face = new Pos(x, 0, 0) * Face.MakeRect(width, 12);
+        foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
+        {
+            var asPart = Split(part, face, keep);
+            var asList = Split(part.Solids().Select(s => (Shape)s), face, keep);
+            Assert.Equal(ModelingDiagnostics.NotSplit, asPart.Error!.Code);
+            Assert.Equal(ModelingDiagnostics.NotSplit, asList.Error!.Code);
+        }
+        // A face right across both divides both
+        Assert.Equal(1000, Split(part, new Pos(15, 0, 0) * Face.MakeRect(50, 12), Keep.Top).Value.Volume, 6);
+    }
+
+    [Fact]
+    public void A_curved_splitter_that_doesnt_divide_fails_whatever_is_kept()
+    {
+        var box = new Box(10, 10, 10);
+        var inside = new Cylinder(3, 4).Faces().Where(GeomType.Cylinder)[0];
+        foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both, Keep.All })
+        {
+            var split = Split(box, inside, keep);
+            Assert.Equal(ModelingDiagnostics.NotSplit, split.Error!.Code);
+            Assert.Contains("a curved splitter must cut right through", split.Error.Message, StringComparison.Ordinal);
+        }
+        // One right through divides it, as before
+        var through = new Cylinder(3, 20).Faces().Where(GeomType.Cylinder)[0];
+        Assert.True(Split(box, through, Keep.Both).Value.Solids().Count == 2);
+    }
+
+    [Fact]
+    public void A_part_of_several_solids_is_hollowed_solid_by_solid()
+    {
+        var hollowed = Hollow(TwoBoxes, -2);
+        Assert.Equal(2 * (1000 - 6 * 6 * 6), hollowed.Value.Volume, 6);
+        Assert.Equal(2, hollowed.Value.Solids().Count);
+    }
 }
