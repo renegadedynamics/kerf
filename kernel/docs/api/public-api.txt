@@ -2270,6 +2270,7 @@ public static class Kerf.Geometry.GeometryOperations
   public static DiagnosticCode ApproximationFailed { get; }
   public static DiagnosticCode ConstructionFailed { get; }
   public static DiagnosticCode ConversionFailed { get; }
+  public static DiagnosticCode ConversionInexact { get; }
   public static DiagnosticCode InterpolationFailed { get; }
   public static DiagnosticCode IntersectionFailed { get; }
   public static DiagnosticCode NotConnected { get; }

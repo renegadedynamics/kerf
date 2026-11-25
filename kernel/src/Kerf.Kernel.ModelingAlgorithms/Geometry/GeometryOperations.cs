@@ -36,6 +36,13 @@ public static partial class GeometryOperations
     /// <summary>The curve couldn't be converted: <c>geometry.conversion-failed</c>.</summary>
     public static DiagnosticCode ConversionFailed { get; } = new("geometry.conversion-failed");
 
+    /// <summary>
+    /// No approximation of the curve within the tolerance was found, checked densely, even piece by piece:
+    /// <c>geometry.conversion-inexact</c>, with the largest distance found as its value <c>largest</c> and the tolerance
+    /// as <c>tolerance</c>.
+    /// </summary>
+    public static DiagnosticCode ConversionInexact { get; } = new("geometry.conversion-inexact");
+
     /// <summary>The intersection couldn't be computed: <c>geometry.intersection-failed</c>.</summary>
     public static DiagnosticCode IntersectionFailed { get; } = new("geometry.intersection-failed");
 
@@ -242,6 +249,15 @@ public static partial class GeometryOperations
         }
 
         /// <summary>The curve as a B-spline: exactly where OCCT can, else approximated within the options.</summary>
+        /// <remarks>
+        /// An approximation keeps the curve's parameter, and is checked against the curve at the same parameter at points
+        /// spread densely along each of its spans and the curve's own. Where the whole curve's doesn't come within the
+        /// tolerance (OCCT's approximation of a long offset curve can run out of segments and stop short of it, saying
+        /// nothing), the curve is approximated piece by piece, between its own breaks of continuity and then halves of
+        /// those, and the pieces joined, each as smooth to the next as the approximation's continuity, or the curve
+        /// itself at that point, allows. Where even that doesn't come within the tolerance, the conversion fails with
+        /// <see cref="ConversionInexact"/>, never returning a curve further off than asked.
+        /// </remarks>
         public Result<BSplineCurve3D> ToBSpline(ConversionOptions? options = null)
         {
             KernelArgumentNullException.ThrowIfNull(curve);
@@ -264,10 +280,7 @@ public static partial class GeometryOperations
                 {
                     return Result<BSplineCurve3D>.Failure(Diagnostic.Error(ConversionFailed, "An unbounded curve can't be converted to a B-spline."));
                 }
-                var approx = new ApproxCurve(source, options.Tolerance, options.Continuity, options.MaxSegments, options.MaxDegree);
-                return approx.HasResult && approx.Curve() is { } result
-                    ? result
-                    : Result<BSplineCurve3D>.Failure(Diagnostic.Error(ConversionFailed, $"The curve couldn't be approximated within {options.Tolerance}."));
+                return CheckedApproximation.Of(source, options);
             });
         }
 

@@ -349,8 +349,9 @@ internal static class OneD
                 MaxDegree = 9,
                 ForceApproximation = true,
             };
-            if (!trimmed.ToBSpline(options).TryGetValue(out var spline))
-                throw new InvalidOperationException("2D offset curve could not be converted to a spline");
+            // An offset the kernel can't approximate within the tolerance fails with its code
+            // (geometry.conversion-inexact), rather than replacing it with a curve further off
+            var spline = Failures.Get(trimmed.ToBSpline(options), () => "offset curve as a B-spline");
             var made = Failures.Get(Edge.FromCurve(spline), () => "edge");
             // The curve is stored without the placement or direction of its edge
             var placed = made.Located(edge.Placement);
