@@ -80,8 +80,9 @@ public class MeshToleranceTests
         Assert.True(worst > tolerance, $"The extrusion now keeps to {tolerance}: {worst}");
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
         Assert.Equal(tolerance, Value(warning, "tolerance"), 15);
-        // The figure is the mesh's: at least what the independent measure finds, and not much more
-        Assert.InRange(Value(warning, "largest"), 0.98 * worst, 1.1 * worst);
+        // The bound is never under what the independent measure finds, and the furthest point measured is about it
+        Assert.True(Value(warning, "largest") >= worst * (1 - 1e-6), $"{Value(warning, "largest")} for {worst}");
+        Assert.InRange(Value(warning, "measured"), 0.95 * worst, 1.05 * worst);
     }
 
     [Fact]
@@ -90,9 +91,11 @@ public class MeshToleranceTests
         // Found by measuring every triangle: 1.037 times its tolerance of 0.01, which a sample of 600 triangles had missed
         var made = Meshed(Vase(), 0.01);
         var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
-        double largest = Value(warning, "largest");
-        Assert.InRange(largest, 0.0101, 0.0110);
-        Assert.InRange(Worst(made.Value, ToFace), 0.98 * largest, largest * (1 + 1e-6));
+        double measured = Value(warning, "measured");
+        Assert.InRange(measured, 0.0101, 0.0110);
+        double worst = Worst(made.Value, ToFace);
+        Assert.InRange(worst, 0.95 * measured, 1.05 * measured);
+        Assert.True(Value(warning, "largest") >= worst * (1 - 1e-6));
     }
 
     private static Shape Vase()
@@ -101,6 +104,47 @@ public class MeshToleranceTests
             Edge.MakeLine(new Point3D(6, 0, 20), new Point3D(0, 0, 20)), Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(0, 0, 0)),
             Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0))]);
         return Revolve([Face.Make(profile)], Axis.Z, 360).Value.Shape;
+    }
+
+    // The review's cases, meshed at Swarf's angle of 0.1: two over their tolerance by a little, between the seven points the
+    // first measure took, and a box's corner spheres it overstated (decision 10209)
+    private static Result<ShapeMesh> Fine(Shape shape, double tolerance) =>
+        shape.Mesh(new MeshOptions { LinearDeflection = tolerance, AngularDeflection = 0.1, Relative = false });
+
+    [Theory]
+    [InlineData("duct", 0.01)]
+    [InlineData("filleted cylinder", 0.001)]
+    public void A_mesh_a_little_over_between_samples_warns(string name, double tolerance)
+    {
+        Shape shape = name == "duct"
+            ? Solid.MakeLoft([Wire.MakeCircle(10), Wire.MakePolygon([new Point3D(8, 8, 20), new Point3D(-8, 8, 20), new Point3D(-8, -8, 20), new Point3D(8, -8, 20)])])
+            : FilletedCylinder();
+        var made = Fine(shape, tolerance);
+        double worst = Worst(made.Value, ToFace, Math.Max(1, made.Value.TriangleCount / 20000));
+        var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
+        // Never understated: at least the independent measure, and the furthest point measured past the tolerance too
+        Assert.True(Value(warning, "largest") >= worst * (1 - 1e-6), $"{Value(warning, "largest")} for {worst}");
+        Assert.True(Value(warning, "measured") > tolerance);
+    }
+
+    private static Shape FilletedCylinder()
+    {
+        var cylinder = new Cylinder(10, 20);
+        return Fillet(cylinder, cylinder.Edges().Where(GeomType.Circle).GroupBy(Axis.Z).Last(), 1).Value.Shape;
+    }
+
+    [Theory]
+    [InlineData(0.002)]
+    [InlineData(0.00242)]
+    [InlineData(0.002662)]
+    public void A_filleted_boxs_corner_spheres_within_their_tolerance_say_nothing(double tolerance)
+    {
+        // A sphere's triangle is bounded exactly, R less the least distance from the centre: the first bound, a tangent plane,
+        // said 1.37 times too much
+        var box = new Box(30, 20, 10);
+        var made = Fine(Fillet(box, box.Edges(), 2).Value.Shape, tolerance);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code.Value == Code);
+        Assert.InRange(Worst(made.Value, ToFace, Math.Max(1, made.Value.TriangleCount / 4000)), 0, tolerance);
     }
 
     public static TheoryData<string, double> Holding => new()
@@ -116,7 +160,7 @@ public class MeshToleranceTests
 
     [Theory]
     [MemberData(nameof(Holding))]
-    public void A_mesh_that_keeps_to_its_tolerance_says_nothing(string name, double tolerance)
+    public void A_mesh_that_keeps_to_its_tolerance_isnt_said_to_be_over_it(string name, double tolerance)
     {
         // Each surface's distance in closed form where it has one, else Kerf's distance to the face, on every triangle or,
         // for the larger meshes, a spread of them
@@ -141,7 +185,14 @@ public class MeshToleranceTests
         };
         var made = Meshed(shape, tolerance);
         Assert.True(made.IsSuccess);
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code.Value == Code);
+        // Nothing said, or, where the furthest point is within a part in a thousand of the tolerance and the bound can't
+        // confirm it (the S at 0.001, 0.9989 times), only that it couldn't be confirmed: its furthest point within
+        if (made.Diagnostics.FirstOrDefault(d => d.Code.Value == Code) is { } warning)
+        {
+            Assert.Contains("couldn't be confirmed within the deflection", warning.Message);
+            Assert.InRange(Value(warning, "measured"), 0.99 * tolerance, tolerance);
+            Assert.InRange(Value(warning, "largest"), tolerance, 1.01 * tolerance);
+        }
         int step = distance == ToFace ? Math.Max(1, made.Value.TriangleCount / 3000) : 1;
         Assert.InRange(Worst(made.Value, distance, step), 0, tolerance);
     }

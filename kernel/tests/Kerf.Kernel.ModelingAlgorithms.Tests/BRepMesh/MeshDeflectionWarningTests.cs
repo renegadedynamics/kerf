@@ -49,9 +49,10 @@ public class MeshDeflectionWarningTests
     public void A_fillet_torus_of_Bottom_over_its_deflection_gives_the_warning_with_its_figures()
     {
         // data/occ's Bottom at a relative deflection of 0.005: three fillet tori over, by 13O's survey and by their
-        // guards, face 123 1.129 times its deflection. Measured on every face once meshed (branch fix/silent-wrongs), ten
-        // more are over, each confirmed by Kerf's distance to the face: a B-spline face, eight small spheres (0.0052 to
-        // 0.0071 off) and a cylinder, face 275, the furthest, 1.458 times
+        // guards, face 123 1.129 times its deflection. Bounded on every face once meshed (decisions 10201, 10209), more are
+        // over or can't be confirmed within: a cylinder, face 275, the furthest, a point of it 1.458 times out, confirmed by
+        // Kerf's distance to the face, and faces the bound can't confirm within (a B-spline face whose second derivative
+        // runs to 1e5 on a short knot span, its points within)
         Shape shape = BrepTools.Cleaned(BRepMeshModelKit.ReadDataOcc("Bottom.brep"));
         Result<ShapeMesh> meshed = Mesher.Mesh(shape, Relative(0.005, 0.5));
 
@@ -59,11 +60,10 @@ public class MeshDeflectionWarningTests
         Diagnostic warning = Assert.Single(meshed.Diagnostics);
         Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
         Assert.Equal(Severity.Warning, warning.Severity);
-        Assert.Equal("13 faces (faces 31, 49, 71, 123, 126, 138, 272, 275, 285, 295 and 3 more) are further from their surfaces than the "
-                     + "deflection: the furthest, face 275, is 0.1021 from it, 1.458 times the deflection of 0.07 (relative mode's for that face). "
-                     + "The mesher couldn't refine them further.",
-                     warning.Message);
-        Assert.Equal(0.1021, warning.Values.Single(v => v.Name == "largest").Value, 4);
+        Assert.StartsWith("23 faces (faces 31, 49, 57, 71, 115, 116, 121, 123, 128, 180 and 13 more) are, or may be, further from their surfaces than the "
+                          + "deflection: the furthest, face 275: a point of it is 0.1021 from it, 1.458 times the deflection of 0.07 (relative mode's for that face)",
+                          warning.Message);
+        Assert.Equal(0.1021, warning.Values.Single(v => v.Name == "measured").Value, 4);
         Assert.Equal(0.07, warning.Values.Single(v => v.Name == "tolerance").Value, 4);
 
         // The faces named are the mesh's own, by index: the three tori among them
@@ -126,16 +126,22 @@ public class MeshDeflectionWarningTests
     }
 
     [Fact]
-    public void A_face_a_little_over_inside_its_triangles_is_refined_within_and_gives_no_warning()
+    public void A_face_a_little_over_inside_its_triangles_is_refined_within_and_the_bound_says_it_may_not_be()
     {
         // data/occ's MODERN_Cooker_1 at a relative deflection of 0.002: four fillet tori were 1.035 times their deflection
         // at the midpoints of their triangles' medians, where the guard measured nothing, with no warning (decision 2071's
-        // 25 faces); the guard now measures there and refines them within (decision 2102)
+        // 25 faces); the guard now measures there and refines them within (decision 2102). The bound on each mesh once made
+        // (decision 10209) can't confirm four of them within, by three parts in a thousand, and says so in those words, its
+        // furthest point measured within
         Shape shape = BrepTools.Cleaned(BRepMeshModelKit.ReadDataOcc("MODERN_Cooker_1.brep"));
         Result<ShapeMesh> meshed = Mesher.Mesh(shape, Relative(0.002, 0.5));
 
         Assert.True(meshed.IsSuccess);
-        Assert.Empty(meshed.Diagnostics);
+        Diagnostic warning = Assert.Single(meshed.Diagnostics);
+        Assert.Contains("may be further from their surfaces", warning.Message);
+        Assert.Contains("couldn't be confirmed within the deflection", warning.Message);
+        Assert.True(warning.Values.Single(v => v.Name == "measured").Value <= warning.Values.Single(v => v.Name == "tolerance").Value);
+        Assert.InRange(warning.Values.Single(v => v.Name == "largest").Value / warning.Values.Single(v => v.Name == "tolerance").Value, 1, 1.01);
         ToolParameters parameters = BRepMeshModelKit.Params(0.002, 0.5, isRelative: true);
         ModelModel model = BRepMeshModelKit.Model(shape, parameters, BRepMeshModelKit.Stage.Healed);
         List<Shape> faces = MeshExtraction.Faces(shape);
@@ -177,9 +183,9 @@ public class MeshDeflectionWarningTests
         Result<ShapeMesh> serial = Mesher.Mesh(FilletedCylinder(), Relative(0.005, 0.5) with { Parallel = false });
         Diagnostic warning = Assert.Single(parallel.Diagnostics);
         Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
-        // The torus's guard reads 1.005 times at its medians' midpoints; the measure of every face's mesh once made (branch
-        // fix/silent-wrongs) finds a triangle's middle 1.021 times out, which Kerf's distance to the face confirms
-        Assert.StartsWith("Face 2 is further from its surface than the deflection: 0.05523 from it, 1.021 times the deflection of 0.05412", warning.Message);
+        // The torus's guard reads 1.005 times at its medians' midpoints; the bound on every face's mesh once made (decisions
+        // 10201, 10209) finds a point 1.032 times out, and bounds the mesh at 1.039
+        Assert.StartsWith("Face 2 is further from its surface than the deflection: a point of it is 0.05586 from it, 1.032 times the deflection of 0.05412", warning.Message);
         Assert.Equal(warning.Message, Assert.Single(serial.Diagnostics).Message);
         Assert.Equal(parallel.Value.Triangles.ToArray(), serial.Value.Triangles.ToArray());
         Assert.Equal(parallel.Value.Positions.ToArray(), serial.Value.Positions.ToArray());

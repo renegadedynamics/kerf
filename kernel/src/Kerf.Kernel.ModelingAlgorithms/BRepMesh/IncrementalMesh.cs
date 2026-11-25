@@ -59,7 +59,7 @@ internal class IncrementalMesh : DiscretRoot
     private bool _toCopyAlways;
 
     // Kerf: the faces still over their deflection after their guards, by TShape, and the shape meshed (decision 2071)
-    private Dictionary<object, (double Limit, double Deviation)>? _exceeded;
+    private Dictionary<object, (double Limit, double Deviation, double Measured)>? _exceeded;
     private Shape _target;
 
     /// <summary>An algorithm without a shape.</summary>
@@ -216,9 +216,9 @@ internal class IncrementalMesh : DiscretRoot
         var found = ImmutableArray.CreateBuilder<ExceededFace>();
         for (int i = 0; i < targetFaces.Count && i < inputFaces.Count; i++)
         {
-            if (_exceeded.TryGetValue(targetFaces[i].TShape()!, out (double Limit, double Deviation) figures))
+            if (_exceeded.TryGetValue(targetFaces[i].TShape()!, out (double Limit, double Deviation, double Measured) figures))
             {
-                found.Add(new ExceededFace(i, inputFaces[i], figures.Limit, figures.Deviation));
+                found.Add(new ExceededFace(i, inputFaces[i], figures.Limit, figures.Deviation, figures.Measured));
             }
         }
 
@@ -253,13 +253,14 @@ internal class IncrementalMesh : DiscretRoot
                 _status |= dFace.GetStatusMask();
                 // Kerf: a face still over its deflection after its guard (decision 2071), or measured so once made, whatever
                 // made it (this branch's decision): the furthest of the two measures
-                (double measured, double measuredLimit) = dFace.Measured;
+                (double bounded, double measuredLimit, double measured) = dFace.Measured;
                 bool guarded = dFace.ExceededLimit > 0;
-                if (guarded || measured > measuredLimit)
+                if (guarded || bounded > measuredLimit)
                 {
                     double limit = guarded ? dFace.ExceededLimit : measuredLimit;
-                    double deviation = Math.Max(guarded ? dFace.GetDeflection() : 0.0, measured);
-                    (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = (limit, deviation);
+                    double deviation = Math.Max(guarded ? dFace.GetDeflection() : 0.0, bounded);
+                    double point = Math.Max(guarded ? dFace.GetDeflection() : 0.0, measured);
+                    (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = (limit, deviation, point);
                 }
 
                 for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
