@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -216,20 +217,71 @@ public sealed class ModelHistory
     /// each is still there, or was rebuilt into something that is. For an operation that keeps what it was given in some
     /// form (a profile an extrusion or sweep stands on, a face a thickening keeps as one side, the walls a shell keeps), one
     /// the record calls removed, or only generated something, was rebuilt without being named, and the record would call
-    /// its rebuilt self new (decision 32710). A shape generated from it isn't it.
+    /// its rebuilt self new (decision 32710). A shape generated from it isn't it. With <paramref name="everyPiece"/>, each
+    /// piece of them in the result must be named too (<see cref="NamesEveryPieceOf"/>).
     /// </summary>
-    internal bool KeepsAllOf(IEnumerable<Shape> kept, Shape result)
+    internal bool KeepsAllOf(IEnumerable<Shape> kept, Shape result, bool everyPiece = false)
     {
+        var keptList = kept.ToList();
         var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
-        foreach (var sub in TrackedSubshapes(kept))
+        foreach (var sub in TrackedSubshapes(keptList))
         {
             if (sub.Type == ShapeType.Solid || present.Contains(sub))
                 continue;
             if (!Modified(sub).Any(present.Contains))
                 return false;
         }
+        return !everyPiece || NamesEveryPieceOf(keptList, result);
+    }
+
+    /// <summary>
+    /// Whether every vertex, edge and face of <paramref name="result"/> that lies on one of <paramref name="given"/>'s, whole
+    /// or in part, is named by this record: as that shape, or as rebuilt from something given. A piece of what an operation
+    /// was given that the record names nowhere would be called new, and its maker the operation, and
+    /// <see cref="KeepsAllOf"/> doesn't see it when the record calls the whole removed (an edge between a shell's two
+    /// openings, cut where the walls meet it), or names only another of its pieces (decision 32710). Erring the other way,
+    /// a new shape that merely lies on a given one (a face whose every edge does) drops the record, which is loud, not wrong.
+    /// </summary>
+    internal bool NamesEveryPieceOf(IEnumerable<Shape> given, Shape result)
+    {
+        var subs = TrackedSubshapes(given).Where(s => s.Type != ShapeType.Solid).ToArray();
+        var named = new HashSet<Shape>(subs, ShapeComparer.Same);
+        foreach (var sub in subs)
+            named.UnionWith(Modified(sub));
+        // The given shapes' loose boxes, so that only those near a shape of the result are measured
+        var boxes = subs.Select(s => s.BoundingBox().Enlarged(OnTolerance)).ToArray();
+        foreach (var piece in TrackedSubshapes([result]))
+        {
+            if (piece.Type == ShapeType.Solid || named.Contains(piece))
+                continue;
+            var box = piece.BoundingBox();
+            for (int i = 0; i < subs.Length; i++)
+            {
+                if (subs[i].Type == piece.Type && boxes[i].Intersects(box) && LiesOn(piece, subs[i]))
+                    return false;
+            }
+        }
         return true;
     }
+
+    // How near a piece must be to lie on what it came from: ten times the modelling tolerance, as a piece cut from an edge
+    // where an intersection meets it can sit a little off it, and catching too much only drops a record (loud)
+    private const double OnTolerance = 10 * Constants.Tolerance;
+
+    // Whether the result's piece lies on the given shape: a vertex at it, an edge along it (five points of it on it), a face
+    // bounded by edges that all lie on it
+    private static bool LiesOn(Shape piece, Shape on) => piece.Type switch
+    {
+        ShapeType.Vertex => on.DistanceTo(piece) <= OnTolerance,
+        ShapeType.Edge => !((Edge)piece).IsDegenerated && EdgeLiesOn((Edge)piece, on),
+        ShapeType.Face => TopoUtil.Unique(piece, ShapeType.Edge).Select(e => (Edge)e).Where(e => !e.IsDegenerated).ToList() is { Count: > 0 } edges
+                          && edges.All(e => EdgeLiesOn(e, on)),
+        _ => false,
+    };
+
+    private static readonly double[] Samples = [0.5, 0, 1, 0.25, 0.75];
+
+    private static bool EdgeLiesOn(Edge edge, Shape on) => Samples.All(t => on.DistanceTo(edge.PositionAt(t)) <= OnTolerance);
 
     /// <summary>
     /// This record extended with the knowledge that <paramref name="before"/> was rebuilt into

@@ -662,11 +662,17 @@ public static partial class Operations
         List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
         var record = Recorded(objectList, made);
         // A shell keeps every face it doesn't open as a wall: a record that doesn't say where one of them, or one of their edges
-        // or vertices, went would call its kept self new, so it is dropped and Select.New says it doesn't know (decision 32710)
-        if (record is not null && openingList.Count > 0
-            && !record.KeepsAllOf(solids.SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f),
-                                  TopoUtil.MakeCompound(made)))
-            record = null;
+        // or vertices, went would call its kept self new. What is left of an opening (its rim, an edge between two openings
+        // cut where the walls meet it) must be named too. Failing either, the record is dropped and Select.New says it
+        // doesn't know (decisions 32710, 32712)
+        if (record is not null && openingList.Count > 0)
+        {
+            var everyFace = solids.SelectMany(s => s.Faces()).Select(f => (Shape)f).ToList();
+            var result = TopoUtil.MakeCompound(made);
+            if (!record.KeepsAllOf(everyFace.Where(f => !openingList.Contains((Face)f, ShapeComparer<Face>.Same)), result)
+                || !record.NamesEveryPieceOf(everyFace, result))
+                record = null;
+        }
         // A solid's offset or shell rebuilds its faces, which stay their makers'; the rims of its openings are its own
         return OfInputDimension(objectList, made).MadeBy(record, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset");
     }
@@ -996,7 +1002,7 @@ public static partial class Operations
             // that doesn't say where one went would call its copy new, so it is dropped and Select.New says it doesn't know.
             // A multi-section sweep and a sweep of curves record nothing, so are unknown too
             var record = multisection || edgeList.Count > 0 ? null : Recorded(faceList.Select(f => (Shape)f), newSolids);
-            if (record is not null && !record.KeepsAllOf(faceList.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids)))
+            if (record is not null && !record.KeepsAllOf(faceList.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
                 record = null;
             return new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Sweep");
         }

@@ -103,6 +103,110 @@ public class HistoryRecordsTests
         Assert.Equal(11, rounded.FacesMadeBy(box, MadeByIncluding.Generated).Value.Count);
     }
 
+    // ---- a shell with openings side by side ----
+
+    // The box's face with its centre at the given coordinate, by axis: (0, 10) is +X, (1, -10) is -Y, (2, 10) the top
+    private static Face FaceAt(Box box, int axis, double at) =>
+        box.Faces().Single(f => Near(axis == 0 ? f.Center().X : axis == 1 ? f.Center().Y : f.Center().Z, at));
+
+    // Whether the result's edge lies along one of the box's, whole or a piece of it: by hand, those are the box's edges, old
+    private static bool OnABoxEdge(Box box, Edge e) =>
+        box.Edges().Any(b => new[] { 0, 0.25, 0.5, 0.75, 1 }.All(t => b.DistanceTo(e.PositionAt(t)) < 1e-6));
+
+    [Theory]
+    // The top and +X open, 2 mm: the box's edge between them is left as two 2 mm pieces, under the walls at y = -10 and 10
+    [InlineData(0, 10.0, -2.0)]
+    // The top and -Y open, 3 mm: the pieces are 3 mm, under the walls at x = -10 and 10
+    [InlineData(1, -10.0, -3.0)]
+    public void AShellOpenOnTwoSidesSideBySideKeepsTheBoxsEdgeBetweenThemInPieces(int axis, double at, double thickness)
+    {
+        var box = new Box(20, 20, 20);
+        var top = FaceAt(box, 2, 10);
+        var side = FaceAt(box, axis, at);
+        var shell = (Part)Ops.Offset(box, thickness, new Ops.OffsetOptions { Openings = [top, side] }).Value;
+        Assert.NotNull(shell.History);
+        // By hand: four walls kept outside, four offset inside, and the two rims. Of the box's 12 edges, the one between the
+        // openings is left in two pieces and the other 11 whole, so 13 of the 24 edges are old and the 11 inside new; the 8
+        // corners are the box's, and the 8 inside new (two of them where the pieces end)
+        Assert.Equal(10, shell.Faces().Count);
+        Assert.Equal(4, shell.Faces(Select.New).Value.Count);
+        Assert.Equal(24, shell.Edges().Count);
+        var made = shell.Edges(Select.New).Value;
+        Assert.Equal(11, made.Count);
+        // Edge by edge: new exactly where it lies on none of the box's edges
+        foreach (var e in shell.Edges())
+            Assert.True(OnABoxEdge(box, e) != made.Any(m => m.IsSame(e)), $"{e.Center()}, length {e.Length}");
+        Assert.Equal(16, shell.Vertices().Count);
+        Assert.Equal(8, shell.Vertices(Select.New).Value.Count);
+        // The pieces are the box's edge: made by the box, not the shell, and traced back to it
+        var between = box.Edges().Single(e => top.Edges().Any(t => t.IsSame(e)) && side.Edges().Any(s => s.IsSame(e)));
+        var pieces = shell.Edges().Where(e => between.DistanceTo(e.PositionAt(0.5)) < 1e-6).ToList();
+        Assert.Equal(2, pieces.Count);
+        Assert.All(pieces, p => Assert.Equal(-thickness, p.Length, 6));
+        var byBox = shell.EdgesMadeBy(box).Value;
+        var byShell = shell.EdgesMadeBy(shell).Value;
+        foreach (var piece in pieces)
+        {
+            Assert.Contains(byBox, e => e.IsSame(piece));
+            Assert.DoesNotContain(byShell, e => e.IsSame(piece));
+            var traced = shell.Trace(piece, box);
+            Assert.True(traced.IsSuccess, traced.Error?.Message);
+            Assert.True(between.IsSame(Assert.Single(traced.Value)));
+        }
+    }
+
+    [Fact]
+    public void AShellOpenOnThreeSidesAtACornerKeepsThreeEdgesInPieces()
+    {
+        // The top, +X and +Y open, 2 mm. By hand: the walls at x = -10, y = -10 and the floor kept, three offset inside,
+        // three rims. Each of the three edges between two openings is left as one 2 mm piece, under the kept wall that crosses
+        // it; the other 9 of the box's edges are whole, so 12 are old. Inside, the three inner walls meet each other in 3
+        // edges and the rims in 6, all new: 21 edges. The corner where the openings meet is gone; the other 7 are the box's,
+        // and 7 inside are new (three where the pieces end)
+        var box = new Box(20, 20, 20);
+        var shell = (Part)Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [FaceAt(box, 2, 10), FaceAt(box, 0, 10), FaceAt(box, 1, 10)] }).Value;
+        Assert.NotNull(shell.History);
+        Assert.Equal(9, shell.Faces().Count);
+        Assert.Equal(3, shell.Faces(Select.New).Value.Count);
+        Assert.Equal(21, shell.Edges().Count);
+        var made = shell.Edges(Select.New).Value;
+        Assert.Equal(9, made.Count);
+        foreach (var e in shell.Edges())
+            Assert.True(OnABoxEdge(box, e) != made.Any(m => m.IsSame(e)), $"{e.Center()}, length {e.Length}");
+        Assert.Equal(3, shell.Edges().Count(e => OnABoxEdge(box, e) && Near(e.Length, 2)));
+        Assert.Equal(14, shell.Vertices().Count);
+        Assert.Equal(7, shell.Vertices(Select.New).Value.Count);
+        // The pieces are the box's, not the shell's
+        var byBox = shell.EdgesMadeBy(box).Value;
+        Assert.Equal(21, byBox.Count + shell.EdgesMadeBy(shell).Value.Count);
+        Assert.All(shell.Edges().Where(e => OnABoxEdge(box, e)), e => Assert.Contains(byBox, b => b.IsSame(e)));
+    }
+
+    [Fact]
+    public void AShellsRecordThatLeavesAPieceUnnamedIsDropped()
+    {
+        // The guard Operations.Offset puts on a shell's record: the record without the pieces of the edge between the two
+        // openings still says where each kept wall went (KeepsAllOf), but the pieces it now names nowhere would be called
+        // new and the shell's, so NamesEveryPieceOf refuses it, and the shell would answer modeling.no-history
+        var box = new Box(20, 20, 20);
+        var top = FaceAt(box, 2, 10);
+        var side = FaceAt(box, 0, 10);
+        var shell = (Part)Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [top, side] }).Value;
+        var between = box.Edges().Single(e => top.Edges().Any(t => t.IsSame(e)) && side.Edges().Any(s => s.IsSame(e)));
+        var record = shell.History!;
+        Assert.NotEmpty(record.Modified(between));
+        var without = ModelHistory.FromHistory(ShapeHistory.Create(record.ToHistory().Entries.Where(entry => !entry.Initial.IsSame(between))),
+                                               record.Before, record.Brought);
+        Assert.Empty(without.Modified(between));
+        var walls = box.Faces().Where(f => !f.IsSame(top) && !f.IsSame(side)).Select(f => (Shape)f).ToList();
+        var given = box.Faces().Select(f => (Shape)f).ToList();
+        Assert.True(without.KeepsAllOf(walls, shell.Shape));
+        Assert.False(without.NamesEveryPieceOf(given, shell.Shape));
+        Assert.True(record.NamesEveryPieceOf(given, shell.Shape));
+        // Unnamed, the pieces would be new: what the guard keeps from being said
+        Assert.Equal(13, shell.Edges().Count(e => without.IsNew(e)));
+    }
+
     // ---- the thickening ----
 
     [Fact]
