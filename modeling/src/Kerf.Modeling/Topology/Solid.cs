@@ -499,7 +499,20 @@ public static partial class SolidExtensions
             {
                 try
                 {
-                    var loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                    // A loft that folds back on itself is refused here as the taper's, with its figures and the whole solid
+                    // carried, as one too far from the taper is: it's the taper that came out wrong (Liberation Sans's t, 1°
+                    // over 1, folds and strays 0.54 mm)
+                    Solid loft;
+                    bool folds = false;
+                    try
+                    {
+                        loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                    }
+                    catch (ModelingException e) when (e.Error.Code == Sweeps.LoftFolds && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
+                    {
+                        loft = foldedSolid;
+                        folds = true;
+                    }
                     var (expected, tolerance) = outline.Expected(i);
                     var made = loft.Volume;
                     lofts.Add(loft);
@@ -509,7 +522,14 @@ public static partial class SolidExtensions
                         continue;
                     var (measured, why) = outline.Measure(i, loft);
                     var volumeError = (made - expected) / Math.Abs(expected);
-                    if (measured is not { } deviation)
+                    if (folds)
+                        unconfirmed = (i, "folds back on itself, so it crosses itself and holds the wrong volume, which no limit would accept"
+                                          + (measured is not { } strays ? ""
+                                             : $"; it strays from the taper's sides by up to {outline.Distance(strays)}"
+                                               + (strays.Largest > deviationLimit
+                                                   ? $", further than the limit of {TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't loft this outline nearer the taper than that"
+                                                   : "")), true, measured, false);
+                    else if (measured is not { } deviation)
                         unconfirmed = (i, $"couldn't be measured against the taper: {why}", false, null, false);
                     // Further than the limit, the loft is refused: Kerf can't loft this outline nearer the taper than that,
                     // and the limit is the caller's (decision 3206)

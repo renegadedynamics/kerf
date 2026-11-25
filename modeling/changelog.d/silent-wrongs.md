@@ -8,7 +8,8 @@
   still recovers an invalid loft by capping it from the sections, and checks what it makes. **What a caller does:** catch
   `ModelingException` (or read the failed `Result`) and its code, where it took the solid; a section that isn't planar
   belongs between two that are, or in a shell. Ordinary lofts are the same; `Solid.MakeLoft` takes 1.1 to 1.75 times as
-  long.
+  long. A tapered `Extrude` whose loft folds is refused with `modeling.taper-inexact`, as one too far from its taper is,
+  saying it folds (decision 10206).
 - **An offset in the plane that is near its distance, not exact, warns** (kernel decision 10202): `Offset2D` raises the
   kernel's `offset.approximate` to `Warnings`, and `Operations.Offset` carries it in its result, where a polyline stood in
   for an edge bending tighter than the distance (text offset outwards, an ellipse inwards), with the furthest the offset
