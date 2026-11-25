@@ -264,10 +264,12 @@ internal sealed partial class TaperOutline
     /// 1860), <paramref name="volume"/> and <paramref name="expected"/> as its values, and <paramref name="wire"/> where those
     /// are one wire's loft's rather than the carried solid's (decision 3207). <paramref name="what"/> names what the figures
     /// are: "its solid" where they're the whole profile's, otherwise the piece, so they're never read as the profile's when
-    /// they aren't. <paramref name="after"/> follows it: why the whole solid couldn't be made, with its own code.
+    /// they aren't. <paramref name="after"/> follows it: why the whole solid couldn't be made, with its own code. Where
+    /// the refused loft's sides were measured, <paramref name="measured"/> gives their largest and mean distances as the
+    /// values <c>largest</c> and <c>mean</c>.
     /// </summary>
-    public ModelingException Inexact(Shape made, string verdict, string what, double volume, double expected, int? wire, string how,
-                                     IEnumerable<Diagnostic>? after = null)
+    public ModelingException Inexact(Shape made, Deviation? measured, string verdict, string what, double volume, double expected, int? wire,
+                                     string how, IEnumerable<Diagnostic>? after = null)
     {
         var (holds, wanted) = Apart(volume, expected);
         var whose = what == "its solid" ? "the profile's sides" : "its sides";
@@ -278,6 +280,9 @@ internal sealed partial class TaperOutline
                               .WithValue(ExpectedValue, expected);
         if (wire is { } w)
             error = error.WithValue(WireValue, w);
+        // How far the refused loft's sides were measured to stray, where they were
+        if (measured is { } m)
+            error = error.WithValue(LargestValue, m.Largest).WithValue(MeanValue, m.Mean);
         error = error.WithShapes([made]);
         var failure = Failures.Failed([error, .. after ?? []]);
         failure.Invalid = made;
@@ -285,29 +290,48 @@ internal sealed partial class TaperOutline
     }
 
     /// <summary>
-    /// The warning for a taper built whose sides stray beyond the tolerance from the taper's
-    /// (<see cref="ModelingDiagnostics.TaperApproximate"/>): the largest distance, in loft <paramref name="wire"/>, and that
-    /// loft's mean, as its values and in its words (decision 3206).
+    /// The warning for a taper built whose sides stray beyond the tolerance from the taper's, within the limit
+    /// (<see cref="ModelingDiagnostics.TaperApproximate"/>): the largest distance, in loft <paramref name="wire"/>, that
+    /// loft's mean, its volume's relative error and the limit, as its values and in its words (decision 3206).
+    /// <paramref name="lofted"/> says truly why the profile was lofted.
     /// </summary>
-    public Diagnostic Approximate(Shape made, int wire, Deviation deviation)
+    public Diagnostic Approximate(Shape made, int wire, Deviation deviation, double volumeError, double limit, string lofted)
     {
-        var which = _wires.Count == 1 ? "its sides lie" : wire == 0 ? "the sides of its outer outline lie"
-                    : _wires.Count == 2 ? "the sides of its hole lie" : $"the sides of hole {wire} of its {_wires.Count - 1} lie";
-        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} up to {Number(deviation.Largest)} "
-                      + $"from the taper's ({Number(deviation.Mean)} on average), {Number(deviation.Along * Length)} along, beyond Kerf.Modeling's "
-                      + $"tolerance, {Number(Constants.Tolerance)}. Kerf lofts a profile with free-form sides to its outline offset at the far end, "
-                      + "and the loft's surface only approaches the taper's; a smaller taper or a shorter extrusion brings it nearer, and a straight "
-                      + "extrusion is exact.";
+        var which = _wires.Count == 1 ? "its loft" : wire == 0 ? "the loft of its outer outline"
+                    : _wires.Count == 2 ? "the loft of its hole" : $"the loft of hole {wire} of its {_wires.Count - 1}";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} strays from the taper's sides by "
+                      + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ExtrudeOptions.TaperDeviationLimit), and its volume is "
+                      + $"{Percent(volumeError)} its taper's. {char.ToUpperInvariant(lofted[0])}{lofted[1..]}, and a loft only approaches the taper's "
+                      + "sides; a straight extrusion is exact.";
         return Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
                          .WithValue(LargestValue, deviation.Largest)
                          .WithValue(MeanValue, deviation.Mean)
                          .WithValue(ToleranceValue, Constants.Tolerance)
+                         .WithValue(LimitValue, limit)
+                         .WithValue(VolumeErrorValue, volumeError)
                          .WithValue(WireValue, wire)
                          .WithShapes([made]);
     }
 
-    /// <summary>How far the taper moves wire <paramref name="i"/> at the far end.</summary>
-    public double FarOffset(int i) => Math.Abs(_far[i]);
+    /// <summary>
+    /// How far a loft strays, in words: the largest distance in millimetres, its ratio to the tolerance, the mean, and how
+    /// far along.
+    /// </summary>
+    public string Distance(Deviation deviation) => string.Create(CultureInfo.InvariantCulture,
+        $"{Millimetres(deviation.Largest)}, {deviation.Largest / Constants.Tolerance:N0} times Kerf.Modeling's tolerance of {Millimetres(Constants.Tolerance)} "
+        + $"({Millimetres(deviation.Mean)} on average, the furthest {Number(deviation.Along * Length)} along)");
+
+    /// <summary>A distance in millimetres, to three significant figures.</summary>
+    public static string Millimetres(double value) => value.ToString("G3", CultureInfo.InvariantCulture) + " mm";
+
+    /// <summary>
+    /// A relative error in words: "0.0512% more than" or "1.02% less than"; unsigned, the percentage alone.
+    /// </summary>
+    public static string Percent(double error, bool signed = true)
+    {
+        var size = (Math.Abs(error) * 100).ToString("G3", CultureInfo.InvariantCulture) + "%";
+        return !signed ? size : error >= 0 ? $"{size} more than" : $"{size} less than";
+    }
 
     /// <summary>
     /// About the area of wire <paramref name="i"/>'s sides as the volume sees it, the length times its mean perimeter: an
@@ -327,6 +351,12 @@ internal sealed partial class TaperOutline
 
     /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for the tolerance they're judged by.</summary>
     public const string ToleranceValue = "tolerance";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for the deviation limit it was built within.</summary>
+    public const string LimitValue = "limit";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperApproximate"/>'s value for the loft's volume's relative error.</summary>
+    public const string VolumeErrorValue = "volume-error";
 
     /// <summary>The name of <see cref="ModelingDiagnostics.TaperInexact"/>'s value for the volume of the solid it carries.</summary>
     public const string VolumeValue = "volume";

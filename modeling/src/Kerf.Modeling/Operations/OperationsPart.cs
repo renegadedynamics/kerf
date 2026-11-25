@@ -192,7 +192,7 @@ public static partial class Operations
                 {
                     newSolids.Add(taper == 0
                         ? Solid.Extrude(face, normal * a * sign)
-                        : Solid.ExtrudeTaper(face, normal * a * sign, taper));
+                        : Solid.ExtrudeTaper(face, normal * a * sign, taper, deviationLimit: options.TaperDeviationLimit));
                 }
                 else
                 {

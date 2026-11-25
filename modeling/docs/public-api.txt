@@ -1038,10 +1038,12 @@ public sealed record Kerf.Modeling.Operations.ChamferOptions : IEquatable<Operat
   public static Operations.ChamferOptions Default { get; }
 public sealed record Kerf.Modeling.Operations.ExtrudeOptions : IEquatable<Operations.ExtrudeOptions>
   public ExtrudeOptions()
+  public const double DefaultTaperDeviationLimit = 0.05
   public Vector3D? Direction { get; init; }
   public bool Both { get; init; }
   public bool Clean { get; init; }
   public double Taper { get; init; }
+  public double TaperDeviationLimit { get; init; }
   public static Operations.ExtrudeOptions Default { get; }
 public sealed record Kerf.Modeling.Operations.OffsetOptions : IEquatable<Operations.OffsetOptions>
   public OffsetOptions()
@@ -1713,7 +1715,7 @@ public static class Kerf.Modeling.SolidExtensions
   public static Solid Extrude(Face obj, Vector3D direction)
   public static Solid ExtrudeLinearWithRotation(IShape2D section, Point3D center, Vector3D normal, double angle)
   public static Solid ExtrudeLinearWithRotation(Wire section, Point3D center, Vector3D normal, double angle, IEnumerable<Wire>? innerWires = default)
-  public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true)
+  public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true, double deviationLimit = 0.05)
   public static Solid ExtrudeUntil(Face profile, Shape target, Vector3D direction, Until until = Until.Next)
   public static Solid FromBoundingBox(BoundingBox box)
   public static Solid FromBoundingBox(OrientedBoundBox box)

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Kerf.Construction;
 using Kerf.Features;
 using Kerf.Healing;
@@ -288,6 +287,8 @@ public static partial class SolidExtensions
         /// A face extruded with a taper (degrees; positive narrows away from the profile). Along the profile's normal with
         /// planar, cylindrical or conical sides the sides are drafted, which keeps them planes and cones; otherwise the profile
         /// is lofted to an offset copy. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
+        /// <paramref name="deviationLimit"/> is how far a lofted taper's sides may stray from the taper's and still be built,
+        /// with the warning <see cref="ModelingDiagnostics.TaperApproximate"/> (<see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>).
         /// </summary>
         /// <exception cref="ModelingException">
         /// The taper can't be built right: its profile's outline changes shape before the far end
@@ -296,8 +297,11 @@ public static partial class SolidExtensions
         /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(Shape, double, Operations.ExtrudeOptions?)"/>
         /// returns them as a failed result.
         /// </exception>
-        public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true) =>
-            Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner));
+        public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true,
+                                         double deviationLimit = Operations.ExtrudeOptions.DefaultTaperDeviationLimit) =>
+            double.IsFinite(deviationLimit) && deviationLimit >= 0
+                ? Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner, deviationLimit))
+                : throw new ArgumentOutOfRangeException(nameof(deviationLimit), deviationLimit, "A deviation limit must be a distance of zero or more.");
 
         /// <summary>
         /// A face extruded along <paramref name="direction"/> until it meets a surface of <paramref name="target"/>: the next
@@ -397,7 +401,7 @@ public static partial class SolidExtensions
             : ((Solid)difference);
     }
 
-    private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner)
+    private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit)
     {
         var pull = direction.Normalized();
         // A side split in two (two edges on one line to the tolerance, or on one circle, meeting smoothly) would be drafted
@@ -482,8 +486,14 @@ public static partial class SolidExtensions
             // true surface cancel in it (request 31: a free-form side trimmed at a corner is lofted inexactly)
             var lofts = new List<Solid>();
             var figures = new List<(double Made, double Expected, double Tolerance)>();
-            (int Wire, string Why, bool Wrong)? unconfirmed = null;
-            (int Wire, TaperOutline.Deviation Measured)? furthest = null;
+            (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured)? unconfirmed = null;
+            (int Wire, TaperOutline.Deviation Measured, double VolumeError)? furthest = null;
+            // Why the profile was lofted, said truly in the words: free-form sides are always lofted; lines and arcs only
+            // where the draft failed or wasn't tried
+            var lofted = sideFaces.All(f => f.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone)
+                ? alongNormal ? "the draft of its sides failed, so Kerf lofted its lines and arcs to their outline offset at the far end"
+                              : "Kerf drafts only along a profile's normal, so it lofted these lines and arcs to their outline offset at the far end"
+                : "Kerf lofts a profile with free-form sides to its outline offset at the far end";
             ModelingException? unmade = null;
             for (int i = 0; i < profileWires.Count && unmade is null; i++)
             {
@@ -498,23 +508,31 @@ public static partial class SolidExtensions
                     if (unconfirmed is not null)
                         continue;
                     var (measured, why) = outline.Measure(i, loft);
+                    var volumeError = (made - expected) / Math.Abs(expected);
                     if (measured is not { } deviation)
-                        unconfirmed = (i, why, false);
-                    // The volume, a second guard: a loft whose sides lie on average d from the taper's holds within d times
+                        unconfirmed = (i, $"couldn't be measured against the taper: {why}", false, null);
+                    // Further than the limit, the loft is refused: Kerf can't loft this outline nearer the taper than that,
+                    // and the limit is the caller's (decision 3206)
+                    else if (deviation.Largest > deviationLimit)
+                        unconfirmed = (i, $"strays from the taper's sides by up to {outline.Distance(deviation)}, further than the limit of "
+                                          + $"{TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit), and its volume is "
+                                          + $"{TaperOutline.Percent(volumeError)} its taper's: Kerf can't loft this outline nearer the taper than that", true, deviation);
+                    // A volume this far out is refused whatever its sides measure, a second guard (the half disc of radius
+                    // 10 widening 60° over 5.5 is 1% short)
+                    else if (Math.Abs(volumeError) > MostVolumeError)
+                        unconfirmed = (i, $"holds a volume {TaperOutline.Percent(volumeError)} its taper's, past the {TaperOutline.Percent(MostVolumeError, signed: false)} "
+                                          + $"Kerf accepts (its sides stray from the taper's by up to {outline.Distance(deviation)})", true, deviation);
+                    // The volume, a third guard: a loft whose sides lie on average d from the taper's holds within d times
                     // their area of its volume (twice that, for the sampling), so a volume further off means the sides
                     // were measured wrongly, and the loft is refused rather than taken on their word. The volume and the
                     // areas the taper's is worked out from are each measured to a relative 1e-6 (TopoUtil.Measured), which
                     // on a large part is more than the sides' allowance: the bumped circle of radius 50 of the review
                     else if (Math.Abs(made - expected) > tolerance + 2 * deviation.Mean * outline.SideArea(i)
                                                          + 2 * TopoUtil.Measured.Tolerance * Math.Abs(expected))
-                        unconfirmed = (i, "its volume is further from the taper's than its sides, as measured, allow", true);
-                    // A loft further from the taper's sides than the taper moves them isn't an approximation of it but
-                    // another shape (Liberation Sans's t and f, whose lofts stray half a millimetre at any taper)
-                    else if (deviation.Largest > outline.FarOffset(i))
-                        unconfirmed = (i, string.Create(CultureInfo.InvariantCulture,
-                            $"its sides stray up to {deviation.Largest:G6} from the taper's, further than the taper moves them ({outline.FarOffset(i):G6} at the far end)"), true);
+                        unconfirmed = (i, "holds a volume further from the taper's than its sides, as measured, allow, so they can't have been "
+                                          + "measured truly", true, deviation);
                     else if (furthest is not { } far || deviation.Largest > far.Measured.Largest)
-                        furthest = (i, deviation);
+                        furthest = (i, deviation, volumeError);
                 }
                 // A loft that can't be made after one that can't be confirmed leaves that one to be carried alone, said so
                 catch (ModelingException e) when (unconfirmed is not null)
@@ -523,15 +541,19 @@ public static partial class SolidExtensions
                 }
             }
             if (unconfirmed is { } u)
-                throw SolidExtensions.TaperLoftUnconfirmed(outline, profileWires, lofts, figures, u, unmade, draftWrong);
+                throw SolidExtensions.TaperLoftUnconfirmed(outline, profileWires, lofts, figures, u, unmade, draftWrong, lofted);
             result = lofts.Count > 1 ? (Solid)lofts[0].Cut(lofts.Skip(1)) : lofts[0];
-            // Beyond the tolerance it is built and said to be approximate, with how far it strays: how much a maker accepts
-            // is theirs to decide (decision 3206)
+            // Beyond the tolerance, within the limit, it is built and said to be approximate, with how far it strays: how
+            // much a maker accepts within the limit is theirs to decide (decision 3206)
             if (furthest is { } f && f.Measured.Largest > Constants.Tolerance)
-                Warnings.Warn(outline.Approximate(result.Value, f.Wire, f.Measured));
+                Warnings.Warn(outline.Approximate(result.Value, f.Wire, f.Measured, f.VolumeError, deviationLimit, lofted));
         }
         return result.Value;
     }
+
+    // The most a lofted taper's volume may differ from its taper's, relatively, and still be built (decision 3206: the
+    // half disc of the review, 1% short, its sides about 0.4 mm off)
+    private const double MostVolumeError = 1e-3;
 
     /// <summary>
     /// The failure of a tapered extrusion whose loft of wire <c>unconfirmed.Wire</c> couldn't be confirmed as the taper
@@ -544,22 +566,26 @@ public static partial class SolidExtensions
     /// </summary>
     private static ModelingException TaperLoftUnconfirmed(TaperOutline outline, List<Wire> wires, List<Solid> lofts,
                                                           List<(double Made, double Expected, double Tolerance)> figures,
-                                                          (int Wire, string Why, bool Wrong) unconfirmed, ModelingException? unmade, string? draftWrong)
+                                                          (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured) unconfirmed, ModelingException? unmade, string? draftWrong,
+                                                          string lofted)
     {
         var i = unconfirmed.Wire;
         var (made, expected, _) = figures[i];
         var verdict = unconfirmed.Wrong ? "came out wrong" : "couldn't be confirmed";
-        var where = outline.CurvedCorner(i)
-            ? "Where a curve meets another side at a corner the loft can't follow it exactly; rounding the corner, or a smaller taper or a shorter extrusion, brings it nearer"
-            : "A smaller taper or a shorter extrusion brings it nearer";
-        const string lofted = "Kerf lofts the profile to its outline offset at the far end";
+        // Advice that holds for the case: a straight extrusion is exact whatever the outline; free-form sides drawn as lines
+        // and arcs may be drafted exactly instead; a larger limit accepts a loft refused by it
+        var advice = (lofted.StartsWith("Kerf lofts", StringComparison.Ordinal) ? "Drawn as lines and arcs its sides may be drafted exactly instead; " : "")
+                     + (unconfirmed.Why.Contains("TaperDeviationLimit", StringComparison.Ordinal) ? "a larger limit accepts the loft as it is; " : "")
+                     + "a straight extrusion is exact.";
+        advice = char.ToUpperInvariant(advice[0]) + advice[1..];
+        var because = char.ToUpperInvariant(lofted[0]) + lofted[1..];
         if (wires.Count == 1)
-            return outline.Inexact(lofts[0], verdict, "its solid", made, expected, null,
-                                   $"{draftWrong}{lofted}, and the loft couldn't be confirmed as the taper: {unconfirmed.Why}. {where}; a straight extrusion is exact.");
+            return outline.Inexact(lofts[0], unconfirmed.Measured, verdict, "its solid", made, expected, null,
+                                   $"{draftWrong}{because}, and the loft {unconfirmed.Why}. {advice}");
         var which = i == 0 ? "its outer outline" : wires.Count == 2 ? "its hole" : $"hole {i} of its {wires.Count - 1}";
         var piece = $"The loft of {which} holds {TaperOutline.Figure(made, expected)}, where its sides carried along the taper hold "
                     + $"{TaperOutline.Figure(expected, made)}";
-        var how = $"{draftWrong}{lofted}, and the loft of {which} couldn't be confirmed as the taper: {unconfirmed.Why}. {where}";
+        var how = $"{draftWrong}{because}, and the loft of {which} {unconfirmed.Why}";
         Solid? whole = null;
         if (unmade is null)
         {
@@ -580,14 +606,14 @@ public static partial class SolidExtensions
             var volume = solid.Volume;
             var pieces = figures[0].Made - figures.Skip(1).Sum(f => f.Made);
             if (Math.Abs(volume - pieces) <= figures.Sum(f => f.Tolerance))
-                return outline.Inexact(solid, verdict, "its solid", volume, figures[0].Expected - figures.Skip(1).Sum(f => f.Expected), null,
-                                       $"{how}. {piece}; a straight extrusion is exact.");
-            return outline.Inexact(solid, verdict, $"the loft of {which} (the solid carried is the whole profile's, which a hole reaching through its wall leaves no figure for)",
-                                   made, expected, i, $"{how}; a straight extrusion is exact.");
+                return outline.Inexact(solid, unconfirmed.Measured, verdict, "its solid", volume, figures[0].Expected - figures.Skip(1).Sum(f => f.Expected), null,
+                                       $"{how}. {piece}. {advice}");
+            return outline.Inexact(solid, unconfirmed.Measured, verdict, $"the loft of {which} (the solid carried is the whole profile's, which a hole reaching through its wall leaves no figure for)",
+                                   made, expected, i, $"{how}. {advice}");
         }
         // The reason the whole couldn't be made follows, with its own code
-        return outline.Inexact(lofts[i], verdict, $"the loft of {which}, carried alone as the whole solid couldn't be made,", made, expected, i,
-                               $"{how}; a straight extrusion is exact.", unmade?.Diagnostics ?? []);
+        return outline.Inexact(lofts[i], unconfirmed.Measured, verdict, $"the loft of {which}, carried alone as the whole solid couldn't be made,", made, expected, i,
+                               $"{how}. {advice}", unmade?.Diagnostics ?? []);
     }
 
     /// <summary>

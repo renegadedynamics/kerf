@@ -14,7 +14,8 @@ namespace Kerf.Modeling;
 /// no offset, so it is measured at the quarters of the length, the middle and the sixteenths beside it, where a loft strays furthest. For a wire with corners the section is the kernel's exact
 /// offset of the wire there (its curves, not fitted B-splines, its corners mitred as the taper's are), and each point is
 /// measured by its distance to it; the offset's corners are measured back to the cut too, as a loft that cuts a corner
-/// short is nearer the sides beside it than the corner.
+/// short is nearer the sides beside it than the corner. Past the tolerance, the height at which the loft strays furthest
+/// is sought between the heights beside it, so the figure is the largest, not the largest at the heights first tried.
 /// </para>
 /// <para>
 /// Each distance is found by Newton's method on the curve from its nearest of a set of points along it, to rounding: the
@@ -101,9 +102,11 @@ internal sealed partial class TaperOutline
         // parameter, and the bracket between a point's neighbours that the search near it keeps to
         double Spot(int s, int j) => j < 0 ? sides[s].A0 : j >= AlongEachFace ? sides[s].A1
             : sides[s].A0 + (sides[s].A1 - sides[s].A0) * (1 - Math.Cos(Math.PI * (j + 0.5) / AlongEachFace)) / 2;
-        foreach (var (k, section) in heights)
+
+        // The loft cut a fraction along, against the taper's section there: the furthest distance found, and the sum of
+        // the distances weighted by the length of cut each stands for; null where no side reaches that far
+        (double Largest, double Sum, double Weights)? Level(double fraction, Reference section)
         {
-            var fraction = k / (double)MostPieces;
             var height = fraction * dz;
             // Side s cut at a: the point in the plane (slid back by the slant), how fast it moves along, and its deviation
             (double X, double Y, double Speed, double Deviation)? CutAt(int s, double a)
@@ -117,6 +120,7 @@ internal sealed partial class TaperOutline
                 var foot = profile!.Foot(x, y);
                 return (x, y, point.Speed, Math.Abs(toward![foot.Edge] * ((x - foot.X) * foot.Nx + (y - foot.Y) * foot.Ny) - fraction * far));
             }
+            double most = 0, total = 0, length = 0;
             cuts.Clear();
             for (int s = 0; s < sides.Count; s++)
             {
@@ -126,40 +130,93 @@ internal sealed partial class TaperOutline
                     if (CutAt(s, Spot(s, j)) is not { } cut)
                         continue;
                     var weight = cut.Speed * (a1 - a0) * Math.PI / (2 * AlongEachFace) * Math.Sin(Math.PI * (j + 0.5) / AlongEachFace);
-                    sum += cut.Deviation * weight;
-                    weights += weight;
+                    total += cut.Deviation * weight;
+                    length += weight;
+                    most = Math.Max(most, cut.Deviation);
                     cuts.Add((s, j, cut.X, cut.Y, cut.Deviation));
                 }
             }
             if (cuts.Count == 0)
-                return (null, $"no side of the loft reaches {Number(Length * fraction)} along");
-            // The furthest points found, each sought further between its neighbours along its side: the points are even in
-            // the side's parameter, which a loft can stretch towards a side's end
+                return null;
+            // The furthest points found, each sought further between its neighbours along its side
             foreach (var (s, j, _, _, _) in cuts.OrderByDescending(c => c.Deviation).Take(4).ToList())
             {
-                var most = -Golden(at => CutAt(s, at) is { } c ? -c.Deviation : double.PositiveInfinity, Spot(s, j - 1), Spot(s, j + 1));
-                if (double.IsFinite(most) && most > largest)
-                    (largest, along) = (most, fraction);
+                var further = -Golden(at => CutAt(s, at) is { } c ? -c.Deviation : double.PositiveInfinity, Spot(s, j - 1), Spot(s, j + 1));
+                if (double.IsFinite(further))
+                    most = Math.Max(most, further);
             }
-            foreach (var c in cuts)
-                if (c.Deviation > largest)
-                    (largest, along) = (c.Deviation, fraction);
-            if (smooth)
-                continue;
-            // The offset's corners back to the cut, where a loft cutting a corner short is furthest from it: the nearest
-            // point of the cut, sought between the neighbours of the nearest point on each of the four sides nearest
-            foreach (var (vx, vy) in section.Vertices)
+            if (!smooth)
             {
-                var nearest = double.PositiveInfinity;
-                var bySide = cuts.GroupBy(c => c.Side).Select(g => g.MinBy(c => Sq(c.X - vx, c.Y - vy))).OrderBy(c => Sq(c.X - vx, c.Y - vy)).Take(4);
-                foreach (var (s, j, _, _, _) in bySide)
-                    nearest = Math.Min(nearest, Golden(at => CutAt(s, at) is { } c ? Math.Sqrt(Sq(c.X - vx, c.Y - vy)) : double.PositiveInfinity,
-                                                       Spot(s, j - 1), Spot(s, j + 1)));
-                if (double.IsFinite(nearest) && nearest > largest)
-                    (largest, along) = (nearest, fraction);
+                // The offset's corners back to the cut, where a loft cutting a corner short is furthest from it: the
+                // nearest point of the cut, sought between the neighbours of the nearest point on each of the four sides
+                // nearest
+                foreach (var (vx, vy) in section.Vertices)
+                {
+                    var nearest = double.PositiveInfinity;
+                    var bySide = cuts.GroupBy(c => c.Side).Select(g => g.MinBy(c => Sq(c.X - vx, c.Y - vy))).OrderBy(c => Sq(c.X - vx, c.Y - vy)).Take(4).ToList();
+                    foreach (var (s, j, _, _, _) in bySide)
+                        nearest = Math.Min(nearest, Golden(at => CutAt(s, at) is { } c ? Math.Sqrt(Sq(c.X - vx, c.Y - vy)) : double.PositiveInfinity,
+                                                           Spot(s, j - 1), Spot(s, j + 1)));
+                    if (double.IsFinite(nearest))
+                        most = Math.Max(most, nearest);
+                }
             }
+            return (most, total, length);
+        }
+
+        var measured = new List<(double Fraction, double Largest)>();
+        foreach (var (k, section) in heights)
+        {
+            var fraction = k / (double)MostPieces;
+            if (Level(fraction, section) is not { } level)
+                return (null, $"no side of the loft reaches {Number(Length * fraction)} along");
+            (sum, weights) = (sum + level.Sum, weights + level.Weights);
+            measured.Add((fraction, level.Largest));
+            if (level.Largest > largest)
+                (largest, along) = (level.Largest, fraction);
+        }
+        // Past the tolerance, the height at which the loft strays furthest is sought between the heights beside it, so the
+        // figure given is the largest, not the largest at the heights first tried (the half disc of the review strays
+        // furthest at 0.41 of its length, between them); a wire with corners is measured there against the kernel's
+        // offset there
+        if (largest > Constants.Tolerance)
+        {
+            var at = measured.FindIndex(m => m.Fraction == along);
+            var low = at > 0 ? measured[at - 1].Fraction : 0;
+            var high = at < measured.Count - 1 ? measured[at + 1].Fraction : 1;
+            double Stray(double fraction)
+            {
+                var section = smooth ? profile! : Offset(i, fraction) is { Outcome: Outcome.Same, Wire: { } w } ? new Reference(w) : null;
+                return section is not null && Level(fraction, section) is { } level ? -level.Largest : double.PositiveInfinity;
+            }
+            var (where, most) = GoldenAt(Stray, low, high, steps: 12);
+            if (-most > largest)
+                (largest, along) = (-most, where);
         }
         return (new Deviation(largest, weights > 0 ? sum / weights : 0, along), "");
+    }
+
+    // The least of f between a and b by golden sections, and where it is
+    private static (double At, double Least) GoldenAt(Func<double, double> f, double a, double b, int steps)
+    {
+        const double r = 0.6180339887498949;
+        double c = b - r * (b - a), d = a + r * (b - a), fc = f(c), fd = f(d);
+        for (int step = 0; step < steps; step++)
+        {
+            if (fc < fd)
+            {
+                (b, d, fd) = (d, c, fc);
+                c = b - r * (b - a);
+                fc = f(c);
+            }
+            else
+            {
+                (a, c, fc) = (c, d, fd);
+                d = a + r * (b - a);
+                fd = f(d);
+            }
+        }
+        return fc < fd ? (c, fc) : (d, fd);
     }
 
     // The point of a side at a height, its height parameter solved by Newton's method from where the height is linear

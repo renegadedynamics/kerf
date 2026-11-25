@@ -46,10 +46,34 @@ public static partial class Operations
         /// A taper angle in degrees: positive narrows the extrusion away from the face, negative widens it. The sides are
         /// drafted where they are planes, cylinders or cones, which keeps sharp corners sharp, and lofted otherwise. Only
         /// applied when extruding by an amount. Each section is the face's outline moved in (or out) with sharp corners, so
-        /// a taper past where that changes the outline's shape fails, as does one whose solid isn't the taper
-        /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, <see cref="ModelingDiagnostics.TaperInexact"/>).
+        /// a taper past where that changes the outline's shape fails, as does a loft further from the taper than
+        /// <see cref="TaperDeviationLimit"/> (<see cref="ModelingDiagnostics.TaperChangesShape"/>,
+        /// <see cref="ModelingDiagnostics.TaperInexact"/>).
         /// </summary>
         public double Taper { get; init; }
+
+        /// <summary>
+        /// How far, in millimetres, a lofted taper's sides may stray from the taper's and still be built (decision 3206). Kerf
+        /// lofts a profile with free-form sides, and lines and arcs where their draft fails, and measures the loft's sides
+        /// against the taper's: within Kerf.Modeling's tolerance it's built; beyond it, within this limit, it's built with the
+        /// warning <see cref="ModelingDiagnostics.TaperApproximate"/>, saying how far; further, it fails with
+        /// <see cref="ModelingDiagnostics.TaperInexact"/>. <see cref="DefaultTaperDeviationLimit"/> by default.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The limit isn't a finite distance of zero or more.</exception>
+        public double TaperDeviationLimit
+        {
+            get;
+            init => field = double.IsFinite(value) && value >= 0
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(value), value, "A deviation limit must be a distance of zero or more.");
+        } = DefaultTaperDeviationLimit;
+
+        /// <summary>
+        /// The deviation limit a taper is built within unless a caller gives one: 0.05 mm (decision 3206, for the owner's
+        /// ruling). It lets through Liberation Sans's D at size 10 and 50 (2e-3 and 1.05e-2 off) and a Bézier arch at 20°
+        /// (0.02), and refuses lofts about half a millimetre off (the letters t, f and P; the half disc widening 60°).
+        /// </summary>
+        public const double DefaultTaperDeviationLimit = 0.05;
 
         /// <summary>Remove extraneous internal structure.</summary>
         public bool Clean { get; init; } = true;

@@ -81,18 +81,71 @@ public class TaperCheckTests
     }
 
     [Fact]
-    public void A_draft_and_loft_that_came_out_wrong_are_built_saying_how_far_they_stray()
+    public void A_draft_and_loft_that_came_out_wrong_fail_saying_how_far_the_loft_strays()
     {
         // Request 32's third example: the upper half of a disc of radius 10, widening 60° over 5.5, keeps its shape, but
-        // Kerf's solid holds 2752.842 where the sides carried straight on hold 2781.635. Its loft's sides are measured
-        // against the taper's (decision 3206): built, with the warning saying they stray by tenths of a millimetre
+        // its draft is wrong and its loft holds 2752.842 where the sides carried straight on hold 2781.635, 1% short. The
+        // loft's sides are measured against the taper's (decision 3206): about 0.43 mm off (the review's exact section, one
+        // way, 0.421 at 0.41 of the length), past the limit of 0.05 mm, refused, saying so and why it was lofted
         var result = Tapered(TaperProfiles.HalfDisc(), 5.5, -60);
-        var part = result.Value;
-        Assert.Equal(2752.842, part.Volume, 3);
+        var error = Failed(result, ModelingDiagnostics.TaperInexact);
+        Assert.True(result.TryGetInvalid(out var made));
+        Assert.Equal(2752.842, made.Volume, 3);
         Assert.Equal(2781.636, HalfDiscTaper(5.5, 60), 3);
-        var (largest, mean) = Approximate(result);
-        Assert.InRange(largest, 0.1, 1);
-        Assert.True(mean < largest);
+        Assert.True(error.TryGetValue("largest", out var largest));
+        Assert.InRange(largest, 0.42, 0.45);
+        Assert.Contains("the draft of its sides failed, so Kerf lofted its lines and arcs", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("further than the limit of 0.05 mm", error.Message);
+        Assert.Contains("1.04% less than its taper's", error.Message);
+        Assert.DoesNotContain("smaller taper", error.Message);
+    }
+
+    [Fact]
+    public void A_letter_lofted_the_same_at_any_taper_is_warned_at_a_tiny_one()
+    {
+        // The review's: the D's hole's loft is 2.1e-3 off whatever the taper, from 0.001° to 1°, so it's warned at each,
+        // the figure its own and not the taper's
+        foreach (var taper in new[] { 0.001, 0.25, 1.0 })
+            Assert.InRange(Approximate(Tapered(TaperProfiles.Letters("D")[0], 1, taper)).Largest, 1.9e-3, 2.3e-3);
+    }
+
+    [Fact]
+    public void A_caller_s_limit_decides_how_far_a_loft_may_stray()
+    {
+        // The D's 2.1e-3 within the default limit is warned; a caller asking for 1e-3 has it refused, with the figure and
+        // the limit, and a limit that isn't a distance is misuse
+        var d = TaperProfiles.Letters("D")[0];
+        var strict = Extrude([d], 1, new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 1e-3 });
+        var error = Failed(strict, ModelingDiagnostics.TaperInexact);
+        Assert.Contains("further than the limit of 0.001 mm", error.Message);
+        Assert.Contains("a larger limit accepts the loft as it is", error.Message);
+        Assert.True(error.TryGetValue("largest", out var largest));
+        Assert.InRange(largest, 1.9e-3, 2.3e-3);
+        Assert.Equal(0.05, ExtrudeOptions.Default.TaperDeviationLimit);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ExtrudeOptions { TaperDeviationLimit = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ExtrudeOptions { TaperDeviationLimit = double.NaN });
+    }
+
+    [Fact]
+    public void A_refused_loft_carried_alone_names_its_wire_and_the_failure_after_it()
+    {
+        // The review's: a plate 40 × 20 with the outline of Liberation Sans's P as a hole at (−10, 0), whose loft strays
+        // 0.41 mm, and the a's hole at (10, 0), whose loft the kernel can't make, tapered atan(0.0001) over 1. The P's loft
+        // is carried alone, its figures its own, marked by wire 1, and the a's failure follows with its own code
+        var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire(), TaperProfiles.Letters("a")[0].InnerWires()[0]);
+        var (pc, ac) = (p.Center(), a.Center());
+        var plate = Face.MakeRect(40, 20).MakeHoles([p.Moved(new Location(new Point3D(-10 - pc.X, -pc.Y, 0))),
+                                                     a.Moved(new Location(new Point3D(10 - ac.X, -ac.Y, 0)))]);
+        var result = Tapered(plate, 1, Math.Atan(0.0001) * 180 / Math.PI);
+        var error = Failed(result, ModelingDiagnostics.TaperInexact);
+        Assert.True(error.TryGetValue("wire", out var wire));
+        Assert.Equal(1, wire);
+        Assert.Contains("the loft of hole 1 of its 2, carried alone as the whole solid couldn't be made", error.Message);
+        Assert.True(result.TryGetInvalid(out var made));
+        Assert.True(error.TryGetValue("volume", out var volume));
+        Assert.Equal(made.Volume, volume, 9);
+        Assert.Single(made.Solids());
+        Assert.Contains(result.Diagnostics.Skip(1), d => d.Code.ToString() == "construction.loft-sections-inconsistent");
     }
 
     // The warning a taper built approximately carries: its largest and mean deviation, and that it was judged by the tolerance
@@ -105,7 +158,12 @@ public class TaperCheckTests
         Assert.True(warning.TryGetValue("tolerance", out var tolerance));
         Assert.Equal(Constants.Tolerance, tolerance);
         Assert.True(largest > tolerance, $"{largest} is within the tolerance, so there is no warning to give");
-        Assert.Contains(largest.ToString("G6", System.Globalization.CultureInfo.InvariantCulture), warning.Message);
+        Assert.Contains(largest.ToString("G3", System.Globalization.CultureInfo.InvariantCulture) + " mm", warning.Message);
+        Assert.True(warning.TryGetValue("limit", out var limit));
+        Assert.True(largest <= limit, $"{largest} is past the limit {limit}, so it should have been refused");
+        Assert.True(warning.TryGetValue("volume-error", out var volumeError));
+        Assert.True(Math.Abs(volumeError) <= 1e-3);
+        Assert.DoesNotContain("smaller taper", warning.Message);
         return (largest, mean);
     }
 
@@ -170,7 +228,7 @@ public class TaperCheckTests
         Assert.InRange(Approximate(result).Largest, 1e-3, 1e-2);
         Assert.True(Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.TaperApproximate).TryGetValue("wire", out var wire));
         Assert.Equal(1, wire);
-        Assert.Contains("the sides of its hole", result.Diagnostics.Single(d => d.Code == ModelingDiagnostics.TaperApproximate).Message);
+        Assert.Contains("the loft of its hole strays", result.Diagnostics.Single(d => d.Code == ModelingDiagnostics.TaperApproximate).Message);
     }
 
     // Steiner's figure for a face of smooth closed wires tapered θ over h: each wire offset by d holds A + P·d + π·d², the
@@ -232,15 +290,17 @@ public class TaperCheckTests
     }
 
     [Fact]
-    public void A_loft_further_from_the_taper_than_the_taper_moves_its_sides_is_refused()
+    public void A_loft_further_from_the_taper_than_the_limit_is_refused()
     {
-        // Liberation Sans's t, 0.5° over 1: the taper moves its sides 0.0087 at the far end, and its loft strays about 0.27
-        // from them (0.19 by the review's dense measure, away from its corners): not an approximation of the taper but
-        // another shape, refused, carrying it
-        var result = Tapered(TaperProfiles.Letters("t")[0], 1, 0.5);
+        // Liberation Sans's t, 1° over 1: its loft strays about half a millimetre (0.54; the review's dense measure found
+        // 0.54 too), past the limit of 0.05 mm: refused, carrying it, saying why it was lofted and what holds
+        var result = Tapered(TaperProfiles.Letters("t")[0], 1, 1);
         var error = Failed(result, ModelingDiagnostics.TaperInexact);
         Assert.Contains("came out wrong", error.Message);
-        Assert.Contains("further than the taper moves them (0.00872687 at the far end)", error.Message);
+        Assert.Contains("Kerf lofts a profile with free-form sides", error.Message);
+        Assert.Contains("Kerf can't loft this outline nearer the taper than that", error.Message);
+        Assert.Contains("Drawn as lines and arcs its sides may be drafted exactly instead", error.Message);
+        Assert.DoesNotContain("smaller taper", error.Message);
         Assert.True(error.TryGetValue("volume", out var volume));
         Assert.True(result.TryGetInvalid(out var made));
         Assert.Equal(made.Volume, volume, 9);
