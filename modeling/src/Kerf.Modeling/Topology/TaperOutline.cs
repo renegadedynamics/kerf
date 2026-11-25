@@ -299,10 +299,14 @@ internal sealed partial class TaperOutline
     {
         var which = _wires.Count == 1 ? "its loft" : wire == 0 ? "the loft of its outer outline"
                     : _wires.Count == 2 ? "the loft of its hole" : $"the loft of hole {wire} of its {_wires.Count - 1}";
+        // Whose volume the figure is: a hole's loft's error isn't the profile's solid's (the D's hole's loft holds 0.0046%
+        // less than its taper's, the letter 0.0054% more), so it's named as the loft's
+        var whose = _wires.Count == 1 ? "The loft" : wire == 0 ? "The outer outline's loft"
+                    : _wires.Count == 2 ? "The hole's loft" : $"Hole {wire}'s loft";
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is approximate: {which} strays from the taper's sides by "
-                      + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ExtrudeOptions.TaperDeviationLimit), and its volume is "
-                      + $"{Percent(volumeError)} its taper's. {char.ToUpperInvariant(lofted[0])}{lofted[1..]}, and a loft only approaches the taper's "
-                      + "sides; a straight extrusion is exact.";
+                      + $"up to {Distance(deviation)}, within the limit of {Millimetres(limit)} (ExtrudeOptions.TaperDeviationLimit). {whose} holds "
+                      + $"{Percent(volumeError)} its taper's volume. {char.ToUpperInvariant(lofted[0])}{lofted[1..]}, and a loft only approaches the "
+                      + "taper's sides; a straight extrusion is exact.";
         return Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, message)
                          .WithValue(LargestValue, deviation.Largest)
                          .WithValue(MeanValue, deviation.Mean)

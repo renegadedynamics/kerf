@@ -184,7 +184,10 @@ internal sealed partial class TaperOutline
         {
             double? Stray(double fraction)
             {
-                var section = smooth ? profile! : Offset(i, fraction) is { Outcome: Outcome.Same, Wire: { } w } ? new Reference(w) : null;
+                // The sixteenths beside are the ones the volume's rule keeps (At), so only the parabola's peak needs an offset made
+                var sixteenths = fraction * MostPieces;
+                var offset = smooth ? default : Math.Abs(sixteenths - Math.Round(sixteenths)) < 1e-9 ? At(i, (int)Math.Round(sixteenths)) : Offset(i, fraction);
+                var section = smooth ? profile! : offset is { Outcome: Outcome.Same, Wire: { } w } ? new Reference(w) : null;
                 return section is not null && Level(fraction, section) is { } level ? level.Largest : null;
             }
             var step = 1.0 / MostPieces;

@@ -96,8 +96,13 @@ public class TaperCheckTests
         Assert.InRange(largest, 0.42, 0.45);
         Assert.Contains("the draft of its sides failed, so Kerf lofted its lines and arcs", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("further than the limit of 0.05 mm", error.Message);
-        Assert.Contains("1.04% less than its taper's", error.Message);
+        Assert.Contains("That loft holds 1.04% less than its taper's volume, past the 0.1% Kerf accepts, so no limit would accept it", error.Message);
+        Assert.DoesNotContain("a larger limit", error.Message);
         Assert.DoesNotContain("smaller taper", error.Message);
+        // And indeed no limit does: at 10 mm it is refused by its volume
+        var lenient = Extrude([TaperProfiles.HalfDisc()], 5.5, new ExtrudeOptions { Taper = -60, TaperDeviationLimit = 10 });
+        var byVolume = Failed(lenient, ModelingDiagnostics.TaperInexact);
+        Assert.Contains("past the 0.1% Kerf accepts", byVolume.Message);
     }
 
     [Fact]
@@ -119,6 +124,8 @@ public class TaperCheckTests
         var error = Failed(strict, ModelingDiagnostics.TaperInexact);
         Assert.Contains("further than the limit of 0.001 mm", error.Message);
         Assert.Contains("a larger limit accepts the loft as it is", error.Message);
+        // As it does: its volume is within the bound
+        Assert.True(Extrude([d], 1, new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 3e-3 }).IsSuccess);
         Assert.True(error.TryGetValue("largest", out var largest));
         Assert.InRange(largest, 1.9e-3, 2.3e-3);
         Assert.Equal(0.05, ExtrudeOptions.Default.TaperDeviationLimit);
@@ -141,6 +148,9 @@ public class TaperCheckTests
         Assert.True(error.TryGetValue("wire", out var wire));
         Assert.Equal(1, wire);
         Assert.Contains("the loft of hole 1 of its 2, carried alone as the whole solid couldn't be made", error.Message);
+        // Its volume is 0.66% off as well, so no limit would accept it, and none is offered
+        Assert.Contains("so no limit would accept it", error.Message);
+        Assert.DoesNotContain("a larger limit", error.Message);
         Assert.True(result.TryGetInvalid(out var made));
         Assert.True(error.TryGetValue("volume", out var volume));
         Assert.Equal(made.Volume, volume, 9);
@@ -229,6 +239,8 @@ public class TaperCheckTests
         Assert.True(Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.TaperApproximate).TryGetValue("wire", out var wire));
         Assert.Equal(1, wire);
         Assert.Contains("the loft of its hole strays", result.Diagnostics.Single(d => d.Code == ModelingDiagnostics.TaperApproximate).Message);
+        // The volume's error named as the hole's loft's, not the letter's (whose solid holds 0.0054% more)
+        Assert.Contains("The hole's loft holds 0.00462% less than its taper's volume", result.Diagnostics.Single(d => d.Code == ModelingDiagnostics.TaperApproximate).Message);
     }
 
     // Steiner's figure for a face of smooth closed wires tapered θ over h: each wire offset by d holds A + P·d + π·d², the

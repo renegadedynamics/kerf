@@ -486,7 +486,7 @@ public static partial class SolidExtensions
             // true surface cancel in it (request 31: a free-form side trimmed at a corner is lofted inexactly)
             var lofts = new List<Solid>();
             var figures = new List<(double Made, double Expected, double Tolerance)>();
-            (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured)? unconfirmed = null;
+            (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured, bool LargerLimit)? unconfirmed = null;
             (int Wire, TaperOutline.Deviation Measured, double VolumeError)? furthest = null;
             // Why the profile was lofted, said truly in the words: free-form sides are always lofted; lines and arcs only
             // where the draft failed or wasn't tried
@@ -510,18 +510,23 @@ public static partial class SolidExtensions
                     var (measured, why) = outline.Measure(i, loft);
                     var volumeError = (made - expected) / Math.Abs(expected);
                     if (measured is not { } deviation)
-                        unconfirmed = (i, $"couldn't be measured against the taper: {why}", false, null);
+                        unconfirmed = (i, $"couldn't be measured against the taper: {why}", false, null, false);
                     // Further than the limit, the loft is refused: Kerf can't loft this outline nearer the taper than that,
                     // and the limit is the caller's (decision 3206)
                     else if (deviation.Largest > deviationLimit)
+                        // A larger limit accepts it only where its volume is within the bound too; otherwise the volume's
+                        // rule refuses it at any limit, and the words say so rather than offer a limit that can't help
                         unconfirmed = (i, $"strays from the taper's sides by up to {outline.Distance(deviation)}, further than the limit of "
-                                          + $"{TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit), and its volume is "
-                                          + $"{TaperOutline.Percent(volumeError)} its taper's: Kerf can't loft this outline nearer the taper than that", true, deviation);
+                                          + $"{TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't loft this outline "
+                                          + $"nearer the taper than that. That loft holds {TaperOutline.Percent(volumeError)} its taper's volume"
+                                          + (Math.Abs(volumeError) > MostVolumeError
+                                              ? $", past the {TaperOutline.Percent(MostVolumeError, signed: false)} Kerf accepts, so no limit would accept it"
+                                              : ""), true, deviation, Math.Abs(volumeError) <= MostVolumeError);
                     // A volume this far out is refused whatever its sides measure, a second guard (the half disc of radius
                     // 10 widening 60° over 5.5 is 1% short)
                     else if (Math.Abs(volumeError) > MostVolumeError)
                         unconfirmed = (i, $"holds a volume {TaperOutline.Percent(volumeError)} its taper's, past the {TaperOutline.Percent(MostVolumeError, signed: false)} "
-                                          + $"Kerf accepts (its sides stray from the taper's by up to {outline.Distance(deviation)})", true, deviation);
+                                          + $"Kerf accepts (its sides stray from the taper's by up to {outline.Distance(deviation)})", true, deviation, false);
                     // The volume, a third guard: a loft whose sides lie on average d from the taper's holds within d times
                     // their area of its volume (twice that, for the sampling), so a volume further off means the sides
                     // were measured wrongly, and the loft is refused rather than taken on their word. The volume and the
@@ -530,7 +535,7 @@ public static partial class SolidExtensions
                     else if (Math.Abs(made - expected) > tolerance + 2 * deviation.Mean * outline.SideArea(i)
                                                          + 2 * TopoUtil.Measured.Tolerance * Math.Abs(expected))
                         unconfirmed = (i, "holds a volume further from the taper's than its sides, as measured, allow, so they can't have been "
-                                          + "measured truly", true, deviation);
+                                          + "measured truly", true, deviation, false);
                     else if (furthest is not { } far || deviation.Largest > far.Measured.Largest)
                         furthest = (i, deviation, volumeError);
                 }
@@ -566,7 +571,7 @@ public static partial class SolidExtensions
     /// </summary>
     private static ModelingException TaperLoftUnconfirmed(TaperOutline outline, List<Wire> wires, List<Solid> lofts,
                                                           List<(double Made, double Expected, double Tolerance)> figures,
-                                                          (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured) unconfirmed, ModelingException? unmade, string? draftWrong,
+                                                          (int Wire, string Why, bool Wrong, TaperOutline.Deviation? Measured, bool LargerLimit) unconfirmed, ModelingException? unmade, string? draftWrong,
                                                           string lofted)
     {
         var i = unconfirmed.Wire;
@@ -575,7 +580,7 @@ public static partial class SolidExtensions
         // Advice that holds for the case: a straight extrusion is exact whatever the outline; free-form sides drawn as lines
         // and arcs may be drafted exactly instead; a larger limit accepts a loft refused by it
         var advice = (lofted.StartsWith("Kerf lofts", StringComparison.Ordinal) ? "Drawn as lines and arcs its sides may be drafted exactly instead; " : "")
-                     + (unconfirmed.Why.Contains("TaperDeviationLimit", StringComparison.Ordinal) ? "a larger limit accepts the loft as it is; " : "")
+                     + (unconfirmed.LargerLimit ? "a larger limit accepts the loft as it is; " : "")
                      + "a straight extrusion is exact.";
         advice = char.ToUpperInvariant(advice[0]) + advice[1..];
         var because = char.ToUpperInvariant(lofted[0]) + lofted[1..];
