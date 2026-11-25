@@ -650,7 +650,7 @@ public class MeshFormatsTests
         Assert.True(aNbTriangles > 0);
         if (theName == "bug32867_test.glb")
         {
-            Assert.Contains(aReader.Warnings, w => w.Contains("KHR_materials_pbrSpecularGlossiness", StringComparison.Ordinal));
+            Assert.Contains(aReader.Warnings, w => w.Message.Contains("KHR_materials_pbrSpecularGlossiness", StringComparison.Ordinal));
         }
         Tree aBack = ReadGltf(WriteGlb(aTree));
         Assert.Equal(aNbTriangles, aBack.Flatten().Sum(i => TriInfo(i.Shape).Triangles));

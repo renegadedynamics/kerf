@@ -30,8 +30,11 @@ public sealed record ModelNode
     /// <summary>A part's shape; null for an assembly or a mesh.</summary>
     public Shape? Shape { get; init; }
 
-    /// <summary>A part's mesh, as the mesh formats (STL, glTF) read one; null for an assembly or a shape.</summary>
-    public ShapeMesh? Mesh { get; init; }
+    /// <summary>
+    /// A part's mesh, its triangles on its points (decision 4801), as the mesh formats (STL, glTF) read one and every
+    /// mesh writer writes it; null for an assembly or a shape. Placed by the assemblies above it, as a shape is.
+    /// </summary>
+    public TriangleMesh? Mesh { get; init; }
 
     /// <summary>An assembly's children; empty for a part.</summary>
     /// <exception cref="ArgumentException">The tree would be nested more than <see cref="MaxNesting"/> deep.</exception>
@@ -67,7 +70,8 @@ public sealed record ModelNode
     /// <summary>
     /// The length units the file a model was read from declares, by the names it gives them ("INCH", "millimetre"), each
     /// once, in the order met; set on the root of a model read from STEP, whose lengths were converted from them to
-    /// millimetres (decision 4704), and empty otherwise.
+    /// millimetres (decision 4704), and empty otherwise. A unit the file converts from another without naming it is the
+    /// empty name, "" (decision 4804; <c>Step.UnitUnnamed</c> warns of it with its size).
     /// </summary>
     public ImmutableArray<string> FileUnits { get; init; } = [];
 
@@ -79,9 +83,9 @@ public sealed record ModelNode
     public static ModelNode Part(Shape shape, string? name = null, Color? color = null)
         => shape.IsNull ? throw new KernelArgumentException("The shape is null.", nameof(shape)) : new() { Shape = shape, Name = name, Color = color };
 
-    /// <summary>A part of a mesh.</summary>
+    /// <summary>A part of a mesh (a shape's: <see cref="ShapeMesh.ToTriangleMesh"/>).</summary>
     /// <exception cref="ArgumentNullException"><paramref name="mesh"/> is null.</exception>
-    public static ModelNode Part(ShapeMesh mesh, string? name = null, Color? color = null)
+    public static ModelNode Part(TriangleMesh mesh, string? name = null, Color? color = null)
         => new() { Mesh = mesh ?? throw new KernelArgumentNullException(nameof(mesh)), Name = name, Color = color };
 
     /// <summary>An assembly of children at a placement.</summary>
@@ -147,7 +151,15 @@ public sealed record ModelNode
 
         if (node.Mesh is { } part)
         {
-            items.Add(new SceneItem(part, color) { Transform = placement.Transformation });
+            // Its face meshed, which keeps the face's own triangles, as it has no surface to mesh again
+            Result<ShapeMesh> shown = Mesher.Mesh(part.ToFace(), MeshOptions.Default, null, cancellationToken);
+            warnings.AddRange(shown.Diagnostics.Where(d => !d.IsError));
+            if (!shown.TryGetValue(out ShapeMesh? value))
+            {
+                return shown.Error;
+            }
+
+            items.Add(new SceneItem(value, color) { Transform = placement.Transformation });
             return null;
         }
 

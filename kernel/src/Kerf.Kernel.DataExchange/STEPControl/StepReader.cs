@@ -598,9 +598,9 @@ internal class StepReader : FrameworkReader
     /// or where it is a product's own shape (an assembly's, read through its components); others (supplemental
     /// geometry, a PMI's) are passed over. Where the transfer bound none, every one is counted.
     /// </summary>
-    internal List<(string Part, string? Unit)> GeometryLengthUnits()
+    internal List<(string Part, string? Unit, double Millimetres)> GeometryLengthUnits()
     {
-        var result = new List<(string, string?)>();
+        var result = new List<(string, string?, double)>();
         if (WS().Model() is not { } model)
         {
             return result;
@@ -632,17 +632,22 @@ internal class StepReader : FrameworkReader
             int i = Math.Abs(signed);
 
             string? unit = null;
+            double millimetres = double.NaN;
             if (rep.ContextOfItems() is { } context)
             {
                 string[] names = ["", "", ""];
-                double[] factors = new double[3];
-                if (FindUnits(context, names, factors) && names[0].Length > 0)
+                double[] factors = [double.NaN, double.NaN, double.NaN];
+                // Kerf (decision 4804, Swarf's request 51): a length unit found is a unit whatever its name, so one
+                // converted from another and named '' is kept, with its size, not taken for none (its lengths are
+                // converted by its factor all the same)
+                if (FindUnits(context, names, factors) && !double.IsNaN(factors[0]))
                 {
                     unit = names[0];
+                    millimetres = LengthMillimetres(context);
                 }
             }
 
-            result.Add((PartOf(graph, rep, i), unit));
+            result.Add((PartOf(graph, rep, i), unit, millimetres));
         }
 
         return result;
@@ -787,20 +792,41 @@ internal class StepReader : FrameworkReader
         return new global::Kerf.Engine.Healing.Process.ShapeProcess.OperationsFlags(global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.FixShape);
     }
 
-    // OCCT's 1-based arrays of 3 units (length, plane angle, solid angle): 0-based here
-    private bool FindUnits(RepresentationContext repCont, string[] nameUnits, double[] factorUnits)
+    // The size of a context's length unit in millimetres, as the transfer converts its lengths (UnitContext's factor at a
+    // cascade unit of a millimetre); NaN where it can't be worked out
+    private static double LengthMillimetres(RepresentationContext repCont)
     {
-        GlobalUnitAssignedContext context = null;
+        if (GlobalUnitsOf(repCont) is not { } context)
+        {
+            return double.NaN;
+        }
+
+        var units = new UnitContext();
+        units.ComputeFactors(context);
+        return units.LengthDone() ? units.LengthFactor() : double.NaN;
+    }
+
+    private static GlobalUnitAssignedContext? GlobalUnitsOf(RepresentationContext repCont)
+    {
+        GlobalUnitAssignedContext? context = null;
 
         if (repCont.IsKind(typeof(StepGeometricRepresentationContextAndGlobalUnitAssignedContext)))
         {
-            context = (repCont as StepGeometricRepresentationContextAndGlobalUnitAssignedContext).GlobalUnitAssignedContext();
+            context = (repCont as StepGeometricRepresentationContextAndGlobalUnitAssignedContext)!.GlobalUnitAssignedContext();
         }
 
         if (repCont.IsKind(typeof(StepGeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx)))
         {
-            context = (repCont as StepGeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx).GlobalUnitAssignedContext();
+            context = (repCont as StepGeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx)!.GlobalUnitAssignedContext();
         }
+
+        return context;
+    }
+
+    // OCCT's 1-based arrays of 3 units (length, plane angle, solid angle): 0-based here
+    private bool FindUnits(RepresentationContext repCont, string[] nameUnits, double[] factorUnits)
+    {
+        GlobalUnitAssignedContext context = GlobalUnitsOf(repCont)!;
         if (context is null)
         {
             return false;

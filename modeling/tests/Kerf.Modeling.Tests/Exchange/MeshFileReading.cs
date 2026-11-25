@@ -194,5 +194,23 @@ internal static class MeshFileReading
         return new Mesh(points, [.. mesh.GetTriangles().Select(t => new[] { t.A, t.B, t.C })]);
     }
 
+    /// <summary>A Kerf triangle mesh's points, in single precision as a file holds them, and its triangles.</summary>
+    public static Mesh Nodes(Kerf.Meshing.TriangleMesh mesh)
+    {
+        ReadOnlySpan<double> p = mesh.Positions.Span;
+        var points = new List<(float, float, float)>(mesh.PointCount);
+        for (int i = 0; i < mesh.PointCount; i++)
+        {
+            points.Add(((float)p[3 * i], (float)p[3 * i + 1], (float)p[3 * i + 2]));
+        }
+        ReadOnlySpan<int> c = mesh.Corners.Span;
+        var triangles = new List<int[]>(mesh.TriangleCount);
+        for (int t = 0; t < mesh.TriangleCount; t++)
+        {
+            triangles.Add([c[3 * t], c[3 * t + 1], c[3 * t + 2]]);
+        }
+        return new Mesh(points, triangles);
+    }
+
     private static float Float(string text) => float.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
 }

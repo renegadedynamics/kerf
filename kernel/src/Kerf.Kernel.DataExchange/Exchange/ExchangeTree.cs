@@ -36,6 +36,82 @@ internal static class ExchangeTree
     /// <summary>A warning that faces of the model read are invalid: <c>exchange.invalid-face</c> (decision 2314).</summary>
     public static DiagnosticCode InvalidFace { get; } = new("exchange.invalid-face");
 
+    /// <summary>
+    /// The failure of a writer given a coordinate past <see cref="Stl.MaxCoordinate"/> once in the file's unit
+    /// (<paramref name="scale"/> from the model's): <c>exchange.out-of-range</c> (decision 4805), with the mesh's
+    /// <c>point</c> (from 0) and the <c>limit</c>; null where every number fits. A file holds single precision (STL, 3MF,
+    /// glTF), whose range ends at about 3.4e38, past which a number is written as infinity; and Kerf's readers refuse a
+    /// corner past the limit, so no writer writes a file Kerf would refuse. A shape part is judged by its bounding box.
+    /// </summary>
+    public static Diagnostic? OutOfRange(IReadOnlyList<ModelNode> roots, double scale, string format)
+    {
+        foreach (ModelNode root in roots)
+        {
+            if (OutOfRange(root, new Placement(), scale, format) is { } failure)
+            {
+                return failure;
+            }
+        }
+
+        return null;
+    }
+
+    private static Diagnostic? OutOfRange(ModelNode node, Placement placement, double scale, string format)
+    {
+        if (node.Mesh is { } mesh)
+        {
+            return OutOfRange(placement.IsIdentity ? mesh : mesh.Placed(placement.Transformation), scale, format, node.Name);
+        }
+
+        if (node.Shape is { } shape)
+        {
+            Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
+            Kerf.Geometry.BoundingBox box = Kerf.Measurement.MeasureOperations.BoundingBox(placed);
+            if (box.IsEmpty)
+            {
+                return null;
+            }
+
+            double furthest = box.IsInfinite ? double.PositiveInfinity
+                : new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.Max(v => Math.Abs(v)) * Math.Abs(scale);
+            return furthest > Stl.MaxCoordinate
+                ? Diagnostic.Error(Stl.OutOfRange, FormattableString.Invariant(
+                    $"{node.Name ?? "A part"} reaches {furthest:G} from the origin in the {format} file's unit, past the {Stl.MaxCoordinate:G} a mesh file may hold and Kerf reads back, so it isn't written."))
+                    .WithValue(DiagnosticValue.Limit, Stl.MaxCoordinate)
+                : null;
+        }
+
+        Placement inner = placement * node.Placement;
+        foreach (ModelNode child in node.Children)
+        {
+            if (OutOfRange(child, inner, scale, format) is { } failure)
+            {
+                return failure;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A mesh's first coordinate past <see cref="Stl.MaxCoordinate"/> once scaled, as <see cref="OutOfRange(IReadOnlyList{ModelNode}, double, string)"/>.</summary>
+    public static Diagnostic? OutOfRange(TriangleMesh mesh, double scale, string format, string? name)
+    {
+        ReadOnlySpan<double> p = mesh.Positions.Span;
+        double factor = Math.Abs(scale);
+        for (int i = 0; i < p.Length; i++)
+        {
+            double v = Math.Abs(p[i]) * factor;
+            if (!(v <= Stl.MaxCoordinate))
+            {
+                return Diagnostic.Error(Stl.OutOfRange, FormattableString.Invariant(
+                        $"Point {i / 3} of {name ?? "the mesh"} is {v:G} from the origin in the {format} file's unit, past the {Stl.MaxCoordinate:G} a mesh file may hold and Kerf reads back, so it isn't written."))
+                    .WithValue("point", i / 3).WithValue(DiagnosticValue.Limit, Stl.MaxCoordinate);
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Whether meshing a part for a writer stopped at a limit: the mesh's size, or a face refused (decision 1942).</summary>
     internal static bool IsMeshRefused(Exception e) => e is MeshTooLargeException or MeshFaceRefusedException;
 
@@ -81,20 +157,19 @@ internal static class ExchangeTree
     /// XCAF's AddShape shares a compound's equal shapes), so a part placed many times is written once. Parts of one
     /// shape with other names or colours get copies of it: STEP's writer maps shapes to products. With
     /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats), as drawn, its own rigid placement
-    /// left to its instance (decision 4701); a mesh part is written as a face holding its triangles on its points
-    /// (<paramref name="wholeMeshes"/>), or as faces holding each face's (decision 4701). A part whose faces are meshed
-    /// further from their surfaces than the deflection adds a warning to <paramref name="warnings"/>
-    /// (<c>meshing.deflection-exceeded</c>, decision 2071).
+    /// left to its instance (decision 4701); a mesh part is written as one face holding its triangles on its points, in
+    /// its order (decision 4801). A part whose faces are meshed further from their surfaces than the deflection adds a
+    /// warning to <paramref name="warnings"/> (<c>meshing.deflection-exceeded</c>, decision 2071).
     /// </summary>
-    public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null, bool wholeMeshes = true)
-        => ToTree([root], mesh, warnings, wholeMeshes);
+    public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)
+        => ToTree([root], mesh, warnings);
 
-    /// <summary><see cref="ToTree(ModelNode, MeshOptions?, List{Diagnostic}?, bool)"/> of several roots, the parts of one
+    /// <summary><see cref="ToTree(ModelNode, MeshOptions?, List{Diagnostic}?)"/> of several roots, the parts of one
     /// shape shared between them.</summary>
-    public static Tree ToTree(IReadOnlyList<ModelNode> roots, MeshOptions? mesh, List<Diagnostic>? warnings = null, bool wholeMeshes = true)
+    public static Tree ToTree(IReadOnlyList<ModelNode> roots, MeshOptions? mesh, List<Diagnostic>? warnings = null)
     {
         var products = new Products();
-        return new Tree(roots.Select(root => ToInstance(root, products, mesh, warnings, wholeMeshes)));
+        return new Tree(roots.Select(root => ToInstance(root, products, mesh, warnings)));
     }
 
     private readonly record struct ProductKey(object TShape, Orientation Orientation, string? Name, Color? Color);
@@ -105,12 +180,16 @@ internal static class ExchangeTree
         public readonly HashSet<object> Shapes = new(ReferenceEqualityComparer.Instance);
     }
 
-    private static Instance ToInstance(ModelNode node, Products products, MeshOptions? mesh, List<Diagnostic>? warnings, bool wholeMeshes)
+    private static Instance ToInstance(ModelNode node, Products products, MeshOptions? mesh, List<Diagnostic>? warnings)
     {
         Shape? part = node.Shape;
-        if (node.Mesh is { } shapeMesh)
+        if (node.Mesh is { } triangles)
         {
-            part = shapeMesh.ToMeshOnlyShape(wholeMeshes);
+            // One face holding the triangles on the points, so a mesh closed by its points' indices is closed by their
+            // indices in the file (decision 4701), its points and triangles in its order (decision 4801)
+            Face face = triangles.MeshOnlyFace();
+            face.TShape()!.FreezeGraph();
+            part = face;
         }
         else if (part is { } shape && mesh is not null)
         {
@@ -147,7 +226,7 @@ internal static class ExchangeTree
 
         if (part is not { } partShape)
         {
-            var assembly = DocumentProduct.Assembly(node.Name, node.Children.Select(child => ToInstance(child, products, mesh, warnings, wholeMeshes)));
+            var assembly = DocumentProduct.Assembly(node.Name, node.Children.Select(child => ToInstance(child, products, mesh, warnings)));
             if (node.Color is { } c)
             {
                 assembly = assembly.WithColor(ColorType.ColorSurf, c.ToEngine());
@@ -184,11 +263,13 @@ internal static class ExchangeTree
     /// The model of an engine tree read: its roots, one as it is or several in an assembly; null for none. Nodes are
     /// named by their products, else their instances (<paramref name="productNames"/>, STEP), or the other way (glTF,
     /// whose nodes name instances); coloured by the instance's surface, generic or curve colour, else the product's.
-    /// With <paramref name="meshes"/>, parts are meshes (the mesh formats).
+    /// With <paramref name="meshes"/>, parts are meshes (the mesh formats), each its faces' triangles in one
+    /// <see cref="TriangleMesh"/>; a triangle with two corners at one node is left out, and said in
+    /// <paramref name="warnings"/> (<c>exchange.triangles-dropped</c>, decision 4803).
     /// </summary>
-    public static ModelNode? FromTree(Tree tree, bool productNames, bool meshes)
+    public static ModelNode? FromTree(Tree tree, bool productNames, bool meshes, List<Diagnostic>? warnings = null)
     {
-        List<ModelNode> roots = [.. tree.Roots.Select(r => FromInstance(r, productNames, meshes, 0))];
+        List<ModelNode> roots = [.. tree.Roots.Select(r => FromInstance(r, productNames, meshes, 0, warnings))];
         return roots.Count switch
         {
             0 => null,
@@ -197,7 +278,7 @@ internal static class ExchangeTree
         };
     }
 
-    private static ModelNode FromInstance(Instance instance, bool productNames, bool meshes, int depth)
+    private static ModelNode FromInstance(Instance instance, bool productNames, bool meshes, int depth, List<Diagnostic>? warnings)
     {
         if (depth > ModelNode.MaxNesting)
         {
@@ -212,11 +293,23 @@ internal static class ExchangeTree
         if (!product.IsAssembly)
         {
             Shape placed = global::Kerf.Engine.Construction.Api.Transform.Placed(product.Shape, instance.Location);
-            return meshes
-                ? ModelNode.Part(ShapeMesh.FromMeshOnlyShape(placed), name, color)
-                : ModelNode.Part(placed, name, color);
+            if (!meshes)
+            {
+                return ModelNode.Part(placed, name, color);
+            }
+
+            TriangleMesh? triangles = TriangleMesh.FromMeshOnlyShape(placed, out int dropped, out long first);
+            if (dropped > 0)
+            {
+                warnings?.Add(Diagnostic.Warning(Stl.TrianglesDropped, FormattableString.Invariant(
+                        $"{dropped} of the triangles of {name ?? "a mesh"} {(dropped == 1 ? "has" : "have")} two corners at one point (the first is triangle {first}), so {(dropped == 1 ? "it has" : "they have")} no area, and {(dropped == 1 ? "it is" : "they are")} left out."))
+                    .WithValue("triangle", first).WithValue("count", dropped));
+            }
+
+            // A part with no triangle (a glTF mesh of points or lines) is an assembly of nothing, as there is no mesh to hold
+            return triangles is null ? ModelNode.Assembly([], name, null, color) : ModelNode.Part(triangles, name, color);
         }
 
-        return ModelNode.Assembly(product.Components.Select(c => FromInstance(c, productNames, meshes, depth + 1)), name, instance.Location, color);
+        return ModelNode.Assembly(product.Components.Select(c => FromInstance(c, productNames, meshes, depth + 1, warnings)), name, instance.Location, color);
     }
 }

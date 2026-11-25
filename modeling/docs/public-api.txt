@@ -726,6 +726,7 @@ public sealed class Kerf.Modeling.ModelHistory
   public static ModelHistory? Of<T>(IEnumerable<T> shapes)
 public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape, IShape3D
   public Color? Color { get; }
+  public ImmutableArray<string> FileUnits { get; }
   public ModelHistory? History { get; }
   public Shape Shape { get; }
   public ShapeType ShapeType { get; }
