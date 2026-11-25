@@ -140,4 +140,35 @@ public class SelectorStepTests
         Assert.Equal("Faces().OrderByDistanceTo(new Point3D(-1.5, 0.1, 1E-07))",
                      new Selector(ShapeType.Face, [new Selector.OrderByDistanceTo(new Point3D(-1.5, 0.1, 1e-7))]).ToString());
     }
+
+    [Fact]
+    public void AStepByAMeasureNotYetWrittenForAShapeIsNotApplicable()
+    {
+        // A cylindrical face's length needs Face.UvFace, not yet ported: the step can't be applied, said as the selector's
+        // failure naming the hole's wall, not a bare NotImplementedException
+        foreach (var step in new Selector.Step[] { new Selector.OrderByKey(ShapeKey.Length), new Selector.GroupByKey(ShapeKey.Length, 0),
+                                                   new Selector.WithValue(ShapeKey.Length, 5) })
+        {
+            var e = Assert.Throws<ModelingException>(() => new Selector(ShapeType.Face, [step]).Apply(Plate));
+            Assert.Equal(ModelingDiagnostics.SelectorNotApplicable, e.Error.Code);
+            // The shapes it names are the hole's wall (a sort of one shape measures nothing, so a sort may name none)
+            Assert.All(e.Error.Shapes, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+            if (step is Selector.WithValue)
+                Assert.NotEmpty(e.Error.Shapes);
+        }
+        // Over the planar faces alone it applies
+        Assert.Equal(Plate.Faces().Where(GeomType.Plane).Count,
+                     new Selector(ShapeType.Face, [new Selector.OfGeomType(GeomType.Plane), new Selector.OrderByKey(ShapeKey.Length)]).Apply(Plate).Count);
+    }
+
+    [Fact]
+    public void AGroupPastTheGroupsSelectsNothingWhereItsTextWouldThrow()
+    {
+        // The one place the text and the step differ (Selector.Step's remarks): the model a step is kept for may have fewer
+        // groups now, and the step selects nothing, where the C# indexer it is written as throws
+        var past = new Selector(ShapeType.Face, [new Selector.GroupByAxis(Axis.Y, 40)]);
+        Assert.Equal("Faces().GroupBy(Axis.Y)[40]", past.ToString());
+        Assert.Empty(past.Apply(Plate));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Plate.Faces().GroupBy(Axis.Y)[40]);
+    }
 }

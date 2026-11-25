@@ -49,13 +49,18 @@ public sealed class Selector : IEquatable<Selector>
             {
                 selected = Steps[i].Apply(selected);
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (CantMeasure(e))
             {
                 throw NotApplicable(i, selected, e);
             }
         }
         return selected;
     }
+
+    // What a step throws when it can't measure what it was given: a kernel failure, a measure the shape hasn't, or one not
+    // yet written for it (a cylindrical face's length, which needs the sheet metal port), each a model's property, not misuse
+    private static bool CantMeasure(Exception e) =>
+        Failures.IsKernelFailure(e) || e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException;
 
     // A step that threw, said as the selector's failure: which step, and which of the shapes it was given it can't measure, each
     // tried alone (so only when it has failed)
@@ -69,7 +74,7 @@ public sealed class Selector : IEquatable<Selector>
                 step.Apply(new ShapeList<Shape>([s]));
                 return false;
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException || Failures.IsKernelFailure(e))
+            catch (Exception e) when (CantMeasure(e))
             {
                 return true;
             }
@@ -121,6 +126,12 @@ public sealed class Selector : IEquatable<Selector>
     /// plain values (API review row 28), so any such selection can be kept as a value. The set is closed: each step's
     /// <c>ToString</c> is the C# of its call, and steps are equal when their values are.
     /// </summary>
+    /// <remarks>
+    /// The text and the step select the same, but for one difference: a group step whose index is past the groups there are
+    /// (<c>GroupBy(Axis.Y)[40]</c>, or <c>First()</c> of no groups) selects nothing, where its text, run as C#, throws as an
+    /// index past a list's end does. A step is kept for a model that may change, and one group fewer is the model's, not
+    /// a mistake in the call; the text is the call as a caller would write it, for a model they can see.
+    /// </remarks>
     public abstract record Step
     {
         private protected Step() { }
