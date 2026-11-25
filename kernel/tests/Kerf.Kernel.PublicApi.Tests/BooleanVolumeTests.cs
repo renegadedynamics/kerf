@@ -227,12 +227,17 @@ public class BooleanVolumeTests
         Fires(Check(BooleanVolumeRule.Cut, overlapping, Box(1), Box(8)), "more than its tool");
     }
 
+    // The tools overlap, so their sum can't be held against the result; the cut as made, the object less x below 15, passes.
+    // A box of 5 stood in for a result here until decision 9602, when a cut by several tools was asked only of its volume:
+    // its points now show it isn't the cut
     [Fact]
     public void Overlapping_tools_only_loosen_a_cut()
     {
-        Diagnostic? good = BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], [Box(10), Box(10, at: 5)], Box(5));
-        Assert.Null(good);
-        Fires(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], [Box(10), Box(10, at: 5)], Box(21)), "larger than its object");
+        Shape[] tools = [Box(10), Box(10, at: 5)];
+        Shape made = BooleanOperations.Cut([Box(20)], tools, new BooleanOptions { CheckResult = false }).Value.Shape;
+        Assert.Null(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, made));
+        Fires(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, Box(5)), "aren't on its boundary");
+        Fires(BooleanVolumes.Check(BooleanVolumeRule.Cut, [Box(20)], tools, Box(21)), "larger than its object");
     }
 
     [Fact]

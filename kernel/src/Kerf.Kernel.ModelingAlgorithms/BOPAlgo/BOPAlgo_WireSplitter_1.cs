@@ -198,6 +198,10 @@ internal partial class WireSplitter
         // 3. Angles in mySmartMap
         FaceSurfaceAdaptor bas = context.SurfaceAdaptor(myFace);
         //
+        // Kerf: a vertex the face's edges reach at two places of its parameters is one the path must tell apart by its 2D
+        // place, as it does a seam's vertex, though no edge through it is closed on the face (decision 9601)
+        MarkVerticesAtTwoPlaces(myFace, bas, mySmartMap, vertMap);
+        //
         for (i = 1; i <= nb; i++)
         {
             Vertex v = ShapeCasts.Vertex(mySmartMap.KeyAt(i - 1));
@@ -511,6 +515,87 @@ internal partial class WireSplitter
             eOuta = pEdgeInfo.Edge();
             edgeInfo = pEdgeInfo;
         }
+    }
+
+    /// <summary>
+    /// Kerf (decision 9601): marks as closed each vertex that the face's edges reach at two places of the face's parameters
+    /// that are apart on the surface, so that <see cref="Path"/> closes a loop there only where it came back to the same 2D
+    /// point, and leaves by an edge that starts where it arrived. OCCT marks only the vertices of degenerate edges, of edges
+    /// closed on the face (a seam) and of edges that start and end at one vertex. A face whose surface meets itself along its
+    /// boundary without a seam is the other case: a face ruled between two one-turn helices of a thread, which rise a pitch a
+    /// turn, has the end of its lower helix and the start of its upper one at the same vertex, at (1, 0) and (0, 1) in its
+    /// parameters. Unmarked, the path through a split face of that kind reached the vertex at one corner, left by the edge at
+    /// the other, and closed a loop of two edges that is closed in 3D and open on the face. Two places count as apart if they
+    /// are further apart than twice the vertex's 2D tolerance (the path's own measure) and a point of the straight line
+    /// between them in the parameters is off the vertex by more than its tolerance: a sphere's pole, reached at two places on
+    /// its singular boundary with no degenerate edge in the face's split, is one point all the way between them, and the path
+    /// must pass through it as OCCT's does.
+    /// </summary>
+    private static void MarkVerticesAtTwoPlaces(in Face myFace, FaceSurfaceAdaptor aGAS,
+                                                IndexedMap<Shape, NCollection_List<EdgeInfo>> mySmartMap,
+                                                Dictionary<Shape, bool> aVertMap)
+    {
+        int nb = mySmartMap.Count;
+        for (int i = 0; i < nb; ++i)
+        {
+            Shape key = mySmartMap.KeyAt(i);
+            if (aVertMap.GetValueOrDefault(key))
+            {
+                continue;
+            }
+
+            Vertex v = ShapeCasts.Vertex(key);
+            double tol2D = 2.0 * Tolerance2D(v, aGAS);
+            double tol2D2 = tol2D * tol2D;
+            var places = new List<Point2D>();
+            NCollection_List<EdgeInfo>.Iterator it = new(mySmartMap.ValueAt(i));
+            for (; it.More(); it.Next())
+            {
+                EdgeInfo ei = it.Value();
+                Edge e = ei.Edge();
+                if (Tool.Degenerated(e))
+                {
+                    continue;
+                }
+
+                Vertex end = v;
+                end.Orient(ei.IsIn ? Reversed : Forward);
+                places.Add(Coord2d(end, e, myFace));
+            }
+
+            if (HasPlacesApart(places, tol2D2, Tool.Pnt(v), Tool.Tolerance(v), aGAS))
+            {
+                aVertMap[key] = true;
+            }
+        }
+    }
+
+    // Whether two of a vertex's places on the face are apart on the surface: further apart than the 2D tolerance, and a point
+    // a quarter, half or three quarters of the way between them is off the vertex by more than its tolerance
+    private static bool HasPlacesApart(List<Point2D> places, double tol2D2, Point3D at, double tolerance, FaceSurfaceAdaptor aGAS)
+    {
+        for (int a = 0; a < places.Count; ++a)
+        {
+            for (int b = a + 1; b < places.Count; ++b)
+            {
+                Point2D p = places[a], q = places[b];
+                if (p.SquareDistanceTo(q) <= tol2D2)
+                {
+                    continue;
+                }
+
+                foreach (double t in (ReadOnlySpan<double>)[0.25, 0.5, 0.75])
+                {
+                    Point3D between = aGAS.EvalD0(p.X + t * (q.X - p.X), p.Y + t * (q.Y - p.Y));
+                    if (between.SquareDistanceTo(at) > tolerance * tolerance)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     private static double ClockWiseAngle(double aAngleIn, double aAngleOut)
