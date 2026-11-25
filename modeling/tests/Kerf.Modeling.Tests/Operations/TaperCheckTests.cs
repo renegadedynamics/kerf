@@ -104,6 +104,8 @@ public class TaperCheckTests
         Assert.Contains("A larger limit accepts the ruled solid as it is", error.Message);
         Assert.Contains("Kerf ruled its outer outline's sides exactly", error.Message);
         Assert.DoesNotContain("Drawn as lines and arcs", error.Message);
+        // Its words name the ruled solid, never a loft it wasn't
+        Assert.DoesNotContain("loft", error.Message, StringComparison.OrdinalIgnoreCase);
         // As it does
         Assert.True(Extrude([d], 1, new ExtrudeOptions { Taper = 1, TaperDeviationLimit = 1e-7 }).IsSuccess);
         Assert.True(error.TryGetValue("largest", out var largest));

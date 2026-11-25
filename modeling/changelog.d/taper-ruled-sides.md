@@ -21,3 +21,8 @@
   2752.842 and was refused). Over the sweep they allocate 11% less than their lofts did; the half disc, refused before, costs 82% more bytes and about 3.4 times the time (about 50 ms). **What a caller does:**
   nothing; `modeling.taper-approximate` and `modeling.taper-inexact` remain for the loft's fallback and the caller's
   `TaperDeviationLimit`.
+- **A ruled taper shells, fillets, cuts and exports where its loft did** (kernel decision 3214, from the K3d review): a
+  wire of one closed edge is ruled in two halves, so no face meets itself at a seam the kernel's offset can't shell, and
+  an arc's oblique cone is smooth as a B-spline. A wire whose loft fallback fails too says why it was lofted before the
+  loft's own failure. The referee works out a section with corners on its own (decision 3213), so a right ruled taper is
+  no longer refused where the kernel's offset misplaces a corner (a crescent's horn, slanted).

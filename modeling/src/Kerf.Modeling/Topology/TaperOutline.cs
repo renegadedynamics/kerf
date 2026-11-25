@@ -582,7 +582,7 @@ internal sealed partial class TaperOutline
     // The sine of the angle under which two sides meet smoothly: a font's curves join within it
     private const double SmoothJoin = 1e-6;
 
-    private static string Number(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
+    internal static string Number(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
 
     // Two figures that differ, each to six significant digits, or to as many more as show that they differ (the review of
     // 28e131b86 found "holds 198.25, where … hold 198.25")

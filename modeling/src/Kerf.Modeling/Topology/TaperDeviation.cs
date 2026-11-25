@@ -73,13 +73,14 @@ internal sealed partial class TaperOutline
         }
         else
         {
-            // The kernel's offsets the rule for the volume made, with the quarters and the middle at least
+            // At the heights the rule for the volume took, with the quarters and the middle at least: the taper's section
+            // worked out on its own (Section), else the kernel's offset there
             var made = _samples.Keys.Where(key => key.Wire == i && key.Sixteenths > 0 && key.Sixteenths < MostPieces).Select(key => key.Sixteenths);
             foreach (var k in made.Concat([4, 8, 12]).Distinct().Order())
             {
-                if (At(i, k) is not { Outcome: Outcome.Same, Wire: { } section })
-                    return (null, $"the kernel couldn't offset the outline {Number(Length * k / MostPieces)} along, to measure the loft against");
-                heights.Add((k, new Reference(section)));
+                if (SectionAt(i, k / (double)MostPieces, k) is not { } section)
+                    return (null, $"the kernel couldn't offset the outline {Number(Length * k / MostPieces)} along, to measure the solid against");
+                heights.Add((k, section));
             }
         }
 
@@ -112,7 +113,7 @@ internal sealed partial class TaperOutline
             trims.Add(climbing);
         }
         if (sides.Count == 0)
-            return (null, "the loft has no sides");
+            return (null, "the solid has no sides");
 
         var cuts = new List<(int Side, int J, double X, double Y, double Deviation)>();
         // Where along a side its points are: closer towards its ends (as Chebyshev's nodes), where a loft can stretch its
@@ -223,7 +224,7 @@ internal sealed partial class TaperOutline
         {
             var fraction = k / (double)MostPieces;
             if (Level(fraction, section) is not { } level)
-                return (null, $"no side of the loft reaches {Number(Length * fraction)} along");
+                return (null, $"no side of the solid reaches {Number(Length * fraction)} along");
             (sum, weights) = (sum + level.Sum, weights + level.Weights);
             measured.Add((fraction, level.Largest));
             if (level.Largest > largest)
@@ -239,8 +240,7 @@ internal sealed partial class TaperOutline
             {
                 // The sixteenths beside are the ones the volume's rule keeps (At), so only the parabola's peak needs an offset made
                 var sixteenths = fraction * MostPieces;
-                var offset = smooth ? default : Math.Abs(sixteenths - Math.Round(sixteenths)) < 1e-9 ? At(i, (int)Math.Round(sixteenths)) : Offset(i, fraction);
-                var section = smooth ? profile! : offset is { Outcome: Outcome.Same, Wire: { } w } ? new Reference(w) : null;
+                var section = smooth ? profile! : SectionAt(i, fraction, Math.Abs(sixteenths - Math.Round(sixteenths)) < 1e-9 ? (int)Math.Round(sixteenths) : null);
                 return section is not null && Level(fraction, section) is { } level ? level.Largest : null;
             }
             var step = 1.0 / MostPieces;
@@ -323,27 +323,31 @@ internal sealed partial class TaperOutline
     private static double Sq(double x, double y) => x * x + y * y;
 
     /// <summary>
-    /// A wire in the profile's plane (local coordinates, z = 0) to measure points against: the nearest point of it to each,
-    /// and the normal there.
+    /// A section in the profile's plane (local coordinates, z = 0) to measure points against: the nearest point of it to
+    /// each, and the normal there. Made from a wire (the kernel's offset, or the profile itself), or from curves given by
+    /// their derivatives (the taper's section worked out on its own, <see cref="SectionAt"/>).
     /// </summary>
     private sealed class Reference
     {
-        private readonly List<(EdgeCurve Curve, double T0, double T1)> _edges = [];
+        private readonly List<(Func<double, int, CurveDerivatives> Curve, double T0, double T1)> _edges = [];
         private readonly List<(int Edge, double T, double X, double Y)> _seeds = [];
         // Each seed's neighbours' parameters on its edge, which the search from it keeps between
         private readonly List<(double Low, double High)> _brackets = [];
 
         public Reference(Wire wire)
+            : this(wire.Edges().Select(edge => edge.AsCurve()).Select(curve => ((Func<double, int, CurveDerivatives>)curve.Derivatives, curve.Range.Min, curve.Range.Max)))
         {
-            foreach (var edge in wire.Edges())
+        }
+
+        public Reference(IEnumerable<(Func<double, int, CurveDerivatives> Curve, double T0, double T1)> curves)
+        {
+            foreach (var (curve, t0, t1) in curves)
             {
-                var curve = edge.AsCurve();
-                var (t0, t1) = (curve.Range.Min, curve.Range.Max);
                 _edges.Add((curve, t0, t1));
                 for (int s = 0; s <= SeedsEachEdge; s++)
                 {
                     var t = t0 + (t1 - t0) * s / SeedsEachEdge;
-                    var p = curve.Evaluate(t);
+                    var p = curve(t, 0).Point;
                     _seeds.Add((_edges.Count - 1, t, p.X, p.Y));
                     _brackets.Add((t0 + (t1 - t0) * Math.Max(0, s - 1) / SeedsEachEdge, t0 + (t1 - t0) * Math.Min(SeedsEachEdge, s + 1) / SeedsEachEdge));
                 }
@@ -354,13 +358,13 @@ internal sealed partial class TaperOutline
 
         /// <summary>The ends of the edges.</summary>
         public IEnumerable<(double X, double Y)> Vertices =>
-            _edges.SelectMany(e => new[] { e.Curve.Evaluate(e.T0), e.Curve.Evaluate(e.T1) }).Select(p => (p.X, p.Y));
+            _edges.SelectMany(e => new[] { e.Curve(e.T0, 0).Point, e.Curve(e.T1, 0).Point }).Select(p => (p.X, p.Y));
 
         /// <summary>The middle of edge <paramref name="e"/> and its unit normal there, left of the curve's direction.</summary>
         public (double X, double Y, double Nx, double Ny) MiddleOf(int e)
         {
             var (curve, t0, t1) = _edges[e];
-            var d = curve.Derivatives((t0 + t1) / 2, 1);
+            var d = curve((t0 + t1) / 2, 1);
             var length = Math.Sqrt(Sq(d.D1.X, d.D1.Y));
             return (d.Point.X, d.Point.Y, d.D1.Y / length, -d.D1.X / length);
         }
@@ -386,7 +390,7 @@ internal sealed partial class TaperOutline
             // An edge that closes on itself (a closed spline, an ellipse) runs on past its end at its start: from the
             // seed at its other end too
             var (curve, t0, t1) = _edges[e];
-            if (Sq(curve.Evaluate(t0).X - curve.Evaluate(t1).X, curve.Evaluate(t0).Y - curve.Evaluate(t1).Y) <= 1e-24
+            if (Sq(curve(t0, 0).Point.X - curve(t1, 0).Point.X, curve(t0, 0).Point.Y - curve(t1, 0).Point.Y) <= 1e-24
                 && (foot.T == t0 || foot.T == t1))
             {
                 var across = _seeds.FindIndex(q => q.Edge == e && q.T == (foot.T == t0 ? t1 : t0));
@@ -406,7 +410,7 @@ internal sealed partial class TaperOutline
             CurveDerivatives d = default;
             for (int step = 0; step < 30; step++)
             {
-                d = curve.Derivatives(t, 2);
+                d = curve(t, 2);
                 var (ex, ey) = (d.Point.X - x, d.Point.Y - y);
                 var slope = ex * d.D1.X + ey * d.D1.Y;
                 var speed = Sq(d.D1.X, d.D1.Y);
@@ -417,7 +421,7 @@ internal sealed partial class TaperOutline
                     break;
                 t = next;
             }
-            d = curve.Derivatives(t, 1);
+            d = curve(t, 1);
             var length = Math.Sqrt(Sq(d.D1.X, d.D1.Y));
             return (Math.Sqrt(Sq(d.Point.X - x, d.Point.Y - y)), e, t, d.Point.X, d.Point.Y, d.D1.Y / length, -d.D1.X / length);
         }

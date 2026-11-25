@@ -510,7 +510,21 @@ public static partial class SolidExtensions
                         // The loft, only as the fallback: why the sides weren't ruled is said wherever its figures are
                         ruled.Add(null);
                         unruled[i] = why.Message;
-                        loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                        try
+                        {
+                            loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                        }
+                        // The loft failing too: its own failure follows, after why the sides weren't ruled, so the words
+                        // never give only "the loft failed" for a taper that wasn't meant to be lofted
+                        catch (ModelingException loftFailed) when (unconfirmed is null)
+                        {
+                            var how = SolidExtensions.TaperHow(outline, i, false, why.Message, freeForm, alongNormal);
+                            var first = loftFailed.Error;
+                            var said = Diagnostic.Error(first.Code, $"The tapered extrusion of {TaperOutline.Number(taper)}° over "
+                                                                    + $"{TaperOutline.Number(outline.Length)} can't be built: {char.ToUpperInvariant(how[0])}{how[1..]}, and "
+                                                                    + $"the loft failed: {first.Message}").WithShapes([(Shape)profile]);
+                            throw Failures.Failed([said, .. loftFailed.Diagnostics.Where(d => !ReferenceEquals(d, first))], loftFailed);
+                        }
                     }
                     var (expected, tolerance) = outline.Expected(i);
                     var made = loft.Volume;

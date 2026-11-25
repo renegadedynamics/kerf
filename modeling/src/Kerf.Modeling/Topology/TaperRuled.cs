@@ -80,6 +80,7 @@ internal sealed partial class TaperOutline
         public Flat Centre, X, Y;               // the circle's centre and axes in the plane
         public double Radius;
         public int Away;                        // an arc's outward normal is away from its centre (+1) or towards it
+        public bool EndsInside;                 // its end, as the wire runs, is inside its edge (a closed edge split in two)
         public double Normal;                   // the sign giving the outward normal from the parameter's direction
         public Curve3D? Basis;                  // a free-form side's curve
         // The surface and how its parameters follow (u, φ); whether its second parameter grows with φ
@@ -264,6 +265,14 @@ internal sealed partial class TaperOutline
         }
         foreach (var corner in corners)
         {
+            // Where a closed edge was split, the ruling and its vertices are the edge's own making; elsewhere the vertex's
+            if (corner.A.EndsInside)
+            {
+                Add(generated, corner.A.Edge, corner.NearVertex);
+                Add(generated, corner.A.Edge, corner.Edge);
+                Add(generated, corner.A.Edge, corner.FarVertex);
+                continue;
+            }
             var vertex = SharedVertex(corner.A);
             Add(modified, vertex, corner.NearVertex);
             Add(generated, vertex, corner.Edge);
@@ -323,6 +332,28 @@ internal sealed partial class TaperOutline
         }
         if (sides.Count == 0)
             throw new RuledFailure("the wire has no edges");
+        // A wire of one closed edge is ruled in two halves, meeting smoothly along the ruling in its middle: one face closed
+        // round on itself has a seam on a surface that isn't periodic, which the kernel's offset with rounded joins
+        // can't shell (the K3d review: the spline loop, the blob, the stretched spline and the bumped circle shelled as
+        // lofts, whose faces the kernel's offset of the outline had split, and failed as one ruled face each)
+        if (sides.Count == 1)
+        {
+            var whole = sides[0];
+            var middle = (whole.T0 + whole.T1) / 2;
+            Side Half(int index, double t0, double t1) => new()
+            {
+                Index = index, Edge = whole.Edge, Curve = whole.Curve, Kind = whole.Kind, T0 = t0, T1 = t1, Sense = whole.Sense,
+                Start = whole.Start, Along = whole.Along, Circle = whole.Circle, Centre = whole.Centre, X = whole.X, Y = whole.Y,
+                Radius = whole.Radius, Basis = whole.Basis,
+            };
+            // As the wire runs: forward, the lower half first, ending at the middle; reversed, the upper half first
+            var forward = whole.Sense > 0;
+            var first = forward ? Half(0, whole.T0, middle) : Half(0, middle, whole.T1);
+            var second = forward ? Half(1, middle, whole.T1) : Half(1, whole.T0, middle);
+            first.EndsInside = true;
+            sides[0] = first;
+            sides.Add(second);
+        }
         var turning = Turning(sides);
         foreach (var side in sides)
         {
@@ -657,8 +688,13 @@ internal sealed partial class TaperOutline
                 // A little past the trims, short of a whole turn, which a trimmed circle would wrap
                 var margin = Math.Max(0, Math.Min(1e-3 * (hi - lo), (2 * Math.PI - (hi - lo)) / 3));
                 var (a, b) = (lo - margin, hi + margin);
+                // Exactly, in one span of degree 6 whose parameter is near the angle (OCCT's quasi-angular form): the
+                // usual form's quadratic spans meet at knots of full multiplicity, a surface the kernel's offset refuses
+                // as only C0 (the K3d review: the slanted disc and half disc didn't shell)
                 var arc = new TrimmedCurve3D(new CircleCurve3D(side.Circle), a, b);
-                var near = Failures.Get(arc.ToBSpline(), () => "an arc as a B-spline");
+                var near = Failures.Get(arc.ToBSpline(new ConversionOptions { Parametrization = ConicParametrization.QuasiAngular }), () => "an arc as a B-spline");
+                if (near.Multiplicities.Skip(1).SkipLast(1).Any(m => m >= near.Degree))
+                    throw new RuledFailure("an arc's oblique cone would only be C0 as a B-spline");
                 var scale = (side.Radius + side.Away * far) / side.Radius;
                 var c = side.Circle.Location;
                 var farPoles = near.Poles.Select(p => new Point3D(c.X + lift.X + (p.X - c.X) * scale, c.Y + lift.Y + (p.Y - c.Y) * scale, lift.Z)).ToArray();

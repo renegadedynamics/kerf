@@ -80,7 +80,7 @@ public class TaperRuledTests
         Ruled(TaperProfiles.Stretched(), 4, 10, 3.67e-8);
         Assert.Equal(928.893, Tapered(TaperProfiles.Stretched(), 4, 10).Value.Volume, 3);
         var loop = TaperProfiles.ClosedSpline((10, 10), (-10, 10), (-10, -10), (10, -10));
-        foreach (var (taper, largest) in new[] { (5.0, 5.17e-8), (10.0, 1.83e-8), (-10.0, 1.83e-8), (15.0, 2.78e-8) })
+        foreach (var (taper, largest) in new[] { (5.0, 5.22e-8), (10.0, 5.37e-8), (-10.0, 5.37e-8), (15.0, 2.78e-8) })
             Ruled(loop, 4, taper, largest);
     }
 
@@ -206,9 +206,10 @@ public class TaperRuledTests
     {
         var face = Bumped(points, bump);
         Ruled(face, 4, taper, largest);
-        // One side for the one edge, its 31 or 63 spans ruled as one surface; and the volume Steiner's, which the kernel's
-        // offset missed by 2e-6 of the area for the sharp bump (decision 3210)
-        Assert.Equal(3, Tapered(face, 4, taper).Value.Faces().Count);
+        // The one closed edge ruled in two halves, each of its spans in its half's one surface, so no face meets itself at
+        // a seam (which the kernel's offset can't shell); and the volume Steiner's, which the kernel's offset missed by 2e-6
+        // of the area for the sharp bump (decision 3210)
+        Assert.Equal(4, Tapered(face, 4, taper).Value.Faces().Count);
     }
 
     [Theory]
@@ -270,6 +271,66 @@ public class TaperRuledTests
         // A profile of lines and arcs says why the draft wasn't used, too
         var slanted = SolidExtensions.TaperHow(new TaperOutline(TaperProfiles.HalfDisc(), new Vector3D(1, 0, 4), 5, true), 0, false, "a reason", false, false);
         Assert.StartsWith("Kerf drafts only along a profile's normal, and its sides couldn't be ruled exactly, as a reason", slanted);
+    }
+
+    // ---- What a maker does next (the K3d review) ----
+
+    public static TheoryData<string> Shelled => ["stretched", "blob", "loop", "bumped sharp", "slanted half disc", "slanted disc", "slanted two holes", "slanted blob"];
+
+    [Theory]
+    [MemberData(nameof(Shelled))]
+    public void A_ruled_taper_shells_as_its_loft_did(string name)
+    {
+        // Each of these shelled on 0631170c6, lofted, and failed modeling.offset-failed when first ruled: a closed edge's
+        // one face met itself at a seam on a surface that isn't periodic, and an oblique cone's quadratic spans made a
+        // surface only C0 as a B-spline. Each shells now, open at the top, inwards, with the default rounded joins (the
+        // review's case); each other way it shelled as a loft it shells too, which K3d's probes check against 0631170c6
+        var slant = new Vector3D(1, 0, 4);
+        var (face, length, taper, direction) = name switch
+        {
+            "stretched" => (TaperProfiles.Stretched(), 4.0, 10.0, (Vector3D?)null),
+            "blob" => (TaperProfiles.Blob(), 4, 10, null),
+            "loop" => (TaperProfiles.ClosedSpline((10, 10), (-10, 10), (-10, -10), (10, -10)), 4, 10, null),
+            "bumped sharp" => (Bumped(64, 4), 4, 5, null),
+            "slanted half disc" => (TaperProfiles.HalfDisc(), 4, 5, slant),
+            "slanted disc" => (Face.Make(Wire.MakeCircle(5)), 4, -5, slant),
+            "slanted two holes" => (Face.MakeRect(30, 14).MakeHoles([Wire.MakeCircle(3).Moved(new Location(new Point3D(-7, 0, 0))),
+                                                                     Wire.MakeCircle(2).Moved(new Location(new Point3D(7, 1, 0)))]), 4, 5, slant),
+            _ => (TaperProfiles.Blob(), 4, 5, slant),
+        };
+        var part = Tapered(face, length, taper, direction).Value;
+        var height = (direction ?? new Vector3D(0, 0, length)).Z;
+        var top = part.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - height) < 1e-6).ToList();
+        Assert.Single(top);
+        var shelled = Offset(part, -0.05, new OffsetOptions { Openings = [.. top] });
+        Assert.True(shelled.IsSuccess, shelled.Error?.Message);
+        Assert.True(shelled.Value.IsValid);
+        // Thin walls: about the sides' and the bottom's area times the thickness
+        Assert.InRange(shelled.Value.Volume, 0, part.Volume / 2);
+    }
+
+    [Fact]
+    public void A_crescent_slanted_is_measured_against_its_true_section()
+    {
+        // The K3d review: the kernel's offset with sharp corners puts a crescent's horn (a convex arc meeting a concave one
+        // nearly tangent) 0.09 mm from where the two offset circles cross. Measured against it, the ruled crescent slanted
+        // (1, 0, 4) at −0.1° and −1° was refused. The referee works its section out on its own (decision 3213): clean
+        var crescent = Face.Make(Wire.Make([Edge.MakeThreePointArc(P(0, -5), P(6, 0), P(0, 5)), Edge.MakeThreePointArc(P(0, 5), P(3, 0), P(0, -5))]));
+        foreach (var taper in new[] { -0.1, -1.0, 1.0 })
+            Ruled(crescent, 4, taper, 1e-9, new Vector3D(1, 0, 4));
+    }
+
+    [Fact]
+    public void A_wire_whose_loft_fails_too_says_why_it_was_lofted()
+    {
+        // Two Béziers meeting at 1e-6 rad, 5° over 4: the ruled build can't find the corner's crossing, and the loft it
+        // falls back on fails as well. The failure says both, the loft's own code first
+        var face = Face.Make(Wire.Make([Edge.MakeBezier(P(-10, 0), P(-5, -3), P(-5 * Math.Cos(1e-6), -5 * Math.Sin(1e-6)), P(0, 0)),
+                                        Edge.MakeBezier(P(0, 0), P(5, 0), P(10, 5), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+        var result = Tapered(face, 4, 5);
+        Assert.False(result.IsSuccess);
+        Assert.Contains("couldn't be ruled exactly, as", result.Error!.Message);
+        Assert.Contains("and the loft failed:", result.Error.Message);
     }
 
     // ---- The record (decision 3211) ----
