@@ -273,8 +273,13 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A tapered extrusion came out wrong: the solid Kerf built (by drafting the sides, or by lofting the profile to its
     /// offset at the far end, as for sides that are B-splines or ellipses meeting another side at a corner) doesn't hold
-    /// the volume the profile's sides carried along the taper hold: <c>modeling.taper-inexact</c>. The message gives both. The
-    /// solid is the error's shape and the failure's invalid value, to look at, not to build on (decision 1742).
+    /// the volume the profile's sides carried along the taper hold, beyond what the kernel can resolve (the sides' area times
+    /// the tolerance, decision 3206): <c>modeling.taper-inexact</c>. The message gives both, and the error carries them as its
+    /// values <c>volume</c> (the solid's) and <c>expected</c> (its taper's). The solid is the error's shape and the failure's
+    /// invalid value, to look at, not to build on (decision 1742): for a profile with holes, the whole solid tried (the outer
+    /// outline's loft cut by its holes'), its message naming the loft that was wrong and giving that loft's figures too; only
+    /// where the whole couldn't be made is the wrong loft carried alone, the message then saying so and the values its own
+    /// (decision 3207).
     /// </summary>
     public static DiagnosticCode TaperInexact { get; } = new("modeling.taper-inexact");
 

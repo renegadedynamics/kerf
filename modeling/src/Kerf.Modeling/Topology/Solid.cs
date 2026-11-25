@@ -479,29 +479,80 @@ public static partial class SolidExtensions
             // Loft each wire to its offset at the far end, each loft checked against the volume its taper holds (request 31:
             // a free-form side trimmed at a corner is lofted inexactly), then cut the holes' from the outer one's
             var solids = new List<Solid>();
-            for (int i = 0; i < profileWires.Count; i++)
+            var expectations = new List<double>();
+            (int Wire, double Made, double Expected)? wrong = null;
+            ModelingException? unmade = null;
+            for (int i = 0; i < profileWires.Count && unmade is null; i++)
             {
-                var loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
-                var (expected, tolerance) = outline.Expected(i);
-                var made = loft.Volume;
-                if (Math.Abs(made - expected) > tolerance)
+                try
                 {
-                    var which = profileWires.Count == 1 ? "" : i == 0 ? " (its outer outline's)"
-                        : profileWires.Count == 2 ? " (its hole's)" : $" (hole {i}'s of its {profileWires.Count - 1})";
-                    var where = outline.CurvedCorner(i)
-                        ? "a corner where a curve meets another side, which the loft can't follow exactly. Rounding the corner, or a smaller taper or a shorter extrusion, brings it nearer"
-                        : profileWires[i].Edges().All(e => e.GeomType == GeomType.Line)
-                        ? "its sides, as the loft can't keep each point of them to its offset exactly. A smaller taper or a shorter extrusion brings it nearer"
-                        : "its curves, as the loft can't keep each point of them to its offset exactly. A smaller taper or a shorter extrusion brings it nearer";
-                    throw outline.Inexact(loft, made, expected,
-                        $"{draftWrong}Kerf lofts the profile to its outline offset at the far end, and the loft{which} isn't exact here, at {where}; "
-                        + "a straight extrusion is exact.");
+                    var loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                    var (expected, tolerance) = outline.Expected(i);
+                    // (a loft after the wrong one is measured only as part of the whole)
+                    if (wrong is null && loft.Volume is var made && Math.Abs(made - expected) > tolerance)
+                        wrong = (i, made, expected);
+                    solids.Add(loft);
+                    expectations.Add(expected);
                 }
-                solids.Add(loft);
+                // Once one loft is wrong the rest are made only so the whole solid can be carried: one that can't be made
+                // leaves the wrong loft to be carried alone, said so
+                catch (ModelingException e) when (wrong is not null)
+                {
+                    unmade = e;
+                }
             }
+            if (wrong is { } w)
+                throw SolidExtensions.TaperLoftInexact(outline, profileWires, solids, expectations, w, unmade, draftWrong);
             result = solids.Count > 1 ? (Solid)solids[0].Cut(solids.Skip(1)) : solids[0];
         }
         return result.Value;
+    }
+
+    /// <summary>
+    /// The failure of a tapered extrusion whose loft of wire <c>wrong.Wire</c> doesn't hold its taper's volume
+    /// (<see cref="ModelingDiagnostics.TaperInexact"/>), carrying the whole solid attempted: the outer wire's loft cut by the
+    /// holes', so the shape carried is the profile's. Where that can't be made (a later loft or the cut failed), the wrong
+    /// loft is carried alone and the message says so, naming it and giving its figures: a hole's loft must never read as
+    /// the profile's solid (the review of offline.4, whose failure carried a hole's loft as if it were).
+    /// </summary>
+    private static ModelingException TaperLoftInexact(TaperOutline outline, List<Wire> wires, List<Solid> lofts, List<double> expectations,
+                                                      (int Wire, double Made, double Expected) wrong, ModelingException? unmade, string? draftWrong)
+    {
+        var i = wrong.Wire;
+        var where = outline.CurvedCorner(i)
+            ? "a corner where a curve meets another side, which the loft can't follow exactly. Rounding the corner, or a smaller taper or a shorter extrusion, brings it nearer"
+            : wires[i].Edges().All(e => e.GeomType == GeomType.Line)
+            ? "its sides, as the loft can't keep each point of them to its offset exactly. A smaller taper or a shorter extrusion brings it nearer"
+            : "its curves, as the loft can't keep each point of them to its offset exactly. A smaller taper or a shorter extrusion brings it nearer";
+        const string lofted = "Kerf lofts the profile to its outline offset at the far end";
+        if (wires.Count == 1)
+            return outline.Inexact(lofts[0], "its solid", wrong.Made, wrong.Expected,
+                                   $"{draftWrong}{lofted}, and the loft isn't exact here, at {where}; a straight extrusion is exact.");
+        var which = i == 0 ? "its outer outline" : wires.Count == 2 ? "its hole" : $"hole {i} of its {wires.Count - 1}";
+        var piece = $"The loft of {which} holds {TaperOutline.Figure(wrong.Made, wrong.Expected)}, where its sides carried along the taper hold "
+                    + $"{TaperOutline.Figure(wrong.Expected, wrong.Made)}";
+        Solid? whole = null;
+        string? why = unmade?.Error.Message;
+        if (unmade is null)
+        {
+            try
+            {
+                whole = (Solid)lofts[0].Cut(lofts.Skip(1));
+            }
+            catch (ModelingException e)
+            {
+                why = e.Error.Message;
+            }
+        }
+        if (whole is { } solid)
+        {
+            // The profile's figure: the outer wire's taper less its holes'
+            var expected = expectations[0] - expectations.Skip(1).Sum();
+            return outline.Inexact(solid, "its solid", solid.Volume, expected,
+                                   $"{draftWrong}{lofted}, and the loft of {which} isn't exact here, at {where}. {piece}; a straight extrusion is exact.");
+        }
+        return outline.Inexact(lofts[i], $"the loft of {which}, carried alone as the whole solid couldn't be made ({why}),", wrong.Made, wrong.Expected,
+                               $"{draftWrong}{lofted}, and that loft isn't exact here, at {where}; a straight extrusion is exact.");
     }
 
     /// <summary>

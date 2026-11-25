@@ -50,7 +50,6 @@ internal sealed class TaperOutline
     private readonly int[] _corners;
     private readonly double[] _areas;
     private readonly bool[] _quadratic;
-    private readonly bool[] _exact;         // lines and arcs only: the far end's outline needs no B-spline fitted
     private readonly double[] _perimeters;
     private readonly Dictionary<(int Wire, int Sixteenths), Sample> _samples = [];
 
@@ -75,19 +74,18 @@ internal sealed class TaperOutline
         _height = Math.Abs(direction.Dot(_plane.ZDir));
         _mitred = [.. _wires.Select(MitredOutline.Of)];
         var n = _wires.Count;
-        (_corners, _areas, _quadratic, _exact, _perimeters) = (new int[n], new double[n], new bool[n], new bool[n], new double[n]);
+        (_corners, _areas, _quadratic, _perimeters) = (new int[n], new double[n], new bool[n], new double[n]);
         for (int i = 0; i < n; i++)
         {
             if (_mitred[i] is { } mitred)
             {
-                (_areas[i], _perimeters[i], _quadratic[i], _exact[i]) = (mitred.Area, mitred.Perimeter, mitred.Quadratic, true);
+                (_areas[i], _perimeters[i], _quadratic[i]) = (mitred.Area, mitred.Perimeter, mitred.Quadratic);
                 continue;
             }
             var corners = Corners(_wires[i]);
             _corners[i] = corners.Count;
             _quadratic[i] = corners.All(c => c.Straight);
             _areas[i] = Face.Make(_wires[i]).Area;
-            _exact[i] = _wires[i].Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle);
             _perimeters[i] = _wires[i].Length;
         }
     }
@@ -147,10 +145,14 @@ internal sealed class TaperOutline
     /// </summary>
     public (double Volume, double Tolerance) Expected(int i)
     {
-        // Fitting B-splines to offset curves moves the far end's outline up to a tenth of the tolerance; elsewhere the
-        // volume's own rounding, a part in 10⁹, with an allowance of the tolerance over the side's area for the kernel's
-        // measure of curved faces
-        var tolerance = _height * _perimeters[i] * (_exact[i] ? Constants.Tolerance / 100 : Constants.Tolerance / 10);
+        // What the kernel can resolve (decision 3206): a loft's sides are its approximation of the surfaces between the two
+        // outlines, made to within the tolerance of them (ThruSections' 1e-6, Kerf.Modeling's tolerance), and the far end's
+        // offset curves fitted with B-splines are within a tenth of it. So a loft right to the tolerance can hold anything
+        // within its sides' area (about the length times the perimeter) times the tolerance of the taper's volume, and only
+        // a solid further off is known to be wrong. A tenth of that refused Liberation Sans's O, right to a few parts in
+        // 10⁷; a solid whose sides lie on average further off than the tolerance is still refused. The volume's own
+        // rounding, a part in 10⁹, is added below
+        var tolerance = _height * _perimeters[i] * Constants.Tolerance;
         if (_mitred[i] is { } mitred)
         {
             // The outline's exact areas along the length, integrated; where the rule's error can't be made tiny, it is added
@@ -261,17 +263,32 @@ internal sealed class TaperOutline
     }
 
     /// <summary>
-    /// The failure for <paramref name="made"/>, a solid whose volume <paramref name="volume"/> isn't the taper's
-    /// <paramref name="expected"/>: <see cref="ModelingDiagnostics.TaperInexact"/>, carrying it (decision 1860).
+    /// The failure for <paramref name="made"/>, a solid whose volume <paramref name="volume"/> isn't its taper's
+    /// <paramref name="expected"/>: <see cref="ModelingDiagnostics.TaperInexact"/>, carrying it (decision 1860) and both
+    /// figures as its values (decision 3207). <paramref name="what"/> names it: "its solid" where it is the whole profile's,
+    /// otherwise the piece it is, so the figures are never read as the profile's when they aren't.
     /// </summary>
-    public ModelingException Inexact(Shape made, double volume, double expected, string how)
+    public ModelingException Inexact(Shape made, string what, double volume, double expected, string how)
     {
         var (holds, wanted) = Apart(volume, expected);
-        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} came out wrong: its solid holds {holds}, "
-                      + $"where the profile's sides carried along the taper hold {wanted}. {how}";
-        var error = Diagnostic.Error(ModelingDiagnostics.TaperInexact, message).WithShapes([made]);
+        var whose = what == "its solid" ? "the profile's sides" : "its sides";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} came out wrong: {what} holds {holds}, "
+                      + $"where {whose} carried along the taper hold {wanted}. {how}";
+        var error = Diagnostic.Error(ModelingDiagnostics.TaperInexact, message)
+                              .WithValue(VolumeValue, volume)
+                              .WithValue(ExpectedValue, expected)
+                              .WithShapes([made]);
         return Failures.Wrong(made, error);
     }
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperInexact"/>'s value for the volume of the solid it carries.</summary>
+    public const string VolumeValue = "volume";
+
+    /// <summary>The name of <see cref="ModelingDiagnostics.TaperInexact"/>'s value for the volume its taper holds.</summary>
+    public const string ExpectedValue = "expected";
+
+    /// <summary><paramref name="a"/> to as many digits as show it isn't <paramref name="b"/> (six at least).</summary>
+    public static string Figure(double a, double b) => Apart(a, b).A;
 
     // Simpson's rule on the offset's areas over the length, in the given number of pieces (even, dividing 16)
     private double Simpson(int i, int pieces)

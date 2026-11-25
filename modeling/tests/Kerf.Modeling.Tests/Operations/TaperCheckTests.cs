@@ -146,6 +146,79 @@ public class TaperCheckTests
     }
 
     [Fact]
+    public void The_letter_D_carries_its_whole_solid_naming_the_hole_whose_loft_was_wrong()
+    {
+        // The review of offline.4: the failure carried the hole's loft alone (19.43), which a caller read as the letter's
+        // solid. It carries the whole solid tried, the outer loft cut by the hole's, with the profile's figures, and names
+        // the hole's loft with its own (decision 3207)
+        var result = Tapered(TaperProfiles.Letters("D")[0], 1, 1);
+        var error = Failed(result, ModelingDiagnostics.TaperInexact);
+        Assert.True(result.TryGetInvalid(out var made));
+        Assert.True(error.TryGetValue("volume", out var volume));
+        Assert.True(error.TryGetValue("expected", out var expected));
+        Assert.Equal(made.Volume, volume, 9);
+        Assert.Equal(16.7103, volume, 4);
+        Assert.Equal(16.7094, expected, 4);
+        Assert.Contains("its solid holds 16.7103, where the profile's sides carried along the taper hold 16.7094", error.Message);
+        Assert.Contains("The loft of its hole holds 19.4319, where its sides carried along the taper hold 19.4328", error.Message);
+        // One solid, the letter's: its outer outline's loft alone holds 36.14 and its hole's 19.43
+        Assert.Single(made.Solids());
+    }
+
+    // Steiner's figure for a face of smooth closed wires tapered θ over h: each wire offset by d holds A + P·d + π·d², the
+    // outer one drawn in and its holes moved out, integrated along the length; and what the kernel can resolve of it, the
+    // sides' area (h times the perimeters) times the tolerance (decision 3206)
+    private static (double Volume, double Resolved) Steiner(Face face, double length, double taper)
+    {
+        var t = Math.Tan(taper * Math.PI / 180);
+        double volume = 0, perimeters = 0;
+        foreach (var (wire, sign) in new[] { (face.OuterWire(), -1.0) }.Concat(face.InnerWires().Select(w => (w, 1.0))))
+        {
+            var (area, perimeter, far) = (Face.Make(wire).Area, wire.Length, sign * length * t);
+            var held = length * (area + perimeter * far / 2 + Math.PI * far * far / 3);
+            volume += sign < 0 ? held : -held;
+            perimeters += perimeter;
+        }
+        return (volume, length * perimeters * Constants.Tolerance);
+    }
+
+    [Theory]
+    [InlineData("O")]
+    [InlineData("o")]
+    [InlineData("0")]
+    public void Letters_lofted_right_to_what_the_kernel_resolves_are_built(string letter)
+    {
+        // The regression of K3's check: at a part in 10⁹ of the volume plus a tenth of the tolerance over the sides, these
+        // were refused as inexact, though their lofts are right to a few parts in 10⁷ (the O 16.62929 against Steiner's
+        // 16.62928, as 0.10.0-offline.3 built it without a check)
+        var face = TaperProfiles.Letters(letter)[0];
+        var part = Tapered(face, 1, 1).Value;
+        Assert.True(part.IsValid);
+        var (volume, resolved) = Steiner(face, 1, 1);
+        Assert.True(Math.Abs(part.Volume - volume) <= resolved, $"{part.Volume} against {volume}, within {resolved}");
+        if (letter == "O")
+            Assert.Equal(16.62929, part.Volume, 5);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(10)]
+    [InlineData(-10)]
+    public void A_smooth_closed_spline_lofted_right_to_what_the_kernel_resolves_is_built(double taper)
+    {
+        // Swarf's spline loop (10, 0), (10, 10), (−10, 10), (−10, −10), (10, −10), (10, 0) over 4: refused by K3's check at
+        // 1000.3727 against 1000.3726 (5°); its loft's sides are on average within the tolerance of the taper's, the 10°
+        // loft at nine tenths of it
+        var loop = TaperProfiles.ClosedSpline((10, 10), (-10, 10), (-10, -10), (10, -10));
+        var part = Tapered(loop, 4, taper).Value;
+        Assert.True(part.IsValid);
+        var (volume, resolved) = Steiner(loop, 4, taper);
+        Assert.True(Math.Abs(part.Volume - volume) <= resolved, $"{part.Volume} against {volume}, within {resolved}");
+        if (taper == 5)
+            Assert.Equal(1000.3727, part.Volume, 4);
+    }
+
+    [Fact]
     public void A_letter_whose_outline_the_kernel_cant_offset_is_a_failed_result_saying_so()
     {
         // Request 31(a): the letter A tapered 1° over 1 threw "could not be built. The taper may collapse the profile",
