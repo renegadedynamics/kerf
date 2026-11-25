@@ -153,6 +153,8 @@ public static class ShapeSelection
         }
 
         /// <summary>The shapes grouped by a measure rounded to <paramref name="digits"/> decimal places, the smallest first.</summary>
+        /// <exception cref="ModelingException">A shape hasn't the measure (<see cref="ModelingDiagnostics.NotMeasurable"/>, naming
+        /// it): a straight edge has no radius.</exception>
         public ShapeGroups<T, double> GroupBy(ShapeKey key, int digits = 6) => key switch
         {
             ShapeKey.Length or ShapeKey.Radius or ShapeKey.Distance or ShapeKey.Area or ShapeKey.Volume =>

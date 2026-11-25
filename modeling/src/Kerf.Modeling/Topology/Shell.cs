@@ -135,7 +135,7 @@ public static partial class ShellExtensions
             var options = new SweepOptions { MakeSolid = false, Transition = FaceExtensions.TransitionMode(transition) };
             var built = Failures.GetWarned(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
             var result = (Shell)built.Shape;
-            return SkipClean.Clean ? result.Clean() : result;
+            return result.Clean();
         }
 
         /// <summary>

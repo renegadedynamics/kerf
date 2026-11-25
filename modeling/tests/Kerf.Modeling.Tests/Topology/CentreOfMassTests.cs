@@ -39,7 +39,7 @@ public class CentreOfMassTests
         var outline = Outline(out var spline);
         var known = PolygonCentroid(spline);
         var prism = Solid.Extrude(Face.Make(outline), new Vector3D(0, 0, 10));
-        var centre = prism.Center(CenterOf.Mass);
+        var centre = prism.Center(CenterOf.Mass)!.Value;
         // Within 2e-3 on a part 100 across, where the default was 8e-3 out: on so wild a boundary, refining stops short of
         // the precision asked for
         Assert.Equal(known.X, centre.X, 2e-3);
@@ -55,7 +55,7 @@ public class CentreOfMassTests
         var known = PolygonCentroid(spline);
         Shape prism = Solid.Extrude(Face.Make(outline), new Vector3D(0, 0, 10));
         var old = prism.MassProperties(Dimension.Volume).CentreOfMass;
-        var centre = prism.Center(CenterOf.Mass);
+        var centre = prism.Center(CenterOf.Mass)!.Value;
         Assert.True(Math.Abs(centre.X - known.X) + Math.Abs(centre.Y - known.Y) <= Math.Abs(old.X - known.X) + Math.Abs(old.Y - known.Y));
     }
 
@@ -64,7 +64,7 @@ public class CentreOfMassTests
     {
         var outline = Outline(out var spline);
         var known = PolygonCentroid(spline);
-        var centre = Face.Make(outline).Center(CenterOf.Mass);
+        var centre = Face.Make(outline).Center(CenterOf.Mass)!.Value;
         Assert.Equal(known.X, centre.X, 2e-3);
         Assert.Equal(known.Y, centre.Y, 2e-3);
         Assert.Equal(known.Area, Face.Make(outline).Area, known.Area * 1e-5);
@@ -78,7 +78,7 @@ public class CentreOfMassTests
         const int samples = 4000;
         var points = Enumerable.Range(0, samples).Select(i => spline.PositionAt((i + 0.5) / samples)).ToList();
         var wall = Face.Extrude(spline, new Vector3D(0, 0, 10));
-        var centre = wall.Center(CenterOf.Mass);
+        var centre = wall.Center(CenterOf.Mass)!.Value;
         Assert.Equal(points.Average(p => p.X), centre.X, 1e-4);
         Assert.Equal(points.Average(p => p.Y), centre.Y, 1e-4);
         Assert.Equal(5, centre.Z, 1e-6);
@@ -90,7 +90,7 @@ public class CentreOfMassTests
     public void Symmetric_parts_stay_on_their_planes_of_symmetry()
     {
         // At the volume's own 1e-6, this part's centre is 1.6e-6 off Y = 0
-        var centre = Examples.IntroductoryExamplesTests.Build(36).Center(CenterOf.Mass);
+        var centre = Examples.IntroductoryExamplesTests.Build(36).Center(CenterOf.Mass)!.Value;
         Assert.Equal(0, centre.Y, 1e-8);
         Assert.Equal(0, centre.X, 1e-8);
     }
@@ -98,9 +98,9 @@ public class CentreOfMassTests
     [Fact]
     public void Plain_parts_keep_their_exact_centres()
     {
-        var box = new Box(80, 60, 10).Center(CenterOf.Mass);
+        var box = new Box(80, 60, 10).Center(CenterOf.Mass)!.Value;
         Assert.Equal(0, box.Z, 1e-9);
         var cylinder = new Pos(1, 2, 3) * new Cylinder(2, 5);
-        Assert.Equal(3, cylinder.Center(CenterOf.Mass).Z, 1e-9);
+        Assert.Equal(3, cylinder.Center(CenterOf.Mass)!.Value.Z, 1e-9);
     }
 }

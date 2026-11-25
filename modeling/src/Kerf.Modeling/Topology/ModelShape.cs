@@ -16,7 +16,7 @@ namespace Kerf.Modeling;
 /// <para>
 /// <b>Threads:</b> an object may be shared between threads without a lock, and any number of operations may read it at
 /// once (measure, select, fillet, cut, mesh, draw, export): each gives what it gives alone, and the object is unchanged
-/// after. The ambient scopes (<see cref="Warnings.Capture"/>, <see cref="SkipClean"/>, <c>Cancellation.Use</c>) apply to
+/// after. The ambient scopes (<see cref="Warnings.Capture"/>, <c>Cancellation.Use</c>) apply to
 /// the flow that opened them and the tasks started from it, until disposed (the guide, section 9).
 /// </para>
 /// </remarks>
@@ -403,6 +403,27 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>The solids <paramref name="select"/> picks (see <see cref="Vertices(Select)"/>).</summary>
     public Result<ShapeList<Solid>> Solids(Select select) => SelectFrom(Solids(), select);
 
+    /// <summary>
+    /// The object's mass properties as a result (the kernel's <c>Measure</c>, to the precision <c>Volume</c> and <c>Area</c>
+    /// use): its volume, centre of mass and moments for a part or an object of solids; its area's for a sketch; its
+    /// length's for a curve; or by <paramref name="dimension"/>, if given. A failure, the kernel's
+    /// <c>measurement.unconfirmed</c> naming the face and why, where a figure couldn't be confirmed to that precision
+    /// (decision 2460). <c>Volume</c>, <c>Area</c> and <c>Center()</c> are its shorthands, which throw that failure as a
+    /// <see cref="ModelingException"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The object is empty: it has nothing to measure.</exception>
+    public Result<global::Kerf.Measurement.MassProperties> Measure(global::Kerf.Measurement.Dimension? dimension = null)
+    {
+        var measured = dimension ?? Dimension switch
+        {
+            1 => global::Kerf.Measurement.Dimension.Length,
+            2 => global::Kerf.Measurement.Dimension.Area,
+            _ => global::Kerf.Measurement.Dimension.Volume,
+        };
+        this.NeedsGeometry("mass properties");
+        return global::Kerf.Measurement.MeasureOperations.Measure(_shape, measured, TopoUtil.MeasuredMoments);
+    }
+
     /// <summary>Narrows a list of this object's sub-shapes by what the last operation did.</summary>
     private protected Result<ShapeList<T>> SelectFrom<T>(ShapeList<T> shapes, Select select) where T : IShape
     {
@@ -744,6 +765,45 @@ public partial class Part : ModelShape
     internal override int? Dimension => 3;
 
     internal override ModelShape MakeZero() => new Part();
+
+    /// <summary>
+    /// The most a fillet's radius on <paramref name="edges"/> can be, from their geometry, without trying (the kernel's
+    /// <c>FilletSizeLimit</c>, on the part's shape): no fillet fits above it, though other things can stop one sooner. Null
+    /// if the edges say nothing. <see cref="Shape3DExtensions.MaxFillet"/> finds the largest that builds.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentException">No edges are given.</exception>
+    /// <exception cref="InvalidOperationException">The part is empty.</exception>
+    /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>,
+    /// as <c>Fillet</c> fails), carrying it.</exception>
+    public global::Kerf.Fillets.SizeLimit? FilletSizeLimit(IEnumerable<Edge> edges) =>
+        global::Kerf.Fillets.FilletOperations.FilletSizeLimit(Shape, OwnEdges(edges, "to fillet"));
+
+    // The edges, checked as Fillet checks them: another copy's are the selection's failure, not the kernel's argument error
+    private List<Edge> OwnEdges(IEnumerable<Edge> edges, string purpose)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        this.NeedsGeometry("edges");
+        var list = edges.ToList();
+        if (list.Count == 0)
+            throw new ArgumentException("No edges are given.", nameof(edges));
+        if (Failures.Foreign(Edges().Select(e => (Shape)e), list, "edge", purpose) is { } foreign)
+            throw foreign;
+        return list;
+    }
+
+    /// <summary>
+    /// The most one chamfer length on both faces of <paramref name="edges"/> can be, from their geometry, without trying (the
+    /// kernel's <c>ChamferSizeLimit</c>, on the part's shape). Null if the edges say nothing.
+    /// <see cref="Shape3DExtensions.MaxChamfer"/> finds the largest that builds.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentException">No edges are given.</exception>
+    /// <exception cref="InvalidOperationException">The part is empty.</exception>
+    /// <exception cref="ModelingException">An edge isn't the part's own (<see cref="ModelingDiagnostics.ForeignSelection"/>),
+    /// carrying it.</exception>
+    public global::Kerf.Fillets.SizeLimit? ChamferSizeLimit(IEnumerable<Edge> edges) =>
+        global::Kerf.Fillets.FilletOperations.ChamferSizeLimit(Shape, OwnEdges(edges, "to chamfer"));
 }
 
 /// <summary>

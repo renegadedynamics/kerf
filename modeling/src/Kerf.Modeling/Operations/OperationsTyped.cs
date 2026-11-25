@@ -33,20 +33,20 @@ public static partial class Operations
     public static Curve Scale(Curve obj, Vector3D by, Point3D? about = null) => Scale([(Shape)obj], by, about).As<Curve>();
 
     /// <summary>The part split by a plane (by default Plane.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Part Split(Part obj, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).As<Part>();
+    public static Result<Part> Split(Part obj, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).Narrowed<Part>();
 
     /// <summary>The sketch split by a plane (by default Plane.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Sketch Split(Sketch obj, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).As<Sketch>();
+    public static Result<Sketch> Split(Sketch obj, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).Narrowed<Sketch>();
 
     /// <summary>The curve split by a plane (by default Plane.XZ), keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Curve Split(Curve obj, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).As<Curve>();
+    public static Result<Curve> Split(Curve obj, Plane? bisectBy = null, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).Narrowed<Curve>();
 
     /// <summary>The part split by a face or shell, keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Part Split(Part obj, IShape2D bisectBy, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).As<Part>();
+    public static Result<Part> Split(Part obj, IShape2D bisectBy, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).Narrowed<Part>();
 
     /// <summary>The sketch split by a face or shell, keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Sketch Split(Sketch obj, IShape2D bisectBy, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).As<Sketch>();
+    public static Result<Sketch> Split(Sketch obj, IShape2D bisectBy, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).Narrowed<Sketch>();
 
     /// <summary>The curve split by a face or shell, keeping the pieces <paramref name="keep"/> says.</summary>
-    public static Curve Split(Curve obj, IShape2D bisectBy, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).As<Curve>();
+    public static Result<Curve> Split(Curve obj, IShape2D bisectBy, Keep keep = Keep.Top) => Split([(Shape)obj], bisectBy, keep).Narrowed<Curve>();
 }

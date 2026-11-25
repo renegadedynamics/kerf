@@ -24,3 +24,22 @@ public sealed record ImportLimits(long MaxBytes = 1L << 30, int MaxEntities = 20
     internal ReadLimits ToReadLimits() =>
         new() { MaxBytes = MaxBytes, MaxEntities = MaxEntities, MaxDepth = MaxDepth, MaxTriangles = MaxTriangles, MaxNodes = MaxNodes };
 }
+
+/// <summary>
+/// How an importer reads (<see cref="Importers"/>): the limits for data that may be hostile or broken, and a name for the
+/// data in the messages.
+/// </summary>
+public sealed record ImportOptions
+{
+    /// <summary>The defaults: <see cref="ImportLimits.Default"/>, and the data named by the reader.</summary>
+    public static ImportOptions Default { get; } = new();
+
+    /// <summary>The limits past which the data is refused with <c>exchange.limit-exceeded</c>.</summary>
+    public ImportLimits Limits { get; init; } = ImportLimits.Default;
+
+    /// <summary>
+    /// What STEP's messages call the data ("Could not import <i>name</i>: …"): for a stream, "STEP data" if null; for a file,
+    /// its full path if null. The other formats' messages don't name their data.
+    /// </summary>
+    public string? Name { get; init; }
+}

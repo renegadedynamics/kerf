@@ -12,8 +12,10 @@ using Kerf.Modeling;
 public class PlainValueSelectorTests
 {
     // A plate with a hole, filleted around the top: planes, a cylinder, tori and circles of several radii
+    private static readonly Part Holed = new Box(20, 10, 4) - new Cylinder(2, 10);
+
     private static readonly Shape Part =
-        Ops.Fillet((new Box(20, 10, 4) - new Cylinder(2, 10)).Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
+        Ops.Fillet(Holed, Holed.Edges().GroupBy(Axis.Z).Last().Where(GeomType.Line), 1).Value;
 
     [Theory]
     [InlineData(GeomType.Line)]
@@ -30,8 +32,10 @@ public class PlainValueSelectorTests
     [Fact]
     public void AMeasureAShapeLacksSaysSo()
     {
-        var e = Assert.Throws<InvalidOperationException>(() => Part.Vertices().OrderBy(ShapeKey.Length));
+        // The layer's failure, with a code naming the shape (decision 4102), where it was a plain InvalidOperationException
+        var e = Assert.Throws<ModelingException>(() => Part.Vertices().OrderBy(ShapeKey.Length));
         Assert.Contains("has no length", e.Message);
+        Assert.Equal(ModelingDiagnostics.NotMeasurable, e.Error.Code);
     }
 
     [Fact]

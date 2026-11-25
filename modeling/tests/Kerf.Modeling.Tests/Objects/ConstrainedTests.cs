@@ -101,7 +101,7 @@ public class ConstrainedArcsTests
     public void Tan2RadArcs5()
     {
         // No solution
-        var e = Assert.Throws<InvalidOperationException>(() => Edge.MakeConstrainedArcs(new Point3D(0, 0, 0), new Point3D(10, 0, 0), radius: 2));
+        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcs(new Point3D(0, 0, 0), new Point3D(10, 0, 0), radius: 2));
         Assert.Contains("Unable to find a tangent arc", e.Message);
     }
 
@@ -143,7 +143,7 @@ public class ConstrainedArcsTests
     [Fact]
     public void Tan2CenterOn5()
     {
-        var e = Assert.Throws<InvalidOperationException>(() => Edge.MakeConstrainedArcsCenteredOn(
+        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcsCenteredOn(
             new Line(new Point3D(-5, 3, 0), new Point3D(5, 3, 0)), new Line(new Point3D(-5, 0, 0), new Point3D(5, 0, 0)), new Line(new Point3D(-5, -1, 0), new Point3D(5, -1, 0))));
         Assert.Contains("Unable to find a tangent arc with center_on constraint", e.Message);
     }
@@ -154,7 +154,7 @@ public class ConstrainedArcsTests
         var l1 = new Line(new Point3D(0, 0, 0), new Point3D(5, 0, 0));
         var l2 = new Line(new Point3D(0, 0, 0), new Point3D(0, 5, 0));
         var l3 = new Line(new Point3D(20, 20, 0), new Point3D(22, 22, 0));
-        var e = Assert.Throws<InvalidOperationException>(() => Edge.MakeConstrainedArcsCenteredOn(l1, l2, l3));
+        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcsCenteredOn(l1, l2, l3));
         Assert.Contains("Unable to find a tangent arc with center_on constraint", e.Message);
     }
 
@@ -296,7 +296,7 @@ public class ConstrainedArcsTests
     public void TanRadCenterOn4()
     {
         var c1 = new Line(new Point3D(0, 10, 0), new Point3D(10, 10, 0));
-        Assert.Throws<InvalidOperationException>(() => Edge.MakeConstrainedArcs(c1, radius: 1, centerOn: Axis.X));
+        Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcs(c1, radius: 1, centerOn: Axis.X));
     }
 
     [Fact]
@@ -334,7 +334,7 @@ public class ConstrainedArcsTests
         var l1 = new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0));
         var l2 = new Line(new Point3D(0, 2, 0), new Point3D(10, 2, 0));
         var l3 = new Line(new Point3D(0, 5, 0), new Point3D(10, 5, 0));
-        var e = Assert.Throws<InvalidOperationException>(() => Edge.MakeConstrainedArcs(l1, l2, l3));
+        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedArcs(l1, l2, l3));
         Assert.Contains("Unable to find a circle tangent to all three objects", e.Message);
     }
 
@@ -427,8 +427,8 @@ public class ConstrainedLinesTests
         var p1 = new Point2D(1, 0);
         Assert.Equal(1, ConstrainedSolvers.EdgeFromLine(p0, p1).Length);
 
-        var e = Assert.Throws<InvalidOperationException>(() => ConstrainedSolvers.EdgeFromLine(p0, p0));
-        Assert.Contains("Failed to build edge from line contacts", e.Message);
+        var e = Assert.Throws<ModelingException>(() => ConstrainedSolvers.EdgeFromLine(p0, p0));
+        Assert.Contains("they are the same point", e.Message);
     }
 
     [Fact]
@@ -486,9 +486,9 @@ public class ConstrainedLinesTests
     {
         // Degenerate input: two identical circles have no common tangent the solver gives (OCCT returned degenerate
         // lines, which were skipped; Kerf decision 1544)
-        var e0 = Assert.Throws<InvalidOperationException>(() => ConstrainedSolvers.TwoTanLines(UnitCircle(), UnitCircle()));
+        var e0 = Assert.Throws<ModelingException>(() => ConstrainedSolvers.TwoTanLines(UnitCircle(), UnitCircle()));
         Assert.Contains("Unable to find common tangent line(s)", e0.Message);
-        var e = Assert.Throws<InvalidOperationException>(() => ConstrainedSolvers.TwoTanLines(UnitCircle(), new Point3D(0, 0, 0)));
+        var e = Assert.Throws<ModelingException>(() => ConstrainedSolvers.TwoTanLines(UnitCircle(), new Point3D(0, 0, 0)));
         Assert.Contains("Unable to find common tangent line(s)", e.Message);
     }
 
@@ -612,7 +612,7 @@ public class ConstrainedLinesTests
     [Fact]
     public void MakeConstrainedLinesRaises()
     {
-        var e = Assert.Throws<InvalidOperationException>(() => Edge.MakeConstrainedLines(Axis.X, Axis.Y));
+        var e = Assert.Throws<ModelingException>(() => Edge.MakeConstrainedLines(Axis.X, Axis.Y));
         Assert.Contains("Unable to find common tangent line(s)", e.Message);
     }
 

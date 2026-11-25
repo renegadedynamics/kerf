@@ -66,7 +66,7 @@ public class KeptClassifiersTests
         {
             Containment state = part.ClassifyPoint(point, 1e-7);
             Assert.Equal(Fresh(part, point), state);
-            Assert.Equal(state == Containment.On, part.IsOnFace(point, 1e-7));
+            Assert.Equal(state == Containment.On, part.IsOnFace(point, 1e-7).Value);
             inside += state == Containment.In ? 1 : 0;
             on += state == Containment.On ? 1 : 0;
         }

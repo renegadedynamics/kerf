@@ -90,7 +90,7 @@ public class ArcLengthLawTests
             last = next;
         }
         Assert.Equal(length, half.Length, 6);
-        Assert.Equal(moment / length, half.Center(CenterOf.Mass).Y, 6);
+        Assert.Equal(moment / length, half.Center(CenterOf.Mass)!.Value.Y, 6);
     }
 
     [Fact]

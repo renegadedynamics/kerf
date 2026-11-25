@@ -77,7 +77,7 @@ public class OffsetCheckTests
         {
             var failure = Assert.Throws<ModelingException>(() => offset());
             Assert.StartsWith("The thick solid is wrong", failure.Message, StringComparison.Ordinal);
-            Assert.True(ModelingDiagnostics.TryGetInvalid(failure, out _));
+            Assert.True(failure.TryGetInvalid(out _));
         }
     }
 

@@ -119,7 +119,7 @@ public class OffsetFaceLeftOutTests
     {
         // A box rounded at 2 on every edge, shrunk by 3: the rounds close up and go, leaving a box 34 × 24 × 14
         Part box = new Box(40, 30, 20);
-        Part rounded = Fillet(box.Edges(), 2).Value;
+        Part rounded = Fillet(box, box.Edges(), 2).Value;
         Assert.Equal(34 * 24 * 14, Offset(rounded, -3).Value.Volume, 1e-3);
         // A hole grown over outwards closes at its radius
         Assert.True(Offset(Plate(), 1.4).IsSuccess);

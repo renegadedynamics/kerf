@@ -71,10 +71,10 @@ public class ChamferLimitTests
         var box = new Box(10, 10, 10);
         Edge edge = box.Edges().First(e => Math.Abs(e.TangentAt(0.5).Z) > 0.5);
         Assert.Equal(10, box.AsShape().ChamferLimit([edge]));
-        Assert.Equal(10, box.MaxChamfer([edge]));
+        Assert.Equal(10, box.MaxChamfer([edge]).Value);
         var disc = new Cylinder(5, 10);
         Edge rim = disc.Edges().OrderBy(e => e.Center().Z).Last();
-        Assert.Equal(5, disc.MaxChamfer([rim]));
+        Assert.Equal(5, disc.MaxChamfer([rim]).Value);
 
         // The prism: 1.7 doesn't build, as the arcs' edge on the end closes to a point, but the largest length below it by more than
         // the shape's tolerance does, a cone of radius 2e-7 at each corner; it was the halving's 1.594 (decision 2047)
@@ -84,7 +84,7 @@ public class ChamferLimitTests
         SizeLimit limit = prism.AsShape().ChamferSizeLimit(outline)!.Value;
         Assert.Equal(1.7, limit.Value);
         Assert.Equal(1e-7, limit.Tolerance, 1e-20);
-        double most = prism.MaxChamfer(outline);
+        double most = prism.MaxChamfer(outline).Value;
         Assert.Equal(limit.JustBelow, most);
         Assert.Equal(1.6999998, most, 1e-15);
         Result<Part> made = Chamfer(prism, outline, most);
@@ -106,14 +106,14 @@ public class ChamferLimitTests
             return prism.AsShape().Chamfer(outline, d).IsSuccess;
         }
         double window = 2 * prism.Bounds().Diagonal;
-        double most = Shape3DExtensions.Largest(new SizeLimit(1.7, 1e-7), Works, window, 0.1, 10);
-        Assert.Equal(prism.MaxChamfer(outline), most);
+        double most = Shape3DExtensions.Largest(new SizeLimit(1.7, 1e-7), Works, window, 0.1, 10, ModelingDiagnostics.ChamferFailed, "chamfer length").Value;
+        Assert.Equal(prism.MaxChamfer(outline).Value, most);
         Assert.Equal([1.7, 1.7 - 2e-7], asked);
 
         // Without it, the halving's answer, within 0.1 of a length that works, from 10 tries, each past 1.7 refused at once by the
         // chamfer itself
         asked.Clear();
-        double searched = Shape3DExtensions.Largest(null, Works, window, 0.1, 10);
+        double searched = Shape3DExtensions.Largest(null, Works, window, 0.1, 10, ModelingDiagnostics.ChamferFailed, "chamfer length").Value;
         Assert.InRange(searched, 1.7 - 0.11, most);
         Assert.Equal(10, asked.Count);
     }

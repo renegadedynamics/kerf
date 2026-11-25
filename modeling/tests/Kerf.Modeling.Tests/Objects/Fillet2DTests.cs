@@ -113,7 +113,7 @@ public class Fillet2DTests
     public void WireFilletCornerIsNotTangentContinuousOnRoundedCutTips()
     {
         Shape sketch = new RectangleRounded(20, 10, 2);
-        sketch -= sketch.Edges().Where(GeomType.Circle).Select(e => (Shape)(new Location(e.ArcCenter) * new Circle(2)));
+        sketch -= sketch.Edges().Where(GeomType.Circle).Select(e => (Shape)(new Location(e.ArcCenter!.Value) * new Circle(2)));
         var wire = sketch.SingleWire();
         foreach (Point3D point in new Point3D[] { new Point3D(-10, -3, 0), new Point3D(-10, 3, 0), new Point3D(-8, 5, 0) })
         {

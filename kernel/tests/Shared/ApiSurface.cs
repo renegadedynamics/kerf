@@ -367,7 +367,8 @@ public static class ApiSurface
         {
             MethodInfo invoke = type.GetMethod("Invoke")!;
             return line.Append("delegate ").Append(ShortName(invoke.ReturnType)).Append(' ').Append(TypeName(type))
-                       .Append(GenericParameters(type)).Append(Parameters(invoke.GetParameters())).ToString();
+                       .Append(GenericParameters(type)).Append(Parameters(invoke.GetParameters()))
+                       .Append(Constraints(type.GetGenericArguments().Skip(type.DeclaringType?.GetGenericArguments().Length ?? 0))).ToString();
         }
 
         if (type.IsInterface)
@@ -399,7 +400,7 @@ public static class ApiSurface
             line.Append(" : ").AppendJoin(", ", bases);
         }
 
-        return line.ToString();
+        return line.Append(Constraints(type.GetGenericArguments().Skip(type.DeclaringType?.GetGenericArguments().Length ?? 0))).ToString();
     }
 
     private static IEnumerable<string> MemberLines(Type type)
@@ -432,7 +433,7 @@ public static class ApiSurface
             {
                 string value = field.IsLiteral ? " = " + DefaultValue(field.FieldType, field.GetRawConstantValue()) : "";
                 lines.Add((1, Access(field) + (field.IsLiteral ? " const " : field.IsStatic ? " static " : " ")
-                              + (field.IsInitOnly ? "readonly " : "") + Annotated(field.FieldType, Nullability(() => Context.Create(field)))
+                              + (field.IsInitOnly ? "readonly " : "") + Annotated(field.FieldType, Nullability(() => Context.Create(field)), Annotation.Of(field))
                               + " " + field.Name + value));
             }
         }
@@ -451,7 +452,7 @@ public static class ApiSurface
                 line.Append(" required");
             }
 
-            line.Append(' ').Append(Annotated(property.PropertyType, Nullability(() => Context.Create(property)))).Append(' ');
+            line.Append(' ').Append(Annotated(property.PropertyType, Nullability(() => Context.Create(property)), Annotation.Of(property))).Append(' ');
             ParameterInfo[] index = property.GetIndexParameters();
             line.Append(index.Length > 0 ? "this[" + Parameters(index)[1..^1] + "]" : property.Name).Append(" {");
             if (property.GetMethod is { } get && IsVisible(get))
@@ -482,14 +483,15 @@ public static class ApiSurface
                 continue;
             }
 
-            string returned = Annotated(method.ReturnType, Nullability(() => Context.Create(method.ReturnParameter)));
+            string returned = Annotated(method.ReturnType, Nullability(() => Context.Create(method.ReturnParameter)), Annotation.Of(method.ReturnParameter));
             if (method.ReturnType.IsByRef)
             {
                 returned = (HasAttribute(method.ReturnParameter, "System.Runtime.CompilerServices.IsReadOnlyAttribute") ? "ref readonly " : "ref ") + returned;
             }
 
             lines.Add((4, Access(method) + Modifiers(type, method) + " " + returned + " " + method.Name + GenericParameters(method)
-                          + Parameters(method.GetParameters())));
+                          + Parameters(method.GetParameters())
+                          + (method.IsGenericMethodDefinition ? Constraints(method.GetGenericArguments()) : "")));
         }
 
         return lines.OrderBy(l => l.Kind).ThenBy(l => l.Text, StringComparer.Ordinal).Select(l => l.Text);
@@ -555,7 +557,7 @@ public static class ApiSurface
             }
 
             ParameterInfo parameter = p;
-            text.Append(Annotated(p.ParameterType, Nullability(() => Context.Create(parameter)))).Append(' ').Append(p.Name);
+            text.Append(Annotated(p.ParameterType, Nullability(() => Context.Create(parameter)), Annotation.Of(parameter))).Append(' ').Append(p.Name);
             if (p.HasDefaultValue)
             {
                 text.Append(" = ").Append(DefaultValue(p.ParameterType, p.RawDefaultValue));
@@ -627,54 +629,194 @@ public static class ApiSurface
         }
     }
 
-    /// <summary>A type as C# names it in a signature, without namespaces, with <c>?</c> where its annotation says null.</summary>
-    private static string Annotated(Type type, NullabilityInfo? info)
+    /// <summary>
+    /// A type as C# names it in a signature, without namespaces, with <c>?</c> where its annotation says null, and a tuple's
+    /// element names (<c>(double Major, double Minor)?</c>). A type parameter's <c>?</c> is read from the compiler's own
+    /// annotation (<paramref name="annotation"/>), as <see cref="NullabilityInfo"/> calls any unconstrained <c>T</c>
+    /// nullable, so <c>Result&lt;T&gt;.Value</c> would print as <c>T?</c> though it is <c>T</c>.
+    /// </summary>
+    private static string Annotated(Type type, NullabilityInfo? info, Annotation? annotation = null)
     {
+        annotation ??= Annotation.None;
         if (type.IsByRef)
         {
-            return Annotated(type.GetElementType()!, info);
+            return Annotated(type.GetElementType()!, info, annotation);
         }
 
         string text;
         if (type.IsArray)
         {
-            text = Annotated(type.GetElementType()!, info?.ElementType) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+            annotation.Next();
+            text = Annotated(type.GetElementType()!, info?.ElementType, annotation) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
         }
         else if (type.IsPointer)
         {
-            text = Annotated(type.GetElementType()!, null) + "*";
+            text = Annotated(type.GetElementType()!, null, annotation) + "*";
         }
         else if (type.IsGenericParameter)
         {
-            text = type.Name;
+            return type.Name + (annotation.Next() == Annotation.Annotated ? "?" : "");
         }
         else if (type.IsGenericType && type.GetGenericTypeDefinition().FullName == "System.Nullable`1")
         {
-            return Annotated(type.GetGenericArguments()[0], null) + "?";
+            return Annotated(type.GetGenericArguments()[0], null, annotation) + "?";
+        }
+        else if (type.IsGenericType && type.GetGenericTypeDefinition().FullName?.StartsWith("System.ValueTuple`", StringComparison.Ordinal) == true)
+        {
+            // The compiler names a tuple's elements in pre-order: this tuple's, then those of tuples inside them
+            Type[] arguments = type.GetGenericArguments();
+            NullabilityInfo[]? infos = info?.GenericTypeArguments.Length == arguments.Length ? info.GenericTypeArguments : null;
+            string?[] names = [.. arguments.Select(_ => annotation.NextName())];
+            text = "(" + string.Join(", ", arguments.Select((a, i) => Annotated(a, infos?[i], annotation) + (names[i] is { } name ? " " + name : ""))) + ")";
         }
         else if (type.IsGenericType)
         {
+            if (!type.IsValueType)
+            {
+                annotation.Next();
+            }
+
             Type[] arguments = type.GetGenericArguments();
             NullabilityInfo[]? infos = info?.GenericTypeArguments.Length == arguments.Length ? info.GenericTypeArguments : null;
             string outer = type.DeclaringType is { } d ? ShortName(d) + "." : "";
             int inherited = type.DeclaringType?.GetGenericArguments().Length ?? 0;
+            // Every argument is read, so the annotation stays in step, though an outer type's aren't printed
+            string[] texts = [.. arguments.Select((a, i) => Annotated(a, infos?[i], annotation))];
             text = outer + type.Name.Split('`')[0];
             if (arguments.Length > inherited)
             {
-                text += "<" + string.Join(", ", arguments.Select((a, i) => (a, i)).Skip(inherited).Select(x => Annotated(x.a, infos?[x.i]))) + ">";
-            }
-
-            if (type.FullName?.StartsWith("System.ValueTuple`", StringComparison.Ordinal) == true)
-            {
-                text = "(" + string.Join(", ", arguments.Select((a, i) => Annotated(a, infos?[i]))) + ")";
+                text += "<" + string.Join(", ", texts.Skip(inherited)) + ">";
             }
         }
         else
         {
+            if (!type.IsValueType)
+            {
+                annotation.Next();
+            }
+
             text = ShortName(type);
         }
 
         return !type.IsValueType && info?.ReadState == NullabilityState.Nullable ? text + "?" : text;
+    }
+
+    /// <summary>
+    /// A member's own annotations, read from metadata as the compiler wrote them: its <c>NullableAttribute</c> (one byte for
+    /// each reference type and type parameter in the type, in pre-order, or one for all), else the nearest
+    /// <c>NullableContextAttribute</c> round it; and its <c>TupleElementNamesAttribute</c>. Each is read in the order
+    /// <see cref="Annotated"/> walks the type.
+    /// </summary>
+    private sealed class Annotation
+    {
+        internal const byte Annotated = 2;
+
+        private readonly byte[]? _bytes;
+        private readonly byte _all;
+        private readonly string?[] _names;
+        private int _next, _nextName;
+
+        private Annotation(byte[]? bytes, byte all, string?[] names)
+        {
+            _bytes = bytes;
+            _all = all;
+            _names = names;
+        }
+
+        internal static Annotation None => new(null, 0, []);
+
+        internal static Annotation Of(ParameterInfo parameter) => Of(parameter.GetCustomAttributesData(), parameter.Member);
+
+        internal static Annotation Of(MemberInfo member) => Of(member.GetCustomAttributesData(), member);
+
+        private static Annotation Of(IList<CustomAttributeData> data, MemberInfo context)
+        {
+            byte[]? bytes = null;
+            byte? all = null;
+            if (data.FirstOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute") is { } nullable)
+            {
+                object? value = nullable.ConstructorArguments[0].Value;
+                if (value is byte one)
+                {
+                    all = one;
+                }
+                else if (value is IEnumerable<CustomAttributeTypedArgument> many)
+                {
+                    bytes = [.. many.Select(b => (byte)b.Value!)];
+                }
+            }
+
+            // Without its own, a member takes its method's or its types' context, the nearest first
+            for (MemberInfo? at = context; bytes is null && all is null && at is not null; at = at.DeclaringType)
+            {
+                if (at.GetCustomAttributesData().FirstOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute")
+                    is { } contextual)
+                {
+                    all = (byte)contextual.ConstructorArguments[0].Value!;
+                }
+            }
+
+            string?[] names = data.FirstOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.TupleElementNamesAttribute") is { } tuple
+                              && tuple.ConstructorArguments[0].Value is IEnumerable<CustomAttributeTypedArgument> given
+                ? [.. given.Select(n => n.Value as string)]
+                : [];
+            return new Annotation(bytes, all ?? 0, names);
+        }
+
+        /// <summary>The next reference type's or type parameter's annotation: 0 oblivious, 1 not null, 2 maybe null.</summary>
+        internal byte Next()
+        {
+            int at = _next++;
+            return _bytes is null ? _all : at < _bytes.Length ? _bytes[at] : (byte)0;
+        }
+
+        /// <summary>The next tuple element's name, or null if it has none.</summary>
+        internal string? NextName()
+        {
+            int at = _nextName++;
+            return at < _names.Length ? _names[at] : null;
+        }
+    }
+
+    /// <summary>
+    /// The constraints on type parameters as C# writes them, each <c> where T : …</c>: <c>class</c> or <c>struct</c> (or
+    /// <c>unmanaged</c>) first, then the types in the order declared, then <c>new()</c>, then <c>allows ref struct</c>.
+    /// </summary>
+    private static string Constraints(IEnumerable<Type> parameters)
+    {
+        var text = new StringBuilder();
+        foreach (Type parameter in parameters)
+        {
+            var parts = new List<string>();
+            GenericParameterAttributes attributes = parameter.GenericParameterAttributes;
+            bool isStruct = attributes.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint);
+            if (isStruct)
+            {
+                parts.Add(HasAttribute(parameter, "System.Runtime.CompilerServices.IsUnmanagedAttribute") ? "unmanaged" : "struct");
+            }
+            else if (attributes.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint))
+            {
+                parts.Add("class");
+            }
+
+            parts.AddRange(parameter.GetGenericParameterConstraints().Where(c => c.FullName != "System.ValueType").Select(c => Annotated(c, null)));
+            if (attributes.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint) && !isStruct)
+            {
+                parts.Add("new()");
+            }
+
+            if (attributes.HasFlag(GenericParameterAttributes.AllowByRefLike))
+            {
+                parts.Add("allows ref struct");
+            }
+
+            if (parts.Count > 0)
+            {
+                text.Append(" where ").Append(parameter.Name).Append(" : ").AppendJoin(", ", parts);
+            }
+        }
+
+        return text.ToString();
     }
 
     private static string ShortName(Type type)

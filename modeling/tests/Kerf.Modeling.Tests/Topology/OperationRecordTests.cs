@@ -182,15 +182,15 @@ public class OperationRecordTests
     {
         var box = new Box(10, 10, 10);
         var top = box.Edges().GroupBy(Axis.Z).Last();
-        Assert.Equal(4, Ops.Fillet(top, 1).Value.Faces(Select.New).Value.Count);
-        Assert.Equal(12, Ops.Fillet(top, 1).Value.Edges(Select.New).Value.Count);
-        Assert.Equal(4, Ops.Chamfer(top, 1).Value.Faces(Select.New).Value.Count);
+        Assert.Equal(4, Ops.Fillet(box, top, 1).Value.Faces(Select.New).Value.Count);
+        Assert.Equal(12, Ops.Fillet(box, top, 1).Value.Edges(Select.New).Value.Count);
+        Assert.Equal(4, Ops.Chamfer(box, top, 1).Value.Faces(Select.New).Value.Count);
         var cut = box - new Cylinder(2, 20);
         Assert.Empty(cut.Faces(Select.New).Value);
         Assert.Single(cut.Faces(Select.Last).Value);
         Assert.Equal(2, cut.Edges(Select.New).Value.Count);
         var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.5);
-        Assert.Equal(4, Ops.Draft(sides, Plane.XY, 5).Value.Faces(Select.New).Value.Count);
+        Assert.Equal(4, Ops.Draft(box, sides, Plane.XY, 5).Value.Faces(Select.New).Value.Count);
         var loft = Ops.Loft([Profile, new Pos(z: 10) * new Circle(3)]).Value;
         Assert.Equal(loft.Faces().Count, loft.Faces(Select.New).Value.Count);
     }

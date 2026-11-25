@@ -28,7 +28,8 @@ public class ShapeMeshTests
     [Fact]
     public void TheOrderIsTheShapes()
     {
-        var part = Ops.Fillet(new Box(10, 10, 10).Edges().GroupBy(Axis.Z).Last(), 2).Value - new Cylinder(2, 20);
+        var box = new Box(10, 10, 10);
+        var part = Ops.Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value - new Cylinder(2, 20);
         var mesh = part.Triangulate(0.01);
         var faces = part.Faces();
         Assert.Equal(faces.Count, mesh.Faces.Count);
@@ -137,7 +138,8 @@ public class ShapeMeshTests
     [Fact]
     public void TheSameShapeAndTolerancesGiveTheSameMesh()
     {
-        var part = Ops.Fillet(new Box(10, 10, 10).Edges(), 1).Value;
+        var box = new Box(10, 10, 10);
+        var part = Ops.Fillet(box, box.Edges(), 1).Value;
         var a = part.Triangulate(0.01);
         var b = part.Triangulate(0.01);
         Assert.Equal(a.Faces.Count, b.Faces.Count);
@@ -151,7 +153,8 @@ public class ShapeMeshTests
     [Fact]
     public void ShapesSharingGeometryTriangulateConcurrently()
     {
-        var part = Ops.Fillet(new Box(10, 10, 10).Edges(), 1).Value;
+        var box = new Box(10, 10, 10);
+        var part = Ops.Fillet(box, box.Edges(), 1).Value;
         var copies = Enumerable.Range(0, 16).Select(i => part.Moved(new Location(new Point3D(i * 20.0, 0.0, 0.0)))).ToList();
         var expected = part.Triangulate(0.01).TriangleCount;
         var counts = new int[copies.Count];
@@ -175,8 +178,10 @@ public class ShapeMeshTests
     public void TheOptimalBoxIsItsFacesTogether()
     {
         // The tolerance's box leaves out faces that can't enlarge it (unit 11E): planes, cylinders, spheres and tori here
-        Part filleted = Ops.Fillet(new Box(30, 20, 10).Edges(), radius: 2).Value;
-        Part disc = Ops.Fillet(new Cylinder(8, 6).Edges(), radius: 1).Value;
+        Part block = new Box(30, 20, 10);
+        Part filleted = Ops.Fillet(block, block.Edges(), radius: 2).Value;
+        Part cylinder = new Cylinder(8, 6);
+        Part disc = Ops.Fillet(cylinder, cylinder.Edges(), radius: 1).Value;
         Shape shape = filleted + new Pos(0, 0, 7) * disc;
         var whole = shape.Bounds();
         var faces = shape.Faces().Select(f => f.Bounds()).Aggregate((a, b) => a.Union(b));
