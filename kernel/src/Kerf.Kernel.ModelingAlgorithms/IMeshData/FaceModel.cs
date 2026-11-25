@@ -71,6 +71,16 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     /// <summary>Kerf: marks the face as further from its surface than <paramref name="limit"/>, the deflection it was kept to.</summary>
     internal void MarkDeflectionExceeded(double limit) => ExceededLimit = limit;
 
+    /// <summary>
+    /// Kerf: the furthest the face's mesh was measured from its surface once made, whatever algorithm made it
+    /// (<see cref="MeshDeviation"/>), and the deflection it should have kept to; both 0 until it's measured. Set by the face's
+    /// algorithm, on its thread, and read once the faces' parallel loop has finished.
+    /// </summary>
+    internal (double Deviation, double Limit) Measured { get; private set; }
+
+    /// <summary>Kerf: records the measure of the face's mesh, and the deflection it should have kept to.</summary>
+    internal void SetMeasured(double deviation, double limit) => Measured = (deviation, limit);
+
     /// <summary>Whether the face's discrete model is valid.</summary>
     public bool IsValid
     {

@@ -36,6 +36,9 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     private DataStructureOfDelaun? _structure;
     private List<Point3D>? _nodesMap;
     private Dictionary<int, int>? _usedNodes;
+    // Kerf: the deflection the face's mesh is measured against once made: the face's before an algorithm's control
+    // replaces it with its own figure
+    private double _limit;
 
     /// <summary>An algorithm.</summary>
     protected BaseMeshAlgo()
@@ -60,6 +63,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         {
             _dFace = dFace;
             _parameters = parameters;
+            _limit = Deflection.SurfaceLimit(dFace, parameters);
             _structure = new DataStructureOfDelaun(storage: MeshWorkStorage.Rent()) { InProportion = true };
             if (parameters.Budget is { } budget)
             {
@@ -297,6 +301,10 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         }
 
         CollectNodes(triangulation);
+
+        // Kerf: the mesh measured against the surface, every kind of it, whatever made it; a face further than its deflection
+        // is warned of (this branch's decision; decision 2071's warning, which only spheres' and tori's guards gave)
+        _dFace!.SetMeasured(MeshDeviation.Of(_dFace.GetSurface(), triangulation, _limit), _limit);
 
         _parameters.Budget?.Commit(triangulation.TriangleCount);
         ShapeTool.AddInFace(_dFace!, triangulation);

@@ -42,9 +42,11 @@ public static class Mesher
     /// <summary>
     /// Some faces' meshes are further from their surfaces than the deflection: <c>meshing.deflection-exceeded</c>, a
     /// warning naming the faces (<c>Shapes</c>) and giving the furthest, as a share of the deflection and in model units
-    /// (decision 2071). Each sphere and torus is measured as it's meshed and refined until it keeps to the deflection; a
-    /// face it can't be refined on stays as it is, and the mesh says so. Met only at relative deflections, on small fillet
-    /// tori, up to 1.14 times out; other kinds of surface aren't measured.
+    /// (decision 2071), and carrying them as its values <c>largest</c> and <c>tolerance</c> (the deflection that face was
+    /// kept to). Every face's mesh is measured once made: a plane's, a cylinder's, a sphere's and a cone's triangles by a
+    /// bound in closed form, any other surface's at seven points of each triangle. Each sphere and torus is also measured as
+    /// it's meshed and refined until it keeps to the deflection; a face that still misses it stays as it is, and the mesh
+    /// says so. A B-spline extrusion meshed at 0.001 was 0.0107 from its surface.
     /// </summary>
     public static DiagnosticCode DeflectionExceeded { get; } = new("meshing.deflection-exceeded");
 
@@ -169,7 +171,8 @@ public static class Mesher
             ? $"Face {worst.Index}{of} is further from its surface than the deflection: {figures}. The mesher couldn't refine it further."
             : $"{faces.Length} faces{of} (faces {indices}) are further from their surfaces than the deflection: the furthest, face {worst.Index}, is "
               + $"{figures}. The mesher couldn't refine them further.";
-        return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face));
+        return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face))
+            .WithValue("largest", worst.Deviation).WithValue("tolerance", worst.Limit);
     }
 
     /// <summary>

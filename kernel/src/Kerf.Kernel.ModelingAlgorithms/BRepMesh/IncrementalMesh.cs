@@ -251,10 +251,15 @@ internal class IncrementalMesh : DiscretRoot
             {
                 FaceModel dFace = model.GetFace(faceIt);
                 _status |= dFace.GetStatusMask();
-                if (dFace.ExceededLimit > 0)
+                // Kerf: a face still over its deflection after its guard (decision 2071), or measured so once made, whatever
+                // made it (this branch's decision): the furthest of the two measures
+                (double measured, double measuredLimit) = dFace.Measured;
+                bool guarded = dFace.ExceededLimit > 0;
+                if (guarded || measured > measuredLimit)
                 {
-                    // Kerf: a face still over its deflection after its guard (decision 2071)
-                    (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = (dFace.ExceededLimit, dFace.GetDeflection());
+                    double limit = guarded ? dFace.ExceededLimit : measuredLimit;
+                    double deviation = Math.Max(guarded ? dFace.GetDeflection() : 0.0, measured);
+                    (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = (limit, deviation);
                 }
 
                 for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
