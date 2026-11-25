@@ -159,9 +159,12 @@ internal static partial class TopoUtil
     }
 
     /// <summary>
-    /// A loft through wires, optionally starting or ending with a vertex (but with no vertex between wires).
+    /// A loft through wires, optionally starting or ending with a vertex (but with no vertex between wires), checked: a loft
+    /// that folds back on itself fails (<c>construction.loft-folds</c>), a solid whose end section isn't planar, so its cap
+    /// couldn't be made, fails with <see cref="ModelingDiagnostics.NotPlanar"/>, and another that isn't valid fails, carrying
+    /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check.
     /// </summary>
-    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false)
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false)
     {
         var list = objs.ToList();
         if (list.Count < 2)
@@ -180,11 +183,36 @@ internal static partial class TopoUtil
         }
         // The loft no longer writes pcurves into the sections' edges (the kernel's unit 10H3), so they aren't copied
         var sections = list.Where(o => o.IsVertex() || o.IsWire()).Select(o => o).ToList();
-        var loft = Failures.Get(Sweeps.Loft(sections, new LoftOptions { MakeSolid = filled, Ruled = ruled, CheckResult = false }), () => "loft").Shape;
-        // Sections in one plane make a "valid" solid of nothing (decision 1927)
-        if (filled && Measuring("loft", () => Math.Abs(loft.IntegrateVolume()) <= 1e-10 * Math.Pow(loft.IntegrateArea(), 1.5)))
-            throw Failures.Expected(Sweeps.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: loft);
-        return loft;
+        // Checked by the kernel: a fold, then validity, then a solid's volume. A loft's surface can fold back on itself and pass
+        // the validity check (a closed loft of three squares, 4,294.75 for about 13,258), and one that doesn't cap was returned
+        // invalid without a word
+        var made = Sweeps.Loft(sections, new LoftOptions { MakeSolid = filled, Ruled = ruled });
+        if (!made.TryGetValue(out var built) && made.Error!.Code == DiagnosticCode.InvalidResult && made.TryGetInvalid(out var invalid))
+        {
+            // A solid's ends are capped by planar faces: a section that isn't planar leaves its end open, as every operation of
+            // Kerf's that needs a planar face refuses one that isn't
+            if (filled && NonPlanarEnd(list) is { } end)
+                throw Failures.Expected(ModelingDiagnostics.NotPlanar,
+                    $"The loft's {(end.First ? "first" : "last")} section doesn't lie in one plane, so the solid's end there can't be capped and the solid isn't valid. A shell (Shell.MakeLoft) needs no caps.",
+                    made.Diagnostics, shapes: end.Wire);
+            if (recoverable)
+                built = invalid;
+        }
+        // Sections in one plane make a "valid" solid of nothing (decision 1927), which the kernel's check finds
+        if (built is null && made.Error!.Code == Sweeps.NoVolume && made.TryGetInvalid(out var flat))
+            throw Failures.Expected(Sweeps.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: flat.Shape);
+        return (built ?? Failures.Get(made, () => "loft")).Shape;
+    }
+
+    // The loft's first or last section, if it's a wire that doesn't lie in one plane; a closed loft has no ends
+    private static (Wire Wire, bool First)? NonPlanarEnd(List<Shape> sections)
+    {
+        if (sections.Count > 2 && sections[0].IsWire() && sections[^1].IsWire() && sections[0].IsSame(sections[^1]))
+            return null;
+        foreach (var (section, first) in new[] { (sections[0], true), (sections[^1], false) })
+            if (section.IsWire() && !section.TryFindSurface(-1, out _, onlyPlane: true))
+                return ((Wire)section, first);
+        return null;
     }
 
     /// <summary>A planar face from an outer wire and holes.</summary>

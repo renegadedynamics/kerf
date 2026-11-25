@@ -47,6 +47,13 @@ public static class Sweeps
     /// </summary>
     public static DiagnosticCode LoftSectionsDiffer { get; } = new("construction.loft-sections-differ");
 
+    /// <summary>
+    /// A loft whose surface folds back on itself, so it crosses itself and its volume is wrong, though every edge lies on its
+    /// faces and the validity check passes it: <c>construction.loft-folds</c>, carrying it. A closed loft of three squares 9 wide
+    /// at 120° on a radius of 30 was such a loft, 4,294.75 where its sections hold about 13,258.
+    /// </summary>
+    public static DiagnosticCode LoftFolds { get; } = new("construction.loft-folds");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(SweepFailed, "The sweep couldn't be built.");
 
     /// <summary>
@@ -376,9 +383,12 @@ public static class Sweeps
             loft.SetParType(options.Parametrization);
             loft.SetMaxDegree(options.MaxDegree);
             loft.SetSmoothing(options.Smoothing);
-            return MakerOutcome.Of(loft, range, inputs, () => StatusDiagnostics.ToDiagnostic(loft.GetStatus()));
+            EngineOutcome outcome = MakerOutcome.Of(loft, range, inputs, () => StatusDiagnostics.ToDiagnostic(loft.GetStatus()));
+            // Checked below, a fold first: a folded loft is often invalid too, and the fold is what went wrong
+            return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The loft's result" : null,
-           options.MakeSolid ? static made => EnclosesNothing(made, "The loft") : null);
+           made => SurfaceFolds.LoftProblem(made) ?? Validity.Problem(made, "The loft's result")
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft") : null));
     }
 
     /// <summary>The ruled face between two edges (OCCT's <c>BRepFill::Face</c>).</summary>
