@@ -908,15 +908,17 @@ public static partial class Operations
         _ => $"the {TopoUtil.KindName(obj).ToLowerInvariant()}",
     };
 
-    // Whether an object meets the surface a splitter lies on: the plane of a planar face or shell, else the splitter itself
+    // Whether the surface a splitter lies on passes through an object: for a planar face or shell, whether its whole plane
+    // divides it (an object that only touches the plane, a line ending on it, lies on a side); else whether the splitter
+    // reaches it at all
     private static bool MeetsSurfaceOf(Shape obj, Shape splitter)
     {
         var faces = splitter.Faces();
         if (faces.Count > 0 && faces.All(f => f.IsPlanar is not null) && new Plane(faces[0]) is var plane
             && faces.All(f => Math.Abs(plane.ToLocalCoords(f.Center()).Z) <= Constants.Tolerance && new Plane(f).ZDir.Cross(plane.ZDir).Magnitude <= 1e-9))
         {
-            var section = TopoUtil.BoolOp([obj], [ShapeExtensions.MakePlaneFace(plane)], BooleanKind.Section);
-            return !TopoUtil.IsNothing(section) && (section.Edges().Count > 0 || section.Vertices().Count > 0);
+            var (top, bottom) = obj.SplitBoth(plane);
+            return top.Count > 0 && bottom.Count > 0;
         }
         return obj.DistanceTo(splitter) <= Constants.Tolerance;
     }
