@@ -320,6 +320,26 @@ public class TaperRuledTests
             Ruled(crescent, 4, taper, 1e-9, new Vector3D(1, 0, 4));
     }
 
+    [Theory]
+    [InlineData(1e-4, 2, 1)]
+    [InlineData(1e-4, 2, 5)]
+    [InlineData(1e-4, 2, 15)]
+    [InlineData(1e-3, 2, 1)]
+    [InlineData(1e-3, 2, 5)]
+    [InlineData(1e-3, 2, 15)]
+    [InlineData(1e-4, 0.3, 1)]
+    [InlineData(1e-4, 0.3, 5)]
+    [InlineData(1e-4, 0.3, 15)]
+    public void A_line_meeting_a_dipping_Bezier_is_measured_at_its_true_corner(double theta, double dip, double taper)
+    {
+        // The K3d re-check: the Bézier's offset crosses the line's several times within 2.4e-3 to 2.4e-2 of the vertex,
+        // closer than the referee's first scan's steps, so it measured against the wrong crossing and refused right tapers
+        // as 0.123 mm off. The scan refines where the offsets come close and keeps the crossing nearest the vertex
+        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeBezier(P(0, 0), P(4, 4 * Math.Tan(theta)), P(8, -dip), P(10, 10)),
+                                        Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+        Ruled(face, 2, taper, 8e-8);
+    }
+
     [Fact]
     public void A_wire_whose_loft_fails_too_says_why_it_was_lofted()
     {

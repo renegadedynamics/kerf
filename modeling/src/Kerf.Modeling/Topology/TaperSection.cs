@@ -10,13 +10,13 @@ namespace Kerf.Modeling;
 /// offsets cross at −1.77e-5 (the K3d review). Measured against it, a right ruled solid read as wrong. So the section a
 /// fraction along is worked out here: two lines' offsets meet where their equations both hold; a line's and an arc's, or
 /// two arcs', at the nearer to the vertex of the points a circle meets a line or a circle; a free-form edge's crossing by a
-/// dense scan of the two exact offsets as polylines, the crossing nearest the vertex then settled by Newton's method on
-/// the exact offsets. Where that can't be done (a free-form side that would run on past its end, or the offsets not
+/// scan of the signed distance between the two exact offsets outwards from the vertex, refined where it comes near zero,
+/// each crossing settled by Newton's method on the exact offsets, the one nearest the vertex along both edges kept. Where that can't be done (a free-form side that would run on past its end, or the offsets not
 /// meeting), the kernel's offset is the section, as before.
 /// </remarks>
 internal sealed partial class TaperOutline
 {
-    // Points along each offset in the scan for a free-form corner's crossing
+    // Points along each side of the vertex, at first, in the scan for a free-form corner's crossings
     private const int ScanPoints = 256;
 
     // Wire i's section a fraction along: worked out on its own, else the kernel's offset there (kept by sixteenths)
@@ -101,7 +101,7 @@ internal sealed partial class TaperOutline
                     best = p;
             return best is { } point ? (OnSide(a, point, s, a.EndParameter), OnSide(b, point, s, b.StartParameter)) : null;
         }
-        return Scanned(a, b, s, vertex);
+        return Scanned(a, b, s);
     }
 
     // The points where two offsets by s meet, of a line and a circle (the foot of the centre on the line, and the half
@@ -151,44 +151,80 @@ internal sealed partial class TaperOutline
         return angle + 2 * Math.PI * Math.Round((near - angle) / (2 * Math.PI));
     }
 
-    // A free-form edge's corner: both exact offsets as polylines of ScanPoints (a line or an arc carried a length on past
-    // its ends, a free-form edge only over its range), the crossing of the polylines nearest the vertex, then Newton's
-    // method on the exact offsets from there
-    private static (double U, double W)? Scanned(Side a, Side b, double s, Flat vertex)
+    // A free-form edge's corner: the crossing of the two exact offsets nearest the vertex along both edges, found apart
+    // from the build. Along a's offset (a line or an arc carried a length on past its ends, a free-form edge only over its
+    // range), the signed distance to b's offset is sampled outwards from the vertex at ScanPoints, and wherever two
+    // samples of one sign come within a step of zero the interval is sampled again eight times finer, up to four times,
+    // as two crossings can lie closer than a step (the K3d review: a line meeting a dipping Bézier, its offsets crossing
+    // 2.4e-3 apart where the steps were 0.05). Each crossing found is settled by Newton's method on the exact offsets, and
+    // the one nearest the vertex along both edges, as the section's corner is, is kept
+    private static (double U, double W)? Scanned(Side a, Side b, double s)
     {
-        (double T0, double T1) Reach(Side side) => side.Kind == SideKind.Free ? (side.T0, side.T1)
-            : (side.T0 - (side.T1 - side.T0), side.T1 + (side.T1 - side.T0));
-        Flat[] Polyline(Side side, (double T0, double T1) reach) =>
-            [.. Enumerable.Range(0, ScanPoints + 1).Select(k => side.Offset(reach.T0 + (reach.T1 - reach.T0) * k / ScanPoints, s).O)];
-        var (ra, rb) = (Reach(a), Reach(b));
-        var (pa, pb) = (Polyline(a, ra), Polyline(b, rb));
-        (double U, double W, double Distance)? nearest = null;
-        for (int j = 0; j < ScanPoints; j++)
-        {
-            var (p0, p1) = (pa[j], pa[j + 1]);
-            var (ax0, ax1, ay0, ay1) = (Math.Min(p0.X, p1.X), Math.Max(p0.X, p1.X), Math.Min(p0.Y, p1.Y), Math.Max(p0.Y, p1.Y));
-            for (int k = 0; k < ScanPoints; k++)
-            {
-                var (q0, q1) = (pb[k], pb[k + 1]);
-                if (Math.Max(q0.X, q1.X) < ax0 || Math.Min(q0.X, q1.X) > ax1 || Math.Max(q0.Y, q1.Y) < ay0 || Math.Min(q0.Y, q1.Y) > ay1)
-                    continue;
-                var (d, e) = (p1 - p0, q1 - q0);
-                var det = d.Cross(e);
-                if (det == 0)
-                    continue;
-                var x = (q0 - p0).Cross(e) / det;
-                var y = (q0 - p0).Cross(d) / det;
-                if (x < 0 || x > 1 || y < 0 || y > 1)
-                    continue;
-                var at = p0 + x * d;
-                var distance = (at - vertex).Length;
-                if (nearest is not { } kept || distance < kept.Distance)
-                    nearest = (ra.T0 + (ra.T1 - ra.T0) * (j + x) / ScanPoints, rb.T0 + (rb.T1 - rb.T0) * (k + y) / ScanPoints, distance);
-            }
-        }
-        // At the profile itself the offsets meet at the vertex, which a polyline's ends may hold by a hair
         if (s == 0)
             return (a.EndParameter, b.StartParameter);
-        return nearest is { } seed ? Newton(a, b, seed.U, seed.W, s) : null;
+        (double T0, double T1) Reach(Side side) => side.Kind == SideKind.Free ? (side.T0, side.T1)
+            : (side.T0 - (side.T1 - side.T0), side.T1 + (side.T1 - side.T0));
+        var (ra, rb) = (Reach(a), Reach(b));
+        // b's offset as a polyline, to seed each point's nearest point on it
+        var seeds = Enumerable.Range(0, ScanPoints + 1).Select(k => rb.T0 + (rb.T1 - rb.T0) * k / ScanPoints).ToArray();
+        var seedPoints = seeds.Select(w => b.Offset(w, s).O).ToArray();
+        // The signed distance from a's offset at u to b's (positive on the left of b as the wire runs), and the foot's w
+        (double Gap, double W) Gap(double u)
+        {
+            var p = a.Offset(u, s).O;
+            var nearest = 0;
+            for (int k = 1; k < seedPoints.Length; k++)
+                if ((seedPoints[k] - p).Length < (seedPoints[nearest] - p).Length)
+                    nearest = k;
+            var (lo, hi) = (seeds[Math.Max(0, nearest - 1)], seeds[Math.Min(seeds.Length - 1, nearest + 1)]);
+            var w = seeds[nearest];
+            for (int step = 0; step < 40; step++)
+            {
+                var (o, d) = b.Offset(w, s);
+                var h = 1e-7 * (rb.T1 - rb.T0);
+                var d2 = b.Offset(Math.Min(hi, w + h), s).DO - b.Offset(Math.Max(lo, w - h), s).DO;
+                var slope = (o - p).Dot(d);
+                var curving = d.Dot(d) + (o - p).Dot((1 / (Math.Min(hi, w + h) - Math.Max(lo, w - h))) * d2);
+                var next = Math.Clamp(w - slope / (curving > 0 ? curving : d.Dot(d)), lo, hi);
+                if (Math.Abs(next - w) <= 1e-15 * Math.Max(1, Math.Abs(w)))
+                    break;
+                w = next;
+            }
+            var (foot, along) = b.Offset(w, s);
+            return (b.Sense * along.Cross(p - foot) / along.Length, w);
+        }
+        var found = new List<(double U, double W)>();
+        void Sweep(double from, double to, int depth)
+        {
+            var steps = depth == 0 ? ScanPoints : 8;
+            var previous = (U: from, Gap: Gap(from));
+            for (int k = 1; k <= steps; k++)
+            {
+                var u = from + (to - from) * k / steps;
+                var here = (U: u, Gap: Gap(u));
+                var length = (a.Offset(u, s).O - a.Offset(previous.U, s).O).Length;
+                if (Math.Sign(here.Gap.Gap) != Math.Sign(previous.Gap.Gap))
+                {
+                    if (Newton(a, b, (previous.U + u) / 2, (previous.Gap.W + here.Gap.W) / 2, s) is { } crossing)
+                        found.Add(crossing);
+                }
+                else if (depth < 4 && Math.Min(Math.Abs(here.Gap.Gap), Math.Abs(previous.Gap.Gap)) < length)
+                    Sweep(previous.U, u, depth + 1);
+                previous = here;
+            }
+        }
+        // Outwards from the vertex both ways along a, each part of its reach in turn
+        var start = a.EndParameter;
+        if (start > ra.T0)
+            Sweep(start, ra.T0, 0);
+        if (start < ra.T1)
+            Sweep(start, ra.T1, 0);
+        (double U, double W)? best = null;
+        var (la, lb) = (Math.Max(1e-12, a.T1 - a.T0), Math.Max(1e-12, b.T1 - b.T0));
+        foreach (var crossing in found)
+            if (best is not { } kept || Math.Abs(crossing.U - a.EndParameter) / la + Math.Abs(crossing.W - b.StartParameter) / lb
+                                        < Math.Abs(kept.U - a.EndParameter) / la + Math.Abs(kept.W - b.StartParameter) / lb)
+                best = crossing;
+        return best;
     }
 }
