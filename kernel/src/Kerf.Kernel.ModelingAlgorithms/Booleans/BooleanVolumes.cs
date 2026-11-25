@@ -455,6 +455,8 @@ public static class BooleanVolumes
         // it was thrown then; nothing after it is asked
         List<(Point3D Point, bool IsArgument, Exception? Failed)> points = [];
         List<Side> pointSides = [];
+        // Whether each point is on the result's boundary, known without classifying it against the result
+        List<bool> pointHeld = [];
         foreach ((Classified own, Side other, bool isArgument, ResultBoundary[] otherBoundaries) in asks)
         {
             // Where a face outside the other input must be outside the result, a face clear of the other's box has nothing to
@@ -462,13 +464,13 @@ public static class BooleanVolumes
             bool outsideIsOut = rule == BooleanVolumeRule.Common || (rule == BooleanVolumeRule.Cut && !isArgument);
             foreach (Face face in own.Shape.AllFaces())
             {
-                // A face of the input that's one of the result's is on its boundary all over. Its own bounds, from its wires;
-                // a face with none, such as an infinite plane, has nothing to sample. A face clear of the other input's box is
-                // outside it all over, so is one answer, asked at one point
-                if (boundary.Has(face))
-                {
-                    continue;
-                }
+                // A face of the input that's one of the result's is on its boundary all over, which is right only where the
+                // input's face belongs on it: so it's asked at one point against the other input alone (kernel decision 9602's
+                // review: a thread's screw kept its inner wall in the result, deep inside the core that should have cut it
+                // away, and the wall, being the result's, was never asked). Its own bounds, from its wires; a face with none,
+                // such as an infinite plane, has nothing to sample. A face clear of the other input's box is outside it all
+                // over, so is one answer, asked at one point
+                bool kept = boundary.Has(face);
                 try
                 {
                     BoundingBox faceBox = face.BoundingBox();
@@ -487,24 +489,30 @@ public static class BooleanVolumes
                     ResultBoundary.Here onIt = boundary.Near(face, surface);
                     ResultBoundary.Here[] onOther = [.. otherBoundaries.Select(b => b.Near(face, surface))];
                     int asked = 0, grid = several ? 1 : InputFaceGrid;
-                    for (int i = 1; i <= grid && !(clear && asked > 0); i++)
+                    for (int i = 1; i <= grid && !((clear || kept) && asked > 0); i++)
                     {
-                        for (int j = 1; j <= grid && !(clear && asked > 0); j++)
+                        for (int j = 1; j <= grid && !((clear || kept) && asked > 0); j++)
                         {
                             double u = fromU + (toU - fromU) * i / (grid + 1), v = fromV + (toV - fromV) * j / (grid + 1);
                             var uv = new Point2D(u, v);
-                            if (inFace.Perform(uv) != Containment.In || onIt.HoldsInFace(uv) || onOther.Any(o => o.HoldsInFace(uv)))
+                            // On the other input's boundary it can't be deep in or out of it, so says nothing
+                            if (inFace.Perform(uv) != Containment.In || onOther.Any(o => o.HoldsInFace(uv)))
                             {
                                 continue;
                             }
                             Point3D point = surface.Value(u, v);
                             asked++;
-                            if (onIt.HoldsOnPlane(point) || onOther.Any(o => o.HoldsOnPlane(point)))
+                            if (onOther.Any(o => o.HoldsOnPlane(point)))
                             {
                                 continue;
                             }
+                            // On the result's boundary: right only where the face belongs on it, which the other input says.
+                            // These were passed over as agreeing, and a leftover column of the blank inside a thread's core,
+                            // bounded by the box's own top and bottom and the screw's inner wall, was passed so
+                            bool held = kept || onIt.HoldsInFace(uv) || onIt.HoldsOnPlane(point);
                             points.Add((point, isArgument, null));
                             pointSides.Add(other);
+                            pointHeld.Add(held);
                         }
                     }
                 }
@@ -512,6 +520,7 @@ public static class BooleanVolumes
                 {
                     points.Add((default, isArgument, failed));
                     pointSides.Add(other);
+                    pointHeld.Add(false);
                     goto Collected;
                 }
             }
@@ -521,7 +530,7 @@ public static class BooleanVolumes
         // Each point against the other input and, off its boundary, against the result: in parallel where the check's volumes
         // are (ParallelVolumes), each thread with classifiers of its own, then judged in order as below. Several tools are
         // asked one point at a time
-        (Containment Other, Containment Result, Exception? Failed)[]? sides = several ? null : InParallel(points, shared, empty);
+        (Containment Other, Containment Result, Exception? Failed)[]? sides = several ? null : InParallel(points, pointHeld, shared, empty);
 
         // The inputs are validated, and the depth measured, only once a point disagrees: a result that's right is never asked
         // either, and validating the inputs was the largest part of the proof's cost on small Booleans (unit 15AM)
@@ -540,7 +549,7 @@ public static class BooleanVolumes
             if (sides is null)
             {
                 side = other.Quick(point);
-                inResult = side == Containment.On ? Containment.Unknown : empty ? Containment.Out : result.Quick(point);
+                inResult = side == Containment.On ? Containment.Unknown : pointHeld[k] ? Containment.On : empty ? Containment.Out : result.Quick(point);
             }
             else
             {
@@ -566,12 +575,16 @@ public static class BooleanVolumes
             };
             // UNKNOWN can't be vouched for, so it counts against the result: the classifier never gives it here (StateOf
             // tries the points beside, then throws), and it stands for "not asked" only where the point is on the other
-            // input's boundary, passed over above
+            // input's boundary, passed over above. On the result's boundary where the point belongs inside or outside it
+            // disagrees too (decision 9602's review): a right result's boundary is made of the inputs' faces on the right
+            // side of the other input, so it's at least as far from the point as the other input's boundary is, and the
+            // point is asked only if that's deep
+            bool onResult = inResult == Containment.On;
             bool disagrees = inResult == Containment.Unknown || expected switch
             {
-                0 => inResult != Containment.On,
-                1 => inResult == Containment.Out,
-                _ => inResult == Containment.In,
+                0 => !onResult,
+                1 => inResult != Containment.In,
+                _ => inResult != Containment.Out,
             };
             if (!disagrees)
             {
@@ -589,16 +602,18 @@ public static class BooleanVolumes
             string what = expected switch
             {
                 0 => "aren't on its boundary",
-                1 => "are outside it",
-                _ => "are inside it",
+                1 => onResult ? "are on its boundary, not inside it" : "are outside it",
+                _ => onResult ? "are on its boundary, not outside it" : "are inside it",
             };
             string where = $"the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others, on {(isArgument ? "the object's" : "the tool's")} faces {(inOther ? "inside" : "outside")} the other input, {what}";
-            if (!other.Deep(point, depth) || (!empty && !result.Deep(point, depth)))
+            // A point on the result's boundary is deep from it by no measure, and its distance from the other input's is what says
+            // the result is wrong
+            if (!other.Deep(point, depth) || (!empty && !onResult && !result.Deep(point, depth)))
             {
                 // Kerf (decision 9602): deep by the inputs' own tolerances and not by the result's, the point disagrees only
                 // within a tolerance the result grew for itself, which can't make it right: a cut whose vertex grew to 2.07, as
                 // large as the hole it lost, was passed so
-                if (inputDepth < depth && other.Deep(point, inputDepth) && (empty || result.Deep(point, inputDepth)) && hidden++ == 0)
+                if (inputDepth < depth && other.Deep(point, inputDepth) && (empty || onResult || result.Deep(point, inputDepth)) && hidden++ == 0)
                 {
                     hiddenSaid = where;
                 }
@@ -886,7 +901,8 @@ public static class BooleanVolumes
     // same. A classifier isn't safe on two threads at once, so each takes a set of its own from a bag, the check's own set
     // first, and puts it back; a set is used by one thread at a time, and the shapes are only read. What a classification
     // throws is kept with its point and thrown when the point is judged, so a point after the proof has decided throws nothing
-    private static (Containment Other, Containment Result, Exception? Failed)[]? InParallel(List<(Point3D Point, bool IsArgument, Exception? Failed)> points, Shared shared, bool empty)
+    private static (Containment Other, Containment Result, Exception? Failed)[]? InParallel(List<(Point3D Point, bool IsArgument, Exception? Failed)> points, List<bool> held, Shared shared,
+        bool empty)
     {
         if (!ParallelVolumes.Current || OsdParallel.IsSerial || points.Count < PointsInParallel)
         {
@@ -909,7 +925,7 @@ public static class BooleanVolumes
                     return;
                 }
                 Containment side = (isArgument ? set.Tool : set.Argument).Quick(point);
-                sides[k] = (side, side == Containment.On ? Containment.Unknown : empty ? Containment.Out : set.Result.Quick(point), null);
+                sides[k] = (side, side == Containment.On ? Containment.Unknown : held[k] ? Containment.On : empty ? Containment.Out : set.Result.Quick(point), null);
             }
             catch (Exception e)
             {
