@@ -98,6 +98,9 @@ public static class BooleanVolumes
     // The points tried in each direction, in the inputs' whole box, where a result's tolerance is that large
     private const int PointsGrid = 4;
 
+    // The points tried in each direction through the object's box of a cut by several tools (decision 9602)
+    private const int InsideGrid = 4;
+
     // How far apart, for the sum of the faces' parts, a result's volume about two points may be, past what its inputs' own gaps
     // explain (unit 15AH): fifty times the precision each face's part is integrated to. R = 5000's commons are 8.7e-5 and 1.2e-4;
     // below this the corpus has results between 1.5e-5 and 4.7e-5 whose volumes OCCT's own figures don't tell from right
@@ -131,7 +134,9 @@ public static class BooleanVolumes
     {
         try
         {
-            return Checked(rule, arguments, tools, result, fuzzyValue);
+            // A result that passes every other proof can still hold a shell that bounds nothing (decision 9602), asked last so
+            // what the others say of a result is as it was
+            return Checked(rule, arguments, tools, result, fuzzyValue) ?? Membrane(rule, arguments, tools, result);
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -200,7 +205,8 @@ public static class BooleanVolumes
                 BooleanVolumeRule.Fuse when r <= least + margin && ProvedLost(shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) is { } lost => lost,
                 BooleanVolumeRule.Fuse when r >= most - margin => ProvedToOverlap(rule, shared, fuzzyValue, Math.Max(0, most - r), Math.Min(a.Sum, b.Sum)),
                 _ => null,
-            }) ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum));
+            }) ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
+              ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum));
         }
 
         // Past a rule, which is rare, so this is when the dearer questions are worth asking: is it proved?
@@ -255,8 +261,8 @@ public static class BooleanVolumes
         Classified classifyA = shared.Argument, classifyB = shared.Tool;
         Classified? classifyResult = rule == BooleanVolumeRule.Cut ? shared.Result : null;
         double depth = -1;
-        int found = 0;
-        Point3D first = default;
+        int found = 0, hidden = 0;
+        Point3D first = default, hiddenAt = default;
         double cell = (toX - fromX) * (toY - fromY) * (toZ - fromZ) / Math.Pow(OverlapGrid + 1, 3);
         double needed = Math.Max(2, 2 * lost / cell + 1);
 
@@ -285,9 +291,19 @@ public static class BooleanVolumes
                 depth = OverlapDepth * size + MarginOfTolerance * ((classifyResult is null ? shared.LargestTolerance : shared.InputTolerance) + fuzzyValue);
             }
             // Deep inside both, so it can't be tolerance or a touch; and for a cut deep in the result past its tolerances
-            if (!Deep(point, a, depth) || !Deep(point, b, depth)
-                || (classifyResult is not null && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance)))
+            if (!Deep(point, a, depth) || !Deep(point, b, depth))
             {
+                return null;
+            }
+            if (classifyResult is not null && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance))
+            {
+                // Kerf (decision 9602): deep in the result by the inputs' tolerances, and not by the result's own, the point is
+                // hidden only by a tolerance the result grew for itself, which can't make a cut that removed nothing right: a
+                // sphere less a box over half of it, whose vertex grew to 49.9, was passed so, invalid
+                if (shared.ResultTolerance > shared.InputTolerance + fuzzyValue && Deep(point, classifyResult.Shape, depth) && hidden++ == 0)
+                {
+                    hiddenAt = point;
+                }
                 return null;
             }
             if (found++ == 0)
@@ -329,6 +345,10 @@ public static class BooleanVolumes
         if (rule == BooleanVolumeRule.Fuse)
         {
             return null;
+        }
+        if (Hidden() is { } hiddenGrid)
+        {
+            return hiddenGrid;
         }
         foreach ((Shape own, BoundingBox otherBox) in new[] { (b, inA), (a, inB) })
         {
@@ -376,7 +396,13 @@ public static class BooleanVolumes
                 }
             }
         }
-        return null;
+        return Hidden();
+
+        // Two points hidden so, and none deep past the result's tolerance: the check can't vouch for the cut
+        Diagnostic? Hidden() => hidden >= 2
+            ? Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"The cut's result can't be shown right: it removed nothing, but the point ({Figure(hiddenAt.X)}, {Figure(hiddenAt.Y)}, {Figure(hiddenAt.Z)}) and others are inside the tool and still in the result, and its tolerance, {Figure(shared.ResultTolerance)}, which its inputs' don't explain, is too large to tell."))
+            : null;
     }
 
     // Where each input's faces lie against the other input says where they lie against the result (unit 15AM): a point of one
@@ -388,12 +414,17 @@ public static class BooleanVolumes
     // threshold, and the part lost was the larger input's or the fuse inside its rules, which decision 1937's proof doesn't ask.
     // So each face of each input is asked at the points of a 2 by 2 grid over its parameters that are inside it, and two whose
     // classifications disagree, each deep in or out of the other input and of the result, prove the result wrong. A distance is
-    // measured only where they disagree, so a result that's right costs classifications alone. Only for inputs of one solid
-    // each: a compound's solids that share faces don't classify as one (bug693's compound of three, whose common and cut are
-    // right, had points of their faces taken for outside it)
+    // measured only where they disagree, so a result that's right costs classifications alone. For inputs of one solid each,
+    // and for a cut of one solid by several (decision 9602): a compound's solids that share faces don't classify as one
+    // (bug693's compound of three, whose common and cut are right, had points of their faces taken for outside it), so a cut's
+    // tools are asked one by one, as what they are together: the object's faces against the tools' union, and each tool's
+    // faces against the object less the other tools, at one point each, the middle of its parameters, as several tools have
+    // many faces between them (a thread's screw, 130) and points through the object's box are asked too (ProvedInsideTools)
     private static Diagnostic? ProvedByInputFaces(BooleanVolumeRule rule, Shared shared, double fuzzyValue, double smallerVolume)
     {
-        if (!shared.OneEach || shared.Argument.Shape.Explore<Solid>().Count() != 1 || shared.Tool.Shape.Explore<Solid>().Count() != 1)
+        bool several = !shared.OneEach && rule == BooleanVolumeRule.Cut && shared.OneArgument;
+        if (!(shared.OneEach || several) || shared.Argument.Shape.Explore<Solid>().Count() != 1
+            || shared.ToolsClassified.Any(static t => t.Shape.Explore<Solid>().Count() != 1))
         {
             return null;
         }
@@ -403,15 +434,29 @@ public static class BooleanVolumes
         bool empty = result.Box.IsEmpty;
         // What's surely on each input's boundary, as for the result's: a point of one input's face on the other's is skipped
         // without a classification, which on a boundary is the dearest kind (a box cut by itself: 18 KB a point)
+        Classified[] tools = shared.ToolsClassified;
         var onArgument = new ResultBoundary(shared.Argument.Shape);
-        var onTool = new ResultBoundary(shared.Tool.Shape);
+        ResultBoundary[] onTools = [.. tools.Select(static t => new ResultBoundary(t.Shape))];
+        // Each input's faces with what they're asked against: the other input; for several tools, the object's against their
+        // union, and a tool's against the object less the others
+        var asks = new List<(Classified Own, Side Other, bool IsArgument, ResultBoundary[] OtherBoundaries)>
+        {
+            (shared.Argument, several ? Side.Union(tools) : Side.Of(tools[0]), true, onTools),
+        };
+        for (int t = 0; t < tools.Length; t++)
+        {
+            Classified[] others = [.. tools.Where((_, k) => k != t)];
+            ResultBoundary[] near = [onArgument, .. onTools.Where((_, k) => k != t)];
+            asks.Add((tools[t], Side.Less(shared.Argument, others), false, near));
+        }
+
         // The points to classify, in the order they're asked: which they are depends on no classification (unit 15AR). What
         // working out a face's points throws is kept in its place, and thrown when the points before it have been judged, as
         // it was thrown then; nothing after it is asked
         List<(Point3D Point, bool IsArgument, Exception? Failed)> points = [];
-        foreach ((Classified own, Classified other, bool isArgument) in new[] { (shared.Argument, shared.Tool, true), (shared.Tool, shared.Argument, false) })
+        List<Side> pointSides = [];
+        foreach ((Classified own, Side other, bool isArgument, ResultBoundary[] otherBoundaries) in asks)
         {
-            ResultBoundary otherBoundary = isArgument ? onTool : onArgument;
             // Where a face outside the other input must be outside the result, a face clear of the other's box has nothing to
             // ask: a common's, and a cut's tool's. The users' commons of a small part with one of 237 faces were most of the cost
             bool outsideIsOut = rule == BooleanVolumeRule.Common || (rule == BooleanVolumeRule.Cut && !isArgument);
@@ -427,7 +472,7 @@ public static class BooleanVolumes
                 try
                 {
                     BoundingBox faceBox = face.BoundingBox();
-                    bool clear = !faceBox.Intersects(other.Widened);
+                    bool clear = !other.Intersects(faceBox);
                     if (faceBox.IsEmpty || !(faceBox.Min.DistanceTo(faceBox.Max) <= UnboundedFace) || (outsideIsOut && clear))
                     {
                         continue;
@@ -439,31 +484,34 @@ public static class BooleanVolumes
                     }
 
                     var inFace = new FaceClassifier2D(face, Tolerances.Confusion);
-                    ResultBoundary.Here onIt = boundary.Near(face, surface), onOther = otherBoundary.Near(face, surface);
-                    int asked = 0;
-                    for (int i = 1; i <= InputFaceGrid && !(clear && asked > 0); i++)
+                    ResultBoundary.Here onIt = boundary.Near(face, surface);
+                    ResultBoundary.Here[] onOther = [.. otherBoundaries.Select(b => b.Near(face, surface))];
+                    int asked = 0, grid = several ? 1 : InputFaceGrid;
+                    for (int i = 1; i <= grid && !(clear && asked > 0); i++)
                     {
-                        for (int j = 1; j <= InputFaceGrid && !(clear && asked > 0); j++)
+                        for (int j = 1; j <= grid && !(clear && asked > 0); j++)
                         {
-                            double u = fromU + (toU - fromU) * i / (InputFaceGrid + 1), v = fromV + (toV - fromV) * j / (InputFaceGrid + 1);
+                            double u = fromU + (toU - fromU) * i / (grid + 1), v = fromV + (toV - fromV) * j / (grid + 1);
                             var uv = new Point2D(u, v);
-                            if (inFace.Perform(uv) != Containment.In || onIt.HoldsInFace(uv) || onOther.HoldsInFace(uv))
+                            if (inFace.Perform(uv) != Containment.In || onIt.HoldsInFace(uv) || onOther.Any(o => o.HoldsInFace(uv)))
                             {
                                 continue;
                             }
                             Point3D point = surface.Value(u, v);
                             asked++;
-                            if (onIt.HoldsOnPlane(point) || onOther.HoldsOnPlane(point))
+                            if (onIt.HoldsOnPlane(point) || onOther.Any(o => o.HoldsOnPlane(point)))
                             {
                                 continue;
                             }
                             points.Add((point, isArgument, null));
+                            pointSides.Add(other);
                         }
                     }
                 }
                 catch (Exception failed)
                 {
                     points.Add((default, isArgument, failed));
+                    pointSides.Add(other);
                     goto Collected;
                 }
             }
@@ -471,14 +519,15 @@ public static class BooleanVolumes
 
     Collected:
         // Each point against the other input and, off its boundary, against the result: in parallel where the check's volumes
-        // are (ParallelVolumes), each thread with classifiers of its own, then judged in order as below
-        (Containment Other, Containment Result, Exception? Failed)[]? sides = InParallel(points, shared, empty);
+        // are (ParallelVolumes), each thread with classifiers of its own, then judged in order as below. Several tools are
+        // asked one point at a time
+        (Containment Other, Containment Result, Exception? Failed)[]? sides = several ? null : InParallel(points, shared, empty);
 
         // The inputs are validated, and the depth measured, only once a point disagrees: a result that's right is never asked
         // either, and validating the inputs was the largest part of the proof's cost on small Booleans (unit 15AM)
-        double depth = -1;
-        int found = 0;
-        string said = "";
+        double depth = -1, inputDepth = -1;
+        int found = 0, hidden = 0;
+        string said = "", hiddenSaid = "";
         for (int k = 0; k < points.Count; k++)
         {
             (Point3D point, bool isArgument, Exception? unasked) = points[k];
@@ -486,7 +535,7 @@ public static class BooleanVolumes
             {
                 ExceptionDispatchInfo.Throw(unasked);
             }
-            Classified other = isArgument ? shared.Tool : shared.Argument;
+            Side other = pointSides[k];
             Containment side, inResult;
             if (sides is null)
             {
@@ -535,34 +584,293 @@ public static class BooleanVolumes
                     return null;
                 }
                 depth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * (shared.LargestTolerance + fuzzyValue);
+                inputDepth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * (shared.InputTolerance + fuzzyValue);
             }
+            string what = expected switch
+            {
+                0 => "aren't on its boundary",
+                1 => "are outside it",
+                _ => "are inside it",
+            };
+            string where = $"the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others, on {(isArgument ? "the object's" : "the tool's")} faces {(inOther ? "inside" : "outside")} the other input, {what}";
             if (!other.Deep(point, depth) || (!empty && !result.Deep(point, depth)))
             {
+                // Kerf (decision 9602): deep by the inputs' own tolerances and not by the result's, the point disagrees only
+                // within a tolerance the result grew for itself, which can't make it right: a cut whose vertex grew to 2.07, as
+                // large as the hole it lost, was passed so
+                if (inputDepth < depth && other.Deep(point, inputDepth) && (empty || result.Deep(point, inputDepth)) && hidden++ == 0)
+                {
+                    hiddenSaid = where;
+                }
                 continue;
             }
 
             if (found++ == 0)
             {
-                string what = expected switch
-                {
-                    0 => "aren't on its boundary",
-                    1 => "are outside it",
-                    _ => "are inside it",
-                };
-                said = $"the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others, on {(isArgument ? "the object's" : "the tool's")} faces {(inOther ? "inside" : "outside")} the other input, {what}";
+                said = where;
             }
             if (found >= 2)
             {
-                string name = rule switch
+                return Diagnostic.Error(DiagnosticCode.InvalidResult, $"The {Name(rule)}'s result is wrong: {said}.");
+            }
+        }
+        if (found + hidden >= 2 && hidden > 0)
+        {
+            return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"The {Name(rule)}'s result can't be shown right: {(found > 0 ? said : hiddenSaid)}, and its tolerance, {Figure(shared.ResultTolerance)}, which its inputs' don't explain, is too large to tell."));
+        }
+        return null;
+    }
+
+    // Kerf (decision 9602): a shell of a result's solid that bounds no volume is a membrane, and no Boolean of solids makes one:
+    // its solid's volume leaves it out, and a classifier may read points beside it as outside. A thread's sleeve near a touch
+    // kept the blank whole, its volume right for the blank, with the screw's 39 faces inside it as such a shell, their faces
+    // internal where the solid builder couldn't use them, valid to the solid check, and the cut's points inside the screw read
+    // as removed. So a result's faces that are internal where no input's are, or a shell of a solid of several that bounds no
+    // volume (under a millionth of its area to the power 3/2; a sphere's is about a tenth, and only a cavity thinner than about
+    // 2e-6 of its width would be), prove it wrong. A solid of one shell has none to measure
+    private static Diagnostic? Membrane(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
+        static bool HasInternal(Shape shape) => shape.Explore<Face>().Any(static f => f.Orientation == Orientation.Internal);
+
+        foreach (Solid solid in result.Explore<Solid>())
+        {
+            if (solid.ChildCount < 2 && !HasInternal(solid))
+            {
+                continue;
+            }
+            foreach (Shell shell in solid.Explore<Shell>())
+            {
+                if (HasInternal(shell))
                 {
-                    BooleanVolumeRule.Common => "common",
-                    BooleanVolumeRule.Cut => "cut",
-                    _ => "fuse",
-                };
-                return Diagnostic.Error(DiagnosticCode.InvalidResult, $"The {name}'s result is wrong: {said}.");
+                    if (arguments.Concat(tools).Any(HasInternal))
+                    {
+                        continue;
+                    }
+                    return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                        $"The {Name(rule)}'s result is wrong: it has a shell of {shell.Explore<Face>().Count()} faces left inside it, which no input had."));
+                }
+                if (solid.ChildCount < 2)
+                {
+                    continue;
+                }
+                double area = MeasureOperations.AreaOrNaN(shell, Measured);
+                double volume = Math.Abs(shell.IntegrateVolume(Measured));
+                if (area > 0 && volume < 1e-6 * Math.Pow(area, 1.5))
+                {
+                    return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                        $"The {Name(rule)}'s result is wrong: a shell of {shell.Explore<Face>().Count()} faces inside it, of area {Figure(area)}, bounds no volume."));
+                }
             }
         }
         return null;
+    }
+
+    // Kerf (decision 9602): a cut of one solid by several, whose result keeps faces of its tools, can have them all on its
+    // boundary and still be wrong, as the faces' own points can't show: a thread's sleeve whose screw's faces were kept but
+    // whose material between them wasn't cut, 188.7 for 103.4, valid, with the tools' faces all in the result. So points
+    // through the object's box are asked too, as decision 1924's are for one tool (ProvedByPoints): inside the object and
+    // outside every tool must be in the result, and inside a tool out of it; two that disagree, deep in or out of the
+    // object, the tools' union and the result, prove it wrong, and two hidden only by a tolerance the result grew for itself
+    // mean it can't be shown right
+    private static Diagnostic? ProvedInsideTools(BooleanVolumeRule rule, Shared shared, double fuzzyValue, double smallerVolume)
+    {
+        if (rule != BooleanVolumeRule.Cut || shared.OneEach || !shared.OneArgument)
+        {
+            return null;
+        }
+        BoundingBox box = shared.Argument.Box;
+        if (box.IsEmpty)
+        {
+            return null;
+        }
+        Point3D from = box.Min, to = box.Max;
+        if (!double.IsFinite(from.X + from.Y + from.Z + to.X + to.Y + to.Z))
+        {
+            return null;
+        }
+
+        Side tools = Side.Union(shared.ToolsClassified);
+        Classified result = shared.Result;
+        double depth = -1, inputDepth = -1;
+        int found = 0, hidden = 0;
+        Point3D first = default, hiddenAt = default;
+        bool firstShould = false, hiddenShould = false;
+        for (int i = 1; i <= InsideGrid; i++)
+        {
+            for (int j = 1; j <= InsideGrid; j++)
+            {
+                for (int k = 1; k <= InsideGrid; k++)
+                {
+                    var point = new Point3D(from.X + (to.X - from.X) * i / (InsideGrid + 1), from.Y + (to.Y - from.Y) * j / (InsideGrid + 1),
+                                            from.Z + (to.Z - from.Z) * k / (InsideGrid + 1));
+                    Containment inArgument = shared.Argument.Quick(point);
+                    if (inArgument != Containment.In)
+                    {
+                        continue;
+                    }
+                    Containment inTools = tools.Quick(point);
+                    if (inTools == Containment.On)
+                    {
+                        continue;
+                    }
+                    bool should = inTools == Containment.Out;
+                    Containment inResult = result.Box.IsEmpty ? Containment.Out : result.Quick(point);
+                    if (inResult == Containment.On || should == (inResult == Containment.In))
+                    {
+                        continue;
+                    }
+                    if (depth < 0)
+                    {
+                        if (!shared.Trustworthy)
+                        {
+                            return null;
+                        }
+                        depth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * (shared.LargestTolerance + fuzzyValue);
+                        inputDepth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * (shared.InputTolerance + fuzzyValue);
+                    }
+                    if (!shared.Argument.Deep(point, inputDepth) || !tools.Deep(point, inputDepth))
+                    {
+                        continue;
+                    }
+                    if (shared.Argument.Deep(point, depth) && tools.Deep(point, depth) && (result.Box.IsEmpty || result.Deep(point, depth)))
+                    {
+                        if (found++ == 0)
+                        {
+                            (first, firstShould) = (point, should);
+                        }
+                        if (found >= 2)
+                        {
+                            string at = $"({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)})";
+                            return Diagnostic.Error(DiagnosticCode.InvalidResult, firstShould
+                                ? $"The cut's result is wrong: the point {at} and others, inside the object and outside every tool, aren't in it."
+                                : $"The cut's result is wrong: the point {at} and others, inside the object and a tool, are in it.");
+                        }
+                    }
+                    else if (inputDepth < depth && !result.Box.IsEmpty && result.Deep(point, inputDepth) && hidden++ == 0)
+                    {
+                        (hiddenAt, hiddenShould) = (point, should);
+                    }
+                }
+            }
+        }
+        if (found + hidden >= 2 && hidden > 0)
+        {
+            Point3D at = found > 0 ? first : hiddenAt;
+            bool should = found > 0 ? firstShould : hiddenShould;
+            return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"The cut's result can't be shown right: the point ({Figure(at.X)}, {Figure(at.Y)}, {Figure(at.Z)}) and others, inside the object and {(should ? "outside every tool, aren't in it" : "a tool, are in it")}, and its tolerance, {Figure(shared.ResultTolerance)}, which its inputs' don't explain, is too large to tell."));
+        }
+        return null;
+    }
+
+    private static string Name(BooleanVolumeRule rule) => rule switch
+    {
+        BooleanVolumeRule.Common => "common",
+        BooleanVolumeRule.Cut => "cut",
+        _ => "fuse",
+    };
+
+    // What a point of an input's face is asked against (decision 9602): the other input; or, in a cut by several tools, the
+    // tools' union (for the object's faces) or the object less the other tools (for a tool's). Inside the union is inside any
+    // of them; inside the object less the others is inside it and outside each of them; on any of their boundaries is on
+    private sealed class Side
+    {
+        private readonly Classified? _within;
+        private readonly Classified[] _any;
+        private readonly Classified[] _without;
+
+        private Side(Classified? within, Classified[] any, Classified[] without) => (_within, _any, _without) = (within, any, without);
+
+        public static Side Of(Classified shape) => new(shape, [], []);
+
+        public static Side Union(Classified[] shapes) => shapes.Length == 1 ? Of(shapes[0]) : new(null, shapes, []);
+
+        public static Side Less(Classified shape, Classified[] others) => new(shape, [], others);
+
+        public bool Intersects(BoundingBox box) => _within is { } within ? box.Intersects(within.Widened) : _any.Any(a => box.Intersects(a.Widened));
+
+        public Containment Quick(in Point3D point)
+        {
+            if (_within is not { } within)
+            {
+                bool on = false;
+                foreach (Classified a in _any)
+                {
+                    switch (a.Quick(point))
+                    {
+                        case Containment.In:
+                            return Containment.In;
+                        case Containment.On:
+                            on = true;
+                            break;
+                    }
+                }
+                return on ? Containment.On : Containment.Out;
+            }
+
+            Containment state = within.Quick(point);
+            if (state == Containment.Out)
+            {
+                return state;
+            }
+            foreach (Classified o in _without)
+            {
+                switch (o.Quick(point))
+                {
+                    case Containment.In:
+                        return Containment.Out;
+                    case Containment.On:
+                        state = Containment.On;
+                        break;
+                }
+            }
+            return state;
+        }
+
+        // Further than the depth from the boundary of what it stands for: inside, deep in a member that holds the point (the
+        // union), or deep in the object and from each other tool; outside, deep from each member, or deep in a tool that holds it
+        public bool Deep(in Point3D point, double depth)
+        {
+            if (_within is not { } within)
+            {
+                foreach (Classified a in _any)
+                {
+                    if (a.Quick(point) == Containment.In)
+                    {
+                        return a.Deep(point, depth);
+                    }
+                }
+                foreach (Classified a in _any)
+                {
+                    if (!a.Deep(point, depth))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            foreach (Classified o in _without)
+            {
+                if (o.Quick(point) == Containment.In)
+                {
+                    return o.Deep(point, depth);
+                }
+            }
+            if (!within.Deep(point, depth))
+            {
+                return false;
+            }
+            foreach (Classified o in _without)
+            {
+                if (!o.Deep(point, depth))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
     // The proofs this thread has classified in parallel, for the tests
@@ -1200,6 +1508,14 @@ public static class BooleanVolumes
 
         // What the point questions are asked of: one object and one tool, as what several mean together isn't plain
         public bool OneEach => arguments.Count == 1 && tools.Count == 1;
+
+        // One object, for a cut of it by several tools (decision 9602)
+        public bool OneArgument => arguments.Count == 1;
+
+        private Classified[]? _tools;
+
+        // Each tool's classifier, the first the one Tool asks
+        public Classified[] ToolsClassified => _tools ??= [Tool, .. tools.Skip(1).Select(static t => new Classified(t))];
 
         public Classified Argument => _argument ??= new Classified(arguments[0]);
 
