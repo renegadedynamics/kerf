@@ -54,6 +54,17 @@ public class OffsetApproximateTests
     }
 
     [Theory]
+    [InlineData(0.7)]
+    [InlineData(0.705)]
+    public void An_offset_face_whose_outline_comes_out_open_fails_with_a_code(double distance)
+    {
+        // It threw Face.Make's ArgumentException out of an operation that returns a result
+        var made = Offset([Face.Make(S())], distance);
+        Assert.True(made.IsFailure);
+        Assert.Equal("modeling.offset-failed", made.Error!.Code.Value);
+    }
+
+    [Theory]
     [InlineData("circle", -2)]
     [InlineData("rectangle", -2)]
     [InlineData("ellipse", 3)]
