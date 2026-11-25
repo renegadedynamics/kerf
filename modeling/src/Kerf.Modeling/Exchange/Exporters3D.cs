@@ -207,7 +207,7 @@ public static class Exporters3D
     /// <summary>
     /// Writes a shape's or assembly's mesh as STL, binary or ASCII: every part meshed as drawn and placed last, its points
     /// shared by topology, so a closed solid's file is closed (decision 4701). A mesh already made is written with
-    /// <see cref="Stl.Write(global::Kerf.Meshing.ShapeMesh, Stream, StlWriteOptions?, CancellationToken)"/>.
+    /// <see cref="Stl.Write(global::Kerf.Meshing.TriangleMesh, Stream, StlWriteOptions?, CancellationToken)"/>.
     /// </summary>
     public static Result ExportStl(IShape toExport, Stream stream, StlExportOptions? options = null, CancellationToken cancellationToken = default)
     {
