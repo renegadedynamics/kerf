@@ -90,13 +90,27 @@ internal sealed partial class TaperOutline
                 (_areas[i], _perimeters[i], _quadratic[i]) = (mitred.Area, mitred.Perimeter, mitred.Quadratic);
                 continue;
             }
-            var corners = Corners(_wires[i]);
+            List<(Point3D At, bool Straight)> corners;
+            try
+            {
+                corners = Corners(_wires[i]);
+            }
+            // A free-form edge whose curve stops at an end (a Bézier's first control point its start) has no tangent
+            // there, so no normal to move it along: refused in words by the shape check, never with the kernel's
+            catch (Exception e) when (Failures.IsKernelFailure(e))
+            {
+                (_stalled ??= new bool[n])[i] = true;
+                corners = [];
+            }
             _corners[i] = corners.Count;
             _quadratic[i] = corners.All(c => c.Straight);
             _areas[i] = Face.Make(_wires[i]).Area;
             _perimeters[i] = _wires[i].Length;
         }
     }
+
+    // Each wire whose free-form edge stops at an end, its speed falling to nothing, or null if none does
+    private readonly bool[]? _stalled;
 
     /// <summary>The wires of the profile: the outer one first, then its holes.</summary>
     public int Count => _wires.Count;
@@ -120,6 +134,8 @@ internal sealed partial class TaperOutline
         {
             double fraction;
             Sample sample;
+            if (_stalled?[i] == true)
+                return Stalled(i);
             if (_mitred[i] is { } mitred)
             {
                 // Worked out exactly, with no offset made
@@ -573,6 +589,18 @@ internal sealed partial class TaperOutline
                 (changed, at) = (middle, sample);
         }
         return (changed, at);
+    }
+
+    // The failure for a wire with a free-form edge whose curve stops at a point: it has no normal there to be moved along
+    private ModelingException Stalled(int i)
+    {
+        var which = _wires.Count == 1 ? "The profile's outline" : i == 0 ? "The profile's outer outline"
+                    : _wires.Count == 2 ? "The profile's hole" : $"Hole {i} of the profile's {_wires.Count - 1}";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: {which} has a free-form edge whose curve "
+                      + "stops at a point, its speed falling to nothing (as a Bézier's does where a control point sits on its end), so it has no "
+                      + "direction there for the taper to move it along. Drawn without the doubled control point it can be tapered; a straight "
+                      + "extrusion needs no offset.";
+        return Failures.Failed([Diagnostic.Error(ModelingDiagnostics.TaperNotOffset, message).WithShapes([(Shape)_profile])]);
     }
 
     private ModelingException Failure(int i, double fraction, Sample sample)

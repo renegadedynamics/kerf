@@ -217,4 +217,21 @@ public class TaperExactTests
                                         Edge.MakeBezier([P(0, 0), P(8, 4), P(10, 10)], [1, 3, 1]), Edge.MakeLine(P(10, 10), P(-10, 10))]));
         TaperRuledTests.Ruled(face, 4, -10, 8e-8);
     }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(-5)]
+    public void A_free_form_edge_that_stops_at_its_end_is_refused_in_words(double taper)
+    {
+        // A Bézier whose first control point is its start: its speed falls to nothing there, so it has no tangent and no
+        // normal there to be moved along. K3d threw the kernel's "vector has zero norm" through the taper's words; it is
+        // now refused as taper-not-offset, saying why and what helps, with no kernel text
+        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 0), P(0, 0)), Edge.MakeBezier(P(0, 0), P(0, 0), P(10, 5), P(10, 10)),
+                                        Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
+        var result = Tapered(face, 4, taper);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.TaperNotOffset, result.Error!.Code);
+        Assert.Contains("stops at a point, its speed falling to nothing", result.Error.Message);
+        Assert.DoesNotContain("zero norm", result.Error.Message);
+    }
 }
