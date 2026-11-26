@@ -131,7 +131,9 @@ internal static partial class ControlledLoft
             var curves = new HCurve[k];
             for (int s = 0; s < k; s++)
                 curves[s] = Exact(sections[s], column.Piece[s], column.TA[s], column.TB[s]);
-            Compatible(curves);
+            // A tangent end's direction is blended to the corners' by cubics: at degree 3 or more a face whose sections
+            // are lines takes that blend exactly, where a degree-1 face would be refined many times to follow it
+            Compatible(curves, ends.Any(e => e.End is LoftEnd.Tangent) ? 3 : 1);
             column.Curves = curves;
         }
         for (int j = 0; j < columnCount; j++)
@@ -151,8 +153,9 @@ internal static partial class ControlledLoft
             }
 
         // The derivatives the ends ask, at the breakpoints made once, then across each column
+        var faces = new FaceCache();
         foreach (var (s, end) in ends)
-            Conditions(sections[s], s, end, columns, points, length);
+            Conditions(sections[s], s, end, columns, points, length, faces);
 
         // Along the loft, at the end weights asked (and smaller, to find the largest that builds where they fold)
         var (rows, vBasis, vLu) = AlongLoft(k, v, closed, ends.Where(e => e.End is not LoftEnd.Free).Select(e => e.Section).ToHashSet());
@@ -199,8 +202,8 @@ internal static partial class ControlledLoft
                     }
             }
 
-        var startReport = closed ? null : EndReport(sections[0], options.Start, columns, vBasis, 0);
-        var endReport = closed ? null : EndReport(sections[k - 1], options.End, columns, vBasis, 1);
+        var startReport = closed ? null : EndReport(sections[0], options.Start, columns, vBasis, 0, faces);
+        var endReport = closed ? null : EndReport(sections[k - 1], options.End, columns, vBasis, 1, faces);
         // An end condition is met, measured on the surfaces as made, or the loft is refused
         foreach (var (report, s) in new[] { (startReport, 0), (endReport, k - 1) })
             if (report is { OffAsked: { } offAsked } && !(offAsked <= AngularTolerance * 180 / Math.PI))
@@ -302,9 +305,9 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>The curves raised to one degree and given one set of knots, by exact steps: degree elevation and knot insertion.</summary>
-    private static void Compatible(HCurve[] curves)
+    private static void Compatible(HCurve[] curves, int least)
     {
-        var degree = curves.Max(x => x.Degree);
+        var degree = Math.Max(least, curves.Max(x => x.Degree));
         for (int s = 0; s < curves.Length; s++)
             if (curves[s].Degree < degree)
             {
@@ -385,7 +388,7 @@ internal static partial class ControlledLoft
     /// the section, exactly (the derivative is the weights times a constant), or tangent to faces, fitted to the faces'
     /// directions and refined until it follows them within the angular tolerance.
     /// </summary>
-    private static void Conditions(Section section, int s, LoftEnd end, Column[] columns, Point3D[,] points, double length)
+    private static void Conditions(Section section, int s, LoftEnd end, Column[] columns, Point3D[,] points, double length, FaceCache cache)
     {
         foreach (var column in columns)
         {
@@ -412,8 +415,8 @@ internal static partial class ControlledLoft
                     var before = columns[(j + count - 1) % count];
                     var after = columns[j];
                     var p = points[s, j];
-                    var (acrossAfter, normalAfter) = Across(section, tangent.Faces, p, section.Pieces[after.Piece[s]].Tangent(after.TA[s]));
-                    var (acrossBefore, normalBefore) = Across(section, tangent.Faces, p, section.Pieces[before.Piece[s]].Tangent(before.TB[s]));
+                    var (acrossAfter, normalAfter) = Across(section, tangent.Faces, p, section.Pieces[after.Piece[s]].Tangent(after.TA[s]), cache);
+                    var (acrossBefore, normalBefore) = Across(section, tangent.Faces, p, section.Pieces[before.Piece[s]].Tangent(before.TB[s]), cache);
                     var shared = normalBefore.Crossed(normalAfter);
                     Vector3D direction;
                     if (shared.Magnitude > 1e-6)
@@ -427,7 +430,7 @@ internal static partial class ControlledLoft
                     atBreak[j] = tangent.Weight * length * direction;
                 }
                 for (int j = 0; j < count; j++)
-                    TangentField(section, s, tangent, columns, j, atBreak[j], atBreak[(j + 1) % count], length);
+                    TangentField(section, s, tangent, columns, j, atBreak[j], atBreak[(j + 1) % count], length, cache);
                 break;
             }
         }
@@ -439,23 +442,40 @@ internal static partial class ControlledLoft
     /// most along the loft's way: at a corner of the section, where two faces hold it, the one the section's edge there
     /// bounds; where a cap is given too, the side rather than the cap.
     /// </summary>
-    private static (Vector3D Across, Vector3D Normal) Across(Section section, ImmutableArray<Face> faces, Point3D p, Vector3D tangent)
+    private static (Vector3D Across, Vector3D Normal) Across(Section section, ImmutableArray<Face> faces, Point3D p, Vector3D tangent, FaceCache cache) =>
+        Across(section, faces, p, tangent, null, cache).Pick;
+
+    /// <summary>
+    /// As <see cref="Across(Section, ImmutableArray{Face}, Point3D, Vector3D, FaceCache)"/>, trying <paramref name="hint"/> first (the
+    /// face found for the column's middle), so a column's points are measured on its own face alone wherever it holds
+    /// them: projecting onto every face given at every point is most of a tangent end's cost.
+    /// </summary>
+    private static ((Vector3D Across, Vector3D Normal) Pick, Face Face) Across(Section section, ImmutableArray<Face> faces, Point3D p, Vector3D tangent, Face? hint, FaceCache cache)
     {
+        var holds = 1e-6 * Math.Max(1, section.Size);
+        if (hint is { } preferred)
+        {
+            var (n, gap) = FaceNormal(preferred, p, cache);
+            var a = n.Crossed(tangent);
+            if (gap <= holds && a.Magnitude >= 1e-9 && Math.Abs(a.Normalized().Dot(section.Normal)) >= 1e-3)
+            {
+                a = a.Normalized();
+                return ((a.Dot(section.Normal) < 0 ? -a : a, n), preferred);
+            }
+        }
         double nearest = double.PositiveInfinity, best = -1;
         var (across, normal) = (new Vector3D(0, 0, 0), new Vector3D(0, 0, 0));
-        var holds = 1e-6 * Math.Max(1, section.Size);
+        var chosen = faces[0];
         foreach (var face in faces)
         {
-            var (uv, gap) = face.ParametersOf(p);
+            var (n, gap) = FaceNormal(face, p, cache);
             nearest = Math.Min(nearest, gap);
             if (!(gap <= holds))
                 continue;
-            var d = face.ToSurface().Normal(uv.X, uv.Y);
-            var n = new Vector3D(d.X, d.Y, d.Z);
             var a = n.Crossed(tangent);
             var along = a.Magnitude < 1e-9 ? 0 : Math.Abs(a.Normalized().Dot(section.Normal));
             if (along > best)
-                (best, across, normal) = (along, a, n);
+                (best, across, normal, chosen) = (along, a, n, face);
         }
         if (best < 0)
             throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
@@ -466,7 +486,74 @@ internal static partial class ControlledLoft
                 $"The faces section {section.Index + 1} should be tangent to carry on across it within its own plane, so the loft would leave it sideways.",
                 [("section", section.Index)], [section.Given, .. faces.Select(f => (Shape)f)]);
         across = across.Normalized();
-        return (across.Dot(section.Normal) < 0 ? -across : across, normal);
+        return ((across.Dot(section.Normal) < 0 ? -across : across, normal), chosen);
+    }
+
+    /// <summary>
+    /// Where each tangent face was last asked about, so the next point along the section is found from there by Newton's
+    /// method rather than projected afresh (most of a tangent end's cost): one build's, never shared.
+    /// </summary>
+    private sealed class FaceCache
+    {
+        public Dictionary<Shape, (double U, double V)> Last { get; } = new(ShapeComparer.Same);
+
+        public Dictionary<Shape, BoundingBox> Boxes { get; } = new(ShapeComparer.Same);
+    }
+
+    /// <summary>
+    /// A face's normal at p and how far p is from it: a plane's at once (its distance from the plane; the face is only
+    /// asked about points of the section's edge on it), any other's by Newton's method from where the face was last asked,
+    /// kept within the face's parameters, else by projecting onto the face.
+    /// </summary>
+    private static (Vector3D Normal, double Gap) FaceNormal(Face face, Point3D p, FaceCache cache)
+    {
+        var surface = face.ToSurface();
+        if (surface.TryGetPlane(out var plane))
+        {
+            var d = plane.Axis.Direction;
+            var n = new Vector3D(d.X, d.Y, d.Z);
+            return (n, Math.Abs((p - plane.Location).Dot(n)));
+        }
+        // A point outside the face's box is that far from it at least: no projection asked
+        if (!cache.Boxes.TryGetValue(face, out var box))
+            cache.Boxes[face] = box = ((Shape)face).BoundingBox();
+        var (lo, hi) = (box.Min, box.Max);
+        var outside = new Vector3D(Math.Max(0, Math.Max(lo.X - p.X, p.X - hi.X)), Math.Max(0, Math.Max(lo.Y - p.Y, p.Y - hi.Y)), Math.Max(0, Math.Max(lo.Z - p.Z, p.Z - hi.Z))).Magnitude;
+        if (outside > 1e-6 * Math.Max(1, hi.DistanceTo(lo)))
+            return (new Vector3D(0, 0, 1), outside);
+        if (cache.Last.TryGetValue(face, out var start))
+        {
+            var (u, v) = start;
+            var (ub, vb) = face.UVBounds;
+            for (int iteration = 0; iteration < 12; iteration++)
+            {
+                var d = surface.Derivatives(u, v, 1);
+                var r = p - d.Point;
+                var (a, b, c) = (d.DU.Dot(d.DU), d.DU.Dot(d.DV), d.DV.Dot(d.DV));
+                var det = a * c - b * b;
+                if (!(Math.Abs(det) > 0))
+                    break;
+                var (ru, rv) = (d.DU.Dot(r), d.DV.Dot(r));
+                var (du, dv) = ((c * ru - b * rv) / det, (a * rv - b * ru) / det);
+                (u, v) = (u + du, v + dv);
+                if (Math.Abs(du) <= 1e-14 * Math.Max(1, ub.Length) && Math.Abs(dv) <= 1e-14 * Math.Max(1, vb.Length))
+                    break;
+            }
+            var slack = 1e-9;
+            var at = surface.Derivatives(u, v, 1);
+            var gap = at.Point.DistanceTo(p);
+            if (u >= ub.Min - slack * ub.Length && u <= ub.Max + slack * ub.Length && v >= vb.Min - slack * vb.Length && v <= vb.Max + slack * vb.Length
+                && gap <= 1e-9 * Math.Max(1, p.DistanceTo(new Point3D(0, 0, 0))))
+            {
+                cache.Last[face] = (u, v);
+                var normal = surface.Normal(u, v);
+                return (new Vector3D(normal.X, normal.Y, normal.Z), gap);
+            }
+        }
+        var (uv, projected) = face.ParametersOf(p);
+        cache.Last[face] = (uv.X, uv.Y);
+        var found = surface.Normal(uv.X, uv.Y);
+        return (new Vector3D(found.X, found.Y, found.Z), projected);
     }
 
     /// <summary>
@@ -475,7 +562,7 @@ internal static partial class ControlledLoft
     /// weight function (S_v = A_v / w where w_v = 0). Knots are inserted in every section's curve of the column (exact)
     /// until the derivative lies within the angular tolerance of the faces' tangent planes at four points of each span.
     /// </summary>
-    private static void TangentField(Section section, int s, LoftEnd.Tangent tangent, Column[] columns, int j, Vector3D start, Vector3D finish, double length)
+    private static void TangentField(Section section, int s, LoftEnd.Tangent tangent, Column[] columns, int j, Vector3D start, Vector3D finish, double length, FaceCache cache)
     {
         var column = columns[j];
         for (int round = 0; ; round++)
@@ -486,17 +573,20 @@ internal static partial class ControlledLoft
             // by the breakpoints' own
             var scale = tangent.Weight * length;
             var (a0, a1) = (start / scale, finish / scale);
-            var q0 = Across(section, tangent.Faces, curve.PointAt(0), curve.TangentAt(0)).Across;
-            var q1 = Across(section, tangent.Faces, curve.PointAt(1), curve.TangentAt(1)).Across;
+            var hint = Across(section, tangent.Faces, curve.PointAt(0.5), curve.TangentAt(0.5), null, cache).Face;
+            var q0 = Across(section, tangent.Faces, curve.PointAt(0), curve.TangentAt(0), hint, cache).Pick.Across;
+            var q1 = Across(section, tangent.Faces, curve.PointAt(1), curve.TangentAt(1), hint, cache).Pick.Across;
             // The asked direction at u, and the face's normal there: square to the section in the face, blended to the
             // breakpoints' directions at the ends (Hermite's h00 and h01), then kept in the face's tangent plane
             (Vector3D Direction, Vector3D Normal) Asked(double u)
             {
-                var (across, normal) = Across(section, tangent.Faces, curve.PointAt(u), curve.TangentAt(u));
+                var (across, normal) = Across(section, tangent.Faces, curve.PointAt(u), curve.TangentAt(u), hint, cache).Pick;
                 var (h0, h1) = (2 * u * u * u - 3 * u * u + 1, -2 * u * u * u + 3 * u * u);
                 var blended = across + h0 * (a0 - q0) + h1 * (a1 - q1);
                 blended -= normal * (blended.Dot(normal) / normal.Dot(normal));
-                return (blended.Normalized(), normal);
+                // Not made unit: on a plane the blend is then a cubic, which the face takes exactly; it is within a few
+                // per cent of unit, so the weight still means the loft's speed there
+                return (blended, normal);
             }
             var greville = basis.Greville();
             var n = greville.Length;
@@ -710,7 +800,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>How the loft meets an end section, measured on its surfaces at eight points across each column.</summary>
-    private static LoftReport.EndReport EndReport(Section section, LoftEnd asked, Column[] columns, LoftBasis vBasis, double v)
+    private static LoftReport.EndReport EndReport(Section section, LoftEnd asked, Column[] columns, LoftBasis vBasis, double v, FaceCache cache)
     {
         double offNormal = 0, offAsked = 0;
         foreach (var column in columns)
@@ -727,9 +817,7 @@ internal static partial class ControlledLoft
                     double best = double.PositiveInfinity, nearest = double.PositiveInfinity, nearestAngle = 0;
                     foreach (var face in tangent.Faces)
                     {
-                        var (uv, gap) = face.ParametersOf(p);
-                        var n = face.ToSurface().Normal(uv.X, uv.Y);
-                        var faceNormal = new Vector3D(n.X, n.Y, n.Z);
+                        var (faceNormal, gap) = FaceNormal(face, p, cache);
                         var turned = Math.Atan2(normal.Crossed(faceNormal).Magnitude, Math.Abs(normal.Dot(faceNormal)));
                         if (gap <= 1e-6 * Math.Max(1, section.Size))
                             best = Math.Min(best, turned);
