@@ -11,7 +11,8 @@ using Kerf.Modeling;
 public class MeshDeflectionWarningTests
 {
     // A cylinder of radius 10 and height 40, its top edge filleted at 0.3: at a relative deflection of 0.005 and an angle
-    // of 0.5 the fillet, a torus, is 1.005 times its deflection by its guard's measure
+    // of 0.5 the fillet, a torus, is 1.005 times its deflection by its guard's measure, and a point of it 1.032 times by the
+    // bound on every face's mesh once made (decisions 10201, 10209)
     private static Part FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 40);
@@ -49,7 +50,7 @@ public class MeshDeflectionWarningTests
         part.Tessellate(0.005, 0.5);
         var raised = Assert.Single(warnings.Raised);
         Assert.Equal(Code, raised.Code?.Value);
-        Assert.Contains("1.005 times", raised.Message);
+        Assert.Contains("a point of it is 0.05586 from it, 1.032 times", raised.Message);
     }
 
     [Fact]

@@ -81,7 +81,9 @@ Result<Part> bar = Extrude(outline, 8);                 // 7597.876
 Sketch profile = new Location(Plane.XZ) * new Rectangle(5, 10, align: new Alignment(Align.Min, Align.Min));
 Result<Part> ring = Revolve(profile.Moved(new Location(new Vector3D(10, 0, 0))), Axis.Z);   // π(15² − 10²)·10
 
-// A loft between sections
+// A loft between sections. It's checked: one whose surface folds back on itself or crosses itself fails
+// (construction.loft-folds; a sweep, construction.sweep-folds), as does a solid whose first or last section isn't planar,
+// which can't be capped (modeling.not-planar)
 Sketch bottom = new Rectangle(20, 20);
 Sketch top = new Location(new Vector3D(0, 0, 30)) * new Circle(6);
 Result<Part> loft = Loft([bottom, top]);
@@ -450,6 +452,13 @@ Result<Part> chamfered = Chamfer(box, vertical, 1.5);              // 9000 − 4
 Result<Part> cup = Offset(box, -1.5, new OffsetOptions { Openings = [top] });   // 9000 − 27 · 27 · 8.5 = 2803.5
 ```
 
+**An outline offset in its plane past a curve's tightest bend is near its distance, not exact,** and says so with the
+warning `offset.approximate`: where an edge other than a line or an arc bends tighter than the distance on the side
+it's offset to (text drawn out, an ellipse drawn in), the kernel puts a polyline in its place, a thousandth of the
+distance from the curve, so the offset there is up to about that far from its distance (Liberation Sans's S offset by
+0.705, 7e-4). The warning's values `largest`, `distance` and `deflection` give the figures; `Offset` carries it in its
+result, `Offset2D` raises it to `Warnings`.
+
 Pass the part as the first argument (`Fillet(box, edges, r)`): the edges alone don't know which solid they came
 from. **A chamfer can't be longer than the tightest convex arc in a face beside its edges:** on that face
 its edge is the outline stepped in by the length, and past the arc's radius that closes up and crosses itself. So
@@ -742,19 +751,20 @@ var m = result.Value;                                            // Positions, N
   relative to each edge's size). A mesh you have made already is written as it is with the kernel's writers
   (`Kerf.Exchange.Stl.Write(mesh, stream)`, `ThreeMf.Write([ModelNode.Part(mesh, "name")], stream)`).
 - **A mesh further from the surface than the deflection says so,** with the warning `meshing.deflection-exceeded`:
-  spheres and tori are measured as they're meshed (a torus's triangles inside too, at their medians' midpoints) and
-  refined until they keep to it, and a face that can't be refined further is left as it is and named. It's met at
-  relative deflections, on small fillet tori beside a long edge, up to about 1.14 times out; no face is over it
-  without the warning. The exports would give it in their results' `Diagnostics`, but they mesh to a distance, at which
-  it hasn't been met; `Triangulate`, `Tessellate` and `TriangulateTree` raise it to `Warnings` (section 6); the
-  kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`. Other kinds of surface aren't measured, so nothing
-  is said of them.
+  every face's mesh is bounded once made, whatever its surface (planes, spheres and cylinders exactly, other surfaces by
+  a grid's points plus the interpolation's error from their second derivatives, proven from the poles on B-splines and
+  Béziers, sampled on offsets and said so), spheres and tori are refined as
+  they're meshed until they keep to it, and a face whose bound is past it is left as it is and named, the bound, the
+  furthest point measured and the tolerance in the warning's values `largest`, `measured` and `tolerance`. A B-spline
+  extrusion meshed at 0.001 mm is 0.0107 mm off, and the warning says so. The
+  exports give it in their results' `Diagnostics`; `Triangulate`, `Tessellate` and `TriangulateTree` raise it to
+  `Warnings` (section 6); the kernel's `Mesh` in its `Diagnostics`, with the faces in `Shapes`.
 
 ```csharp
 Part rod = new Cylinder(10, 40);
 Part pin = Fillet(rod, rod.Edges().GroupBy(Axis.Z).Last(), 0.3).Value;
 var meshed = pin.Shape.Mesh(new MeshOptions { LinearDeflection = 0.005, AngularDeflection = 0.5, Relative = true });
-foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning meshing.deflection-exceeded: Face 2 is … 1.005 times the deflection
+foreach (var d in meshed.Diagnostics) Console.WriteLine(d);               // warning meshing.deflection-exceeded: Face 2 is … 1.032 times the deflection
 ```
 
 ## 8. Import and export

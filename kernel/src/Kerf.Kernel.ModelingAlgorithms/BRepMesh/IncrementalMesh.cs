@@ -59,7 +59,7 @@ internal class IncrementalMesh : DiscretRoot
     private bool _toCopyAlways;
 
     // Kerf: the faces still over their deflection after their guards, by TShape, and the shape meshed (decision 2071)
-    private Dictionary<object, (double Limit, double Deviation)>? _exceeded;
+    private Dictionary<object, MeshMeasure>? _exceeded;
     private Shape _target;
 
     /// <summary>An algorithm without a shape.</summary>
@@ -216,9 +216,9 @@ internal class IncrementalMesh : DiscretRoot
         var found = ImmutableArray.CreateBuilder<ExceededFace>();
         for (int i = 0; i < targetFaces.Count && i < inputFaces.Count; i++)
         {
-            if (_exceeded.TryGetValue(targetFaces[i].TShape()!, out (double Limit, double Deviation) figures))
+            if (_exceeded.TryGetValue(targetFaces[i].TShape()!, out MeshMeasure measure))
             {
-                found.Add(new ExceededFace(i, inputFaces[i], figures.Limit, figures.Deviation));
+                found.Add(new ExceededFace(i, inputFaces[i], measure.Limit, measure.Bound, measure.Footed, measure.Unfooted, measure.Proven, measure.Kind));
             }
         }
 
@@ -251,10 +251,16 @@ internal class IncrementalMesh : DiscretRoot
             {
                 FaceModel dFace = model.GetFace(faceIt);
                 _status |= dFace.GetStatusMask();
-                if (dFace.ExceededLimit > 0)
+                // Kerf: a face whose mesh, once made, may be further from its surface than its deflection, whatever made it
+                // (decisions 10201, 10209 and 10210): by its own measure only, as a guard's figure (decision 2071) is the
+                // mesh's before the guard's last pass. A face left unmeasured that its guard marked keeps the guard's figure,
+                // unproven and with no point footed
+                MeshMeasure measure = dFace.Measured;
+                if (measure.Limit > 0 ? measure.Bound > measure.Limit : dFace.ExceededLimit > 0)
                 {
-                    // Kerf: a face still over its deflection after its guard (decision 2071)
-                    (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = (dFace.ExceededLimit, dFace.GetDeflection());
+                    (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = measure.Limit > 0
+                        ? measure
+                        : new MeshMeasure(dFace.GetDeflection(), dFace.ExceededLimit, 0.0, 0.0, false, FootKind.Local);
                 }
 
                 for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)

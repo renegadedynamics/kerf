@@ -339,6 +339,7 @@ internal class MakeWireOffset : MakeShape
         StdFail_NotDone_Raise_if(!_isInitialized, "BRepOffsetAPI_MakeOffset : Perform without Init");
 
         RefusedBecause = null;
+        StoodIn = null;
         try
         {
             if (_isToApprox)
@@ -462,6 +463,14 @@ internal class MakeWireOffset : MakeShape
             }
             else
             {
+                // Kerf: the furthest any domain's parallel strays where a polyline stood in for its edges (decision 1980)
+                foreach (OffsetWire algo in offset <= 0.0 ? _left : _right)
+                {
+                    if (algo.IsDone && algo.StoodIn is { } stood && (StoodIn is not { } most || stood.Deviation > most.Deviation))
+                    {
+                        StoodIn = stood;
+                    }
+                }
                 Done();
             }
         }
@@ -490,6 +499,13 @@ internal class MakeWireOffset : MakeShape
     /// crossing itself, as a diagnostic's code and message; null if it didn't (decisions 2279, 2422).
     /// </summary>
     internal (string Code, string Message)? RefusedBecause { get; private set; }
+
+    /// <summary>
+    /// Kerf: where the last <see cref="Perform"/> made its parallel with a polyline standing in for edges bending tighter
+    /// than the offset (decision 1980), the furthest a point of it was measured from its distance, and the polyline's
+    /// deflection; null where it didn't.
+    /// </summary>
+    internal (double Deviation, double Deflection)? StoodIn { get; private set; }
 
     /// <summary>
     /// Kerf (decision 2443): a point of the first loop of the parallel that lies on the wrong side of the spine, or null

@@ -467,6 +467,20 @@ internal sealed partial class TaperOutline
         return _height / (3 * pieces) * sum;
     }
 
+    /// <summary>
+    /// The furthest from its distance of the kernel's offsets this outline was measured against that were near it, not exact
+    /// (<c>offset.approximate</c>: a polyline stood in for a bend tighter than the offset), or null if none was: the taper
+    /// says so once, as its checks were made against them.
+    /// </summary>
+    public Diagnostic? ApproximateOffset { get; private set; }
+
+    private void KeepApproximate(Diagnostic warning)
+    {
+        static double Largest(Diagnostic d) => d.Values.FirstOrDefault(v => v.Name == "largest").Value;
+        if (ApproximateOffset is not { } kept || Largest(warning) > Largest(kept))
+            ApproximateOffset = warning;
+    }
+
     // Wire i offset as far as the taper moves it the given sixteenths of the way along, kept
     private Sample At(int i, int sixteenths)
     {
@@ -488,7 +502,7 @@ internal sealed partial class TaperOutline
         {
             // Its shape is its corners: the kernel cuts an offset curve where it likes (a B-spline's at its knots), but
             // while the outline keeps its shape, each corner stays one and none is added
-            var offset = (Wire)wire.Offset2D(distance, kind: Kind.Intersection, asBSpline: false).AsShape();
+            var offset = (Wire)OneD.Offset2D(wire, distance, Kind.Intersection, global::Kerf.Modeling.Side.Both, true, null, false, KeepApproximate).AsShape();
             // (a wire worked out by hand has been judged already, and its corners aren't counted)
             var corners = _mitred[i] is null ? Corners(offset).Count : _corners[i];
             if (corners != _corners[i])

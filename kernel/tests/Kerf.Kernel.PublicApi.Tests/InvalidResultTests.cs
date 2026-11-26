@@ -188,7 +188,10 @@ public class InvalidResultTests
     {
         Wire top = Wire.Polygon([new Point3D(0, 0, 10), new Point3D(0, 10, 10), new Point3D(10, 10, 10), new Point3D(10, 0, 10)], closed: true).Value;
         var options = new LoftOptions { MakeSolid = true, Ruled = true };
-        Carries(Sweeps.Loft([Bowtie(), top], options), "The loft's result isn't valid: ");
+        // Found crossing itself before its validity is checked (decision 10207), and carried as the invalid one was
+        Result<Built<Shape>> loft = Sweeps.Loft([Bowtie(), top], options);
+        Assert.Equal(Sweeps.LoftFolds, loft.Error!.Code);
+        Assert.True(loft.TryGetInvalid(out _));
         Assert.True(Sweeps.Loft([Bowtie(), top], options with { CheckResult = false }).IsSuccess);
     }
 
@@ -196,8 +199,10 @@ public class InvalidResultTests
     public void A_2D_chamfer_past_the_face_fails()
     {
         Face square = Face.FromPlane(new Plane3D(Point3D.Origin, new Direction3D(0, 0, 1)), Wire.Polygon([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], closed: true).Value).Value;
-        Carries(square.Chamfer2D(square.AllVertices(), 6), static b => b.Shape, "isn't valid: ");
-        Assert.True(square.Chamfer2D(square.AllVertices(), 6, checkResult: false).IsSuccess);
+        // Chamfers of 6 at both ends of each side 10 long overlap: refused before they're built, checked or not, as their
+        // result can't be right (decision 10208), where it was built and found invalid
+        Assert.Equal(FilletOperations.TooLarge, square.Chamfer2D(square.AllVertices(), 6).Error!.Code);
+        Assert.Equal(FilletOperations.TooLarge, square.Chamfer2D(square.AllVertices(), 6, checkResult: false).Error!.Code);
         Assert.True(square.Chamfer2D(square.AllVertices(), 2).IsSuccess);
     }
 

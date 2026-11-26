@@ -42,9 +42,13 @@ public static class Mesher
     /// <summary>
     /// Some faces' meshes are further from their surfaces than the deflection: <c>meshing.deflection-exceeded</c>, a
     /// warning naming the faces (<c>Shapes</c>) and giving the furthest, as a share of the deflection and in model units
-    /// (decision 2071). Each sphere and torus is measured as it's meshed and refined until it keeps to the deflection; a
-    /// face it can't be refined on stays as it is, and the mesh says so. Met only at relative deflections, on small fillet
-    /// tori, up to 1.14 times out; other kinds of surface aren't measured.
+    /// (decision 2071), and carrying them as its values <c>largest</c> (the most the mesh can be from the surface, never
+    /// understated where the bound's assumption holds), <c>measured</c> (the furthest point of it measured) and
+    /// <c>tolerance</c> (the deflection that face was kept to). Every face's mesh is bounded once made: a plane's, a cylinder's and a sphere's triangles exactly, a cone's
+    /// by a bound in closed form, any other surface's by its points' distances on a grid over each triangle plus the
+    /// interpolation's error from the surface's second derivatives (decision 10209). Each sphere and torus is also measured as
+    /// it's meshed and refined until it keeps to the deflection; a face that still misses it stays as it is, and the mesh
+    /// says so. A B-spline extrusion meshed at 0.001 was 0.0107 from its surface.
     /// </summary>
     public static DiagnosticCode DeflectionExceeded { get; } = new("meshing.deflection-exceeded");
 
@@ -145,15 +149,20 @@ public static class Mesher
     }
 
     /// <summary>
-    /// The warning (<see cref="DeflectionExceeded"/>) for faces whose meshes their guards left further from the surface
-    /// than the deflection, naming them, of the part named <paramref name="part"/> if given (decision 2071).
+    /// The warning (<see cref="DeflectionExceeded"/>) for faces whose meshes are, or may be, further from the surface than
+    /// the deflection, naming them, of the part named <paramref name="part"/> if given (decisions 2071, 10209, 10210).
     /// </summary>
     internal static Diagnostic DeflectionWarning(ImmutableArray<ExceededFace> faces, bool relative, string? part)
     {
+        // The furthest: by a point proven past its deflection where one is, otherwise by the bound. A point measured only
+        // from its foot isn't proven, as a nearer part of the surface may lie elsewhere
+        static bool Past(ExceededFace f) => f.Measured > f.Limit && f.Kind != FootKind.Local;
+        bool anyPast = faces.Any(Past);
         ExceededFace worst = faces[0];
         foreach (ExceededFace face in faces)
         {
-            if (face.Deviation / face.Limit > worst.Deviation / worst.Limit)
+            if (anyPast ? Past(face) && (!Past(worst) || face.Measured / face.Limit > worst.Measured / worst.Limit)
+                        : face.Deviation / face.Limit > worst.Deviation / worst.Limit)
             {
                 worst = face;
             }
@@ -163,13 +172,36 @@ public static class Mesher
         string indices = string.Join(", ", faces.Take(listed).Select(f => f.Index.ToString(CultureInfo.InvariantCulture)))
                          + (faces.Length > listed ? $" and {faces.Length - listed} more" : "");
         string of = part is null ? "" : $" of {part}";
-        string figures = string.Create(CultureInfo.InvariantCulture,
-            $"{worst.Deviation:G4} from it, {worst.Deviation / worst.Limit:F3} times the deflection of {worst.Limit:G4}{(relative ? " (relative mode's for that face)" : "")}");
+        string deflection = string.Create(CultureInfo.InvariantCulture, $"{worst.Limit:G4}{(relative ? " (relative mode's for that face)" : "")}");
+        // Past the deflection at a point measured, or only by the bound: a mesh the bound can't confirm within it says so in
+        // those words, as it may be within (decision 10209). A point's distance is said as it is: in closed form; at least,
+        // where its nearest was searched for from the poles; or from its foot, nearest only about it. A point whose foot
+        // wasn't found is said as at most, and a bound sampled, not proven, says so (decision 10210)
+        bool past = Past(worst);
+        string bound = string.Create(CultureInfo.InvariantCulture, $"{worst.Deviation:G4}")
+                       + (worst.Proven ? "" : ", a bound from the surface's curvature sampled, not proven, on this kind of surface");
+        string unfooted = worst.Unfooted > worst.Limit && worst.Unfooted > worst.Measured
+            ? string.Create(CultureInfo.InvariantCulture, $", and a point that couldn't be footed on the surface is at most {worst.Unfooted:G4} from it")
+            : "";
+        string distance = worst.Kind switch
+        {
+            FootKind.Exact => string.Create(CultureInfo.InvariantCulture, $"is {worst.Measured:G4} from it"),
+            FootKind.AtLeast => string.Create(CultureInfo.InvariantCulture, $"is at least {worst.Measured:G4} from it"),
+            _ => string.Create(CultureInfo.InvariantCulture, $"is {worst.Measured:G4} from its foot on it, the nearest point about it, though not proven the nearest of all"),
+        };
+        string figures = past
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"a point of it {distance}, {worst.Measured / worst.Limit:F3} times the deflection of {deflection}{unfooted}, and the mesh up to {bound}")
+            : worst.Measured > 0
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"it couldn't be confirmed within the deflection of {deflection}: its furthest point measured {distance}, {worst.Measured / worst.Limit:F3} times the deflection{unfooted}, but the bound on the mesh is {bound}")
+                : $"it couldn't be confirmed within the deflection of {deflection}: no point of it was measured{unfooted}, but the bound on the mesh is {bound}";
         string message = faces.Length == 1
-            ? $"Face {worst.Index}{of} is further from its surface than the deflection: {figures}. The mesher couldn't refine it further."
-            : $"{faces.Length} faces{of} (faces {indices}) are further from their surfaces than the deflection: the furthest, face {worst.Index}, is "
+            ? $"Face {worst.Index}{of} {(past ? "is" : "may be")} further from its surface than the deflection: {figures}. The mesher couldn't refine it further."
+            : $"{faces.Length} faces{of} (faces {indices}) {(faces.All(Past) ? "are" : anyPast ? "are, or may be," : "may be")} further from their surfaces than the deflection: the furthest, face {worst.Index}: "
               + $"{figures}. The mesher couldn't refine them further.";
-        return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face));
+        return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face))
+            .WithValue("largest", worst.Deviation).WithValue("measured", worst.Measured).WithValue("tolerance", worst.Limit);
     }
 
     /// <summary>

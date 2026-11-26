@@ -521,7 +521,14 @@ public static partial class Operations
         {
             wires = [.. pieces.Select(OneD.OffsetCurvesToBSplines)];
         }
-        return minEdgeLength is { } min ? [.. wires.Select(w => w.FixDegenerateEdges(min))] : wires;
+        wires = minEdgeLength is { } min ? [.. wires.Select(w => w.FixDegenerateEdges(min))] : wires;
+        // A loop whose offset came out open bounds no face: a failure with the offset's code, never Face.Make's
+        // ArgumentException out of an operation that returns a result (Liberation Sans's S offset by 0.7, its offset curves
+        // fitted as B-splines no longer meeting)
+        if (wires.Any(w => !w.IsClosed))
+            throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
+                                    $"The offset by {Formatting.Number(amount)} in the plane failed: the offset of a face's closed outline came out open, so it bounds no face.");
+        return wires;
     }
 
     internal static ModelShape OffsetOrThrow(IEnumerable<Shape> objects, double amount, OffsetOptions? options, IReadOnlyList<ModelShape> given)

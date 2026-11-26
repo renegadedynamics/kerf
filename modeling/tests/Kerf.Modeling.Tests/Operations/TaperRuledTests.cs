@@ -341,6 +341,22 @@ public class TaperRuledTests
     }
 
     [Fact]
+    public void A_fallback_loft_is_warned_saying_why_the_sides_werent_ruled()
+    {
+        // The blob slanted (−2, 3, 4) widening 15°: one of its free-form sides curves more tightly than the taper moves it,
+        // so its offset folds and it isn't ruled; the loft it falls back on is built and warned, about 8e-3 mm off, the
+        // warning naming the loft and why the sides weren't ruled
+        var result = Tapered(TaperProfiles.Blob(), 4, -15, new Vector3D(-2, 3, 4));
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.TaperApproximate);
+        Assert.Contains("its loft strays", warning.Message);
+        Assert.Contains("Its sides couldn't be ruled exactly, as a free-form side's offset folds back on itself", warning.Message);
+        Assert.Contains("a loft only approaches the taper's sides", warning.Message);
+        Assert.True(warning.TryGetValue("face", out var face));
+        Assert.Equal(0, face);
+    }
+
+    [Fact]
     public void A_wire_whose_loft_fails_too_says_why_it_was_lofted()
     {
         // Two Béziers meeting at 1e-6 rad, 5° over 4: the ruled build can't find the corner's crossing, and the loft it

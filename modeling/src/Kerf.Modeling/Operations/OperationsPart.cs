@@ -336,10 +336,13 @@ public static partial class Operations
             }
         }
 
-        // Perform lofts
-        Shape newSolid = SolidExtensions.MakeLoft(loftSections, ruled);
+        // Perform lofts: checked, but one that isn't valid is kept for the recovery below, which checks what it makes (a fold,
+        // which recovery can't mend, fails at once)
+        static Shape Lofted(IEnumerable<Shape> sections, bool ruled) =>
+            Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(sections, true, ruled, recoverable: true));
+        Shape newSolid = Lofted(loftSections, ruled);
         if (holeSections.Count > 0)
-            newSolid = newSolid.Cut(holeSections.Select(holes => (Shape)SolidExtensions.MakeLoft(holes.Select(w => (Shape)w), ruled)));
+            newSolid = newSolid.Cut(holeSections.Select(holes => Lofted(holes.Select(w => (Shape)w), ruled)));
 
         // Try to recover an invalid loft
         if (!newSolid.IsValid)

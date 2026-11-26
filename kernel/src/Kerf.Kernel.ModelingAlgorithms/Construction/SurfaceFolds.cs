@@ -1,0 +1,759 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Globalization;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
+using Kerf.Topology;
+
+namespace Kerf.Construction;
+
+/// <summary>
+/// Kerf: whether a loft's or a sweep's surface folds back on itself or crosses itself, which the validity check doesn't look
+/// for (decisions 1742, 10203 and 10207): such a solid crosses itself and holds the wrong volume, yet every edge lies on its
+/// faces. On each face whose parameter box is the face (a loft's and a sweep's sides), and each plane's face of straight
+/// sides that is convex (a ruled loft's between parallel sides):
+/// <list type="bullet">
+/// <item>A torus whose tube is wider than its radius about the axis, where the face reaches the part of it that passes
+/// through the axis: a sweep of a circle round a bend tighter than the circle.</item>
+/// <item>A fold: a smooth surface's normal turns smoothly; where the surface folds, the cross product of its derivatives
+/// passes through zero and comes back the other way, so the normal turns over at once. Each face is sampled on a grid,
+/// four samples to each span of a B-spline's knots (fewer where there are more than six spans, at most 25 a side), eight to
+/// each span of a single span's poles (16 to 24), 25 across a surface of another kind; two neighbouring samples whose normals turn by
+/// more than 60° are halved, the half that turns more kept, fifteen times: a surface that only bends hard turns by less and
+/// less as the samples close in, one that folds turns over at the last. A point between them where the
+/// derivatives vanish is a pinch. A plane, a cylinder, a cone, a sphere and a torus don't fold.</item>
+/// <item>A crossing: the grids' cells two samples each way as triangles, and the planes' faces as triangles, each tested against the others' for
+/// an edge passing through. A cell's neighbours are left out, and between faces that meet (a face and itself among them, at
+/// a closed face's seam) the cells along their boundaries, where their chords touch without the surfaces crossing. A crossing found is confirmed on both cells sampled six times finer, so a crossing
+/// of chords that the surfaces don't make (two walls closer than a cell's sag) isn't taken.</item>
+/// <item>For a ruled loft, whose planes and ruled patches mesh cheaply, a coarse mesh of it (2% of its size, an angle of 1)
+/// tested for triangles that cross and share no point: a ruled ring of five hexagons crossed itself where no grid saw.</item>
+/// </list>
+/// </summary>
+/// <remarks>
+/// Evidence, not proof: a fold or a crossing smaller than a grid cell, or right beside a face's boundary, isn't seen.
+/// </remarks>
+internal static class SurfaceFolds
+{
+    // Samples across each direction of a face of a kind other than a B-spline or a Bézier
+    private const int Grid = 25;
+
+    // The most samples across each direction of a B-spline face
+    private const int MostSamples = 25;
+
+    // The crossing test's cells: every second sample each way, a crossing found confirmed finer
+    private const int Stride = 2;
+
+    // Samples to each span of a B-spline's knots
+    private const int PerSpan = 4;
+
+    // Neighbouring normals turning by more than this (the cosine of 60°) are searched between for a fold: a fold between
+    // two samples can leave them less than a right angle apart
+    private const double Turning = 0.5;
+
+    // How many times a pair whose normals turn over is halved
+    private const int Halvings = 15;
+
+    // The share of each side of a face's parameter box left out at each end: a face's parameters run to its edges'
+    // tolerance past them, and past a cone's apex the surface's other nappe faces the other way, where the face has no area
+    private const double Inset = 1e-4;
+
+    // How much finer a cell is sampled to confirm a crossing
+    private const int Finer = 6;
+
+    /// <summary>What was found: on which face (from 1), where, and what it does, for the words.</summary>
+    internal readonly record struct Finding(int Face, Point3D At, string What);
+
+    /// <summary>The first fold or crossing found on <paramref name="shape"/>'s faces, or null.</summary>
+    public static Finding? Find(in Shape shape)
+    {
+        var sampled = new List<Sampled>();
+        var flat = new List<(int Face, Point3D A, Point3D B, Point3D C)>();
+        var edgesOf = new List<List<Edge>>();
+        int index = 0;
+        for (Explorer faces = new(shape, ShapeType.Face); faces.More(); faces.Next())
+        {
+            index++;
+            Face face = ShapeCasts.Face(faces.Current());
+            var own = new List<Edge>();
+            for (Explorer edges = new(face, ShapeType.Edge); edges.More(); edges.Next())
+            {
+                own.Add(ShapeCasts.Edge(edges.Current()));
+            }
+
+            edgesOf.Add(own);
+            // Unplaced: a placement turns the normals alike, and moves the points alike
+            Surface? surface = Tool.Surface(face, out Placement placement);
+            if (surface is null)
+            {
+                continue;
+            }
+
+            Surface basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+            if (basis is PlaneSurface)
+            {
+                // A plane's face of straight sides, convex, as a ruled loft makes between parallel sides, is its triangles
+                // for the crossing test: it can't fold, but another face can cross it
+                Flat(face, index, flat);
+                continue;
+            }
+
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            if (!(u1 > u0) || !(v1 > v0) || double.IsInfinity(u1 - u0) || double.IsInfinity(v1 - v0) || !Natural(face, u0, u1, v0, v1))
+            {
+                continue;
+            }
+
+            if (basis is ToroidalSurface torus && Spindle(torus, v0, v1) is { } through)
+            {
+                Point3D on = surface.Value(0.5 * (u0 + u1), through);
+                return new Finding(index, placement.IsIdentity ? on : on.Transformed(placement.Transformation),
+                                   "is a torus whose tube is wider than its radius about the axis, so it passes through the axis");
+            }
+
+            var grid = new Sampled(index, surface, placement, Parameters(basis, true, u0, u1), Parameters(basis, false, v0, v1));
+            if (basis is not ElementarySurface && grid.Fold() is { } fold)
+            {
+                return new Finding(index, grid.Placed(fold), "turns over");
+            }
+
+            sampled.Add(grid);
+        }
+
+        // Faces that share an edge: their grids' chords can touch along it without the surfaces crossing
+        var adjacent = new Dictionary<(int, int), List<Point3D>>();
+        for (int a = 0; a < edgesOf.Count; a++)
+        {
+            for (int b = a + 1; b < edgesOf.Count; b++)
+            {
+                var shared = edgesOf[a].Where(e => edgesOf[b].Any(f => f.IsSame(e))).ToList();
+                if (shared.Count > 0)
+                {
+                    adjacent[(a + 1, b + 1)] = [.. shared.SelectMany(Along)];
+                }
+            }
+        }
+
+        return Crossing(sampled, flat, adjacent);
+    }
+
+    // The face's triangles, a fan from its first corner, where it's one wire of straight edges bounding a convex polygon;
+    // nothing otherwise
+    private static void Flat(in Face face, int index, List<(int Face, Point3D A, Point3D B, Point3D C)> into)
+    {
+        var corners = new List<Point3D>();
+        int wires = 0;
+        for (Explorer ws = new(face, ShapeType.Wire); ws.More(); ws.Next())
+        {
+            if (++wires > 1)
+            {
+                return;
+            }
+
+            for (WireExplorer edges = new(ShapeCasts.Wire(ws.Current()), face); edges.More(); edges.Next())
+            {
+                Edge edge = edges.Current();
+                if (!Straight(edge))
+                {
+                    return;
+                }
+
+                corners.Add(Tool.Pnt(edges.CurrentVertex()));
+            }
+        }
+
+        if (corners.Count < 3)
+        {
+            return;
+        }
+
+        // Convex: every turn the same way about the polygon's normal
+        Vector3D normal = default;
+        for (int i = 0; i < corners.Count; i++)
+        {
+            normal += new Vector3D(corners[i], corners[(i + 1) % corners.Count]).Crossed(new Vector3D(corners[i], corners[(i + 2) % corners.Count]));
+        }
+
+        for (int i = 0; i < corners.Count; i++)
+        {
+            Vector3D turn = new Vector3D(corners[i], corners[(i + 1) % corners.Count]).Crossed(new Vector3D(corners[(i + 1) % corners.Count], corners[(i + 2) % corners.Count]));
+            if (turn.Dot(normal) < 0)
+            {
+                return;
+            }
+        }
+
+        for (int i = 1; i + 1 < corners.Count; i++)
+        {
+            into.Add((index, corners[0], corners[i], corners[i + 1]));
+        }
+    }
+
+    /// <summary>
+    /// The error for a loft or a sweep whose surface folds or crosses itself, with <paramref name="code"/>, or null.
+    /// <paramref name="what"/> names it ("loft", "sweep"); <paramref name="advice"/> follows. With <paramref name="meshed"/>
+    /// (a ruled loft, whose planes and ruled patches mesh cheaply and exactly), a coarse mesh of it is tested for crossing
+    /// triangles too, its points shared along edges so faces that meet don't count.
+    /// </summary>
+    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false)
+    {
+        if (shape.IsNull || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found)
+        {
+            return null;
+        }
+
+        string where = string.Create(CultureInfo.InvariantCulture, $"({found.At.X:G6}, {found.At.Y:G6}, {found.At.Z:G6})");
+        return Diagnostic.Error(code,
+            $"The {what}'s surface folds back on itself or crosses itself: face {found.Face} {found.What} near {where}, so the {what} crosses itself and "
+            + $"its volume is wrong. {advice}");
+    }
+
+    // The first crossing of two triangles of a coarse mesh of the shape that share no point (2% of its size, an angle of
+    // 1), or null; the face named is the first triangle's
+    private static Finding? MeshCrossing(in Shape shape)
+    {
+        try
+        {
+            double size = Kerf.Measurement.MeasureOperations.BoundingBox(shape).Size.Magnitude;
+            if (!(size > 0) || !Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02 * size, AngularDeflection = 1.0, Relative = false, Parallel = false })
+                                   .TryGetValue(out Kerf.Meshing.ShapeMesh? mesh) || mesh.ToTriangleMesh() is not { } triangles)
+            {
+                return null;
+            }
+
+            ReadOnlySpan<double> p = triangles.Positions.Span;
+            ReadOnlySpan<int> c = triangles.Corners.Span;
+            int count = triangles.TriangleCount;
+            var corners = new Point3D[3 * count];
+            double longest = 0;
+            for (int t = 0; t < count; t++)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    int i = c[3 * t + k];
+                    corners[3 * t + k] = new Point3D(p[3 * i], p[3 * i + 1], p[3 * i + 2]);
+                }
+
+                longest = Math.Max(longest, Math.Max(corners[3 * t].DistanceTo(corners[3 * t + 1]), Math.Max(corners[3 * t + 1].DistanceTo(corners[3 * t + 2]), corners[3 * t + 2].DistanceTo(corners[3 * t]))));
+            }
+
+            int[] faceOf = new int[count];
+            for (int f = 0; f < mesh.Faces.Count; f++)
+            {
+                for (int t = mesh.Faces[f].FirstTriangle; t < mesh.Faces[f].FirstTriangle + mesh.Faces[f].TriangleCount && t < count; t++)
+                {
+                    faceOf[t] = f + 1;
+                }
+            }
+
+            var hash = new Dictionary<(long, long, long), List<int>>();
+            (long, long, long) Key(double x, double y, double z) => ((long)Math.Floor(x / longest), (long)Math.Floor(y / longest), (long)Math.Floor(z / longest));
+            for (int t = 0; t < count; t++)
+            {
+                Point3D a = corners[3 * t], b = corners[3 * t + 1], d = corners[3 * t + 2];
+                var lo = Key(Math.Min(a.X, Math.Min(b.X, d.X)), Math.Min(a.Y, Math.Min(b.Y, d.Y)), Math.Min(a.Z, Math.Min(b.Z, d.Z)));
+                var hi = Key(Math.Max(a.X, Math.Max(b.X, d.X)), Math.Max(a.Y, Math.Max(b.Y, d.Y)), Math.Max(a.Z, Math.Max(b.Z, d.Z)));
+                for (long x = lo.Item1; x <= hi.Item1; x++)
+                {
+                    for (long y = lo.Item2; y <= hi.Item2; y++)
+                    {
+                        for (long z = lo.Item3; z <= hi.Item3; z++)
+                        {
+                            if (!hash.TryGetValue((x, y, z), out var list))
+                            {
+                                hash[(x, y, z)] = list = [];
+                            }
+
+                            list.Add(t);
+                        }
+                    }
+                }
+            }
+
+            foreach (List<int> list in hash.Values)
+            {
+                for (int a = 0; a < list.Count; a++)
+                {
+                    for (int b = a + 1; b < list.Count; b++)
+                    {
+                        int s = list[a], t = list[b];
+                        bool share = false;
+                        for (int i = 0; i < 3 && !share; i++)
+                        {
+                            for (int j = 0; j < 3 && !share; j++)
+                            {
+                                share = c[3 * s + i] == c[3 * t + j];
+                            }
+                        }
+
+                        if (!share && Cross(corners[3 * s], corners[3 * s + 1], corners[3 * s + 2], corners[3 * t], corners[3 * t + 1], corners[3 * t + 2]) is { } at)
+                        {
+                            return new Finding(faceOf[s], at, faceOf[s] == faceOf[t] ? "crosses itself" : $"crosses face {faceOf[t]}");
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+        catch (Exception e) when (Kerf.Engine.Foundation.Refusal.IsFailure(e))
+        {
+            return null;
+        }
+    }
+
+    // Whether the edge is straight: its points at the quarters on the chord between its ends (a loft's straight sides can
+    // be B-splines of degree 1)
+    private static bool Straight(in Edge edge)
+    {
+        if (Tool.Degenerated(edge))
+        {
+            return false;
+        }
+
+        var curve = new EdgeCurveAdaptor(edge);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        Point3D a = curve.Value(first), b = curve.Value(last);
+        var chord = new Vector3D(a, b);
+        double length = chord.Magnitude;
+        if (!(length > 0))
+        {
+            return false;
+        }
+
+        for (int k = 1; k <= 3; k++)
+        {
+            var off = new Vector3D(a, curve.Value(first + (last - first) * k / 4));
+            if (off.Crossed(chord).Magnitude / length > 1e-9 * length)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Points along the edge, 65 of them, placed
+    private static IEnumerable<Point3D> Along(Edge edge)
+    {
+        if (Tool.Degenerated(edge))
+        {
+            yield break;
+        }
+
+        var curve = new EdgeCurveAdaptor(edge);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        for (int k = 0; k <= 64; k++)
+        {
+            yield return curve.Value(first + (last - first) * k / 64);
+        }
+    }
+
+    // Whether the face's boundary runs round its parameter box, every edge's curve on the face lying along a side of it: a
+    // loft's and a sweep's sides; a face trimmed inside its box isn't
+    private static bool Natural(in Face face, double u0, double u1, double v0, double v1)
+    {
+        double tu = 1e-7 * (u1 - u0), tv = 1e-7 * (v1 - v0);
+        for (Explorer edges = new(face, ShapeType.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (Tool.CurveOnSurface(edge, face, out double first, out double last) is not { } pcurve)
+            {
+                return false;
+            }
+
+            for (int k = 0; k <= 2; k++)
+            {
+                Point2D p = pcurve.Value(first + (last - first) * k / 2);
+                if (!(Math.Abs(p.X - u0) <= tu || Math.Abs(p.X - u1) <= tu || Math.Abs(p.Y - v0) <= tv || Math.Abs(p.Y - v1) <= tv))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // Where in v a torus face passes through its axis, a parameter of it there, or null: where the tube is wider than the
+    // radius, the points of angle v with R + r cos v < 0 are past the axis
+    private static double? Spindle(ToroidalSurface torus, double v0, double v1)
+    {
+        double major = torus.MajorRadius, minor = torus.MinorRadius;
+        if (!(minor > major))
+        {
+            return null;
+        }
+
+        double inner = Math.Acos(-major / minor);
+        for (int k = -1; k <= 1; k++)
+        {
+            double a = inner + 2 * Math.PI * k, b = 2 * Math.PI - inner + 2 * Math.PI * k;
+            double lo = Math.Max(a, v0), hi = Math.Min(b, v1);
+            if (hi > lo)
+            {
+                return 0.5 * (lo + hi);
+            }
+        }
+
+        return null;
+    }
+
+    // The parameters sampled along one direction: four to each knot span of a B-spline (fewer where there are many spans),
+    // three to a span of a single-span B-spline's or a Bézier's poles, evenly for another surface, inset from the ends
+    private static double[] Parameters(Surface basis, bool alongU, double lo, double hi)
+    {
+        var knots = new List<double> { lo };
+        if (basis is BSplineSurface spline)
+        {
+            int count = alongU ? spline.UKnotCount : spline.VKnotCount;
+            for (int i = 1; i <= count; i++)
+            {
+                double k = alongU ? spline.UKnot(i) : spline.VKnot(i);
+                if (k > lo + 1e-9 * (hi - lo) && k < hi - 1e-9 * (hi - lo))
+                {
+                    knots.Add(k);
+                }
+            }
+        }
+
+        knots.Add(hi);
+        int spans = knots.Count - 1;
+        int per = spans > 1 ? Math.Max(1, Math.Min(PerSpan, (MostSamples - 1) / spans))
+            : basis switch
+            {
+                BSplineSurface s => Math.Clamp(8 * ((alongU ? s.UPoleCount : s.VPoleCount) - 1), 16, MostSamples - 1),
+                BezierSurface b => Math.Clamp(8 * ((alongU ? b.UPoleCount : b.VPoleCount) - 1), 16, MostSamples - 1),
+                _ => Grid - 1,
+            };
+        var parameters = new List<double>();
+        for (int s = 0; s < spans; s++)
+        {
+            for (int k = 0; k < per; k++)
+            {
+                parameters.Add(knots[s] + (knots[s + 1] - knots[s]) * k / per);
+            }
+        }
+
+        parameters.Add(hi);
+        double inset = Inset * (hi - lo);
+        parameters[0] = lo + inset;
+        parameters[^1] = hi - inset;
+        return [.. parameters];
+    }
+
+    // A face's surface sampled on a grid of parameters: points (unplaced) and unit normals, where defined
+    private sealed class Sampled
+    {
+        public Sampled(int face, Surface surface, Placement placement, double[] u, double[] v)
+        {
+            Face = face;
+            Surface = surface;
+            Placement = placement;
+            U = u;
+            V = v;
+            Points = new Point3D[u.Length, v.Length];
+            Normals = new Vector3D[u.Length, v.Length];
+            Defined = new bool[u.Length, v.Length];
+            for (int i = 0; i < u.Length; i++)
+            {
+                for (int j = 0; j < v.Length; j++)
+                {
+                    Defined[i, j] = Normal(surface, u[i], v[j], out Points[i, j], out Normals[i, j]);
+                }
+            }
+        }
+
+        public int Face { get; }
+        public Surface Surface { get; }
+        public Placement Placement { get; }
+        public double[] U { get; }
+        public double[] V { get; }
+        public Point3D[,] Points { get; }
+        public Vector3D[,] Normals { get; }
+        public bool[,] Defined { get; }
+
+        public Point3D Placed(Point3D p) => Placement.IsIdentity ? p : p.Transformed(Placement.Transformation);
+
+        // The first fold, or null
+        public Point3D? Fold()
+        {
+            for (int i = 0; i < U.Length; i++)
+            {
+                for (int j = 0; j < V.Length; j++)
+                {
+                    if (!Defined[i, j])
+                    {
+                        continue;
+                    }
+
+                    if (i + 1 < U.Length && Defined[i + 1, j] && Normals[i, j].Dot(Normals[i + 1, j]) < Turning
+                        && Confirmed(Surface, U[i], V[j], U[i + 1], V[j], Normals[i, j], Normals[i + 1, j]) is { } across)
+                    {
+                        return across;
+                    }
+
+                    if (j + 1 < V.Length && Defined[i, j + 1] && Normals[i, j].Dot(Normals[i, j + 1]) < Turning
+                        && Confirmed(Surface, U[i], V[j], U[i], V[j + 1], Normals[i, j], Normals[i, j + 1]) is { } along)
+                    {
+                        return along;
+                    }
+                }
+            }
+
+            return null;
+        }
+    }
+
+    // A triangle of a grid cell, placed: its grid and cell, and whether the cell is along the face's boundary; or of a
+    // plane's face, with no grid, which is all boundary
+    private readonly record struct Cell(Sampled? Grid, int Face, int I, int J, bool Edge, Point3D A, Point3D B, Point3D C);
+
+    // The first crossing of the grids' inner cells, confirmed finer, or null
+    private static Finding? Crossing(List<Sampled> grids, List<(int Face, Point3D A, Point3D B, Point3D C)> flat,
+                                     Dictionary<(int, int), List<Point3D>> adjacent)
+    {
+        var cells = new List<Cell>();
+        double longest = 0;
+        foreach (Sampled g in grids)
+        {
+            for (int i = 0; i + 1 < g.U.Length; i += Stride)
+            {
+                for (int j = 0; j + 1 < g.V.Length; j += Stride)
+                {
+                    int i1 = Math.Min(i + Stride, g.U.Length - 1), j1 = Math.Min(j + Stride, g.V.Length - 1);
+                    bool edge = i == 0 || j == 0 || i1 == g.U.Length - 1 || j1 == g.V.Length - 1;
+                    Point3D p00 = g.Placed(g.Points[i, j]), p10 = g.Placed(g.Points[i1, j]), p01 = g.Placed(g.Points[i, j1]), p11 = g.Placed(g.Points[i1, j1]);
+                    cells.Add(new Cell(g, g.Face, i / Stride, j / Stride, edge, p00, p10, p11));
+                    cells.Add(new Cell(g, g.Face, i / Stride, j / Stride, edge, p00, p11, p01));
+                    longest = Math.Max(longest, Math.Max(p00.DistanceTo(p11), Math.Max(p00.DistanceTo(p10), p00.DistanceTo(p01))));
+                }
+            }
+        }
+
+        if (cells.Count == 0)
+        {
+            // Planes alone don't cross one another in a loft or a sweep: nothing to test them against
+            return null;
+        }
+
+        foreach (var (face, a, b, c) in flat)
+        {
+            cells.Add(new Cell(null, face, 0, 0, true, a, b, c));
+        }
+
+        if (cells.Count < 2 || !(longest > 0))
+        {
+            return null;
+        }
+
+        var hash = new Dictionary<(long, long, long), List<int>>();
+        (long, long, long) Key(double x, double y, double z) => ((long)Math.Floor(x / longest), (long)Math.Floor(y / longest), (long)Math.Floor(z / longest));
+        for (int t = 0; t < cells.Count; t++)
+        {
+            Cell c = cells[t];
+            var lo = Key(Math.Min(c.A.X, Math.Min(c.B.X, c.C.X)), Math.Min(c.A.Y, Math.Min(c.B.Y, c.C.Y)), Math.Min(c.A.Z, Math.Min(c.B.Z, c.C.Z)));
+            var hi = Key(Math.Max(c.A.X, Math.Max(c.B.X, c.C.X)), Math.Max(c.A.Y, Math.Max(c.B.Y, c.C.Y)), Math.Max(c.A.Z, Math.Max(c.B.Z, c.C.Z)));
+            for (long x = lo.Item1; x <= hi.Item1; x++)
+            {
+                for (long y = lo.Item2; y <= hi.Item2; y++)
+                {
+                    for (long z = lo.Item3; z <= hi.Item3; z++)
+                    {
+                        if (!hash.TryGetValue((x, y, z), out var list))
+                        {
+                            hash[(x, y, z)] = list = [];
+                        }
+
+                        list.Add(t);
+                    }
+                }
+            }
+        }
+
+        var tried = new HashSet<long>();
+        foreach (List<int> list in hash.Values)
+        {
+            for (int a = 0; a < list.Count; a++)
+            {
+                for (int b = a + 1; b < list.Count; b++)
+                {
+                    Cell s = cells[list[a]], t = cells[list[b]];
+                    // Not a cell and its neighbours, nor along a boundary within a face (a closed face's seam) or between faces
+                    // that meet there; not two planes' faces
+                    bool sameFace = s.Face == t.Face;
+                    bool meet = sameFace || adjacent.ContainsKey(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face));
+                    if (s.Grid is null && t.Grid is null
+                        || sameFace && Math.Abs(s.I - t.I) <= 1 && Math.Abs(s.J - t.J) <= 1
+                        || meet && (s.Edge || t.Edge))
+                    {
+                        continue;
+                    }
+
+                    if (!Overlap(s, t))
+                    {
+                        continue;
+                    }
+
+                    long pair = list[a] < list[b] ? ((long)list[a] << 32) | (uint)list[b] : ((long)list[b] << 32) | (uint)list[a];
+                    if (!tried.Add(pair))
+                    {
+                        continue;
+                    }
+
+                    if (Cross(s.A, s.B, s.C, t.A, t.B, t.C) is not null && ConfirmedCrossing(s, t) is { } at)
+                    {
+                        return new Finding(s.Face, at, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // Whether two triangles' boxes overlap: most pairs in a bucket don't, and this is cheaper than the test
+    private static bool Overlap(in Cell s, in Cell t) =>
+        Math.Max(s.A.X, Math.Max(s.B.X, s.C.X)) >= Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)) && Math.Max(t.A.X, Math.Max(t.B.X, t.C.X)) >= Math.Min(s.A.X, Math.Min(s.B.X, s.C.X))
+        && Math.Max(s.A.Y, Math.Max(s.B.Y, s.C.Y)) >= Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)) && Math.Max(t.A.Y, Math.Max(t.B.Y, t.C.Y)) >= Math.Min(s.A.Y, Math.Min(s.B.Y, s.C.Y))
+        && Math.Max(s.A.Z, Math.Max(s.B.Z, s.C.Z)) >= Math.Min(t.A.Z, Math.Min(t.B.Z, t.C.Z)) && Math.Max(t.A.Z, Math.Max(t.B.Z, t.C.Z)) >= Math.Min(s.A.Z, Math.Min(s.B.Z, s.C.Z));
+
+    // The two cells sampled Finer times finer each way, their triangles tested against each other's: the crossing, or null
+    private static Point3D? ConfirmedCrossing(Cell s, Cell t)
+    {
+        List<(Point3D A, Point3D B, Point3D C)> first = Fine(s), second = Fine(t);
+        foreach (var x in first)
+        {
+            foreach (var y in second)
+            {
+                if (Cross(x.A, x.B, x.C, y.A, y.B, y.C) is { } at)
+                {
+                    return at;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // The cell's surface as triangles of a grid Finer times finer each way, placed
+    private static List<(Point3D A, Point3D B, Point3D C)> Fine(Cell c)
+    {
+        if (c.Grid is not { } g)
+        {
+            // A plane's triangle is exact
+            return [(c.A, c.B, c.C)];
+        }
+
+        int i0 = c.I * Stride, j0 = c.J * Stride;
+        double u0 = g.U[i0], u1 = g.U[Math.Min(i0 + Stride, g.U.Length - 1)], v0 = g.V[j0], v1 = g.V[Math.Min(j0 + Stride, g.V.Length - 1)];
+        var points = new Point3D[Finer + 1, Finer + 1];
+        for (int i = 0; i <= Finer; i++)
+        {
+            for (int j = 0; j <= Finer; j++)
+            {
+                points[i, j] = g.Placed(g.Surface.Value(u0 + (u1 - u0) * i / Finer, v0 + (v1 - v0) * j / Finer));
+            }
+        }
+
+        var triangles = new List<(Point3D, Point3D, Point3D)>(2 * Finer * Finer);
+        for (int i = 0; i < Finer; i++)
+        {
+            for (int j = 0; j < Finer; j++)
+            {
+                triangles.Add((points[i, j], points[i + 1, j], points[i + 1, j + 1]));
+                triangles.Add((points[i, j], points[i + 1, j + 1], points[i, j + 1]));
+            }
+        }
+
+        return triangles;
+    }
+
+    // Where an edge of either triangle passes through the other, strictly inside both, or null
+    private static Point3D? Cross(Point3D a, Point3D b, Point3D c, Point3D p, Point3D q, Point3D r) =>
+        Through(a, b, p, q, r) ?? Through(b, c, p, q, r) ?? Through(c, a, p, q, r)
+        ?? Through(p, q, a, b, c) ?? Through(q, r, a, b, c) ?? Through(r, p, a, b, c);
+
+    // Möller–Trumbore: where the segment from s to e passes through the triangle, well inside the segment and the triangle
+    private static Point3D? Through(Point3D s, Point3D e, Point3D a, Point3D b, Point3D c)
+    {
+        var dir = new Vector3D(s, e);
+        var e1 = new Vector3D(a, b);
+        var e2 = new Vector3D(a, c);
+        Vector3D h = dir.Crossed(e2);
+        double det = e1.Dot(h);
+        if (!(Math.Abs(det) > 1e-12 * e1.Magnitude * e2.Magnitude * dir.Magnitude))
+        {
+            return null;
+        }
+
+        double inv = 1 / det;
+        var sv = new Vector3D(a, s);
+        double u = inv * sv.Dot(h);
+        if (u <= 1e-6 || u >= 1 - 1e-6)
+        {
+            return null;
+        }
+
+        Vector3D qv = sv.Crossed(e1);
+        double w = inv * dir.Dot(qv);
+        if (w <= 1e-6 || u + w >= 1 - 1e-6)
+        {
+            return null;
+        }
+
+        double k = inv * e2.Dot(qv);
+        return k > 1e-6 && k < 1 - 1e-6 ? s.Translated(dir * k) : null;
+    }
+
+    // Halves the pair (a, b), whose normals turn hard, keeping the half that turns more: the point where it folds, where the
+    // last pair's normals still turn over (or the derivatives vanish between them), or null where the turn spreads out as
+    // the samples close in (a hard bend, not a fold)
+    private static Point3D? Confirmed(Surface surface, double ua, double va, double ub, double vb, Vector3D na, Vector3D nb)
+    {
+        for (int k = 0; k < Halvings; k++)
+        {
+            double um = 0.5 * (ua + ub), vm = 0.5 * (va + vb);
+            if (!Normal(surface, um, vm, out Point3D at, out Vector3D nm))
+            {
+                // The derivatives vanish between normals turned hard: the surface pinches there, or comes back the other way
+                return na.Dot(nb) < 0 ? at : null;
+            }
+
+            if (na.Dot(nm) <= nm.Dot(nb))
+            {
+                (ub, vb, nb) = (um, vm, nm);
+            }
+            else
+            {
+                (ua, va, na) = (um, vm, nm);
+            }
+
+            if (na.Dot(nb) > Turning && k > 2)
+            {
+                return null;
+            }
+        }
+
+        return na.Dot(nb) < 0 ? surface.Value(0.5 * (ua + ub), 0.5 * (va + vb)) : null;
+    }
+
+    // The surface's point and unit normal at (u, v); false where the derivatives vanish or are parallel, where it has none
+    private static bool Normal(Surface surface, double u, double v, out Point3D point, out Vector3D normal)
+    {
+        surface.D1(u, v, out point, out Vector3D du, out Vector3D dv);
+        Vector3D cross = du.Crossed(dv);
+        double size = du.Magnitude * dv.Magnitude;
+        if (!(size > 0) || !(cross.Magnitude > 1e-12 * size))
+        {
+            normal = default;
+            return false;
+        }
+
+        normal = cross / cross.Magnitude;
+        return true;
+    }
+}

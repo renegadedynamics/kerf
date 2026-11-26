@@ -165,7 +165,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// Curves that must lie in one plane to make a face (<see cref="Operations.MakeFace(IEnumerable{Shape})"/>, <c>Face.Make</c>
-    /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>.
+    /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>. Also a solid loft's
+    /// first or last section that doesn't lie in one plane, so its end can't be capped, the section its shape.
     /// </summary>
     public static DiagnosticCode NotPlanar { get; } = new("modeling.not-planar");
 
