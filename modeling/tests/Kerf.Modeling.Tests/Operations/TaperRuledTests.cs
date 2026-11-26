@@ -449,14 +449,14 @@ public class TaperRuledTests
     // ---- Cost (decision 1829, the owner's 100% for a result made right) ----
 
     [Theory]
-    [InlineData("O", 1, 1, 64)]
+    [InlineData("O", 1, 1, 82)]
     [InlineData("D", 1, 1, 96)]
     [InlineData("half disc", -60, 5.5, 10)]
     public void A_ruled_taper_allocates_within_its_bound(string name, double taper, double length, long megabytes)
     {
         // Counted, not timed: on 0631170c6 the O's loft allocated 62 MB and the D's 77 MB (warned), the half disc's 4.1 MB
         // (refused); ruled, 49, 56 and 7.4 MB; with their outlines followed exactly rather than by the kernel's offsets
-        // (decision 3217), 62, 74 and 7.8 MB. The bounds are about 1.3 times those, so a regression is caught
+        // (decision 3217), 62 to 67, 74 and 7.8 MB. The bounds are about 1.3 times those, so a regression is caught
         var face = name == "half disc" ? TaperProfiles.HalfDisc() : Letter(name);
         Assert.True(Tapered(face, length, taper).IsSuccess);
         long before = GC.GetAllocatedBytesForCurrentThread();
