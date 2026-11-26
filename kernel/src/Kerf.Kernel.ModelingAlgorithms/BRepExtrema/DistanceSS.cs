@@ -41,6 +41,7 @@ internal sealed class DistanceSS
     private readonly ExtAlgo _algo; //!< Extrema algo to be used to look for solutions
     private double _boxDistance; // Kerf: the distance between the shapes' boxes
     private double _unproven = double.PositiveInfinity; // Kerf: see UnprovenBelow
+    private double _provedFloor = double.PositiveInfinity; // Kerf: see ProvedFloor
     private bool _coversFirst, _coversSecond; // Kerf: see CoversFirst
 
     /// <summary>
@@ -76,6 +77,13 @@ internal sealed class DistanceSS
     /// nearer than the one found, or infinity where every face was searched (or needed none).
     /// </summary>
     public double UnprovenBelow => _unproven;
+
+    /// <summary>
+    /// Kerf (decision 11305): the least distance a proven search of this pair rules out no nearer than: the pair's
+    /// distance found less what it was proved to (a closed form's tolerance, a search's share of the distance); infinity
+    /// where no search ran (OCCT's closed forms, exact).
+    /// </summary>
+    public double ProvedFloor => _provedFloor;
 
     /// <summary>
     /// Kerf (decision 10711): whether what was proved of the pair holds for every point of the first (second) shape, its
@@ -867,6 +875,12 @@ internal sealed class DistanceSS
             // Search minimum distance Dstmin
             int i;
             double dstmin = feet.Min(f => f.Distance);
+            // Kerf (decision 11305): a point's extrema on a line or a circle are closed forms; on another curve they are
+            // OCCT's sampled ones refined, not searched, so the distance keeps the share it was always given
+            if (new EdgeCurveAdaptor(s2).GetType() is not (CurveKind.Line or CurveKind.Circle))
+            {
+                _provedFloor = Math.Min(_provedFloor, dstmin - Math.Max(_eps, PairNearest.Share * dstmin));
+            }
             if (NoFurther(dstmin, _dstRef, _eps))
             {
                 Point3D pt, p1 = Tool.Pnt(s1);
@@ -1043,6 +1057,9 @@ internal sealed class DistanceSS
 
         if (outcome.Proven)
         {
+            double proof = double.IsNaN(outcome.ProvedTo) ? Math.Max(tolerance, PairNearest.Share * outcome.Distance) : outcome.ProvedTo;
+            _provedFloor = Math.Min(_provedFloor, outcome.Distance - proof);
+
             // The pair's shapes in the tool's own order: a face–edge pair is searched edge first
             bool firstIsS1 = ReferenceEquals(seqSolShape1, _seqSolShape1);
             _coversFirst |= firstIsS1 ? outcome.CoversA : outcome.CoversB;

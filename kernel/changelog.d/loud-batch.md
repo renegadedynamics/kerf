@@ -19,3 +19,10 @@
   ordinary case tried meets the warning; results are the same where approximations were within.
 - Tests only: the reliability tests' scenarios and the corpus's cases, each run in a process of its own, end when the
   test process that started them has gone, so a case that spins isn't left running after a killed run (decision 11304).
+- **Breaking: `DistanceResult.Allowance` is what the method that settled the distance proves** (decision 11305): the
+  deflection (1e-7 by default) where the near pairs are settled in closed form (planes, lines and circles, spheres,
+  cylinders by their axes, coaxial cylinders and cones, a point against a face), and up to a thousandth of the value only
+  where a search proves only that share (free-form faces, spline edges). It was a thousandth of the value whatever
+  settled it, so a pin 0.2 inside a hole, exactly, was 0.2 give or take 0.0002. **What a caller does:** nothing, unless
+  it relied on the allowance being at least a thousandth: a clearance compared with the allowance is now decided where
+  it is exact.

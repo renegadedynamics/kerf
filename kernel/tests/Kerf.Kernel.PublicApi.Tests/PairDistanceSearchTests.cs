@@ -125,16 +125,17 @@ public class PairDistanceSearchTests
         Assert.Equal(2, result.Value.Value, 12);
     }
 
-    // Decision 10709: the result says what it is proved to, the deflection or a thousandth of the distance
+    // Decisions 10709 and 11305: the result says what it is proved to; two boxes' planes are OCCT's closed forms, proved to
+    // the deflection (1e-7), where the allowance was a thousandth of the distance whatever settled it
     [Theory]
     [InlineData(12, 2)]
     [InlineData(10.00001, 1e-5)]
-    public void The_allowance_is_a_thousandth_of_the_distance_or_the_deflection(double z, double distance)
+    public void The_allowance_of_a_distance_in_closed_form_is_the_deflection(double z, double distance)
     {
         Solid a = Primitives.Box(10, 10, 10).Value.Shape;
         Solid b = Primitives.Box(10, 10, 10, new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1))).Value.Shape;
         DistanceResult result = a.Distance(b).Value;
         Assert.Equal(distance, result.Value, 9);
-        Assert.Equal(Math.Max(DistanceOptions.Default.Deflection, 1e-3 * result.Value), result.Allowance, 15);
+        Assert.Equal(Math.Max(DistanceOptions.Default.Deflection, 1e-7), result.Allowance, 15);
     }
 }

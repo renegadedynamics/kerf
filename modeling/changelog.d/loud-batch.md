@@ -8,3 +8,6 @@
 - **An approximation kept further off than its tolerance is said** (kernel decision 11303): the kernel's operations
   succeed with `geometry.conversion-inexact` (values `largest` and `tolerance`) where the engine keeps an approximation
   past its tolerance with no exact form, and Kerf.Modeling passes it on where it passes on the kernel's warnings.
+- **A distance in closed form is proved to the model's tolerance** (kernel decision 11305): the kernel's
+  `DistanceResult.Allowance`, which `Distance` documents, is 1e-7 for a pin in a hole, two boxes or a sphere over a plane,
+  and keeps a thousandth of the value only where a search proves only that.

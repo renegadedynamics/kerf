@@ -48,9 +48,11 @@ internal static partial class PairNearest
     /// than it is left; where not, <see cref="Lower"/> is a bound below the distance of every pair left unsearched.
     /// <see cref="CoversA"/> (<see cref="CoversB"/>): the proof holds for every point of the first (second) shape, its
     /// boundary too, not only for those inside it, whose boundary's pairs are measured apart (decision 10711).
+    /// <see cref="ProvedTo"/>: how near a proven outcome is proved, no pair nearer than <see cref="Distance"/> less it; NaN
+    /// for a search's share (decision 10703), a figure for a closed form (decision 11305).
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
-                                            bool CoversB = false);
+                                            bool CoversB = false, double ProvedTo = double.NaN);
 
     // The most boxes one search divides the pair into: more for two curves, whose boxes are cheap and whose distance is
     // the one most often reached all along them (two sweeps seen as curves)
@@ -59,7 +61,7 @@ internal static partial class PairNearest
     // The share of the distance within which a pair is proved the least, besides the tolerance: a distance reached all
     // along a curve (a peg in its offset hole) is proved in boxes about as long as the root of this share, not the
     // tolerance's (decision 10703)
-    private const double Share = 1e-3;
+    internal const double Share = 1e-3;
 
     /// <summary>
     /// Whether OCCT's extrema for the pair are its own closed forms, complete (decision 10708): two planes
@@ -96,7 +98,7 @@ internal static partial class PairNearest
             // A degenerate edge (a pole's) is a point, its vertex, measured already
             if ((a.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(a))) || (b.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(b))))
             {
-                return new Outcome(null, null, limit, true, limit);
+                return new Outcome(null, null, limit, true, limit, ProvedTo: tolerance);
             }
 
             if (Element.Of(a) is not { } ea || Element.Of(b) is not { } eb)

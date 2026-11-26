@@ -467,9 +467,14 @@ public static class MeasureOperations
         // the first pair's points are the value's (a vertex 5.7e-8 from a point on its edge came first, the value 0)
         var ordered = solutions.MoveToImmutable().OrderBy(s => s.OnA.DistanceTo(s.OnB)).ToImmutableArray();
 
-        // Kerf (decision 10709): the searches prove the least to within the deflection or a thousandth of the distance
+        // Kerf (decision 10709): the searches prove the least to within the deflection or a thousandth of the distance; the
+        // allowance is what they did prove (decision 11305): the deflection where every pair near enough was settled in
+        // closed form, as far below the value as a search's proof or an unproved bound reaches otherwise, never more than
+        // the share, past which the warning below says what was proved
         double tolerance = Math.Max(options.Deflection, Tolerances.Confusion);
-        double allowance = Math.Max(tolerance, AllowanceShare * calc.Value());
+        double share = Math.Max(tolerance, AllowanceShare * calc.Value());
+        double floor = Math.Min(calc.ProvedFloor, calc.UnprovenBelow);
+        double allowance = double.IsFinite(floor) ? Math.Min(share, Math.Max(tolerance, calc.Value() - floor)) : tolerance;
         var result = new DistanceResult
         {
             Value = calc.Value(), Solutions = ordered, IsInnerSolution = calc.InnerSolution(), Allowance = allowance,
@@ -486,7 +491,7 @@ public static class MeasureOperations
         }
 
         // Kerf (decision 10602): a face searched only so far leaves the value unproved by what it left
-        if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - allowance)
+        if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - share)
         {
             double lower = calc.UnprovenBelow;
             var warning = Diagnostic.Warning(DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,

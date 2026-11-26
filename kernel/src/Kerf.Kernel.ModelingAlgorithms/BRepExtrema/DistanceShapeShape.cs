@@ -44,6 +44,7 @@ internal sealed class DistanceShapeShape
     private bool _innerSol;
     private double _unprovenBelow = double.PositiveInfinity; // Kerf: see UnprovenBelow
     private bool _insideUndecided; // Kerf: see InsideUndecided
+    private double _provedFloor = double.PositiveInfinity; // Kerf: see ProvedFloor
     private readonly List<(Shape A, Shape B, double Lower)> _open = []; // Kerf: the pairs whose searches left a bound
     private readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)> _measured = []; // Kerf: the pairs measured
     private double _eps;
@@ -108,11 +109,14 @@ internal sealed class DistanceShapeShape
         public readonly NCollection_Array1<double> Dist;
         public readonly List<(Shape A, Shape B, double Lower)>[] Open; // Kerf: each task's pairs left a bound (DistanceSS.UnprovenBelow)
         public readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)>[] Measured; // Kerf: each task's pairs measured
+        public readonly double[] ProvedFloor; // Kerf: each task's least proved floor (DistanceSS.ProvedFloor)
 
         public ThreadSolution(int taskNum)
         {
             Open = new List<(Shape, Shape, double)>[taskNum];
             Measured = new List<(Shape, Shape, bool, bool)>[taskNum];
+            ProvedFloor = new double[taskNum];
+            Array.Fill(ProvedFloor, double.PositiveInfinity);
             for (int i = 0; i < taskNum; i++)
             {
                 Open[i] = [];
@@ -332,6 +336,7 @@ internal sealed class DistanceShapeShape
                 }
 
                 Solution.Measured[index].Add((shape1, shape2, distTool.CoversFirst, distTool.CoversSecond));
+                Solution.ProvedFloor[index] = Math.Min(Solution.ProvedFloor[index], distTool.ProvedFloor);
 
                 double dist = distTool.DistValue();
                 if (distTool.IsDone)
@@ -572,6 +577,7 @@ internal sealed class DistanceShapeShape
         for (int i = 0; i < functor.Solution.Dist.Length(); ++i)
         {
             _open.AddRange(functor.Solution.Open[i]);
+            _provedFloor = Math.Min(_provedFloor, functor.Solution.ProvedFloor[i]);
             _measured.AddRange(functor.Solution.Measured[i]);
             double dist = functor.Solution.Dist[i];
             if (dist <= _distRef - _eps) // Kerf (decision 10715): as above
@@ -608,6 +614,12 @@ internal sealed class DistanceShapeShape
     /// is false: an inner point found elsewhere decides it.
     /// </summary>
     public bool InsideUndecided => _insideUndecided;
+
+    /// <summary>
+    /// Kerf (decision 11305): the least distance the pairs' proven searches rule out no nearer than, infinity where none was
+    /// searched: the value is proved the least to within itself less this (and less <see cref="UnprovenBelow"/>).
+    /// </summary>
+    public double ProvedFloor => _provedFloor;
 
     //=================================================================================================
 
@@ -853,6 +865,7 @@ internal sealed class DistanceShapeShape
         _isDone = false;
         _innerSol = false;
         _insideUndecided = false;
+        _provedFloor = double.PositiveInfinity;
         _unprovenBelow = double.PositiveInfinity;
         _open.Clear();
         _measured.Clear();
