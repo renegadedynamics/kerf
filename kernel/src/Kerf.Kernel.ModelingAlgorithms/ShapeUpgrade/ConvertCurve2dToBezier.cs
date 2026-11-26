@@ -127,7 +127,7 @@ internal class ConvertCurve2dToBezier : SplitCurve2d
                 Curve2D tcurve = new TrimmedCurve2D(_curve, first, last); // protection against parabols ets
                 var approx = new ApproxCurve2D(tcurve, Kerf.Engine.Foundation.Precision.Approximation(), C1, 100, 6);
                 // Kerf: only an approximation within its tolerance is kept; a conic converts exactly otherwise (occt-issues.md)
-                if (approx.HasResult && approx.IsDone)
+                if (approx.IsWithin)
                 {
                     bSpline2d = approx.Curve()!;
                 }

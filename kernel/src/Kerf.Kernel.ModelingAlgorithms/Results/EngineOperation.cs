@@ -52,6 +52,8 @@ internal static class EngineOperation
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var indicator = new ProgressIndicator(cancellationToken, progress);
+        // The approximations OCCT's routines keep past their tolerance, with no exact form to fall back on (decision 11303)
+        using InexactFits.Scope fits = InexactFits.Watch();
         EngineOutcome outcome;
         try
         {
@@ -104,9 +106,30 @@ internal static class EngineOperation
         {
             warnings = [.. warnings, .. outcome.Warnings];
         }
+        if (Inexact(fits.Recorded) is { } inexact)
+        {
+            warnings = [.. warnings, inexact];
+        }
         var built = new Built<TShape>(typed, ShapeHistory.FromEngine(outcome.History));
         return checkedAs is not null && ((outcome.Valid ? null : Validity.Problem(shape, checkedAs)) ?? alsoCheck?.Invoke(shape)) is { } problem
             ? Result<Built<TShape>>.Invalid(built, problem, warnings)
             : Result<Built<TShape>>.Success(built, warnings);
+    }
+
+    /// <summary>
+    /// The warning (<c>geometry.conversion-inexact</c>, decision 11303) for the approximations an operation's engine kept
+    /// further off than their tolerance, the worst's figures as the values <c>largest</c> and <c>tolerance</c>; null for none.
+    /// </summary>
+    internal static Diagnostic? Inexact(InexactFits.Recorder recorded)
+    {
+        if (recorded.Count == 0)
+        {
+            return null;
+        }
+
+        string others = recorded.Count == 1 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $" ({recorded.Count} approximations were, this the furthest)");
+        return Diagnostic.Warning(global::Kerf.Geometry.GeometryOperations.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The result may be off by up to {recorded.Largest:G3}: an approximation of {recorded.What} was kept {recorded.Largest:G3} from it, past its tolerance of {recorded.Tolerance:G3}, as there was no exact form to fall back on{others}."))
+            .WithValue("largest", recorded.Largest).WithValue("tolerance", recorded.Tolerance);
     }
 }

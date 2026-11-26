@@ -5,3 +5,6 @@
   the kernel's `Distance` gave a vertex up to 0.001 inside a solid its distance to the boundary (up to 0.00099); it is 0
   now, and shapes overlapping by that little are inner. A distance whose vertex near a solid's boundary couldn't be
   classified raises `measurement.distance-unproven` to `Warnings`.
+- **An approximation kept further off than its tolerance is said** (kernel decision 11303): the kernel's operations
+  succeed with `geometry.conversion-inexact` (values `largest` and `tolerance`) where the engine keeps an approximation
+  past its tolerance with no exact form, and Kerf.Modeling passes it on where it passes on the kernel's warnings.

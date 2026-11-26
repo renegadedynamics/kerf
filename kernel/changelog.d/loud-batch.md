@@ -8,3 +8,12 @@
   with `measurement.distance-unproven`, `lower` 0. **What a caller does:** nothing, unless it read a small distance or
   `IsInnerSolution` false as two shapes not overlapping: shapes overlapping by less than 0.001 are now inner at 0.
   Touching shapes are as before.
+- **An approximation kept further off than its tolerance is said** (decision 11303): where the engine keeps an
+  approximation past its tolerance with no exact form to fall back on (an offset curve converted to a B-spline in
+  healing, the last approximation of a surface conversion, a swept surface past the sweep's `Tolerance`), the operation
+  (any that runs on the kernel's engine, and `Step.Write`) succeeds with the warning `geometry.conversion-inexact`, the
+  worst's distance as `largest` and its tolerance as `tolerance`. Where an exact form exists (a conic, a Bézier, a joined
+  curve, the surface before smoothing), the routines that kept OCCT's approximation whatever its error now keep it only
+  within its tolerance, by its own error, and the exact form otherwise: OCCT's "done" is given when it stops cutting,
+  within or not (an offset curve "done" 0.24 off when asked for 1e-7), which decision 3212's conic fixes relied on. No
+  ordinary case tried meets the warning; results are the same where approximations were within.

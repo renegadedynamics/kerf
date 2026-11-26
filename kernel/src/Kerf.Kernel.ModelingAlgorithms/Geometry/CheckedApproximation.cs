@@ -91,6 +91,12 @@ internal static class CheckedApproximation
         return Result<BSplineCurve3D>.Failure(error);
     }
 
+    /// <summary>
+    /// The largest distance found between <paramref name="curve"/> and <paramref name="fit"/> at the same parameter, checked
+    /// as an approximation is here (decision 11303: for a routine that keeps one past its tolerance, to say how far).
+    /// </summary>
+    internal static double Strays(Curve3D curve, BSplineCurve3D fit) => Deviation(curve, fit, Breaks(curve, curve.Range.Min, curve.Range.Max));
+
     // The curve between a and b approximated, unfrozen, or null where OCCT's approximation made nothing. Whether it is
     // within the tolerance is the dense check's to say, not OCCT's own estimate (IsDone), which is made at other points:
     // a piece the check finds within is kept, so a failure never names a nearest approximation inside the tolerance

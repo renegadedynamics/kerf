@@ -88,6 +88,7 @@ internal sealed class ApproxCurve2D
     private bool _hasResult;
     private BSplineCurve2D? _bSplCurve;
     private double _maxError;
+    private double _tolerance; // Kerf: the tolerance asked, for IsWithin
 
     /// <summary>
     /// Approximates Curve within Tol2d, with continuity Order, at most MaxSegments segments and degree at most
@@ -127,6 +128,7 @@ internal sealed class ApproxCurve2D
         PrefAndRec cutTool = new(CutPnts_C2, CutPnts_C3);
 
         _maxError = 0;
+        _tolerance = tol2d;
 
         Geom2dConvert_ApproxCurve_Eval ev = new(curve, first, last);
         ApproxAFunction approx = new(num1DSS,
@@ -176,6 +178,13 @@ internal sealed class ApproxCurve2D
 
     /// <summary>Whether the approximation has a result, not necessarily within the required tolerance.</summary>
     public bool HasResult => _hasResult;
+
+    /// <summary>
+    /// Kerf (decision 11303): whether there is an approximation and its own largest error is within the tolerance asked.
+    /// <see cref="IsDone"/> isn't that: AdvApprox reports done when it stopped cutting, and an offset curve approximated
+    /// within 1e-7 in 100 segments of degree 9 came back done, its error 0.238.
+    /// </summary>
+    public bool IsWithin => _hasResult && _maxError <= _tolerance;
 
     /// <summary>The largest distance between the curve and its approximation (0 without an approximation).</summary>
     public double MaxError() => _maxError;

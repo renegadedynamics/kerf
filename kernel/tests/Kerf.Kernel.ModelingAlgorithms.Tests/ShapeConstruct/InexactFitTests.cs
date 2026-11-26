@@ -1,0 +1,130 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Geometry.Conversion;
+using Kerf.Engine.Healing.Construct;
+using Kerf.Geometry;
+using static Kerf.Geometry.Continuity;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests;
+
+/// <summary>
+/// The ported routines that kept OCCT's approximation whenever it had one, within its tolerance or not (decision 11303):
+/// where an exact form exists the approximation is kept only within its tolerance; an offset curve, which has none, is
+/// approximated piece by piece, and only where that misses too is OCCT's approximation kept, and reported for the
+/// operation to warn of.
+/// </summary>
+public class InexactFitTests
+{
+    // The K3d spike's bumped circle (decision 3212): a closed cubic through n points round a circle of radius r, one
+    // pushed out by `bump`, one curve of n − 1 spans
+    private static BSplineCurve3D BumpedCircle(double r, int n, double bump)
+    {
+        var points = new List<Point3D>();
+        for (int k = 0; k < n; k++)
+        {
+            double a = 2 * Math.PI * (k + 0.5) / n, rr = r + (k == 0 ? bump : 0);
+            points.Add(new Point3D(rr * Math.Cos(a), rr * Math.Sin(a), 0));
+        }
+        var middle = new Point3D((points[0].X + points[^1].X) / 2, (points[0].Y + points[^1].Y) / 2, 0);
+        List<Point3D> poles = [middle, .. points, middle];
+        int spans = poles.Count - 3;
+        double[] knots = [.. Enumerable.Range(0, spans + 1).Select(i => (double)i)];
+        int[] mults = [.. knots.Select((_, i) => i == 0 || i == spans ? 4 : 1)];
+        return new BSplineCurve3D([.. poles], knots, mults, 3);
+    }
+
+    private static OffsetCurve3D Offset() => new(BumpedCircle(50, 32, 6), 0.7, Direction3D.UnitZ);
+
+    // The largest distance between the curve and its approximation at the same parameter, at 20000 points
+    private static double Densely(Curve3D curve, Curve3D fit, double a, double b)
+    {
+        double largest = 0;
+        for (int k = 0; k <= 20000; k++)
+        {
+            double u = a + (b - a) * k / 20000;
+            largest = Math.Max(largest, curve.Evaluate(u).DistanceTo(fit.Evaluate(u)));
+        }
+        return largest;
+    }
+
+    [Fact]
+    public void An_offset_curve_OCCTs_approximation_misses_is_approximated_piece_by_piece()
+    {
+        // In 100 segments OCCT's approximation of the offset was 0.2 mm off, asked for 1e-7, and was kept. AdvApprox calls
+        // it done: done is that it stopped cutting, not that it's within its tolerance, which its own error says it isn't
+        OffsetCurve3D curve = Offset();
+        var (a, b) = (curve.FirstParameter, curve.LastParameter);
+        var occt = new ApproxCurve(new TrimmedCurve3D(curve, a, b), 1e-7, C2, 100, 9);
+        Assert.True(occt.IsDone);
+        Assert.False(occt.IsWithin);
+        Assert.InRange(occt.MaxError(), 0.1, 0.3);
+        using InexactFits.Scope fits = InexactFits.Watch();
+        BSplineCurve3D fit = ShapeConstruct.InternalConvertCurveToBSpline(curve, a, b, 1e-7, C2, 100, 9)!;
+        Assert.True(Densely(curve, fit, a, b) <= 1e-7, $"{Densely(curve, fit, a, b)} off");
+        Assert.Equal(0, fits.Recorded.Count);
+    }
+
+    [Fact]
+    public void An_offset_curve_that_cant_be_approximated_keeps_OCCTs_and_says_how_far_it_strays()
+    {
+        // Degree 2 in one segment can't come within 1e-9 of the offset, whole or piece by piece: OCCT's approximation is
+        // kept, as there's no exact form, and reported with how far it is from the curve
+        OffsetCurve3D curve = Offset();
+        var (a, b) = (curve.FirstParameter, curve.LastParameter);
+        using InexactFits.Scope fits = InexactFits.Watch();
+        BSplineCurve3D fit = ShapeConstruct.InternalConvertCurveToBSpline(curve, a, b, 1e-9, C1, 1, 2)!;
+        Assert.Equal(1, fits.Recorded.Count);
+        Assert.Equal(1e-9, fits.Recorded.Tolerance);
+        Assert.Equal("an offset curve", fits.Recorded.What);
+        // Never understated: at least the dense measure's figure
+        double dense = Densely(curve, fit, a, b);
+        Assert.True(dense > 1e-9);
+        Assert.True(fits.Recorded.Largest >= dense * (1 - 1e-9), $"{fits.Recorded.Largest} for {dense}");
+    }
+
+    [Fact]
+    public void A_Bezier_is_converted_within_its_tolerance()
+    {
+        // A Bezier of degree 5 in one segment of at most degree 2, within 1e-9: OCCT's approximation where it is within
+        // that, the exact B-spline where it isn't; either way within it, and nothing reported
+        Point3D[] poles = [new(0, 0, 0), new(1, 3, 0), new(2, -3, 1), new(3, 3, -1), new(4, -3, 0), new(5, 0, 0)];
+        var bezier = new BezierCurve3D(poles);
+        using InexactFits.Scope fits = InexactFits.Watch();
+        BSplineCurve3D fit = ShapeConstruct.InternalConvertCurveToBSpline(bezier, 0, 1, 1e-9, C1, 1, 2)!;
+        Assert.True(Densely(bezier, fit, 0, 1) <= 1e-9, $"{Densely(bezier, fit, 0, 1)} off");
+        Assert.Equal(0, fits.Recorded.Count);
+    }
+
+    [Fact]
+    public void A_report_reaches_every_scope_open_and_none_after()
+    {
+        using (InexactFits.Scope outer = InexactFits.Watch())
+        {
+            using (InexactFits.Scope inner = InexactFits.Watch())
+            {
+                InexactFits.Report(0.002, 0.001, "a surface");
+                InexactFits.Report(0.5, 0.1, "an offset curve");
+                Assert.Equal(2, inner.Recorded.Count);
+                // The worst is the one furthest past its tolerance, as a share of it: 5 times, not 2
+                Assert.Equal(0.5, inner.Recorded.Largest);
+                Assert.Equal("an offset curve", inner.Recorded.What);
+            }
+
+            Assert.Equal(2, outer.Recorded.Count);
+            InexactFits.Report(1, 0.1, "an offset curve");
+            Assert.Equal(3, outer.Recorded.Count);
+        }
+
+        // Outside every scope a report is dropped
+        InexactFits.Report(1, 0.1, "an offset curve");
+    }
+
+    [Fact]
+    public void A_report_made_on_a_parallel_loop_reaches_the_scope()
+    {
+        using InexactFits.Scope fits = InexactFits.Watch();
+        Parallel.For(0, 64, i => InexactFits.Report(0.002 + i * 1e-6, 0.001, "a surface"));
+        Assert.Equal(64, fits.Recorded.Count);
+        Assert.Equal(0.002 + 63 * 1e-6, fits.Recorded.Largest, 15);
+    }
+}

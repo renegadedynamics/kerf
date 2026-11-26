@@ -85,6 +85,7 @@ internal sealed class Curve2d
     private readonly bool _hasResult;
     private readonly double _maxError2dU;
     private readonly double _maxError2dV;
+    private readonly double _tolU, _tolV; // Kerf: the tolerances asked, for IsWithin
 
     /// <summary>
     /// Approximates C2D on [First, Last] within TolU in U and TolV in V, with the given continuity, degree at most
@@ -113,6 +114,8 @@ internal sealed class Curve2d
 
         _maxError2dU = 0;
         _maxError2dV = 0;
+        _tolU = tolU;
+        _tolV = tolV;
 
         Approx_Curve2d_Eval ev = new(c2D, first, last);
         ApproxAFunction approx = new(num1DSS,
@@ -159,6 +162,13 @@ internal sealed class Curve2d
 
     /// <summary>Whether the approximation has a result, not necessarily within the required tolerances.</summary>
     public bool HasResult => _hasResult;
+
+    /// <summary>
+    /// Kerf (decision 11303): whether there is an approximation and its own largest error is within the tolerances asked in U and V.
+    /// <see cref="IsDone"/> isn't that: AdvApprox reports done when it stopped cutting, and an offset curve approximated
+    /// within 1e-7 in 100 segments of degree 9 came back done, its error 0.238.
+    /// </summary>
+    public bool IsWithin => _hasResult && _maxError2dU <= _tolU && _maxError2dV <= _tolV;
 
     /// <summary>
     /// The B-spline approximation (frozen: the same object at each call), or null when there is no result.

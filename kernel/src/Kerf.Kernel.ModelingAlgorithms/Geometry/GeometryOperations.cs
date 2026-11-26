@@ -39,7 +39,9 @@ public static partial class GeometryOperations
     /// <summary>
     /// No approximation of the curve within the tolerance was found, checked densely, even piece by piece:
     /// <c>geometry.conversion-inexact</c>, with the largest distance found as its value <c>largest</c> and the tolerance
-    /// as <c>tolerance</c>.
+    /// as <c>tolerance</c>. Also a warning on an operation's result where the engine kept an approximation further off than
+    /// its tolerance with no exact form to fall back on (an offset curve's or surface's B-spline in healing, a loft or a
+    /// sweep), the worst's figures as the same values (decision 11303).
     /// </summary>
     public static DiagnosticCode ConversionInexact { get; } = new("geometry.conversion-inexact");
 

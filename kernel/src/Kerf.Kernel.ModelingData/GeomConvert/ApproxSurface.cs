@@ -253,6 +253,7 @@ internal sealed class ApproxSurface
     private bool _hasResult;
     private BSplineSurface? _bSplSurf;
     private double _maxError;
+    private double _tolerance; // Kerf: the tolerance asked, for IsWithin
 
     /// <summary>
     /// Approximates Surf within Tol3d, with continuities UContinuity and VContinuity, degrees at most MaxDegU and
@@ -293,6 +294,7 @@ internal sealed class ApproxSurface
                              int maxSegments,
                              int precisCode)
     {
+        _tolerance = tol3d;
         double u0 = surf.FirstUParameter();
         double u1 = surf.LastUParameter();
         double v0 = surf.FirstVParameter();
@@ -381,6 +383,13 @@ internal sealed class ApproxSurface
     /// continuities.
     /// </summary>
     public bool HasResult => _hasResult;
+
+    /// <summary>
+    /// Kerf (decision 11303): whether there is an approximation and its own largest error is within the tolerance asked.
+    /// <see cref="IsDone"/> isn't that: AdvApprox reports done when it stopped cutting, and a curve's approximation came back done 2 million
+    /// times past its tolerance (an offset curve within 1e-7 in 100 segments of degree 9, its error 0.238).
+    /// </summary>
+    public bool IsWithin => _hasResult && _maxError <= _tolerance;
 
     /// <summary>
     /// The largest distance between the surface and its approximation, as AdvApp2Var estimates it (an underestimate,

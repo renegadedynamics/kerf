@@ -312,6 +312,12 @@ public static class Sweeps
             {
                 return MakerOutcome.Done(pipe, inputs, () => StatusDiagnostics.ToDiagnostic(pipe.GetStatus()));
             }
+            // The swept surface is OCCT's approximation, kept whatever its error, which widens the edges' tolerances to
+            // match: honest, but silent, so an error past the tolerance asked is said (decision 11303)
+            if (pipe.ErrorOnSurface() > options.Tolerance)
+            {
+                InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
+            }
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 10207)
             EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs));
             return options.CheckResult ? outcome with { Valid = true } : outcome;

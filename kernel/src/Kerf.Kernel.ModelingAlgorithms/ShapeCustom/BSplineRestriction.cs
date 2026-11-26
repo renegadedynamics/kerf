@@ -1065,7 +1065,7 @@ internal class BSplineRestriction : CustomModification
                                                                         _nbMaxSeg,
                                                                         6);
             // Kerf: only an approximation within its tolerance is kept; a conic converts exactly otherwise (occt-issues.md)
-            if (approx.HasResult && approx.IsDone)
+            if (approx.IsWithin)
             {
                 bSpline = approx.InternalCurve()!;
             }
@@ -1453,7 +1453,7 @@ internal class BSplineRestriction : CustomModification
             Curve2D tcurve = new TrimmedCurve2D(aCurve, first, last); // protection against parabols ets
             ApproxCurve2D approx = new ApproxCurve2D(tcurve, _tol2d, _continuity2d, _nbMaxSeg, 6);
             // Kerf: only an approximation within its tolerance is kept; a conic converts exactly otherwise (occt-issues.md)
-            if (approx.HasResult && approx.IsDone)
+            if (approx.IsWithin)
             {
                 bSpline2d = approx.InternalCurve()!;
             }

@@ -210,6 +210,8 @@ public static class Step
             _ => throw new KernelArgumentOutOfRangeException(nameof(options), options.Schema, "An unknown STEP schema."),
         };
         bool done;
+        // An approximation the translation keeps past its tolerance is said (decision 11303)
+        using InexactFits.Scope fits = InexactFits.Watch();
         try
         {
             done = writer.Transfer(document, in parameters, ModelType.AsIs, null, new ProgressIndicator(cancellationToken, progress).Start());
@@ -223,7 +225,12 @@ public static class Step
             return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, $"The model couldn't be written as STEP ({FailureDiagnostics.PublicText(e)})."));
         }
 
-        return done ? Result.Success() : Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The model couldn't be written as STEP."));
+        if (!done)
+        {
+            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, "The model couldn't be written as STEP."));
+        }
+
+        return global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded) is { } inexact ? Result.Success([inexact]) : Result.Success();
     }
 
     /// <summary>Writes a shape as STEP: one part (see the model form).</summary>

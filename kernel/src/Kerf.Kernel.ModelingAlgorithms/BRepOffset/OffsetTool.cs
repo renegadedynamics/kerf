@@ -1087,7 +1087,9 @@ internal static class OffsetTool
             if (newPCurve.Continuity < C1)
             {
                 ApproxCurve2D approx2d = new(newPCurve, tol, continuity, maxSeg, maxDeg);
-                if (approx2d.HasResult)
+                // Kerf (decision 11303): the smoother curve only where it is within its tolerance; otherwise the joined
+                // curve is exact, kept as OCCT keeps it when there's no approximation at all
+                if (approx2d.IsWithin)
                 {
                     newPCurve = approx2d.Curve()!;
                 }
@@ -1153,7 +1155,9 @@ internal static class OffsetTool
             if (newCurve.Continuity < global::Kerf.Geometry.Continuity.C1)
             {
                 ApproxCurve approx3d = new(newCurve, tol, continuity, maxSeg, maxDeg);
-                if (approx3d.HasResult)
+                // Kerf (decision 11303): the smoother curve only where it is within its tolerance; otherwise the joined
+                // curve is exact, kept as OCCT keeps it when there's no approximation at all
+                if (approx3d.IsWithin)
                 {
                     newCurve = approx3d.Curve()!;
                 }
