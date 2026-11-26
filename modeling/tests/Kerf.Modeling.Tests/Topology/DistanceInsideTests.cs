@@ -110,4 +110,41 @@ public class DistanceInsideTests
         Assert.Equal(expected, result.Value.Value, 9);
         Assert.Equal(inner, result.Value.IsInnerSolution);
     }
+
+    // Kernel decision 11307: a point on a cone's axis in the last 0.6 below its apex was classified OUT at any tolerance,
+    // never undecided, as every line the classifier tried from it ran through the apex's vertex and was given up, and a
+    // line given up on read as OUT: its distance was its distance to the side (0.0277 at 0.05 inside), and IsInside false.
+    // Lines in fixed directions are tried there now
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.002)]
+    [InlineData(0.0015)]
+    [InlineData(0.001)]
+    [InlineData(1e-4)]
+    [InlineData(0.5)]
+    public void A_point_on_a_cones_axis_below_its_apex_is_inside_it(double depth)
+    {
+        Solid cone = Solid.MakeCone(4, 0, 6);
+        var p = new Point3D(0, 0, 6 - depth);
+        Assert.True(cone.IsInside(p));
+        Result<DistanceResult> result = MeasureOperations.Distance(Vertex.Make(p), cone);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(0, result.Value.Value);
+        Assert.True(result.Value.IsInnerSolution);
+    }
+
+    [Fact]
+    public void A_point_on_a_tilted_cones_axis_below_its_apex_is_inside_it()
+    {
+        var axis = new Vector3D(0.6, 0, 0.8);
+        Solid cone = Solid.MakeCone(4, 0, 6, new Plane(new Point3D(1, 2, 3), new Vector3D(0, 1, 0), axis));
+        foreach (double t in new[] { 5.5, 5.9 })
+        {
+            Point3D p = new Point3D(1, 2, 3).Translated(axis * t);
+            Assert.True(cone.IsInside(p));
+            Assert.True(MeasureOperations.Distance(Vertex.Make(p), cone).Value.IsInnerSolution);
+        }
+        // Above the apex, on the axis, it is outside
+        Assert.False(cone.IsInside(new Point3D(1, 2, 3).Translated(axis * 6.001)));
+    }
 }

@@ -26,3 +26,7 @@
   settled it, so a pin 0.2 inside a hole, exactly, was 0.2 give or take 0.0002. **What a caller does:** nothing, unless
   it relied on the allowance being at least a thousandth: a clearance compared with the allowance is now decided where
   it is exact.
+- **A point on a cone's axis below its apex is inside the cone** (decision 11307): the solid classifier read it as
+  outside, at any tolerance, so `Solid.IsInside` was false there and a vertex there was its distance to the side from the
+  cone, not 0. Where every line the classifier tries from a point fails, it now tries lines in fixed directions, and a
+  point none of them decides is undecided (`measurement.classification-unknown`), never outside.

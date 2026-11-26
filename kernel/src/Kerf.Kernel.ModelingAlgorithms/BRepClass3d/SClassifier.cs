@@ -313,7 +313,10 @@ internal class SClassifier
             else
             {
                 // Kerf (Swarf's request 43): unknown, not OUT, where a line was given up on as unproved
-                _state = _unproved ? 5 : 1; // Faulty.
+                // Kerf (decision 11307): every line from the faces failed (a point on a cone's axis below its apex, whose
+                // lines all run through the apex's vertex): lines in fixed directions are tried, and with none clean the
+                // point is undecided, not OUT, which OCCT reads a faulty line as
+                _state = _unproved ? 5 : FallbackLines(solidExplorer, p, tol);
                 return;
             }
 
@@ -859,6 +862,148 @@ internal class SClassifier
         }
 
         return 1;
+    }
+
+    // Kerf (decision 11307): directions spread over the sphere, none along an axis or a diagonal, where lines from a point
+    // on a solid's axis of symmetry would run through its vertices and edges
+    private static readonly Vector3D[] FallbackDirections =
+    [
+        new(0.2672612419124244, 0.5345224838248488, 0.8017837257372732), new(-0.6963106238227914, 0.1740776559556979, 0.6963106238227914),
+        new(0.4850712500726659, -0.7276068751089989, 0.4850712500726659), new(-0.3713906763541037, -0.5570860145311556, -0.7427813527082074),
+        new(0.8164965809277261, 0.4082482904638631, -0.4082482904638631), new(-0.2182178902359924, 0.8728715609439696, -0.4364357804719848),
+        new(0.5883484054145521, -0.1961161351381840, -0.7844645405527362), new(-0.9045340337332909, -0.3015113445777636, 0.3015113445777636),
+    ];
+
+    // Kerf (decision 11307): where every line the explorer offered failed, a line through the point in each fixed direction
+    // in turn, both ways from it, decides it where it crosses only faces, inside them (no vertex or edge near it, no crossing
+    // on a face's boundary, none tangent), the nearest crossing taken as the explorer's lines take it: IN or OUT by its
+    // transition and side. A solid all of whose faces are analytic has its crossings found in closed form, so none can be
+    // missed, and one clean line decides; for any other, three clean lines must agree. Where they don't, or not enough
+    // are clean, the point is undecided (5)
+    private int FallbackLines(SolidExplorer solidExplorer, in Point3D p, double tol)
+    {
+        var faces = new List<Face>();
+        bool analytic = true;
+        for (var faceExplorer = new Explorer(solidExplorer.ExploredShape, ShapeType.Face); faceExplorer.More(); faceExplorer.Next())
+        {
+            Face face = ShapeCasts.Face(faceExplorer.Current());
+            if (new FaceSurfaceAdaptor(face, false).GetType() is not (SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone
+                                                                        or SurfaceKind.Sphere or SurfaceKind.Torus))
+            {
+                analytic = false;
+            }
+            faces.Add(face);
+        }
+
+        double reach = 2 * solidExplorer.BoxDiagonal() + 1;
+        if (faces.Count == 0 || reach <= 1)
+        {
+            return 5;
+        }
+
+        SpatialTree<int, Box> tree = solidExplorer.GetTree();
+        var selectorLine = new BndBoxTreeSelectorLine(solidExplorer.GetMapEV());
+        double confusion = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        var agreed = new List<int>();
+        foreach (Vector3D direction in FallbackDirections)
+        {
+            // From a point beyond the shape on one side to beyond it on the other: the point is at `reach` along it
+            var line = new Line3D(p.Translated(direction * -reach), new Direction3D(direction));
+            selectorLine.ClearResults();
+            selectorLine.SetCurrentLine(line, 2 * reach);
+            if (tree.Select(selectorLine) > 0)
+            {
+                // A line through an edge or a vertex can't be read; one through it at the point means the point is on
+                // the boundary there
+                for (int i = 1; i <= selectorLine.GetNbVertParam(); i++)
+                {
+                    selectorLine.GetVertParam(i, out _, out double at);
+                    if (Math.Abs(at - reach) <= tol + confusion)
+                    {
+                        return 2;
+                    }
+                }
+                for (int i = 1; i <= selectorLine.GetNbEdgeParam(); i++)
+                {
+                    selectorLine.GetEdgeParam(i, out _, out _, out double at);
+                    if (Math.Abs(at - reach) <= tol + confusion)
+                    {
+                        return 2;
+                    }
+                }
+                continue;
+            }
+
+            double nearest = double.PositiveInfinity;
+            int state = 0;
+            bool clean = true;
+            foreach (Face face in faces)
+            {
+                CurveSurfaceIntersector intersector = solidExplorer.Intersector(face);
+                intersector.Perform(line, 0, 2 * reach);
+                if (!intersector.IsDone)
+                {
+                    clean = false;
+                    break;
+                }
+
+                for (int i = 1; i <= intersector.PntCount; i++)
+                {
+                    double w = intersector.WParameter(i) - reach;
+                    TransitionOnCurve tran = intersector.Transition(i);
+                    if (intersector.State(i) != In || tran == TransitionOnCurve.Tangent)
+                    {
+                        clean = false;
+                        break;
+                    }
+
+                    if (Math.Abs(w) <= tol)
+                    {
+                        _face = face;
+                        return 2;
+                    }
+
+                    int implied = 0;
+                    Trans(w, ref tran, ref implied);
+                    if (Math.Abs(w) < nearest - confusion)
+                    {
+                        (nearest, state) = (Math.Abs(w), implied);
+                        _face = face;
+                    }
+                    else if (Math.Abs(w) <= nearest + confusion && implied != state)
+                    {
+                        // As near both ways and saying different things: not this line
+                        clean = false;
+                        break;
+                    }
+                }
+
+                if (!clean)
+                {
+                    break;
+                }
+            }
+
+            if (clean)
+            {
+                // No crossing: the line misses the solid, so the point is outside it
+                int decided = state == 0 ? 4 : state;
+                if (analytic)
+                {
+                    return decided;
+                }
+
+                // A face whose crossings are found on its polyhedron could hide one from a line: three clean lines must
+                // agree, which they do only where none hid a crossing or all hid one alike
+                agreed.Add(decided);
+                if (agreed.Count == 3)
+                {
+                    return agreed.All(a => a == agreed[0]) ? agreed[0] : 5;
+                }
+            }
+        }
+
+        return 5;
     }
 
     private static void Trans(double parmin, ref TransitionOnCurve tran, ref int state)
