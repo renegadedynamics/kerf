@@ -422,6 +422,9 @@ public static class MeasureOperations
         return new BoundingBox(new Point3D(xMin, yMin, zMin), new Point3D(xMax, yMax, zMax));
     }
 
+    // The share of a distance its searches prove it to (PairNearest's; a point's from a face is proved closer)
+    private const double AllowanceShare = 1e-3;
+
     private static Result<DistanceResult> DistanceCore(in Shape a, in Shape b, DistanceOptions options, CancellationToken cancellationToken)
     {
         cancellationToken = Cancellation.Effective(cancellationToken);
@@ -458,10 +461,20 @@ public static class MeasureOperations
                                                Kind(typeB), calc.SupportOnShape2(i), Parameters(calc, i, typeB, first: false)));
         }
 
-        var result = new DistanceResult { Value = calc.Value(), Solutions = solutions.MoveToImmutable(), IsInnerSolution = calc.InnerSolution() };
-        // Kerf (decision 10602): a face searched only so far leaves the value unproved by what it left
+        // Kerf (decision 10715): the solutions kept are those within the deflection of the least; the nearest first, so that
+        // the first pair's points are the value's (a vertex 5.7e-8 from a point on its edge came first, the value 0)
+        var ordered = solutions.MoveToImmutable().OrderBy(s => s.OnA.DistanceTo(s.OnB)).ToImmutableArray();
+
+        // Kerf (decision 10709): the searches prove the least to within the deflection or a thousandth of the distance
         double tolerance = Math.Max(options.Deflection, Tolerances.Confusion);
-        if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - tolerance)
+        double allowance = Math.Max(tolerance, AllowanceShare * calc.Value());
+        var result = new DistanceResult
+        {
+            Value = calc.Value(), Solutions = ordered, IsInnerSolution = calc.InnerSolution(), Allowance = allowance,
+        };
+
+        // Kerf (decision 10602): a face searched only so far leaves the value unproved by what it left
+        if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - allowance)
         {
             double lower = calc.UnprovenBelow;
             var warning = Diagnostic.Warning(DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,

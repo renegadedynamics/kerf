@@ -130,7 +130,8 @@ public class MeasurementTests
         Assert.True(main.Common(part).Value.Shape.IntegrateVolume() > 2);
 
         DistanceResult distance = main.Distance(part).Value;
-        Assert.Equal(0, distance.Value);
+        // A pair on the crossing found by the analytic forms (decision 10708) is a rounding off zero, as a touch's is
+        Assert.Equal(0, distance.Value, 12);
         DistanceSolution solution = Assert.Single(distance.Solutions);
         Assert.Equal(SupportKind.Face, solution.SupportA);
         Assert.Equal(SupportKind.Face, solution.SupportB);

@@ -164,6 +164,14 @@ public sealed record DistanceResult
 
     /// <summary>True if one shape is a solid and the other is wholly or partly inside it: the distance is then zero.</summary>
     public bool IsInnerSolution { get; init; }
+
+    /// <summary>
+    /// How far below <see cref="Value"/> the least distance may be: the value is proved the least to within this, the
+    /// deflection or a thousandth of the value, whichever is more. Compare a clearance with it, not with zero: a value of
+    /// 0.05 with an allowance of 0.00005 is a clearance of at least 0.04995. Where the search couldn't prove even this,
+    /// the result carries the warning <c>measurement.distance-unproven</c>, whose <c>lower</c> is the bound it did prove.
+    /// </summary>
+    public double Allowance { get; init; }
 }
 
 /// <summary>A pair of closest points, with the sub-shapes they lie on and their parameters there.</summary>

@@ -67,7 +67,7 @@ internal static class FaceNearest
         try
         {
             Offset? offset = null;
-            if (PoleBounds.Of(face) is not { } poles)
+            if (PoleBounds.OfAny(face) is not { } poles)
             {
                 // An offset surface is bounded through the surface it is offset from
                 if (PoleBounds.OfOffsetBasis(face) is not var (basisPoles, basis, distance))
