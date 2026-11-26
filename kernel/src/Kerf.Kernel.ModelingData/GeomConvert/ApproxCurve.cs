@@ -81,10 +81,11 @@ internal sealed class ApproxCurve
         }
     }
 
-    private bool _isDone;
     private bool _hasResult;
+    private bool _occtDone; // Kerf: AdvApprox's own "done" and figure, for the oracle's comparison with OCCT only
+    private double _occtError;
     private BSplineCurve3D? _bSplCurve;
-    private double _maxError;
+    private double _deviation = double.PositiveInfinity;
     private double _tolerance; // Kerf: the tolerance asked, for IsWithin
 
     /// <summary>
@@ -124,7 +125,6 @@ internal sealed class ApproxCurve
         curve.Intervals(CutPnts_C3, C3);
         PrefAndRec cutTool = new(CutPnts_C2, CutPnts_C3);
 
-        _maxError = 0;
         _tolerance = tol3d;
 
         GeomConvert_ApproxCurve_Eval ev = new(curve, first, last);
@@ -142,8 +142,8 @@ internal sealed class ApproxCurve
                                                 ev,
                                                 cutTool);
 
-        _isDone = approx.IsDone;
         _hasResult = approx.HasResult;
+        _occtDone = approx.IsDone;
 
         if (_hasResult)
         {
@@ -153,7 +153,8 @@ internal sealed class ApproxCurve
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _bSplCurve = new BSplineCurve3D(poles, knots, mults, degree);
-            _maxError = approx.MaxError(3, 1);
+            _occtError = approx.MaxError(3, 1);
+            _deviation = Math.Max(_occtError, FitDeviation.Of(curve, _bSplCurve));
         }
     }
 
@@ -170,27 +171,33 @@ internal sealed class ApproxCurve
     // The result without freezing it, for ported code that discards this object (GeomConvert's statics).
     internal BSplineCurve3D? InternalCurve() => _bSplCurve;
 
-    /// <summary>Whether the approximation is within the required tolerance.</summary>
-    public bool IsDone => _isDone;
-
     /// <summary>Whether the approximation has a result, not necessarily within the required tolerance.</summary>
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11303): whether there is an approximation and its own largest error is within the tolerance asked.
-    /// <see cref="IsDone"/> isn't that: AdvApprox reports done when it stopped cutting, and an offset curve approximated
-    /// within 1e-7 in 100 segments of degree 9 came back done, its error 0.238.
+    /// Kerf (decision 11306): whether there is an approximation and its measured deviation (<see cref="Deviation"/>) is
+    /// within the tolerance asked. AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
+    /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
-    public bool IsWithin => _hasResult && _maxError <= _tolerance;
+    public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
-    /// <summary>The largest distance between the curve and its approximation (0 without an approximation).</summary>
-    public double MaxError() => _maxError;
+    /// <summary>
+    /// Kerf (decision 11306): how far the approximation is from what it stands for, measured densely at the same
+    /// parameter (<see cref="FitDeviation"/>), or AdvApprox's own figure where that is larger; infinity without one.
+    /// </summary>
+    public double Deviation => _deviation;
+
+    /// <summary>
+    /// AdvApprox's own "done" and error, as OCCT's <c>IsDone</c> and <c>MaxError</c> give them: for comparing the port with
+    /// OCCT only, never for whether the approximation is within its tolerance (<see cref="IsWithin"/>; decision 11306).
+    /// </summary>
+    internal (bool Done, double Error) Occt => (_occtDone, _occtError);
 
     /// <summary>Writes the maximum error.</summary>
     public void Dump(TextWriter o)
     {
         o.Write("******* Dump of ApproxCurve *******" + '\n');
-        o.Write("*******Error   " + MaxError().ToString(CultureInfo.InvariantCulture) + '\n');
+        o.Write("*******Error   " + Deviation.ToString(CultureInfo.InvariantCulture) + '\n');
     }
 
     /// <summary>What <see cref="Dump"/> writes.</summary>

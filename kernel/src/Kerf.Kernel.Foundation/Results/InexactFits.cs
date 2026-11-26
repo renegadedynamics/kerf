@@ -12,7 +12,9 @@ namespace Kerf;
 /// <remarks>
 /// A scope of an ambient setting, as <see cref="Cancellation"/> is (decision 2076): it flows into the parallel loops and
 /// tasks started inside it, and a report reaches every scope open on the flow, so an operation run inside another warns,
-/// and so does the outer one. A report made outside every scope is dropped: the routine's result is OCCT's either way.
+/// and so does the outer one. A report made outside every scope isn't dropped (decision 11306): it throws
+/// <see cref="Kerf.Engine.Foundation.InexactFitException"/>, failing what was running rather than return a result further
+/// off than asked with nothing said.
 /// </remarks>
 internal static class InexactFits
 {
@@ -63,15 +65,27 @@ internal static class InexactFits
 
     /// <summary>
     /// Reports an approximation of <paramref name="what"/> kept <paramref name="largest"/> from it where it was asked for
-    /// <paramref name="tolerance"/>, to every scope open on this flow.
+    /// <paramref name="tolerance"/>, to every scope open on this flow; with none open, throws
+    /// <see cref="Kerf.Engine.Foundation.InexactFitException"/> (decision 11306).
     /// </summary>
     public static void Report(double largest, double tolerance, string what)
     {
-        for (var scope = AmbientScope<Recorder>.Live(Innermost.Value); scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))
+        var innermost = AmbientScope<Recorder>.Live(Innermost.Value);
+        if (innermost is null)
+        {
+            throw new Kerf.Engine.Foundation.InexactFitException(Diagnostic.Error(Code, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"An approximation of {what} would be kept {largest:G3} from it, past its tolerance of {tolerance:G3}, with no exact form to fall back on, and nothing to say so: it isn't returned."))
+                .WithValue("largest", largest).WithValue("tolerance", tolerance));
+        }
+
+        for (var scope = innermost; scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))
         {
             scope.Value.Add(largest, tolerance, what);
         }
     }
+
+    // geometry.conversion-inexact, as GeometryOperations.ConversionInexact names it
+    private static readonly DiagnosticCode Code = new("geometry.conversion-inexact");
 
     /// <summary>What <see cref="Watch"/> returns: its recorder, and disposing it ends the scope.</summary>
     public readonly struct Scope : IDisposable

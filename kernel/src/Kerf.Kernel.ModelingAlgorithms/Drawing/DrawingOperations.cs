@@ -101,7 +101,7 @@ public static class DrawingOperations
         {
             throw;
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException || e is InexactFitException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<LineDrawing>.Failure(OperationDiagnostics.FromException(e));

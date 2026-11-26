@@ -84,10 +84,9 @@ internal sealed class ApproxCurve2D
         }
     }
 
-    private bool _isDone;
     private bool _hasResult;
     private BSplineCurve2D? _bSplCurve;
-    private double _maxError;
+    private double _deviation = double.PositiveInfinity;
     private double _tolerance; // Kerf: the tolerance asked, for IsWithin
 
     /// <summary>
@@ -127,7 +126,6 @@ internal sealed class ApproxCurve2D
         curve.Intervals(CutPnts_C3, C3);
         PrefAndRec cutTool = new(CutPnts_C2, CutPnts_C3);
 
-        _maxError = 0;
         _tolerance = tol2d;
 
         Geom2dConvert_ApproxCurve_Eval ev = new(curve, first, last);
@@ -145,7 +143,6 @@ internal sealed class ApproxCurve2D
                                                 ev,
                                                 cutTool);
 
-        _isDone = approx.IsDone;
         _hasResult = approx.HasResult;
 
         if (_hasResult)
@@ -156,7 +153,7 @@ internal sealed class ApproxCurve2D
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _bSplCurve = new BSplineCurve2D(poles, knots, mults, degree);
-            _maxError = approx.MaxError(2, 1);
+            _deviation = Math.Max(approx.MaxError(2, 1), FitDeviation.Of(curve, _bSplCurve).Distance);
         }
     }
 
@@ -173,27 +170,27 @@ internal sealed class ApproxCurve2D
     // The result without freezing it, for ported code that discards this object (Geom2dConvert's statics).
     internal BSplineCurve2D? InternalCurve() => _bSplCurve;
 
-    /// <summary>Whether the approximation is within the required tolerance.</summary>
-    public bool IsDone => _isDone;
-
     /// <summary>Whether the approximation has a result, not necessarily within the required tolerance.</summary>
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11303): whether there is an approximation and its own largest error is within the tolerance asked.
-    /// <see cref="IsDone"/> isn't that: AdvApprox reports done when it stopped cutting, and an offset curve approximated
-    /// within 1e-7 in 100 segments of degree 9 came back done, its error 0.238.
+    /// Kerf (decision 11306): whether there is an approximation and its measured deviation (<see cref="Deviation"/>) is
+    /// within the tolerance asked. AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
+    /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
-    public bool IsWithin => _hasResult && _maxError <= _tolerance;
+    public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
-    /// <summary>The largest distance between the curve and its approximation (0 without an approximation).</summary>
-    public double MaxError() => _maxError;
+    /// <summary>
+    /// Kerf (decision 11306): how far the approximation is from what it stands for, measured densely at the same
+    /// parameter (<see cref="FitDeviation"/>), or AdvApprox's own figure where that is larger; infinity without one.
+    /// </summary>
+    public double Deviation => _deviation;
 
     /// <summary>Writes the maximum error.</summary>
     public void Dump(TextWriter o)
     {
         o.Write("******* Dump of ApproxCurve *******" + '\n');
-        o.Write("******* Error   " + MaxError().ToString(CultureInfo.InvariantCulture) + '\n');
+        o.Write("******* Error   " + Deviation.ToString(CultureInfo.InvariantCulture) + '\n');
     }
 
     /// <summary>What <see cref="Dump"/> writes.</summary>

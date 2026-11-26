@@ -55,9 +55,10 @@ public class InexactFitTests
         OffsetCurve3D curve = Offset();
         var (a, b) = (curve.FirstParameter, curve.LastParameter);
         var occt = new ApproxCurve(new TrimmedCurve3D(curve, a, b), 1e-7, C2, 100, 9);
-        Assert.True(occt.IsDone);
+        Assert.True(occt.Occt.Done);
         Assert.False(occt.IsWithin);
-        Assert.InRange(occt.MaxError(), 0.1, 0.3);
+        Assert.InRange(occt.Occt.Error, 0.1, 0.3);
+        Assert.True(occt.Deviation >= occt.Occt.Error);
         using InexactFits.Scope fits = InexactFits.Watch();
         BSplineCurve3D fit = ShapeConstruct.InternalConvertCurveToBSpline(curve, a, b, 1e-7, C2, 100, 9)!;
         Assert.True(Densely(curve, fit, a, b) <= 1e-7, $"{Densely(curve, fit, a, b)} off");
@@ -115,8 +116,10 @@ public class InexactFitTests
             Assert.Equal(3, outer.Recorded.Count);
         }
 
-        // Outside every scope a report is dropped
-        InexactFits.Report(1, 0.1, "an offset curve");
+        // Outside every scope a report isn't dropped: it fails what was running, with the code and the figures (decision 11306)
+        var thrown = Assert.Throws<Kerf.Engine.Foundation.InexactFitException>(() => InexactFits.Report(1, 0.1, "an offset curve"));
+        Assert.Equal("geometry.conversion-inexact", thrown.Diagnostic.Code.Value);
+        Assert.True(thrown.Diagnostic.TryGetValue("largest", out double largest) && largest == 1);
     }
 
     [Fact]

@@ -481,8 +481,8 @@ public class Geom2dConvertTests
         OffsetCurve2D anOffset = new(aC, 0.2);
         ApproxCurve2D anApprox = new(anOffset, 1e-5, C2, 50, 9);
         Assert.True(anApprox.HasResult);
-        Assert.True(anApprox.IsDone);
-        Assert.True(anApprox.MaxError() < 1e-5);
+        Assert.True(anApprox.IsWithin);
+        Assert.True(anApprox.Deviation < 1e-5);
         BSplineCurve2D aResult = anApprox.Curve()!;
         Assert.True(aResult.IsFrozen);
         Assert.Same(aResult, anApprox.Curve());

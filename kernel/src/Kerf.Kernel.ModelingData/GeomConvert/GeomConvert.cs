@@ -318,7 +318,7 @@ internal static class GeomConvert
                     // tolerance too; the operation running this says so (geometry.conversion-inexact)
                     if (!apprCOffs.IsWithin)
                     {
-                        global::Kerf.InexactFits.Report(apprCOffs.MaxError(), tol3d, "an offset curve");
+                        global::Kerf.InexactFits.Report(apprCOffs.Deviation, tol3d, "an offset curve");
                     }
                 }
                 else
@@ -388,7 +388,7 @@ internal static class GeomConvert
                     // tolerance too; the operation running this says so (geometry.conversion-inexact)
                     if (!apprCOffs.IsWithin)
                     {
-                        global::Kerf.InexactFits.Report(apprCOffs.MaxError(), tol3d, "an offset curve");
+                        global::Kerf.InexactFits.Report(apprCOffs.Deviation, tol3d, "an offset curve");
                     }
                 }
                 else

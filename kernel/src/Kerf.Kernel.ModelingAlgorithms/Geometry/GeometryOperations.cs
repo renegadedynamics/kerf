@@ -269,18 +269,29 @@ public static partial class GeometryOperations
             {
                 if (!options.ForceApproximation)
                 {
+                    // Kerf (decision 11306): GeomConvert's conversion is exact but for an offset curve, which it
+                    // approximates within a fixed 1e-4 and keeps, reporting where it misses: a conversion that reported
+                    // anything isn't exact, and is approximated within the tolerance asked below
+                    using InexactFits.Scope inexact = InexactFits.Watch();
                     try
                     {
-                        return GeomConvert.CurveToBSplineCurve(source, options.Parametrization switch
+                        if (!IsOffset(source))
                         {
-                            ConicParametrization.QuasiAngular => ParameterisationType.QuasiAngular,
-                            ConicParametrization.RationalC1 => ParameterisationType.RationalC1,
-                            _ => ParameterisationType.TgtThetaOver2,
-                        });
+                            BSplineCurve3D converted = GeomConvert.CurveToBSplineCurve(source, options.Parametrization switch
+                            {
+                                ConicParametrization.QuasiAngular => ParameterisationType.QuasiAngular,
+                                ConicParametrization.RationalC1 => ParameterisationType.RationalC1,
+                                _ => ParameterisationType.TgtThetaOver2,
+                            });
+                            if (inexact.Recorded.Count == 0)
+                            {
+                                return converted;
+                            }
+                        }
                     }
                     catch (Exception caught) when (Refusal.IsFailure(caught))
                     {
-                        // Not convertible exactly (an offset curve, an untrimmed line): approximate
+                        // Not convertible exactly (an untrimmed line): approximate
                     }
                 }
                 if (source.Range.IsInfinite)
@@ -513,6 +524,9 @@ public static partial class GeometryOperations
             return check.IsPlanar;
         }
     }
+
+    // Kerf (decision 11306): an offset curve, or one trimmed from one, which has no exact B-spline
+    private static bool IsOffset(Curve3D curve) => (curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve) is OffsetCurve3D;
 
     private static void CheckDegrees(ApproximationOptions options)
     {

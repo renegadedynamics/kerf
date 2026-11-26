@@ -276,7 +276,7 @@ public sealed record Diagnostic
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static bool IsKernelFailure(Exception exception) =>
         Kerf.Engine.Foundation.Refusal.IsFailure(exception) || exception is Kerf.Engine.Foundation.UnconfirmedMeasureException
-        || exception is Kerf.Engine.Foundation.UndecidedPointException;
+        || exception is Kerf.Engine.Foundation.UndecidedPointException || exception is Kerf.Engine.Foundation.InexactFitException;
 
     /// <summary>
     /// Whether an exception is one of the kernel's argument exceptions: an <see cref="ArgumentException"/> (or

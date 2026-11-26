@@ -20,9 +20,10 @@
 - Tests only: the reliability tests' scenarios and the corpus's cases, each run in a process of its own, end when the
   test process that started them has gone, so a case that spins isn't left running after a killed run (decision 11304).
 - **Breaking: `DistanceResult.Allowance` is what the method that settled the distance proves** (decision 11305): the
-  deflection (1e-7 by default) where the near pairs are settled in closed form (planes, lines and circles, spheres,
-  cylinders by their axes, coaxial cylinders and cones, a point against a face), and up to a thousandth of the value only
-  where a search proves only that share (free-form faces, spline edges). It was a thousandth of the value whatever
+  deflection (1e-7 by default), or twice the classifier's margin (2e-7) where a solid is measured, where the near pairs
+  are settled in closed form (planes, lines and circles but skew circles, spheres, cylinders by their axes, coaxial
+  cylinders and cones, a point against a face), and up to a thousandth of the value where a search or an iteration
+  proves only that share (free-form faces, spline edges, most pairs with a cone, two skew circles). It was a thousandth of the value whatever
   settled it, so a pin 0.2 inside a hole, exactly, was 0.2 give or take 0.0002. **What a caller does:** nothing, unless
   it relied on the allowance being at least a thousandth: a clearance compared with the allowance is now decided where
   it is exact.
@@ -30,3 +31,10 @@
   outside, at any tolerance, so `Solid.IsInside` was false there and a vertex there was its distance to the side from the
   cone, not 0. Where every line the classifier tries from a point fails, it now tries lines in fixed directions, and a
   point none of them decides is undecided (`measurement.classification-unknown`), never outside.
+- **Breaking: an approximation kept past its tolerance with nothing to say so fails** (decision 11306): the kernel's
+  approximators now measure their fit densely and keep it only within its tolerance by that measure, falling back to the
+  exact form where there is one; where there is none, the operation warns `geometry.conversion-inexact`, and a routine
+  run outside any operation that watches for it fails with that code rather than return the fit unsaid.
+  `GeometryOperations.ToBSpline` with its default options approximated an offset curve within a fixed 1e-4 whatever the
+  tolerance asked (6.4e-5 off for 1e-7); it now comes within the tolerance or fails. **What a caller does:** expect
+  `geometry.conversion-inexact` as a failure where it was a silent loss of accuracy; none of the suites meets it.

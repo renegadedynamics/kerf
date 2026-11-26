@@ -249,10 +249,9 @@ internal sealed class ApproxSurface
         }
     }
 
-    private bool _isDone;
     private bool _hasResult;
     private BSplineSurface? _bSplSurf;
-    private double _maxError;
+    private double _deviation = double.PositiveInfinity;
     private double _tolerance; // Kerf: the tolerance asked, for IsWithin
 
     /// <summary>
@@ -365,18 +364,17 @@ internal sealed class ApproxSurface
                                                 pUDec,
                                                 pVDec);
 
-        // OCCT: AdvApp2Var's maximum error is underestimated (mma2ce1_, occt-issues.md)
-        _maxError = approx.MaxError(3, 1);
         _bSplSurf = approx.Surface(1);
-        _isDone = approx.IsDone;
         _hasResult = approx.HasResult;
+        // OCCT: AdvApp2Var's maximum error is underestimated (mma2ce1_, occt-issues.md), so it's measured (decision 11306)
+        if (_hasResult && _bSplSurf is not null)
+        {
+            _deviation = Math.Max(approx.MaxError(3, 1), FitDeviation.Of(surf, _bSplSurf));
+        }
     }
 
     /// <summary>The B-spline surface of the approximation (frozen: AdvApp2Var's own, decision 197).</summary>
     public BSplineSurface? Surface() => _bSplSurf;
-
-    /// <summary>Whether the approximation is within the required tolerance.</summary>
-    public bool IsDone => _isDone;
 
     /// <summary>
     /// Whether the approximation has a result, not necessarily within the required tolerance or with the wished
@@ -385,17 +383,18 @@ internal sealed class ApproxSurface
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11303): whether there is an approximation and its own largest error is within the tolerance asked.
-    /// <see cref="IsDone"/> isn't that: AdvApprox reports done when it stopped cutting, and a curve's approximation came back done 2 million
-    /// times past its tolerance (an offset curve within 1e-7 in 100 segments of degree 9, its error 0.238).
+    /// Kerf (decision 11306): whether there is an approximation and its measured deviation (<see cref="Deviation"/>) is
+    /// within the tolerance asked. AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
+    /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
-    public bool IsWithin => _hasResult && _maxError <= _tolerance;
+    public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
     /// <summary>
-    /// The largest distance between the surface and its approximation, as AdvApp2Var estimates it (an underestimate,
-    /// see occt-issues.md).
+    /// Kerf (decision 11306): how far the approximation is from the surface, measured densely over its spans
+    /// (<see cref="FitDeviation"/>), or AdvApp2Var's own figure (an underestimate, occt-issues.md) where that is larger;
+    /// infinity without one.
     /// </summary>
-    public double MaxError() => _maxError;
+    public double Deviation => _deviation;
 
     /// <summary>Writes whether there is a result, and its maximum error.</summary>
     public void Dump(TextWriter o)
@@ -407,7 +406,7 @@ internal sealed class ApproxSurface
         }
         else
         {
-            o.Write("Result max error :" + _maxError.ToString(CultureInfo.InvariantCulture) + '\n');
+            o.Write("Result max error :" + _deviation.ToString(CultureInfo.InvariantCulture) + '\n');
         }
 
         o.Write('\n');

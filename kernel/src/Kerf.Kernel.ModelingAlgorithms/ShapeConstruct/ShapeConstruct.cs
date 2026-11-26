@@ -120,11 +120,8 @@ internal static partial class ShapeConstruct
 
         // OCCT's approximation, or with none its conversion, itself an approximation of an offset curve (to 1e-4)
         BSplineCurve3D kept = approx.HasResult ? approx.InternalCurve()! : global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(trimmed, QuasiAngular);
-        double strays = global::Kerf.Geometry.CheckedApproximation.Strays(trimmed, kept);
-        if (approx.HasResult)
-        {
-            strays = Max(strays, approx.MaxError());
-        }
+        // Its deviation measured, as the approximation's own is (decision 11306)
+        double strays = approx.HasResult ? approx.Deviation : global::Kerf.Geometry.CheckedApproximation.Strays(trimmed, kept);
         if (strays > tol3d)
         {
             InexactFits.Report(strays, tol3d, "an offset curve");
@@ -277,8 +274,8 @@ internal static partial class ShapeConstruct
             {
                 Continuity cont = (Continuity)cnt;
                 ApproxSurface approx = new(surface, tol3d / 2, cont, cont, maxDegree, maxDegree, maxSegments, 0);
-                bool done = approx.IsDone;
-                if (approx.MaxError() <= tol3d && done)
+                // Kerf (decision 11306): its measured deviation, not AdvApp2Var's "done" and underestimate
+                if (approx.HasResult && approx.Deviation <= tol3d)
                 {
                     return approx.Surface();
                 }
@@ -288,12 +285,8 @@ internal static partial class ShapeConstruct
                     {
                         errSpl = approx.Surface();
                         // Kerf (decision 11303): kept past its tolerance, as OCCT does, the surface having no exact form here
-                        // (an offset or another surface approximated); the operation running this says so. One its own
-                        // figure puts within the tolerance, though not done, is within by the only measure there is
-                        if (approx.MaxError() > tol3d)
-                        {
-                            InexactFits.Report(approx.MaxError(), tol3d, "a surface");
-                        }
+                        // (an offset or another surface approximated); the operation running this says so
+                        InexactFits.Report(approx.Deviation, tol3d, "a surface");
                     }
                     break;
                 }

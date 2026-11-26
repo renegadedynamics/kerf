@@ -57,6 +57,12 @@ internal static partial class FailureDiagnostics
             return unconfirmed.Diagnostic;
         }
 
+        if (exception is InexactFitException inexact)
+        {
+            // An approximation kept past its tolerance with nothing watching says so with its own code (decision 11306)
+            return inexact.Diagnostic;
+        }
+
         if (exception is UndecidedPointException undecided)
         {
             // A point the classifier couldn't decide says so with its own code (decision 9501)

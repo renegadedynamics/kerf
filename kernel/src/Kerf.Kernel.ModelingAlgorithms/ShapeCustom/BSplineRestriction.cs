@@ -798,9 +798,9 @@ internal class BSplineRestriction : CustomModification
                         Continuity contU = IntegerToGeomAbsShape(cu);
 
                         ApproxSurface approx = new ApproxSurface(surf, tol3d, contU, contV, maxDeg, maxDeg, maxSeg, 0);
-                        bool done = approx.IsDone;
-                        newTol = approx.MaxError();
-                        if (approx.MaxError() <= _tol3d && done)
+                        // Kerf (decision 11306): its measured deviation, not AdvApp2Var's "done" and underestimate
+                        newTol = approx.Deviation;
+                        if (approx.HasResult && approx.Deviation <= _tol3d)
                         {
                             nbOfSpan = (approx.Surface()!.UKnotCount - 1) * (approx.Surface()!.VKnotCount - 1);
                             s = approx.Surface();
@@ -823,7 +823,7 @@ internal class BSplineRestriction : CustomModification
                             }
                             _convert = true;
                             _nbOfSpan = _nbOfSpan + nbOfSpan;
-                            _surfaceError = Max(_surfaceError, approx.MaxError());
+                            _surfaceError = Max(_surfaceError, approx.Deviation);
                             if (Math.Abs(shiftU) > global::Kerf.Engine.Foundation.Precision.PConfusion())
                             {
                                 NCollection_Array1<double> uknots = new(bsc.InternalUKnots());
@@ -1234,14 +1234,14 @@ internal class BSplineRestriction : CustomModification
                     {
                         Continuity cont = IntegerToGeomAbsShape(aC);
                         ApproxCurve anApprox = new ApproxCurve(curve1, _tol3d, cont, maxSeg, maxDeg);
-                        bool done = anApprox.IsDone;
+                        bool done = anApprox.IsWithin; // Kerf (decision 11306): measured, not AdvApprox's "done"
                         c = anApprox.InternalCurve();
                         // OCCT: dereferences the curve, null when the approximation has no result (an access
                         // violation natively, caught as a failure: decision 917)
                         int nbseg = ((BSplineCurve3D)c!).KnotCount - 1;
                         int degC = ((BSplineCurve3D)c).Degree;
                         if (_deg
-                            && ((degC > maxDeg) || !done || (anApprox.MaxError() >= Max(tolCur, _tol3d))))
+                            && ((degC > maxDeg) || !done || (anApprox.Deviation >= Max(tolCur, _tol3d))))
                         {
                             if (maxSeg < _parameters.GMaxSeg())
                             {
@@ -1263,7 +1263,7 @@ internal class BSplineRestriction : CustomModification
                         }
                         if (!_deg
                             && ((nbseg > _parameters.GMaxSeg()) || !done
-                                || (anApprox.MaxError() >= Max(tolCur, _tol3d))))
+                                || (anApprox.Deviation >= Max(tolCur, _tol3d))))
                         {
                             if (maxDeg < _parameters.GMaxDegree())
                             {
@@ -1282,8 +1282,14 @@ internal class BSplineRestriction : CustomModification
                             }
                         }
                         _convert = true;
-                        tolCur = anApprox.MaxError();
-                        _curve3dError = Max(_curve3dError, anApprox.MaxError());
+                        tolCur = anApprox.Deviation;
+                        _curve3dError = Max(_curve3dError, anApprox.Deviation);
+                        // Kerf (decision 11306): the edge's tolerance takes the deviation, honestly; past the tolerance
+                        // asked, the operation says so too
+                        if (anApprox.Deviation > _tol3d)
+                        {
+                            InexactFits.Report(anApprox.Deviation, _tol3d, "a curve");
+                        }
                         return true;
                     }
                 }
@@ -1630,7 +1636,7 @@ internal class BSplineRestriction : CustomModification
                     for (int j = 1; j <= 2; j++)
                     {
                         ApproxCurve2D anApprox = new ApproxCurve2D(curve1, _tol2d, cont, maxSeg, maxDeg);
-                        bool done = anApprox.IsDone;
+                        bool done = anApprox.IsWithin; // Kerf (decision 11306): measured, not AdvApprox's "done"
                         c = anApprox.InternalCurve();
                         // OCCT: dereferences the curve, null when the approximation has no result (an access
                         // violation natively, caught as a failure: decision 917)
@@ -1638,7 +1644,7 @@ internal class BSplineRestriction : CustomModification
                         int degC = ((BSplineCurve2D)c).Degree;
 
                         if (_deg
-                            && ((degC > maxDeg) || !done || (anApprox.MaxError() >= Max(_tol2d, tolCur))))
+                            && ((degC > maxDeg) || !done || (anApprox.Deviation >= Max(_tol2d, tolCur))))
                         {
                             if (maxSeg < _parameters.GMaxSeg())
                             {
@@ -1659,7 +1665,7 @@ internal class BSplineRestriction : CustomModification
                         }
 
                         if (!_deg
-                            && ((nbseg >= maxSeg) || !done || (anApprox.MaxError() >= Max(_tol2d, tolCur))))
+                            && ((nbseg >= maxSeg) || !done || (anApprox.Deviation >= Max(_tol2d, tolCur))))
                         {
                             if (maxDeg < _parameters.GMaxDegree())
                             {
@@ -1678,8 +1684,13 @@ internal class BSplineRestriction : CustomModification
                             }
                         }
                         _convert = true;
-                        tolCur = anApprox.MaxError();
-                        _curve2dError = Max(_curve2dError, anApprox.MaxError());
+                        tolCur = anApprox.Deviation;
+                        _curve2dError = Max(_curve2dError, anApprox.Deviation);
+                        // Kerf (decision 11306): past the tolerance asked, the operation says so
+                        if (anApprox.Deviation > _tol2d)
+                        {
+                            InexactFits.Report(anApprox.Deviation, _tol2d, "a curve on a surface");
+                        }
                         return true;
                     }
                 }

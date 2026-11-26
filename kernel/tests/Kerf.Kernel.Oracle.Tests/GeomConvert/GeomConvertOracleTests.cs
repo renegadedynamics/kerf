@@ -490,10 +490,10 @@ public class GeomConvertOracleTests(ITestOutputHelper output)
             }
 
             using N.GeomConvert_ApproxCurve aNOwned = aN!;
-            anOracle.Same(aN!.IsDone(), aP!.IsDone, aWhat + " IsDone");
+            anOracle.Same(aN!.IsDone(), aP!.Occt.Done, aWhat + " IsDone");
             anOracle.Same(aN.HasResult(), aP.HasResult, aWhat + " HasResult");
-            anOracle.Same(aN.MaxError(), aP.MaxError(), aWhat + " MaxError");
-            aNbDone += aP.IsDone ? 1 : 0;
+            anOracle.Same(aN.MaxError(), aP.Occt.Error, aWhat + " MaxError");
+            aNbDone += aP.Occt.Done ? 1 : 0;
             if (!aP.HasResult)
             {
                 aNbNoResult++;
