@@ -107,7 +107,7 @@ public class HistoryCostTests
     {
         // The review's case (decision 32713): each query had indexed every sub-shape of the part again, about seven times
         // what it cost when the lineage held a dictionary. Now each kind is indexed once, kept weakly, and made-by makes
-        // nothing a sub-shape whose maker is known. The bounds are about twice what 0.9.0 allocated
+        // nothing a sub-shape whose maker is known. The bounds are about twice what the base allocated
         var (plate, rounded) = Holed();
         var faces = rounded.Faces();
         int subs = rounded.Faces().Count + rounded.Edges().Count + rounded.Vertices().Count;
