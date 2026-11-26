@@ -128,6 +128,8 @@ internal static class FaceNearest
         // search doesn't settle, and says so.
         private readonly SurfaceAdaptorBase _searched;
         private readonly double _shift;
+        // The searched surface's axis where it is a revolution, whose poles' box holds only its curve
+        private readonly Axis3D? _axis;
         private readonly FaceClassifier _classifier = new();
         private int _boxes;
 
@@ -143,6 +145,7 @@ internal static class FaceNearest
             _face = face;
             _surface = new FaceSurfaceAdaptor(face, false);
             (_searched, _shift) = offset is null ? (_surface, 0.0) : (offset.Basis, Math.Abs(offset.Distance));
+            _axis = _searched.GetType() == SurfaceKind.SurfaceOfRevolution ? _searched.AxeOfRevolution() : null;
             _point = point;
             _tolerance = tolerance;
             _faceTolerance = Tool.Tolerance(face);
@@ -259,6 +262,35 @@ internal static class FaceNearest
 
         private static double Mod(double x, double m) => x - m * Math.Floor(x / m);
 
+        // For a revolution the poles' box holds only its curve, at u = 0: the surface is that box turned about the axis.
+        // A point of it is at a height along the axis within the box's corners' heights, and no further from the axis than
+        // its furthest corner (the distance from the axis is convex); so the point is at least as far from the surface as,
+        // in its own meridian plane, from that band of heights and distances (nearer the axis than the band reaches is
+        // taken as part of it). Whatever u the box spans
+        private static double OutsideTurned(in Point3D p, in Axis3D axis, in Point3D min, in Point3D max)
+        {
+            var a = new Vector3D(axis.Direction);
+            double low = double.PositiveInfinity, high = double.NegativeInfinity, reach = 0;
+            foreach (double x in new[] { min.X, max.X })
+            {
+                foreach (double y in new[] { min.Y, max.Y })
+                {
+                    foreach (double z in new[] { min.Z, max.Z })
+                    {
+                        var r = new Vector3D(axis.Location, new Point3D(x, y, z));
+                        double h = r.Dot(a);
+                        (low, high) = (Math.Min(low, h), Math.Max(high, h));
+                        reach = Math.Max(reach, Math.Sqrt(Math.Max(0, r.Dot(r) - h * h)));
+                    }
+                }
+            }
+
+            var q = new Vector3D(axis.Location, p);
+            double height = q.Dot(a), rho = Math.Sqrt(Math.Max(0, q.Dot(q) - height * height));
+            double along = Math.Max(0, Math.Max(low - height, height - high)), across = Math.Max(0, rho - reach);
+            return Math.Sqrt(along * along + across * across);
+        }
+
         // The distance from a point to a box aligned with the axes (nothing inside it)
         private static double Outside(in Point3D p, in Point3D min, in Point3D max)
         {
@@ -370,7 +402,8 @@ internal static class FaceNearest
                 {
                     // Worked out again, with the box of the poles cut to it, which holds the surface (or its basis) there
                     (s, boundedArea) = (_poles.Over(box.U0, box.U1, box.V0, box.V1, out var hull), area);
-                    hullDistance = hull is var (min, max) ? Outside(_point, min, max) : 0;
+                    hullDistance = hull is not var (min, max) ? 0
+                        : _axis is { } axis ? OutsideTurned(_point, axis, min, max) : Outside(_point, min, max);
                 }
                 else
                 {

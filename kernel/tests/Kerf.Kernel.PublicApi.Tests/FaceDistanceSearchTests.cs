@@ -121,6 +121,30 @@ public class FaceDistanceSearchTests
     }
 
     [Fact]
+    public void A_revolution_of_a_curve_out_of_its_axis_plane_gives_its_nearest_point()
+    {
+        // The review's repro: the profile's inner poles moved 0.2 off the axis's plane, so the face is searched over its
+        // parameters, where the curve's poles' box held only the curve and was taken for the surface: 1.52176, no warning
+        Point3D[] poles = [new(0, 0, 0), new(4, 0.2, 0.2), new(0.3, 0.2, 3), new(5, 0.2, 5), new(0, 0, 6)];
+        var profile = new BSplineCurve3D(poles, [0, 0.5, 1], [4, 1, 4], 3, false, [1, 20, 1, 20, 1]);
+        Face face = Revolved(profile);
+        var point = new Point3D(-1.45837, -1.53059, 5.5763);
+        Result<DistanceResult> result = face.Distance(Vertex.At(point));
+        // The turn of a curve out of the plane: each of its points is a circle about Z at its own height and radius
+        double rho = Math.Sqrt(point.X * point.X + point.Y * point.Y), best = double.PositiveInfinity;
+        for (int i = 0; i <= 200000; i++)
+        {
+            Point3D q = profile.Evaluate(i / 200000.0);
+            double r = Math.Sqrt(q.X * q.X + q.Y * q.Y);
+            best = Math.Min(best, Math.Sqrt((rho - r) * (rho - r) + (point.Z - q.Z) * (point.Z - q.Z)));
+        }
+
+        Assert.True(result.Value.Value <= best + 1e-9, $"{result.Value.Value} is further than {best}");
+        Assert.True(result.Value.Value < 0.001);
+        Assert.Equal(result.Value.Value, result.Value.Solutions[0].OnA.DistanceTo(point), 9);
+    }
+
+    [Fact]
     public void A_face_whose_surface_cant_be_searched_says_its_distance_isnt_proved()
     {
         // An offset of a plane: OCCT samples its extrema, and its basis has no poles to bound a search by
