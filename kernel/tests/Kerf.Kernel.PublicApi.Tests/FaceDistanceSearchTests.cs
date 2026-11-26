@@ -148,15 +148,18 @@ public class FaceDistanceSearchTests
     public void A_face_whose_surface_cant_be_searched_says_its_distance_isnt_proved()
     {
         // An offset of a plane: OCCT samples its extrema, and its basis has no poles to bound a search by
-        // The square turned 45° in its plane, so its box is wider than it: the bound left, the box's distance, is below the
-        // distance (were they one, as for a square along the axes, the distance would be proved by its box, decision 10709)
-        var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 1, 0)));
+        // The plane tilted, so its box is wider than it and below the face's distance, the bound left: a square along the
+        // axes is proved by its box (decision 10709). The point is 5 off the offset plane over the face's middle, so the
+        // figure checked is the face's, inside it
+        var normal = new Direction3D(0, 0.6, 0.8);
+        var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), normal, new Direction3D(1, 0, 0)));
         Face face = ShapeFactory.FromSurface(new OffsetSurface(plane, 2), (new Interval(0, 10), new Interval(0, 10)), boundary: null).Value;
-        Result<DistanceResult> result = face.Distance(Vertex.At(new Point3D(6, 1, 7)));
+        // The middle (u = v = 5) is 2n + 5x + 5(n × x) = (5, 5.2, -1.4); 5 along n from it
+        Result<DistanceResult> result = face.Distance(Vertex.At(new Point3D(5, 8.2, 2.6)));
         Assert.True(result.IsSuccess);
-        // The figure is real (5 above the offset plane, 5 / √2 past the square's side) but not proved the least
-        double expected = Math.Sqrt(25 + 12.5);
+        double expected = 5;
         Assert.Equal(expected, result.Value.Value, 6);
+        Assert.Equal(SupportKind.Face, result.Value.Solutions[0].SupportA);
         Diagnostic warning = Assert.Single(result.Diagnostics);
         Assert.Equal(MeasureOperations.DistanceUnproven, warning.Code);
         Assert.False(warning.IsError);

@@ -147,4 +147,52 @@ public class PairDistanceTests
         Shape loft = Solid.MakeLoft(new Shape[] { Wire.MakeRect(10, 10).AsShape(), Wire.MakeCircle(4, new Plane(new Point3D(0, 0, 10))).AsShape(), Wire.MakeRect(6, 6, new Plane(new Point3D(0, 0, 20))).AsShape() });
         AssertDistance(loft, loft.Moved(new Location(new Vector3D(10.3, 0, 0))), 0.3);
     }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1.0)]
+    [InlineData(2.5)]
+    public void A_ball_touching_a_fillet_is_no_distance_away(double phi)
+    {
+        // Decision 10708: a boss on a plate, its base filleted r2 (a concave quarter torus); a ball touching the fillet
+        // inside it measured 0.000119, its touching foot passed over, with no warning
+        Shape body = Solid.MakeCylinder(30, 2, new Plane(new Point3D(0, 0, -2))) + Solid.MakeCylinder(5, 10);
+        Edge baseEdge = body.Edges().First(e =>
+        {
+            BoundingBox b = e.Bounds();
+            return Math.Abs(b.Max.Z) < 1e-6 && Math.Abs(b.Min.Z) < 1e-6 && b.Max.X < 5.5 && b.Max.X > 4.5;
+        });
+        Shape part = Operations.Fillet(body, baseEdge, 2).Value;
+        double th = 1.5 * Math.PI - 0.03, rho = 7 + Math.Cos(th);
+        var centre = new Point3D(rho * Math.Cos(phi), rho * Math.Sin(phi), 2 + Math.Sin(th));
+        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeSphere(1).Moved(new Location(centre)), part);
+        Assert.Empty(result.Diagnostics);
+        Assert.True(result.Value.Value <= result.Value.Allowance, $"{result.Value.Value} isn't 0");
+    }
+
+    [Theory]
+    // Decision 10715: a point on an edge near its end measured the vertex's distance. OCCT took a spline's foot within
+    // its parameter tolerance of the end to be the end, and lost a line's foot 1e-7 along to the vertex by a comparison
+    [InlineData(false, 1e-7)]
+    [InlineData(false, 5e-8)]
+    [InlineData(true, 5.687e-8)]
+    public void A_point_on_an_edge_by_its_end_is_on_it(bool spline, double offset)
+    {
+        Edge edge = spline
+            ? Edge.MakeSpline([new Point3D(0, offset, 0), new Point3D(0.3, 4, 0), new Point3D(0, 8, 0)])
+            : Edge.MakeLine(new Point3D(0, offset, 0), new Point3D(0, 10, 0));
+        Point3D on = spline ? edge.PositionAt(offset / edge.Length) : new Point3D(0, 2 * offset, 0);
+        var (distance, onEdge, _) = edge.DistanceToWithClosestPoints(on);
+        Assert.True(distance < 1e-12, $"{distance} isn't 0");
+        Assert.True(onEdge.DistanceTo(on) < 1e-12, $"the closest point {onEdge} isn't {on}");
+    }
+
+    [Fact]
+    public void A_point_past_an_edge_s_end_is_its_distance_from_the_end()
+    {
+        // Decision 10715: within the vertex's tolerance too, the distance is the geometry's (it was 0, past a line's end)
+        Edge edge = Edge.MakeLine(new Point3D(0, 5e-8, 0), new Point3D(0, 10, 0));
+        Assert.Equal(5e-8, edge.DistanceTo(new Point3D(0, 0, 0)), 15);
+    }
 }
+
