@@ -65,29 +65,54 @@ internal sealed class PoleBounds
         {
             Surface? surface = Tool.Surface(face, out Placement location);
             // The mesher's surface is placed: a location's scale scales every derivative
-            Transform3D placing = location.Transformation;
-            Face bounds = face;
-            Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
-            switch (basis)
-            {
-                case BSplineSurface spline when !spline.IsUPeriodic && !spline.IsVPeriodic:
-                    return Patches.Of(spline) is { } t ? new PoleBounds(t, Kind.Surface, placing, bounds) : null;
-                case BezierSurface bezier:
-                    return Patches.Of(bezier) is { } b ? new PoleBounds(b, Kind.Surface, placing, bounds) : null;
-                case ExtrusionSurface extrusion:
-                    return Plain(extrusion.BasisCurve) is LineCurve3D ? new PoleBounds(null, Kind.Flat, placing, bounds)
-                        : Patches.Of(extrusion.BasisCurve) is { } c ? new PoleBounds(c, Kind.Extrusion, placing, bounds) : null;
-                case RevolutionSurface revolution:
-                    return Plain(revolution.BasisCurve) is LineCurve3D line
-                        ? new PoleBounds(null, Kind.LineRevolution, placing, bounds, revolution.Axis, line.Position)
-                        : Patches.Of(revolution.BasisCurve) is { } r ? new PoleBounds(r, Kind.Revolution, placing, bounds, revolution.Axis) : null;
-                default:
-                    return null;
-            }
+            return From(surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface, location.Transformation, face);
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 10601): for a face on an offset surface, the bounds for the surface it is offset from (placed as the
+    /// face is), that surface and the offset; null where the face isn't on one or its basis isn't bounded from poles.
+    /// </summary>
+    public static (PoleBounds Bounds, Surface Basis, double Offset)? OfOffsetBasis(in Face face)
+    {
+        try
+        {
+            Surface? surface = Tool.Surface(face, out Placement location);
+            if ((surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface) is not OffsetSurface offset)
+            {
+                return null;
+            }
+
+            Surface basis = offset.BasisSurface is TrimmedSurface t ? t.BasisSurface : offset.BasisSurface;
+            return From(basis, location.Transformation, face) is { } bounds ? (bounds, basis, offset.Offset) : null;
+        }
+        catch (Exception e) when (Foundation.Refusal.IsFailure(e))
+        {
+            return null;
+        }
+    }
+
+    private static PoleBounds? From(Surface? basis, Transform3D placing, in Face bounds)
+    {
+        switch (basis)
+        {
+            case BSplineSurface spline when !spline.IsUPeriodic && !spline.IsVPeriodic:
+                return Patches.Of(spline) is { } t ? new PoleBounds(t, Kind.Surface, placing, bounds) : null;
+            case BezierSurface bezier:
+                return Patches.Of(bezier) is { } b ? new PoleBounds(b, Kind.Surface, placing, bounds) : null;
+            case ExtrusionSurface extrusion:
+                return Plain(extrusion.BasisCurve) is LineCurve3D ? new PoleBounds(null, Kind.Flat, placing, bounds)
+                    : Patches.Of(extrusion.BasisCurve) is { } c ? new PoleBounds(c, Kind.Extrusion, placing, bounds) : null;
+            case RevolutionSurface revolution:
+                return Plain(revolution.BasisCurve) is LineCurve3D line
+                    ? new PoleBounds(null, Kind.LineRevolution, placing, bounds, revolution.Axis, line.Position)
+                    : Patches.Of(revolution.BasisCurve) is { } r ? new PoleBounds(r, Kind.Revolution, placing, bounds, revolution.Axis) : null;
+            default:
+                return null;
         }
     }
 
@@ -245,8 +270,57 @@ internal sealed class PoleBounds
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 10601): as <see cref="Over(double, double, double, double, bool)"/>, with a box holding the surface over
+    /// [u0, u1] × [v0, v1], placed as the face is: its poles cut to the box hold it (a B-spline's or a Bézier's points are
+    /// weighted means of its poles, the weights positive). For a revolution the box holds its curve over [v0, v1]; null
+    /// where the kind has no poles to cut (a line's sweep) or is an extrusion.
+    /// </summary>
+    public Sizes Over(double u0, double u1, double v0, double v1, out (Point3D Min, Point3D Max)? hull)
+    {
+        var box = _kind is Kind.Surface or Kind.Revolution ? new Hull() : null;
+        Sizes sizes = Over(u0, u1, v0, v1, false, box);
+        hull = box is { Empty: false } ? box.Placed(_placing) : null;
+        return sizes;
+    }
+
     /// <summary>The bounds on the derivatives' sizes over [u0, u1] × [v0, v1], which is within <see cref="Domain"/>.</summary>
-    public Sizes Over(double u0, double u1, double v0, double v1, bool whole = false)
+    public Sizes Over(double u0, double u1, double v0, double v1, bool whole = false) => Over(u0, u1, v0, v1, whole, null);
+
+    // The least box of the cut poles, as they are found
+    private sealed class Hull
+    {
+        private double _x0 = double.PositiveInfinity, _y0 = double.PositiveInfinity, _z0 = double.PositiveInfinity;
+        private double _x1 = double.NegativeInfinity, _y1 = double.NegativeInfinity, _z1 = double.NegativeInfinity;
+
+        public bool Empty => !(_x0 <= _x1);
+
+        public void Add(in Point3D p)
+        {
+            (_x0, _y0, _z0) = (Math.Min(_x0, p.X), Math.Min(_y0, p.Y), Math.Min(_z0, p.Z));
+            (_x1, _y1, _z1) = (Math.Max(_x1, p.X), Math.Max(_y1, p.Y), Math.Max(_z1, p.Z));
+        }
+
+        // The box of the placed corners, which holds the placed poles
+        public (Point3D Min, Point3D Max) Placed(Transform3D placing)
+        {
+            var placed = new Hull();
+            foreach (double x in new[] { _x0, _x1 })
+            {
+                foreach (double y in new[] { _y0, _y1 })
+                {
+                    foreach (double z in new[] { _z0, _z1 })
+                    {
+                        placed.Add(new Point3D(x, y, z).Transformed(placing));
+                    }
+                }
+            }
+
+            return (new Point3D(placed._x0, placed._y0, placed._z0), new Point3D(placed._x1, placed._y1, placed._z1));
+        }
+    }
+
+    private Sizes Over(double u0, double u1, double v0, double v1, bool whole, Hull? hull)
     {
         switch (_kind)
         {
@@ -261,7 +335,7 @@ internal sealed class PoleBounds
             }
             case Kind.Revolution:
             {
-                Sizes c = _patches!.Over(v0, v1, 0, 1, out double rho, FromAxis, whole);
+                Sizes c = _patches!.Over(v0, v1, 0, 1, out double rho, FromAxis, whole, hull);
                 return new Sizes(_scale * rho, _scale * c.U, _scale * rho, _scale * c.UU, _scale * c.U);
             }
             case Kind.Extrusion:
@@ -271,7 +345,7 @@ internal sealed class PoleBounds
             }
             default:
             {
-                Sizes s = _patches!.Over(u0, u1, v0, v1, out _, null, whole);
+                Sizes s = _patches!.Over(u0, u1, v0, v1, out _, null, whole, hull);
                 return new Sizes(_scale * s.U, _scale * s.V, _scale * s.UU, _scale * s.VV, _scale * s.UV);
             }
         }
@@ -535,7 +609,8 @@ internal sealed class PoleBounds
         // The bounds over the box, from each patch it meets cut down to its part of the box; in rho the furthest of those
         // patches' poles from an axis, if given
         // (or, where whole, each patch's bounds over all of it, kept: looser, and far cheaper)
-        public Sizes Over(double u0, double u1, double v0, double v1, out double rho, Func<Point3D, double>? fromAxis, bool whole = false)
+        public Sizes Over(double u0, double u1, double v0, double v1, out double rho, Func<Point3D, double>? fromAxis, bool whole = false,
+                          Hull? hull = null)
         {
             Sizes most = default;
             rho = 0;
@@ -555,7 +630,7 @@ internal sealed class PoleBounds
 
                     double r;
                     Sizes s;
-                    if (whole)
+                    if (whole && hull is null)
                     {
                         if (!_whole.TryGetValue((a, b), out var kept))
                         {
@@ -567,7 +642,7 @@ internal sealed class PoleBounds
                     }
                     else
                     {
-                        s = Patch(a, b, Math.Max(u0, _u[a]), Math.Min(u1, _u[a + 1]), Math.Max(v0, _v[b]), Math.Min(v1, _v[b + 1]), out r, fromAxis);
+                        s = Patch(a, b, Math.Max(u0, _u[a]), Math.Min(u1, _u[a + 1]), Math.Max(v0, _v[b]), Math.Min(v1, _v[b + 1]), out r, fromAxis, hull);
                     }
 
                     rho = Math.Max(rho, r);
@@ -587,7 +662,8 @@ internal sealed class PoleBounds
         }
 
         // Patch (a, b) cut to [u0, u1] × [v0, v1], and its bounds
-        private Sizes Patch(int a, int b, double u0, double u1, double v0, double v1, out double rho, Func<Point3D, double>? fromAxis)
+        private Sizes Patch(int a, int b, double u0, double u1, double v0, double v1, out double rho, Func<Point3D, double>? fromAxis,
+                            Hull? hull = null)
         {
             int p = _p, q = _q;
             var h = new double[p + 1, q + 1, 4];
@@ -628,6 +704,7 @@ internal sealed class PoleBounds
                 for (int j = 0; j <= q; j++)
                 {
                     var pole = new Point3D(h[i, j, 0] / h[i, j, 3], h[i, j, 1] / h[i, j, 3], h[i, j, 2] / h[i, j, 3]);
+                    hull?.Add(pole);
                     reach = Math.Max(reach, pole.DistanceTo(new Point3D(cx, cy, cz)));
                     rho = fromAxis is null ? 0 : Math.Max(rho, fromAxis(pole));
                     // About the centre: A = w (P − c)

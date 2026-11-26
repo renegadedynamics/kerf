@@ -351,6 +351,19 @@ internal class ExtPS
     /// <summary>True if the distances are found.</summary>
     public bool IsDone => _done;
 
+    /// <summary>
+    /// Kerf (decision 10601): whether the last <see cref="Perform"/> worked the extrema out in closed form (a plane, a
+    /// cylinder, a cone, a sphere or a torus, or a sweep of a line or a conic that Extrema_ExtPExtS and Extrema_ExtPRevS
+    /// solve), so found every one, rather than from a grid of samples (Extrema_GenExtPS), which can step over a basin.
+    /// </summary>
+    internal bool IsExact => _mytype switch
+    {
+        Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus => true,
+        SurfaceOfExtrusion => _extPExtS?.IsAnalytic == true,
+        SurfaceOfRevolution => _extPRevS?.IsAnalytic == true,
+        _ => false,
+    };
+
     /// <summary>The Nth square distance.</summary>
     public double SquareDistance(int n)
     {

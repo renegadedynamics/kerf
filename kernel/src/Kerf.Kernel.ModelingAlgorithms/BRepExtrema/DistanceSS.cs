@@ -38,6 +38,8 @@ internal sealed class DistanceSS
     private readonly double _eps; //!< Deflection
     private readonly ExtFlag _flag; //!< Extrema flag indicating what solutions to look for
     private readonly ExtAlgo _algo; //!< Extrema algo to be used to look for solutions
+    private double _boxDistance; // Kerf: the distance between the shapes' boxes
+    private double _unproven = double.PositiveInfinity; // Kerf: see UnprovenBelow
 
     /// <summary>
     /// Computes the distance between two shapes (face, edge or vertex), starting from the distance
@@ -66,6 +68,12 @@ internal sealed class DistanceSS
 
     /// <summary>The distance value.</summary>
     public double DistValue() => _dstRef;
+
+    /// <summary>
+    /// Kerf (decision 10601): a bound below the distance to the parts of a face that couldn't be searched for a point
+    /// nearer than the one found, or infinity where every face was searched (or needed none).
+    /// </summary>
+    public double UnprovenBelow => _unproven;
 
     /// <summary>The solutions on the first shape (a copy).</summary>
     public IReadOnlyList<SolutionElem> Seq1Value() => ImmutableArrays.Own([.. _seqSolShape1]);
@@ -669,6 +677,7 @@ internal sealed class DistanceSS
         _modif = false;
 
         double bbDist = box1.Distance(box2);
+        _boxDistance = bbDist;
         if (bbDist - _dstRef > _eps)
         {
             // The Box-Box distance is greater than the start distance.
@@ -937,6 +946,39 @@ internal sealed class DistanceSS
                     }
                 }
             }
+        }
+
+        if (!ext.IsExact)
+        {
+            SearchFace(s1, s2, seqSolShape1, seqSolShape2);
+        }
+    }
+
+    // Kerf (decision 10601): where the extrema were sampled, the face is searched for a point nearer than the distance
+    // found so far (to it, or to an edge or vertex before it, which bounds its boundary's), and a point found replaces the
+    // extrema's. What the search couldn't settle is kept as a bound.
+    private void SearchFace(in Vertex s1,
+                            in Face s2,
+                            NCollection_Sequence<SolutionElem> seqSolShape1,
+                            NCollection_Sequence<SolutionElem> seqSolShape2)
+    {
+        Point3D p1 = Tool.Pnt(s1);
+        double tolerance = Math.Max(_eps, global::Kerf.Engine.Foundation.Precision.Confusion());
+        FaceNearest.Outcome outcome = FaceNearest.Search(s2, p1, _dstRef, tolerance, _boxDistance);
+        if (outcome.Nearest is { } foot && foot.Distance < _dstRef - _eps)
+        {
+            // This pair's solutions so far are the extrema's, all further than the foot
+            seqSolShape1.Clear();
+            seqSolShape2.Clear();
+            _dstRef = foot.Distance;
+            _modif = true;
+            seqSolShape1.Append(new SolutionElem(foot.Distance, p1, SupportType.IsVertex, s1));
+            seqSolShape2.Append(new SolutionElem(foot.Distance, foot.Point, SupportType.IsInFace, s2, foot.U, foot.V));
+        }
+
+        if (!outcome.Proven)
+        {
+            _unproven = Math.Min(_unproven, outcome.Lower);
         }
     }
 
