@@ -387,6 +387,12 @@ internal class ExtPExtS : Transient
 
     public bool IsDone => _done;
 
+    /// <summary>
+    /// Kerf (decision 10601): whether the extrema are worked out in closed form (a line or a conic), rather than sampled
+    /// by Extrema_GenExtPS, which can miss a basin.
+    /// </summary>
+    internal bool IsAnalytic => _isAnalyticallyComputable;
+
     public int NbExt()
     {
         if (!IsDone)

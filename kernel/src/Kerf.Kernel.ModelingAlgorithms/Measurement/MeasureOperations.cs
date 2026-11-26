@@ -32,6 +32,15 @@ public static class MeasureOperations
     public static DiagnosticCode DistanceFailed { get; } = new("measurement.distance-failed");
 
     /// <summary>
+    /// The code of a distance that isn't proved the least: <c>measurement.distance-unproven</c> (decision 10602), a warning
+    /// on the distance's result. The distance and its closest points are real (two points that far apart, one on each
+    /// shape), so the least distance is no greater; a face near enough to be nearer couldn't be searched to the end (its
+    /// surface's derivatives can't be bounded, an offset surface for one, or the search didn't settle within its budget),
+    /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned.
+    /// </summary>
+    public static DiagnosticCode DistanceUnproven { get; } = new("measurement.distance-unproven");
+
+    /// <summary>
     /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
     /// <c>measurement.unconfirmed</c> (decision 2460). The message names the face and why.
     /// </summary>
@@ -449,7 +458,19 @@ public static class MeasureOperations
                                                Kind(typeB), calc.SupportOnShape2(i), Parameters(calc, i, typeB, first: false)));
         }
 
-        return new DistanceResult { Value = calc.Value(), Solutions = solutions.MoveToImmutable(), IsInnerSolution = calc.InnerSolution() };
+        var result = new DistanceResult { Value = calc.Value(), Solutions = solutions.MoveToImmutable(), IsInnerSolution = calc.InnerSolution() };
+        // Kerf (decision 10602): a face searched only so far leaves the value unproved by what it left
+        double tolerance = Math.Max(options.Deflection, Tolerances.Confusion);
+        if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - tolerance)
+        {
+            double lower = calc.UnprovenBelow;
+            var warning = Diagnostic.Warning(DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The distance {result.Value:G6} isn't proved the least: a face couldn't be searched to the end for a nearer point, and the least distance may be as low as {lower:G6}."))
+                .WithValue("found", result.Value).WithValue("lower", lower);
+            return Result<DistanceResult>.Success(result, [warning]);
+        }
+
+        return result;
     }
 
     private static SupportKind Kind(SupportType type) => type switch

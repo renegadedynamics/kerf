@@ -2541,6 +2541,12 @@ Found by unit 12J:
 |---|---|---|---|
 | `math_GlobOptMin::ComputeInitialValues`, through `Extrema_GGenExtCC::Perform` (OCCT #305) | Unlocked, the Lipschitz constant is measured along 13 samples of the box's diagonal, and where the measure is under a tenth of the constant given, the search takes a tenth of the measure: under the function's own slope, so the steps along each line pass over a minimum's dip. `Extrema_GGenExtCC` gives 100 unlocked where a curve's `Resolution` is the default (an offset curve), so the distance between two curves is searched with about a tenth of its slope | #305's two offset ellipse arcs: the constant 0.567 against a slope of 6.81, one crossing of two, natively and in the port (`GeomAPI_ExtremaCurveCurve`, `BRepExtrema_DistShapeShape`); arcs of offset circles crossing twice, one; a circle and an ellipse crossing four times, two; a circle touching an ellipse twice, one | Fixed in the port for the edges' distance (`BRepExtrema_ExtCC`, so `DistShapeShape`): where the constant was cut, the places the minimum may be reached are bounded by the curves' speeds and each the search didn't reach is searched, its minimum added after OCCT's solutions (decision 2643). This differs from native where native misses a place; no Oracle recording or corpus case reaches it (decision 2644). `Extrema_ExtCC`'s other callers and `Extrema_ECC2d` keep OCCT's search (decision 2646) |
 
+## Found by the branch fix/distance-to
+
+| Where | What | Seen | State |
+|---|---|---|---|
+| `Extrema_GenExtPS`, through `Extrema_ExtPS`, `Extrema_ExtPRevS` and `Extrema_ExtPExtS` (`BRepExtrema_ExtPF`, so `BRepExtrema_DistShapeShape`) | The extrema of a point and a surface are refined from a grid of samples uniform in the parameters (32 by 32, 44 by 44 on a B-spline, 32 by 100 on a revolution touching its axis, more where `FillParams` finds enough knots), assuming every extremum of the surface has one on the grid. A basin narrower than a step isn't on it, and the refinement converges elsewhere: the distance comes out larger, as a success | A rational B-spline (weights 1, 20, 1, 20, 1) revolved about the axis it touches: a point 0.000462 from it given 2.1429 (its basin 0.00048 wide in v, the grid's step 0.01); off the axis and extruded, up to 2.34 too far (decision 10603) | Kerf searches a vertex–face pair whose extrema were sampled by branch and bound with bounds from the poles (decision 10601); `Extrema_GenExtPS` itself is OCCT's, and its other callers keep it |
+
 ## Found by unit 19J
 
 | Where | What | Seen | State |

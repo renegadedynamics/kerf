@@ -42,6 +42,7 @@ internal sealed class DistanceShapeShape
     private readonly NCollection_Sequence<SolutionElem> _solutionsShape1 = new();
     private readonly NCollection_Sequence<SolutionElem> _solutionsShape2 = new();
     private bool _innerSol;
+    private double _unprovenBelow = double.PositiveInfinity; // Kerf: see UnprovenBelow
     private double _eps;
     private Shape _shape1;
     private Shape _shape2;
@@ -102,9 +103,12 @@ internal sealed class DistanceShapeShape
         public readonly NCollection_Array1<NCollection_Sequence<SolutionElem>> Shape1;
         public readonly NCollection_Array1<NCollection_Sequence<SolutionElem>> Shape2;
         public readonly NCollection_Array1<double> Dist;
+        public readonly double[] Unproven; // Kerf: each task's least bound left unproven (DistanceSS.UnprovenBelow)
 
         public ThreadSolution(int taskNum)
         {
+            Unproven = new double[taskNum];
+            Array.Fill(Unproven, double.PositiveInfinity);
             Shape1 = new NCollection_Array1<NCollection_Sequence<SolutionElem>>(0, taskNum - 1);
             Shape2 = new NCollection_Array1<NCollection_Sequence<SolutionElem>>(0, taskNum - 1);
             for (int i = 0; i < taskNum; i++)
@@ -312,6 +316,7 @@ internal sealed class DistanceShapeShape
                 Shape shape1 = Map1![pair.Index1 - 1];
                 Shape shape2 = Map2![pair.Index2 - 1];
                 var distTool = new DistanceSS(shape1, shape2, box1, box2, Solution.Dist[index], Eps);
+                Solution.Unproven[index] = Math.Min(Solution.Unproven[index], distTool.UnprovenBelow);
                 double dist = distTool.DistValue();
                 if (distTool.IsDone)
                 {
@@ -550,6 +555,7 @@ internal sealed class DistanceShapeShape
 
         for (int i = 0; i < functor.Solution.Dist.Length(); ++i)
         {
+            _unprovenBelow = Math.Min(_unprovenBelow, functor.Solution.Unproven[i]);
             double dist = functor.Solution.Dist[i];
             if (dist < _distRef - _eps)
             {
@@ -571,6 +577,13 @@ internal sealed class DistanceShapeShape
         }
         return true;
     }
+
+    /// <summary>
+    /// Kerf (decision 10601): a bound below the distance to the parts of the faces whose search for a nearer point than
+    /// the one found didn't settle (or whose surface couldn't be searched), or infinity where there are none. Where it is
+    /// below <see cref="Value"/>, the value isn't proved the least.
+    /// </summary>
+    public double UnprovenBelow => _unprovenBelow;
 
     //=================================================================================================
 
@@ -797,6 +810,7 @@ internal sealed class DistanceShapeShape
     {
         _isDone = false;
         _innerSol = false;
+        _unprovenBelow = double.PositiveInfinity;
         _solutionsShape1.Clear();
         _solutionsShape2.Clear();
 

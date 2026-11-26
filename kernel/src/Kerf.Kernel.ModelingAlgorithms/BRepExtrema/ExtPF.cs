@@ -105,6 +105,12 @@ internal sealed class ExtPF
     /// <summary>True if the distances are found.</summary>
     public bool IsDone => _extPS.IsDone;
 
+    /// <summary>
+    /// Kerf (decision 10601): whether the extrema were worked out in closed form, so none was missed; false where they were
+    /// sampled, and where the face has no surface the extrema can use.
+    /// </summary>
+    public bool IsExact => _surf.GetType() != OtherSurface && _extPS.IsExact;
+
     /// <summary>The number of extremum distances.</summary>
     public int ExtCount => _points.Length();
 

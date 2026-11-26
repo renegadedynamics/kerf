@@ -205,13 +205,18 @@ public static partial class ShapeExtensions
 
         // ---- Distances ----
 
-        /// <summary>The minimal distance between this shape and another.</summary>
+        /// <summary>
+        /// The minimal distance between this shape and another. Where it isn't proved the least (a face near enough
+        /// couldn't be searched to the end), the kernel's warning <c>measurement.distance-unproven</c> is raised
+        /// (<see cref="Warnings"/>), with the least it may be as its value <c>lower</c>; the same holds for the other
+        /// distances and closest points here.
+        /// </summary>
         /// <exception cref="InvalidOperationException">Either shape is empty.</exception>
         public double Distance(Shape other)
         {
             if (self.IsEmpty || other.IsEmpty)
                 throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
-            return Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
+            return Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
         }
 
         /// <summary>The minimal distance between this shape and another shape.</summary>
@@ -253,7 +258,7 @@ public static partial class ShapeExtensions
 
         private (double, Point3D, Point3D) DistanceToTopo(Shape other)
         {
-            var distance = Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
+            var distance = Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance");
             var nearest = distance.Solutions[0];
             return (distance.Value, nearest.OnA, nearest.OnB);
         }
@@ -267,7 +272,7 @@ public static partial class ShapeExtensions
             {
                 if (other.IsEmpty)
                     throw new InvalidOperationException("Cannot calculate distance to or from an empty shape");
-                yield return Failures.Get(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
+                yield return Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), other), () => "distance").Value;
             }
         }
 
