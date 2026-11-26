@@ -236,16 +236,19 @@ Extrude(face, Until.Next, target);
 Sweep([section], path, new SweepOptions { IsFrenet = true });
 ```
 
-A tapered extrusion's section is the face's outline moved in (or out) with sharp corners, so it is right only while
-that keeps the outline's shape. Past the length where a side would shrink away, a slot close or the outline split, it
-fails with `modeling.taper-changes-shape`, its `bound` the length at which the outline first changes; where the kernel
-can't offset the outline, with `modeling.taper-not-offset`; and where the solid built can't be confirmed as the taper,
-with `modeling.taper-inexact`, carrying the whole solid to look at and its volume and the taper's as the values `volume`
-and `expected`. Sides that are planes, cylinders or cones along the face's normal are drafted; any others are ruled
-exactly, each edge joined point for point to its own offset at the far end (a line's side a plane, an arc's a cone, a
-free-form edge's a ruled surface to its offset within 1e-7 mm), and a wire whose sides can't be ruled (a free-form side
-that would have to run on past its end) is lofted, the words saying why. Sides that aren't drafted are measured against
-the taper's: within
+A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its
+own normal, and where a corner needs a side carried on past its end, a line carried on as itself, an arc round its
+circle and a free-form curve along its tangent there, as a mitered join carries a curved stroke. Kerf follows that outline
+exactly from the face to the far end, with no kernel offset, so it is right only while that keeps the outline's shape.
+Past the length where a side would shrink away, a free-form side's offset fold (a convex stretch drawn in past its
+radius of curvature), a slot close or the outline split, it fails with `modeling.taper-changes-shape`, its `bound` the
+length at which the outline first changes; where the outline can't be followed, with `modeling.taper-not-offset`; and
+where the solid built can't be confirmed as the taper, with `modeling.taper-inexact`, carrying the whole solid to look at
+and its volume and the taper's as the values `volume` and `expected`. Sides that are planes, cylinders or cones along the
+face's normal are drafted; any others are ruled exactly, each edge joined point for point to its own offset at the far
+end (a line's side a plane, an arc's a cone, a free-form edge's a ruled surface to its offset within 1e-7 mm), and a
+wire whose sides can't be ruled is lofted, the words saying why. Sides that aren't drafted are measured against the
+taper's: within
 the tolerance it is built; past it, within `ExtrudeOptions.TaperDeviationLimit` (0.05 mm by default), it is built with
 the warning `modeling.taper-approximate`, whose values `largest` and `mean` say how far they stray, in millimetres, for
 the caller to judge; past the limit, or with its volume more than 0.1% off, it is refused.
