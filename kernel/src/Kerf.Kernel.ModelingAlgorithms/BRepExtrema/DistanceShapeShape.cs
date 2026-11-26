@@ -43,6 +43,7 @@ internal sealed class DistanceShapeShape
     private readonly NCollection_Sequence<SolutionElem> _solutionsShape2 = new();
     private bool _innerSol;
     private double _unprovenBelow = double.PositiveInfinity; // Kerf: see UnprovenBelow
+    private readonly List<(Shape A, Shape B, double Lower)> _open = []; // Kerf: the pairs whose searches left a bound
     private double _eps;
     private Shape _shape1;
     private Shape _shape2;
@@ -103,12 +104,16 @@ internal sealed class DistanceShapeShape
         public readonly NCollection_Array1<NCollection_Sequence<SolutionElem>> Shape1;
         public readonly NCollection_Array1<NCollection_Sequence<SolutionElem>> Shape2;
         public readonly NCollection_Array1<double> Dist;
-        public readonly double[] Unproven; // Kerf: each task's least bound left unproven (DistanceSS.UnprovenBelow)
+        public readonly List<(Shape A, Shape B, double Lower)>[] Open; // Kerf: each task's pairs left a bound (DistanceSS.UnprovenBelow)
 
         public ThreadSolution(int taskNum)
         {
-            Unproven = new double[taskNum];
-            Array.Fill(Unproven, double.PositiveInfinity);
+            Open = new List<(Shape, Shape, double)>[taskNum];
+            for (int i = 0; i < taskNum; i++)
+            {
+                Open[i] = [];
+            }
+
             Shape1 = new NCollection_Array1<NCollection_Sequence<SolutionElem>>(0, taskNum - 1);
             Shape2 = new NCollection_Array1<NCollection_Sequence<SolutionElem>>(0, taskNum - 1);
             for (int i = 0; i < taskNum; i++)
@@ -316,7 +321,11 @@ internal sealed class DistanceShapeShape
                 Shape shape1 = Map1![pair.Index1 - 1];
                 Shape shape2 = Map2![pair.Index2 - 1];
                 var distTool = new DistanceSS(shape1, shape2, box1, box2, Solution.Dist[index], Eps);
-                Solution.Unproven[index] = Math.Min(Solution.Unproven[index], distTool.UnprovenBelow);
+                if (distTool.UnprovenBelow < double.PositiveInfinity)
+                {
+                    Solution.Open[index].Add((shape1, shape2, distTool.UnprovenBelow));
+                }
+
                 double dist = distTool.DistValue();
                 if (distTool.IsDone)
                 {
@@ -555,7 +564,7 @@ internal sealed class DistanceShapeShape
 
         for (int i = 0; i < functor.Solution.Dist.Length(); ++i)
         {
-            _unprovenBelow = Math.Min(_unprovenBelow, functor.Solution.Unproven[i]);
+            _open.AddRange(functor.Solution.Open[i]);
             double dist = functor.Solution.Dist[i];
             if (dist < _distRef - _eps)
             {
@@ -811,6 +820,7 @@ internal sealed class DistanceShapeShape
         _isDone = false;
         _innerSol = false;
         _unprovenBelow = double.PositiveInfinity;
+        _open.Clear();
         _solutionsShape1.Clear();
         _solutionsShape2.Clear();
 
@@ -946,6 +956,8 @@ internal sealed class DistanceShapeShape
                 FindFacesCrossing();
             }
 
+            _unprovenBelow = Unsettled();
+
             //  Modified by Sergey KHROMOV - Tue Mar  6 11:55:03 2001 Begin
             // OCCT: the index isn't stepped back after a removal, so the solution after a removed one is not checked
             // (occt-issues.md).
@@ -963,6 +975,104 @@ internal sealed class DistanceShapeShape
         }
 
         return _isDone;
+    }
+
+    // Kerf (decision 10711): the least bound left by a pair's search, of the pairs it can't be discharged from. A pair inside
+    // another of the shapes' pairs (an edge of a face, a vertex of an edge or a face) is no nearer than that pair; where
+    // that pair settled (searched to the end, in closed form, or set aside as further than the distance), so does it. A
+    // sphere's seam against a groove whose whole torus comes nearer than the face does, say, is no nearer than the sphere
+    // is, which is settled in closed form. Vertices don't discharge: their distances to edges aren't searched
+    private double Unsettled()
+    {
+        double least = double.PositiveInfinity;
+        if (_open.Count == 0)
+        {
+            return least;
+        }
+
+        var open = new HashSet<(Shape, Shape)>(PairHasher.Instance);
+        foreach (var (a, b, _) in _open)
+        {
+            open.Add((a, b));
+        }
+
+        var up1 = Ancestors(_shape1);
+        var up2 = Ancestors(_shape2);
+        foreach (var (a, b, lower) in _open)
+        {
+            if (lower >= least || Discharged(a, b))
+            {
+                continue;
+            }
+
+            least = lower;
+        }
+
+        return least;
+
+        bool Discharged(Shape a, Shape b)
+        {
+            foreach (Shape c1 in Containing(a, up1))
+            {
+                foreach (Shape c2 in Containing(b, up2))
+                {
+                    bool same = ShapeHasher.Instance.Equals(c1, a) && ShapeHasher.Instance.Equals(c2, b);
+                    if (!same && c1.Type != ShapeType.Vertex && c2.Type != ShapeType.Vertex && !open.Contains((c1, c2)))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // The shape and every edge and face of its shape that holds it
+    private static IEnumerable<Shape> Containing(Shape s, (IndexedMap<Shape, NCollection_List<Shape>> Edges, IndexedMap<Shape, NCollection_List<Shape>> Faces, IndexedMap<Shape, NCollection_List<Shape>> EdgeFaces) up)
+    {
+        yield return s;
+        if (s.Type == ShapeType.Vertex)
+        {
+            foreach (var list in new[] { Lookup(up.Edges, s), Lookup(up.Faces, s) })
+            {
+                foreach (Shape c in list)
+                {
+                    yield return c;
+                }
+            }
+        }
+        else if (s.Type == ShapeType.Edge)
+        {
+            foreach (Shape c in Lookup(up.EdgeFaces, s))
+            {
+                yield return c;
+            }
+        }
+
+        static IEnumerable<Shape> Lookup(IndexedMap<Shape, NCollection_List<Shape>> map, Shape key) =>
+            map.IndexOf(key) is var i and >= 0 ? map.ValueAt(i) : [];
+    }
+
+    private static (IndexedMap<Shape, NCollection_List<Shape>> Edges, IndexedMap<Shape, NCollection_List<Shape>> Faces, IndexedMap<Shape, NCollection_List<Shape>> EdgeFaces) Ancestors(in Shape shape)
+    {
+        var edges = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
+        var faces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
+        var edgeFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
+        Exploration.MapShapesAndAncestors(shape, ShapeType.Vertex, ShapeType.Edge, edges);
+        Exploration.MapShapesAndAncestors(shape, ShapeType.Vertex, ShapeType.Face, faces);
+        Exploration.MapShapesAndAncestors(shape, ShapeType.Edge, ShapeType.Face, edgeFaces);
+        return (edges, faces, edgeFaces);
+    }
+
+    private sealed class PairHasher : IEqualityComparer<(Shape, Shape)>
+    {
+        public static PairHasher Instance { get; } = new();
+
+        public bool Equals((Shape, Shape) x, (Shape, Shape) y) =>
+            ShapeHasher.Instance.Equals(x.Item1, y.Item1) && ShapeHasher.Instance.Equals(x.Item2, y.Item2);
+
+        public int GetHashCode((Shape, Shape) p) => HashCode.Combine(ShapeHasher.Instance.GetHashCode(p.Item1), ShapeHasher.Instance.GetHashCode(p.Item2));
     }
 
     /// <summary>

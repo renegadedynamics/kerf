@@ -748,12 +748,17 @@ internal sealed class PoleBounds
             return hi > lo ? end > lo && start < hi : start <= lo && lo < end || (lo == end && a + 2 == breaks.Length);
         }
 
+        [ThreadStatic]
+        private static double[,,]? t_patch;
+
         // Patch (a, b) cut to [u0, u1] × [v0, v1], and its bounds
         private Sizes Patch(int a, int b, double u0, double u1, double v0, double v1, out double rho, Func<Point3D, double>? fromAxis,
                             Hull? hull = null)
         {
             int p = _p, q = _q;
-            var h = new double[p + 1, q + 1, 4];
+            // A patch's poles, cut in a buffer kept for the thread: a new one for each box was most of what bounding cost
+            // the distance's searches in memory. Nothing here calls back into Patch while it is in use
+            double[,,] h = t_patch is { } kept && kept.GetLength(0) == p + 1 && kept.GetLength(1) == q + 1 ? kept : t_patch = new double[p + 1, q + 1, 4];
             for (int i = 0; i <= p; i++)
             {
                 for (int j = 0; j <= q; j++)

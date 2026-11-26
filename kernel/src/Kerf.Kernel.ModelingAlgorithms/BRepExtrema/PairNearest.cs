@@ -37,8 +37,9 @@ namespace Kerf.Engine.Measurement.Distance;
 /// point's. Two analytic shapes are left to OCCT (<see cref="IsLeft"/>).
 /// </para>
 /// </remarks>
-internal static class PairNearest
+internal static partial class PairNearest
 {
+
     /// <summary>A point on one of the shapes and its parameters (an edge's in U).</summary>
     internal readonly record struct Foot(double U, double V, Point3D Point);
 
@@ -58,23 +59,24 @@ internal static class PairNearest
     private const double Share = 1e-3;
 
     /// <summary>
-    /// Whether the pair is left to OCCT's extrema: both are lines, conics, planes, cylinders, cones, spheres or tori. OCCT
-    /// works some of those pairs out in closed form (two planes; a line or circle against a plane, cylinder or sphere; two
-    /// lines or circles), and samples the rest, where neither shape has the narrow basins a spline's poles make; the minimum
-    /// of such a pair is often reached all along a curve or a surface (a peg in its hole, a plate on a cylinder), which no
-    /// search settles (decision 10704).
+    /// Whether OCCT's extrema for the pair are its own closed forms, complete (decision 10708): two planes
+    /// (Extrema_ExtElSS); a line or a circle against a plane, a cylinder or a sphere (Extrema_ExtElCS); two lines or circles
+    /// (Extrema_ExtElC). Every other pair is answered exactly (PairExact) or searched.
     /// </summary>
     public static bool IsLeft(in Shape a, in Shape b)
     {
-        static bool Analytic(in Shape s) => s.Type switch
+        static CurveKind? Curve(in Shape s) => s.Type == ShapeType.Edge ? new EdgeCurveAdaptor(ShapeCasts.Edge(s)).GetType() : null;
+        static SurfaceKind? Surface(in Shape s) => s.Type == ShapeType.Face ? new FaceSurfaceAdaptor(ShapeCasts.Face(s), false).GetType() : null;
+        static bool Conic(CurveKind? k) => k is CurveKind.Line or CurveKind.Circle;
+        static bool Simple(SurfaceKind? k) => k is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Sphere;
+        return (Surface(a), Surface(b), Curve(a), Curve(b)) switch
         {
-            ShapeType.Edge => new EdgeCurveAdaptor(ShapeCasts.Edge(s)).GetType() is CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse
-                or CurveKind.Hyperbola or CurveKind.Parabola,
-            ShapeType.Face => new FaceSurfaceAdaptor(ShapeCasts.Face(s), false).GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder
-                or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus,
-            _ => true,
+            (SurfaceKind.Plane, SurfaceKind.Plane, _, _) => true,
+            (null, null, var ca, var cb) => Conic(ca) && Conic(cb),
+            (null, var sb, var ca, _) => Conic(ca) && Simple(sb),
+            (var sa, null, _, var cb) => Conic(cb) && Simple(sa),
+            _ => false,
         };
-        return Analytic(a) && Analytic(b);
     }
 
     /// <summary>
@@ -99,10 +101,17 @@ internal static class PairNearest
                 return new Outcome(null, null, limit, false, Math.Max(0.0, boxDistance));
             }
 
-            // A sphere is its centre's points r away: a pair is no nearer than the centre's distance from the other less r
-            if (Ball.Of(ea, eb, a, b) is var (sphere, other, sphereFirst))
+            // A closed form, where the pair has one (decision 10708)
+            if (Exact(ea, eb, a, b, limit, tolerance) is { } exact)
             {
-                return Ball.Search(sphere, other, sphereFirst, limit, tolerance);
+                return exact;
+            }
+
+            // A sphere is its centre's points r away: a pair is no nearer than the centre's distance from the other less r
+            if (Ball.Of(ea, eb, a, b) is var (sphere, other, sphereFirst)
+                && Ball.Search(sphere, other, sphereFirst, limit, tolerance) is { } ball)
+            {
+                return ball;
             }
 
             // A plane face is searched as heights over its plane: a pair is at least as far apart as the other's point's
@@ -484,7 +493,9 @@ internal static class PairNearest
             if (_natural.Value)
             {
                 double su = 1e-12 * (1 + Math.Abs(U0) + Math.Abs(U1)), sv = 1e-12 * (1 + Math.Abs(V0) + Math.Abs(V1));
-                state = u > U0 + su && u < U1 - su && v > V0 + sv && v < V1 - sv ? Containment.In : Containment.On;
+                // Outside the box is out: a natural face's foot found off its own parameters isn't on it
+                state = u > U0 + su && u < U1 - su && v > V0 + sv && v < V1 - sv ? Containment.In
+                    : u >= U0 - su && u <= U1 + su && v >= V0 - sv && v <= V1 + sv ? Containment.On : Containment.Out;
             }
             else
             {
@@ -763,22 +774,41 @@ internal static class PairNearest
                     continue;
                 }
 
-                foreach (var (na, nb) in Halves(ba, bb, at))
+                // Both halves queued in place: a list of them per cut was much of the search's allocation
+                switch (at)
                 {
-                    boxes.Enqueue((na, nb), lower);
+                    case 0:
+                        boxes.Enqueue((ba with { U1 = ba.CU }, bb), lower);
+                        boxes.Enqueue((ba with { U0 = ba.CU }, bb), lower);
+                        break;
+                    case 1:
+                        boxes.Enqueue((ba with { V1 = ba.CV }, bb), lower);
+                        boxes.Enqueue((ba with { V0 = ba.CV }, bb), lower);
+                        break;
+                    case 2:
+                        boxes.Enqueue((ba, bb with { U1 = bb.CU }), lower);
+                        boxes.Enqueue((ba, bb with { U0 = bb.CU }), lower);
+                        break;
+                    default:
+                        boxes.Enqueue((ba, bb with { V1 = bb.CV }), lower);
+                        boxes.Enqueue((ba, bb with { V0 = bb.CV }), lower);
+                        break;
                 }
             }
         }
 
         // Newton's method on g = |B − A|² over both shapes' parameters, damped where its Hessian isn't positive (Levenberg),
         // each step taken only if nearer and kept within the shapes' parameters
+        // Joint's derivatives, kept for the search rather than made for each candidate
+        private readonly Vector3D[] _da = new Vector3D[2], _db = new Vector3D[2], _dda = new Vector3D[3], _ddb = new Vector3D[3];
+
         private void Joint(ref double ua, ref double va, ref double ub, ref double vb)
         {
             int n = (a.IsFace ? 2 : 1) + (b.IsFace ? 2 : 1);
             double f = a.Own(ua, va).SquareDistanceTo(b.Own(ub, vb));
             double damping = 0;
             Span<double> grad = stackalloc double[4], step = stackalloc double[4], hess = stackalloc double[16], work = stackalloc double[20];
-            Vector3D[] da = new Vector3D[2], db = new Vector3D[2], dda = new Vector3D[3], ddb = new Vector3D[3];
+            Vector3D[] da = _da, db = _db, dda = _dda, ddb = _ddb;
             for (int iteration = 0; iteration < 40 && f > 0; iteration++)
             {
                 if (!a.D2Own(ua, va, out Point3D pa, da, dda) || !b.D2Own(ub, vb, out Point3D pb, db, ddb))
@@ -972,14 +1002,6 @@ internal static class PairNearest
             return slowest > 0 ? (du / speed, Math.Asin(Math.Min(1, turns / slowest))) : (default, Math.PI);
         }
 
-        private static IEnumerable<(Box, Box)> Halves(Box ba, Box bb, int at) => at switch
-        {
-            0 => [(ba with { U1 = ba.CU }, bb), (ba with { U0 = ba.CU }, bb)],
-            1 => [(ba with { V1 = ba.CV }, bb), (ba with { V0 = ba.CV }, bb)],
-            2 => [(ba, bb with { U1 = bb.CU }), (ba, bb with { U0 = bb.CU })],
-            _ => [(ba, bb with { V1 = bb.CV }), (ba, bb with { V0 = bb.CV })],
-        };
-
         // A box's bounds, worked out again only once it is a sixteenth of the box they were worked out over (they hold
         // over it too), as cutting the poles down is most of a box's cost
         private static Box Bounded(Element e, Box box)
@@ -1105,9 +1127,9 @@ internal static class PairNearest
         private static (double Low, double High) FaceHeights(Element e, SurfaceAdaptorBase s, Vector3D d, Box box)
         {
             double low = double.PositiveInfinity, high = double.NegativeInfinity;
-            foreach (double v in new[] { e.V0, e.V1 })
+            for (int end = 0; end < 2; end++)
             {
-                s.D1(box.CU, v, out Point3D p, out Vector3D du, out _);
+                s.D1(box.CU, end == 0 ? e.V0 : e.V1, out Point3D p, out Vector3D du, out _);
                 double h = new Vector3D(p.XYZ()).Dot(d), spread = Math.Abs(du.Dot(d)) * box.HU + 0.5 * box.Sizes.UU * box.HU * box.HU;
                 (low, high) = (Math.Min(low, h - spread), Math.Max(high, h + spread));
             }
@@ -1259,7 +1281,9 @@ internal static class PairNearest
         private static bool Whole(Element e) => e.Analytic?.GetType() == SurfaceKind.Sphere && e.IsNatural
                                                && e.U1 - e.U0 >= 2 * Math.PI - 1e-9 && e.V1 - e.V0 >= Math.PI - 1e-9;
 
-        public static Outcome Search(Element sphere, Element otherElement, bool sphereFirst, double limit, double tolerance)
+        // Null where the centre's search can't stand for the pair (an edge of the other within the ball's reach): the pair
+        // is then searched over both, whose bound means something to a maker where the box's distance doesn't
+        public static Outcome? Search(Element sphere, Element otherElement, bool sphereFirst, double limit, double tolerance)
         {
             Face other = otherElement.Face;
             Sphere3D ball = sphere.Analytic!.Sphere();
@@ -1283,7 +1307,7 @@ internal static class PairNearest
                     Bounds.Add(edge, ref edgeBox, useTriangulation: false);
                     if (!edgeBox.IsVoid && Outside(edgeBox, c) < r)
                     {
-                        return new Outcome(null, null, limit, false, Math.Max(0.0, Outside(box, c) - r));
+                        return null;
                     }
                 }
             }
