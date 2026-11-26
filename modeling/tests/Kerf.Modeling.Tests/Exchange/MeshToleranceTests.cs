@@ -127,6 +127,37 @@ public class MeshToleranceTests
         Assert.True(Value(warning, "measured") > tolerance);
     }
 
+    // Whether the mesh is off or only may be, as a value a caller can read without the words: the duct at 0.01 has a point
+    // proven past its tolerance, so it "is further", 1; the bump loft (a cubic with knot spans of 0.01) at 0.001 has only
+    // a bound that can't confirm it within, so it "may be", 0
+    [Theory]
+    [InlineData("duct", 0.01, 1)]
+    [InlineData("bump loft", 0.001, 0)]
+    public void The_warning_says_whether_the_mesh_is_off_or_may_be(string name, double tolerance, double proven)
+    {
+        static Point3D Q(double x, double y, double z) => new(x, y, z);
+        double[] knots = [0, 0, 0, 0, 1, 1.01, 1.02, 2, 2, 2, 2];
+        Shape shape = name == "duct"
+            ? Solid.MakeLoft([Wire.MakeCircle(10), Wire.MakePolygon([Q(8, 8, 20), Q(-8, 8, 20), Q(-8, -8, 20), Q(8, -8, 20)])])
+            : Shell.MakeLoft([
+                Wire.Make([Edge.MakeBSpline([Q(-10, 0, 0), Q(-5, 0, 0), Q(-0.05, 0, 0), Q(0, 3, 0), Q(0.05, 0, 0), Q(5, 0, 0), Q(10, 0, 0)], knots, 3)]),
+                Wire.Make([Edge.MakeBSpline([Q(-10, 0, 10), Q(-5, 0, 10), Q(-0.5, 0, 10), Q(0, 1, 10), Q(0.5, 0, 10), Q(5, 0, 10), Q(10, 0, 10)], knots, 3)])]);
+        var made = Fine(shape, tolerance);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
+        Assert.Equal(proven, Value(warning, "proven"));
+        // As the words say: the duct's three curved faces "are further", the bump's face "may be"
+        Assert.Matches(proven == 1 ? @"\b(is|are) further from" : @"\bmay be further from", warning.Message);
+        // The value agrees with the figures: a point past the tolerance only where it's proven
+        if (proven == 1)
+        {
+            Assert.True(Value(warning, "measured") > tolerance);
+        }
+        else
+        {
+            Assert.True(Value(warning, "largest") > tolerance);
+        }
+    }
+
     private static Shape FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 20);

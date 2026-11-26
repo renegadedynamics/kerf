@@ -43,8 +43,9 @@ public static class Mesher
     /// Some faces' meshes are further from their surfaces than the deflection: <c>meshing.deflection-exceeded</c>, a
     /// warning naming the faces (<c>Shapes</c>) and giving the furthest, as a share of the deflection and in model units
     /// (decision 2071), and carrying them as its values <c>largest</c> (the most the mesh can be from the surface, never
-    /// understated where the bound's assumption holds), <c>measured</c> (the furthest point of it measured) and
-    /// <c>tolerance</c> (the deflection that face was kept to). Every face's mesh is bounded once made: a plane's, a cylinder's and a sphere's triangles exactly, a cone's
+    /// understated where the bound's assumption holds), <c>measured</c> (the furthest point of it measured),
+    /// <c>tolerance</c> (the deflection that face was kept to) and <c>proven</c> (1 where a point is proven further than the
+    /// deflection, so the mesh is off; 0 where only the bound couldn't confirm it within, so it may be). Every face's mesh is bounded once made: a plane's, a cylinder's and a sphere's triangles exactly, a cone's
     /// by a bound in closed form, any other surface's by its points' distances on a grid over each triangle plus the
     /// interpolation's error from the surface's second derivatives (decision 10209). Each sphere and torus is also measured as
     /// it's meshed and refined until it keeps to the deflection; a face that still misses it stays as it is, and the mesh
@@ -201,7 +202,10 @@ public static class Mesher
             : $"{faces.Length} faces{of} (faces {indices}) {(faces.All(Past) ? "are" : anyPast ? "are, or may be," : "may be")} further from their surfaces than the deflection: the furthest, face {worst.Index}: "
               + $"{figures}. The mesher couldn't refine them further.";
         return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face))
-            .WithValue("largest", worst.Deviation).WithValue("measured", worst.Measured).WithValue("tolerance", worst.Limit);
+            .WithValue("largest", worst.Deviation).WithValue("measured", worst.Measured).WithValue("tolerance", worst.Limit)
+            // Whether the mesh is off or only may be, as the words say, for a caller that can't read them: 1 where a point
+            // is proven past its deflection, 0 where only the bound couldn't confirm the mesh within it
+            .WithValue("proven", past ? 1 : 0);
     }
 
     /// <summary>
