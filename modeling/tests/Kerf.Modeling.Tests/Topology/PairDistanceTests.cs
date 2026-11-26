@@ -85,4 +85,66 @@ public class PairDistanceTests
         Shape cup = Solid.MakeBox(12, 12, 12).Moved(new Location(new Point3D(-6, -6, -6))) - Solid.MakeSphere(5);
         AssertDistance(cup, Solid.MakeSphere(4.9).Moved(new Location(new Point3D(0.05, 0, 0))), 0.05);
     }
+
+    // Kernel decisions 10708 to 10711: analytic pairs whose extrema OCCT samples (a tube against a torus, nearly parallel
+    // cylinders, a ball in a race), in closed form or searched along a core; a race's ball measured 0.010 for 0.050, and
+    // touches read 2.4e-5, with no warning
+    private static Solid Cylinder(double r, double h, Point3D mid, Vector3D dir, Vector3D x) =>
+        Solid.MakeCylinder(r, h, new Plane(mid.Translated(dir / dir.Magnitude * (-h / 2)), x, dir / dir.Magnitude));
+
+    [Theory]
+    [InlineData(0.0, 0.0, 0.05)]
+    [InlineData(0.03, 0.0, 0.02)]
+    // Above the groove: the whole torus comes to 0.01, but the groove is its lower half, whose rim is 0.0504 away
+    [InlineData(0.0, 0.04, 0.0503902067655308)]
+    public void A_ball_in_a_toroidal_race_is_its_clearance_away(double dr, double dz, double expected)
+    {
+        Shape ring = Solid.MakeCylinder(25, 6, new Plane(new Point3D(0, 0, -3))) - Solid.MakeCylinder(15, 8, new Plane(new Point3D(0, 0, -4)))
+                     - Solid.MakeTorus(20, 2.05, new Plane(new Point3D(0, 0, 3)));
+        foreach (double phi in new[] { 0.0, 41.0 })
+        {
+            double a = phi * Math.PI / 180;
+            var centre = new Point3D((20 + dr) * Math.Cos(a), (20 + dr) * Math.Sin(a), 3 + dz);
+            AssertDistance(ring, Solid.MakeSphere(2).Moved(new Location(centre)), expected);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.001)]
+    [InlineData(0.01)]
+    public void A_pin_lying_on_a_torus_is_its_gap_away(double gap)
+    {
+        Solid torus = Solid.MakeTorus(20, 2);
+        // Along the torus's top, tangent to its core circle: first order, the search split the whole pin down to its proof
+        AssertDistance(torus, Cylinder(0.5, 4, new Point3D(20, 0, 2.5 + gap), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)), gap, 1e-7);
+    }
+
+    [Theory]
+    [InlineData(0.001)]
+    [InlineData(0.01)]
+    public void Nearly_parallel_cylinders_are_their_gap_apart(double gap)
+    {
+        Solid big = Solid.MakeCylinder(3, 20);
+        double a = 0.5 * Math.PI / 180;
+        AssertDistance(big, Cylinder(1, 4, new Point3D(4 + gap, 0, 10), new Vector3D(0, Math.Sin(a), Math.Cos(a)), new Vector3D(1, 0, 0)), gap, 1e-7);
+    }
+
+    [Fact]
+    public void A_tilted_peg_in_a_hole_is_its_clearance_away()
+    {
+        // The peg's ends are past the hole's rims, where the whole cylinder would come nearer than the hole does
+        Shape block = Solid.MakeBox(20, 20, 10).Moved(new Location(new Point3D(-10, -10, 0))) - Solid.MakeCylinder(5, 12, new Plane(new Point3D(0, 0, -1)));
+        double beta = 0.3 * Math.PI / 180;
+        AssertDistance(block, Cylinder(4.9, 14, new Point3D(0.08, 0, 5), new Vector3D(0, -Math.Sin(beta), Math.Cos(beta)), new Vector3D(1, 0, 0)),
+                       0.01581864369, 1e-9);
+    }
+
+    [Fact]
+    public void Lofts_side_by_side_on_a_bed_are_their_gap_apart()
+    {
+        // Their bottoms in one plane, as parts sit on a print bed: the spline edges along the other's bottom face
+        Shape loft = Solid.MakeLoft(new Shape[] { Wire.MakeRect(10, 10).AsShape(), Wire.MakeCircle(4, new Plane(new Point3D(0, 0, 10))).AsShape(), Wire.MakeRect(6, 6, new Plane(new Point3D(0, 0, 20))).AsShape() });
+        AssertDistance(loft, loft.Moved(new Location(new Vector3D(10.3, 0, 0))), 0.3);
+    }
 }
