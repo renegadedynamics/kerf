@@ -776,6 +776,10 @@ public static class FilletOperations
             Vertex[] corners = Corners(face, vertices);
             Face f = face;
             (Edge, Edge)[] pairs = [.. corners.Select(v => EdgesAt(f, v))];
+            if (ChamfersTooLong(pairs, distance, second) is { } tooLong)
+            {
+                return Result<Built<Face>>.Failure(tooLong);
+            }
             int next = 0;
             return Planar(f, corners, (maker, v) =>
             {
@@ -799,6 +803,10 @@ public static class FilletOperations
             MakerOutcome.NotNull(face, nameof(face));
             (Edge, Edge)[] pairs = [.. corners];
             Vertex[] vertices = [.. pairs.Select(static p => CommonVertex(p.Item1, p.Item2))];
+            if (ChamfersTooLong(pairs, distance, second) is { } tooLong)
+            {
+                return Result<Built<Face>>.Failure(tooLong);
+            }
             Face f = face;
             int next = 0;
             return Planar(f, vertices, (maker, v) =>
@@ -807,6 +815,46 @@ public static class FilletOperations
                 return maker.AddChamfer(e1, e2, distance, second);
             }, checkResult);
         }
+    }
+
+    // Kerf: a 2D chamfer reaches along each of its two edges by its distance there, and two at an edge's ends share it. Past
+    // the edge's length the chamfers overlap or pass its end, and MakeFillet2d built a valid face of the wrong shape: a 10 by
+    // 2 rectangle with both corners of a short side chamfered 2.5 kept its area of 20, its corners outside it (decision
+    // 10208). Refused, naming the edge, with the most each chamfer could reach along it as the limit.
+    private static Diagnostic? ChamfersTooLong((Edge First, Edge Second)[] pairs, double first, double second)
+    {
+        var taken = new List<(Edge Edge, double Along, int Count)>();
+        void Take(Edge edge, double along)
+        {
+            int at = taken.FindIndex(t => t.Edge.IsSame(edge));
+            if (at < 0)
+            {
+                taken.Add((edge, along, 1));
+            }
+            else
+            {
+                taken[at] = (edge, taken[at].Along + along, taken[at].Count + 1);
+            }
+        }
+
+        foreach ((Edge e1, Edge e2) in pairs)
+        {
+            Take(e1, first);
+            Take(e2, second);
+        }
+
+        foreach ((Edge edge, double along, int count) in taken)
+        {
+            double length = Measurement.MeasureOperations.IntegrateLength(edge);
+            if (along > length + Precision.Confusion())
+            {
+                string message = string.Create(CultureInfo.InvariantCulture,
+                    $"The chamfer is too long for its edge: the edge is {length:G6} long, and the {(count == 1 ? "chamfer takes" : "chamfers at its ends take")} {along:G6} of it, so {(count == 1 ? "it would pass the edge's end" : "they would overlap")}.");
+                return Diagnostic.Error(TooLarge, message).WithShapes(edge).WithValue(DiagnosticValue.Limit, length / count);
+            }
+        }
+
+        return null;
     }
 
     private static Result<Built<Face>> Planar(Face face, Vertex[] corners, Func<MakeFillet2D, Vertex, Edge> add, bool checkResult) =>

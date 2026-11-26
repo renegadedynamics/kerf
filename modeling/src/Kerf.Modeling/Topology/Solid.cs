@@ -350,8 +350,12 @@ public static partial class SolidExtensions
             Solid.SweepMulti(profiles.Select(p => p.OuterWire()), path, makeSolid, isFrenet, binormal);
 
         /// <inheritdoc cref="SweepMulti(IEnumerable{Face}, IShape1D, bool, bool, SweepMode?)"/>
+        /// <exception cref="ArgumentException"><paramref name="makeSolid"/> is false: that sweep is a shell, which
+        /// <c>Shell.SweepMulti</c> makes (it was a cast of the shell to a solid, which failed).</exception>
         public static Solid SweepMulti(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid = true, bool isFrenet = false, SweepMode? binormal = null) =>
-            Failures.Doing(() => "multi-section sweep", () => SolidExtensions.SweepMultiCore(profiles, path, makeSolid, isFrenet, binormal));
+            makeSolid
+                ? Failures.Doing(() => "multi-section sweep", () => (Solid)SolidExtensions.SweepMultiCore(profiles, path, true, isFrenet, binormal))
+                : throw new ArgumentException("A multi-section sweep that isn't made a solid is a shell: Shell.SweepMulti makes it.", nameof(makeSolid));
 
         /// <summary>
         /// A face or shell thickened along its normals by <paramref name="depth"/> (positive or negative). For a face,
@@ -499,7 +503,20 @@ public static partial class SolidExtensions
             {
                 try
                 {
-                    var loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                    // A loft that folds back on itself is refused here as the taper's, with its figures and the whole solid
+                    // carried, as one too far from the taper is: it's the taper that came out wrong (Liberation Sans's t, 1°
+                    // over 1, folds and strays 0.54 mm)
+                    Solid loft;
+                    bool folds = false;
+                    try
+                    {
+                        loft = Solid.MakeLoft([profileWires[i], outline.FarWire(i)]);
+                    }
+                    catch (ModelingException e) when (e.Error.Code == Sweeps.LoftFolds && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
+                    {
+                        loft = foldedSolid;
+                        folds = true;
+                    }
                     var (expected, tolerance) = outline.Expected(i);
                     var made = loft.Volume;
                     lofts.Add(loft);
@@ -509,7 +526,14 @@ public static partial class SolidExtensions
                         continue;
                     var (measured, why) = outline.Measure(i, loft);
                     var volumeError = (made - expected) / Math.Abs(expected);
-                    if (measured is not { } deviation)
+                    if (folds)
+                        unconfirmed = (i, "folds back on itself, so it crosses itself and holds the wrong volume, which no limit would accept"
+                                          + (measured is not { } strays ? ""
+                                             : $"; it strays from the taper's sides by up to {outline.Distance(strays)}"
+                                               + (strays.Largest > deviationLimit
+                                                   ? $", further than the limit of {TaperOutline.Millimetres(deviationLimit)} (ExtrudeOptions.TaperDeviationLimit): Kerf can't loft this outline nearer the taper than that"
+                                                   : "")), true, measured, false);
+                    else if (measured is not { } deviation)
                         unconfirmed = (i, $"couldn't be measured against the taper: {why}", false, null, false);
                     // Further than the limit, the loft is refused: Kerf can't loft this outline nearer the taper than that,
                     // and the limit is the caller's (decision 3206)
@@ -553,6 +577,9 @@ public static partial class SolidExtensions
             if (furthest is { } f && f.Measured.Largest > Constants.Tolerance)
                 Warnings.Warn(outline.Approximate(result.Value, f.Wire, f.Measured, f.VolumeError, deviationLimit, lofted));
         }
+        // The outline's offsets it was checked against, where one was only near its distance: said once
+        if (outline.ApproximateOffset is { } approximate)
+            Warnings.Warn(approximate with { Message = $"The taper was checked against an offset of its outline that isn't exact. {approximate.Message}" });
         return result.Value;
     }
 
@@ -808,10 +835,13 @@ public static partial class SolidExtensions
         var options = SolidExtensions.SweepFrameOf(path, mode, isFrenet) with { Transition = FaceExtensions.TransitionMode(transition), MakeSolid = makeSolid };
         foreach (var wire in innerWires.Prepend(outerWire))
         {
-            // A sweep that folds over itself is done, but not valid
-            var swept = Sweeps.Sweep(wire, pathWire, makeSolid ? options : options with { CheckResult = false });
+            // Checked, a shell too: a sweep that folds over itself or crosses itself fails with the kernel's own code
+            // (construction.sweep-folds), valid or not, where a shell was returned unchecked (decision 10207)
+            var swept = Sweeps.Sweep(wire, pathWire, options);
             if (swept.TryGetInvalid(out var edgeOn) && swept.Error?.Code == Sweeps.NoVolume)
                 SolidExtensions.EnclosingSomething(edgeOn.Shape, mode);
+            if (swept.Error?.Code == Sweeps.SweepFolds)
+                Failures.Get(swept, () => "sweep");
             shapes.Add(swept.TryGetInvalid(out _)
                 ? throw Failures.Expected(Sweeps.SweepFailed, "A path with a sharp corner needs transition=Transition.RIGHT or "
                                           + "Transition.ROUND, or a filleted path, and the section must be small enough to turn each corner.", swept)
@@ -867,16 +897,19 @@ public static partial class SolidExtensions
         return new SweepOptions { Frame = isFrenet ? SweepFrame.Frenet : SweepFrame.CorrectedFrenet };
     }
 
-    private static Solid SweepMultiCore(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid, bool isFrenet, SweepMode? binormal)
+    internal static Shape SweepMultiCore(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid, bool isFrenet, SweepMode? binormal)
     {
         var pathWire = TopoUtil.AsWire(path);
         var options = SolidExtensions.SweepFrameOf(path, binormal, isFrenet) with { MakeSolid = makeSolid };
-        var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, makeSolid ? options : options with { CheckResult = false });
+        // Checked, a shell too (decision 10207)
+        var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);
+        if (made.Error?.Code == Sweeps.SweepFolds)
+            Failures.Get(made, () => "sweep");
         if (made.TryGetInvalid(out _))
             throw Failures.Expected(Sweeps.SweepFailed, "The profiles may be too large for the curvature of the path "
                                     + "or cross each other along it.", made);
-        var swept = (Solid)Failures.GetWarned(made, () => "sweep").Shape;
-        return makeSolid ? SolidExtensions.EnclosingSomething(swept, binormal) : swept;
+        var swept = Failures.GetWarned(made, () => "sweep").Shape;
+        return makeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, binormal) : swept;
     }
 
     private static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride)
