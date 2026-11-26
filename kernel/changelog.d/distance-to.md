@@ -11,5 +11,5 @@
   least it may be), where a face near enough to be nearer couldn't be searched to the end: a periodic B-spline, an
   offset seen from between it and its basis, a surface without poles to bound it, or a search that didn't settle.
   What a caller does: nothing, unless it needs the least rather than a bound; then it reads the warning.
-- An edge's or face's distance to a face is still OCCT's and isn't proved (a small sphere by the same basin was given
-  0.00015 too far); see decision 10605.
+- An edge's or face's distance to a face is still OCCT's, isn't proved and says nothing: a ball touching a revolved
+  spline was given 0.12 apart (decisions 10603, 10605).
