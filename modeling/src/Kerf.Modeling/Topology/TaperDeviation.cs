@@ -408,7 +408,7 @@ internal sealed partial class TaperOutline
                     nearestOf[e] = s;
             }
             (double Distance, int Edge, double T, double X, double Y, double Nx, double Ny)? foot = null;
-            foreach (var seed in nearestOf.Values.OrderBy(s => Sq(_seeds[s].X - x, _seeds[s].Y - y)).Take(4))
+            foreach (var seed in nearestOf.Values.OrderBy(s => Sq(_seeds[s].X - x, _seeds[s].Y - y)).ThenBy(s => s).Take(4))
             {
                 // An edge whose every point is further than the nearest found is passed over: none of it is nearer than
                 // its nearest seed less its longest chord (a chord's points are within half of it of a seed, and the
