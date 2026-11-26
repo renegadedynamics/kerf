@@ -38,6 +38,64 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFailed { get; } = new("modeling.loft-failed");
 
     /// <summary>
+    /// A controlled loft's connectors between two sections cross or meet (or one crosses the seams), so the loft would fold
+    /// through itself between them: <c>modeling.loft-connectors-cross</c>, its values <c>section</c> (the pair's first) and
+    /// <c>at</c> (how far round the first section, as a fraction from its seam, the crossing connector starts).
+    /// </summary>
+    public static DiagnosticCode LoftConnectorsCross { get; } = new("modeling.loft-connectors-cross");
+
+    /// <summary>
+    /// A controlled loft's seam or connector names a vertex its section hasn't (an edit took it away):
+    /// <c>modeling.loft-no-such-vertex</c>, its values <c>section</c>, <c>vertex</c> and <c>vertices</c> (how many it has).
+    /// </summary>
+    public static DiagnosticCode LoftNoSuchVertex { get; } = new("modeling.loft-no-such-vertex");
+
+    /// <summary>
+    /// A controlled loft's connector names a section with no next one: <c>modeling.loft-no-such-section</c>, its values
+    /// <c>section</c> and <c>sections</c>.
+    /// </summary>
+    public static DiagnosticCode LoftNoSuchSection { get; } = new("modeling.loft-no-such-section");
+
+    /// <summary>
+    /// A point given on a controlled loft's section doesn't lie on it: <c>modeling.loft-point-off-section</c>, its values
+    /// <c>section</c> and <c>distance</c> (mm).
+    /// </summary>
+    public static DiagnosticCode LoftPointOffSection { get; } = new("modeling.loft-point-off-section");
+
+    /// <summary>
+    /// A closed controlled loft whose connectors, followed round the ring, don't bring each point of the first section back
+    /// to where it started, so its faces can't close: <c>modeling.loft-ring-twisted</c>, its value <c>miss</c> (the largest,
+    /// as a fraction of the first section's length).
+    /// </summary>
+    public static DiagnosticCode LoftRingTwisted { get; } = new("modeling.loft-ring-twisted");
+
+    /// <summary>
+    /// A controlled loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
+    /// <c>modeling.loft-section-side-on</c>, its value <c>section</c>, the section its shape.
+    /// </summary>
+    public static DiagnosticCode LoftSectionSideOn { get; } = new("modeling.loft-section-side-on");
+
+    /// <summary>
+    /// A controlled loft's end section isn't on the faces it should be tangent to: <c>modeling.loft-face-off-section</c>,
+    /// its values <c>section</c> and <c>distance</c> (mm), the faces its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFaceOffSection { get; } = new("modeling.loft-face-off-section");
+
+    /// <summary>
+    /// A face a controlled loft should be tangent to carries on across its section within the section's plane (or along
+    /// the section), so the loft would leave the section sideways: <c>modeling.loft-face-in-section</c>, its value
+    /// <c>section</c>, the faces its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFaceInSection { get; } = new("modeling.loft-face-in-section");
+
+    /// <summary>
+    /// A controlled loft's surface couldn't be made within its tolerance: a section's curve that has no exact B-spline
+    /// form, or the direction a tangent end asks, couldn't be followed closely enough: <c>modeling.loft-inexact</c>, its
+    /// values <c>largest</c> and <c>tolerance</c> (mm, or radians for a direction).
+    /// </summary>
+    public static DiagnosticCode LoftInexact { get; } = new("modeling.loft-inexact");
+
+    /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
     /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
     /// </summary>

@@ -1,0 +1,771 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Kerf.Measurement;
+
+namespace Kerf.Modeling;
+
+/// <summary>
+/// The controlled loft (decisions 11201 to 11207): a loft whose sections' points are joined as asked (connectors and seams),
+/// paired between them by arc length or parameter, and whose ends leave free, square to their sections, or tangent to
+/// faces, each with a weight. Beside <see cref="Operations.Loft(IEnumerable{Shape}, bool, bool)"/>, which stays the default.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each face runs between two neighboring breakpoints round the sections (every vertex of every section, every connector
+/// and seam, carried to the first section's fractions), so it holds one edge, or part of one, of every section. Across it,
+/// each section's part is its own curve, exact: a line as a line, a circular or elliptical arc as one rational span (the
+/// quasi-angular form, whose parameter is within 1e-5 of the angle up to half a turn), a B-spline as its own segment.
+/// These are made compatible (one degree, one set of knots) by exact steps only, so the loft passes through each section
+/// exactly. Along the loft, each pole row is interpolated through the sections in homogeneous form, with the derivative
+/// an end condition asks; the faces share their edges as built, with no sewing.
+/// </para>
+/// <para>
+/// Before it returns, the loft proves from its surfaces' poles that their normal never vanishes (no fold or pinch) and that
+/// parts of it that don't touch lie apart; where that fails and an end weight is the cause, it says the largest weights
+/// that build. Every curve it made is checked against its section.
+/// </para>
+/// </remarks>
+internal static partial class ControlledLoft
+{
+    // The edges' tolerance, which every section's curve and every curve on a surface is checked to
+    private const double EdgeTolerance = 1e-7;
+    // How closely a tangent end must follow its faces' tangent planes, in radians
+    private const double AngularTolerance = 1e-7;
+    // How many times a tangent end's direction may be refined before the loft is refused
+    private const int MostRefinements = 6;
+
+    private sealed class Column
+    {
+        public required double B0 { get; init; }
+        public required double B1 { get; init; }
+        public required int[] Piece { get; init; }
+        public required double[] TA { get; init; }
+        public required double[] TB { get; init; }
+        public HCurve[] Curves { get; set; } = [];
+        // Each section's derivative poles along the loft (homogeneous), where it has a condition
+        public H4[]?[] Derivatives { get; set; } = [];
+        public LoftBasis Basis => Curves[0].Basis;
+        public H4[,] Grid { get; set; } = new H4[0, 0];
+    }
+
+    internal static LoftedPart Build(IReadOnlyList<Shape> given, Operations.LoftOptions options)
+    {
+        var k = given.Count;
+        var closed = options.Closed;
+        var pairing = options.Pairing;
+        var sections = given.Select(ReadSection).ToList();
+
+        // Each section turned so the loft runs anticlockwise round it about the loft's way there
+        for (int i = 0; i < k; i++)
+        {
+            var way = closed ? sections[(i + 1) % k].Centroid - sections[(i + k - 1) % k].Centroid
+                : i == 0 ? sections[1].Centroid - sections[0].Centroid
+                : i == k - 1 ? sections[k - 1].Centroid - sections[k - 2].Centroid
+                : sections[i + 1].Centroid - sections[i - 1].Centroid;
+            // A section whose plane holds the loft's way (side on) can't be told round: refused rather than guessed
+            if (!(way.Magnitude > 1e-9 * Math.Max(1, sections[i].Size)) || Math.Abs(way.Normalized().Dot(sections[i].Normal)) < 1e-3)
+                throw Refusal(ModelingDiagnostics.LoftSectionSideOn,
+                    $"Section {i + 1} lies edge on to the loft's way there (or the sections either side of it are at its center), so which way round it runs can't be told.",
+                    [("section", i)], sections[i].Given);
+            sections[i].Orient(way);
+        }
+        var ends = closed ? [] : new[] { (Section: 0, End: options.Start), (Section: k - 1, End: options.End) };
+        foreach (var (s, end) in ends)
+            if (end is LoftEnd.Normal && !sections[s].Planar)
+                throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
+                    $"Section {s + 1} is {sections[s].Flatness:G3} mm out of its plane, so it has no normal for the loft to leave it along."),
+                    [("section", s), ("distance", sections[s].Flatness)], sections[s].Given);
+        if (!closed)
+            foreach (var s in new[] { 0, k - 1 })
+                if (!sections[s].Planar)
+                    throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
+                        $"The loft's {(s == 0 ? "first" : "last")} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
+                        [("section", s), ("distance", sections[s].Flatness)], sections[s].Given);
+
+        var c = Correspond(sections, options);
+        var breaks = Breakpoints(sections, c, pairing);
+        var columnCount = breaks.Count;
+        var columns = new Column[columnCount];
+        var coordinates = Enumerable.Range(0, k).Select(s => BreakCoordinates(sections[s], c, s, breaks, pairing)).ToArray();
+        for (int j = 0; j < columnCount; j++)
+        {
+            var (b0, b1) = (breaks[j], j + 1 < columnCount ? breaks[j + 1] : 1.0);
+            var (piece, ta, tb) = (new int[k], new double[k], new double[k]);
+            for (int s = 0; s < k; s++)
+                (piece[s], ta[s], tb[s]) = ColumnPiece(sections[s], coordinates[s][j], coordinates[s][(j + 1) % columnCount], pairing);
+            columns[j] = new Column { B0 = b0, B1 = b1, Piece = piece, TA = ta, TB = tb };
+        }
+
+        // The breakpoints' points, made once so the faces either side share them to the bit: each column's start
+        var points = new Point3D[k, columnCount];
+        for (int s = 0; s < k; s++)
+            for (int j = 0; j < columnCount; j++)
+                points[s, j] = sections[s].Pieces[columns[j].Piece[s]].At(columns[j].TA[s]);
+
+        // Along the loft, v runs by the mean distance between partners, section to section, from 0 to 1
+        var v = new double[k + 1];
+        for (int s = 0; s < (closed ? k : k - 1); s++)
+        {
+            double sum = 0;
+            var next = (s + 1) % k;
+            for (int i = 0; i < 64; i++)
+            {
+                var f = (i + 0.5) / 64;
+                var here = c.ToSection(s, f);
+                sum += sections[next].AtFraction(c.Map(s, here), pairing).DistanceTo(sections[s].AtFraction(here, pairing));
+            }
+            v[s + 1] = v[s] + sum / 64;
+        }
+        var length = closed ? v[k] : v[k - 1];
+        if (!(length > 1e-9))
+            throw Refusal(ModelingDiagnostics.LoftFailed, "The loft's sections lie on one another, so there is nothing to loft between them.", [], [.. sections.Select(x => x.Given)]);
+        for (int s = 0; s <= k; s++)
+            v[s] /= length;
+        if (!closed)
+            v[k - 1] = 1;
+
+        // The sections' curves across each column, exact and compatible
+        double sectionFit = 0, departure = 0;
+        foreach (var column in columns)
+        {
+            var curves = new HCurve[k];
+            for (int s = 0; s < k; s++)
+                curves[s] = Exact(sections[s], column.Piece[s], column.TA[s], column.TB[s]);
+            Compatible(curves);
+            column.Curves = curves;
+        }
+        for (int j = 0; j < columnCount; j++)
+            for (int s = 0; s < k; s++)
+            {
+                // Pinned to the shared breakpoints, so the faces either side meet to the bit
+                var curve = columns[j].Curves[s];
+                curve.Poles[0] = H4.Of(points[s, j], 1);
+                curve.Poles[^1] = H4.Of(points[s, (j + 1) % columnCount], 1);
+                var (fit, off) = Checked(sections[s], columns[j], s, pairing);
+                sectionFit = Math.Max(sectionFit, fit);
+                departure = Math.Max(departure, off);
+                if (!(fit <= EdgeTolerance))
+                    throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                        $"Section {s + 1}'s curve couldn't be made within {EdgeTolerance:G1} mm: it strays {fit:G3} mm."),
+                        [("largest", fit), ("tolerance", EdgeTolerance)], sections[s].Given);
+            }
+
+        // The derivatives the ends ask, at the breakpoints made once, then across each column
+        foreach (var (s, end) in ends)
+            Conditions(sections[s], s, end, columns, points, length);
+
+        // Along the loft, at the end weights asked (and smaller, to find the largest that builds where they fold)
+        var (rows, vBasis, vLu) = AlongLoft(k, v, closed, ends.Where(e => e.End is not LoftEnd.Free).Select(e => e.Section).ToHashSet());
+        var caps = closed ? [] : new[]
+        {
+            (sections[0].Centroid, sections[0].Normal, Corners(sections[0]).Min, Corners(sections[0]).Max, 0.0),
+            (sections[k - 1].Centroid, -sections[k - 1].Normal, Corners(sections[k - 1]).Min, Corners(sections[k - 1]).Max, 1.0),
+        };
+        var size = sections.Max(x => x.Size) + sections.Max(x => x.Centroid.DistanceTo(sections[0].Centroid));
+        // The columns narrower than a thousandth of the loft at every section, which the fold check passes over
+        var sliver = new bool[columnCount];
+        for (int j = 0; j < columnCount; j++)
+            sliver[j] = Enumerable.Range(0, k).All(s => points[s, j].DistanceTo(points[s, (j + 1) % columnCount]) < 1e-3 * size);
+        FoldFinding? Built(double scale)
+        {
+            var patches = new List<Patch>();
+            for (int j = 0; j < columnCount; j++)
+            {
+                columns[j].Grid = Interpolated(columns[j], rows, vLu!, vBasis.PoleCount, scale);
+                if (!WeightsPositive(columns[j].Grid))
+                    return new FoldFinding(points[0, j], false, true);
+                patches.AddRange(BezierPatches(columns[j].Grid, columns[j].Basis, vBasis, j));
+            }
+            return Folds(patches, sliver, closed, caps, size);
+        }
+        if (Built(1) is { } finding)
+            throw Folded(finding, options, ends.Any(e => e.End is not LoftEnd.Free) ? LargestScale(Built) : null, sections);
+        // Built(1) left each column's grid at the weights asked. The surfaces pass through every section as made, checked
+        // at five points of each span: an interpolation along the loft between sections nearly on one another could stray
+        for (int j = 0; j < columnCount; j++)
+            for (int s = 0; s < k; s++)
+            {
+                var curve = columns[j].Curves[s];
+                var (values, _) = LoftBasis.DistinctKnots(curve.Knots);
+                for (int a = 0; a + 1 < values.Length; a++)
+                    for (int m = 0; m <= 4; m++)
+                    {
+                        var u = values[a] + (values[a + 1] - values[a]) * m / 4;
+                        var off = Evaluate(columns[j].Grid, columns[j].Basis, vBasis, u, v[s]).S.DistanceTo(curve.PointAt(u));
+                        if (!(off <= EdgeTolerance))
+                            throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                                $"The loft's surface strays {off:G3} mm from section {s + 1}, beyond {EdgeTolerance:G1} mm: its sections may lie too close along it."),
+                                [("largest", off), ("tolerance", EdgeTolerance)], sections[s].Given);
+                    }
+            }
+
+        var startReport = closed ? null : EndReport(sections[0], options.Start, columns, vBasis, 0);
+        var endReport = closed ? null : EndReport(sections[k - 1], options.End, columns, vBasis, 1);
+        // An end condition is met, measured on the surfaces as made, or the loft is refused
+        foreach (var (report, s) in new[] { (startReport, 0), (endReport, k - 1) })
+            if (report is { OffAsked: { } offAsked } && !(offAsked <= AngularTolerance * 180 / Math.PI))
+                throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The loft meets section {s + 1} {offAsked:G3}° from the condition asked, beyond {AngularTolerance * 180 / Math.PI:G2}°."),
+                    [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], sections[s].Given);
+
+        var (solid, record) = Assemble(sections, columns, points, vBasis, v, closed, given);
+        var part = (Part)new Part([solid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
+        return new LoftedPart(part, new LoftReport
+        {
+            Pairing = pairing,
+            Seams = [.. sections.Select(x => x.AtFraction(0, pairing))],
+            Connectors = [.. c.Connectors],
+            Twists = [.. Twists(sections, c, pairing)],
+            PairingDeparture = departure,
+            Start = startReport,
+            End = endReport,
+            Columns = columnCount,
+        });
+    }
+
+    private static (Point3D Min, Point3D Max) Corners(Section section)
+    {
+        double x0 = double.MaxValue, y0 = double.MaxValue, z0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue, z1 = double.MinValue;
+        foreach (var piece in section.Pieces)
+            for (int i = 0; i <= 32; i++)
+            {
+                var p = piece.At(piece.T0 + (piece.T1 - piece.T0) * i / 32);
+                (x0, y0, z0, x1, y1, z1) = (Math.Min(x0, p.X), Math.Min(y0, p.Y), Math.Min(z0, p.Z), Math.Max(x1, p.X), Math.Max(y1, p.Y), Math.Max(z1, p.Z));
+            }
+        // Room for the chords' sag between the samples
+        var room = 0.05 * Math.Max(x1 - x0, Math.Max(y1 - y0, z1 - z0));
+        return (new Point3D(x0 - room, y0 - room, z0 - room), new Point3D(x1 + room, y1 + room, z1 + room));
+    }
+
+    /// <summary>A failure with a code, values and shapes: the loft's own refusals.</summary>
+    private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
+    {
+        var error = Diagnostic.Error(code, message);
+        foreach (var (name, value) in values)
+            if (double.IsFinite(value))
+                error = error.WithValue(name, value);
+        if (!shapes.IsEmpty)
+            error = error.WithShapes(shapes);
+        return Failures.Failed([error]);
+    }
+
+    // ---- The sections' curves ----
+
+    /// <summary>
+    /// Section s's part between parameters ta and tb of its piece, as a curve on [0, 1] the way the loft runs, exactly:
+    /// a line as a line, a conic's arc in the quasi-angular form, a B-spline as its own segment; any other curve (an offset
+    /// curve) approximated within the edges' tolerance and checked. Its end weights are made 1, so neighboring faces' shared
+    /// edges are the same curve whatever the sections' weights.
+    /// </summary>
+    private static HCurve Exact(Section section, int index, double ta, double tb)
+    {
+        var piece = section.Pieces[index];
+        var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
+        var backwards = ta > tb;
+        var basis = piece.Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : piece.Basis;
+        HCurve curve;
+        switch (piece.Kind)
+        {
+            case PieceKind.Line:
+                curve = new HCurve(1, [0, 0, 1, 1], [H4.Of(piece.At(ta), 1), H4.Of(piece.At(tb), 1)]);
+                break;
+            case PieceKind.Conic:
+            {
+                var made = new TrimmedCurve3D(basis, lo, hi).ToBSpline(new ConversionOptions { Parametrization = ConicParametrization.QuasiAngular });
+                curve = HCurve.Of(Failures.Get(made, () => "a section's arc as a B-spline"), backwards);
+                break;
+            }
+            case PieceKind.Spline when basis is BSplineCurve3D or BezierCurve3D:
+            {
+                var spline = basis as BSplineCurve3D ?? Failures.Get(basis.ToBSpline(), () => "a section's Bézier as a B-spline");
+                if (spline.IsPeriodic)
+                    spline = spline.WithNotPeriodic();
+                curve = HCurve.Of(spline.Segmented(lo, hi), backwards);
+                break;
+            }
+            default:
+            {
+                var options = new ConversionOptions { Tolerance = EdgeTolerance / 2, Continuity = Continuity.C2, MaxSegments = 100, MaxDegree = 9, ForceApproximation = true };
+                curve = HCurve.Of(Failures.Get(new TrimmedCurve3D(basis, lo, hi).ToBSpline(options), () => "a section's curve approximated"), backwards);
+                break;
+            }
+        }
+        if (!curve.TryUnitEndWeights())
+        {
+            // A rational curve of several spans with unequal end weights: approximated without weights, and checked
+            var options = new ConversionOptions { Tolerance = EdgeTolerance / 2, Continuity = Continuity.C2, MaxSegments = 100, MaxDegree = 9, ForceApproximation = true };
+            var spline = curve.ToBSpline();
+            curve = HCurve.Of(Failures.Get(spline.ToBSpline(options), () => "a section's rational curve approximated"), false);
+            curve.TryUnitEndWeights();
+        }
+        return curve;
+    }
+
+    /// <summary>The curves raised to one degree and given one set of knots, by exact steps: degree elevation and knot insertion.</summary>
+    private static void Compatible(HCurve[] curves)
+    {
+        var degree = curves.Max(x => x.Degree);
+        for (int s = 0; s < curves.Length; s++)
+            if (curves[s].Degree < degree)
+            {
+                var raised = curves[s].ToBSpline().DegreeIncreased(degree);
+                var unit = HCurve.Of(raised, false);
+                // Raising keeps the end weights; the exact ends are kept as they were
+                curves[s] = unit;
+            }
+        // The union of the inner knots, each as many times as the most any curve has it; knots within 1e-10 are one
+        var union = new List<(double U, int Times)>();
+        foreach (var curve in curves)
+            foreach (var (u, times) in curve.InnerKnots())
+            {
+                var at = union.FindIndex(x => Math.Abs(x.U - u) <= 1e-10);
+                if (at < 0)
+                    union.Add((u, times));
+                else if (union[at].Times < times)
+                    union[at] = (union[at].U, times);
+            }
+        foreach (var curve in curves)
+        {
+            // A knot within 1e-10 of the union's is moved onto it: the curve moves by less than 1e-10 of its speed, and is
+            // checked against its section after
+            for (int i = 0; i < curve.Knots.Length; i++)
+                foreach (var (u, _) in union)
+                    if (curve.Knots[i] != u && Math.Abs(curve.Knots[i] - u) <= 1e-10)
+                        curve.Knots[i] = u;
+            foreach (var (u, times) in union)
+                for (int n = curve.Multiplicity(u); n < times; n++)
+                    curve.InsertKnot(u);
+        }
+    }
+
+    /// <summary>
+    /// How far section s's curve in a column strays from the section, at four points in each span (measured by Newton's
+    /// method on the section's own curve from the matching parameter), and how far its pairing strays from the rule's equal
+    /// fractions, as a share of the column.
+    /// </summary>
+    private static (double Fit, double Departure) Checked(Section section, Column column, int s, LoftPairing pairing)
+    {
+        var piece = section.Pieces[column.Piece[s]];
+        var curve = column.Curves[s];
+        var (ta, tb) = (column.TA[s], column.TB[s]);
+        var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
+        var (c0, c1) = (piece.CoordinateOf(ta, pairing), piece.CoordinateOf(tb, pairing));
+        var (values, _) = LoftBasis.DistinctKnots(curve.Knots);
+        double fit = 0, departure = 0;
+        for (int a = 0; a + 1 < values.Length; a++)
+            for (int m = 0; m <= 4; m++)
+            {
+                var u = values[a] + (values[a + 1] - values[a]) * m / 4;
+                var p = curve.PointAt(u);
+                // The matching parameter: from the column's straight guess, by Newton's method on the squared distance
+                var t = ta + (tb - ta) * u;
+                for (int iteration = 0; iteration < 30; iteration++)
+                {
+                    var d = piece.Curve.Derivatives(t, 2);
+                    var r = d.Point - p;
+                    var g = d.D1.Dot(d.D1) + r.Dot(d.D2);
+                    if (!(g > 0))
+                        break;
+                    var step = r.Dot(d.D1) / g;
+                    t = Math.Clamp(t - step, lo, hi);
+                    if (Math.Abs(step) <= 1e-15 * Math.Max(1, Math.Abs(t)))
+                        break;
+                }
+                fit = Math.Max(fit, piece.At(t).DistanceTo(p));
+                if (piece.Kind != PieceKind.Line && c1 != c0)
+                    departure = Math.Max(departure, Math.Abs((piece.CoordinateOf(t, pairing) - c0) / (c1 - c0) - u));
+            }
+        return (fit, departure);
+    }
+
+    // ---- The end conditions ----
+
+    /// <summary>
+    /// The derivative along the loft that an end asks of its section, in homogeneous form across each column: square to
+    /// the section, exactly (the derivative is the weights times a constant), or tangent to faces, fitted to the faces'
+    /// directions and refined until it follows them within the angular tolerance.
+    /// </summary>
+    private static void Conditions(Section section, int s, LoftEnd end, Column[] columns, Point3D[,] points, double length)
+    {
+        foreach (var column in columns)
+        {
+            if (column.Derivatives.Length == 0)
+                column.Derivatives = new H4[]?[column.Curves.Length];
+        }
+        switch (end)
+        {
+            case LoftEnd.Normal normal:
+            {
+                var d = normal.Weight * length * section.Normal;
+                foreach (var column in columns)
+                    column.Derivatives[s] = [.. column.Curves[s].Poles.Select(p => new H4(p.W * d.X, p.W * d.Y, p.W * d.Z, 0))];
+                break;
+            }
+            case LoftEnd.Tangent tangent:
+            {
+                var count = columns.Length;
+                // At each breakpoint, made once: along the line both faces' tangent planes share where the section turns
+                // a corner there, else square to the section in the face
+                var atBreak = new Vector3D[count];
+                for (int j = 0; j < count; j++)
+                {
+                    var before = columns[(j + count - 1) % count];
+                    var after = columns[j];
+                    var p = points[s, j];
+                    var (acrossAfter, normalAfter) = Across(section, tangent.Faces, p, section.Pieces[after.Piece[s]].Tangent(after.TA[s]));
+                    var (acrossBefore, normalBefore) = Across(section, tangent.Faces, p, section.Pieces[before.Piece[s]].Tangent(before.TB[s]));
+                    var shared = normalBefore.Crossed(normalAfter);
+                    Vector3D direction;
+                    if (shared.Magnitude > 1e-6)
+                    {
+                        direction = shared.Normalized();
+                        if (direction.Dot(section.Normal) < 0)
+                            direction = -direction;
+                    }
+                    else
+                        direction = (acrossAfter + acrossBefore).Normalized();
+                    atBreak[j] = tangent.Weight * length * direction;
+                }
+                for (int j = 0; j < count; j++)
+                    TangentField(section, s, tangent, columns, j, atBreak[j], atBreak[(j + 1) % count], length);
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The faces carried on across the section at p: the unit direction in a face's tangent plane square to the section's
+    /// tangent, pointing the loft's way, and that face's normal there. Of the faces that hold p, the one that carries on
+    /// most along the loft's way: at a corner of the section, where two faces hold it, the one the section's edge there
+    /// bounds; where a cap is given too, the side rather than the cap.
+    /// </summary>
+    private static (Vector3D Across, Vector3D Normal) Across(Section section, ImmutableArray<Face> faces, Point3D p, Vector3D tangent)
+    {
+        double nearest = double.PositiveInfinity, best = -1;
+        var (across, normal) = (new Vector3D(0, 0, 0), new Vector3D(0, 0, 0));
+        var holds = 1e-6 * Math.Max(1, section.Size);
+        foreach (var face in faces)
+        {
+            var (uv, gap) = face.ParametersOf(p);
+            nearest = Math.Min(nearest, gap);
+            if (!(gap <= holds))
+                continue;
+            var d = face.ToSurface().Normal(uv.X, uv.Y);
+            var n = new Vector3D(d.X, d.Y, d.Z);
+            var a = n.Crossed(tangent);
+            var along = a.Magnitude < 1e-9 ? 0 : Math.Abs(a.Normalized().Dot(section.Normal));
+            if (along > best)
+                (best, across, normal) = (along, a, n);
+        }
+        if (best < 0)
+            throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
+                $"Section {section.Index + 1} isn't on the faces it should be tangent to: it is {nearest:G3} mm from the nearest."),
+                [("section", section.Index), ("distance", nearest)], [section.Given, .. faces.Select(f => (Shape)f)]);
+        if (best < 1e-3)
+            throw Refusal(ModelingDiagnostics.LoftFaceInSection,
+                $"The faces section {section.Index + 1} should be tangent to carry on across it within its own plane, so the loft would leave it sideways.",
+                [("section", section.Index)], [section.Given, .. faces.Select(f => (Shape)f)]);
+        across = across.Normalized();
+        return (across.Dot(section.Normal) < 0 ? -across : across, normal);
+    }
+
+    /// <summary>
+    /// A tangent end's derivative across column j: interpolated at the column's Greville points, the direction in each
+    /// point's face square to the section blended smoothly to the breakpoints' own at the ends, times the section's
+    /// weight function (S_v = A_v / w where w_v = 0). Knots are inserted in every section's curve of the column (exact)
+    /// until the derivative lies within the angular tolerance of the faces' tangent planes at four points of each span.
+    /// </summary>
+    private static void TangentField(Section section, int s, LoftEnd.Tangent tangent, Column[] columns, int j, Vector3D start, Vector3D finish, double length)
+    {
+        var column = columns[j];
+        for (int round = 0; ; round++)
+        {
+            var curve = column.Curves[s];
+            var basis = curve.Basis;
+            // The directions square to the section in its faces at the column's ends, which the blend below replaces
+            // by the breakpoints' own
+            var scale = tangent.Weight * length;
+            var (a0, a1) = (start / scale, finish / scale);
+            var q0 = Across(section, tangent.Faces, curve.PointAt(0), curve.TangentAt(0)).Across;
+            var q1 = Across(section, tangent.Faces, curve.PointAt(1), curve.TangentAt(1)).Across;
+            // The asked direction at u, and the face's normal there: square to the section in the face, blended to the
+            // breakpoints' directions at the ends (Hermite's h00 and h01), then kept in the face's tangent plane
+            (Vector3D Direction, Vector3D Normal) Asked(double u)
+            {
+                var (across, normal) = Across(section, tangent.Faces, curve.PointAt(u), curve.TangentAt(u));
+                var (h0, h1) = (2 * u * u * u - 3 * u * u + 1, -2 * u * u * u + 3 * u * u);
+                var blended = across + h0 * (a0 - q0) + h1 * (a1 - q1);
+                blended -= normal * (blended.Dot(normal) / normal.Dot(normal));
+                return (blended.Normalized(), normal);
+            }
+            var greville = basis.Greville();
+            var n = greville.Length;
+            var system = greville.Select(u => basis.Row(u, 0)).ToArray();
+            var lu = LoftLu.Of(system) ?? throw Refusal(ModelingDiagnostics.LoftInexact, "A tangent end's direction couldn't be interpolated.", [], section.Given);
+            var rhs = new H4[n];
+            for (int i = 0; i < n; i++)
+            {
+                var w = curve.Evaluate(greville[i]).W;
+                var (direction, _) = Asked(greville[i]);
+                var d = w * tangent.Weight * length * direction;
+                rhs[i] = new H4(d.X, d.Y, d.Z, 0);
+            }
+            var poles = lu.Solve(rhs);
+            // The ends are the breakpoints' derivatives exactly, shared with the neighboring columns
+            poles[0] = H4.OfVector(start);
+            poles[^1] = H4.OfVector(finish);
+            // Checked between the Greville points: the derivative within the face's tangent plane
+            var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
+            double worst = 0;
+            for (int a = 0; a + 1 < values.Length; a++)
+                for (int m = 1; m <= 4; m++)
+                {
+                    var u = values[a] + (values[a + 1] - values[a]) * m / 5;
+                    var g = basis.Evaluate(poles, u);
+                    var derivative = new Vector3D(g.X, g.Y, g.Z);
+                    var (_, normal) = Asked(u);
+                    var off = Math.Asin(Math.Min(1, Math.Abs(derivative.Dot(normal)) / (derivative.Magnitude * normal.Magnitude)));
+                    worst = Math.Max(worst, double.IsFinite(off) ? off : double.PositiveInfinity);
+                }
+            if (worst <= AngularTolerance)
+            {
+                column.Derivatives[s] = poles;
+                return;
+            }
+            if (round >= MostRefinements)
+                throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"Section {s + 1}'s tangent end couldn't follow its faces within {AngularTolerance:G1} rad: it strays {worst:G3} rad."),
+                    [("largest", worst), ("tolerance", AngularTolerance)], section.Given);
+            // Every span halved, in every section's curve of the column alike, and any derivative already made with it
+            foreach (var u in values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList())
+            {
+                for (int t = 0; t < column.Curves.Length; t++)
+                {
+                    var before = column.Curves[t].Knots;
+                    column.Curves[t].InsertKnot(u);
+                    if (column.Derivatives[t] is { } made && t != s)
+                    {
+                        var carried = new HCurve(column.Curves[t].Degree, before, made);
+                        carried.InsertKnot(u);
+                        column.Derivatives[t] = carried.Poles;
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Along the loft ----
+
+    /// <summary>
+    /// The interpolation along the loft: a value row at every section, a derivative row where an end asks one, and for a
+    /// ring the first section again at v = 1 with the first and second derivatives matched (C2 round). Degree at most 3,
+    /// so two sections with no conditions give a ruled loft.
+    /// </summary>
+    private static (List<(double V, int Order, int Section, int Closure)> Rows, LoftBasis Basis, LoftLu? Lu) AlongLoft(int k, double[] v, bool closed, HashSet<int> conditioned)
+    {
+        var rows = new List<(double V, int Order, int Section, int Closure)>();
+        for (int s = 0; s < k; s++)
+        {
+            rows.Add((v[s], 0, s, 0));
+            if (conditioned.Contains(s))
+                rows.Add((v[s], 1, s, 0));
+        }
+        if (closed)
+        {
+            rows.Add((1, 0, 0, 0));
+            rows.Add((0, 1, -1, 1));
+            rows.Add((1, 2, -1, 2));
+        }
+        rows = [.. rows.OrderBy(r => r.V).ThenBy(r => r.Order)];
+        var basis = LoftBasis.Interpolating([.. rows.Select(r => r.V)]);
+        var matrix = rows.Select(r => r.Closure switch
+        {
+            1 => Subtract(basis.Row(0, 1), basis.Row(1, 1)),
+            2 => Subtract(basis.Row(0, 2), basis.Row(1, 2)),
+            _ => basis.Row(r.V, r.Order),
+        }).ToArray();
+        var lu = LoftLu.Of(matrix) ?? throw Refusal(ModelingDiagnostics.LoftFailed, "The loft's interpolation along its sections is singular.", []);
+        return (rows, basis, lu);
+    }
+
+    private static double[] Subtract(double[] a, double[] b) => [.. a.Zip(b, (x, y) => x - y)];
+
+    /// <summary>A column's poles: each pole row across interpolated along the loft, the end derivatives scaled by `scale`.</summary>
+    private static H4[,] Interpolated(Column column, List<(double V, int Order, int Section, int Closure)> rows, LoftLu lu, int vCount, double scale)
+    {
+        var uCount = column.Curves[0].Poles.Length;
+        var grid = new H4[uCount, vCount];
+        var rhs = new H4[rows.Count];
+        for (int i = 0; i < uCount; i++)
+        {
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var row = rows[r];
+                rhs[r] = row.Closure != 0 ? H4.Zero
+                    : row.Order == 0 ? column.Curves[row.Section].Poles[i]
+                    : scale * column.Derivatives[row.Section]![i];
+            }
+            var solved = lu.Solve(rhs);
+            for (int m = 0; m < vCount; m++)
+                grid[i, m] = solved[m];
+        }
+        return grid;
+    }
+
+    private static bool WeightsPositive(H4[,] grid)
+    {
+        foreach (var h in grid)
+            if (!(h.W > 0))
+                return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The largest share of the end weights asked that builds: halved until one does (a weight near nothing pinches the
+    /// loft at its end, so the search goes down only so far), then bisected; null if none in eight halvings does.
+    /// </summary>
+    private static double? LargestScale(Func<double, FoldFinding?> built)
+    {
+        double bad = 1, good = 0.5;
+        while (built(good) is not null)
+        {
+            bad = good;
+            good /= 2;
+            if (good < 1.0 / 256)
+                return null;
+        }
+        for (int i = 0; i < 12; i++)
+        {
+            var middle = (good + bad) / 2;
+            if (built(middle) is null)
+                good = middle;
+            else
+                bad = middle;
+        }
+        return good;
+    }
+
+    private static ModelingException Folded(FoldFinding finding, Operations.LoftOptions options, double? scale, List<Section> sections)
+    {
+        var where = string.Create(CultureInfo.InvariantCulture, $"({finding.At.X:G6}, {finding.At.Y:G6}, {finding.At.Z:G6})");
+        var what = finding.Unproved
+            ? $"couldn't be shown free of folds near {where}, where its surface turns too sharply to tell"
+            : finding.Crossing ? string.Create(CultureInfo.InvariantCulture, $"runs into itself, or comes within {finding.Within:G2} mm of itself, near {where}")
+            : $"folds back on itself or pinches near {where}";
+        var values = new List<(string, double)> { ("x", finding.At.X), ("y", finding.At.Y), ("z", finding.At.Z) };
+        string advice;
+        if (scale is { } share)
+        {
+            // Rounded down to three figures, so the weight said is one that builds
+            static double Down(double x)
+            {
+                var step = Math.Pow(10, Math.Floor(Math.Log10(x)) - 2);
+                return Math.Floor(x / step) * step;
+            }
+            double? Weight(LoftEnd end) => end switch
+            {
+                LoftEnd.Normal n => Down(n.Weight * share),
+                LoftEnd.Tangent t => Down(t.Weight * share),
+                _ => null,
+            };
+            var (start, end) = (Weight(options.Start), Weight(options.End));
+            if (start is { } a)
+                values.Add(("largest-start-weight", a));
+            if (end is { } b)
+                values.Add(("largest-end-weight", b));
+            var said = string.Join(" and ", new[] { start is { } x ? string.Create(CultureInfo.InvariantCulture, $"{x:G3} at the start") : null,
+                                                     end is { } y ? string.Create(CultureInfo.InvariantCulture, $"{y:G3} at the end") : null }.Where(t => t is not null));
+            advice = $" Its end weights carry it too far: the largest that build, scaled alike, are {said}.";
+        }
+        else
+            advice = " Its sections may be turned too far from one another, or too far apart for its ends' conditions: connectors, more sections or a smaller twist may build it.";
+        return Refusal(Kerf.Construction.Sweeps.LoftFolds, $"The controlled loft {what}, so its solid would be wrong.{advice}", [.. values],
+                       [.. sections.Select(s => s.Given)]);
+    }
+
+    // ---- The report ----
+
+    /// <summary>Each pair's mean twist about the loft's way, in degrees: partners' turn about their sections' centers.</summary>
+    private static List<double> Twists(List<Section> sections, Correspondence c, LoftPairing pairing)
+    {
+        var k = sections.Count;
+        var twists = new List<double>();
+        for (int s = 0; s < (c.Closed ? k : k - 1); s++)
+        {
+            var (a, b) = (sections[s], sections[(s + 1) % k]);
+            var axis = (a.Normal + b.Normal).Normalized();
+            double sum = 0;
+            for (int i = 0; i < 64; i++)
+            {
+                var f = c.ToSection(s, (i + 0.5) / 64);
+                var x = a.AtFraction(f, pairing) - a.Centroid;
+                var y = b.AtFraction(c.Map(s, f), pairing) - b.Centroid;
+                x -= axis * x.Dot(axis);
+                y -= axis * y.Dot(axis);
+                sum += Math.Atan2(x.Crossed(y).Dot(axis), x.Dot(y));
+            }
+            twists.Add(sum / 64 * 180 / Math.PI);
+        }
+        return twists;
+    }
+
+    /// <summary>How the loft meets an end section, measured on its surfaces at eight points across each column.</summary>
+    private static LoftReport.EndReport EndReport(Section section, LoftEnd asked, Column[] columns, LoftBasis vBasis, double v)
+    {
+        double offNormal = 0, offAsked = 0;
+        foreach (var column in columns)
+            for (int m = 0; m <= 8; m++)
+            {
+                var u = m / 8.0;
+                var (p, su, sv) = Evaluate(column.Grid, column.Basis, vBasis, u, v);
+                var normal = su.Crossed(sv).Normalized();
+                var angle = Math.Asin(Math.Min(1, Math.Abs(normal.Dot(section.Normal))));
+                offNormal = Math.Max(offNormal, angle);
+                if (asked is LoftEnd.Tangent tangent)
+                {
+                    // Against the face it carries on: of those that hold the point (two at a corner), the nearest in angle
+                    double best = double.PositiveInfinity, nearest = double.PositiveInfinity, nearestAngle = 0;
+                    foreach (var face in tangent.Faces)
+                    {
+                        var (uv, gap) = face.ParametersOf(p);
+                        var n = face.ToSurface().Normal(uv.X, uv.Y);
+                        var faceNormal = new Vector3D(n.X, n.Y, n.Z);
+                        var turned = Math.Atan2(normal.Crossed(faceNormal).Magnitude, Math.Abs(normal.Dot(faceNormal)));
+                        if (gap <= 1e-6 * Math.Max(1, section.Size))
+                            best = Math.Min(best, turned);
+                        if (gap < nearest)
+                            (nearest, nearestAngle) = (gap, turned);
+                    }
+                    offAsked = Math.Max(offAsked, double.IsFinite(best) ? best : nearestAngle);
+                }
+            }
+        var degrees = 180 / Math.PI;
+        var off = section.Planar ? offNormal * degrees : double.NaN;
+        return new LoftReport.EndReport(asked, off, asked switch
+        {
+            LoftEnd.Normal => off,
+            LoftEnd.Tangent => offAsked * degrees,
+            _ => null,
+        });
+    }
+
+    /// <summary>A column's surface and its first derivatives at (u, v), from its homogeneous poles.</summary>
+    private static (Point3D S, Vector3D Su, Vector3D Sv) Evaluate(H4[,] grid, LoftBasis uBasis, LoftBasis vBasis, double u, double v)
+    {
+        var (us, vs) = (uBasis.Span(u), vBasis.Span(v));
+        var du = uBasis.Derivatives(us, u, 1);
+        var dv = vBasis.Derivatives(vs, v, 1);
+        H4 h = default, hu = default, hv = default;
+        for (int a = 0; a <= uBasis.Degree; a++)
+            for (int b = 0; b <= vBasis.Degree; b++)
+            {
+                var pole = grid[us - uBasis.Degree + a, vs - vBasis.Degree + b];
+                h += (du[0, a] * dv[0, b]) * pole;
+                hu += (du[1, a] * dv[0, b]) * pole;
+                hv += (du[0, a] * dv[1, b]) * pole;
+            }
+        var point = h.Point;
+        Vector3D Of(H4 d) => new((d.X - point.X * d.W) / h.W, (d.Y - point.Y * d.W) / h.W, (d.Z - point.Z * d.W) / h.W);
+        return (point, Of(hu), Of(hv));
+    }
+}

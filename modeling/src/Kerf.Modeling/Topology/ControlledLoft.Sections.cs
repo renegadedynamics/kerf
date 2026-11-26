@@ -1,0 +1,347 @@
+using System.Globalization;
+
+namespace Kerf.Modeling;
+
+internal static partial class ControlledLoft
+{
+    private enum PieceKind { Line, Conic, Spline, Other }
+
+    /// <summary>One edge of a section, in the direction the loft runs round it, its arc length tabulated.</summary>
+    private sealed class Piece
+    {
+        private const int Cells = 32;
+        private static readonly double[] GaussX = [-0.9602898564975363, -0.7966664774136267, -0.5255324099163290, -0.1834346424956498, 0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363];
+        private static readonly double[] GaussW = [0.1012285362903763, 0.2223810344533745, 0.3137066458778873, 0.3626837833783620, 0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
+
+        public required Edge Edge { get; init; }
+        public required EdgeCurve Curve { get; init; }
+        public required Curve3D Basis { get; init; }
+        public required PieceKind Kind { get; init; }
+        // The parameter where the loft enters the edge, and where it leaves (smaller than T0 for an edge run backwards)
+        public required double T0 { get; init; }
+        public required double T1 { get; init; }
+        public double ArcLength { get; private set; }
+        public double ParameterLength => Math.Abs(T1 - T0);
+        // A line's and a circle's speed is constant, so its arc length is its parameter's, scaled
+        private bool EvenSpeed => Kind == PieceKind.Line || Curve.Kind == CurveKind.Circle;
+        private double[]? _arc;
+
+        public Piece Measured()
+        {
+            if (EvenSpeed)
+            {
+                ArcLength = Math.Abs(T1 - T0) * Speed(T0);
+                return this;
+            }
+            _arc = new double[Cells + 1];
+            for (int c = 0; c < Cells; c++)
+                _arc[c + 1] = _arc[c] + Integrate(T(c / (double)Cells), T((c + 1) / (double)Cells));
+            ArcLength = _arc[Cells];
+            return this;
+        }
+
+        public Piece Reversed() => new Piece { Edge = Edge, Curve = Curve, Basis = Basis, Kind = Kind, T0 = T1, T1 = T0 }.Measured();
+
+        private double T(double fraction) => T0 + (T1 - T0) * fraction;
+
+        private double Speed(double t) => Curve.DerivativeN(t, 1).Magnitude;
+
+        private double Integrate(double a, double b)
+        {
+            double sum = 0, half = (b - a) / 2, middle = (a + b) / 2;
+            for (int i = 0; i < GaussX.Length; i++)
+                sum += GaussW[i] * Speed(middle + half * GaussX[i]);
+            return Math.Abs(sum * half);
+        }
+
+        public Point3D At(double t) => Curve.Evaluate(t);
+
+        /// <summary>The unit tangent the way the loft runs round the section.</summary>
+        public Vector3D Tangent(double t) => Curve.DerivativeN(t, 1).Normalized() * Math.Sign(T1 - T0);
+
+        /// <summary>The parameter at a coordinate (arc length or parameter) from where the loft enters the edge.</summary>
+        public double TAt(double coordinate, LoftPairing pairing)
+        {
+            var length = pairing == LoftPairing.ArcLength ? ArcLength : ParameterLength;
+            if (coordinate <= 0)
+                return T0;
+            if (coordinate >= length)
+                return T1;
+            if (pairing == LoftPairing.Parameter || EvenSpeed)
+                return T0 + (T1 - T0) * coordinate / length;
+            int lo = 0, hi = Cells;
+            while (hi - lo > 1)
+            {
+                var middle = (lo + hi) / 2;
+                if (_arc![middle] <= coordinate)
+                    lo = middle;
+                else
+                    hi = middle;
+            }
+            // Newton's method within the cell from a straight guess: the speed is smooth there, so a few steps settle it
+            var (ta, tb) = (T(lo / (double)Cells), T(hi / (double)Cells));
+            var t = ta + (tb - ta) * (coordinate - _arc![lo]) / (_arc[hi] - _arc[lo]);
+            for (int i = 0; i < 20; i++)
+            {
+                var miss = _arc[lo] + Integrate(ta, t) - coordinate;
+                var step = miss / Speed(t) * Math.Sign(T1 - T0);
+                t -= step;
+                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(t)))
+                    break;
+            }
+            return t;
+        }
+
+        /// <summary>The coordinate (arc length or parameter) of the parameter t from where the loft enters the edge.</summary>
+        public double CoordinateOf(double t, LoftPairing pairing)
+        {
+            if (pairing == LoftPairing.Parameter)
+                return Math.Abs(t - T0);
+            if (EvenSpeed)
+                return ArcLength * (t - T0) / (T1 - T0);
+            var fraction = (t - T0) / (T1 - T0);
+            var cell = Math.Clamp((int)Math.Floor(fraction * Cells), 0, Cells - 1);
+            return _arc![cell] + Integrate(T(cell / (double)Cells), t);
+        }
+    }
+
+    /// <summary>
+    /// A closed section: its edges in order, run so the loft goes round it anticlockwise about the loft's way there, with a
+    /// coordinate along it (arc length or parameter) and the fraction of that coordinate round from its seam.
+    /// </summary>
+    private sealed class Section
+    {
+        public required int Index { get; init; }
+        public required Shape Given { get; init; }
+        public required List<Piece> Pieces { get; set; }
+        /// <summary>The vertices in the wire's own order, as a caller names them.</summary>
+        public required List<Vertex> Vertices { get; init; }
+        public required Point3D Centroid { get; init; }
+        public required Vector3D Normal { get; set; }
+        public required double Flatness { get; init; }
+        public required double Size { get; init; }
+        public bool Reversed { get; private set; }
+        /// <summary>Where the seam is, as a coordinate from the first piece's start.</summary>
+        public double Seam { get; set; }
+
+        // A section is planar where it is within the edges' tolerance of its plane: its cap and its normal need that
+        public bool Planar => Flatness <= EdgeTolerance;
+
+        // The lengths round it, each way of measuring, made once (running the other way round keeps them)
+        private double _arcLength = -1, _parameterLength = -1;
+
+        public double Length(LoftPairing pairing)
+        {
+            if (_arcLength < 0)
+                (_arcLength, _parameterLength) = (Pieces.Sum(p => p.ArcLength), Pieces.Sum(p => p.ParameterLength));
+            return pairing == LoftPairing.ArcLength ? _arcLength : _parameterLength;
+        }
+
+        /// <summary>
+        /// The section sampled densely, 128 points to each edge evenly in its parameter (both ends of each), with the arc
+        /// length round it from the first edge's start, the unit tangent, and each point's piece and parameter: for choosing
+        /// a seam, where the pairing need only be near, by cubic Hermite interpolation within each edge.
+        /// </summary>
+        public (double[] Along, Point3D[] Points, Vector3D[] Tangents, int[] Piece, double[] T) Samples()
+        {
+            const int each = 128;
+            var count = Pieces.Count * (each + 1);
+            var (along, points, tangents, piece, t) = (new double[count], new Point3D[count], new Vector3D[count], new int[count], new double[count]);
+            int n = 0;
+            double start = 0;
+            for (int i = 0; i < Pieces.Count; start += Pieces[i].ArcLength, i++)
+                for (int k = 0; k <= each; k++)
+                {
+                    var at = Pieces[i].T0 + (Pieces[i].T1 - Pieces[i].T0) * k / each;
+                    (points[n], tangents[n], piece[n], t[n]) = (Pieces[i].At(at), Pieces[i].Tangent(at), i, at);
+                    along[n] = start + (k == each ? Pieces[i].ArcLength : Pieces[i].CoordinateOf(at, LoftPairing.ArcLength));
+                    n++;
+                }
+            return (along, points, tangents, piece, t);
+        }
+
+        /// <summary>Run the other way round, so the loft turns anticlockwise about its way here.</summary>
+        public void Orient(Vector3D way)
+        {
+            if (Normal.Dot(way) >= 0)
+                return;
+            Pieces = [.. Enumerable.Reverse(Pieces).Select(p => p.Reversed())];
+            Normal = -Normal;
+            Reversed = true;
+        }
+
+        /// <summary>The piece and its parameter at a coordinate from the first piece's start.</summary>
+        public (int Piece, double T) Locate(double coordinate, LoftPairing pairing)
+        {
+            var total = Length(pairing);
+            coordinate = ((coordinate % total) + total) % total;
+            for (int i = 0; i < Pieces.Count; i++)
+            {
+                var piece = Pieces[i];
+                var length = pairing == LoftPairing.ArcLength ? piece.ArcLength : piece.ParameterLength;
+                if (coordinate <= length || i == Pieces.Count - 1)
+                    return (i, piece.TAt(Math.Min(coordinate, length), pairing));
+                coordinate -= length;
+            }
+            throw new InvalidOperationException("A section has no pieces.");
+        }
+
+        /// <summary>The coordinate of the start of each piece: its vertices, in the loft's order round it.</summary>
+        public double[] VertexCoordinates(LoftPairing pairing)
+        {
+            var list = new double[Pieces.Count];
+            double c = 0;
+            for (int i = 0; i < Pieces.Count; i++)
+            {
+                list[i] = c;
+                c += pairing == LoftPairing.ArcLength ? Pieces[i].ArcLength : Pieces[i].ParameterLength;
+            }
+            return list;
+        }
+
+        /// <summary>Whether the section turns sharply at the start of each piece (a corner, not a smooth join).</summary>
+        public bool[] Corners()
+        {
+            var corners = new bool[Pieces.Count];
+            for (int i = 0; i < Pieces.Count; i++)
+            {
+                var before = Pieces[(i + Pieces.Count - 1) % Pieces.Count];
+                var here = Pieces[i];
+                corners[i] = Angle(before.Tangent(before.T1), here.Tangent(here.T0)) > 1e-6;
+            }
+            return corners;
+        }
+
+        public double CoordinateOf(double fraction, LoftPairing pairing) => Seam + fraction * Length(pairing);
+
+        public double FractionOf(double coordinate, LoftPairing pairing)
+        {
+            var f = (coordinate - Seam) / Length(pairing);
+            return f - Math.Floor(f);
+        }
+
+        public Point3D AtFraction(double fraction, LoftPairing pairing)
+        {
+            var (i, t) = Locate(CoordinateOf(fraction, pairing), pairing);
+            return Pieces[i].At(t);
+        }
+
+        /// <summary>The coordinate of the point of the section nearest p, and how far p is from it.</summary>
+        public (double Coordinate, double Distance) Project(Point3D p, LoftPairing pairing)
+        {
+            double bestDistance = double.PositiveInfinity, bestT = 0;
+            int bestPiece = 0;
+            for (int i = 0; i < Pieces.Count; i++)
+            {
+                var piece = Pieces[i];
+                const int steps = 64;
+                for (int k = 0; k <= steps; k++)
+                {
+                    var t = piece.T0 + (piece.T1 - piece.T0) * k / steps;
+                    var d = piece.At(t).DistanceTo(p);
+                    if (d < bestDistance)
+                        (bestDistance, bestT, bestPiece) = (d, t, i);
+                }
+            }
+            // Refined by Newton's method on the squared distance's derivative, kept within the edge
+            var found = Pieces[bestPiece];
+            var (lo, hi) = (Math.Min(found.T0, found.T1), Math.Max(found.T0, found.T1));
+            var tt = bestT;
+            for (int iteration = 0; iteration < 40; iteration++)
+            {
+                var c = found.Curve.Derivatives(tt, 2);
+                var d = c.Point - p;
+                var f = d.Dot(c.D1);
+                var g = c.D1.Dot(c.D1) + d.Dot(c.D2);
+                if (!(g > 0))
+                    break;
+                var next = Math.Clamp(tt - f / g, lo, hi);
+                var settled = Math.Abs(next - tt) < 1e-15 * Math.Max(1, Math.Abs(tt));
+                tt = next;
+                if (settled)
+                    break;
+            }
+            double before = 0;
+            for (int i = 0; i < bestPiece; i++)
+                before += pairing == LoftPairing.ArcLength ? Pieces[i].ArcLength : Pieces[i].ParameterLength;
+            return (before + found.CoordinateOf(tt, pairing), found.At(tt).DistanceTo(p));
+        }
+    }
+
+    private static double Angle(Vector3D a, Vector3D b) => Math.Atan2(a.Crossed(b).Magnitude, a.Dot(b));
+
+    /// <summary>A section's wire as the loft reads it: its edges chained in order, closed, with its centre and normal.</summary>
+    private static Section ReadSection(Shape given, int index)
+    {
+        Wire wire;
+        if (given.TryAs<Face>(out var face))
+        {
+            if (face.InnerWires().Count > 0)
+                throw new ArgumentException($"Section {index} is a face with holes, which a controlled loft can't take yet: give its outer wire.", "sections");
+            wire = face.OuterWire();
+        }
+        else if (!given.TryAs(out wire))
+            throw new ArgumentException($"Section {index} is a {given.Type}, where a controlled loft takes wires and faces.", "sections");
+
+        var edges = wire.OrderedEdges().Where(e => !e.IsDegenerated).ToList();
+        if (edges.Count == 0)
+            throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, $"Section {index + 1} has no edges, so there is nothing to loft through.", shapes: [given]);
+        var pieces = new List<Piece>();
+        var vertices = new List<Vertex>();
+        foreach (var edge in edges)
+        {
+            var curve = edge.ToCurve();
+            if (!edge.TryGetCurve(out var basis, out _) || basis is null)
+                throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"An edge of section {index + 1} has no curve.", shapes: [given]);
+            var (a, b) = (curve.Range.Min, curve.Range.Max);
+            var forward = edge.Orientation != Orientation.Reversed;
+            var kind = curve.Kind switch
+            {
+                CurveKind.Line => PieceKind.Line,
+                CurveKind.Circle or CurveKind.Ellipse => PieceKind.Conic,
+                CurveKind.BSplineCurve or CurveKind.BezierCurve => PieceKind.Spline,
+                _ => PieceKind.Other,
+            };
+            pieces.Add(new Piece { Edge = edge, Curve = curve, Basis = basis, Kind = kind, T0 = forward ? a : b, T1 = forward ? b : a }.Measured());
+            vertices.Add(forward ? edge.FirstVertex : edge.LastVertex);
+        }
+        // Closed: each edge ends where the next begins
+        var size0 = pieces.Max(p => p.At(p.T0).DistanceTo(pieces[0].At(pieces[0].T0)));
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            var next = pieces[(i + 1) % pieces.Count];
+            var gap = pieces[i].At(pieces[i].T1).DistanceTo(next.At(next.T0));
+            if (gap > Math.Max(1e-6, 1e-7 * size0))
+                throw Refusal(ModelingDiagnostics.LoopNotClosed, string.Create(CultureInfo.InvariantCulture,
+                    $"Section {index + 1} isn't closed: its edge {i + 1} ends {gap:G3} mm from where the next begins, and a controlled loft goes through closed sections only."),
+                    [("section", index), ("gap", gap)], given);
+        }
+
+        // The centre of the curve (by arc length), and Newell's normal of a polygon round it, 32 points to each edge
+        var samples = new List<Point3D>();
+        foreach (var piece in pieces)
+            for (int k = 0; k < 32; k++)
+                samples.Add(piece.At(piece.TAt(piece.ArcLength * k / 32, LoftPairing.ArcLength)));
+        var (sx, sy, sz) = (0.0, 0.0, 0.0);
+        foreach (var p in samples)
+            (sx, sy, sz) = (sx + p.X, sy + p.Y, sz + p.Z);
+        var centroid = new Point3D(sx / samples.Count, sy / samples.Count, sz / samples.Count);
+        var newell = new Vector3D(0, 0, 0);
+        for (int i = 0; i < samples.Count; i++)
+            newell += (samples[i] - centroid).Crossed(samples[(i + 1) % samples.Count] - centroid);
+        if (!(newell.Magnitude > 0))
+            throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, $"Section {index + 1} encloses nothing.", shapes: [given]);
+        var normal = newell.Normalized();
+        var size = samples.Max(p => p.DistanceTo(centroid));
+        // Flatness is measured at each edge's own points too, as a section's plane must hold its edges for a cap
+        var flatness = 0.0;
+        foreach (var piece in pieces)
+            for (int k = 0; k <= 16; k++)
+                flatness = Math.Max(flatness, Math.Abs((piece.At(piece.T0 + (piece.T1 - piece.T0) * k / 16) - centroid).Dot(normal)));
+        return new Section
+        {
+            Index = index, Given = given, Pieces = pieces, Vertices = vertices, Centroid = centroid, Normal = normal,
+            Flatness = flatness, Size = size,
+        };
+    }
+}

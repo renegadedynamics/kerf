@@ -1,0 +1,111 @@
+using System.Collections.Immutable;
+
+namespace Kerf.Modeling;
+
+public static partial class Operations
+{
+    /// <summary>How <see cref="ControlledLoft"/> joins its sections and leaves its ends.</summary>
+    public sealed record LoftOptions
+    {
+        /// <summary>The defaults: an open loft, seams and connectors chosen, paired by arc length, free at both ends.</summary>
+        public static LoftOptions Default { get; } = new();
+
+        /// <summary>A ring: the last section joined back to the first (three sections or more, and no end conditions).</summary>
+        public bool Closed { get; init; }
+
+        /// <summary>
+        /// Each section's seam, where its first face starts, one for every section; empty (the default) to have them chosen:
+        /// carried along each pair's connectors from the first connector given, and where a pair has none, the point
+        /// whose pairing with the section before lies closest (decision 11203). <see cref="LoftReport.Seams"/> says which.
+        /// </summary>
+        /// <exception cref="ArgumentException">A seam is null.</exception>
+        public ImmutableArray<SectionPoint> Seams
+        {
+            get;
+            init => field = value.IsDefault ? [] : value.Any(s => s is null)
+                ? throw new ArgumentException("A seam can't be null.", nameof(value))
+                : value;
+        } = [];
+
+        /// <summary>
+        /// The points joined between consecutive sections, besides the seams: the loft runs straight from each connector's
+        /// start to its end, an edge of the solid along it. A pair of sections with none, where no seams are given, has
+        /// its corners joined in order where both have as many and both seams are corners.
+        /// </summary>
+        /// <exception cref="ArgumentException">A connector is null.</exception>
+        public ImmutableArray<LoftConnector> Connectors
+        {
+            get;
+            init => field = value.IsDefault ? [] : value.Any(c => c is null || c.From is null || c.To is null)
+                ? throw new ArgumentException("A connector and its two points can't be null.", nameof(value))
+                : value;
+        } = [];
+
+        /// <summary>How the sections' points are paired between those joined: by arc length (the default) or parameter.</summary>
+        public LoftPairing Pairing { get; init; } = LoftPairing.ArcLength;
+
+        /// <summary>How the loft leaves its first section: free (the default), square to it, or tangent to faces.</summary>
+        /// <exception cref="ArgumentNullException">The condition is null.</exception>
+        public LoftEnd Start
+        {
+            get;
+            init => field = value ?? throw new ArgumentNullException(nameof(value));
+        } = new LoftEnd.Free();
+
+        /// <summary>How the loft arrives at its last section: free (the default), square to it, or tangent to faces.</summary>
+        /// <exception cref="ArgumentNullException">The condition is null.</exception>
+        public LoftEnd End
+        {
+            get;
+            init => field = value ?? throw new ArgumentNullException(nameof(value));
+        } = new LoftEnd.Free();
+    }
+
+    /// <summary>
+    /// A solid lofted through closed sections (wires, or faces without holes) whose points are joined as asked: seams and
+    /// connectors between consecutive sections, paired by arc length or parameter between them, and its ends free,
+    /// square to their sections or tangent (G1) to faces, each with a weight (decisions 11201 to 11207). Beside
+    /// <see cref="Loft(IEnumerable{Shape}, bool, bool)"/>, which stays the default. The result's report says what was
+    /// joined, chosen or given, how far each pair twists and how the ends were met.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every vertex of every section, every connector and every seam becomes an edge along the loft, so each face holds one
+    /// edge (or part of one) of every section. The sections' curves are kept exactly (lines, arcs of circles and ellipses,
+    /// B-splines; any other curve within 1e-7 mm), and the faces share their edges as built.
+    /// </para>
+    /// <para>
+    /// It fails, with a code, where it can't be right: connectors that cross (<see cref="ModelingDiagnostics.LoftConnectorsCross"/>),
+    /// a vertex or section that isn't there (<see cref="ModelingDiagnostics.LoftNoSuchVertex"/>,
+    /// <see cref="ModelingDiagnostics.LoftNoSuchSection"/>), a point off its section
+    /// (<see cref="ModelingDiagnostics.LoftPointOffSection"/>), a ring whose connectors don't come round
+    /// (<see cref="ModelingDiagnostics.LoftRingTwisted"/>), a section edge on to the loft
+    /// (<see cref="ModelingDiagnostics.LoftSectionSideOn"/>), an end section that isn't planar
+    /// (<see cref="ModelingDiagnostics.NotPlanar"/>) or isn't on its faces (<see cref="ModelingDiagnostics.LoftFaceOffSection"/>,
+    /// <see cref="ModelingDiagnostics.LoftFaceInSection"/>), a section that isn't closed
+    /// (<see cref="ModelingDiagnostics.LoopNotClosed"/>), and a loft that folds, pinches or runs into itself
+    /// (<see cref="Kerf.Construction.Sweeps.LoftFolds"/>), which, where end weights carry it too far, gives the largest
+    /// that build as its values <c>largest-start-weight</c> and <c>largest-end-weight</c>.
+    /// </para>
+    /// <para>Not yet: vertices as sections, faces with holes, open sections, conditions on middle sections, and G2 ends.</para>
+    /// </remarks>
+    /// <param name="sections">The sections, in order: closed wires, or faces without holes.</param>
+    /// <param name="options">How to join them; null for <see cref="LoftOptions.Default"/>.</param>
+    /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or face, a face
+    /// with holes, seams not one per section, or end conditions on a ring.</exception>
+    public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, LoftOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(sections);
+        options ??= LoftOptions.Default;
+        var list = sections.ToList();
+        if (list.Count < (options.Closed ? 3 : 2))
+            throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
+        if (list.Any(s => s.IsNull))
+            throw new ArgumentException("A section can't be a null shape.", nameof(sections));
+        if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
+            throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
+        if (options.Closed && (options.Start is not LoftEnd.Free || options.End is not LoftEnd.Free))
+            throw new ArgumentException("A closed loft has no ends, so it takes no end conditions.", nameof(options));
+        return Failures.TryWarned(null, () => Kerf.Modeling.ControlledLoft.Build(list, options));
+    }
+}
