@@ -537,9 +537,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<T>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
                 $"The {sub.Type.ToString().ToLowerInvariant()} to trace isn't one of this {GetType().Name}'s.").WithShapes(sub));
         var credit = lineage.CreditOf(KeyOf(sub));
-        if (Hidden(credit, asked, before) is { Count: > 0 } hidden)
+        if (Hidden(credit.Set, asked, before) is { Count: > 0 } hidden)
             return Result<ShapeList<T>>.Failure(Unknown([sub], hidden, "where it came from"));
-        if (!credit.Makers.Any(asked.Contains))
+        if (!AnyAsked(credit.Makers, asked))
             return Result<ShapeList<T>>.Success(new ShapeList<T>([]));
         // The origins are where their makers recorded them; those of this maker's object are its, moved to where it is
         var own = new HashSet<Shape>(TopoUtil.Unique(maker._shape, sub.Type), ShapeComparer.Same);
@@ -559,7 +559,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             throw new ArgumentNullException(nameof(steps), "A step is null.");
         if (Unanswerable(_lineage, stepList, out var asked, out var before) is { } failure)
             return Result<ShapeList<T>>.Failure(failure);
-        var read = _lineage!.Reader();
+        var read = _lineage!.SetReader();
         var selected = new List<T>();
         var shared = new List<Shape>();
         var unknown = new List<Shape>();
@@ -567,22 +567,26 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         foreach (var shape in shapes)
         {
             var credit = read(KeyOf(shape.AsShape()));
-            var hidden = Hidden(credit, asked, before);
-            // A copy of something whose maker is unknown: whether it copies what the steps made is unknown, if that's asked
-            if (including.HasFlag(MadeByIncluding.Copies))
-                hidden.AddRange(credit.CopyOfUnknownAt.Where(at => !before.Contains(at) || asked.Contains(at)));
-            if (hidden.Count > 0)
+            // Most sub-shapes' makers are known: the lists of what hides them are made only for those that aren't
+            if (!credit.IsKnown || (including.HasFlag(MadeByIncluding.Copies) && !credit.CopyOfUnknownAt.IsEmpty))
             {
-                unknown.Add(shape.AsShape());
-                unknownAt.AddRange(hidden);
-                continue;
+                var hidden = Hidden(credit, asked, before);
+                // A copy of something whose maker is unknown: whether it copies what the steps made is unknown, if that's asked
+                if (including.HasFlag(MadeByIncluding.Copies))
+                    hidden.AddRange(credit.CopyOfUnknownAt.Where(at => !before.Contains(at) || asked.Contains(at)));
+                if (hidden.Count > 0)
+                {
+                    unknown.Add(shape.AsShape());
+                    unknownAt.AddRange(hidden);
+                    continue;
+                }
             }
-            bool theirs = credit.Makers.Any(asked.Contains);
-            bool wholly = theirs && credit.IsKnown && credit.Makers.All(asked.Contains);
+            bool theirs = AnyAsked(credit.Makers, asked);
+            bool wholly = theirs && credit.IsKnown && AllAsked(credit.Makers, asked);
             bool include = wholly
                 || (theirs && including.HasFlag(MadeByIncluding.Shared))
-                || (including.HasFlag(MadeByIncluding.Generated) && credit.GeneratedFrom.Any(asked.Contains))
-                || (including.HasFlag(MadeByIncluding.Copies) && credit.CopyOf.Any(asked.Contains));
+                || (including.HasFlag(MadeByIncluding.Generated) && AnyAsked(credit.GeneratedFrom, asked))
+                || (including.HasFlag(MadeByIncluding.Copies) && AnyAsked(credit.CopyOf, asked));
             if (include)
                 selected.Add(shape);
             else if (theirs)
@@ -599,11 +603,28 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         return Result<ShapeList<T>>.Success(new ShapeList<T>(selected, this), warnings);
     }
 
+    // Loops rather than LINQ over a method group: asked of every sub-shape, they would make a delegate and an enumerator each
+    private static bool AnyAsked(ImmutableArray<HistoryStep> steps, HashSet<HistoryStep> asked)
+    {
+        foreach (var step in steps)
+            if (asked.Contains(step))
+                return true;
+        return false;
+    }
+
+    private static bool AllAsked(ImmutableArray<HistoryStep> steps, HashSet<HistoryStep> asked)
+    {
+        foreach (var step in steps)
+            if (!asked.Contains(step))
+                return false;
+        return true;
+    }
+
     // The steps where what made a credited sub-shape became unknown and might have hidden the asked steps' making it. One
     // that took in a shape with no record hides only what came before it: the asked steps, if they came before it (it isn't
     // among the steps they were made through). One that recorded nothing hides its own making too: the asked steps, if
     // they came before it or are it
-    private static List<HistoryStep> Hidden(Credit credit, HashSet<HistoryStep> asked, ImmutableHashSet<HistoryStep> before)
+    private static List<HistoryStep> Hidden(CreditSet credit, HashSet<HistoryStep> asked, StepsBefore before)
     {
         var hidden = new List<HistoryStep>();
         foreach (var at in credit.UnknownAt)
@@ -618,10 +639,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // Why "made by" can't be asked of this object about these steps, if it can't: either has no lineage, or the steps aren't
     // among what it was made through (unknown if a gap hides them). The steps asked and every step they were made through
     private static Diagnostic? Unanswerable(Lineage? lineage, IReadOnlyList<ModelShape> steps, out HashSet<HistoryStep> asked,
-                                             out ImmutableHashSet<HistoryStep> before)
+                                             out StepsBefore before)
     {
         asked = [];
-        before = [];
+        var ancestors = new List<ImmutableArray<HistoryStep>>(steps.Count);
+        before = new StepsBefore(ancestors);
         foreach (var step in steps)
         {
             if (step._lineage is not { } made)
@@ -629,13 +651,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                     $"What the {step.GetType().Name} asked about made can't be told: it has no record of the operation that made it "
                     + "(it was given its shape, imported, or made by an operation that records none), so it can't be told apart as a step.");
             asked.Add(made.Step);
-            before = before.Union(made.Ancestors);
+            ancestors.Add(made.Ancestors);
         }
         if (lineage is null)
             return Diagnostic.Error(ModelingDiagnostics.NoHistory,
                 "What an earlier step made can't be told of this object: it has no record of the operation that made it (it was "
                 + "given its shape, imported, or made by an operation that records none).");
-        if (!asked.Overlaps(lineage.Ancestors))
+        if (!AnyAsked(lineage.Ancestors, asked))
         {
             var known = before;
             var hiding = lineage.Gaps.Where(g => !known.Contains(g)).ToList();
@@ -645,6 +667,24 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                     "The step asked about isn't one this object is known to have been made through: ask of the object made from it.");
         }
         return null;
+    }
+
+    // The steps the asked steps were made through, as a set made only when first asked of: most queries never ask, as only
+    // a sub-shape whose maker is unknown does, and a long chain's ancestors would be a set of hundreds made every query
+    private sealed class StepsBefore(List<ImmutableArray<HistoryStep>> ancestors)
+    {
+        private HashSet<HistoryStep>? _set;
+
+        public bool Contains(HistoryStep step)
+        {
+            if (_set is null)
+            {
+                _set = [];
+                foreach (var steps in ancestors)
+                    _set.UnionWith(steps);
+            }
+            return _set.Contains(step);
+        }
     }
 
     private static Diagnostic Unknown(IEnumerable<Shape> shapes, IEnumerable<HistoryStep> at, string what)

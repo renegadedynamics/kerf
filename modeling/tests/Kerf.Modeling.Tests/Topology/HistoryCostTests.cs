@@ -88,4 +88,39 @@ public class HistoryCostTests
         var sets = edges.Select(e => read(e).Set).Distinct().ToList();
         Assert.Same(plate.Lineage!.Step.Own, Assert.Single(sets));
     }
+
+    // A plate with a hundred holes, their rims rounded: a part of some three thousand tracked sub-shapes, and its maker
+    private static (Part Plate, Part Rounded) Holed()
+    {
+        Part p = new Box(110, 110, 10);
+        var holes = new GridLocations(10, 10, 10, 10) * new Cylinder(2, 12);
+        Part tool = holes[0];
+        for (int k = 1; k < holes.Count; k++)
+            tool += holes[k];
+        p -= tool;
+        var rims = p.Edges().Where(e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5)).ToList();
+        return (p, Ops.Fillet(p, rims, 0.5).Value);
+    }
+
+    [Fact]
+    public void AQueryCostsALookupASubShapeNotAnIndexOfTheWholePart()
+    {
+        // The review's case (decision 32713): each query had indexed every sub-shape of the part again, about seven times
+        // what it cost when the lineage held a dictionary. Now each kind is indexed once, kept weakly, and made-by makes
+        // nothing a sub-shape whose maker is known. The bounds are about twice what 0.9.0 allocated
+        var (plate, rounded) = Holed();
+        var faces = rounded.Faces();
+        int subs = rounded.Faces().Count + rounded.Edges().Count + rounded.Vertices().Count;
+        _ = rounded.FacesMadeBy(plate);
+        _ = rounded.Trace(faces[0], plate);
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        for (int q = 0; q < 10; q++)
+            Assert.True(rounded.FacesMadeBy(plate).IsSuccess);
+        long a1 = GC.GetAllocatedBytesForCurrentThread();
+        for (int q = 0; q < 10; q++)
+            Assert.True(rounded.Trace(faces[q], plate).IsSuccess);
+        long a2 = GC.GetAllocatedBytesForCurrentThread();
+        Assert.InRange((a1 - a0) / 10, 0, 1024L * faces.Count);
+        Assert.InRange((a2 - a1) / 10, 0, 160L * subs);
+    }
 }

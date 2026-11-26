@@ -103,8 +103,10 @@ internal sealed class CreditSet : IEquatable<CreditSet>
         if (a.IsEmpty)
             return b;
         var builder = a.ToBuilder();
+        // Steps compare by reference; a set for long lists (the ancestors of a part joined with its own mirror)
+        HashSet<HistoryStep>? had = a.Length * b.Length > 64 ? new(a, ReferenceEqualityComparer.Instance) : null;
         foreach (var step in b)
-            if (!builder.Contains(step))
+            if (had is not null ? had.Add(step) : !builder.Contains(step))
                 builder.Add(step);
         return builder.Count == a.Length ? a : builder.ToImmutable();
     }
@@ -163,12 +165,31 @@ internal sealed class HeldOrigins
 /// </remarks>
 internal sealed class Credit
 {
-    private Credit(CreditSet set, Shape origin, ImmutableArray<Shape> moreOrigins, HeldOrigins? held)
+    private Credit(CreditSet set, Shape origin, ImmutableArray<Shape> moreOrigins, HeldOrigins? held, bool itsImage = false)
     {
         Set = set;
         _origin = origin;
         _moreOrigins = moreOrigins;
         Held = held;
+        ItsImage = itsImage;
+    }
+
+    /// <summary>
+    /// Whether, carried through a later part of its own step (a mirror, a scale, a clean), it also came from what that part
+    /// made of it: <see cref="Lineage.Of"/> adds the sub-shape it is credited to to its origins.
+    /// </summary>
+    internal bool ItsImage { get; }
+
+    /// <summary>This credit, to come from what a later part of its step makes of it as well (<see cref="ItsImage"/>).</summary>
+    internal Credit AlsoItsImage() => new(Set, _origin, _moreOrigins, Held, itsImage: true);
+
+    /// <summary>This credit with <paramref name="origin"/> after its origins, unless one is it already.</summary>
+    internal Credit WithOrigin(Shape origin)
+    {
+        var origins = Origins;
+        if (origins.Any(o => o.IsSame(origin)))
+            return new(Set, origins.IsEmpty ? default : origins[0], origins.IsEmpty ? [] : [.. origins.Skip(1)], null);
+        return origins.IsEmpty ? new(Set, origin, [], null) : new(Set, origins[0], [.. origins.Skip(1), origin], null);
     }
 
     // One origin held as a field, the rest (a sub-shape merged from several) in an array, as most credits have one
@@ -316,13 +337,51 @@ internal sealed class Lineage
     // the step made it from nothing, as most
     private readonly Shape _result;
     private readonly Entry[]? _entries;
+    // Where each kind's entries start (vertices at 0, then edges, faces, solids: ModelHistory.TrackedTypes' order)
+    private readonly int _edgesAt, _facesAt, _solidsAt;
+    // For each kind, its sub-shapes in the result and where each is among them: made when first read, for that kind only,
+    // and kept only until the collector wants the memory. A query then costs a lookup a sub-shape, as when the lineage
+    // held a dictionary for good, while what a part keeps for good stays the array (decision 32713)
+    private WeakReference<Index>?[]? _indexes;
+
+    private sealed class Index
+    {
+        public Index(List<Shape> subs)
+        {
+            Subs = subs;
+            Slots = new Dictionary<Shape, int>(subs.Count, ShapeComparer.Same);
+            for (int i = 0; i < subs.Count; i++)
+                Slots.TryAdd(subs[i], i);
+        }
+
+        public List<Shape> Subs { get; }
+
+        public Dictionary<Shape, int> Slots { get; }
+    }
+
+    // The index of one kind (its place in ModelHistory.TrackedTypes). Two threads that both make it make equal indexes,
+    // and whichever is kept answers the same
+    private Index IndexOf(int kind)
+    {
+        var indexes = _indexes ?? Interlocked.CompareExchange(ref _indexes, new WeakReference<Index>?[ModelHistory.TrackedTypes.Length], null) ?? _indexes;
+        if (indexes[kind] is { } weak && weak.TryGetTarget(out var index))
+            return index;
+        index = new Index(TopoUtil.Unique(_result, ModelHistory.TrackedTypes[kind]));
+        // The kind's entries are its sub-shapes in this order: anything else is a lineage read wrongly, said at once
+        if (index.Subs.Count != Start(kind + 1) - Start(kind))
+            throw new InvalidOperationException($"A lineage's {ModelHistory.TrackedTypes[kind]} entries don't match its result.");
+        indexes[kind] = new WeakReference<Index>(index);
+        return index;
+    }
+
+    private int Start(int kind) => kind switch { 0 => 0, 1 => _edgesAt, 2 => _facesAt, 3 => _solidsAt, _ => _entries!.Length };
 
     // A sub-shape's credit: who made it (null where the step made it from nothing), and where it came from where that isn't
     // the sub-shape itself
     private readonly record struct Entry(CreditSet? Set, HeldOrigins? Origins);
 
     private Lineage(HistoryStep step, ImmutableArray<HistoryStep> ancestors, bool uniform, Lineage? copied, Shape result, Entry[]? entries,
-                    Credit? unrecorded, ImmutableArray<HistoryStep> gaps)
+                    Credit? unrecorded, ImmutableArray<HistoryStep> gaps, (int Edges, int Faces, int Solids) starts = default)
     {
         Step = step;
         ancestors = ancestors.IsDefault ? [] : ancestors;
@@ -331,6 +390,7 @@ internal sealed class Lineage
         _copied = copied;
         _result = result;
         _entries = entries;
+        (_edgesAt, _facesAt, _solidsAt) = starts;
         _unrecorded = unrecorded;
         Gaps = gaps;
     }
@@ -363,12 +423,11 @@ internal sealed class Lineage
         new(step, source.Ancestors, uniform: false, source, default, null, null, source.Gaps);
 
     /// <summary>The credit of a sub-shape of the object, given where its operation recorded it.</summary>
-    /// <remarks>Indexes the result's sub-shapes for each call: to read several, take a <see cref="Reader"/>.</remarks>
     public Credit CreditOf(Shape key) => Reader()(key);
 
     /// <summary>
     /// What gives the credit of each sub-shape asked about (given where its operation recorded it): the result's sub-shapes
-    /// indexed once, for all of them.
+    /// indexed once, for all of them, and the index kept weakly for the next reader.
     /// </summary>
     public Func<Shape, Credit> Reader()
     {
@@ -384,14 +443,46 @@ internal sealed class Lineage
         }
         if (_entries is not { } entries)
             return key => Credit.Own(step, key);
-        var subs = ModelHistory.TrackedSubshapes([_result]);
-        var index = new Dictionary<Shape, int>(subs.Length, ShapeComparer.Same);
-        for (int i = 0; i < subs.Length; i++)
-            index.TryAdd(subs[i], i);
-        // Not held: one the step made from nothing
-        return key => index.TryGetValue(key, out int i) && entries[i].Set is { } set
-            ? Credit.Read(set, entries[i].Origins, subs[i])
-            : Credit.Own(step, key);
+        var read = new Index?[ModelHistory.TrackedTypes.Length];
+        return key =>
+        {
+            int kind = key.IsNull ? -1 : Array.IndexOf(ModelHistory.TrackedTypes, key.Type);
+            if (kind < 0)
+                return Credit.Own(step, key);
+            var index = read[kind] ??= IndexOf(kind);
+            // Not held: one the step made from nothing
+            return index.Slots.TryGetValue(key, out int i) && entries[Start(kind) + i].Set is { } set
+                ? Credit.Read(set, entries[Start(kind) + i].Origins, index.Subs[i])
+                : Credit.Own(step, key);
+        };
+    }
+
+    /// <summary>
+    /// What gives who made each sub-shape asked about, without where it came from: for the questions that read only that
+    /// ("made by"), so a query makes nothing a sub-shape, as when credits were kept whole.
+    /// </summary>
+    public Func<Shape, CreditSet> SetReader()
+    {
+        if (_unrecorded is { } unknown)
+            return _ => unknown.Set;
+        var own = Step.Own;
+        if (_uniform)
+            return _ => own;
+        if (_copied is not null || _entries is null)
+        {
+            var read = Reader();
+            return key => read(key).Set;
+        }
+        var entries = _entries;
+        var indexes = new Index?[ModelHistory.TrackedTypes.Length];
+        return key =>
+        {
+            int kind = key.IsNull ? -1 : Array.IndexOf(ModelHistory.TrackedTypes, key.Type);
+            if (kind < 0)
+                return own;
+            var index = indexes[kind] ??= IndexOf(kind);
+            return index.Slots.TryGetValue(key, out int i) && entries[Start(kind) + i].Set is { } set ? set : own;
+        };
     }
 
     /// <summary>
@@ -466,7 +557,7 @@ internal sealed class Lineage
             Credit? credit = null;
             if (carried.TryGetValue(sub, out var from))
             {
-                var known = from.OfType<Credit>().ToList();
+                var known = from.OfType<Credit>().Select(c => c.ItsImage ? c.WithOrigin(sub) : c).ToList();
                 if (known.Count < from.Count)
                     // Partly what the step consumed: its own, with whatever else it was merged from
                     credit = known.Count == 0 ? null : Credit.Merged([Credit.Own(step, sub), .. known]);
@@ -495,7 +586,16 @@ internal sealed class Lineage
             }
         }
         return new Lineage(step, ancestors, uniform: false, null, result, held ? entries : null, null,
-                           tookUnknown ? CreditSet.Union(gaps, [step]) : gaps);
+                           tookUnknown ? CreditSet.Union(gaps, [step]) : gaps, (StartOf(1), StartOf(2), StartOf(3)));
+
+        // Where a kind's entries start: TrackedSubshapes gives one kind after another, in TrackedTypes' order
+        int StartOf(int kind)
+        {
+            int i = 0;
+            while (i < resultSubs.Length && Array.IndexOf(ModelHistory.TrackedTypes, resultSubs[i].Type) < kind)
+                i++;
+            return i;
+        }
 
         static void Add(Dictionary<Shape, List<Credit?>> into, Shape key, Credit? credit)
         {
@@ -533,6 +633,13 @@ internal sealed class Lineage
             return this;
         var keyed = new ModelHistory([before]).Merge(record);
         var read = Reader();
-        return Of(Step, Ancestors, keyed, result, s => read(back(s)), CreditRule.Carry, Gaps);
+        // A sub-shape that came from itself, as this step placed it, came from its image too: Trace asked of the object
+        // after (a mirror's, a scale's, a clean's) finds it there, as Trace asked of the object before finds it as it was
+        return Of(Step, Ancestors, keyed, result, s =>
+        {
+            var key = back(s);
+            var credit = read(key);
+            return credit.Origins.Any(o => o.IsSame(key)) ? credit.AlsoItsImage() : credit;
+        }, CreditRule.Carry, Gaps);
     }
 }
