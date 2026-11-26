@@ -64,6 +64,16 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   the places the minimum could still be reached are bounded by the curves' speeds and each one it didn't reach is
   searched again, its minimum added after those found (decision 2643). Where the minimum is reached all along a
   stretch (parallel edges), the stretch's ends or one point of it stand for it, as natively.
+- A point's (a vertex's) distance to a face whose extrema OCCT samples (a B-spline or Bézier surface, a revolution or
+  extrusion of a spline, an offset surface) is searched to the end: OCCT's grid can step over a narrow basin (a rational
+  curve revolved about an axis it touches gave 2.14 for 0.00046), so the face is searched by branch and bound over its
+  parameters, with bounds from its poles, and a point nearer than OCCT's is put in place of OCCT's (decision 10601). A
+  plane, cylinder, cone, sphere or torus, and a sweep of a line or conic, are solved in closed form and not searched.
+  Where a face near enough to be nearer couldn't be searched to the end (its surface's derivatives can't be bounded, a
+  periodic B-spline or an offset seen from between it and its basis, or the search didn't settle), the result carries
+  the warning `measurement.distance-unproven` (`MeasureOperations.DistanceUnproven`), its value `found` the distance
+  returned, which is real, and `lower` the least it may be (decision 10602). An edge's or face's distance to a face is
+  OCCT's, not searched (decision 10605).
 - An area or volume with a `Tolerance` (the default, 1e-6) is right to it on every face: each face that isn't a plane,
   cylinder, cone, sphere or torus is integrated again ten times finer and the finer kept where they differ by more than the tolerance (or 1e-10, where that's finer), and the
   integration breaks at the surface's spans (an offset's, extrusion's or revolution's basis's too) and where a boundary
