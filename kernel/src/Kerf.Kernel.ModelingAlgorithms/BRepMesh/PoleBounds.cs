@@ -58,6 +58,59 @@ internal sealed class PoleBounds
         _scale = Math.Abs(placing.ScaleFactor);
     }
 
+    /// <summary>
+    /// Kerf (decision 10701): bounds for an edge's curve over its parameters, placed as the edge is: U and UU its speed's
+    /// and its acceleration's, the others nothing; null where the curve isn't a B-spline or a Bézier. A periodic B-spline
+    /// is bounded as its copy made non-periodic, which is the same curve over a period.
+    /// </summary>
+    public static PoleBounds? OfCurve(in Edge edge)
+    {
+        try
+        {
+            Curve3D? curve = Tool.Curve(edge, out Placement location, out _, out _);
+            if (curve is null)
+            {
+                return null;
+            }
+
+            Curve3D plain = Plain(curve);
+            plain = Unperiodic(plain, true);
+
+            return Patches.Of(plain) is { } c ? new PoleBounds(c, Kind.Surface, location.Transformation, default) : null;
+        }
+        catch (Exception e) when (Foundation.Refusal.IsFailure(e))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 10701): as <see cref="Of(in Face)"/>, with a periodic B-spline surface bounded as its copy made
+    /// non-periodic (the same surface over a period), for the distance's search; the mesher keeps <see cref="Of(in Face)"/>.
+    /// </summary>
+    public static PoleBounds? OfAny(in Face face)
+    {
+        try
+        {
+            Surface? surface = Tool.Surface(face, out Placement location);
+            Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+            if (basis is BSplineSurface spline && (spline.IsUPeriodic || spline.IsVPeriodic))
+            {
+                // Made non-periodic and cut to a period, which clamps its knots
+                spline.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+                BSplineSurface flat = spline.IsUPeriodic ? spline.WithUNotPeriodic() : spline;
+                flat = flat.IsVPeriodic ? flat.WithVNotPeriodic() : flat;
+                basis = flat.Segmented(u1, u2, v1, v2);
+            }
+
+            return From(basis, location.Transformation, face, unperiodic: true);
+        }
+        catch (Exception e) when (Foundation.Refusal.IsFailure(e))
+        {
+            return null;
+        }
+    }
+
     /// <summary>The bounds for the face's surface, or null where its kind isn't bounded from poles.</summary>
     public static PoleBounds? Of(in Face face)
     {
@@ -88,7 +141,7 @@ internal sealed class PoleBounds
             }
 
             Surface basis = offset.BasisSurface is TrimmedSurface t ? t.BasisSurface : offset.BasisSurface;
-            return From(basis, location.Transformation, face) is { } bounds ? (bounds, basis, offset.Offset) : null;
+            return From(basis, location.Transformation, face, unperiodic: true) is { } bounds ? (bounds, basis, offset.Offset) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -96,7 +149,9 @@ internal sealed class PoleBounds
         }
     }
 
-    private static PoleBounds? From(Surface? basis, Transform3D placing, in Face bounds)
+    // A periodic curve is bounded as its copy made non-periodic where unperiodic (the distance's search, decision 10701);
+    // the mesher keeps periodic sweeps sampled
+    private static PoleBounds? From(Surface? basis, Transform3D placing, in Face bounds, bool unperiodic = false)
     {
         switch (basis)
         {
@@ -106,15 +161,20 @@ internal sealed class PoleBounds
                 return Patches.Of(bezier) is { } b ? new PoleBounds(b, Kind.Surface, placing, bounds) : null;
             case ExtrusionSurface extrusion:
                 return Plain(extrusion.BasisCurve) is LineCurve3D ? new PoleBounds(null, Kind.Flat, placing, bounds)
-                    : Patches.Of(extrusion.BasisCurve) is { } c ? new PoleBounds(c, Kind.Extrusion, placing, bounds) : null;
+                    : Patches.Of(Unperiodic(extrusion.BasisCurve, unperiodic)) is { } c ? new PoleBounds(c, Kind.Extrusion, placing, bounds) : null;
             case RevolutionSurface revolution:
                 return Plain(revolution.BasisCurve) is LineCurve3D line
                     ? new PoleBounds(null, Kind.LineRevolution, placing, bounds, revolution.Axis, line.Position)
-                    : Patches.Of(revolution.BasisCurve) is { } r ? new PoleBounds(r, Kind.Revolution, placing, bounds, revolution.Axis) : null;
+                    : Patches.Of(Unperiodic(revolution.BasisCurve, unperiodic)) is { } r ? new PoleBounds(r, Kind.Revolution, placing, bounds, revolution.Axis) : null;
             default:
                 return null;
         }
     }
+
+    // Made non-periodic, a period's knots aren't clamped at its ends: it is cut to the period, which clamps them
+    private static Curve3D Unperiodic(Curve3D curve, bool unperiodic) =>
+        unperiodic && Plain(curve) is BSplineCurve3D { IsPeriodic: true } periodic
+            ? periodic.WithNotPeriodic().Segmented(periodic.FirstParameter, periodic.LastParameter) : curve;
 
     private static Curve3D Plain(Curve3D curve) => curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
 
@@ -284,6 +344,29 @@ internal sealed class PoleBounds
         return sizes;
     }
 
+    /// <summary>
+    /// Kerf (decision 10701): as <see cref="Over(double, double, double, double, bool)"/>, with the poles cut to the box,
+    /// placed as the face is, whose convex hull holds the surface there; empty where the kind isn't a B-spline's or a
+    /// Bézier's own surface (or curve).
+    /// </summary>
+    public Sizes Over(double u0, double u1, double v0, double v1, List<Point3D> poles)
+    {
+        poles.Clear();
+        if (_kind != Kind.Surface)
+        {
+            return Over(u0, u1, v0, v1, false, null);
+        }
+
+        var box = new Hull { Points = poles };
+        Sizes sizes = Over(u0, u1, v0, v1, false, box);
+        for (int i = 0; i < poles.Count; i++)
+        {
+            poles[i] = poles[i].Transformed(_placing);
+        }
+
+        return sizes;
+    }
+
     /// <summary>The bounds on the derivatives' sizes over [u0, u1] × [v0, v1], which is within <see cref="Domain"/>.</summary>
     public Sizes Over(double u0, double u1, double v0, double v1, bool whole = false) => Over(u0, u1, v0, v1, whole, null);
 
@@ -293,10 +376,14 @@ internal sealed class PoleBounds
         private double _x0 = double.PositiveInfinity, _y0 = double.PositiveInfinity, _z0 = double.PositiveInfinity;
         private double _x1 = double.NegativeInfinity, _y1 = double.NegativeInfinity, _z1 = double.NegativeInfinity;
 
+        // The poles themselves, where they are wanted
+        public List<Point3D>? Points;
+
         public bool Empty => !(_x0 <= _x1);
 
         public void Add(in Point3D p)
         {
+            Points?.Add(p);
             (_x0, _y0, _z0) = (Math.Min(_x0, p.X), Math.Min(_y0, p.Y), Math.Min(_z0, p.Z));
             (_x1, _y1, _z1) = (Math.Max(_x1, p.X), Math.Max(_y1, p.Y), Math.Max(_z1, p.Z));
         }

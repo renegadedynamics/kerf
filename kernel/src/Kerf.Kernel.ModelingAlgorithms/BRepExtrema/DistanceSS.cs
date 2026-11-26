@@ -742,6 +742,7 @@ internal sealed class DistanceSS
                             e2 = trimEdge;
                         }
                         Perform(e1, e2, _seqSolShape1, _seqSolShape2);
+                        SearchPair(e1, e2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
                     case ShapeType.Face:
@@ -754,6 +755,7 @@ internal sealed class DistanceSS
                             f2 = trimFace;
                         }
                         Perform(e1, f2, _seqSolShape1, _seqSolShape2);
+                        SearchPair(e1, f2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
                     default:
@@ -782,12 +784,14 @@ internal sealed class DistanceSS
                             f1 = trimFace;
                         }
                         Perform(e2, f1, _seqSolShape2, _seqSolShape1);
+                        SearchPair(e2, f1, _seqSolShape2, _seqSolShape1);
                         break;
                     }
                     case ShapeType.Face:
                     {
                         Face f2 = ShapeCasts.Face(s2);
                         Perform(f1, f2, _seqSolShape1, _seqSolShape2);
+                        SearchPair(f1, f2, _seqSolShape1, _seqSolShape2);
                         break;
                     }
                     default:
@@ -952,6 +956,40 @@ internal sealed class DistanceSS
         {
             SearchFace(s1, s2, seqSolShape1, seqSolShape2);
         }
+    }
+
+    // Kerf (decision 10701): where a pair's extrema weren't worked out in closed form, both shapes' parameters are searched
+    // for a pair nearer than the distance found so far (to it, or to the vertices and edges before it, which bound its
+    // boundaries'), and a pair found replaces the extrema's. What the search couldn't settle is kept as a bound.
+    private void SearchPair(in Shape s1, in Shape s2, NCollection_Sequence<SolutionElem> seqSolShape1,
+                            NCollection_Sequence<SolutionElem> seqSolShape2)
+    {
+        if (PairNearest.IsLeft(s1, s2))
+        {
+            return;
+        }
+
+        double tolerance = Math.Max(_eps, global::Kerf.Engine.Foundation.Precision.Confusion());
+        PairNearest.Outcome outcome = PairNearest.Search(s1, s2, _dstRef, tolerance, _boxDistance);
+        if (outcome.OnA is { } a && outcome.OnB is { } b && outcome.Distance < _dstRef - _eps)
+        {
+            // This pair's solutions so far are the extrema's, all further than the pair found
+            seqSolShape1.Clear();
+            seqSolShape2.Clear();
+            _dstRef = outcome.Distance;
+            _modif = true;
+            seqSolShape1.Append(Solution(outcome.Distance, a, s1));
+            seqSolShape2.Append(Solution(outcome.Distance, b, s2));
+        }
+
+        if (!outcome.Proven)
+        {
+            _unproven = Math.Min(_unproven, Math.Max(0, outcome.Lower));
+        }
+
+        static SolutionElem Solution(double distance, PairNearest.Foot foot, in Shape shape) => shape.Type == ShapeType.Edge
+            ? new SolutionElem(distance, foot.Point, SupportType.IsOnEdge, ShapeCasts.Edge(shape), foot.U)
+            : new SolutionElem(distance, foot.Point, SupportType.IsInFace, ShapeCasts.Face(shape), foot.U, foot.V);
     }
 
     // Kerf (decision 10601): where the extrema were sampled, the face is searched for a point nearer than the distance
