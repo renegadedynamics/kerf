@@ -21,8 +21,8 @@ namespace Kerf.Modeling;
 /// surface is intersected with another, as the corner's curve is the crossing of two curves in the plane at each height.
 /// Lines and arcs cross in closed form, and a line's crossing with a line moves straight; a free-form curve's crossing is
 /// solved by Newton's method. Each curved trim is fitted through crossings solved at heights spaced where it needs them,
-/// and checked between them. A line or an arc is carried on past its end where a corner needs it as itself; a free-form
-/// curve along its tangent there, as a mitered join carries a curved stroke on (decision 3216).
+/// and checked between them. A side is carried on past its end where a corner needs it along its end's osculating circle
+/// (decision 3216, rule C): a line along itself, an arc round its circle, a free-form curve round its circle of curvature.
 /// </para>
 /// <para>
 /// The faces share their edges as built: one edge at each corner, carrying its curve on both sides it bounds, and the
@@ -83,16 +83,6 @@ internal sealed partial class TaperOutline
         public Surface? Surface;
         public Func<double, double, (double S, double T)>? Param;
         public bool Up = true;
-        // How fast a free-form side's offset by the far end's distance runs against the side itself at its two ends,
-        // (1 + κ·d): its surface's rulings past an end join points at that ratio (decision 3216)
-        public double GainLow = 1, GainHigh = 1;
-
-        // The surface's first parameter at u, φ of the way along: u itself, but past a free-form side's ends, where its
-        // surface's parameter s runs (1 − φ + φ·g) times as fast as u, g the gain there (decision 3216)
-        public double SurfaceU(double u, double fraction) =>
-            Kind != SideKind.Free ? u
-            : u > T1 ? T1 + (u - T1) / (1 + fraction * (GainHigh - 1))
-            : u < T0 ? T0 + (u - T0) / (1 + fraction * (GainLow - 1)) : u;
         // The edges at its two ends of the length, and its face
         public Edge Near, Far;
         public Shape Face;
@@ -101,7 +91,7 @@ internal sealed partial class TaperOutline
         public double EndParameter => Sense > 0 ? T1 : T0;
 
         // The point, first and second derivatives at u; a line and an arc are carried on past their ends as themselves, a
-        // free-form side past its edge's ends along its tangent there (decision 3216)
+        // free-form side past its edge's ends round its end's circle of curvature (decision 3216, rule C)
         public (Flat P, Flat D1, Flat D2) At(double u)
         {
             switch (Kind)
@@ -122,15 +112,37 @@ internal sealed partial class TaperOutline
                     // method (the K3e sweep: a line meeting a Bézier at 1e-6 rad, widening, read as its corner lost)
                     var (first, last) = (Curve.Range.Min, Curve.Range.Max);
                     if (u < first || u > last)
-                    {
-                        var end = u < first ? first : last;
-                        var e = Curve.Derivatives(end, 1);
-                        return (new(e.Point.X + (u - end) * e.D1.X, e.Point.Y + (u - end) * e.D1.Y), new(e.D1.X, e.D1.Y), new(0, 0));
-                    }
+                        return RunOn(u < first ? first : last, u);
                     var d = Curve.Derivatives(u, 2);
                     return (new(d.Point.X, d.Point.Y), new(d.D1.X, d.D1.Y), new(d.D2.X, d.D2.Y));
                 }
             }
+        }
+
+        // Past a free-form edge's end at u, its run-on (decision 3216, rule C): along its end's osculating circle, the
+        // circle of curvature there, at the end's own speed, so a curve that is a circle stored another way (a rational
+        // Bézier) runs on as that circle, and one that ends straight runs on along its tangent. The point is
+        // P + t·sin(kσ)/k + n·(1 − cos(kσ))/k, σ the arc length past the end, t the unit tangent, n its left normal and k
+        // the signed curvature, each term written so it stays exact as k falls to nothing
+        private (Flat P, Flat D1, Flat D2) RunOn(double end, double u)
+        {
+            var e = Curve.Derivatives(end, 2);
+            var (d1, d2) = (new Flat(e.D1.X, e.D1.Y), new Flat(e.D2.X, e.D2.Y));
+            var speed = d1.Length;
+            var t = (1 / speed) * d1;
+            var n = new Flat(-t.Y, t.X);
+            var k = d1.Cross(d2) / (speed * speed * speed);
+            var sigma = speed * (u - end);
+            var x = k * sigma;
+            // sin(x)/k and (1 − cos x)/k as σ·sinc(x) and σ·sin(x/2)·sinc(x/2)
+            static double Sinc(double v) => Math.Abs(v) < 1e-4 ? 1 - v * v / 6 : Math.Sin(v) / v;
+            var along = sigma * Sinc(x);
+            var across = sigma * Math.Sin(x / 2) * Sinc(x / 2);
+            var (c, sn) = (Math.Cos(x), Math.Sin(x));
+            var point = new Flat(e.Point.X, e.Point.Y) + along * t + across * n;
+            var first = speed * (c * t + sn * n);
+            var second = (speed * speed * k) * (c * n - sn * t);
+            return (point, first, second);
         }
 
         // The unit normal outward of the wire at u
@@ -204,16 +216,6 @@ internal sealed partial class TaperOutline
         var alongNormal = Math.Abs(dx) <= 1e-12 * Math.Abs(dz) && Math.Abs(dy) <= 1e-12 * Math.Abs(dz);
 
         var sides = SidesOf(wire);
-        // Each free-form side's gains at its ends, exactly, for its run-on (decision 3216)
-        foreach (var side in sides.Where(s => s.Kind == SideKind.Free))
-        {
-            double Gain(double at)
-            {
-                var (d1, o1) = (side.At(at).D1, side.Offset(at, far).DO);
-                return o1.Dot(d1) / d1.Dot(d1);
-            }
-            (side.GainLow, side.GainHigh) = (Gain(side.T0), Gain(side.T1));
-        }
         var corners = new List<Corner>();
         for (int k = 0; k < sides.Count; k++)
             corners.Add(new Corner { A = sides[k], B = sides[(k + 1) % sides.Count] });
@@ -462,8 +464,7 @@ internal sealed partial class TaperOutline
                     var truth = TruePoint(a, u, fraction, far);
                     var pa = onA.Evaluate(fraction);
                     var pb = onB.Evaluate(fraction);
-                    // In each surface's own parameter, which past a free-form side's end isn't u (decision 3216)
-                    var miss = Math.Max(Math.Abs(pa.X - a.SurfaceU(u, fraction)) * a.At(u).D1.Length, Math.Abs(pb.X - b.SurfaceU(w, fraction)) * b.At(w).D1.Length);
+                    var miss = Math.Max(Math.Abs(pa.X - u) * a.At(u).D1.Length, Math.Abs(pb.X - w) * b.At(w).D1.Length);
                     var point = path.Evaluate(fraction);
                     miss = Math.Max(miss, Math.Sqrt(Sq(point.X - truth.X, point.Y - truth.Y)));
                     if (miss > TrimFit)
@@ -618,14 +619,13 @@ internal sealed partial class TaperOutline
     // The true point of side a's taper at u, a fraction along, in the plane (the lift left out)
     private static Flat TruePoint(Side side, double u, double fraction, double far) => side.Offset(u, fraction * far).O;
 
-    // The corner's trims as curves of the fraction along: on A's surface, on B's (in u, or past a free-form side's end in its
-    // surface's parameter), and in space (the lift left out, so in the plane), interpolated through the heights solved;
-    // `scale` stretches their parameter to the edge's range
+    // The corner's trims as curves of the fraction along: on A's surface, on B's, and in space (the lift left out, so in
+    // the plane), interpolated through the heights solved; `scale` stretches their parameter to the edge's range
     private static (Curve2D OnA, Curve2D OnB, Curve2D Path) TrimCurves(Corner corner, double far, double scale)
     {
         var heights = corner.Heights;
-        var pointsA = heights.Select((h, j) => new Point2D(corner.A.SurfaceU(corner.U[j], h), h)).ToList();
-        var pointsB = heights.Select((h, j) => new Point2D(corner.B.SurfaceU(corner.W[j], h), h)).ToList();
+        var pointsA = heights.Select((h, j) => new Point2D(corner.U[j], h)).ToList();
+        var pointsB = heights.Select((h, j) => new Point2D(corner.W[j], h)).ToList();
         var path = heights.Select((h, j) => { var p = TruePoint(corner.A, corner.U[j], h, far); return new Point2D(p.X, p.Y); }).ToList();
         return (Interpolated(pointsA, heights, scale), Interpolated(pointsB, heights, scale), Interpolated(path, heights, scale));
     }
@@ -742,15 +742,18 @@ internal sealed partial class TaperOutline
                 var trimmed = new TrimmedCurve3D(side.Basis!, side.T0, side.T1);
                 var options = new ConversionOptions { Tolerance = FarCurveFit, Continuity = Continuity.C2, MaxSegments = 100, MaxDegree = 9, ForceApproximation = true };
                 Curve3D near = trimmed;
-                // A rational one carried on past an end is approximated too: its run-on, a line, isn't a rational span of
-                // its weights (decision 3216)
+                // A rational one is approximated too. Ruled against its offset, which isn't rational, the surface's rows
+                // would be blended in homogeneous coordinates, so a ruling's middle would lie off the straight line
+                // between its ends by as much as the weights differ (the quarter disc stored as a rational Bézier, drawn
+                // in 20° over 4: 0.0994 mm off halfway, caught by the dense check and lofted, 0.19% short); and carried
+                // on, its run-on, a circle in its own parameter, isn't a rational span of its weights (decision 3216)
                 var rational = side.Basis switch
                 {
                     BSplineCurve3D given => given.IsRational && given.Weights.Any(w => w != given.Weights[0]),
                     BezierCurve3D given => given.IsRational && given.Weights.Any(w => w != given.Weights[0]),
                     _ => false,
                 };
-                if (side.Basis is not (BSplineCurve3D or BezierCurve3D) || (rational && (lo < side.T0 || hi > side.T1)))
+                if (side.Basis is not (BSplineCurve3D or BezierCurve3D) || rational)
                 {
                     near = Failures.Get(trimmed.ToBSpline(options), () => "a free-form side's curve, approximated");
                     nearFit = 2 * FarCurveFit;
@@ -759,29 +762,22 @@ internal sealed partial class TaperOutline
                 var farSpline = Failures.Get(offset.ToBSpline(options), () => "a free-form side's offset, approximated");
                 farFit = 2 * FarCurveFit;
                 var nearSpline = near as BSplineCurve3D ?? Failures.Get(near.ToBSpline(), () => "a free-form side's curve as a B-spline");
-                // Where a corner's trim reaches past an end, both curves carried on along their tangents there (decision
-                // 3216). The far curve runs (1 + κ·d) times as fast as the near at each end, so past it the surface's
-                // rulings join points at that ratio: its parameter s runs (1 − φ + φ·g) times as fast as the side's u,
-                // g that ratio, which Param undoes. The surface is still the taper's there, as two parallel lines rule a
-                // plane however their points are paired
+                // Where a corner's trim reaches past an end, both curves carried on along the side's run-on there (decision
+                // 3216, rule C: its end's circle of curvature), the near curve along the run-on itself and the far along
+                // its exact offset, each fitted as Bézier spans in the side's own parameter joined C1, so the surface's
+                // rulings past the end are the taper's, point for point, as they are along the edge
                 var (t0, t1) = (side.T0, side.T1);
-                // Far enough in s for every height: at the far end a point u past the end is at s = t1 + (u − t1) / g
-                // (an end carried on whose far curve runs backwards there has folded at it, which the shape check refuses)
-                if ((lo < t0 && !(side.GainLow > 0)) || (hi > t1 && !(side.GainHigh > 0)))
-                    throw new RuledFailure("a free-form side's offset folds at an end it's carried on past");
-                var before = Math.Max(0, t0 - lo) / Math.Min(1, side.GainLow);
-                var after = Math.Max(0, hi - t1) / Math.Min(1, side.GainHigh);
+                var before = lo < t0 ? 1.01 * (t0 - lo) + 1e-9 : 0;
+                var after = hi > t1 ? 1.01 * (hi - t1) + 1e-9 : 0;
                 if (before > 0 || after > 0)
                 {
-                    (before, after) = (before > 0 ? 1.01 * before + 1e-9 : 0, after > 0 ? 1.01 * after + 1e-9 : 0);
-                    // The far curve's end and its derivative there made the exact offset's, so its run-on is the exact
-                    // offset's tangent and joins it C1, as the surface's parameter past the end assumes
+                    // The far curve's end and its derivative there made the exact offset's, so its run-on joins it C1
                     farSpline = Pinned(farSpline, before > 0 ? side.Offset(t0, far) : null, after > 0 ? side.Offset(t1, far) : null);
-                    nearSpline = Carried(nearSpline, before, after);
-                    farSpline = Carried(farSpline, before, after);
+                    nearSpline = Carried(nearSpline, before, after, u => side.At(u).P, nearFit / 4);
+                    farSpline = Carried(farSpline, before, after, u => side.Offset(u, far).O, FarCurveFit / 2);
                 }
                 side.Surface = RuledBetween(nearSpline, (BSplineCurve3D)farSpline.Translated(lift));
-                side.Param = (u, fraction) => (side.SurfaceU(u, fraction), fraction);
+                side.Param = (u, fraction) => (u, fraction);
                 break;
             }
         }
@@ -812,44 +808,186 @@ internal sealed partial class TaperOutline
             }
     }
 
-    // A B-spline carried on along its tangent at each end, `before` and `after` further in its parameter (decision 3216):
-    // each end's run-on is a line, as a Bézier span of the curve's degree whose poles step evenly along the end's
-    // derivative, joined to the curve with the knot there one less than the degree deep. That join is exact, as the curve
-    // and its run-on share their first derivative there, so the pole the full-depth knot would add is the one removed:
-    // the curve stays C1, which the surface ruled on it needs for the kernel's offset (a C0 surface is refused)
-    private static BSplineCurve3D Carried(BSplineCurve3D curve, double before, double after)
+    // A B-spline carried on past each end, `before` and `after` further in its parameter, along `truth` (the side's run-on,
+    // or its offset; decision 3216): in Bézier spans of the curve's degree (5 at least), each turning through a quarter
+    // of a radian at most, its first two poles fixed by the end it continues (its point and derivative there) and the rest
+    // fitted to the run-on by least squares, joined with the knot one less than the degree deep. The join is C1 exactly,
+    // as the span shares the end's first derivative, so the pole the full-depth knot would add is the one removed: the
+    // surface ruled on it stays C1, which the kernel's offset needs (a C0 surface is refused). A run-on is a circle, which
+    // no polynomial span is, so each is fitted within `within` of it, measured between the fit's samples too, the spans
+    // halved until it is (64 at most; past that the surface's dense check, which covers the run-on, refuses it)
+    private static BSplineCurve3D Carried(BSplineCurve3D curve, double before, double after, Func<double, Flat> truth, double within)
     {
         if (curve.IsRational && curve.Weights.Any(w => w != curve.Weights[0]))
             throw new RuledFailure("a rational free-form side can't be carried on past its end exactly");
         if (curve.IsPeriodic)
             curve = curve.WithNotPeriodic();
-        if (curve.Degree < 2)
-            curve = curve.DegreeIncreased(2);
+        if (curve.Degree < 5)
+            curve = curve.DegreeIncreased(5);
         var p = curve.Degree;
         var (poles, knots, depths) = (curve.Poles.ToList(), curve.Knots.ToList(), curve.Multiplicities.ToList());
         if (depths[0] != p + 1 || depths[^1] != p + 1)
             throw new RuledFailure("a free-form side's B-spline isn't clamped at its ends, so it can't be carried on past them");
-        var (first, last) = (knots[0], knots[^1]);
+        var z = poles[0].Z;
+        // The run-on's turning over a length of parameter, from its points, for how many spans it needs
+        int SpansOver(double from, double to)
+        {
+            var (a, m, b) = (truth(from), truth((from + to) / 2), truth(to));
+            var chord = (b - a).Length;
+            var sag = chord > 0 ? Math.Abs((b - a).Cross(m - a)) / chord : 0;
+            var turn = chord > 0 ? 8 * sag / chord : 0;
+            return Math.Clamp((int)Math.Ceiling(turn / 0.25), 1, 64);
+        }
+        double[] Basis(double t)
+        {
+            var basis = new double[p + 1];
+            for (int i = 0; i <= p; i++)
+                basis[i] = Binomial(p, i) * Math.Pow(t, i) * Math.Pow(1 - t, p - i);
+            return basis;
+        }
+        // Poles 2 to p of a span from `from` to `to` (t = 0 to 1), given its first two, fitted to the run-on, and how far
+        // the span strays from it, at the samples and halfway between them
+        (Point3D[] Poles, double Strays) Fit(Point3D p0, Point3D p1, double from, double to)
+        {
+            const int samples = 24;
+            var unknown = p - 1;
+            var normal = new double[unknown, unknown];
+            var (rx, ry) = (new double[unknown], new double[unknown]);
+            for (int j = 1; j <= samples; j++)
+            {
+                var t = j / (double)samples;
+                var basis = Basis(t);
+                var target = truth(from + (to - from) * t);
+                var (tx, ty) = (target.X - basis[0] * p0.X - basis[1] * p1.X, target.Y - basis[0] * p0.Y - basis[1] * p1.Y);
+                for (int a = 0; a < unknown; a++)
+                {
+                    for (int b = 0; b < unknown; b++)
+                        normal[a, b] += basis[a + 2] * basis[b + 2];
+                    rx[a] += basis[a + 2] * tx;
+                    ry[a] += basis[a + 2] * ty;
+                }
+            }
+            var (xs, ys) = (Solve(normal, rx), Solve(normal, ry));
+            Point3D[] span = [p0, p1, .. Enumerable.Range(0, unknown).Select(a => new Point3D(xs[a], ys[a], z))];
+            double strays = 0;
+            for (int j = 1; j <= 2 * samples; j++)
+            {
+                var t = j / (2.0 * samples);
+                var basis = Basis(t);
+                var (x, y) = (0.0, 0.0);
+                for (int i = 0; i <= p; i++)
+                    (x, y) = (x + basis[i] * span[i].X, y + basis[i] * span[i].Y);
+                var target = truth(from + (to - from) * t);
+                strays = Math.Max(strays, Math.Sqrt((x - target.X) * (x - target.X) + (y - target.Y) * (y - target.Y)));
+            }
+            return (span, strays);
+        }
         if (after > 0)
         {
-            var (end, v) = (poles[^1], curve.Derivatives(last, 1).D1);
-            poles.RemoveAt(poles.Count - 1);
-            for (int k = 1; k <= p; k++)
-                poles.Add(end + (k * after / p) * v);
-            depths[^1] = p - 1;
-            knots.Add(last + after);
-            depths.Add(p + 1);
+            var last = knots[^1];
+            for (var spans = SpansOver(last, last + after); ; spans *= 2)
+            {
+                var (carried, at, deep) = (new List<Point3D>(poles), new List<double>(knots), new List<int>(depths));
+                var step = after / spans;
+                deep[^1] = p - 1;
+                double strays = 0;
+                for (int n = 0; n < spans; n++)
+                {
+                    var from = last + n * step;
+                    // The end continued: its point, and its derivative there (the curve's own, then the span before's)
+                    var end = carried[^1];
+                    var d = n == 0 ? curve.Derivatives(from, 1).D1 : (p / step) * (carried[^1] - carried[^2]);
+                    var (span, off) = Fit(end, end + (step / p) * d, from, from + step);
+                    strays = Math.Max(strays, off);
+                    // (the end pole the span starts from is the one the C1 join removes, as its knot is one less deep)
+                    carried.RemoveAt(carried.Count - 1);
+                    carried.AddRange(span.Skip(1));
+                    at.Add(from + step);
+                    deep.Add(n == spans - 1 ? p + 1 : p - 1);
+                }
+                if (strays <= within || spans >= 64)
+                {
+                    (poles, knots, depths) = (carried, at, deep);
+                    break;
+                }
+            }
         }
         if (before > 0)
         {
-            var (start, v) = (poles[0], curve.Derivatives(first, 1).D1);
-            poles.RemoveAt(0);
-            poles.InsertRange(0, Enumerable.Range(0, p).Select(k => start + (-(p - k) * before / p) * v));
-            depths[0] = p - 1;
-            knots.Insert(0, first - before);
-            depths.Insert(0, p + 1);
+            var first = knots[0];
+            for (var spans = SpansOver(first - before, first); ; spans *= 2)
+            {
+                var (carried, at, deep) = (new List<Point3D>(poles), new List<double>(knots), new List<int>(depths));
+                var step = before / spans;
+                deep[0] = p - 1;
+                double strays = 0;
+                for (int n = 0; n < spans; n++)
+                {
+                    // Spans fitted backwards from the start: in reversed parameter, then put in order
+                    var to = first - n * step;
+                    var start = carried[0];
+                    var d = n == 0 ? curve.Derivatives(to, 1).D1 : (p / step) * (carried[1] - carried[0]);
+                    var (reversed, off) = Fit(start, start + (-step / p) * d, to, to - step);
+                    strays = Math.Max(strays, off);
+                    carried.RemoveAt(0);
+                    carried.InsertRange(0, Enumerable.Reverse(reversed.Skip(1)));
+                    at.Insert(0, to - step);
+                    deep.Insert(0, n == spans - 1 ? p + 1 : p - 1);
+                }
+                if (strays <= within || spans >= 64)
+                {
+                    (poles, knots, depths) = (carried, at, deep);
+                    break;
+                }
+            }
         }
         return new BSplineCurve3D([.. poles], [.. knots], [.. depths], p);
+    }
+
+    private static double Binomial(int n, int k)
+    {
+        double value = 1;
+        for (int i = 1; i <= k; i++)
+            value = value * (n - k + i) / i;
+        return value;
+    }
+
+    // Gaussian elimination with partial pivoting, for the small normal equations of a run-on's fit
+    private static double[] Solve(double[,] matrix, double[] right)
+    {
+        var n = right.Length;
+        var (a, b) = ((double[,])matrix.Clone(), (double[])right.Clone());
+        for (int c = 0; c < n; c++)
+        {
+            var pivot = c;
+            for (int r = c + 1; r < n; r++)
+                if (Math.Abs(a[r, c]) > Math.Abs(a[pivot, c]))
+                    pivot = r;
+            if (a[pivot, c] == 0)
+                throw new RuledFailure("a free-form side's run-on couldn't be fitted");
+            if (pivot != c)
+            {
+                for (int k = 0; k < n; k++)
+                    (a[c, k], a[pivot, k]) = (a[pivot, k], a[c, k]);
+                (b[c], b[pivot]) = (b[pivot], b[c]);
+            }
+            for (int r = c + 1; r < n; r++)
+            {
+                var f = a[r, c] / a[c, c];
+                for (int k = c; k < n; k++)
+                    a[r, k] -= f * a[c, k];
+                b[r] -= f * b[c];
+            }
+        }
+        var x = new double[n];
+        for (int r = n - 1; r >= 0; r--)
+        {
+            var sum = b[r];
+            for (int k = r + 1; k < n; k++)
+                sum -= a[r, k] * x[k];
+            x[r] = sum / a[r, r];
+        }
+        return x;
     }
 
     // A B-spline's ends and first derivatives there pinned to those given (the exact offset's, where the fit only comes

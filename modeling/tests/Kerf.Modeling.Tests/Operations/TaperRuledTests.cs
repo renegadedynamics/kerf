@@ -238,12 +238,12 @@ public class TaperRuledTests
     }
 
     [Fact]
-    public void A_free_form_side_carried_on_past_its_end_is_ruled_along_its_tangent()
+    public void A_free_form_side_carried_on_past_its_end_is_ruled_round_its_circle_of_curvature()
     {
         // Decision 3216, reversing 3209: Liberation Sans's B at 1° over 1 needs its outer outline's free-form sides carried
         // on past corners. They were refused for the ruled build and the kernel couldn't offset the outline for the loft,
-        // so the taper failed as taper-not-offset on K3d; each is now carried on along its tangent, and it is ruled clean,
-        // narrowing and widening alike
+        // so the taper failed as taper-not-offset on K3d; each is now carried on round its circle of curvature, and it is
+        // ruled clean, narrowing and widening alike
         var b = Letter("B");
         Ruled(b, 1, 1, 6e-8);
         Ruled(b, 1, -1, 3.4e-8);
@@ -342,8 +342,8 @@ public class TaperRuledTests
     {
         // Two Béziers meeting at 1e-6 rad, 5° over 4: under K3d the ruled build couldn't find the corner's crossing, held
         // at the edge's end for a little way past it, and the loft it fell back on failed as well, saying both. Each side is
-        // now carried on from its very end along its tangent (decision 3216), and the corner's crossing is found. (No
-        // taper of the K3e sweep falls back on the loft any more; its words are tested above, directly)
+        // now carried on from its very end round its circle of curvature (decision 3216), and the corner's crossing is
+        // found. (No taper of the K3e sweep falls back on the loft any more; its words are tested above, directly)
         var face = Face.Make(Wire.Make([Edge.MakeBezier(P(-10, 0), P(-5, -3), P(-5 * Math.Cos(1e-6), -5 * Math.Sin(1e-6)), P(0, 0)),
                                         Edge.MakeBezier(P(0, 0), P(5, 0), P(10, 5), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
         Ruled(face, 4, 5, 8e-8);

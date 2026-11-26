@@ -10,7 +10,7 @@ namespace Kerf.Modeling;
 /// <remarks>
 /// <para>
 /// Each side is offset exactly (a line parallel to itself, an arc about its centre, a free-form curve along its normal) and
-/// carried on past its ends where a corner needs it (a free-form curve along its tangent, decision 3216); each sharp
+/// carried on past its ends where a corner needs it (round its end's circle of curvature, decision 3216); each sharp
 /// corner is where its two sides' offsets cross, followed from the profile in steps, each crossing solved from the one a
 /// step before, so it stays the same corner (<see cref="Cross"/>, the ruled build's own solve); a smooth join stays at its
 /// two sides' ends. It changes shape where a side's trims pass each other (the side shrinks away), an arc's offset radius
@@ -101,9 +101,9 @@ internal sealed partial class TaperOutline
     // ---- Where it changes shape ----
 
     // Each traced wire's change of shape, worked out once
-    private readonly Dictionary<int, (double Distance, string Why)?> _changes = [];
+    private readonly Dictionary<int, (double Distance, string Why, (double X, double Y)? Parted)?> _changes = [];
 
-    private (double Distance, string Why)? TracedChangeKept(int i)
+    private (double Distance, string Why, (double X, double Y)? Parted)? TracedChangeKept(int i)
     {
         if (!_changes.TryGetValue(i, out var change))
             _changes[i] = change = TracedChange(i);
@@ -117,7 +117,7 @@ internal sealed partial class TaperOutline
     /// Where wire <paramref name="i"/>, followed exactly to the far end, first changes shape: the distance moved there
     /// (of the far end's sign) and what happens; or null if it keeps its shape. Only for a wire <see cref="TraceOf"/> made.
     /// </summary>
-    private (double Distance, string Why)? TracedChange(int i)
+    private (double Distance, string Why, (double X, double Y)? Parted)? TracedChange(int i)
     {
         var trace = TraceOf(i)!;
         var far = _far[i];
@@ -126,44 +126,64 @@ internal sealed partial class TaperOutline
         for (int j = 1; j <= MitredOutline.Steps; j++)
         {
             var d = far * j / MitredOutline.Steps;
-            var (next, why) = Step(trace, state, d);
+            var (next, why, lost) = Step(trace, state, d);
             if (why is not null)
             {
                 // The step from the last distance the outline kept its shape at, halved
-                var (hi, reason) = (d, why);
+                var (hi, reason, corner) = (d, why, lost);
                 var resolution = 1e-9 * Math.Max(1, Math.Abs(far));
                 while (Math.Abs(hi - clear) > resolution)
                 {
                     var middle = (clear + hi) / 2;
-                    var (at, because) = Step(trace, state, middle);
+                    var (at, because, gone) = Step(trace, state, middle);
                     if (because is not null)
-                        (hi, reason) = (middle, because);
+                        (hi, reason, corner) = (middle, because, gone);
                     else
                         (clear, state) = (middle, at!);
                 }
-                return (hi, reason);
+                return (hi, reason, corner is { } k ? PartedRunOn(trace, state, k) : null);
             }
             (clear, state) = (d, next!);
         }
         return null;
     }
 
+    // Where corner k's sides stop meeting and one of them meets it carried on past its own end (its run-on along its
+    // circle of curvature, decision 3216), the profile's vertex there: no taper is defined past it. Null where the sides
+    // stop meeting at their own crossing, a change of shape
+    private static (double X, double Y)? PartedRunOn(Traced trace, TraceState clear, int k)
+    {
+        var corner = trace.Corners[k];
+        var (a, b) = (corner.A, corner.B);
+        bool Past(Side side, double t) => side.Kind != SideKind.Line && (t < side.T0 || t > side.T1);
+        if (!Past(a, clear.U[k]) && !Past(b, clear.W[k]))
+            return null;
+        var vertex = a.At(a.EndParameter).P;
+        return (vertex.X, vertex.Y);
+    }
+
+    // A corner whose sides' offsets stop meeting
+    private sealed class CornerLost(int corner) : Exception
+    {
+        public int Corner { get; } = corner;
+    }
+
     private static TraceState Start(Traced trace) =>
         new(0, [.. trace.Corners.Select(c => c.A.EndParameter)], [.. trace.Corners.Select(c => c.B.StartParameter)]);
 
     // The outline moved on from `from` to the distance s, and what changes there (null if nothing)
-    private static (TraceState? Next, string? Why) Step(Traced trace, TraceState from, double s)
+    private static (TraceState? Next, string? Why, int? Lost) Step(Traced trace, TraceState from, double s)
     {
         TraceState next;
         try
         {
             next = Advance(trace, from, s);
         }
-        catch (RuledFailure)
+        catch (CornerLost lost)
         {
-            return (null, "loses a corner, its sides' offsets no longer meeting");
+            return (null, "loses a corner, its sides' offsets no longer meeting", lost.Corner);
         }
-        return (next, Check(trace, next));
+        return (next, Check(trace, next), null);
     }
 
     // Each corner's crossing at the distance s, solved from where it was at `from`
@@ -174,7 +194,14 @@ internal sealed partial class TaperOutline
         for (int k = 0; k < n; k++)
         {
             var corner = trace.Corners[k];
-            (u[k], w[k]) = corner.Smooth ? (corner.A.EndParameter, corner.B.StartParameter) : Cross(corner, from.U[k], from.W[k], s, from.S);
+            try
+            {
+                (u[k], w[k]) = corner.Smooth ? (corner.A.EndParameter, corner.B.StartParameter) : Cross(corner, from.U[k], from.W[k], s, from.S);
+            }
+            catch (RuledFailure)
+            {
+                throw new CornerLost(k);
+            }
         }
         return new(s, u, w);
     }
@@ -244,10 +271,11 @@ internal sealed partial class TaperOutline
     }
 
     // The least of 1 + κ·s over a free-form side between lo and hi (the part of it between its trims; κ is zero where
-    // it's carried on along its tangent), from its curvature's samples and extremes and its value at the two ends
+    // it's carried on round its end's circle of curvature, whose curvature is the end's), from its curvature's samples and
+    // extremes and its value at the two ends
     private static double LeastStretch(List<(double U, double Kappa)> curvature, Side side, double lo, double hi, double s)
     {
-        double Kappa(double u) => u < side.T0 || u > side.T1 ? 0 : Convexity(side, u);
+        double Kappa(double u) => Convexity(side, u);
         var least = Math.Min(1 + Kappa(lo) * s, 1 + Kappa(hi) * s);
         foreach (var (u, kappa) in curvature)
             if (u >= lo && u <= hi)
@@ -630,9 +658,9 @@ internal sealed partial class TaperOutline
         {
             return Advance(trace, from, s);
         }
-        catch (RuledFailure e)
+        catch (CornerLost)
         {
-            throw new TraceLost(e.Message);
+            throw new TraceLost("a corner's sides stop meeting");
         }
     }
 

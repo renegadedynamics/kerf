@@ -28,9 +28,10 @@ namespace Kerf.Modeling;
 /// <para>
 /// A wire of lines and circular arcs is worked out by hand (<see cref="MitredOutline"/>), with no kernel offset. Any other
 /// wire (a B-spline, an ellipse) is followed exactly too (<c>TaperTrace</c>, decision 3217): each edge offset along its own
-/// normal, carried on past its ends along its tangent where a corner needs it (decision 3216), each corner the crossing
-/// of its sides' offsets; a smooth closed curve's area is Steiner's A + P·d + π·d². The kernel's offset is used only where
-/// a wire's sides can't be read exactly, and for the far wire of the loft a wire that can't be ruled falls back on.
+/// normal, carried on past its ends round its end's circle of curvature where a corner needs it (decision 3216), each
+/// corner the crossing of its sides' offsets; a smooth closed curve's area is Steiner's A + P·d + π·d². The kernel's
+/// offset is used only where a wire's sides can't be read exactly, and for the far wire of the loft a wire that can't be
+/// ruled falls back on.
 /// </para>
 /// </remarks>
 internal sealed partial class TaperOutline
@@ -139,9 +140,14 @@ internal sealed partial class TaperOutline
             if (_mitred[i] is { } mitred)
             {
                 // Worked out exactly, with no offset made
-                if (mitred.FirstChange(_far[i]) is not { } change)
+                if (mitred.FirstChangeOrParting(_far[i]) is not { } change)
                     continue;
                 (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
+                if (change.Parted is { } corner && fraction < firstAt)
+                {
+                    (firstAt, first) = (fraction, Unmet(i, fraction, corner));
+                    continue;
+                }
             }
             else if (TraceOf(i) is not null)
             {
@@ -149,6 +155,11 @@ internal sealed partial class TaperOutline
                 if (TracedChangeKept(i) is not { } change)
                     continue;
                 (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
+                if (change.Parted is { } corner && fraction < firstAt)
+                {
+                    (firstAt, first) = (fraction, Unmet(i, fraction, corner));
+                    continue;
+                }
             }
             // A wire whose sides can't be read exactly: judged by the kernel's offset, as before
             else if (At(i, MostPieces).Outcome == Outcome.Same)
@@ -589,6 +600,29 @@ internal sealed partial class TaperOutline
                 (changed, at) = (middle, sample);
         }
         return (changed, at);
+    }
+
+    // The failure for a corner whose sides, carried on past their ends to meet (decision 3216, rule C), curve away from each
+    // other and stop meeting `fraction` of the way along: named by its point on the profile and the face
+    private ModelingException Unmet(int i, double fraction, (double X, double Y) corner)
+    {
+        var along = fraction * Length;
+        var at = _plane.FromLocalCoords(new Point3D(corner.X, corner.Y, 0));
+        var which = _wires.Count == 1 ? "outline" : i == 0 ? "outer outline"
+                    : _wires.Count == 2 ? "hole" : $"hole {i} of {_wires.Count - 1}";
+        var whose = _face is { } f ? $"face {f}'s" : "the profile's";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: at the corner at "
+                      + $"({Number(at.X)}, {Number(at.Y)}, {Number(at.Z)}) of {whose} {which}, the taper opens the corner out, so each "
+                      + "side is carried on past its end to meet the other (a line along itself, an arc round its circle, a free-form "
+                      + $"curve round its end's circle of curvature), and the two curve away from each other: {Number(along)} along, "
+                      + $"moved by {Number(Math.Abs(_far[i] * fraction))}, they no longer meet, so the taper has no sharp corner there. "
+                      + "A shorter extrusion or a smaller taper keeps it; drawn with the corner rounded, it may be tapered.";
+        var error = Diagnostic.Error(ModelingDiagnostics.TaperCornerUnmet, message)
+                              .WithValue(DiagnosticValue.Bound, along)
+                              .WithShapes([(Shape)_profile]);
+        if (_face is { } index)
+            error = error.WithValue(FaceValue, index);
+        return Failures.Failed([error]);
     }
 
     // The failure for a wire with a free-form edge whose curve stops at a point: it has no normal there to be moved along

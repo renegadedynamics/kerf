@@ -338,6 +338,16 @@ public static class ModelingDiagnostics
     public static DiagnosticCode TaperChangesShape { get; } = new("modeling.taper-changes-shape");
 
     /// <summary>
+    /// A tapered extrusion can't be built as asked: at a sharp corner its profile's outline widens, so each side must be
+    /// carried on past its end to meet the other (a line along itself, an arc round its circle, a free-form curve round its
+    /// end's circle of curvature), and the two curve away from each other so that, moved as far as the taper needs, they no
+    /// longer meet: the taper's sharp corner isn't defined there: <c>modeling.taper-corner-unmet</c>. The message names the
+    /// corner (its point on the profile) and the face; the error's <see cref="DiagnosticValue.Bound"/> is how far along the
+    /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead.
+    /// </summary>
+    public static DiagnosticCode TaperCornerUnmet { get; } = new("modeling.taper-corner-unmet");
+
+    /// <summary>
     /// A tapered extrusion can't be built because the kernel couldn't offset the profile's outline in its plane by as much
     /// as the taper needs (as for some of a font's letters, whose sides are B-splines): <c>modeling.taper-not-offset</c>. Kerf
     /// tapers a profile by offsetting its outline, so a straight extrusion needs none. The kernel's own diagnostics follow.

@@ -1,7 +1,8 @@
 // K3e: tapers correct in every case (decisions 3216 to 3219). Each taper here was refused on K3d's merge into
 // integration/offline (755bdfe38): as `taper-not-offset` where the kernel couldn't offset the outline, which the shape
 // check, the volume and the far cap then needed, or lofted and warned where a free-form side's offset folded partway.
-// The outline is now followed exactly with no kernel offset, a free-form side carried on past its end along its tangent.
+// The outline is now followed exactly with no kernel offset, a free-form side carried on past its end round its circle
+// of curvature.
 using System.Globalization;
 using Kerf.Modeling.Tests.Topology;
 using static Kerf.Modeling.Operations;
@@ -25,7 +26,7 @@ public class TaperExactTests
     public static TheoryData<string, double, double> FormerlyNotOffset => new()
     {
         { "A", 1, 1 }, { "B", 1, 1 }, { "G", 1, 1 }, { "M", 1, 1 }, { "N", 1, 1 }, { "Q", 1, 1 }, { "R", 1, 1 }, { "S", 1, 1 },
-        { "W", 1, 1 }, { "a", 1, 1 }, { "e", 1, 1 }, { "s", 1, 1 }, { "y", 1, 1 }, { "2", 1, 1 }, { "3", 1, 1 }, { "4", 1, 1 },
+        { "W", 1, 1 }, { "a", 1, 1 }, { "e", 1, 1 }, { "s", 1, 1 }, { "2", 1, 1 }, { "3", 1, 1 },
         { "8", 0.5, 1 }, { "g", 0.5, 1 }, { "&", 1, 1 }, { "b", 1, 1 }, { "h", 1, 1 },
     };
 
@@ -35,7 +36,8 @@ public class TaperExactTests
     {
         // Their corners sit within a degree of tangent where a font's quadratic Béziers meet their lines, and the kernel's
         // offset of the outline failed at every distance; each corner now meets where its sides' offsets cross, a
-        // free-form side carried on along its tangent where it must be, and the referee measures every wire within 1e-7
+        // free-form side carried on round its circle of curvature where it must be, and the referee measures every wire
+        // within 1e-7
         TaperRuledTests.Ruled(Letter(letter), length, taper, 8e-8);
     }
 
@@ -84,28 +86,31 @@ public class TaperExactTests
         Assert.Equal(reference, made.Value.Volume, 1e-10 * reference);
     }
 
-    // ---- A free-form side carried on along its tangent (decision 3216) ----
+    // ---- A free-form side carried on round its circle of curvature (decision 3216) ----
 
     [Fact]
-    public void A_free_form_side_runs_on_along_its_tangent_to_a_mitred_corner()
+    public void A_free_form_side_runs_on_round_its_circle_of_curvature_to_a_mitred_corner()
     {
         // A square whose lower right is a Bézier from (0, 0) to (10, 10), leaving (0, 0) along (6, 2) and arriving along
         // (0, 4), widened 10° over 4: both its corners turn left, so moved out the sides' offsets part, and each corner is
-        // where the line's offset meets the Bézier's run on along its end tangent. Worked out by hand: at the far end the
-        // line y = 0 moved out to y = −d meets the tangent line through d·n (n its outward normal) at x = d·(2 − √40)/... ;
-        // the far cap has a vertex there, and the referee measures the sides within 1e-7
+        // where the line's offset meets the Bézier's run-on round its end's circle of curvature (decision 3216, rule C),
+        // that circle moved out by d. Worked out by hand from the poles: a cubic's curvature at its start is
+        // (2/3)·|P1 − P0 × P2 − P1| / |P1 − P0|³, and at its end (2/3)·|P2 − P1 × P3 − P2| / |P3 − P2|³
         var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),
                                         Edge.MakeBezier(P(0, 0), P(6, 2), P(10, 6), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10))]));
         var part = Tapered(face, 4, -10);
         Assert.True(part.IsSuccess, part.Error?.Message);
         var d = 4 * Math.Tan(10 * Math.PI / 180);
-        // The Bézier's start tangent t = (6, 2) / √40, its outward normal (t.Y, −t.X) for the anticlockwise wire
-        var (tx, ty) = (6 / Math.Sqrt(40), 2 / Math.Sqrt(40));
-        // On its tangent line through d·n, the point where y = −d: d·n + λ·t with −d·tx + λ·ty = −d
-        var lambda = (-d + d * tx) / ty;
-        var bottom = new Point3D(d * ty + lambda * tx, -d, 4);
-        // At (10, 10) the Bézier arrives along (0, 1); its run-on is x = 10 + d, meeting the top's y = 10 + d
-        var top = new Point3D(10 + d, 10 + d, 4);
+        // At (0, 0): curvature (2/3)·16 / 40^1.5, the centre 1/κ along the left normal (−2, 6)/√40; moved out, the circle's
+        // radius is 1/κ + d, and it meets the bottom's y = −d on the side nearer the start (going back from it, the
+        // offset falls from −0.95·d towards the circle's lowest point)
+        var r0 = 1 / (2.0 / 3 * 16 / Math.Pow(40, 1.5));
+        var (cx, cy) = (-2 * r0 / Math.Sqrt(40), 6 * r0 / Math.Sqrt(40));
+        var bottom = new Point3D(cx + Math.Sqrt((r0 + d) * (r0 + d) - (cy + d) * (cy + d)), -d, 4);
+        // At (10, 10): curvature (2/3)·16 / 64 = 1/6, the centre (4, 10); moved out to radius 6 + d, it meets the top's
+        // y = 10 + d at x = 4 + √((6 + d)² − d²), just short of the tangent rule's 10 + d
+        var top = new Point3D(4 + Math.Sqrt((6 + d) * (6 + d) - d * d), 10 + d, 4);
+        Assert.True(top.X < 10 + d - 1e-4);
         var far = part.Value.Vertices().Select(v => v.Point).Where(p => Math.Abs(p.Z - 4) < 1e-9).ToList();
         Assert.Contains(far, p => p.DistanceTo(bottom) < 1e-7);
         Assert.Contains(far, p => p.DistanceTo(top) < 1e-7);

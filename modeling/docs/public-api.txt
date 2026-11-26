@@ -903,6 +903,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SweepWarning { get; }
   public static DiagnosticCode TaperApproximate { get; }
   public static DiagnosticCode TaperChangesShape { get; }
+  public static DiagnosticCode TaperCornerUnmet { get; }
   public static DiagnosticCode TaperInexact { get; }
   public static DiagnosticCode TaperNotOffset { get; }
   public static DiagnosticCode TextFailed { get; }

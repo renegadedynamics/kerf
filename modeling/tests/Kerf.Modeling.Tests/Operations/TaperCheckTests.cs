@@ -295,15 +295,18 @@ public class TaperCheckTests
     }
 
     [Fact]
-    public void A_peanut_drawn_in_fails_where_its_neck_closes()
+    public void A_peanut_drawn_in_fails_where_its_necks_arcs_part()
     {
-        // Request 32's second example: two discs of radius 3, centres 5 apart, joined, drawn in 45° over 1.5. Its two arcs
-        // meet at the neck; drawn in by d they are circles of radius 3 − d, which stop meeting when 2(3 − d) < 5, at d = 0.5,
-        // as far along. Kerf threw "may collapse" (the kernel's offset of the outline leaves nothing at any distance); the
-        // outline is now worked out by hand
-        var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperChangesShape);
+        // Request 32's second example: two discs of radius 3, centres 5 apart, joined, drawn in 45° over 1.5. Drawn in,
+        // the neck's corners open, so its two arcs are carried on round their circles to meet; drawn in by d they are
+        // circles of radius 3 − d, which stop meeting when 2(3 − d) < 5, at d = 0.5, as far along. Kerf threw "may
+        // collapse" (the kernel's offset of the outline leaves nothing at any distance); the outline is now worked out by
+        // hand, and the corner said to part (decision 3216), not the shape to change: the true inward offset, rounding the
+        // neck, would go on until the neck's width is gone, at d = 1.658
+        var error = Failed(Tapered(TaperProfiles.Peanut(), 1.5, 45), ModelingDiagnostics.TaperCornerUnmet);
         Assert.Equal(0.5, Bound(error), 6);
-        Assert.Contains("loses a corner", error.Message);
+        Assert.Contains("they no longer meet", error.Message);
+        Assert.Matches(@"at the corner at \(2\.5, -?1\.65831, 0\) of face 0's outline", error.Message);
         // Short of it, and widening, it builds right
         Assert.True(Tapered(TaperProfiles.Peanut(), 0.45, 45).IsSuccess);
         Assert.True(Tapered(TaperProfiles.Peanut(), 1.5, -45).IsSuccess);
