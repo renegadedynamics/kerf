@@ -1697,11 +1697,13 @@ public static class Kerf.Construction.Primitives
   public static Result<Built<Solid>> Wedge(double dx, double dy, double dz, WedgeOptions options, in Frame3D frame)
 public static class Kerf.Construction.ShapeFactory
   public static DiagnosticCode Curves3DIncomplete { get; }
+  public static DiagnosticCode CurvesApart { get; }
   public static Result<Built<Shape>> WithCurves3D<TShape>(this TShape shape, double tolerance = 1E-05, Continuity continuity = Continuity.C1, int maxDegree = 14, int maxSegments = 0) where TShape : struct, IShape<TShape>
   public static Result<Edge> Arc(in Circle3D circle, double startAngle, double endAngle)
   public static Result<Edge> Circle(in Circle3D circle)
   public static Result<Edge> FromCurve(Curve2D curve, Surface surface, Interval? range = default, bool computeCurve3D = true)
   public static Result<Edge> FromCurve(Curve3D curve, Interval? range = default)
+  public static Result<Edge> FromCurves(Curve3D curve, Interval range, Vertex start, Vertex end, IEnumerable<(Curve2D Curve, Surface Surface)> onSurfaces, double tolerance = 1E-07)
   public static Result<Edge> Line(Point3D start, Point3D end)
   public static Result<Face> FromPlane(in Plane3D plane, Wire? boundary = default)
   public static Result<Face> FromSurface(Surface surface, (Interval U, Interval V)? bounds = default, Wire? boundary = default, IEnumerable<Wire>? holes = default, bool checkResult = true)
@@ -2240,8 +2242,13 @@ public sealed record Kerf.Geometry.ApproximationOptions : IEquatable<Approximati
   public int MaxDegree { get; init; }
   public int MinDegree { get; init; }
   public static ApproximationOptions Default { get; }
+public enum Kerf.Geometry.ConicParametrization
+  HalfAngleTangent = 0
+  QuasiAngular = 1
+  RationalC1 = 2
 public sealed record Kerf.Geometry.ConversionOptions : IEquatable<ConversionOptions>
   public ConversionOptions()
+  public ConicParametrization Parametrization { get; init; }
   public Continuity Continuity { get; init; }
   public bool ForceApproximation { get; init; }
   public double Tolerance { get; init; }
@@ -2272,6 +2279,7 @@ public static class Kerf.Geometry.GeometryOperations
   public static DiagnosticCode ApproximationFailed { get; }
   public static DiagnosticCode ConstructionFailed { get; }
   public static DiagnosticCode ConversionFailed { get; }
+  public static DiagnosticCode ConversionInexact { get; }
   public static DiagnosticCode InterpolationFailed { get; }
   public static DiagnosticCode IntersectionFailed { get; }
   public static DiagnosticCode NotConnected { get; }

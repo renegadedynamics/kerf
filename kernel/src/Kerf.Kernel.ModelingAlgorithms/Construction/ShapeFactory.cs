@@ -48,6 +48,89 @@ public static class ShapeFactory
                              buildCurve: computeCurve3D);
         }
 
+        /// <summary>
+        /// An edge along <paramref name="curve"/> over <paramref name="range"/>, from <paramref name="start"/> to
+        /// <paramref name="end"/>, carrying its curve on each of <paramref name="onSurfaces"/> in that surface's parameters,
+        /// over the same range (OCCT's <c>BRep_Builder::UpdateEdge</c>): the edge that faces made on those surfaces share
+        /// as it is, so a shell of them needs no sewing. A surface given twice is a seam of a face on it, the first curve
+        /// being the edge's as it runs forward there. Each curve on a surface is checked against
+        /// <paramref name="curve"/>, at the same parameter, at points along the range; where one strays further than
+        /// <paramref name="tolerance"/>, which is the edge's, the edge fails with <see cref="CurvesApart"/>.
+        /// </summary>
+        /// <exception cref="ArgumentException">A null curve, surface or vertex, a range that isn't finite and increasing,
+        /// or a tolerance that isn't positive.</exception>
+        public static Result<Edge> FromCurves(Curve3D curve, Interval range, Vertex start, Vertex end,
+                                              IEnumerable<(Curve2D Curve, Surface Surface)> onSurfaces, double tolerance = Tolerances.Confusion)
+        {
+            KernelArgumentNullException.ThrowIfNull(curve);
+            KernelArgumentNullException.ThrowIfNull(onSurfaces);
+            MakerOutcome.NotNull(start, nameof(start));
+            MakerOutcome.NotNull(end, nameof(end));
+            if (!double.IsFinite(range.Min) || !double.IsFinite(range.Max) || range.Max <= range.Min)
+            {
+                throw new KernelArgumentException("An edge's range must be finite and increasing.", nameof(range));
+            }
+            if (!(tolerance > 0) || !double.IsFinite(tolerance))
+            {
+                throw new KernelArgumentException("An edge's tolerance must be a positive distance.", nameof(tolerance));
+            }
+            (Curve2D Curve, Surface Surface)[] pieces = [.. onSurfaces];
+            foreach (var (c, s) in pieces)
+            {
+                KernelArgumentNullException.ThrowIfNull(c, nameof(onSurfaces));
+                KernelArgumentNullException.ThrowIfNull(s, nameof(onSurfaces));
+            }
+            return Guarded(() =>
+            {
+                // Each curve on a surface must be the edge's curve there: the worst of 33 points along the range
+                foreach (var (c, s) in pieces)
+                {
+                    double largest = 0;
+                    for (int k = 0; k <= 32; k++)
+                    {
+                        double t = range.Min + (range.Max - range.Min) * k / 32;
+                        Point2D uv = c.Evaluate(t);
+                        largest = Math.Max(largest, s.Evaluate(uv.X, uv.Y).DistanceTo(curve.Evaluate(t)));
+                    }
+                    if (largest > tolerance)
+                    {
+                        return Result<Edge>.Failure(Diagnostic.Error(CurvesApart, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                            $"The edge's curve on a surface strays {largest:G3} from its curve, past its tolerance of {tolerance:G3}.")).WithValue("largest", largest));
+                    }
+                }
+                var maker = new MakeEdge(curve, start, end, range.Min, range.Max);
+                if (!maker.IsDone)
+                {
+                    return Result<Edge>.Failure(StatusDiagnostics.ToDiagnostic(maker.Error()) ?? Failed("edge"));
+                }
+                Edge edge = ShapeCasts.Edge(maker.InternalShape());
+                var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+                var placement = new Placement();
+                foreach (var group in pieces.GroupBy(p => p.Surface))
+                {
+                    var onIt = group.ToArray();
+                    if (onIt.Length > 2)
+                    {
+                        throw new KernelArgumentException("A surface can carry at most two curves of an edge, a seam's.", nameof(onSurfaces));
+                    }
+                    if (onIt.Length == 2)
+                    {
+                        builder.UpdateEdge(edge, onIt[0].Curve, onIt[1].Curve, group.Key, placement, tolerance);
+                    }
+                    else
+                    {
+                        builder.UpdateEdge(edge, onIt[0].Curve, group.Key, placement, tolerance);
+                    }
+                }
+                builder.Range(edge, range.Min, range.Max);
+                builder.SameRange(edge, true);
+                builder.SameParameter(edge, true);
+                builder.UpdateEdge(edge, tolerance);
+                edge.TShape()?.FreezeGraph();
+                return edge;
+            });
+        }
+
         /// <summary>The closed edge of a whole circle.</summary>
         public static Result<Edge> Circle(in Circle3D circle)
         {
@@ -152,6 +235,10 @@ public static class ShapeFactory
             return true;
         }
     }
+
+    /// <summary>An edge's curve on a surface strays from its 3D curve past the edge's tolerance (<c>Edge.FromCurves</c>):
+    /// <c>construction.curves-apart</c>, with the distance found as its value <c>largest</c>.</summary>
+    public static DiagnosticCode CurvesApart { get; } = new("construction.curves-apart");
 
     /// <summary>Some edges' 3D curves couldn't be computed from their curves on faces: <c>construction.curves-3d-incomplete</c>.</summary>
     public static DiagnosticCode Curves3DIncomplete { get; } = new("construction.curves-3d-incomplete");

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Kerf.Construction;
 using Kerf.Fonts;
 
 namespace Kerf.Modeling.Tests.Topology;
@@ -75,11 +76,53 @@ internal static class TaperProfiles
     /// <summary>The smallest of request 31's badly wrong lofts: an eight-point blob.</summary>
     public static Face Blob() => ClosedSpline((13, 1), (5, 7), (-2, 20), (-6, 8), (-8, -2), (-10, -8), (0, -16), (16, -12));
 
+    /// <summary>
+    /// <paramref name="face"/>'s outline, one closed B-spline, with its seam moved to <paramref name="fraction"/> of its
+    /// parameter: the same curve, cut there and joined end to start (Swarf's blob, drawn as its sketch makes it, has its
+    /// seam at (−1.63, 15.84) where Kerf's starts at (14.5, −5.5)).
+    /// </summary>
+    public static Face WithSeamAt(Face face, double fraction)
+    {
+        var edge = face.OuterWire().Edges().Single();
+        edge.TryGetCurve(out var basis, out var range);
+        var spline = (BSplineCurve3D)basis!;
+        var cut = range.Min + (range.Max - range.Min) * fraction;
+        var joined = BSplineCurve3D.Join([spline.Segmented(cut, range.Max), spline.Segmented(range.Min, cut)]).Value;
+        return Face.Make(Wire.Make([Edge.FromCurve(joined).Value]));
+    }
+
+    /// <summary>
+    /// The blob as Swarf's sketch makes it (a Swarf review), written out from Swarf's face: the same curve as
+    /// <see cref="Blob"/> to 1.07e-14, cut at (−1.63, 15.84) and rejoined, with a double knot where Kerf's blob starts and two
+    /// short spans by its seam. On 0631170c6 its loft twisted at 10° over 4 (9.87 mm off, 82.7 against 1714 mm³).
+    /// </summary>
+    public static Face SwarfBlob()
+    {
+        Point3D[] poles =
+        [
+            P(-1.628084421157837, 15.83824356396993), P(-3.395650227864583, 15.81268310546875), P(-6.015625, 7.921875), P(-8, -2),
+            P(-10, -8.000000000000004), P(-1.255577525037928E-15, -15.999999999999995), P(15.999999999999998, -12), P(13, 1), P(5, 7),
+            P(0.27864583333333304, 15.768229166666668), P(-1.585662841796875, 15.838857014973959), P(-1.628084421157837, 15.83824356396993),
+        ];
+        double[] knots = [2.0234375, 3, 4, 5, 6.000000000000001, 7.000000000000001, 8.000000000000002, 9.000000000000002, 9.023437500000002];
+        int[] mults = [4, 1, 1, 1, 1, 2, 1, 1, 4];
+        return Face.Make(Wire.Make([Edge.FromCurve(new BSplineCurve3D(poles, knots, mults, 3)).Value]));
+    }
+
+    /// <summary>The parameter fraction of <paramref name="face"/>'s one outline curve nearest <paramref name="point"/>.</summary>
+    public static double FractionAt(Face face, Point3D point)
+    {
+        var edge = face.OuterWire().Edges().Single();
+        edge.TryGetCurve(out var basis, out var range);
+        var nearest = basis!.Project(point).OrderBy(p => p.Distance).First();
+        return (nearest.Parameter - range.Min) / (range.Max - range.Min);
+    }
+
     /// <summary>A stretched smooth closed spline, control points (±20, ±5).</summary>
     public static Face Stretched() => ClosedSpline((20, 5), (-20, 5), (-20, -5), (20, -5));
 
-    /// <summary>The faces of <paramref name="text"/> at size 10 in Kerf's own Liberation Sans.</summary>
-    public static IReadOnlyList<Face> Letters(string text)
+    /// <summary>The faces of <paramref name="text"/> at <paramref name="size"/> (10 by default) in Kerf's own Liberation Sans.</summary>
+    public static IReadOnlyList<Face> Letters(string text, double size = 10)
     {
         var path = Path.Combine(Path.GetTempPath(), "kerf-taper-liberation-" + Environment.ProcessId + ".ttf");
         lock (Gate)
@@ -92,7 +135,7 @@ internal static class TaperProfiles
                 font.CopyTo(file);
             }
         }
-        return Operations.MakeText(text, 10, "Liberation Sans", path).Value.Faces();
+        return Operations.MakeText(text, size, "Liberation Sans", path).Value.Faces();
     }
 
     private static readonly object Gate = new();

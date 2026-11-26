@@ -137,7 +137,10 @@ Tangents2D.Circles(TangentTarget2D a, TangentTarget2D b, TangentTarget2D c, doub
 
 Options: `InterpolationOptions` (`Periodic`, `Tangents`, `Parameters`, `Tolerance`), `ApproximationOptions`
 (`MinDegree`, `MaxDegree`, `Continuity`, `Tolerance`, `Parametrisation`), `ConversionOptions` (`Tolerance`,
-`MaxDegree`, `MaxSegments`).
+`MaxDegree`, `MaxSegments`, `Continuity`, `ForceApproximation`, and `Parametrization`, how a circle or an ellipse is
+converted exactly: `ConicParametrization.HalfAngleTangent`, OCCT's quadratic spans, only C0 as a B-spline;
+`QuasiAngular`, one smooth span of degree 6; `RationalC1`). An approximation is checked densely and made piece by piece
+where the whole misses; one that can't reach the tolerance fails with `geometry.conversion-inexact`.
 
 ## Examples
 

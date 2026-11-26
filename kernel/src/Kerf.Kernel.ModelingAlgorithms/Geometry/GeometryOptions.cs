@@ -79,6 +79,31 @@ public sealed record ConversionOptions
 
     /// <summary>Approximate the curve within these limits even where OCCT could convert it exactly.</summary>
     public bool ForceApproximation { get; init; }
+
+    /// <summary>
+    /// How a circle or an ellipse converted exactly is parametrised (OCCT's <c>Convert_ParameterisationType</c>):
+    /// <see cref="ConicParametrization.HalfAngleTangent"/> by default, as OCCT does.
+    /// </summary>
+    public ConicParametrization Parametrization { get; init; } = ConicParametrization.HalfAngleTangent;
+}
+
+/// <summary>How an exact conversion parametrises a circle or an ellipse as a rational B-spline.</summary>
+public enum ConicParametrization
+{
+    /// <summary>
+    /// Quadratic spans in the tangent of half the angle, (1.2·Δ/π) + 1 of them for an opening Δ, joined at knots of
+    /// full multiplicity: only C0 as a B-spline, though the curve is smooth (OCCT's <c>Convert_TgtThetaOver2</c>).
+    /// </summary>
+    HalfAngleTangent,
+
+    /// <summary>
+    /// One span of degree 6 whose parameter is very near the angle, with no inner knot, so smooth as a B-spline for an
+    /// arc short of a whole turn (OCCT's <c>Convert_QuasiAngular</c>).
+    /// </summary>
+    QuasiAngular,
+
+    /// <summary>Spans of degree 4 with a C1 denominator, joined C1 (OCCT's <c>Convert_RationalC1</c>).</summary>
+    RationalC1,
 }
 
 /// <summary>A point where a curve crosses a surface.</summary>
