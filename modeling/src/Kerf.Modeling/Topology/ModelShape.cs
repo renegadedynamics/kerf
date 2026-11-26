@@ -212,13 +212,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     private static Lineage LineageOf(ModelShape made, ModelHistory? record, CreditRule rule, HistoryStep step)
     {
         var inputs = HistoryLog.Current?.Inputs ?? [];
-        var ancestors = ImmutableHashSet<HistoryStep>.Empty;
+        var ancestors = ImmutableArray<HistoryStep>.Empty;
         var gaps = ImmutableArray<HistoryStep>.Empty;
         foreach (var input in inputs)
             if (input._lineage is { } lineage)
             {
-                ancestors = ancestors.Union(lineage.Ancestors);
-                gaps = Credit.Union(gaps, lineage.Gaps);
+                ancestors = CreditSet.Union(ancestors, lineage.Ancestors);
+                gaps = CreditSet.Union(gaps, lineage.Gaps);
             }
         // Everything consumed is the step's own, whatever the record says or doesn't
         if (rule == CreditRule.ConsumeAll)
@@ -235,9 +235,10 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         {
             if (input._lineage is not { } lineage)
                 continue;
+            var read = lineage.Reader();
             foreach (var sub in ModelHistory.TrackedSubshapes([input._shape]))
             {
-                var credit = lineage.CreditOf(input.KeyOf(sub));
+                var credit = read(input.KeyOf(sub));
                 if (!credits.TryGetValue(sub, out var had))
                     credits[sub] = credit;
                 else if (rule != CreditRule.ConsumeBrought && !ReferenceEquals(had, credit))
@@ -558,14 +559,14 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             throw new ArgumentNullException(nameof(steps), "A step is null.");
         if (Unanswerable(_lineage, stepList, out var asked, out var before) is { } failure)
             return Result<ShapeList<T>>.Failure(failure);
-        var lineage = _lineage!;
+        var read = _lineage!.Reader();
         var selected = new List<T>();
         var shared = new List<Shape>();
         var unknown = new List<Shape>();
         var unknownAt = new List<HistoryStep>();
         foreach (var shape in shapes)
         {
-            var credit = lineage.CreditOf(KeyOf(shape.AsShape()));
+            var credit = read(KeyOf(shape.AsShape()));
             var hidden = Hidden(credit, asked, before);
             // A copy of something whose maker is unknown: whether it copies what the steps made is unknown, if that's asked
             if (including.HasFlag(MadeByIncluding.Copies))
