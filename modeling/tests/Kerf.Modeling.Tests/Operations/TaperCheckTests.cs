@@ -116,18 +116,18 @@ public class TaperCheckTests
     }
 
     [Fact]
-    public void A_hole_the_kernel_cant_offset_along_the_length_fails_saying_so()
+    public void A_hole_the_kernel_couldnt_offset_along_the_length_is_built()
     {
         // The review's: a plate 40 × 20 with the outline of Liberation Sans's P as a hole at (−10, 0) and the a's hole at
         // (10, 0), tapered atan(0.0001) over 1. Under K3c the P's loft (0.41 mm off) was refused and the a's loft failed
-        // after it. Ruled, the P's hole is right; the a's hole, which the kernel offsets at the far end but not along the
-        // length, which the taper's volume needs, fails saying so, with the kernel's own failure after it
+        // after it; under K3d the P's hole was ruled right and the a's, which the kernel offsets at the far end but not
+        // along the length, failed as taper-not-offset. Its outline is now followed exactly with no kernel offset
+        // (decision 3217), so every wire is ruled and the plate is built clean
         var (p, a) = (TaperProfiles.Letters("P")[0].OuterWire(), TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (pc, ac) = (p.Center(), a.Center());
         var plate = Face.MakeRect(40, 20).MakeHoles([p.Moved(new Location(new Point3D(-10 - pc.X, -pc.Y, 0))),
                                                      a.Moved(new Location(new Point3D(10 - ac.X, -ac.Y, 0)))]);
-        var error = Failed(Tapered(plate, 1, Math.Atan(0.0001) * 180 / Math.PI), ModelingDiagnostics.TaperNotOffset);
-        Assert.Contains("Hole 2 of the profile's 2 can't be offset in its plane", error.Message);
+        TaperRuledTests.Ruled(plate, 1, Math.Atan(0.0001) * 180 / Math.PI, 8e-8);
     }
 
     // A taper built within the tolerance: no warning
@@ -267,35 +267,31 @@ public class TaperCheckTests
     }
 
     [Fact]
-    public void A_hole_whose_loft_cant_be_made_fails_with_the_loft_s_own_code_and_no_figures()
+    public void A_plate_whose_holes_were_lofted_and_failed_is_built()
     {
         // The review's: a plate 40 × 20 with the D's hole at (−10, 0) and the a's at (10, 0), tapered atan(0.013) over 1.
-        // The D's loft was wrong and the a's then failed, and the failure gave the D hole's figures as if the profile's. Now
-        // the D's loft is measured and is no failure, and the a's fails as itself
+        // The D's loft was wrong and the a's then failed, and the failure gave the D hole's figures as if the profile's
+        // (decision 3207); later the D's loft was measured and the a's failed as itself. With every wire's outline followed
+        // exactly and ruled (decisions 3216, 3217), it is built clean
         var (d, a) = (TaperProfiles.Letters("D")[0].InnerWires()[0], TaperProfiles.Letters("a")[0].InnerWires()[0]);
         var (dc, ac) = (d.Center(), a.Center());
         var plate = Face.MakeRect(40, 20).MakeHoles([d.Moved(new Location(new Point3D(-10 - dc.X, -dc.Y, 0))),
                                                      a.Moved(new Location(new Point3D(10 - ac.X, -ac.Y, 0)))]);
-        var result = Tapered(plate, 1, Math.Atan(0.013) * 180 / Math.PI);
-        Assert.False(result.IsSuccess);
-        Assert.NotEqual(ModelingDiagnostics.TaperInexact, result.Error!.Code);
-        Assert.False(result.Error.TryGetValue("volume", out _));
-        Assert.False(result.TryGetInvalid(out _));
+        TaperRuledTests.Ruled(plate, 1, Math.Atan(0.013) * 180 / Math.PI, 8e-8);
     }
 
 
     [Fact]
-    public void A_letter_whose_outline_the_kernel_cant_offset_is_a_failed_result_saying_so()
+    public void A_letter_whose_outline_the_kernel_cant_offset_is_built()
     {
         // Request 31(a): the letter A tapered 1° over 1 threw "could not be built. The taper may collapse the profile",
-        // which isn't why: its hole's offset fails at every distance
+        // which wasn't why: its hole's offset fails at every distance, so K3 refused it as taper-not-offset, saying so. Its
+        // outline is now followed exactly with no kernel offset and its sides ruled (decisions 3216, 3217), so it is built,
+        // clean, and nothing of the kernel's offset is said
         var result = Tapered(TaperProfiles.Letters("A")[0], 1, 1);
-        var error = Failed(result, ModelingDiagnostics.TaperNotOffset);
-        Assert.Contains("The profile's hole can't be offset in its plane", error.Message);
-        Assert.False(error.TryGetValue(DiagnosticValue.Bound, out _));
-        Assert.DoesNotContain("collapse", error.Message);
-        // The kernel's own failure follows
-        Assert.Contains(result.Diagnostics, d => d.Code == ModelingDiagnostics.OffsetFailed);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.TaperApproximate || d.Code == ModelingDiagnostics.OffsetFailed);
+        Assert.True(result.Value.IsValid);
     }
 
     [Fact]

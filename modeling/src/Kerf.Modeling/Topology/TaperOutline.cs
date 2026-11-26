@@ -27,9 +27,10 @@ namespace Kerf.Modeling;
 /// </para>
 /// <para>
 /// A wire of lines and circular arcs is worked out by hand (<see cref="MitredOutline"/>), with no kernel offset. Any other
-/// wire (a B-spline, an ellipse) is offset by the kernel, its curves exact (not fitted with B-splines), each offset made once
-/// and kept by sixteenths of the length; a smooth closed curve's area is Steiner's A + P·d + π·d², confirmed by the far
-/// end's offset, which its loft needs anyway.
+/// wire (a B-spline, an ellipse) is followed exactly too (<c>TaperTrace</c>, decision 3217): each edge offset along its own
+/// normal, carried on past its ends along its tangent where a corner needs it (decision 3216), each corner the crossing
+/// of its sides' offsets; a smooth closed curve's area is Steiner's A + P·d + π·d². The kernel's offset is used only where
+/// a wire's sides can't be read exactly, and for the far wire of the loft a wire that can't be ruled falls back on.
 /// </para>
 /// </remarks>
 internal sealed partial class TaperOutline
@@ -126,6 +127,14 @@ internal sealed partial class TaperOutline
                     continue;
                 (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
             }
+            else if (TraceOf(i) is not null)
+            {
+                // Followed exactly, with no offset made (decision 3217)
+                if (TracedChangeKept(i) is not { } change)
+                    continue;
+                (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
+            }
+            // A wire whose sides can't be read exactly: judged by the kernel's offset, as before
             else if (At(i, MostPieces).Outcome == Outcome.Same)
                 continue;
             else
@@ -172,6 +181,19 @@ internal sealed partial class TaperOutline
             var far = _far[i];
             var exact = _height * (_areas[i] + _perimeters[i] * far / 2 + Math.PI * far * far / 3);
             return (exact, tolerance + 1e-9 * Math.Abs(exact));
+        }
+        if (TraceOf(i) is not null)
+        {
+            // The outline followed exactly, its areas integrated (decision 3217)
+            try
+            {
+                var (exact, error) = TracedVolume(i);
+                return (exact, tolerance + 1e-9 * Math.Abs(exact) + 10 * error);
+            }
+            catch (TraceLost lost)
+            {
+                throw Lost(i, lost);
+            }
         }
         var previous = Simpson(i, 2);
         if (_quadratic[i])

@@ -11,8 +11,9 @@ namespace Kerf.Modeling;
 /// fraction along is worked out here: two lines' offsets meet where their equations both hold; a line's and an arc's, or
 /// two arcs', at the nearer to the vertex of the points a circle meets a line or a circle; a free-form edge's crossing by a
 /// scan of the signed distance between the two exact offsets outwards from the vertex, refined where it comes near zero,
-/// each crossing settled by Newton's method on the exact offsets, the one nearest the vertex along both edges kept. Where that can't be done (a free-form side that would run on past its end, or the offsets not
-/// meeting), the kernel's offset is the section, as before.
+/// each crossing settled by Newton's method on the exact offsets, the one nearest the vertex along both edges kept. A
+/// free-form side carried past its end runs on along its tangent (decision 3216). Where the section can't be worked out
+/// (the offsets not meeting), the kernel's offset is the section, for a loft the fallback built.
 /// </remarks>
 internal sealed partial class TaperOutline
 {
@@ -27,7 +28,7 @@ internal sealed partial class TaperOutline
             if (ExactSection(i, _far[i] * fraction) is { } exact)
                 return exact;
         }
-        catch (Exception e) when (e is RuledFailure or OutsideFreeForm)
+        catch (RuledFailure)
         {
             // the kernel's offset follows
         }
@@ -68,7 +69,13 @@ internal sealed partial class TaperOutline
                 var (o, d1) = side.Offset(t, s);
                 if (order < 2)
                     return new CurveDerivatives(order, new Point3D(o.X, o.Y, 0), new Vector3D(d1.X, d1.Y, 0));
-                var (t0, t1) = side.Kind == SideKind.Free ? (Math.Max(side.T0, t - h), Math.Min(side.T1, t + h)) : (t - h, t + h);
+                // (one-sided at a free-form edge's ends, and nothing past them, where its run-on along the tangent is
+                // straight: a difference across the end, where the offset's speed jumps by 1 + κ·d, made Newton's method
+                // for a point's foot overshoot and stall at the end, 0.08 mm off, on a Bézier meeting a Bézier)
+                var (first, last) = (side.Curve.Range.Min, side.Curve.Range.Max);
+                if (side.Kind == SideKind.Free && (t < first || t > last))
+                    return new CurveDerivatives(2, new Point3D(o.X, o.Y, 0), new Vector3D(d1.X, d1.Y, 0), new Vector3D(0, 0, 0));
+                var (t0, t1) = side.Kind == SideKind.Free ? (Math.Max(first, t - h), Math.Min(last, t + h)) : (t - h, t + h);
                 var (d0, d2) = (side.Offset(t0, s).DO, side.Offset(t1, s).DO);
                 return new CurveDerivatives(2, new Point3D(o.X, o.Y, 0), new Vector3D(d1.X, d1.Y, 0),
                                             new Vector3D((d2.X - d0.X) / (t1 - t0), (d2.Y - d0.Y) / (t1 - t0), 0));
@@ -152,8 +159,8 @@ internal sealed partial class TaperOutline
     }
 
     // A free-form edge's corner: the crossing of the two exact offsets nearest the vertex along both edges, found apart
-    // from the build. Along a's offset (a line or an arc carried a length on past its ends, a free-form edge only over its
-    // range), the signed distance to b's offset is sampled outwards from the vertex at ScanPoints, and wherever two
+    // from the build. Along a's offset (carried a length on past its ends: a line or an arc as itself, a free-form edge
+    // along its tangent, decision 3216), the signed distance to b's offset is sampled outwards from the vertex at ScanPoints, and wherever two
     // samples of one sign come within a step of zero the interval is sampled again eight times finer, up to four times,
     // as two crossings can lie closer than a step (the K3d review: a line meeting a dipping Bézier, its offsets crossing
     // 2.4e-3 apart where the steps were 0.05). Each crossing found is settled by Newton's method on the exact offsets, and
@@ -162,8 +169,13 @@ internal sealed partial class TaperOutline
     {
         if (s == 0)
             return (a.EndParameter, b.StartParameter);
-        (double T0, double T1) Reach(Side side) => side.Kind == SideKind.Free ? (side.T0, side.T1)
-            : (side.T0 - (side.T1 - side.T0), side.T1 + (side.T1 - side.T0));
+        // As far again as the edge, and as far as a corner turning 165° moves along it, whichever is further: a short edge
+        // beside a corner moves further than its length (a 0.015 mm line of Liberation Sans's h runs on 0.03 mm)
+        (double T0, double T1) Reach(Side side)
+        {
+            var (start, end) = (side.At(side.T0).D1.Length, side.At(side.T1).D1.Length);
+            return (side.T0 - Math.Max(side.T1 - side.T0, 8 * Math.Abs(s) / start), side.T1 + Math.Max(side.T1 - side.T0, 8 * Math.Abs(s) / end));
+        }
         var (ra, rb) = (Reach(a), Reach(b));
         // b's offset as a polyline, to seed each point's nearest point on it
         var seeds = Enumerable.Range(0, ScanPoints + 1).Select(k => rb.T0 + (rb.T1 - rb.T0) * k / ScanPoints).ToArray();
@@ -205,8 +217,25 @@ internal sealed partial class TaperOutline
                 var length = (a.Offset(u, s).O - a.Offset(previous.U, s).O).Length;
                 if (Math.Sign(here.Gap.Gap) != Math.Sign(previous.Gap.Gap))
                 {
-                    if (Newton(a, b, (previous.U + u) / 2, (previous.Gap.W + here.Gap.W) / 2, s) is { } crossing)
+                    // Bracketed: halved on the signed distance until it's settled, then polished by Newton's method,
+                    // which alone can miss a crossing a step's width from its seed (a nearly tangent corner's lies
+                    // within a millionth of the edge of its vertex)
+                    var (lo, hi, gapLo) = (previous.U, u, previous.Gap.Gap);
+                    for (int halving = 0; halving < 40 && Math.Abs(hi - lo) > 1e-15 * Math.Max(1, Math.Abs(lo)); halving++)
+                    {
+                        var middle = (lo + hi) / 2;
+                        var gap = Gap(middle).Gap;
+                        if (Math.Sign(gap) == Math.Sign(gapLo))
+                            (lo, gapLo) = (middle, gap);
+                        else
+                            hi = middle;
+                    }
+                    var at = (lo + hi) / 2;
+                    var foot = Gap(at);
+                    if (Newton(a, b, at, foot.W, s) is { } crossing)
                         found.Add(crossing);
+                    else if (Math.Abs(foot.Gap) <= 1e-9 * Math.Max(1, (a.Offset(at, s).O).Length))
+                        found.Add((at, foot.W));
                 }
                 else if (depth < 4 && Math.Min(Math.Abs(here.Gap.Gap), Math.Abs(previous.Gap.Gap)) < length)
                     Sweep(previous.U, u, depth + 1);
