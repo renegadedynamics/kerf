@@ -31,6 +31,8 @@ internal static partial class ControlledLoft
     private const double EdgeTolerance = 1e-7;
     // How closely a tangent end must follow its faces' tangent planes, in radians
     private const double AngularTolerance = 1e-7;
+    // The pairing departure past which the loft warns (modeling.loft-pairing-approximate), as a share of a face's width
+    private const double PairingWarning = 1e-3;
     // How many times a tangent end's direction may be refined before the loft is refused
     private const int MostRefinements = 6;
 
@@ -125,7 +127,7 @@ internal static partial class ControlledLoft
             v[k - 1] = 1;
 
         // The sections' curves across each column, exact and compatible
-        double sectionFit = 0, departure = 0;
+        double sectionFit = 0;
         foreach (var column in columns)
         {
             var curves = new HCurve[k];
@@ -143,14 +145,20 @@ internal static partial class ControlledLoft
                 var curve = columns[j].Curves[s];
                 curve.Poles[0] = H4.Of(points[s, j], 1);
                 curve.Poles[^1] = H4.Of(points[s, (j + 1) % columnCount], 1);
-                var (fit, off) = Checked(sections[s], columns[j], s, pairing);
+                var fit = Checked(sections[s], columns[j], s);
                 sectionFit = Math.Max(sectionFit, fit);
-                departure = Math.Max(departure, off);
                 if (!(fit <= EdgeTolerance))
                     throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                         $"Section {s + 1}'s curve couldn't be made within {EdgeTolerance:G1} mm: it strays {fit:G3} mm."),
                         [("largest", fit), ("tolerance", EdgeTolerance)], sections[s].Given);
             }
+
+        // How far the pairing within each face strays from the rule, said where it is more than a thousandth of a face
+        var departure = PairingDeparture(sections, columns, pairing, closed);
+        if (departure.Largest > PairingWarning)
+            Warnings.Warn(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
+                $"In face {departure.Face + 1}, sections {departure.Section + 1} and {(departure.Section + 1) % k + 1} are paired up to {departure.Largest:P1} of the face's width from equal {(pairing == LoftPairing.ArcLength ? "arc length" : "parameter")}: their exact curves don't run evenly together there. Connectors place points exactly where they matter."))
+                .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
 
         // The derivatives the ends ask, at the breakpoints made once, then across each column
         var faces = new FaceCache();
@@ -169,20 +177,20 @@ internal static partial class ControlledLoft
         var sliver = new bool[columnCount];
         for (int j = 0; j < columnCount; j++)
             sliver[j] = Enumerable.Range(0, k).All(s => points[s, j].DistanceTo(points[s, (j + 1) % columnCount]) < 1e-3 * size);
-        FoldFinding? Built(double scale)
+        FoldFinding? Built(double startScale, double endScale)
         {
             var patches = new List<Patch>();
             for (int j = 0; j < columnCount; j++)
             {
-                columns[j].Grid = Interpolated(columns[j], rows, vLu!, vBasis.PoleCount, scale);
+                columns[j].Grid = Interpolated(columns[j], rows, vLu!, vBasis.PoleCount, startScale, endScale, k - 1);
                 if (!WeightsPositive(columns[j].Grid))
                     return new FoldFinding(points[0, j], false, true);
                 patches.AddRange(BezierPatches(columns[j].Grid, columns[j].Basis, vBasis, j));
             }
             return Folds(patches, sliver, closed, caps, size);
         }
-        if (Built(1) is { } finding)
-            throw Folded(finding, options, ends.Any(e => e.End is not LoftEnd.Free) ? LargestScale(Built) : null, sections);
+        if (Built(1, 1) is { } finding)
+            throw Folded(finding, options, Limits(options, Built), sections);
         // Built(1) left each column's grid at the weights asked. The surfaces pass through every section as made, checked
         // at five points of each span: an interpolation along the loft between sections nearly on one another could stray
         for (int j = 0; j < columnCount; j++)
@@ -219,7 +227,7 @@ internal static partial class ControlledLoft
             Seams = [.. sections.Select(x => x.AtFraction(0, pairing))],
             Connectors = [.. c.Connectors],
             Twists = [.. Twists(sections, c, pairing)],
-            PairingDeparture = departure,
+            PairingDeparture = departure.Largest,
             Start = startReport,
             End = endReport,
             Columns = columnCount,
@@ -342,43 +350,106 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How far section s's curve in a column strays from the section, at four points in each span (measured by Newton's
-    /// method on the section's own curve from the matching parameter), and how far its pairing strays from the rule's equal
-    /// fractions, as a share of the column.
+    /// How far section s's curve in a column strays from the section, at five points in each span, each measured by
+    /// Newton's method on the section's own curve from the matching parameter.
     /// </summary>
-    private static (double Fit, double Departure) Checked(Section section, Column column, int s, LoftPairing pairing)
+    private static double Checked(Section section, Column column, int s)
     {
-        var piece = section.Pieces[column.Piece[s]];
         var curve = column.Curves[s];
-        var (ta, tb) = (column.TA[s], column.TB[s]);
-        var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
-        var (c0, c1) = (piece.CoordinateOf(ta, pairing), piece.CoordinateOf(tb, pairing));
+        var piece = section.Pieces[column.Piece[s]];
         var (values, _) = LoftBasis.DistinctKnots(curve.Knots);
-        double fit = 0, departure = 0;
+        double fit = 0;
         for (int a = 0; a + 1 < values.Length; a++)
             for (int m = 0; m <= 4; m++)
             {
                 var u = values[a] + (values[a + 1] - values[a]) * m / 4;
                 var p = curve.PointAt(u);
-                // The matching parameter: from the column's straight guess, by Newton's method on the squared distance
-                var t = ta + (tb - ta) * u;
-                for (int iteration = 0; iteration < 30; iteration++)
-                {
-                    var d = piece.Curve.Derivatives(t, 2);
-                    var r = d.Point - p;
-                    var g = d.D1.Dot(d.D1) + r.Dot(d.D2);
-                    if (!(g > 0))
-                        break;
-                    var step = r.Dot(d.D1) / g;
-                    t = Math.Clamp(t - step, lo, hi);
-                    if (Math.Abs(step) <= 1e-15 * Math.Max(1, Math.Abs(t)))
-                        break;
-                }
-                fit = Math.Max(fit, piece.At(t).DistanceTo(p));
-                if (piece.Kind != PieceKind.Line && c1 != c0)
-                    departure = Math.Max(departure, Math.Abs((piece.CoordinateOf(t, pairing) - c0) / (c1 - c0) - u));
+                fit = Math.Max(fit, piece.At(Matching(piece, column.TA[s], column.TB[s], u, p)).DistanceTo(p));
             }
-        return (fit, departure);
+        return fit;
+    }
+
+    // The section's parameter at the point p of its curve in a column, u of the way across: from the column's straight
+    // guess, by Newton's method on the squared distance, kept within the column's part of the piece
+    private static double Matching(Piece piece, double ta, double tb, double u, Point3D p)
+    {
+        var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
+        var t = ta + (tb - ta) * u;
+        for (int iteration = 0; iteration < 30; iteration++)
+        {
+            var d = piece.Curve.Derivatives(t, 2);
+            var r = d.Point - p;
+            var g = d.D1.Dot(d.D1) + r.Dot(d.D2);
+            if (!(g > 0))
+                break;
+            var step = r.Dot(d.D1) / g;
+            t = Math.Clamp(t - step, lo, hi);
+            if (Math.Abs(step) <= 1e-15 * Math.Max(1, Math.Abs(t)))
+                break;
+        }
+        return t;
+    }
+
+    // Samples across a face for the pairing's departure, the largest then refined by golden section between its neighbors:
+    // the review found five a span understated the blob's 5.08% as 4.89%
+    private const int PairingSamples = 64;
+
+    /// <summary>
+    /// How far the pairing within each face strays from the rule (decision 11202, as amended): at each ruling across the
+    /// face (the same u on every section), the fraction of the face's width each section's point lies along its part, by
+    /// arc length or parameter as asked; the departure is the largest difference between consecutive sections' fractions
+    /// (the last and the first for a ring), at 65 rulings and refined about the largest. Lines are exact, and a pair of
+    /// circular arcs within 1e-5. Returns the largest, the face and the pair's first section.
+    /// </summary>
+    private static (double Largest, int Face, int Section) PairingDeparture(List<Section> sections, Column[] columns, LoftPairing pairing, bool closed)
+    {
+        var k = sections.Count;
+        (double Largest, int Face, int Section) worst = (0, 0, 0);
+        for (int j = 0; j < columns.Length; j++)
+        {
+            var column = columns[j];
+            double Fraction(int s, double u)
+            {
+                var piece = sections[s].Pieces[column.Piece[s]];
+                var (ta, tb) = (column.TA[s], column.TB[s]);
+                var (c0, c1) = (piece.CoordinateOf(ta, pairing), piece.CoordinateOf(tb, pairing));
+                // A line's curve runs evenly in its length and parameter alike
+                if (piece.Kind == PieceKind.Line || u <= 0 || u >= 1 || c1 == c0)
+                    return u;
+                var t = Matching(piece, ta, tb, u, column.Curves[s].PointAt(u));
+                return (piece.CoordinateOf(t, pairing) - c0) / (c1 - c0);
+            }
+            var even = Enumerable.Range(0, k).Select(s => sections[s].Pieces[column.Piece[s]].Kind == PieceKind.Line).ToArray();
+            for (int s = 0; s < (closed ? k : k - 1); s++)
+            {
+                var next = (s + 1) % k;
+                if (even[s] && even[next])
+                    continue;
+                double Apart(double u) => Math.Abs(Fraction(s, u) - Fraction(next, u));
+                int best = 0;
+                double most = 0;
+                for (int i = 1; i < PairingSamples; i++)
+                {
+                    var d = Apart((double)i / PairingSamples);
+                    if (d > most)
+                        (most, best) = (d, i);
+                }
+                double lo = (best - 1.0) / PairingSamples, hi = (best + 1.0) / PairingSamples;
+                for (int iteration = 0; iteration < 24; iteration++)
+                {
+                    var (a, b) = (hi - 0.618 * (hi - lo), lo + 0.618 * (hi - lo));
+                    var (da, db) = (Apart(a), Apart(b));
+                    most = Math.Max(most, Math.Max(da, db));
+                    if (da > db)
+                        hi = b;
+                    else
+                        lo = a;
+                }
+                if (most > worst.Largest)
+                    worst = (most, j, s);
+            }
+        }
+        return worst;
     }
 
     // ---- The end conditions ----
@@ -680,8 +751,8 @@ internal static partial class ControlledLoft
 
     private static double[] Subtract(double[] a, double[] b) => [.. a.Zip(b, (x, y) => x - y)];
 
-    /// <summary>A column's poles: each pole row across interpolated along the loft, the end derivatives scaled by `scale`.</summary>
-    private static H4[,] Interpolated(Column column, List<(double V, int Order, int Section, int Closure)> rows, LoftLu lu, int vCount, double scale)
+    /// <summary>A column's poles: each pole row across interpolated along the loft, each end's derivative scaled by its own share.</summary>
+    private static H4[,] Interpolated(Column column, List<(double V, int Order, int Section, int Closure)> rows, LoftLu lu, int vCount, double startScale, double endScale, int last)
     {
         var uCount = column.Curves[0].Poles.Length;
         var grid = new H4[uCount, vCount];
@@ -693,7 +764,7 @@ internal static partial class ControlledLoft
                 var row = rows[r];
                 rhs[r] = row.Closure != 0 ? H4.Zero
                     : row.Order == 0 ? column.Curves[row.Section].Poles[i]
-                    : scale * column.Derivatives[row.Section]![i];
+                    : (row.Section == last ? endScale : startScale) * column.Derivatives[row.Section]![i];
             }
             var solved = lu.Solve(rhs);
             for (int m = 0; m < vCount; m++)
@@ -735,16 +806,37 @@ internal static partial class ControlledLoft
         return good;
     }
 
-    private static ModelingException Folded(FoldFinding finding, Operations.LoftOptions options, double? scale, List<Section> sections)
+    /// <summary>
+    /// The largest end weights that build, as shares of those asked: each end's alone, the other kept as asked (so a
+    /// caller can clamp either end's handle to its own limit); where neither end alone builds, both scaled alike.
+    /// </summary>
+    private sealed record WeightLimits(double? Start, double? End, bool Alike);
+
+    private static WeightLimits? Limits(Operations.LoftOptions options, Func<double, double, FoldFinding?> built)
+    {
+        var (start, end) = (options.Start is not LoftEnd.Free, options.End is not LoftEnd.Free);
+        if (!start && !end)
+            return null;
+        var alone = (Start: start ? LargestScale(x => built(x, 1)) : null, End: end ? LargestScale(x => built(1, x)) : null);
+        if (alone.Start is not null || alone.End is not null)
+            return new WeightLimits(alone.Start, alone.End, false);
+        if (start && end && LargestScale(x => built(x, x)) is { } both)
+            return new WeightLimits(both, both, true);
+        return null;
+    }
+
+    private static ModelingException Folded(FoldFinding finding, Operations.LoftOptions options, WeightLimits? limits, List<Section> sections)
     {
         var where = string.Create(CultureInfo.InvariantCulture, $"({finding.At.X:G6}, {finding.At.Y:G6}, {finding.At.Z:G6})");
         var what = finding.Unproved
-            ? $"couldn't be shown free of folds near {where}, where its surface turns too sharply to tell"
-            : finding.Crossing ? string.Create(CultureInfo.InvariantCulture, $"runs into itself, or comes within {finding.Within:G2} mm of itself, near {where}")
+            ? finding.Crossing
+                ? string.Create(CultureInfo.InvariantCulture, $"couldn't be shown not to run into itself near {where}: two parts of it come within {finding.Within:G2} mm of each other there, too near to tell apart")
+                : $"couldn't be shown free of folds near {where}: its surface bends so sharply there that it may fold"
+            : finding.Crossing ? $"runs into itself near {where}"
             : $"folds back on itself or pinches near {where}";
         var values = new List<(string, double)> { ("x", finding.At.X), ("y", finding.At.Y), ("z", finding.At.Z) };
         string advice;
-        if (scale is { } share)
+        if (limits is not null)
         {
             // Rounded down to three figures, so the weight said is one that builds
             static double Down(double x)
@@ -752,24 +844,37 @@ internal static partial class ControlledLoft
                 var step = Math.Pow(10, Math.Floor(Math.Log10(x)) - 2);
                 return Math.Floor(x / step) * step;
             }
-            double? Weight(LoftEnd end) => end switch
+            static double? Weight(LoftEnd end, double? share) => share is not { } f ? null : end switch
             {
-                LoftEnd.Normal n => Down(n.Weight * share),
-                LoftEnd.Tangent t => Down(t.Weight * share),
+                LoftEnd.Normal n => Down(n.Weight * f),
+                LoftEnd.Tangent t => Down(t.Weight * f),
                 _ => null,
             };
-            var (start, end) = (Weight(options.Start), Weight(options.End));
+            var (start, end) = (Weight(options.Start, limits.Start), Weight(options.End, limits.End));
             if (start is { } a)
                 values.Add(("largest-start-weight", a));
             if (end is { } b)
                 values.Add(("largest-end-weight", b));
-            var said = string.Join(" and ", new[] { start is { } x ? string.Create(CultureInfo.InvariantCulture, $"{x:G3} at the start") : null,
-                                                     end is { } y ? string.Create(CultureInfo.InvariantCulture, $"{y:G3} at the end") : null }.Where(t => t is not null));
-            advice = $" Its end weights carry it too far: the largest that build, scaled alike, are {said}.";
+            if (limits.Alike)
+            {
+                values.Add(("scaled-alike", 1));
+                advice = string.Create(CultureInfo.InvariantCulture,
+                    $" Its end weights carry it too far, and neither end alone can be eased enough: the largest that build, scaled alike, are {start:G3} at the start and {end:G3} at the end.");
+            }
+            else
+            {
+                var said = new List<string>();
+                if (start is { } x)
+                    said.Add(options.End is LoftEnd.Free ? FormattableString.Invariant($"the start's builds up to {x:G3}") : FormattableString.Invariant($"with the end's weight as asked, the start's builds up to {x:G3}"));
+                if (end is { } y)
+                    said.Add(options.Start is LoftEnd.Free ? FormattableString.Invariant($"the end's builds up to {y:G3}") : FormattableString.Invariant($"with the start's weight as asked, the end's builds up to {y:G3}"));
+                advice = $" Its end weights carry it too far: {string.Join("; ", said)}.";
+            }
         }
         else
             advice = " Its sections may be turned too far from one another, or too far apart for its ends' conditions: connectors, more sections or a smaller twist may build it.";
-        return Refusal(Kerf.Construction.Sweeps.LoftFolds, $"The controlled loft {what}, so its solid would be wrong.{advice}", [.. values],
+        var consequence = finding.Unproved ? "so it isn't built, as its solid may be wrong" : "so its solid would be wrong";
+        return Refusal(finding.Unproved ? ModelingDiagnostics.LoftNotProved : Kerf.Construction.Sweeps.LoftFolds, $"The controlled loft {what}, {consequence}.{advice}", [.. values],
                        [.. sections.Select(s => s.Given)]);
     }
 

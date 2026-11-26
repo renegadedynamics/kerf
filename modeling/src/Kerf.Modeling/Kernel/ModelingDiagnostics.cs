@@ -96,6 +96,21 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftInexact { get; } = new("modeling.loft-inexact");
 
     /// <summary>
+    /// A warning: within a controlled loft's face, two consecutive sections' exact curves don't run evenly together, so the
+    /// pairing strays from equal arc length (or parameter) by more than a thousandth of the face's width:
+    /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
+    /// <c>section</c> (the pair's first, from 0). The joined points (vertices, connectors, seams) are exact.
+    /// </summary>
+    public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
+
+    /// <summary>
+    /// A controlled loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
+    /// there: it is refused, as it may be wrong, with <c>modeling.loft-not-proved</c>, its values <c>x</c>, <c>y</c> and
+    /// <c>z</c>. A surface that bends very sharply (a twist close to half a turn) reaches it.
+    /// </summary>
+    public static DiagnosticCode LoftNotProved { get; } = new("modeling.loft-not-proved");
+
+    /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
     /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
     /// </summary>

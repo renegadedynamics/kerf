@@ -84,8 +84,14 @@ public static partial class Operations
     /// (<see cref="ModelingDiagnostics.NotPlanar"/>) or isn't on its faces (<see cref="ModelingDiagnostics.LoftFaceOffSection"/>,
     /// <see cref="ModelingDiagnostics.LoftFaceInSection"/>), a section that isn't closed
     /// (<see cref="ModelingDiagnostics.LoopNotClosed"/>), and a loft that folds, pinches or runs into itself
-    /// (<see cref="Kerf.Construction.Sweeps.LoftFolds"/>), which, where end weights carry it too far, gives the largest
-    /// that build as its values <c>largest-start-weight</c> and <c>largest-end-weight</c>.
+    /// (<see cref="Kerf.Construction.Sweeps.LoftFolds"/>) or that can't be shown not to
+    /// (<see cref="ModelingDiagnostics.LoftNotProved"/>); where end weights carry it too far, either gives the largest
+    /// that build as its values <c>largest-start-weight</c> and <c>largest-end-weight</c>, each end's with the other as
+    /// asked (both scaled alike, and the value <c>scaled-alike</c>, only where neither alone can be eased enough).
+    /// </para>
+    /// <para>
+    /// A success may warn with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, where the sections' exact curves
+    /// pair more than a thousandth of a face away from the rule.
     /// </para>
     /// <para>Not yet: vertices as sections, faces with holes, open sections, conditions on middle sections, and G2 ends.</para>
     /// </remarks>

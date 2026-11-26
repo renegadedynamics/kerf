@@ -295,26 +295,59 @@ public class ControlledLoftTests
         var (sections, options, code) = Refusal(name);
         var result = ControlledLoft(sections.Select(w => (Shape)w), options);
         Assert.True(result.IsFailure);
-        Assert.Equal(code, result.Error!.Code);
+        if (code == Kerf.Construction.Sweeps.LoftFolds && name.StartsWith("duct normal", StringComparison.Ordinal))
+            Assert.True(Folding(result.Error!.Code), result.Error.Code.ToString());
+        else
+            Assert.Equal(code, result.Error!.Code);
     }
+
+    // A weight that carries the loft too far is a fold the proof finds (construction.loft-folds) or one it can't rule out
+    // (modeling.loft-not-proved): at a fold the surface's normal turns over, and only where it vanishes at a sample is the
+    // fold shown
+    private static bool Folding(DiagnosticCode code) => code == Kerf.Construction.Sweeps.LoftFolds || code == ModelingDiagnostics.LoftNotProved;
+
+    private static Result<LoftedPart> Duct(double start, double end) =>
+        ControlledLoft([Circle(10, 0), Square(16, 20)], new LoftOptions { Start = new LoftEnd.Normal(start), End = new LoftEnd.Normal(end) });
 
     [Fact]
     public void A_weight_that_folds_the_loft_is_told_the_largest_that_builds()
     {
-        var (sections, options, _) = Refusal("duct normal, weight 4");
-        var error = ControlledLoft(sections.Select(w => (Shape)w), options).Error!;
+        // Both ends too heavy, and neither alone can be eased enough: both scaled alike
+        var error = Duct(4, 4).Error!;
+        Assert.True(Folding(error.Code));
         var start = error.Values.Single(x => x.Name == "largest-start-weight").Value;
         var end = error.Values.Single(x => x.Name == "largest-end-weight").Value;
+        Assert.Equal(1, error.Values.Single(x => x.Name == "scaled-alike").Value);
         Assert.Equal(start, end);
         Assert.InRange(start, 2.9, 3);
-        Assert.Contains("2.97 at the start and 2.97 at the end", error.Message, StringComparison.Ordinal);
-        // The weight said builds, and one a hundredth more folds: the weight only just folds there
-        Assert.True(ControlledLoft(sections.Select(w => (Shape)w), new LoftOptions { Start = new LoftEnd.Normal(start), End = new LoftEnd.Normal(end) }).IsSuccess);
-        Assert.True(ControlledLoft(sections.Select(w => (Shape)w), new LoftOptions { Start = new LoftEnd.Normal(start + 0.01), End = new LoftEnd.Normal(end + 0.01) }).IsFailure);
+        Assert.Contains("scaled alike", error.Message, StringComparison.Ordinal);
+        // The weights said build, and a hundredth more fold: the weight only just folds there
+        Assert.True(Duct(start, end).IsSuccess);
+        Assert.True(Duct(start + 0.01, end + 0.01).IsFailure);
+    }
 
-        // One end's weight alone: only that end is said
-        var one = ControlledLoft(sections.Select(w => (Shape)w), new LoftOptions { Start = new LoftEnd.Normal(5) }).Error!;
-        Assert.Equal(Kerf.Construction.Sweeps.LoftFolds, one.Code);
+    [Fact]
+    public void Where_one_end_folds_the_loft_that_end_alone_is_eased()
+    {
+        // The start's 5 folds the loft; the end's 1 is kept as asked, and the start alone builds up to its limit (the review:
+        // scaling both alike said 3.93 and 0.787, where 3.94 with the end at 1 builds)
+        var error = Duct(5, 1).Error!;
+        Assert.True(Folding(error.Code));
+        var start = error.Values.Single(x => x.Name == "largest-start-weight").Value;
+        Assert.DoesNotContain(error.Values, x => x.Name == "largest-end-weight");
+        Assert.DoesNotContain(error.Values, x => x.Name == "scaled-alike");
+        Assert.InRange(start, 3.9, 4.0);
+        Assert.Contains("with the end's weight as asked, the start's builds up to", error.Message, StringComparison.Ordinal);
+        Assert.True(Duct(start, 1).IsSuccess);
+        Assert.True(Duct(start + 0.05, 1).IsFailure);
+        // And the other way round
+        var mirrored = Duct(1, 5).Error!;
+        Assert.InRange(mirrored.Values.Single(x => x.Name == "largest-end-weight").Value, 3.9, 4.0);
+        Assert.DoesNotContain(mirrored.Values, x => x.Name == "largest-start-weight");
+
+        // One end's condition alone: only that end is said
+        var one = ControlledLoft([Circle(10, 0), Square(16, 20)], new LoftOptions { Start = new LoftEnd.Normal(5) }).Error!;
+        Assert.True(Folding(one.Code));
         Assert.InRange(one.Values.Single(x => x.Name == "largest-start-weight").Value, 1.5, 2.5);
         Assert.DoesNotContain(one.Values, x => x.Name == "largest-end-weight");
     }
@@ -329,12 +362,47 @@ public class ControlledLoftTests
             Assert.Equal(1732.59, result.Value.Part.Solids().Single().Volume, 0.01);
             Assert.Equal(turn < 0 ? 170 : -170, result.Value.Report.Twists[0], 1e-6);
         }
-        // Circles turned by their seams: a quarter and 179° build, half a turn pinches at the middle
+        // Squares turned 179° and circles 179.5° are valid, and are built (the review: they were refused as folds)
+        var squares = ControlledLoft([Square(16, 0), Square(16, 20, -1)], new LoftOptions { Seams = [Near(OnCircle(Corner16, 45, 0)), Near(OnCircle(Corner16, 224, 20))] });
+        Assert.True(squares.IsSuccess, squares.Error?.Message);
+        Assert.Equal(179, squares.Value.Report.Twists[0], 1e-6);
+        // Circles turned by their seams: a quarter, 179° and 179.5° build. At 179.9° the waist's two sides are nearer than
+        // the crossing check can part, which is said as not shown, not as a fold; half a turn pinches at the middle
         Assert.Equal(90, Circles(90).Value.Report.Twists[0], 1e-6);
         Assert.Equal(179, Circles(179).Value.Report.Twists[0], 1e-6);
+        Assert.Equal(179.5, Circles(179.5).Value.Report.Twists[0], 1e-6);
+        var close = Circles(179.9).Error!;
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, close.Code);
+        Assert.Contains("couldn't be shown not to run into itself", close.Message, StringComparison.Ordinal);
         var half = Circles(180);
         Assert.Equal(Kerf.Construction.Sweeps.LoftFolds, half.Error!.Code);
         Assert.Contains("pinches", half.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_pairing_that_strays_from_the_rule_is_measured_between_sections_and_warned_of()
+    {
+        // Two 12 x 4 ellipses a quarter turn apart: by arc length each strays from even, and against each other twice as
+        // far, 28.7% of a face (the review's figure); an ellipse to a circle 7.2%
+        Wire E(double z, Vector3D x) => Wire.MakeEllipse(12, 4, At(P(0, 0, z), x, new Vector3D(0, 0, 1)));
+        foreach (var (sections, expected) in new[] { (new[] { E(0, new Vector3D(1, 0, 0)), E(20, new Vector3D(0, 1, 0)) }, 0.2869), (new[] { E(0, new Vector3D(1, 0, 0)), Circle(8, 20) }, 0.0722) })
+        {
+            var result = ControlledLoft(sections.Select(w => (Shape)w));
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            Assert.Equal(expected, result.Value.Report.PairingDeparture, 1e-3);
+            var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
+            Assert.Equal(result.Value.Report.PairingDeparture, warning.Values.Single(x => x.Name == "largest").Value);
+            Assert.Equal(0, warning.Values.Single(x => x.Name == "section").Value);
+            Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, result.Value.Report.Columns - 1);
+        }
+        // Lines, circles and a duct of both: within a thousandth, so no warning
+        foreach (var name in new[] { "duct, connectors", "twisted rectangles, connectors", "ring, closed", "square to triangle, automatic" })
+        {
+            var c = Spike(name);
+            var result = ControlledLoft(c.Sections.Select(w => (Shape)w), c.Options);
+            Assert.InRange(result.Value.Report.PairingDeparture, 0, 1e-6);
+            Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
+        }
     }
 
     private static Result<LoftedPart> Circles(double turn) =>
@@ -446,7 +514,7 @@ public class ControlledLoftTests
         var byParameter = Built(Make([blob, Circle(8, 25)], new LoftOptions { Pairing = LoftPairing.Parameter }));
         // A B-spline's parameter isn't its arc length: within each face the exact curve is paired by its parameter, which
         // strays from equal arc length by about 5% of the face here, and is said; by parameter it is exact
-        Assert.InRange(byLength.Report.PairingDeparture, 0.01, 0.1);
+        Assert.Equal(0.0509, byLength.Report.PairingDeparture, 1e-3);
         Assert.InRange(byParameter.Report.PairingDeparture, 0, 1e-4);
         Assert.Equal(5272.159975168117, byLength.Part.Solids().Single().Volume, 1e-6);
         Assert.Equal(5273.816744994884, byParameter.Part.Solids().Single().Volume, 1e-6);

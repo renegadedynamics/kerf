@@ -101,45 +101,49 @@ internal static partial class ControlledLoft
             var rational = false;
             foreach (var h in Poles)
                 rational |= h.W != Poles[0, 0].W;
-            var (au, wu) = (Difference(true), DifferenceWeights(true));
-            var (av, wv) = (Difference(false), DifferenceWeights(false));
-            var cu = rational ? Numerator(au, wu, P - 1, Q) : au;
-            var cv = rational ? Numerator(av, wv, P, Q - 1) : av;
-            if (Cone(cu) is not { } u || Cone(cv) is not { } v)
+            // On the stack: a patch is proved, or halved, tens of thousands of times near a sharp bend
+            Span<Vector3D> au = stackalloc Vector3D[P * (Q + 1)];
+            Span<double> wu = stackalloc double[P * (Q + 1)];
+            Span<Vector3D> av = stackalloc Vector3D[(P + 1) * Q];
+            Span<double> wv = stackalloc double[(P + 1) * Q];
+            Difference(true, au, wu);
+            Difference(false, av, wv);
+            (Vector3D Axis, double Spread)? u, v;
+            if (rational)
+            {
+                Span<Vector3D> cu = stackalloc Vector3D[2 * P * (2 * Q + 1)];
+                Span<Vector3D> cv = stackalloc Vector3D[(2 * P + 1) * 2 * Q];
+                Numerator(au, wu, P - 1, Q, cu);
+                Numerator(av, wv, P, Q - 1, cv);
+                (u, v) = (Cone(cu, 2 * P, 2 * Q + 1), Cone(cv, 2 * P + 1, 2 * Q));
+            }
+            else
+                (u, v) = (Cone(au, P, Q + 1), Cone(av, P + 1, Q));
+            if (u is not { } cu1 || v is not { } cv1)
                 return false;
-            var between = Angle(u.Axis, v.Axis);
-            return between - u.Spread - v.Spread > 1e-9 && between + u.Spread + v.Spread < Math.PI - 1e-9;
+            var between = Angle(cu1.Axis, cv1.Axis);
+            return between - cu1.Spread - cv1.Spread > 1e-9 && between + cu1.Spread + cv1.Spread < Math.PI - 1e-9;
         }
 
-        // A_u's or A_v's control vectors: the poles' differences, times the degree
-        private Vector3D[,] Difference(bool inU)
+        // A_u's or A_v's control vectors (the poles' differences, times the degree) and w_u's or w_v's, row by row
+        private void Difference(bool inU, Span<Vector3D> spatial, Span<double> weight)
         {
             var (m, n) = inU ? (P, Q + 1) : (P + 1, Q);
-            var result = new Vector3D[m, n];
             for (int i = 0; i < m; i++)
                 for (int j = 0; j < n; j++)
                 {
                     var d = inU ? Poles[i + 1, j] - Poles[i, j] : Poles[i, j + 1] - Poles[i, j];
-                    result[i, j] = (inU ? P : Q) * d.Spatial;
+                    var scale = inU ? P : Q;
+                    spatial[i * n + j] = scale * d.Spatial;
+                    weight[i * n + j] = scale * d.W;
                 }
-            return result;
-        }
-
-        private double[,] DifferenceWeights(bool inU)
-        {
-            var (m, n) = inU ? (P, Q + 1) : (P + 1, Q);
-            var result = new double[m, n];
-            for (int i = 0; i < m; i++)
-                for (int j = 0; j < n; j++)
-                    result[i, j] = (inU ? P : Q) * (inU ? Poles[i + 1, j].W - Poles[i, j].W : Poles[i, j + 1].W - Poles[i, j].W);
-            return result;
         }
 
         // A_d·w − A·w_d as a Bézier patch: each product's control points by the product rule for Bernstein bases
-        private Vector3D[,] Numerator(Vector3D[,] ad, double[,] wd, int dp, int dq)
+        private void Numerator(ReadOnlySpan<Vector3D> ad, ReadOnlySpan<double> wd, int dp, int dq, Span<Vector3D> result)
         {
             var (degreeU, degreeV) = (dp + P, dq + Q);
-            var result = new Vector3D[degreeU + 1, degreeV + 1];
+            result.Clear();
             for (int i1 = 0; i1 <= dp; i1++)
                 for (int j1 = 0; j1 <= dq; j1++)
                     for (int i2 = 0; i2 <= P; i2++)
@@ -149,25 +153,23 @@ internal static partial class ControlledLoft
                                         * Binomial(dq, j1) * Binomial(Q, j2) / Binomial(degreeV, j1 + j2);
                             var h = Poles[i2, j2];
                             // A_d at (i1, j1) times w at (i2, j2), less A at (i2, j2) times w_d at (i1, j1)
-                            result[i1 + i2, j1 + j2] += scale * (h.W * ad[i1, j1] - wd[i1, j1] * h.Spatial);
+                            var at = i1 * (dq + 1) + j1;
+                            result[(i1 + i2) * (degreeV + 1) + j1 + j2] += scale * (h.W * ad[at] - wd[at] * h.Spatial);
                         }
-            return result;
         }
 
-        // The cone the control vectors span, as an axis and the largest angle from it, or null where it reaches a right
-        // angle (or a corner's vector, the derivative itself there, vanishes)
-        private static (Vector3D Axis, double Spread)? Cone(Vector3D[,] vectors)
+        // The cone the control vectors (m by n) span, as an axis and the largest angle from it, or null where it reaches a
+        // right angle (or a corner's vector, the derivative itself there, vanishes)
+        private static (Vector3D Axis, double Spread)? Cone(ReadOnlySpan<Vector3D> vectors, int m, int n)
         {
-            var (m, n) = (vectors.GetLength(0), vectors.GetLength(1));
             double largest = 0;
             foreach (var x in vectors)
                 largest = Math.Max(largest, x.Magnitude);
             if (!(largest > 0))
                 return null;
             var floor = 1e-12 * largest;
-            foreach (var corner in (ReadOnlySpan<Vector3D>)[vectors[0, 0], vectors[m - 1, 0], vectors[0, n - 1], vectors[m - 1, n - 1]])
-                if (!(corner.Magnitude > floor))
-                    return null;
+            if (!(vectors[0].Magnitude > floor && vectors[(m - 1) * n].Magnitude > floor && vectors[n - 1].Magnitude > floor && vectors[m * n - 1].Magnitude > floor))
+                return null;
             var sum = new Vector3D(0, 0, 0);
             foreach (var x in vectors)
                 if (x.Magnitude > floor)
@@ -190,8 +192,11 @@ internal static partial class ControlledLoft
             return result;
         }
 
-        /// <summary>A fold or a pinch seen in the patch: its normal turned over between its corners and middle, or vanishing.</summary>
-        public Point3D? Folds()
+        /// <summary>
+        /// A pinch seen in the patch (its normal vanishing beside its derivatives), or its normal turning over between its
+        /// corners and middle, as at a fold (<c>Pinch</c> false: not shown to be one).
+        /// </summary>
+        public (Point3D At, bool Pinch)? Folds()
         {
             ReadOnlySpan<(double, double)> at = [(0.5, 0.5), (0, 0), (1, 0), (0, 1), (1, 1), (0.5, 0), (0.5, 1), (0, 0.5), (1, 0.5)];
             Span<Vector3D> normals = stackalloc Vector3D[at.Length];
@@ -206,11 +211,11 @@ internal static partial class ControlledLoft
             // A normal that vanishes beside the patch's derivatives is a pinch (both derivatives in line, or one gone)
             for (int i = 0; i < at.Length; i++)
                 if (!(normals[i].Magnitude > 1e-9 * scale * scale))
-                    return points[i];
+                    return (points[i], true);
             for (int i = 0; i < at.Length; i++)
                 for (int j = i + 1; j < at.Length; j++)
                     if (normals[i].Dot(normals[j]) < 0)
-                        return Derivatives((at[i].Item1 + at[j].Item1) / 2, (at[i].Item2 + at[j].Item2) / 2).S;
+                        return (Derivatives((at[i].Item1 + at[j].Item1) / 2, (at[i].Item2 + at[j].Item2) / 2).S, false);
             return null;
         }
     }
@@ -250,6 +255,8 @@ internal static partial class ControlledLoft
     private const int MostDepth = 18;
     private const int MostPatches = 40000;
     private const int MostPartDepth = 24;
+    // How many halvings, all told, may go to parting patches that come close: a twist of 179° needs tens of thousands
+    private const int MostParts = 100000;
 
     /// <summary>
     /// Whether the loft's lateral surfaces fold, pinch or cross themselves (decision 11204). Each surface is cut into its
@@ -274,10 +281,11 @@ internal static partial class ControlledLoft
                 continue;
             }
             // Only a small patch's normals can be compared for a fold: a large one bends legitimately by more than a right
-            // angle across it (a twisted ruled face, half a turn of an arc), while a sixteenth of a span each way bends
-            // little and a fold flips
-            if (Math.Min(patch.DepthU, patch.DepthV) >= 4 && patch.Folds() is { } at)
-                return new FoldFinding(at, false, false);
+            // angle across it (a twisted ruled face, half a turn of an arc), while a 64th of a span each way bends
+            // little and a fold flips. A normal that vanishes there is a pinch, found; one that turns over is a fold, or a
+            // bend too sharp to tell from one, so not proved either way (the review: squares twisted 179° are valid)
+            if (Math.Min(patch.DepthU, patch.DepthV) >= 6 && patch.Folds() is { } seen)
+                return new FoldFinding(seen.At, false, !seen.Pinch);
             if (patch.Depth >= MostDepth)
                 return new FoldFinding(patch.Derivatives(0.5, 0.5).S, false, true);
             // Halved each way in turn: the bound's cross term (S_uv) shrinks only as both sides do
@@ -287,6 +295,9 @@ internal static partial class ControlledLoft
         }
 
         var margin = 1e-9 * Math.Max(1, size);
+        FoldFinding? unsettled = null;
+        // Every pair halved, all told, against one budget: past it the loft is refused as not shown free of crossings
+        int parted = 0;
         // Patches that don't touch round the loft must lie apart
         leaves.Sort((a, b) => a.Min.X.CompareTo(b.Min.X));
         for (int a = 0; a < leaves.Count; a++)
@@ -297,9 +308,17 @@ internal static partial class ControlledLoft
                 if (!Overlap(leaves[a].Min, leaves[a].Max, leaves[b].Min, leaves[b].Max, margin)
                     || Touch(leaves[a].Patch, leaves[b].Patch, sliver, ring))
                     continue;
-                if (Apart(leaves[a].Patch, leaves[b].Patch, margin) is { } meet)
-                    return meet;
+                if (Apart(leaves[a].Patch, leaves[b].Patch, margin, ref parted) is { } meet)
+                {
+                    if (!meet.Unproved)
+                        return meet;
+                    unsettled ??= meet;
+                    if (parted > MostParts)
+                        return unsettled;
+                }
             }
+        if (unsettled is not null)
+            return unsettled;
         // And the caps: no patch away from a cap's own section passes through its plane within the section's box
         foreach (var (origin, normal, min, max, v) in caps)
             foreach (var (patch, pmin, pmax) in leaves)
@@ -351,24 +370,33 @@ internal static partial class ControlledLoft
     }
 
     // Two patches that don't touch, halved until their pole boxes part; null if they do, else where they meet
-    private static FoldFinding? Apart(Patch a, Patch b, double margin)
+    private static FoldFinding? Apart(Patch a, Patch b, double margin, ref int tried)
     {
         var pairs = new Stack<(Patch A, Patch B, int Depth)>();
         pairs.Push((a, b, 0));
-        int tried = 0;
+        FoldFinding? unproved = null;
         while (pairs.Count > 0)
         {
             var (x, y, depth) = pairs.Pop();
             // Two surfaces that run along each other closely, but apart, can take many halvings to part: past this many,
             // the loft is refused as not shown free of crossings, rather than taking minutes
-            if (++tried > MostPatches)
-                return new FoldFinding(x.Derivatives(0.5, 0.5).S, false, true);
+            if (++tried > MostParts)
+                return unproved ?? new FoldFinding(x.Derivatives(0.5, 0.5).S, true, true, Math.Max(x.Box().Min.DistanceTo(x.Box().Max), 0));
             var (x0, x1) = x.Box();
             var (y0, y1) = y.Box();
             if (!Overlap(x0, x1, y0, y1, margin) || Parted(x, y, margin))
                 continue;
+            // Halved as far as it goes, the two are tiny and nearly flat: a crossing of their sampled triangles is the
+            // surfaces' own; without one they only come too near to tell apart, which isn't proved either way
             if (depth >= MostPartDepth)
-                return new FoldFinding(x.Derivatives(0.5, 0.5).S, true, false, Math.Max(x0.DistanceTo(x1), y0.DistanceTo(y1)));
+            {
+                var within = Math.Max(x0.DistanceTo(x1), y0.DistanceTo(y1));
+                if ((SampledCrossing(x, y) ?? SampledCrossing(y, x)) is { } crossed)
+                    return new FoldFinding(crossed, true, false, within);
+                // Only too near to tell here: kept, and the other pairs still searched for a crossing
+                unproved ??= new FoldFinding(x.Derivatives(0.5, 0.5).S, true, true, within);
+                continue;
+            }
             // The larger box is halved, across its patch's longer side
             var bigger = x0.DistanceTo(x1) >= y0.DistanceTo(y1);
             var split = bigger ? x : y;
@@ -385,7 +413,53 @@ internal static partial class ControlledLoft
                 pairs.Push((x, high, depth + 1));
             }
         }
+        return unproved;
+    }
+
+    // Where a segment of one patch's 4 x 4 sampled grid passes through a triangle of the other's, well inside both
+    private static Point3D? SampledCrossing(Patch a, Patch b)
+    {
+        const int n = 4;
+        var (pa, pb) = (new Point3D[n + 1, n + 1], new Point3D[n + 1, n + 1]);
+        for (int i = 0; i <= n; i++)
+            for (int j = 0; j <= n; j++)
+                (pa[i, j], pb[i, j]) = (a.Derivatives((double)i / n, (double)j / n).S, b.Derivatives((double)i / n, (double)j / n).S);
+        for (int i = 0; i <= n; i++)
+            for (int j = 0; j <= n; j++)
+                for (int along = 0; along < 2; along++)
+                {
+                    var (i1, j1) = along == 0 ? (i + 1, j) : (i, j + 1);
+                    if (i1 > n || j1 > n)
+                        continue;
+                    var (p, q) = (pa[i, j], pa[i1, j1]);
+                    for (int k = 0; k < n; k++)
+                        for (int m = 0; m < n; m++)
+                            if ((SegmentCrosses(p, q, pb[k, m], pb[k + 1, m], pb[k + 1, m + 1]) ?? SegmentCrosses(p, q, pb[k, m], pb[k + 1, m + 1], pb[k, m + 1])) is { } at)
+                                return at;
+                }
         return null;
+    }
+
+    // Möller and Trumbore's test, counting a crossing strictly inside the triangle and the segment
+    private static Point3D? SegmentCrosses(Point3D p, Point3D q, Point3D a, Point3D b, Point3D c)
+    {
+        var direction = q - p;
+        var (e1, e2) = (b - a, c - a);
+        var h = direction.Crossed(e2);
+        var det = e1.Dot(h);
+        if (!(Math.Abs(det) > 1e-14 * e1.Magnitude * e2.Magnitude * direction.Magnitude))
+            return null;
+        var f = 1 / det;
+        var sv = p - a;
+        var u = f * sv.Dot(h);
+        if (u <= 1e-6 || u >= 1 - 1e-6)
+            return null;
+        var w = sv.Crossed(e1);
+        var v = f * direction.Dot(w);
+        if (v <= 1e-6 || u + v >= 1 - 1e-6)
+            return null;
+        var t = f * e2.Dot(w);
+        return t > 1e-6 && t < 1 - 1e-6 ? p + direction * t : null;
     }
 
     // Whether the plane square to the line between two patches' middles parts their poles: a tighter test than their
@@ -424,8 +498,19 @@ internal static partial class ControlledLoft
             }
             if (low > margin || high < -margin)
                 continue;
+            // Points of the patch well either side of the cap's plane, within the cap's box: it passes through it
             if (depth >= MostPartDepth)
-                return new FoldFinding(p.Derivatives(0.5, 0.5).S, true, false, p0.DistanceTo(p1));
+            {
+                var size = p0.DistanceTo(p1);
+                double below = 0, above = 0;
+                for (int i = 0; i <= 4; i++)
+                    for (int j = 0; j <= 4; j++)
+                    {
+                        var d = (p.Derivatives(i / 4.0, j / 4.0).S - origin).Dot(normal);
+                        (below, above) = (Math.Min(below, d), Math.Max(above, d));
+                    }
+                return new FoldFinding(p.Derivatives(0.5, 0.5).S, true, !(below < -0.01 * size && above > 0.01 * size), size);
+            }
             var (_, su, sv) = p.Derivatives(0.5, 0.5);
             var (a, b) = p.Split(su.Magnitude >= sv.Magnitude);
             stack.Push((a, depth + 1));

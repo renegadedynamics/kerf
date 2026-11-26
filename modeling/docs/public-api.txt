@@ -874,6 +874,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftInexact { get; }
   public static DiagnosticCode LoftNoSuchSection { get; }
   public static DiagnosticCode LoftNoSuchVertex { get; }
+  public static DiagnosticCode LoftNotProved { get; }
+  public static DiagnosticCode LoftPairingApproximate { get; }
   public static DiagnosticCode LoftPointOffSection { get; }
   public static DiagnosticCode LoftRingTwisted { get; }
   public static DiagnosticCode LoftSectionSideOn { get; }

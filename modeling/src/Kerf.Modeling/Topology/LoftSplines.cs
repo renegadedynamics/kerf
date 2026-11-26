@@ -149,6 +149,33 @@ internal sealed class LoftBasis
     {
         if (derivative > Degree)
             return H4.Zero;
+        if (derivative == 0)
+        {
+            // The value alone, with nothing allocated (The NURBS Book, A2.2): the pairing's measure asks for many
+            var at = Span(u);
+            var p = Degree;
+            Span<double> n = stackalloc double[p + 1];
+            Span<double> left = stackalloc double[p + 1];
+            Span<double> right = stackalloc double[p + 1];
+            n[0] = 1;
+            for (int j = 1; j <= p; j++)
+            {
+                left[j] = u - Knots[at + 1 - j];
+                right[j] = Knots[at + j] - u;
+                double saved = 0;
+                for (int r = 0; r < j; r++)
+                {
+                    var temp = n[r] / (right[r + 1] + left[j - r]);
+                    n[r] = saved + right[r + 1] * temp;
+                    saved = left[j - r] * temp;
+                }
+                n[j] = saved;
+            }
+            var value = H4.Zero;
+            for (int j = 0; j <= p; j++)
+                value += n[j] * poles[at - p + j];
+            return value;
+        }
         var span = Span(u);
         var ders = Derivatives(span, u, derivative);
         var sum = H4.Zero;
