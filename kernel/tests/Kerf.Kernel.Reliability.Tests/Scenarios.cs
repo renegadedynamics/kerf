@@ -159,6 +159,12 @@ internal static class Scenarios
         ["gltf-file-too-deep"] = () => Outcome(Gltf.Read(Bytes("deep-assembly-300.glb"))),
         ["brep-file-too-deep"] = () => Outcome(Brep.Read(Bytes("deep-compound-500.brep"))),
         ["moved-many-times"] = MovedManyTimes,
+        // A case that never ends of itself, for the orphan guard's test (decision 11304)
+        ["waits"] = () =>
+        {
+            Thread.Sleep(TimeSpan.FromMinutes(10));
+            return "waited";
+        },
         ["shared-twice-each-level"] = () =>
         {
             Shape shape = Box();

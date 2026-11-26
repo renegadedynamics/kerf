@@ -17,3 +17,5 @@
   within its tolerance, by its own error, and the exact form otherwise: OCCT's "done" is given when it stops cutting,
   within or not (an offset curve "done" 0.24 off when asked for 1e-7), which decision 3212's conic fixes relied on. No
   ordinary case tried meets the warning; results are the same where approximations were within.
+- Tests only: the reliability tests' scenarios and the corpus's cases, each run in a process of its own, end when the
+  test process that started them has gone, so a case that spins isn't left running after a killed run (decision 11304).
