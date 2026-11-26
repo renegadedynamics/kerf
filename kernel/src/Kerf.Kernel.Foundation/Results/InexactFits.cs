@@ -21,7 +21,8 @@ internal static class InexactFits
     /// <summary>The worst approximation reported in a scope: how far it strays, and the tolerance it was asked for.</summary>
     internal sealed class Recorder
     {
-        private readonly Lock _lock = new();
+        // A plain object, never a Lock (decision 2476: a contended Lock fails in multithreaded WebAssembly)
+        private readonly object _lock = new();
         private double _ratio;
 
         /// <summary>The largest distance of the worst approximation reported, the one furthest past its tolerance.</summary>
