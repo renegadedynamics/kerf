@@ -690,6 +690,50 @@ public class Kerf.Modeling.LocationList : IEnumerable, IEnumerable<Location>, IR
   public IEnumerator<Location> GetEnumerator()
 public class Kerf.Modeling.Locations : LocationList, IEnumerable, IEnumerable<Location>, IReadOnlyCollection<Location>, IReadOnlyList<Location>
   public Locations(params IEnumerable<object> points)
+public sealed record Kerf.Modeling.LoftConnector : IEquatable<LoftConnector>
+  public LoftConnector(int Section, SectionPoint From, SectionPoint To)
+  public SectionPoint From { get; init; }
+  public SectionPoint To { get; init; }
+  public int Section { get; init; }
+public abstract record Kerf.Modeling.LoftEnd : IEquatable<LoftEnd>
+public sealed record Kerf.Modeling.LoftEnd.Free : LoftEnd, IEquatable<LoftEnd.Free>, IEquatable<LoftEnd>
+  public Free()
+public sealed record Kerf.Modeling.LoftEnd.Normal : LoftEnd, IEquatable<LoftEnd.Normal>, IEquatable<LoftEnd>
+  public Normal(double weight = 1)
+  public double Weight { get; init; }
+public sealed record Kerf.Modeling.LoftEnd.Tangent : LoftEnd, IEquatable<LoftEnd.Tangent>, IEquatable<LoftEnd>
+  public Tangent(IEnumerable<Face> faces, double weight = 1)
+  public ImmutableArray<Face> Faces { get; init; }
+  public double Weight { get; init; }
+public enum Kerf.Modeling.LoftPairing
+  ArcLength = 0
+  Parameter = 1
+public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
+  public LoftReport()
+  public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
+  public required ImmutableArray<Point3D> Seams { get; init; }
+  public required ImmutableArray<double> Twists { get; init; }
+  public required LoftPairing Pairing { get; init; }
+  public required LoftReport.EndReport? End { get; init; }
+  public required LoftReport.EndReport? Start { get; init; }
+  public required double PairingDeparture { get; init; }
+  public required int Columns { get; init; }
+public sealed record Kerf.Modeling.LoftReport.Connector : IEquatable<LoftReport.Connector>
+  public Connector(int Section, Point3D From, Point3D To, bool IsSeam, bool IsChosen)
+  public Point3D From { get; init; }
+  public Point3D To { get; init; }
+  public bool IsChosen { get; init; }
+  public bool IsSeam { get; init; }
+  public int Section { get; init; }
+public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.EndReport>
+  public EndReport(LoftEnd Asked, double OffNormal, double? OffAsked)
+  public LoftEnd Asked { get; init; }
+  public double OffNormal { get; init; }
+  public double? OffAsked { get; init; }
+public sealed record Kerf.Modeling.LoftedPart : IEquatable<LoftedPart>
+  public LoftedPart(Part Part, LoftReport Report)
+  public LoftReport Report { get; init; }
+  public Part Part { get; init; }
 [Flags] public enum Kerf.Modeling.MadeByIncluding
   Own = 0
   Shared = 1
@@ -823,7 +867,18 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode KernelInvalidArgument { get; }
   public static DiagnosticCode LimitNotReached { get; }
+  public static DiagnosticCode LoftConnectorsCross { get; }
+  public static DiagnosticCode LoftFaceInSection { get; }
+  public static DiagnosticCode LoftFaceOffSection { get; }
   public static DiagnosticCode LoftFailed { get; }
+  public static DiagnosticCode LoftInexact { get; }
+  public static DiagnosticCode LoftNoSuchSection { get; }
+  public static DiagnosticCode LoftNoSuchVertex { get; }
+  public static DiagnosticCode LoftNotProved { get; }
+  public static DiagnosticCode LoftPairingApproximate { get; }
+  public static DiagnosticCode LoftPointOffSection { get; }
+  public static DiagnosticCode LoftRingTwisted { get; }
+  public static DiagnosticCode LoftSectionSideOn { get; }
   public static DiagnosticCode LoopNotClosed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
   public static DiagnosticCode MadeByShared { get; }
@@ -932,6 +987,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Curve> Offset(Curve obj, double amount, Operations.OffsetOptions? options = default)
   public static Result<Curve> Split(Curve obj, IShape2D bisectBy, Keep keep = Keep.Top)
   public static Result<Curve> Split(Curve obj, Plane? bisectBy = default, Keep keep = Keep.Top)
+  public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, Operations.LoftOptions? options = default)
   public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? length2 = default, double? angle = default, Edge? reference = default)
   public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? length2 = default, double? angle = default, Edge? reference = default)
   public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius)
@@ -1045,6 +1101,15 @@ public sealed record Kerf.Modeling.Operations.ExtrudeOptions : IEquatable<Operat
   public double Taper { get; init; }
   public double TaperDeviationLimit { get; init; }
   public static Operations.ExtrudeOptions Default { get; }
+public sealed record Kerf.Modeling.Operations.LoftOptions : IEquatable<Operations.LoftOptions>
+  public LoftOptions()
+  public ImmutableArray<LoftConnector> Connectors { get; init; }
+  public ImmutableArray<SectionPoint> Seams { get; init; }
+  public LoftEnd End { get; init; }
+  public LoftEnd Start { get; init; }
+  public LoftPairing Pairing { get; init; }
+  public bool Closed { get; init; }
+  public static Operations.LoftOptions Default { get; }
 public sealed record Kerf.Modeling.Operations.OffsetOptions : IEquatable<Operations.OffsetOptions>
   public OffsetOptions()
   public ImmutableArray<Face> Openings { get; init; }
@@ -1291,6 +1356,13 @@ public enum Kerf.Modeling.Sagitta
   Both = 1
 public class Kerf.Modeling.SagittaArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public SagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
+public abstract record Kerf.Modeling.SectionPoint : IEquatable<SectionPoint>
+public sealed record Kerf.Modeling.SectionPoint.Near : SectionPoint, IEquatable<SectionPoint.Near>, IEquatable<SectionPoint>
+  public Near(Point3D Point)
+  public Point3D Point { get; init; }
+public sealed record Kerf.Modeling.SectionPoint.Vertex : SectionPoint, IEquatable<SectionPoint.Vertex>, IEquatable<SectionPoint>
+  public Vertex(int Index)
+  public int Index { get; init; }
 public enum Kerf.Modeling.Select
   Last = 1
   New = 2
