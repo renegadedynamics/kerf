@@ -2462,6 +2462,7 @@ public sealed record Kerf.Measurement.DistanceOptions : IEquatable<DistanceOptio
 public sealed record Kerf.Measurement.DistanceResult : IEquatable<DistanceResult>
   public DistanceResult()
   public bool IsInnerSolution { get; init; }
+  public double Allowance { get; init; }
   public required ImmutableArray<DistanceSolution> Solutions { get; init; }
   public required double Value { get; init; }
 public readonly record struct Kerf.Measurement.DistanceSolution : IEquatable<DistanceSolution>

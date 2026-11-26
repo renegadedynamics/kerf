@@ -148,17 +148,23 @@ public class FaceDistanceSearchTests
     public void A_face_whose_surface_cant_be_searched_says_its_distance_isnt_proved()
     {
         // An offset of a plane: OCCT samples its extrema, and its basis has no poles to bound a search by
-        var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
+        // The plane tilted, so its box is wider than it and below the face's distance, the bound left: a square along the
+        // axes is proved by its box (decision 10709). The point is 5 off the offset plane over the face's middle, so the
+        // figure checked is the face's, inside it
+        var normal = new Direction3D(0, 0.6, 0.8);
+        var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), normal, new Direction3D(1, 0, 0)));
         Face face = ShapeFactory.FromSurface(new OffsetSurface(plane, 2), (new Interval(0, 10), new Interval(0, 10)), boundary: null).Value;
-        Result<DistanceResult> result = face.Distance(Vertex.At(new Point3D(5, 5, 7)));
+        // The middle (u = v = 5) is 2n + 5x + 5(n × x) = (5, 5.2, -1.4); 5 along n from it
+        Result<DistanceResult> result = face.Distance(Vertex.At(new Point3D(5, 8.2, 2.6)));
         Assert.True(result.IsSuccess);
-        // The figure is real (the point is 5 above the offset plane) but not proved the least
-        Assert.Equal(5, result.Value.Value, 9);
+        double expected = 5;
+        Assert.Equal(expected, result.Value.Value, 6);
+        Assert.Equal(SupportKind.Face, result.Value.Solutions[0].SupportA);
         Diagnostic warning = Assert.Single(result.Diagnostics);
         Assert.Equal(MeasureOperations.DistanceUnproven, warning.Code);
         Assert.False(warning.IsError);
-        Assert.True(warning.TryGetValue("found", out double found) && Math.Abs(found - 5) < 1e-9);
-        Assert.True(warning.TryGetValue("lower", out double lower) && lower >= 0 && lower < 5);
+        Assert.True(warning.TryGetValue("found", out double found) && Math.Abs(found - result.Value.Value) < 1e-9);
+        Assert.True(warning.TryGetValue("lower", out double lower) && lower >= 0 && lower < expected - result.Value.Allowance);
     }
 
     [Fact]
