@@ -488,7 +488,7 @@ public static partial class Shape1DExtensions
             double minDist = double.PositiveInfinity;
             foreach (var piece in pieces)
             {
-                var d = Failures.Get(MeasureOperations.Distance(self.AsShape(), piece), () => "distance").Value;
+                var d = Failures.GetWarned(MeasureOperations.Distance(self.AsShape(), piece), () => "distance").Value;
                 if (d < minDist)
                     (minDist, best) = (d, TopoUtil.As1D(piece));
             }
