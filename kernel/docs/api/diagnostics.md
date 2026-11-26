@@ -342,7 +342,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `draft.face-failed` | `FeatureOperations.Draft` | A face can't be drafted, with the face |
 | `feature.failed` | `FeatureOperations` | A feature failed with no status |
 | `meshing.faces-not-meshed` | `Mesher` (warning) | Some faces couldn't be meshed: they have no triangles |
-| `meshing.deflection-exceeded` | `Mesher`, the glTF, 3MF and OBJ writers, `Render`, `ToScene` (warning) | Some faces' meshes may be further from their surfaces than the deflection, by a bound on every face once meshed (exact for planes, spheres and cylinders, in closed form for cones, a grid's points plus the interpolation's error from the second derivatives elsewhere), with the faces and the values `largest` (the bound), `measured` (the furthest point measured) and `tolerance` (decisions 2071, 10201, 10209) |
+| `meshing.deflection-exceeded` | `Mesher`, the glTF, 3MF and OBJ writers, `Render`, `ToScene` (warning) | Some faces' meshes may be further from their surfaces than the deflection, by a bound on every face once meshed (exact for planes, spheres and cylinders, in closed form for cones, a grid's points plus the interpolation's error from the second derivatives elsewhere, bounded from the poles on B-splines and Béziers and their extrusions and revolutions, sampled and said unproven on other surfaces), with the faces and the values `largest` (the bound), `measured` (the furthest point measured, as the message says: its distance, at least it, or from its foot) and `tolerance` (decisions 2071, 10201, 10209, 10210) |
 
 ## The modelling layer
 

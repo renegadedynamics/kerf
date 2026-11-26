@@ -15,7 +15,7 @@
   for an edge bending tighter than the distance (text offset outwards, an ellipse inwards), with the furthest the offset
   is from its distance as the value `largest`. A tapered `Extrude` checked against such offsets of its outline says so,
   once, with the same code.
-- **Breaking: a mesh off its surface by more than its tolerance warns, whatever the surface** (kernel decisions 10201, 10209): the exports,
+- **Breaking: a mesh off its surface by more than its tolerance warns, whatever the surface** (kernel decisions 10201, 10209, 10210): the exports,
   `Tessellate`, `Triangulate` and `TriangulateTree` pass on `meshing.deflection-exceeded` for any face, where only spheres'
   and tori's were measured, with `largest`, `measured` and `tolerance` as its values. A caller that showed no warning
   from these meets it now, on faces of any kind. A B-spline extrusion meshed at 0.001 mm is

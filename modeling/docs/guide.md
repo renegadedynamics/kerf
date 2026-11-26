@@ -748,7 +748,8 @@ var m = result.Value;                                            // Positions, N
   (`Kerf.Exchange.Stl.Write(mesh, stream)`, `ThreeMf.Write([ModelNode.Part(mesh, "name")], stream)`).
 - **A mesh further from the surface than the deflection says so,** with the warning `meshing.deflection-exceeded`:
   every face's mesh is bounded once made, whatever its surface (planes, spheres and cylinders exactly, other surfaces by
-  a grid's points plus the interpolation's error from their second derivatives), spheres and tori are refined as
+  a grid's points plus the interpolation's error from their second derivatives, proven from the poles on B-splines and
+  Béziers, sampled on offsets and said so), spheres and tori are refined as
   they're meshed until they keep to it, and a face whose bound is past it is left as it is and named, the bound, the
   furthest point measured and the tolerance in the warning's values `largest`, `measured` and `tolerance`. A B-spline
   extrusion meshed at 0.001 mm is 0.0107 mm off, and the warning says so. The
