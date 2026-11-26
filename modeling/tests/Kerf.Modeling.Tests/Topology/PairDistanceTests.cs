@@ -1,0 +1,88 @@
+// Kernel decisions 10701 to 10705: the distance between two faces, or an edge and a face, searched over both shapes'
+// parameters where OCCT's extrema are sampled. A ball touching an ordinary revolved spline was measured 0.12 apart, and a
+// gap of 0.05 as 0.17, with no warning; the fit checks Swarf makes (pegs, slots, trays, balls in cups, a spline peg in its
+// offset hole) are unchanged or now right.
+namespace Kerf.Modeling.Tests.Topology;
+
+using Kerf.Measurement;
+using Kerf.Modeling;
+
+public class PairDistanceTests
+{
+    // A vase: an ordinary spline revolved about Z, closed by lines
+    private static Solid Vase()
+    {
+        var profile = Edge.MakeSpline([new Point3D(3, 0, 0), new Point3D(5, 0, 4), new Point3D(2, 0, 9), new Point3D(3.5, 0, 14)]);
+        return Solid.Revolve(Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(3, 0, 0)), profile,
+                                        Edge.MakeLine(new Point3D(3.5, 0, 14), new Point3D(0, 0, 14)), Edge.MakeLine(new Point3D(0, 0, 14), new Point3D(0, 0, 0))]),
+                             360, Axis.Z);
+    }
+
+    // A ball of radius r a gap off the vase's side at the face's parameters (u, v), along its outward normal
+    private static Solid Ball(Solid vase, double u, double v, double r, double gap)
+    {
+        Face side = vase.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        var surface = side.AsSurface();
+        Point3D at = surface.Evaluate(u, v);
+        SurfaceDerivatives d = surface.Derivatives(u, v, 1);
+        Vector3D n = d.DU.Crossed(d.DV);
+        n /= n.Magnitude;
+        if (vase.IsInside(at.Translated(n * 0.002)))
+            n = -n;
+        return Solid.MakeSphere(r).Moved(new Location(at.Translated(n * (gap + r))));
+    }
+
+    private static void AssertDistance(Shape a, Shape b, double expected, double tolerance = 1e-9)
+    {
+        Result<DistanceResult> result = MeasureOperations.Distance(a, b);
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Diagnostics);
+        Assert.True(Math.Abs(result.Value.Value - expected) < tolerance, $"{result.Value.Value} isn't {expected}");
+    }
+
+    [Theory]
+    // The review's figures: OCCT gave 0.120 and 0.126 for the touches, 0.170 and 0.176 for the gaps of 0.05
+    [InlineData(0.318872, 0.447198, 0.0)]
+    [InlineData(0.318872, 0.447198, 0.05)]
+    [InlineData(0.650057, 15.1836, 0.0)]
+    [InlineData(0.650057, 15.1836, 0.05)]
+    public void A_ball_by_a_revolved_spline_is_its_gap_away(double u, double v, double gap)
+    {
+        Solid vase = Vase();
+        AssertDistance(vase, Ball(vase, u, v, 0.5, gap), gap);
+    }
+
+    [Fact]
+    public void A_ball_into_a_revolved_spline_is_no_distance_away()
+    {
+        Solid vase = Vase();
+        Result<DistanceResult> result = MeasureOperations.Distance(vase, Ball(vase, 0.318872, 0.447198, 0.5, -0.01));
+        Assert.True(result.Value.Value < 1e-9);
+    }
+
+    [Fact]
+    public void A_spline_peg_in_its_offset_hole_is_the_offset_away()
+    {
+        Edge profile = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(6, -1, 0), new Point3D(9, 4, 0), new Point3D(4, 8, 0), new Point3D(-1, 5, 0)], periodic: true);
+        Wire wire = Wire.Make([profile]);
+        var outer = (Wire)wire.Offset2D(0.2).AsShape();
+        Shape peg = Solid.Extrude(Face.Make(wire), new Vector3D(0, 0, 14)).Moved(new Location(new Point3D(0, 0, -2)));
+        Shape hole = Solid.Extrude(Face.Make(outer), new Vector3D(0, 0, 12)).Moved(new Location(new Point3D(0, 0, -1)));
+        Shape block = Solid.MakeBox(20, 20, 10).Moved(new Location(new Point3D(-5, -5, 0))) - hole;
+        // The offset is a B-spline within a micron of 0.2 from the profile
+        AssertDistance(block, peg, 0.2, 1e-6);
+        AssertDistance(block, peg.Moved(new Location(new Point3D(0.1, 0, 0))), 0.1, 1e-6);
+    }
+
+    [Fact]
+    public void Ordinary_fits_are_as_they_were()
+    {
+        Shape block = Solid.MakeBox(20, 20, 10) - Solid.MakeCylinder(5, 12).Moved(new Location(new Point3D(10, 10, -1)));
+        AssertDistance(block, Solid.MakeCylinder(4.9, 14).Moved(new Location(new Point3D(10, 10, -2))), 0.1);
+        AssertDistance(block, Solid.MakeCylinder(4.9, 14).Moved(new Location(new Point3D(10.1, 10, -2))), 0);
+        Shape slotted = Solid.MakeBox(30, 20, 10) - Solid.MakeBox(10.2, 22, 12).Moved(new Location(new Point3D(9.9, -1, -1)));
+        AssertDistance(slotted, Solid.MakeCylinder(5, 14).Moved(new Location(new Point3D(15, 10, -2))), 0.1);
+        Shape cup = Solid.MakeBox(12, 12, 12).Moved(new Location(new Point3D(-6, -6, -6))) - Solid.MakeSphere(5);
+        AssertDistance(cup, Solid.MakeSphere(4.9).Moved(new Location(new Point3D(0.05, 0, 0))), 0.05);
+    }
+}
