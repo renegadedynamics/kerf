@@ -96,6 +96,31 @@ Result<Part> checkedHull = MakeConvexPolyhedron(points);   // modeling.hull-fail
 Part plate = new Box(100, 60, 5) - new GridLocations(40, 40, 3, 2) * new Cylinder(3, 5);   // six holes
 ```
 
+**A loft you control: `ControlledLoft`.** Beside `Loft`, which stays the default, `ControlledLoft(sections, options)`
+joins the points you name and leaves its ends as you ask. `LoftOptions.Connectors` join a point of one section to a
+point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
+`Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Between the
+joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
+`End` are `LoftEnd.Free`, `LoftEnd.Normal(weight)` (square to the section) or `LoftEnd.Tangent(faces, weight)` (G1 to the
+faces the section bounds, as a handle meets its boss); a weight of 1 carries the loft on at its mean speed.
+
+```csharp
+var duct = ControlledLoft([circle, square], new LoftOptions
+{
+    Connectors = [new LoftConnector(0, new SectionPoint.Near(circlePoint), new SectionPoint.Vertex(0))],
+    Start = new LoftEnd.Normal(), End = new LoftEnd.Normal(1.5),
+});
+LoftReport report = duct.Value.Report;   // seams, connectors (chosen or given), twist per pair, how each end was met
+```
+
+The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
+edge along the loft, and the faces share their edges as built. Before it returns, the loft proves from its surfaces'
+poles that it doesn't fold or pinch and that its parts that don't meet lie apart; one that does fails with
+`construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
+`largest-end-weight` are the largest that build. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
+`modeling.loft-ring-twisted`.
+
 **Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part, where each hole
 starts (a location on the part's surface, its Z out of the part, as `face.LocationAt(point)` gives), the hole's sizes
 and, last, its depth. A location gives the hole's **start plane**, through its origin and square to its Z, and its
