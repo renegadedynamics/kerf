@@ -11,10 +11,14 @@
   - Normal ends are exact (within 1e-14°); tangent ends follow their faces within 1e-7 rad (the handle on two cone bosses
     within 2.2e-13°, where `Loft` arrives 15° off), along the line both faces share at a section's corner.
   - It proves from its surfaces' poles that it doesn't fold, pinch or run into itself, and fails with
-    `construction.loft-folds` where it does; where end weights carry it too far, the values `largest-start-weight` and
-    `largest-end-weight` give the largest that build.
+    `construction.loft-folds` where it does, or `modeling.loft-not-proved` where it can't tell (a twist within about a
+    degree of half a turn); where end weights carry it too far, the values `largest-start-weight` and
+    `largest-end-weight` give the largest that build, each end's with the other as asked.
+  - Within a face the sections' exact curves are paired by their own parameters; where that strays more than a
+    thousandth of the face from equal arc length (ellipses, B-splines) it warns with `modeling.loft-pairing-approximate`,
+    and the report's `PairingDeparture` gives the figure (two 12 × 4 ellipses a quarter turn apart: 28.7%).
   - New codes: `modeling.loft-connectors-cross`, `loft-no-such-vertex`, `loft-no-such-section`, `loft-point-off-section`,
-    `loft-ring-twisted`, `loft-section-side-on`, `loft-face-off-section`, `loft-face-in-section` and `loft-inexact`, each
+    `loft-ring-twisted`, `loft-section-side-on`, `loft-face-off-section`, `loft-face-in-section`, `loft-inexact`, `loft-not-proved` and the warning `loft-pairing-approximate`, each
     with values; and `modeling.not-planar`, `modeling.loop-not-closed` where they apply.
   - Its record says which section edges generated each face, which vertices each edge along the loft, and what the end
     sections became, so `Select.New` and "made by" answer for it.
