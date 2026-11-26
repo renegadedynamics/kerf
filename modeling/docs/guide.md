@@ -236,22 +236,26 @@ Extrude(face, Until.Next, target);
 Sweep([section], path, new SweepOptions { IsFrenet = true });
 ```
 
-A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its
-own normal, and where a corner needs a side carried on past its end, a line carried on as itself, an arc round its
-circle and a free-form curve along its tangent there, as a mitered join carries a curved stroke. Kerf follows that outline
-exactly from the face to the far end, with no kernel offset, so it is right only while that keeps the outline's shape.
-Past the length where a side would shrink away, a free-form side's offset fold (a convex stretch drawn in past its
-radius of curvature), a slot close or the outline split, it fails with `modeling.taper-changes-shape`, its `bound` the
-length at which the outline first changes; where the outline can't be followed, with `modeling.taper-not-offset`; and
-where the solid built can't be confirmed as the taper, with `modeling.taper-inexact`, carrying the whole solid to look at
-and its volume and the taper's as the values `volume` and `expected`. Sides that are planes, cylinders or cones along the
-face's normal are drafted; any others are ruled exactly, each edge joined point for point to its own offset at the far
-end (a line's side a plane, an arc's a cone, a free-form edge's a ruled surface to its offset within 1e-7 mm), and a
-wire whose sides can't be ruled is lofted, the words saying why. Sides that aren't drafted are measured against the
-taper's: within
-the tolerance it is built; past it, within `ExtrudeOptions.TaperDeviationLimit` (0.05 mm by default), it is built with
-the warning `modeling.taper-approximate`, whose values `largest` and `mean` say how far they stray, in millimetres, for
-the caller to judge; past the limit, or with its volume more than 0.1% off, it is refused.
+A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its own
+normal, and where a corner opens so that its sides must be carried on past their ends to meet, each is carried on along
+its end's osculating circle: a line along itself, an arc round its circle, a free-form curve round its circle of
+curvature there (so a circle gives the same taper however it is stored). Kerf follows that outline exactly from the face
+to the far end, with no kernel offset, so it is right only while that keeps the outline's shape. It fails with
+`modeling.taper-changes-shape`, its `bound` the length at which the outline first changes, past the length where a side
+would shrink away, a free-form side's offset would fold (a convex stretch drawn in past its radius of curvature, or a
+concave one moved out past its), or two parts of the outline would touch (a slot or gap closing, or a narrow neck drawn
+in until the outline would pinch into two); with `modeling.taper-corner-unmet`, naming the corner and the face, where
+two sides carried on past their ends curve away from each other and stop meeting (two arcs meeting at a neck, drawn in,
+or a tight curve turning back from a line at a sharp corner); where the outline can't be followed, with
+`modeling.taper-not-offset`; and where the solid built can't be confirmed as the taper, with `modeling.taper-inexact`,
+carrying the whole solid to look at and its volume and the taper's as the values `volume` and `expected`. Sides that are
+planes, cylinders or cones along the face's normal are drafted; any others are ruled exactly, each edge joined point for
+point to its own offset at the far end (a line's side a plane, an arc's a cone, a free-form edge's a ruled surface to
+its offset within 1e-7 mm), and a wire whose sides can't be ruled is lofted, the words saying why. Sides that aren't
+drafted are measured against the taper's: within the tolerance it is built; past it, within
+`ExtrudeOptions.TaperDeviationLimit` (0.05 mm by default), it is built with the warning `modeling.taper-approximate`,
+whose values `largest` and `mean` say how far they stray, in millimetres, for the caller to judge; past the limit, or
+with its volume more than 0.1% off, it is refused.
 
 ### Regions: faces from any curves
 
