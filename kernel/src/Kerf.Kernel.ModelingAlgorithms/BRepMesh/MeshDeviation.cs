@@ -1,6 +1,5 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Geometry;
 
@@ -27,12 +26,18 @@ namespace Kerf.Engine.Meshing;
 /// less than q's distance from it. Over each small triangle, T less S at the parameters interpolated is at most the largest
 /// d at its corners plus the linear interpolation's error, (|S_uu| Δu² + 2 |S_uv| Δu Δv + |S_vv| Δv²) / 8 over the
 /// small triangle's spans Δu and Δv in the parameters: so no point of T is further from the surface than that. The second
-/// derivatives are bounded in closed form on a torus (R + r, r and r); on another surface each is the largest at the
-/// triangle's corners and middle, doubled: the bound holds wherever a second derivative over a triangle is within twice
-/// the largest sampled, which is the measure's one assumption. A triangle
-/// whose bound passes the limit is divided again at 8 and 16, each point now projected to its foot on the
-/// surface (Gauss-Newton, every step on the surface, the nearest kept) and the parameters interpolated from the feet, until
-/// it's decided. A face's figure is the largest bound; the largest point measured is kept beside it.
+/// derivatives are bounded in closed form on a torus (R + r, r and r), and from the poles on a B-spline or a Bézier, or an
+/// extrusion or a revolution of a line or of one (<see cref="PoleBounds"/>, decision 10210). On another surface, an offset
+/// among them, each is the largest at the triangle's corners and middle, doubled: that bound holds wherever a second
+/// derivative over a triangle is within twice the largest sampled, which isn't proven, and the face's measure says so. A
+/// triangle whose bound passes the limit is divided again at 8 and 16, each point now projected to its foot on the surface
+/// (Gauss-Newton, every step on the surface, the nearest kept) and the parameters interpolated from the feet, until it's
+/// decided.
+/// </para>
+/// <para>
+/// A face's bound is the largest of its triangles'. The furthest point said beside it is one footed: its offset from the
+/// surface square to it there, so its distance from the surface near it (decision 10210). A point whose foot wasn't found
+/// is kept apart, as only at most its distance from a point of the surface.
 /// </para>
 /// </remarks>
 internal static class MeshDeviation
@@ -48,19 +53,20 @@ internal static class MeshDeviation
     // How near two corners of a triangle are taken as one point
     private const double Coincident = 1e-9;
 
-    // The divisions of a triangle tried in turn, the first with two steps of projection, the others to the foot
-    private static readonly int[] Divisions = [4, 8, 16];
+    // The divisions of a triangle tried in turn: the first with no projection, the second with two steps, the others to the
+    // foot
+    private static readonly int[] Divisions = [2, 4, 8, 16];
 
     /// <summary>
-    /// The furthest the triangulation's triangles can be from the surface, as above, in the surface's own coordinates (the
-    /// nodes' before they're stored in the face), and in <paramref name="measured"/> the furthest point measured.
+    /// The mesh's measure against the surface: the furthest its triangles can be from it, as above, and the furthest of
+    /// their points footed on it, in the surface's coordinates (the nodes' before they're stored in the face).
     /// </summary>
-    public static double Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit, out double measured)
+    public static MeshMeasure Of(FaceSurfaceAdaptor surface, Triangulation triangulation, double limit)
     {
-        measured = 0.0;
+        var figures = new Figures { Proven = true, Candidates = [], Budget = PointsEach * (long)triangulation.TriangleCount };
         if (triangulation.TriangleCount == 0 || !triangulation.HasUVNodes)
         {
-            return 0.0;
+            return new MeshMeasure(0.0, limit, 0.0, 0.0, true, FootKind.Exact);
         }
 
         SurfaceKind kind = surface.GetType();
@@ -72,18 +78,18 @@ internal static class MeshDeviation
             SurfaceKind.Cone => Bound.Cone(surface.Cone()),
             _ => default,
         };
-        // The second derivatives' bounds on a torus, in closed form (|S_uu| ≤ R + r, |S_vv| = r, |S_uv| ≤ r); elsewhere
-        // sampled, each node's once
+        // The second derivatives' bounds on a torus, in closed form (|S_uu| ≤ R + r, |S_vv| = r, |S_uv| ≤ r); on a B-spline,
+        // a Bézier, or an extrusion or revolution of one, from the poles (decision 10210); elsewhere sampled, each node's once
         Curvatures? torus = kind == SurfaceKind.Torus
             ? new Curvatures(surface.Torus().MajorRadius + surface.Torus().MinorRadius, surface.Torus().MinorRadius, surface.Torus().MinorRadius)
             : null;
         Torus3D? feet = kind == SurfaceKind.Torus ? surface.Torus() : null;
+        PoleBounds? poles = kind is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface or SurfaceKind.SurfaceOfExtrusion or SurfaceKind.SurfaceOfRevolution
+            ? PoleBounds.Of(surface.Face())
+            : null;
         Curvatures[]? nodeCurvature = null;
-        // An extrusion of a polynomial curve: its second derivative bounded from the curve's poles, span by span, which is
-        // a bound, not a sample
-        CurveSecond? extruded = kind == SurfaceKind.SurfaceOfExtrusion ? CurveSecond.Of(surface.BasisCurve()) : null;
+        List<(int T, double First, Curvatures Curvature, bool Tight)>? pending = null;
 
-        double worst = 0.0;
         Span<Point3D> corners = stackalloc Point3D[3];
         Span<Point2D> parameters = stackalloc Point2D[3];
         Span<int> nodes = stackalloc int[3];
@@ -104,10 +110,10 @@ internal static class MeshDeviation
                 continue;
             }
 
-            if (bound.Kind != BoundKind.None && bound.Of(corners) is double exact)
+            if (bound.Kind != BoundKind.None && bound.Of(corners, out double distance) is double exact)
             {
-                worst = Math.Max(worst, exact);
-                measured = Math.Max(measured, exact);
+                figures.Bound = Math.Max(figures.Bound, exact);
+                figures.Footed = Math.Max(figures.Footed, distance);
                 continue;
             }
 
@@ -116,15 +122,15 @@ internal static class MeshDeviation
             {
                 curvature = closedForm;
             }
-            else if (extruded is not null)
+            else if (poles is not null && FromPoles(poles, parameters, whole: true) is { } proved)
             {
-                // Over the triangle's span in u, widened by itself each way, for its points' feet
-                double lo = Math.Min(parameters[0].X, Math.Min(parameters[1].X, parameters[2].X));
-                double hi = Math.Max(parameters[0].X, Math.Max(parameters[1].X, parameters[2].X));
-                curvature = new Curvatures(extruded.Max(lo - (hi - lo), hi + (hi - lo)), 0.0, 0.0) with { Lo = lo - (hi - lo), Hi = hi + (hi - lo) };
+                // The whole patches' bounds first; the triangle's own box's where they don't decide it (Divided)
+                curvature = proved;
             }
             else
             {
+                // Sampled, so the face's bound isn't proven
+                figures.Proven = false;
                 nodeCurvature ??= new Curvatures[triangulation.NodeCount + 1];
                 var middle = new Point2D((parameters[0].X + parameters[1].X + parameters[2].X) / 3, (parameters[0].Y + parameters[1].Y + parameters[2].Y) / 3);
                 curvature = Curvature(surface, middle);
@@ -141,20 +147,151 @@ internal static class MeshDeviation
                 curvature = curvature.Doubled();
             }
 
-            worst = Math.Max(worst, Subdivided(surface, feet, corners, parameters, limit, curvature, ref measured));
+            // First 2 by 2 with the points' own parameters, which decides most triangles cheaply
+            bool tight = poles is null;
+            double first = Subdivided(surface, feet, poles, corners, parameters, limit, ref curvature, ref tight, 0, 0, ref figures);
+            if (first <= limit)
+            {
+                figures.Bound = Math.Max(figures.Bound, first);
+            }
+            else
+            {
+                (pending ??= []).Add((t, first, curvature, tight));
+            }
         }
 
-        return worst;
+        // The rest, furthest first: the face's bound rises soonest to what it will be, and a triangle is divided no further
+        // once it's within it, as it can't raise it
+        if (pending is not null)
+        {
+            pending.Sort(static (a, b) => b.First.CompareTo(a.First));
+            foreach ((int t, double first, Curvatures kept, bool wasTight) in pending)
+            {
+                triangulation.Triangle(t).Get(out nodes[0], out nodes[1], out nodes[2]);
+                for (int k = 0; k < 3; k++)
+                {
+                    corners[k] = triangulation.Node(nodes[k]);
+                    parameters[k] = triangulation.UVNode(nodes[k]);
+                }
+
+                Curvatures curvature = kept;
+                bool tight = wasTight;
+                double rest = first <= figures.Bound ? first
+                    : Subdivided(surface, feet, poles, corners, parameters, limit, ref curvature, ref tight, 1, Divisions.Length - 1, ref figures);
+                figures.Bound = Math.Max(figures.Bound, Math.Min(first, rest));
+            }
+        }
+
+        // A closed form's distances are the surface's own. A foot found by Newton's method is only nearest about it, so where
+        // the poles bound the surface the furthest points footed are each searched for their nearest over all of it, and
+        // the furthest proven is said as at least that far; elsewhere they're said as footed only
+        FootKind feetKind = bound.Kind != BoundKind.None || torus is not null ? FootKind.Exact : FootKind.Local;
+        // (only those past the limit, as only they can make the face's "is further")
+        if (feetKind == FootKind.Local && poles is not null && figures.Bound > limit && figures.Footed > limit)
+        {
+            feetKind = FootKind.AtLeast;
+            double proven = 0.0;
+            figures.Candidates.Sort(static (a, b) => b.Distance.CompareTo(a.Distance));
+            foreach ((double footed, Point3D point) in figures.Candidates)
+            {
+                if (footed <= proven || footed <= limit)
+                {
+                    break;
+                }
+
+                proven = Math.Max(proven, poles.Nearest(surface, point, footed));
+            }
+
+            figures.Footed = proven;
+        }
+
+        return new MeshMeasure(figures.Bound, limit, figures.Footed, figures.Unfooted, figures.Proven, feetKind);
+    }
+
+    // The face's figures so far
+    private struct Figures
+    {
+        public double Bound;
+        public double Footed;
+        public double Unfooted;
+        public bool Proven;
+
+        // The points the finer divisions may still take, and have taken
+        public long Budget;
+        public long Spent;
+
+        // The furthest points footed, at most Kept of them, for the search for their nearest
+        public List<(double Distance, Point3D Point)> Candidates;
+
+        public void Footing(double distance, in Point3D point)
+        {
+            Footed = Math.Max(Footed, distance);
+            Candidates ??= [];
+            if (Candidates.Count < Kept)
+            {
+                Candidates.Add((distance, point));
+                return;
+            }
+
+            int least = 0;
+            for (int i = 1; i < Candidates.Count; i++)
+            {
+                least = Candidates[i].Distance < Candidates[least].Distance ? i : least;
+            }
+
+            if (distance > Candidates[least].Distance)
+            {
+                Candidates[least] = (distance, point);
+            }
+        }
+    }
+
+    // The points a face's finer divisions may take, for each of its triangles: a few times the 4 by 4 grid's
+    private const int PointsEach = 64;
+
+    // How many of a face's furthest points footed are searched for their nearest
+    private const int Kept = 4;
+
+    // How far past the poles' knots a triangle's own parameters may lie and still be taken as on them: the mesher's nodes can
+    // be a confusion outside, where the end span's polynomial differs from its values on the span by nothing to speak of
+    private const double KnotSlack = 1e-9;
+
+    // The triangle's bounds from the poles, over its box of parameters, widened by itself each way where asked (for its
+    // points' feet) and cut to the knots; null where its own box is off the knots
+    private static Curvatures? FromPoles(PoleBounds poles, ReadOnlySpan<Point2D> parameters, bool widen = true, bool whole = false)
+    {
+        double u0 = Math.Min(parameters[0].X, Math.Min(parameters[1].X, parameters[2].X));
+        double u1 = Math.Max(parameters[0].X, Math.Max(parameters[1].X, parameters[2].X));
+        double v0 = Math.Min(parameters[0].Y, Math.Min(parameters[1].Y, parameters[2].Y));
+        double v1 = Math.Max(parameters[0].Y, Math.Max(parameters[1].Y, parameters[2].Y));
+        (double uLo, double uHi, double vLo, double vHi) = poles.Domain;
+        double su = KnotSlack * Math.Max(1.0, Math.Abs(u0) + Math.Abs(u1)), sv = KnotSlack * Math.Max(1.0, Math.Abs(v0) + Math.Abs(v1));
+        if (u0 < uLo - su || u1 > uHi + su || v0 < vLo - sv || v1 > vHi + sv)
+        {
+            return null;
+        }
+
+        double wu = widen ? u1 - u0 : 0.0, wv = widen ? v1 - v0 : 0.0;
+        double lu = Math.Max(Math.Min(uLo, u0), u0 - wu), hu = Math.Min(Math.Max(uHi, u1), u1 + wu);
+        double lv = Math.Max(Math.Min(vLo, v0), v0 - wv), hv = Math.Min(Math.Max(vHi, v1), v1 + wv);
+        PoleBounds.Sizes sizes = poles.Over(lu, hu, lv, hv, whole);
+        return double.IsFinite(sizes.UU + sizes.VV + sizes.UV)
+            ? new Curvatures(sizes.UU, sizes.VV, sizes.UV) with { Lo = lu, Hi = hu, VLo = lv, VHi = hv }
+            : null;
     }
 
     // The sizes of the surface's second derivatives, |S_uu|, |S_vv| and |S_uv|, bounds of them over a triangle
     private readonly record struct Curvatures(double UU, double VV, double UV)
     {
-        // The range of u the bound holds over, where it's the curve's (infinite otherwise): a small triangle whose points'
-        // feet fall outside it is bounded from its points' own parameters only
+        // The box of parameters the bound holds over, where it's the poles' (infinite otherwise): a small triangle whose
+        // points' feet fall outside it is bounded from its points' own parameters only
         public double Lo { get; init; } = double.NegativeInfinity;
 
         public double Hi { get; init; } = double.PositiveInfinity;
+
+        public double VLo { get; init; } = double.NegativeInfinity;
+
+        public double VHi { get; init; } = double.PositiveInfinity;
 
         public bool Known => UU > 0 || VV > 0 || UV > 0 || double.IsPositiveInfinity(UU);
 
@@ -188,36 +325,66 @@ internal static class MeshDeviation
         }
     }
 
-    // The triangle divided n by n, for n of Divisions in turn, until its bound is within the limit or a point of it is past
-    // it: the bound, the largest point measured taken into measured
-    private static double Subdivided(FaceSurfaceAdaptor surface, Torus3D? feet, ReadOnlySpan<Point3D> corners, ReadOnlySpan<Point2D> parameters, double limit,
-                                     Curvatures curvature, ref double measured)
+    // The triangle divided n by n, for n of Divisions from the from-th to the to-th in turn, until its bound is within the
+    // limit or the face's bound so far: the least bound, the furthest point footed and the furthest whose foot wasn't found
+    // taken into the figures; the bounds on the derivatives as tightened kept in curvature
+    private static double Subdivided(FaceSurfaceAdaptor surface, Torus3D? feet, PoleBounds? poles, ReadOnlySpan<Point3D> corners, ReadOnlySpan<Point2D> parameters, double limit,
+                                     ref Curvatures curvature, ref bool tight, int from, int to, ref Figures figures)
     {
-        double bound = double.PositiveInfinity, largest = 0.0;
-        foreach (int n in Divisions)
+        double bound = double.PositiveInfinity, largest = 0.0, unfooted = 0.0;
+        Point3D largestAt = default;
+        bool finest = false;
+        double best = double.PositiveInfinity;
+        for (int d = from; d <= to; d++)
         {
-            // First a step or two of Newton's method from each point's parameters, which takes out most of a point's figure
-            // that is its distance along the surface; then, where that doesn't decide, finer and to the foot
-            int steps = n == Divisions[0] ? 2 : 16;
-            bound = Divided(surface, feet, corners, parameters, n, steps, n == Divisions[0] ? 0.5 * limit : 0.0, curvature, out largest);
-            // Within the limit, it's decided. Past it, it's divided to the finest, so the bound said is as near the furthest
-            // point as the division can bring it
-            if (bound <= limit)
+            int n = Divisions[d];
+            // First 2 by 2 with the points' own parameters, which decides most triangles cheaply; then 4 by 4 with a step or
+            // two of Newton's method from each point's parameters, which takes out most of a point's figure that is its
+            // distance along the surface; then, where that doesn't decide, finer and to the foot
+            int steps = d == 0 ? 0 : d == 1 ? 2 : 16;
+            bound = Divided(surface, feet, poles, corners, parameters, n, steps, limit, Math.Max(limit, figures.Bound), d <= 1 ? 0.5 * limit : 0.0, ref curvature, ref tight,
+                            own: d == Divisions.Length - 1, ref figures.Spent, figures.Budget, out largest, out largestAt, out unfooted);
+            finest = d == Divisions.Length - 1;
+            // Within the limit, it's decided, and within the face's bound so far it can't raise it. Past both, it's divided
+            // to the finest, so the bound said is as near the furthest point as the division can bring it. Each division's
+            // bound holds, so the least is taken
+            best = Math.Min(best, bound);
+            if (best <= Math.Max(limit, figures.Bound))
             {
-                measured = Math.Max(measured, largest);
-                return bound;
+                break;
+            }
+
+            // A face whose triangles can't be decided within the limit (a rational surface whose weights differ widely, as a
+            // dome's middle weighted 30) would otherwise divide every triangle to the finest to bring its bound near the
+            // face's: past a budget of points, a triangle is divided no further, and its bound, which holds, is taken
+            figures.Spent += (Divisions[d] + 1) * (Divisions[d] + 2) / 2;
+            if (figures.Spent > figures.Budget)
+            {
+                break;
             }
         }
 
-        // Past the limit at the finest: the bound is said, with the furthest point found
-        measured = Math.Max(measured, largest);
-        return bound;
+        // The furthest point footed is kept; one whose foot wasn't found only at the finest, where Newton's method has had
+        // its full steps (at the first, two steps leave most points short of their feet)
+        if (largest > 0)
+        {
+            figures.Footing(largest, largestAt);
+        }
+
+        if (finest)
+        {
+            figures.Unfooted = Math.Max(figures.Unfooted, unfooted);
+        }
+
+        return best;
     }
 
     // The bound over the triangle divided n by n: at each small triangle the largest of its corners' distances to the surface
-    // at their parameters, plus the interpolation's error there; and the largest of those distances
-    private static double Divided(FaceSurfaceAdaptor surface, Torus3D? feet, ReadOnlySpan<Point3D> corners, ReadOnlySpan<Point2D> parameters, int n, int steps,
-                                  double near, Curvatures curvature, out double largest)
+    // at their parameters, plus the interpolation's error there; the largest distance of a point from its foot, and the
+    // largest of a point projected whose foot wasn't found (a distance to a point of the surface, so only at most its own)
+    private static double Divided(FaceSurfaceAdaptor surface, Torus3D? feet, PoleBounds? poles, ReadOnlySpan<Point3D> corners, ReadOnlySpan<Point2D> parameters,
+                                  int n, int steps, double limit, double enough, double near, ref Curvatures curvature, ref bool tight, bool own,
+                                  ref long spent, long budget, out double largest, out Point3D largestAt, out double unfooted)
     {
         int count = (n + 1) * (n + 2) / 2;
         // Each point's distance at its share of the corners' parameters, and from its foot found by projection: a small
@@ -228,6 +395,8 @@ internal static class MeshDeviation
         Span<double> footDistance = count <= 160 ? stackalloc double[count] : new double[count];
         Span<Point2D> foot = count <= 160 ? stackalloc Point2D[count] : new Point2D[count];
         largest = 0.0;
+        largestAt = default;
+        unfooted = 0.0;
         for (int a = 0; a <= n; a++)
         {
             for (int b = 0; a + b <= n; b++)
@@ -244,15 +413,203 @@ internal static class MeshDeviation
                 distance[i] = d;
                 at[i] = new Point2D(u, v);
                 double fu = u, fv = v;
-                // On a torus the foot is found in closed form; elsewhere, a point already within half the limit needs no foot:
-                // it decides nothing past it
-                footDistance[i] = feet is { } torus ? TorusFoot(torus, q, ref fu, ref fv)
-                    : d > near ? Projected(surface, q, ref fu, ref fv, d, steps) : d;
+                // On a torus the foot is found in closed form, at once; elsewhere only where the points' own parameters
+                // don't decide the triangle, below
+                footDistance[i] = feet is { } torus ? TorusFoot(torus, q, ref fu, ref fv, out _) : d;
                 foot[i] = new Point2D(fu, fv);
-                largest = Math.Max(largest, footDistance[i]);
+                if (feet is not null && footDistance[i] > largest)
+                {
+                    (largest, largestAt) = (footDistance[i], q);
+                }
             }
         }
 
+        if (feet is null)
+        {
+            // Within the limit by the points' own parameters, it's decided without a foot
+            double plain = Bounded(distance, at, distance, at, n, curvature, null, limit, feetToo: false);
+            // Past the limit with the whole patches' bounds, the triangle's own box's (widened for its feet) are taken,
+            // before any foot is looked for; and a triangle within the face's bound so far needs none, as it can't raise it
+            if (plain > enough && !tight)
+            {
+                tight = true;
+                if (FromPoles(poles!, parameters) is { } boxed)
+                {
+                    curvature = boxed;
+                    plain = Bounded(distance, at, distance, at, n, curvature, null, limit, feetToo: false);
+                }
+            }
+
+            // At the first division, 2 by 2, no foot is looked for: it's only the cheap first try
+            if (plain <= enough || steps == 0)
+            {
+                return plain;
+            }
+
+            // Otherwise each point past half the limit (at the first division; every point at the finer) is footed: one
+            // within it decides nothing past it, and isn't said
+            for (int a = 0; a <= n; a++)
+            {
+                for (int b = 0; a + b <= n; b++)
+                {
+                    int i = Index(a, b, n), c = n - a - b;
+                    if (!(distance[i] > near))
+                    {
+                        continue;
+                    }
+
+                    double wa = (double)a / n, wb = (double)b / n, wc = (double)c / n;
+                    var q = new Point3D(wa * corners[0].X + wb * corners[1].X + wc * corners[2].X,
+                                        wa * corners[0].Y + wb * corners[1].Y + wc * corners[2].Y,
+                                        wa * corners[0].Z + wb * corners[1].Z + wc * corners[2].Z);
+                    double fu = at[i].X, fv = at[i].Y;
+                    footDistance[i] = Projected(surface, q, ref fu, ref fv, distance[i], steps, out bool footed);
+                    foot[i] = new Point2D(fu, fv);
+                    if (footed)
+                    {
+                        if (footDistance[i] > largest)
+                        {
+                            (largest, largestAt) = (footDistance[i], q);
+                        }
+                    }
+                    else
+                    {
+                        unfooted = Math.Max(unfooted, footDistance[i]);
+                    }
+                }
+            }
+        }
+
+        if (!own)
+        {
+            return Bounded(distance, at, footDistance, foot, n, curvature, null, limit, feetToo: true);
+        }
+
+        // At the finest division each small triangle's own box is bounded from the poles, where it's small, and a small
+        // triangle still past the limit is halved again where it's past, down to Deeper levels more, within the face's
+        // budget of points: a short knot span whose second derivative runs high is then bounded over a sliver of it
+        double bound = 0.0;
+        for (int a = 0; a < n; a++)
+        {
+            for (int b = 0; a + b < n; b++)
+            {
+                int i = Index(a, b, n), j = Index(a + 1, b, n), k = Index(a, b + 1, n);
+                double up = Smallest(distance, at, footDistance, foot, i, j, k, curvature, poles, limit, feetToo: true);
+                if (up > enough && Undecided(footDistance, i, j, k, limit))
+                {
+                    up = Math.Min(up, Refined(surface, feet, poles, corners, parameters, curvature, limit, enough, Deeper, ref spent, budget,
+                                              Grid(distance, at, footDistance, foot, a, b, n, i), Grid(distance, at, footDistance, foot, a + 1, b, n, j), Grid(distance, at, footDistance, foot, a, b + 1, n, k), ref largest, ref largestAt, ref unfooted));
+                }
+
+                bound = Math.Max(bound, up);
+                if (a + b + 1 < n)
+                {
+                    int l = Index(a + 1, b + 1, n);
+                    double down = Smallest(distance, at, footDistance, foot, j, k, l, curvature, poles, limit, feetToo: true);
+                    if (down > enough && Undecided(footDistance, j, k, l, limit))
+                    {
+                        down = Math.Min(down, Refined(surface, feet, poles, corners, parameters, curvature, limit, enough, Deeper, ref spent, budget,
+                                                      Grid(distance, at, footDistance, foot, a + 1, b, n, j), Grid(distance, at, footDistance, foot, a, b + 1, n, k), Grid(distance, at, footDistance, foot, a + 1, b + 1, n, l), ref largest, ref largestAt, ref unfooted));
+                    }
+
+                    bound = Math.Max(bound, down);
+                }
+            }
+        }
+
+        return bound;
+    }
+
+    // Grid point (a, b) of a triangle divided n by n as a sample: its shares of the corners and its figures
+    private static Sample Grid(ReadOnlySpan<double> distance, ReadOnlySpan<Point2D> at, ReadOnlySpan<double> footDistance, ReadOnlySpan<Point2D> foot,
+                               int a, int b, int n, int index) =>
+        new((double)a / n, (double)b / n, distance[index], at[index], footDistance[index], foot[index]);
+
+    // How many levels more a small triangle past the limit at the finest division is halved
+    private const int Deeper = 3;
+
+    // Whether halving a small triangle can decide it: not where a corner is already past the limit, so the triangle is,
+    // and halving would only bring its bound nearer, at many points' cost
+    private static bool Undecided(ReadOnlySpan<double> footDistance, int i, int j, int k, double limit) =>
+        footDistance[i] <= limit && footDistance[j] <= limit && footDistance[k] <= limit;
+
+    // A point of a triangle: its shares of the corners, its distance to the surface at its parameters, and from its foot
+    private readonly record struct Sample(double A, double B, double Distance, Point2D At, double FootDistance, Point2D Foot);
+
+    // A small triangle halved into four, each bounded as a small triangle is and halved again while it's past the limit and
+    // the face's bound so far, its corners aren't, and levels and the budget remain: the largest of the four's bounds
+    private static double Refined(FaceSurfaceAdaptor surface, Torus3D? feet, PoleBounds? poles, ReadOnlySpan<Point3D> corners, ReadOnlySpan<Point2D> parameters,
+                                  Curvatures curvature, double limit, double enough, int levels, ref long spent, long budget, Sample p, Sample q, Sample r,
+                                  ref double largest, ref Point3D largestAt, ref double unfooted)
+    {
+        if (levels == 0 || spent > budget)
+        {
+            return double.PositiveInfinity;
+        }
+
+        spent += 3;
+        Sample pq = Halfway(surface, feet, corners, parameters, p, q, ref largest, ref largestAt, ref unfooted);
+        Sample qr = Halfway(surface, feet, corners, parameters, q, r, ref largest, ref largestAt, ref unfooted);
+        Sample rp = Halfway(surface, feet, corners, parameters, r, p, ref largest, ref largestAt, ref unfooted);
+        double bound = 0.0;
+        Span<Sample> four = [p, pq, rp, pq, q, qr, rp, qr, r, pq, qr, rp];
+        for (int c = 0; c < 4; c++)
+        {
+            Sample a = four[3 * c], b = four[3 * c + 1], d = four[3 * c + 2];
+            double child = Three(a, b, d, curvature, poles, limit);
+            if (child > enough && a.FootDistance <= limit && b.FootDistance <= limit && d.FootDistance <= limit)
+            {
+                child = Math.Min(child, Refined(surface, feet, poles, corners, parameters, curvature, limit, enough, levels - 1, ref spent, budget, a, b, d,
+                                                ref largest, ref largestAt, ref unfooted));
+            }
+
+            bound = Math.Max(bound, child);
+        }
+
+        return bound;
+    }
+
+    // Three samples' small triangle's bound, as Smallest
+    private static double Three(Sample a, Sample b, Sample c, Curvatures curvature, PoleBounds? poles, double limit)
+    {
+        Span<double> distance = [a.Distance, b.Distance, c.Distance];
+        Span<Point2D> at = [a.At, b.At, c.At];
+        Span<double> footDistance = [a.FootDistance, b.FootDistance, c.FootDistance];
+        Span<Point2D> foot = [a.Foot, b.Foot, c.Foot];
+        return Smallest(distance, at, footDistance, foot, 0, 1, 2, curvature, poles, limit, feetToo: true);
+    }
+
+    // The point halfway between two samples, measured as a grid point at the finest division is: at its parameters, and
+    // from its foot
+    private static Sample Halfway(FaceSurfaceAdaptor surface, Torus3D? feet, ReadOnlySpan<Point3D> corners, ReadOnlySpan<Point2D> parameters, Sample p, Sample q,
+                                  ref double largest, ref Point3D largestAt, ref double unfooted)
+    {
+        double wa = 0.5 * (p.A + q.A), wb = 0.5 * (p.B + q.B), wc = 1 - wa - wb;
+        var point = new Point3D(wa * corners[0].X + wb * corners[1].X + wc * corners[2].X,
+                                wa * corners[0].Y + wb * corners[1].Y + wc * corners[2].Y,
+                                wa * corners[0].Z + wb * corners[1].Z + wc * corners[2].Z);
+        double u = wa * parameters[0].X + wb * parameters[1].X + wc * parameters[2].X;
+        double v = wa * parameters[0].Y + wb * parameters[1].Y + wc * parameters[2].Y;
+        double d = point.DistanceTo(surface.Value(u, v));
+        double fu = u, fv = v;
+        bool footed;
+        double footDistance = feet is { } torus ? TorusFoot(torus, point, ref fu, ref fv, out footed) : Projected(surface, point, ref fu, ref fv, d, 16, out footed);
+        if (footed && footDistance > largest)
+        {
+            (largest, largestAt) = (footDistance, point);
+        }
+        else if (!footed)
+        {
+            unfooted = Math.Max(unfooted, footDistance);
+        }
+
+        return new Sample(wa, wb, d, new Point2D(u, v), footDistance, new Point2D(fu, fv));
+    }
+
+    // The bound over the small triangles of a triangle divided n by n
+    private static double Bounded(ReadOnlySpan<double> distance, ReadOnlySpan<Point2D> at, ReadOnlySpan<double> footDistance, ReadOnlySpan<Point2D> foot, int n,
+                                  Curvatures curvature, PoleBounds? poles, double limit, bool feetToo)
+    {
         double bound = 0.0;
         for (int a = 0; a < n; a++)
         {
@@ -260,11 +617,11 @@ internal static class MeshDeviation
             {
                 // The small triangle pointing up, (a, b), (a + 1, b), (a, b + 1), and where there's room the one pointing down
                 int i = Index(a, b, n), j = Index(a + 1, b, n), k = Index(a, b + 1, n);
-                bound = Math.Max(bound, Math.Min(Small(distance, at, i, j, k, curvature), Small(footDistance, foot, i, j, k, curvature)));
+                bound = Math.Max(bound, Smallest(distance, at, footDistance, foot, i, j, k, curvature, poles, limit, feetToo));
                 if (a + b + 1 < n)
                 {
                     int l = Index(a + 1, b + 1, n);
-                    bound = Math.Max(bound, Math.Min(Small(distance, at, j, k, l, curvature), Small(footDistance, foot, j, k, l, curvature)));
+                    bound = Math.Max(bound, Smallest(distance, at, footDistance, foot, j, k, l, curvature, poles, limit, feetToo));
                 }
             }
         }
@@ -275,11 +632,41 @@ internal static class MeshDeviation
     // The grid point (a, b) of a triangle divided n by n, in the order Divided fills them
     private static int Index(int a, int b, int n) => a * (n + 1) - a * (a - 1) / 2 + b;
 
+    // A small triangle's bound, the less of its points' parameters' and their feet's: past the limit with the whole
+    // triangle's bounds on the surface's derivatives, it's bounded again with the poles' over its own box of parameters,
+    // which a short knot span in the whole triangle's box doesn't reach
+    private static double Smallest(ReadOnlySpan<double> distance, ReadOnlySpan<Point2D> at, ReadOnlySpan<double> footDistance, ReadOnlySpan<Point2D> foot,
+                                   int i, int j, int k, Curvatures curvature, PoleBounds? poles, double limit, bool feetToo)
+    {
+        double small = Small(distance, at, i, j, k, curvature);
+        if (feetToo && small > limit)
+        {
+            small = Math.Min(small, Small(footDistance, foot, i, j, k, curvature));
+        }
+
+        if (small <= limit || poles is null)
+        {
+            return small;
+        }
+
+        small = Math.Min(small, Small(distance, at, i, j, k, Own(poles, at[i], at[j], at[k])));
+        return feetToo && small > limit ? Math.Min(small, Small(footDistance, foot, i, j, k, Own(poles, foot[i], foot[j], foot[k]))) : small;
+    }
+
+    // The poles' bounds over the box of three points' parameters, or none (infinite) where it's off the knots
+    private static Curvatures Own(PoleBounds poles, Point2D a, Point2D b, Point2D c)
+    {
+        Span<Point2D> three = [a, b, c];
+        return FromPoles(poles, three, widen: false) ?? new Curvatures(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity);
+    }
+
     // A small triangle's bound: its corners' largest distance, plus the interpolation's error over its span in parameters
     private static double Small(ReadOnlySpan<double> distance, ReadOnlySpan<Point2D> at, int i, int j, int k, Curvatures curvature)
     {
         if (at[i].X < curvature.Lo || at[j].X < curvature.Lo || at[k].X < curvature.Lo
-            || at[i].X > curvature.Hi || at[j].X > curvature.Hi || at[k].X > curvature.Hi)
+            || at[i].X > curvature.Hi || at[j].X > curvature.Hi || at[k].X > curvature.Hi
+            || at[i].Y < curvature.VLo || at[j].Y < curvature.VLo || at[k].Y < curvature.VLo
+            || at[i].Y > curvature.VHi || at[j].Y > curvature.VHi || at[k].Y > curvature.VHi)
         {
             return double.PositiveInfinity;
         }
@@ -291,7 +678,7 @@ internal static class MeshDeviation
 
     // The point's distance from the torus and its foot's parameters, each the branch nearest (u, v): the foot's angle about
     // the axis is the point's, and its angle round the tube the point's about the tube's centre circle there
-    private static double TorusFoot(in Torus3D torus, in Point3D q, ref double u, ref double v)
+    private static double TorusFoot(in Torus3D torus, in Point3D q, ref double u, ref double v, out bool footed)
     {
         CoordinateSystem frame = torus.Position;
         double x = (q.X - frame.Location.X) * frame.XDirection.X + (q.Y - frame.Location.Y) * frame.XDirection.Y + (q.Z - frame.Location.Z) * frame.XDirection.Z;
@@ -301,24 +688,35 @@ internal static class MeshDeviation
         double fu = Math.Atan2(y, x), fv = Math.Atan2(z, rho - torus.MajorRadius);
         u = fu + 2 * Math.PI * Math.Round((u - fu) / (2 * Math.PI));
         v = fv + 2 * Math.PI * Math.Round((v - fv) / (2 * Math.PI));
+        footed = true;
         return Math.Abs(Math.Sqrt((rho - torus.MajorRadius) * (rho - torus.MajorRadius) + z * z) - torus.MinorRadius);
     }
 
     // The distance from the point to the nearest surface point that Newton's method (Gauss-Newton on the squared distance)
     // reaches from (u, v), each step's point on the surface, so the result is never less than the point's distance; (u, v)
-    // becomes that point's parameters
-    private static double Projected(FaceSurfaceAdaptor surface, in Point3D point, ref double u, ref double v, double distance, int steps)
+    // becomes that point's parameters. Footed where it's a foot: the point's offset from it square to the surface there, so
+    // the distance is the point's from the surface near it, not merely from a point of it
+    private static double Projected(FaceSurfaceAdaptor surface, in Point3D point, ref double u, ref double v, double distance, int steps, out bool footed)
     {
         double best = distance;
         double cu = u, cv = v;
-        for (int step = 0; step < steps; step++)
+        footed = false;
+        for (int step = 0; step <= steps; step++)
         {
             surface.D1(cu, cv, out Point3D on, out Vector3D du, out Vector3D dv);
             var r = new Vector3D(point, on);
             double a = du.Dot(du), b = du.Dot(dv), c = dv.Dot(dv);
             double ru = du.Dot(r), rv = dv.Dot(r);
+            // Square to both directions, to a part in a million of the offset (or on the surface)
+            double offset = Math.Sqrt(r.Dot(r));
+            if (Math.Abs(ru) <= Square * Math.Sqrt(a) * offset + 1e-15 && Math.Abs(rv) <= Square * Math.Sqrt(c) * offset + 1e-15)
+            {
+                footed = true;
+                break;
+            }
+
             double det = a * c - b * b;
-            if (!(Math.Abs(det) > 1e-300))
+            if (step == steps || !(Math.Abs(det) > 1e-300))
             {
                 break;
             }
@@ -341,154 +739,13 @@ internal static class MeshDeviation
             cu += stepU;
             cv += stepV;
             (best, u, v) = (next, cu, cv);
-            if (Math.Abs(stepU) * Math.Sqrt(a) + Math.Abs(stepV) * Math.Sqrt(c) < 1e-9 * Math.Max(1.0, best))
-            {
-                break;
-            }
         }
 
         return best;
     }
 
-    // A polynomial curve's second derivative bounded span by span from its poles: a B-spline's second derivative is a
-    // B-spline of degree p - 2 on the same knots, whose poles are the poles' second differences scaled by the knots, and a
-    // B-spline lies in the hull of the poles of its span. A rational or periodic curve isn't taken (null): its surface's
-    // derivatives are sampled instead
-    private sealed class CurveSecond
-    {
-        private readonly double[] _starts;
-        private readonly double[] _most;
-
-        private CurveSecond(double[] starts, double[] most)
-        {
-            _starts = starts;
-            _most = most;
-        }
-
-        public static CurveSecond? Of(CurveAdaptorBase curve)
-        {
-            try
-            {
-                switch (curve.GetType())
-                {
-                    case CurveKind.Line:
-                        return new CurveSecond([double.NegativeInfinity], [0.0]);
-                    case CurveKind.BezierCurve:
-                    {
-                        BezierCurve3D bezier = curve.Bezier();
-                        if (bezier.IsRational)
-                        {
-                            return null;
-                        }
-
-                        int degree = bezier.Degree;
-                        var poles = new Point3D[bezier.PoleCount];
-                        for (int i = 0; i < poles.Length; i++)
-                        {
-                            poles[i] = bezier.Pole(i + 1);
-                        }
-
-                        double[] knots = [.. Enumerable.Repeat(0.0, degree + 1), .. Enumerable.Repeat(1.0, degree + 1)];
-                        return FromPoles(poles, knots, degree);
-                    }
-                    case CurveKind.BSplineCurve:
-                    {
-                        BSplineCurve3D spline = curve.BSpline();
-                        if (spline.IsRational || spline.IsPeriodic)
-                        {
-                            return null;
-                        }
-
-                        var poles = new Point3D[spline.PoleCount];
-                        for (int i = 0; i < poles.Length; i++)
-                        {
-                            poles[i] = spline.Pole(i + 1);
-                        }
-
-                        var knots = new List<double>();
-                        for (int i = 1; i <= spline.KnotCount; i++)
-                        {
-                            for (int m = 0; m < spline.Multiplicity(i); m++)
-                            {
-                                knots.Add(spline.Knot(i));
-                            }
-                        }
-
-                        return knots.Count == poles.Length + spline.Degree + 1 ? FromPoles(poles, [.. knots], spline.Degree) : null;
-                    }
-                    default:
-                        return null;
-                }
-            }
-            catch (Exception e) when (Foundation.Refusal.IsFailure(e))
-            {
-                return null;
-            }
-        }
-
-        // For each span [t_k, t_k+1] of the flat knots, the largest second-derivative pole acting on it
-        private static CurveSecond FromPoles(Point3D[] poles, double[] t, int p)
-        {
-            int n = poles.Length;
-            var spans = new List<double>();
-            var most = new List<double>();
-            if (p < 2)
-            {
-                return new CurveSecond([double.NegativeInfinity], [0.0]);
-            }
-
-            // First-derivative poles Q_i (i < n - 1), degree p - 1; second R_i (i < n - 2), degree p - 2
-            var q = new Vector3D[n - 1];
-            for (int i = 0; i < n - 1; i++)
-            {
-                double span = t[i + p + 1] - t[i + 1];
-                q[i] = span > 0 ? new Vector3D(poles[i], poles[i + 1]) * (p / span) : default;
-            }
-
-            var r = new double[Math.Max(0, n - 2)];
-            for (int i = 0; i < n - 2; i++)
-            {
-                double span = t[i + p + 1] - t[i + 2];
-                r[i] = span > 0 ? (q[i + 1] - q[i]).Magnitude * ((p - 1) / span) : 0.0;
-            }
-
-            for (int k = p; k < n; k++)
-            {
-                if (!(t[k + 1] > t[k]))
-                {
-                    continue;
-                }
-
-                double largest = 0.0;
-                for (int i = Math.Max(0, k - p); i <= Math.Min(r.Length - 1, k - 2); i++)
-                {
-                    largest = Math.Max(largest, r[i]);
-                }
-
-                spans.Add(t[k]);
-                most.Add(largest);
-            }
-
-            return new CurveSecond([.. spans], [.. most]);
-        }
-
-        // The largest over the spans meeting [lo, hi], the first reaching back past the curve's start and the last on past its end
-        public double Max(double lo, double hi)
-        {
-            double largest = 0.0;
-            for (int s = 0; s < _starts.Length; s++)
-            {
-                double start = s == 0 ? double.NegativeInfinity : _starts[s];
-                double end = s + 1 < _starts.Length ? _starts[s + 1] : double.PositiveInfinity;
-                if (start <= hi && end >= lo)
-                {
-                    largest = Math.Max(largest, _most[s]);
-                }
-            }
-
-            return largest;
-        }
-    }
+    // How square to the surface a point's offset from its foot must be: the cosine of the angle from square
+    private const double Square = 1e-6;
 
     private enum BoundKind
     {
@@ -512,9 +769,18 @@ internal static class MeshDeviation
             new(BoundKind.Cone, cone.Location, cone.Axis.Direction, cone.RefRadius, Math.Sin(cone.SemiAngle), Math.Cos(cone.SemiAngle));
 
         // The triangle's distance from the surface (a bound, for a cone), or null where the closed form doesn't hold (a
-        // cone's triangle reaching past its apex, or one about its axis)
-        public double? Of(ReadOnlySpan<Point3D> corners)
+        // cone's triangle reaching past its apex, or one about its axis); in distance the furthest point of it measured, the
+        // same but on a cone, where it's the furthest of the samples from the generator square below it
+        public double? Of(ReadOnlySpan<Point3D> corners, out double distance)
         {
+            double? exact = Exact(corners, out double? measured);
+            distance = measured ?? exact ?? 0.0;
+            return exact;
+        }
+
+        private double? Exact(ReadOnlySpan<Point3D> corners, out double? measured)
+        {
+            measured = null;
             switch (Kind)
             {
                 case BoundKind.Plane:
@@ -552,7 +818,7 @@ internal static class MeshDeviation
                     return Math.Max(outside, Radius - Nearest(new Point3D(0, 0, 0), across[0], across[1], across[2]));
                 }
                 default:
-                    return Cone(corners);
+                    return Cone(corners, out measured);
             }
         }
 
@@ -569,16 +835,18 @@ internal static class MeshDeviation
         // A cone's bound: the concave signed distance under its tangent plane, at the furthest inside of the samples. The
         // surface's radius R + z tan α runs negative on its other nappe, where a face of a cone whose reference circle is its
         // apex lies: there the same holds with the radius's sign turned, which the triangle's middle decides
-        private double? Cone(ReadOnlySpan<Point3D> corners)
+        private double? Cone(ReadOnlySpan<Point3D> corners, out double? measured)
         {
             var mid = new Point3D((corners[0].X + corners[1].X + corners[2].X) / 3, (corners[0].Y + corners[1].Y + corners[2].Y) / 3,
                                   (corners[0].Z + corners[1].Z + corners[2].Z) / 3);
             Bound nappe = Height(mid) * Sin + Radius * Cos < 0 ? this with { Radius = -Radius, Sin = -Sin } : this;
-            return nappe.OnNappe(corners);
+            return nappe.OnNappe(corners, out measured);
         }
 
-        private double? OnNappe(ReadOnlySpan<Point3D> corners)
+        private double? OnNappe(ReadOnlySpan<Point3D> corners, out double? measured)
         {
+            measured = null;
+            double furthest = 0.0;
             Point3D touch = default;
             double atTouch = double.NegativeInfinity;
             Vector3D gradient = default;
@@ -593,6 +861,12 @@ internal static class MeshDeviation
                     continue;
                 }
 
+                // The distance from this nappe's generator; the other nappe is beyond the plane through the apex square to the
+                // axis, so where the point is nearer this nappe than that plane, it's the cone's distance
+                if (Sin == 0 || Math.Abs(f) <= (Height(point) * Sin + Radius * Cos) / Math.Abs(Sin))
+                {
+                    furthest = Math.Max(furthest, Math.Abs(f));
+                }
                 if (f > atTouch)
                 {
                     (touch, atTouch, gradient) = (point, f, g);
@@ -616,6 +890,7 @@ internal static class MeshDeviation
                 over = Math.Max(over, gradient.Dot(new Vector3D(touch, p)));
             }
 
+            measured = furthest;
             return Math.Max(Math.Max(0.0, atTouch + over), Math.Max(0.0, -least));
         }
 
@@ -687,4 +962,26 @@ internal static class MeshDeviation
             return p.DistanceTo(new Point3D(a.X + t * ab.X, a.Y + t * ab.Y, a.Z + t * ab.Z));
         }
     }
+}
+
+/// <summary>Kerf: a face's mesh measured against its surface (<see cref="MeshDeviation"/>).</summary>
+/// <param name="Bound">The most the mesh can be from the surface.</param>
+/// <param name="Limit">The deflection the mesh was kept to.</param>
+/// <param name="Footed">The furthest point of the mesh from its foot on the surface: a distance from the surface.</param>
+/// <param name="Unfooted">The furthest point of the mesh whose foot wasn't found, from the point of the surface it reached: at most its distance.</param>
+/// <param name="Proven">Whether the bound is proven: false where the surface's second derivatives were sampled, as on an offset surface.</param>
+/// <param name="Kind">What <paramref name="Footed"/> is: the surface's distance itself, at least it, or a foot's only.</param>
+internal readonly record struct MeshMeasure(double Bound, double Limit, double Footed, double Unfooted, bool Proven, FootKind Kind);
+
+/// <summary>Kerf: what a mesh's furthest point measured is (<see cref="MeshMeasure"/>).</summary>
+internal enum FootKind
+{
+    /// <summary>Its distance from the surface, in closed form.</summary>
+    Exact,
+
+    /// <summary>A bound below its distance from the surface, proved from the poles over the whole surface.</summary>
+    AtLeast,
+
+    /// <summary>Its distance from its foot, which is nearest about it but not proved nearest over the whole surface.</summary>
+    Local,
 }

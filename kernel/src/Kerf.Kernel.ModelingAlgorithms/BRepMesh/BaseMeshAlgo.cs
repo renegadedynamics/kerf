@@ -304,8 +304,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
         // Kerf: the mesh measured against the surface, every kind of it, whatever made it; a face further than its deflection
         // is warned of (this branch's decision; decision 2071's warning, which only spheres' and tori's guards gave)
-        double bound = MeshDeviation.Of(_dFace!.GetSurface(), triangulation, _limit, out double measured);
-        _dFace.SetMeasured(bound, _limit, measured);
+        _dFace!.SetMeasured(MeshDeviation.Of(_dFace.GetSurface(), triangulation, _limit));
 
         _parameters.Budget?.Commit(triangulation.TriangleCount);
         ShapeTool.AddInFace(_dFace!, triangulation);

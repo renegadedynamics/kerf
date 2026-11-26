@@ -5,12 +5,16 @@ using Kerf.Topology;
 namespace Kerf.Engine.Meshing;
 
 /// <summary>
-/// Kerf: a face whose mesh is further from the surface than the deflection it was kept to, by a sphere's or a torus's guard
-/// (decisions 1929, 1953, 2056, 2071) or by the bound on its triangles once made (decisions 10201, 10209).
+/// Kerf: a face whose mesh is, or may be, further from the surface than the deflection it was kept to, by the bound on its
+/// triangles once made (decisions 10201, 10209, 10210), or where it wasn't measured by its guard's figure (decision 2071).
 /// </summary>
 /// <param name="Index">The face's index in the shape's distinct faces (<see cref="MeshExtraction.Faces"/>).</param>
 /// <param name="Face">The face.</param>
 /// <param name="Limit">The deflection the face was kept to: the deflection asked, or at a relative deflection the face's own.</param>
-/// <param name="Deviation">The most the mesh can be from the surface, in model units: the larger of the bound and the guard's figure.</param>
+/// <param name="Deviation">The most the mesh can be from the surface, in model units: its bound.</param>
 /// <param name="Measured">The furthest point of the mesh measured from the surface, in model units.</param>
-internal readonly record struct ExceededFace(int Index, Shape Face, double Limit, double Deviation, double Measured);
+/// <param name="Unfooted">The furthest point whose foot wasn't found, from the point of the surface it reached: at most its distance.</param>
+/// <param name="Proven">Whether the bound is proven, not sampled (decision 10210).</param>
+/// <param name="Kind">What <paramref name="Measured"/> is: the point's distance from the surface, at least it, or its distance from its foot.</param>
+internal readonly record struct ExceededFace(int Index, Shape Face, double Limit, double Deviation, double Measured, double Unfooted = 0.0, bool Proven = true,
+                                             FootKind Kind = FootKind.Exact);
