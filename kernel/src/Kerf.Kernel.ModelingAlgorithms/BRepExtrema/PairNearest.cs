@@ -46,8 +46,11 @@ internal static partial class PairNearest
     /// <summary>
     /// What the search found: a pair nearer than the limit by more than the tolerance, if any, and whether none nearer
     /// than it is left; where not, <see cref="Lower"/> is a bound below the distance of every pair left unsearched.
+    /// <see cref="CoversA"/> (<see cref="CoversB"/>): the proof holds for every point of the first (second) shape, its
+    /// boundary too, not only for those inside it, whose boundary's pairs are measured apart (decision 10711).
     /// </summary>
-    internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower);
+    internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
+                                            bool CoversB = false);
 
     // The most boxes one search divides the pair into: more for two curves, whose boxes are cheap and whose distance is
     // the one most often reached all along them (two sweeps seen as curves)
@@ -1281,8 +1284,8 @@ internal static partial class PairNearest
         private static bool Whole(Element e) => e.Analytic?.GetType() == SurfaceKind.Sphere && e.IsNatural
                                                && e.U1 - e.U0 >= 2 * Math.PI - 1e-9 && e.V1 - e.V0 >= Math.PI - 1e-9;
 
-        // Null where the centre's search can't stand for the pair (an edge of the other within the ball's reach): the pair
-        // is then searched over both, whose bound means something to a maker where the box's distance doesn't
+        // Null where the centre's search can't stand for the pair (an edge of the other inside the ball: the shapes cross,
+        // found apart), the pair then searched over both
         public static Outcome? Search(Element sphere, Element otherElement, bool sphereFirst, double limit, double tolerance)
         {
             Face other = otherElement.Face;
@@ -1290,8 +1293,9 @@ internal static partial class PairNearest
             Point3D c = ball.Location;
             double r = ball.Radius;
             // The point search takes a trimmed face's boundary to be no nearer than its limit, here limit + r: true of a
-            // boundary point outside the ball (its distance from the sphere, at least limit, plus r), so each edge's box must
-            // be outside it; a face that is its whole parameters' box isn't classified
+            // boundary point outside the ball (its distance from the sphere, at least limit, plus r), so each edge must be
+            // outside it: proved by its box, or else by the centre's distance from the edge (decision 10714); a face that is
+            // its whole parameters' box isn't classified
             var box = new Kerf.Engine.Geometry.Bounds.Box();
             Bounds.Add(other, ref box, useTriangulation: false);
             if (box.IsVoid)
@@ -1305,7 +1309,7 @@ internal static partial class PairNearest
                 {
                     var edgeBox = new Kerf.Engine.Geometry.Bounds.Box();
                     Bounds.Add(edge, ref edgeBox, useTriangulation: false);
-                    if (!edgeBox.IsVoid && Outside(edgeBox, c) < r)
+                    if (!edgeBox.IsVoid && Outside(edgeBox, c) < r && !Beyond(edge, c, r - tolerance))
                     {
                         return null;
                     }
@@ -1336,8 +1340,69 @@ internal static partial class PairNearest
             double lower = near.Proven ? Math.Min(best, (near.Nearest?.Distance ?? double.PositiveInfinity) - r) : Math.Max(0, near.Lower - r);
             bool proven = lower >= best - tolerance;
             lower = Math.Max(0, Math.Min(lower, best));
-            return sphereFirst ? new Outcome(onSphere, onOther, best, proven, lower)
-                               : new Outcome(onOther, onSphere, best, proven, lower);
+            // A whole sphere's every point is r from its centre: its seam and poles are covered as its inside is
+            return sphereFirst ? new Outcome(onSphere, onOther, best, proven, lower, CoversA: proven)
+                               : new Outcome(onOther, onSphere, best, proven, lower, CoversB: proven);
+        }
+
+        // Whether every point of the edge is at least reach from p, by branch and bound along it: a box of its run is no
+        // nearer than its middle's distance less its speed times its half-width, or than its cut poles' box; false where a
+        // point nearer is found, or where it doesn't settle
+        private static bool Beyond(in Edge edge, in Point3D p, double reach)
+        {
+            if (Element.Of(edge) is not { } e || e.OwnCurve is not { } curve)
+            {
+                return false;
+            }
+
+            var boxes = new PriorityQueue<(double T0, double T1), double>();
+            boxes.Enqueue((e.U0, e.U1), 0.0);
+            for (int count = 0; boxes.TryDequeue(out var box, out double below); count++)
+            {
+                if (below >= reach)
+                {
+                    return true;
+                }
+
+                if (count > 20000)
+                {
+                    return false;
+                }
+
+                double c = 0.5 * (box.T0 + box.T1), hw = 0.5 * (box.T1 - box.T0);
+                double d = curve.Value(c).DistanceTo(p);
+                if (d < reach)
+                {
+                    return false;
+                }
+
+                double lower = d - e.Over(box.T0, box.T1, 0, 0, out Point3D[]? poles).U * hw;
+                if (poles is { Length: > 0 })
+                {
+                    var hull = new Kerf.Engine.Geometry.Bounds.Box();
+                    foreach (Point3D q in poles)
+                    {
+                        hull.Add(q);
+                    }
+
+                    lower = Math.Max(lower, Outside(hull, p));
+                }
+
+                if (Math.Max(below, lower) >= reach)
+                {
+                    continue;
+                }
+
+                if (hw <= 1e-15 * (1 + Math.Abs(c)))
+                {
+                    return false;
+                }
+
+                boxes.Enqueue((box.T0, c), Math.Max(below, lower));
+                boxes.Enqueue((c, box.T1), Math.Max(below, lower));
+            }
+
+            return true;
         }
 
         private static double Outside(in Kerf.Engine.Geometry.Bounds.Box box, in Point3D p)

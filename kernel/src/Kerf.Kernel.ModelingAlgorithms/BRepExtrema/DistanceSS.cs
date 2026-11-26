@@ -10,6 +10,7 @@ using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -40,6 +41,7 @@ internal sealed class DistanceSS
     private readonly ExtAlgo _algo; //!< Extrema algo to be used to look for solutions
     private double _boxDistance; // Kerf: the distance between the shapes' boxes
     private double _unproven = double.PositiveInfinity; // Kerf: see UnprovenBelow
+    private bool _coversFirst, _coversSecond; // Kerf: see CoversFirst
 
     /// <summary>
     /// Computes the distance between two shapes (face, edge or vertex), starting from the distance
@@ -75,6 +77,15 @@ internal sealed class DistanceSS
     /// </summary>
     public double UnprovenBelow => _unproven;
 
+    /// <summary>
+    /// Kerf (decision 10711): whether what was proved of the pair holds for every point of the first (second) shape, its
+    /// boundary too: the pair set aside by its boxes' distance, or a search whose proof covers it (a whole sphere's).
+    /// </summary>
+    public bool CoversFirst => _coversFirst;
+
+    /// <summary>As <see cref="CoversFirst"/>, for the second shape.</summary>
+    public bool CoversSecond => _coversSecond;
+
     /// <summary>The solutions on the first shape (a copy).</summary>
     public IReadOnlyList<SolutionElem> Seq1Value() => ImmutableArrays.Own([.. _seqSolShape1]);
 
@@ -88,6 +99,10 @@ internal sealed class DistanceSS
     internal NCollection_Sequence<SolutionElem> InternalSeq2Value() => _seqSolShape2;
 
     //=================================================================================================
+
+    // Kerf (decision 10715): OCCT's (d < ref - eps) || |d - ref| < eps, which is d < ref + eps but for d = ref - eps exactly:
+    // a point on a line 1e-7 past its first vertex, with the deflection 1e-7, lost its foot to the vertex's distance
+    private static bool NoFurther(double d, double dstRef, double eps) => d < dstRef + eps;
 
     private static bool TRI_SOLUTION(NCollection_Sequence<SolutionElem> seqSol, in Point3D pt)
     {
@@ -592,7 +607,7 @@ internal sealed class DistanceSS
                         }
                         dstmin = Math.Sqrt(dstmin);
 
-                        if ((dstmin < dstRef - eps) || (Math.Abs(dstmin - dstRef) < eps))
+                        if (NoFurther(dstmin, dstRef, eps))
                         {
                             for (ii = 1; ii <= nbExtrema; ii++)
                             {
@@ -632,7 +647,7 @@ internal sealed class DistanceSS
                         double parameterOther = arrInterOther[i2];
                         Point3D pntOther = adaptorCurveOther.Value(parameterOther);
                         double dst = pnt.DistanceTo(pntOther);
-                        if ((dst < dstRef - eps) || (Math.Abs(dst - dstRef) < eps))
+                        if (NoFurther(dst, dstRef, eps))
                         {
                             if (mDstRef > dst)
                             {
@@ -680,6 +695,7 @@ internal sealed class DistanceSS
         _boxDistance = bbDist;
         if (bbDist - _dstRef > _eps)
         {
+            (_coversFirst, _coversSecond) = (true, true);
             // The Box-Box distance is greater than the start distance.
             // The solution cannot be improved further.
             return;
@@ -816,7 +832,7 @@ internal sealed class DistanceSS
         Point3D p2 = Tool.Pnt(s2);
 
         double dst = p1.DistanceTo(p2);
-        if ((dst < _dstRef - _eps) || (Math.Abs(dst - _dstRef) < _eps))
+        if (NoFurther(dst, _dstRef, _eps))
         {
             if (_dstRef > dst)
             {
@@ -844,35 +860,27 @@ internal sealed class DistanceSS
         }
 
         var ext = new ExtPC(s1, s2);
-        int nbExtrema = ext.IsDone ? ext.ExtCount : 0;
+        var feet = Feet(ext, s2, Tool.Pnt(s1));
+        int nbExtrema = feet.Count;
         if (nbExtrema > 0)
         {
             // Search minimum distance Dstmin
             int i;
-            double dstmin = ext.SquareDistance(1);
-            for (i = 2; i <= nbExtrema; i++)
-            {
-                double sDst = ext.SquareDistance(i);
-                if (sDst < dstmin)
-                {
-                    dstmin = sDst;
-                }
-            }
-            dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            double dstmin = feet.Min(f => f.Distance);
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 Point3D pt, p1 = Tool.Pnt(s1);
                 double epsP = global::Kerf.Engine.Foundation.Precision.PConfusion();
 
-                for (i = 1; i <= nbExtrema; i++)
+                for (i = 0; i < nbExtrema; i++)
                 {
-                    if (Math.Abs(dstmin - Math.Sqrt(ext.SquareDistance(i))) < _eps)
+                    if (Math.Abs(dstmin - feet[i].Distance) < _eps)
                     {
-                        pt = ext.Point(i);
+                        pt = feet[i].Point;
                         if (TRI_SOLUTION(seqSolShape2, pt))
                         {
                             // Check if the parameter does not correspond to a vertex
-                            double t = ext.Parameter(i);
+                            double t = feet[i].T;
                             if (!IsOnBoundary(s2, pt, t, epsP))
                             {
                                 if (_dstRef > dstmin)
@@ -890,6 +898,57 @@ internal sealed class DistanceSS
                 }
             }
         }
+    }
+
+    // Kerf (decision 10715): the extrema of a point's distance to an edge, each foot refined by Newton's method within the
+    // edge's run and kept only inside it. OCCT's extrema take a foot within their parameter tolerance of an end to be the
+    // end (a point on a spline edge 5.7e-8 from its vertex measured 5.7e-8, not 0), and keep a line's foot past its end by
+    // as much (a point 5e-8 beyond a line's end measured 0, its solution the vertex 5e-8 away). An end's own distance is
+    // the vertices' pair's, measured before; a point within a vertex's tolerance isn't on the edge for this, as the
+    // distance is the geometry's and the allowance (decision 10709) covers the tolerance's 1e-7
+    private static List<(double Distance, double T, Point3D Point)> Feet(ExtPC ext, in Edge edge, in Point3D p)
+    {
+        var feet = new List<(double, double, Point3D)>();
+        if (!ext.IsDone || ext.ExtCount == 0)
+        {
+            return feet;
+        }
+
+        var curve = new EdgeCurveAdaptor(edge);
+        Tool.Range(edge, out double first, out double last);
+        for (int i = 1; i <= ext.ExtCount; i++)
+        {
+            double t = ext.Parameter(i);
+            Point3D at = ext.Point(i);
+            double d = at.DistanceTo(p);
+            for (int k = 0; k < 20; k++)
+            {
+                curve.D2(Math.Clamp(t, first, last), out Point3D c, out Vector3D d1, out Vector3D d2);
+                var r = new Vector3D(p, c);
+                double g = r.Dot(d1), h = d1.Dot(d1) + r.Dot(d2);
+                if (!(h > 0))
+                {
+                    break;
+                }
+
+                double next = Math.Clamp(t - g / h, first, last);
+                Point3D q = curve.Value(next);
+                double dq = q.DistanceTo(p);
+                if (!(dq < d))
+                {
+                    break;
+                }
+
+                (t, at, d) = (next, q, dq);
+            }
+
+            if (t >= first && t <= last)
+            {
+                feet.Add((d, t, at));
+            }
+        }
+
+        return feet;
     }
 
     //=================================================================================================
@@ -916,7 +975,7 @@ internal sealed class DistanceSS
                 }
             }
             dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 double u, v;
                 Point3D pt, p1 = Tool.Pnt(s1);
@@ -980,6 +1039,14 @@ internal sealed class DistanceSS
             _modif = true;
             seqSolShape1.Append(Solution(outcome.Distance, a, s1));
             seqSolShape2.Append(Solution(outcome.Distance, b, s2));
+        }
+
+        if (outcome.Proven)
+        {
+            // The pair's shapes in the tool's own order: a face–edge pair is searched edge first
+            bool firstIsS1 = ReferenceEquals(seqSolShape1, _seqSolShape1);
+            _coversFirst |= firstIsS1 ? outcome.CoversA : outcome.CoversB;
+            _coversSecond |= firstIsS1 ? outcome.CoversB : outcome.CoversA;
         }
 
         if (!outcome.Proven)
@@ -1051,7 +1118,7 @@ internal sealed class DistanceSS
                 }
             }
             dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 Point3D pt1, pt2;
                 double epsP = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -1146,7 +1213,7 @@ internal sealed class DistanceSS
                 }
             }
             dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 double u, v;
                 double tol = Tool.Tolerance(s2);
@@ -1235,7 +1302,7 @@ internal sealed class DistanceSS
                     }
                     dstmin = Math.Sqrt(dstmin);
 
-                    if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+                    if (NoFurther(dstmin, _dstRef, _eps))
                     {
                         for (ii = 1; ii <= nbExtremaPF; ii++)
                         {
@@ -1302,7 +1369,7 @@ internal sealed class DistanceSS
                 }
             }
             dstmin = Math.Sqrt(dstmin);
-            if ((dstmin < _dstRef - _eps) || (Math.Abs(dstmin - _dstRef) < _eps))
+            if (NoFurther(dstmin, _dstRef, _eps))
             {
                 double tol1 = Tool.Tolerance(s1);
                 double tol2 = Tool.Tolerance(s2);

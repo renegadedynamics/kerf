@@ -44,6 +44,7 @@ internal sealed class DistanceShapeShape
     private bool _innerSol;
     private double _unprovenBelow = double.PositiveInfinity; // Kerf: see UnprovenBelow
     private readonly List<(Shape A, Shape B, double Lower)> _open = []; // Kerf: the pairs whose searches left a bound
+    private readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)> _measured = []; // Kerf: the pairs measured
     private double _eps;
     private Shape _shape1;
     private Shape _shape2;
@@ -105,13 +106,16 @@ internal sealed class DistanceShapeShape
         public readonly NCollection_Array1<NCollection_Sequence<SolutionElem>> Shape2;
         public readonly NCollection_Array1<double> Dist;
         public readonly List<(Shape A, Shape B, double Lower)>[] Open; // Kerf: each task's pairs left a bound (DistanceSS.UnprovenBelow)
+        public readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)>[] Measured; // Kerf: each task's pairs measured
 
         public ThreadSolution(int taskNum)
         {
             Open = new List<(Shape, Shape, double)>[taskNum];
+            Measured = new List<(Shape, Shape, bool, bool)>[taskNum];
             for (int i = 0; i < taskNum; i++)
             {
                 Open[i] = [];
+                Measured[i] = [];
             }
 
             Shape1 = new NCollection_Array1<NCollection_Sequence<SolutionElem>>(0, taskNum - 1);
@@ -176,7 +180,7 @@ internal sealed class DistanceShapeShape
                     Point3D point2 = Tool.Pnt(vertex2);
                     double dist = point1.DistanceTo(point2);
                     {
-                        if (dist < Solution.Dist[index] - Eps)
+                        if (dist <= Solution.Dist[index] - Eps) // Kerf (decision 10715): OCCT's <, which with the else below lost d = ref - eps
                         {
                             var sol1 = new SolutionElem(dist, point1, SupportType.IsVertex, vertex1);
                             var sol2 = new SolutionElem(dist, point2, SupportType.IsVertex, vertex2);
@@ -252,7 +256,7 @@ internal sealed class DistanceShapeShape
         for (int i = 0; i < functor.Solution.Dist.Length(); ++i)
         {
             double dist = functor.Solution.Dist[i];
-            if (dist < _distRef - _eps)
+            if (dist <= _distRef - _eps) // Kerf (decision 10715): as above
             {
                 _solutionsShape1.Clear();
                 _solutionsShape2.Clear();
@@ -326,10 +330,12 @@ internal sealed class DistanceShapeShape
                     Solution.Open[index].Add((shape1, shape2, distTool.UnprovenBelow));
                 }
 
+                Solution.Measured[index].Add((shape1, shape2, distTool.CoversFirst, distTool.CoversSecond));
+
                 double dist = distTool.DistValue();
                 if (distTool.IsDone)
                 {
-                    if (dist < Solution.Dist[index] - Eps)
+                    if (dist <= Solution.Dist[index] - Eps) // Kerf (decision 10715): OCCT's <, which with the else below lost d = ref - eps
                     {
                         Solution.Shape1[index].Clear();
                         Solution.Shape2[index].Clear();
@@ -565,8 +571,9 @@ internal sealed class DistanceShapeShape
         for (int i = 0; i < functor.Solution.Dist.Length(); ++i)
         {
             _open.AddRange(functor.Solution.Open[i]);
+            _measured.AddRange(functor.Solution.Measured[i]);
             double dist = functor.Solution.Dist[i];
-            if (dist < _distRef - _eps)
+            if (dist <= _distRef - _eps) // Kerf (decision 10715): as above
             {
                 _solutionsShape1.Clear();
                 _solutionsShape2.Clear();
@@ -821,6 +828,7 @@ internal sealed class DistanceShapeShape
         _innerSol = false;
         _unprovenBelow = double.PositiveInfinity;
         _open.Clear();
+        _measured.Clear();
         _solutionsShape1.Clear();
         _solutionsShape2.Clear();
 
@@ -978,10 +986,13 @@ internal sealed class DistanceShapeShape
     }
 
     // Kerf (decision 10711): the least bound left by a pair's search, of the pairs it can't be discharged from. A pair inside
-    // another of the shapes' pairs (an edge of a face, a vertex of an edge or a face) is no nearer than that pair; where
-    // that pair settled (searched to the end, in closed form, or set aside as further than the distance), so does it. A
-    // sphere's seam against a groove whose whole torus comes nearer than the face does, say, is no nearer than the sphere
-    // is, which is settled in closed form. Vertices don't discharge: their distances to edges aren't searched
+    // another of the shapes' pairs (an edge of a face, a vertex of an edge or a face) is no nearer than that pair, but a
+    // pair's proof mostly covers only the points inside its shapes, their boundaries' pairs (the very pairs inside it)
+    // being measured apart: so it discharges a pair inside it only on a side its proof covers wholly. That is a side of a
+    // pair set aside, or never measured, as further than the distance its task had found (its boxes' distance bounds
+    // every point), or a whole sphere's, whose closed form holds for every point r from its centre, seam and poles too.
+    // The race's ball above its groove: the sphere's seam against the groove is discharged by the sphere's face, settled
+    // in closed form. Vertices don't discharge: their distances to edges aren't searched
     private double Unsettled()
     {
         double least = double.PositiveInfinity;
@@ -994,6 +1005,12 @@ internal sealed class DistanceShapeShape
         foreach (var (a, b, _) in _open)
         {
             open.Add((a, b));
+        }
+
+        var measured = new Dictionary<(Shape, Shape), (bool A, bool B)>(PairHasher.Instance);
+        foreach (var (a, b, ca, cb) in _measured)
+        {
+            measured[(a, b)] = (ca, cb);
         }
 
         var up1 = Ancestors(_shape1);
@@ -1016,8 +1033,15 @@ internal sealed class DistanceShapeShape
             {
                 foreach (Shape c2 in Containing(b, up2))
                 {
-                    bool same = ShapeHasher.Instance.Equals(c1, a) && ShapeHasher.Instance.Equals(c2, b);
-                    if (!same && c1.Type != ShapeType.Vertex && c2.Type != ShapeType.Vertex && !open.Contains((c1, c2)))
+                    bool sameA = ShapeHasher.Instance.Equals(c1, a), sameB = ShapeHasher.Instance.Equals(c2, b);
+                    if (sameA && sameB || c1.Type == ShapeType.Vertex || c2.Type == ShapeType.Vertex || open.Contains((c1, c2)))
+                    {
+                        continue;
+                    }
+
+                    // Not measured: set aside by its boxes, every point covered
+                    var (coversA, coversB) = measured.TryGetValue((c1, c2), out var covers) ? covers : (true, true);
+                    if ((sameA || coversA) && (sameB || coversB))
                     {
                         return true;
                     }

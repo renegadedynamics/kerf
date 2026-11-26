@@ -288,7 +288,12 @@ internal static partial class PairNearest
 
         Outcome near = q.Distance < p.Distance && q.OnA is not null || p.OnA is null && q.OnA is not null ? q : p;
         bool proven = p.Proven || q.Proven;
-        return near with { Proven = proven, Lower = proven ? near.Distance : Math.Min(near.Distance, Math.Max(p.Lower, q.Lower)) };
+        // A side is covered only by a proof that covers it
+        return near with
+        {
+            Proven = proven, Lower = proven ? near.Distance : Math.Min(near.Distance, Math.Max(p.Lower, q.Lower)),
+            CoversA = p.Proven && p.CoversA || q.Proven && q.CoversA, CoversB = p.Proven && p.CoversB || q.Proven && q.CoversB,
+        };
     }
 
     private static Outcome? Forms(Element a, Element b, in Shape sa, in Shape sb, double limit, double tolerance)
@@ -483,7 +488,8 @@ internal static partial class PairNearest
 
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
-        return edgeFirst ? new Outcome(onEdge, onFace, best, proven, low) : new Outcome(onFace, onEdge, best, proven, low);
+        // The face's own distance, its boundary too, over the edge's whole run: the proof covers both (decision 10711)
+        return edgeFirst ? new Outcome(onEdge, onFace, best, proven, low, proven, proven) : new Outcome(onFace, onEdge, best, proven, low, proven, proven);
     }
 
     // Points and circles whose hull holds a face's edges: a line's ends, a circle's whole, a B-spline's or Bézier's poles;
@@ -621,7 +627,8 @@ internal static partial class PairNearest
 
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
-        return tubeFirst ? new Outcome(onTube, onOther, best, proven, low) : new Outcome(onOther, onTube, best, proven, low);
+        // The other's whole (or own) distance over the tube's whole parameters: the proof covers both (decision 10711)
+        return tubeFirst ? new Outcome(onTube, onOther, best, proven, low, proven, proven) : new Outcome(onOther, onTube, best, proven, low, proven, proven);
     }
 
     // A natural cylinder face against a plane face along its axis. Their least is at a boundary (an edge's pair, measured
@@ -698,9 +705,11 @@ internal static partial class PairNearest
         double r = ball.Radius;
         Vertex centre = new MakeVertex(c).InternalVertex();
         var feet = new List<(Point3D Foot, double U, double V)>();
+        bool done;
         if (other.IsFace)
         {
             var ext = new ExtPF(centre, ShapeCasts.Face(otherShape));
+            done = ext.IsDone;
             for (int i = 1; ext.IsDone && i <= ext.ExtCount; i++)
             {
                 ext.Parameter(i, out double u, out double v);
@@ -710,10 +719,42 @@ internal static partial class PairNearest
         else
         {
             var ext = new ExtPC(centre, ShapeCasts.Edge(otherShape));
+            done = ext.IsDone;
             for (int i = 1; ext.IsDone && i <= ext.ExtCount; i++)
             {
                 feet.Add((ext.Point(i), ext.Parameter(i), 0));
             }
+        }
+
+        // A face whose own distance is in closed form (a natural cylinder or cone all the way round): the pair outright, its
+        // boundary too
+        if (other.IsFace && Barrel(other, c) is { } own)
+        {
+            if (own.Distance < r - tolerance)
+            {
+                // The face comes inside the ball: crossing, found apart
+                return new Outcome(null, null, limit, false, 0);
+            }
+
+            double gap = Math.Abs(own.Distance - r);
+            if (gap >= limit - tolerance || own.Distance <= 1e-300)
+            {
+                return new Outcome(null, null, limit, true, limit, true, true);
+            }
+
+            Point3D onBall = c.Translated(new Vector3D(c, own.Foot) / own.Distance * r);
+            global::Kerf.Engine.Geometry.ElSLib.Parameters(ball, onBall, out double bu, out double bv);
+            var fs = new Foot(Period(bu, sphere.U0), bv, onBall);
+            var fo = new Foot(own.U, own.V, own.Foot);
+            return sphereFirst ? new Outcome(fs, fo, gap, true, gap, true, true) : new Outcome(fo, fs, gap, true, gap, true, true);
+        }
+
+        // Where the extrema aren't worked out (a centre on a cone's, cylinder's or torus's axis, whose nearest points are a
+        // whole circle), the whole surface's nearest, if inside the face: no point of the face is nearer
+        if (!done && Closest(other, c) is { } whole && Inside(other, whole.U, whole.V))
+        {
+            feet.Add((whole.Foot, whole.U, whole.V));
+            done = true;
         }
 
         // A bound below every point of the other: its whole surface's or curve's distance from the centre, less r
@@ -722,15 +763,17 @@ internal static partial class PairNearest
         Foot? onSphere = null, onOther = null;
         foreach (var (foot, u, v) in feet)
         {
+            // A foot within the tolerance inside the sphere is a touch, |d - r| apart; further inside, the faces cross
+            // (inside, below), found apart
             double d = foot.DistanceTo(c);
-            if (d <= r || d - r >= best - tolerance)
+            if (d < r - tolerance || d <= 1e-300 || Math.Abs(d - r) >= best - tolerance)
             {
                 continue;
             }
 
             Point3D at = c.Translated(new Vector3D(c, foot) / d * r);
             global::Kerf.Engine.Geometry.ElSLib.Parameters(ball, at, out double su, out double sv);
-            (best, onSphere, onOther) = (d - r, new Foot(Period(su, sphere.U0), sv, at), new Foot(u, v, foot));
+            (best, onSphere, onOther) = (Math.Abs(d - r), new Foot(Period(su, sphere.U0), sv, at), new Foot(u, v, foot));
         }
 
         // The other's points inside the ball, if any, are its crossing (looked for after) or a farthest pair, not settled.
@@ -739,10 +782,12 @@ internal static partial class PairNearest
         // inside only if such an extremum is, or a vertex of its boundary is (the boundary then all inside)
         bool inside = feet.Any(f => f.Foot.DistanceTo(c) < r - tolerance)
                       || otherShape.Explore<Vertex>().Any(v => Tool.Pnt(v).DistanceTo(c) < r - tolerance);
-        bool proven = !inside;
+        // Nothing is proved where the closed forms weren't worked out
+        bool proven = done && !inside;
         lower = Math.Max(0, Math.Min(best, lower));
-        return sphereFirst ? new Outcome(onSphere, onOther, best, proven, proven ? best : lower)
-                           : new Outcome(onOther, onSphere, best, proven, proven ? best : lower);
+        // A whole sphere's every point is r from its centre: its seam and poles are covered as its inside is
+        return sphereFirst ? new Outcome(onSphere, onOther, best, proven, proven ? best : lower, CoversA: proven)
+                           : new Outcome(onOther, onSphere, best, proven, proven ? best : lower, CoversB: proven);
     }
 
     // A curve the search runs along, and the radius of the tube about it: a cylinder's axis over its face's heights, a
@@ -903,6 +948,11 @@ internal static partial class PairNearest
     // sides are as near (see Bending), and bends down no more than the whole surface
     private static Near? Barrel(Element x, in Point3D p)
     {
+        if (x.IsFace && x.Analytic?.GetType() == SurfaceKind.Cone && x.IsNatural && x.U1 - x.U0 >= 2 * Math.PI - 1e-12)
+        {
+            return Frustum(x, p);
+        }
+
         if (!x.IsFace || x.Analytic?.GetType() != SurfaceKind.Cylinder || !x.IsNatural)
         {
             return null;
@@ -936,6 +986,30 @@ internal static partial class PairNearest
         }
 
         return best;
+    }
+
+    // A cone's face all the way round between two of its lines' parameters: its own distance, in the point's meridian
+    // half-plane its distance from the segment of the cone's line between them (the far half-plane's is no nearer). The
+    // whole cone runs on past its apex, which a ball over a pointed tip's apex would be measured to
+    private static Near Frustum(Element x, in Point3D p)
+    {
+        Cone3D co = x.Analytic!.Cone();
+        var axis = new Axis3D(co.Location, co.Axis.Direction);
+        var (z, radial, rho) = Cylindrical(axis, p);
+        Vector3D dir = rho > 1e-300 ? radial / rho : new Vector3D(co.XAxis.Direction);
+        (double R, double Z) Meridian(double v)
+        {
+            var (zz, _, rr) = Cylindrical(axis, global::Kerf.Engine.Geometry.ElSLib.Value(x.U0, v, co));
+            return (rr, zz);
+        }
+
+        var (a, b) = (Meridian(x.V0), Meridian(x.V1));
+        double dr = b.R - a.R, dz = b.Z - a.Z, length = dr * dr + dz * dz;
+        double t = length > 0 ? Math.Clamp(((rho - a.R) * dr + (z - a.Z) * dz) / length, 0, 1) : 0;
+        double fr = a.R + t * dr, fz = a.Z + t * dz;
+        Point3D f = co.Location.Translated(new Vector3D(co.Axis.Direction) * fz).Translated(dir * fr);
+        global::Kerf.Engine.Geometry.ElSLib.Parameters(co, f, out double u, out _);
+        return new Near(Math.Sqrt((rho - fr) * (rho - fr) + (z - fz) * (z - fz)), f, rho > 1e-300 ? Period(u, x.U0) : x.U0, x.V0 + t * (x.V1 - x.V0));
     }
 
     // A plane face's distance from points: the foot's height where it is inside, else the nearest of its edges
@@ -1150,9 +1224,11 @@ internal static partial class PairNearest
 
         return Done(unsettled >= best - Math.Max(tolerance, Share * best), Math.Max(0, Math.Min(unsettled, best)));
 
+        // Its bounds are the whole other's distance (or the face's own, its boundary too) from every point within r of
+        // the core's whole run: the proof covers both, boundaries and all (decision 10711)
         Outcome Done(bool proven, double lowerBound) => coreFirst
-            ? new Outcome(onCore, onOther, best, proven, proven ? best : lowerBound)
-            : new Outcome(onOther, onCore, best, proven, proven ? best : lowerBound);
+            ? new Outcome(onCore, onOther, best, proven, proven ? best : lowerBound, proven, proven)
+            : new Outcome(onOther, onCore, best, proven, proven ? best : lowerBound, proven, proven);
     }
 
     // Whether the other's distance from the core's points is the same all along the core
@@ -1167,6 +1243,7 @@ internal static partial class PairNearest
             {
                 SurfaceKind.Plane => Math.Abs(d.Dot(new Vector3D(s.Plane().Axis.Direction))) < parallel,
                 SurfaceKind.Cylinder => Math.Abs(Math.Abs(d.Dot(new Vector3D(s.Cylinder().Axis.Direction))) - 1) < parallel,
+                SurfaceKind.Cone => AlongGenerator(core, line, other),
                 _ => false,
             };
         }
@@ -1193,6 +1270,29 @@ internal static partial class PairNearest
         }
 
         return false;
+    }
+
+    // A line in a plane through a cone's axis, at the cone's angle to it (a cone's seam inside a coaxial cone: a taper in
+    // its taper, a pointed pin in its drill's point): in the meridian it runs along the generator, its distance from the
+    // cone the same all along, so long as it keeps to one side of the axis; checked at its ends and middle as well
+    private static bool AlongGenerator(Core core, Line3D line, Element cone)
+    {
+        Cone3D co = cone.Analytic!.Cone();
+        var a = new Vector3D(co.Axis.Direction);
+        var d = new Vector3D(line.Direction);
+        var offAxis = new Vector3D(co.Location, line.Location);
+        if (Math.Abs(d.Crossed(a).Dot(offAxis)) > 1e-12 * (1 + offAxis.Magnitude)
+            || Math.Abs(Math.Abs(d.Dot(a)) - Math.Cos(co.SemiAngle)) > 1e-12)
+        {
+            return false;
+        }
+
+        double f0 = Closest(cone, core.Point(core.T0))!.Value.Distance, f1 = Closest(cone, core.Point(core.T1))!.Value.Distance,
+               fm = Closest(cone, core.Point(0.5 * (core.T0 + core.T1)))!.Value.Distance;
+        double scale = 1e-9 * (1 + Math.Abs(f0));
+        var (_, r0, rho0) = Cylindrical(co.Axis, core.Point(core.T0));
+        var (_, r1, rho1) = Cylindrical(co.Axis, core.Point(core.T1));
+        return Math.Abs(f1 - f0) < scale && Math.Abs(fm - f0) < scale && rho0 > 0 && rho1 > 0 && r0.Dot(r1) > 0;
     }
 
     // Two cylinders: their sides are at least as far apart as their axes' segments less both radii (or, one inside the
