@@ -136,6 +136,7 @@ public class PairDistanceSearchTests
         Solid b = Primitives.Box(10, 10, 10, new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1))).Value.Shape;
         DistanceResult result = a.Distance(b).Value;
         Assert.Equal(distance, result.Value, 9);
-        Assert.Equal(Math.Max(DistanceOptions.Default.Deflection, 1e-7), result.Allowance, 15);
+        // Twice the classifier's margin, as two solids were classified against each other (the boxes' 1e-7)
+        Assert.Equal(2e-7, result.Allowance, 15);
     }
 }

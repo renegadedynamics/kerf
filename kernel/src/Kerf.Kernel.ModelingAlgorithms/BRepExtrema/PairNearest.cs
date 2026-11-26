@@ -85,6 +85,36 @@ internal static partial class PairNearest
     }
 
     /// <summary>
+    /// Kerf (decision 11305, as the review of it amended): of the pairs <see cref="IsLeft"/> leaves to OCCT, those whose
+    /// extrema OCCT finds by an iteration, not a closed form: two circles neither coplanar nor coaxial (Extrema_ExtCC's
+    /// iterative solver), proved only to the search's share, as nothing bounds how near the iteration came.
+    /// </summary>
+    public static bool IsIterativeLeft(in Shape a, in Shape b)
+    {
+        if (a.Type != ShapeType.Edge || b.Type != ShapeType.Edge)
+        {
+            return false;
+        }
+
+        var ca = new EdgeCurveAdaptor(ShapeCasts.Edge(a));
+        var cb = new EdgeCurveAdaptor(ShapeCasts.Edge(b));
+        if (ca.GetType() != CurveKind.Circle || cb.GetType() != CurveKind.Circle)
+        {
+            return false;
+        }
+
+        Circle3D x = ca.Circle(), y = cb.Circle();
+        var nx = new Vector3D(x.Axis.Direction);
+        var ny = new Vector3D(y.Axis.Direction);
+        bool parallel = Math.Abs(Math.Abs(nx.Dot(ny)) - 1) < 1e-12;
+        var between = new Vector3D(x.Location, y.Location);
+        // Coplanar: parallel axes and the centres in one plane; coaxial: parallel axes through both centres
+        bool coplanar = parallel && Math.Abs(between.Dot(nx)) <= 1e-12 * (1 + between.Magnitude);
+        bool coaxial = parallel && between.Crossed(nx).Magnitude <= 1e-12 * (1 + between.Magnitude);
+        return !coplanar && !coaxial;
+    }
+
+    /// <summary>
     /// Searches the pair for points nearer than <paramref name="limit"/> (a distance already found, to this pair or
     /// another, and no greater than the distance of either's boundary from the other), to within
     /// <paramref name="tolerance"/>. The distance between the shapes' boxes, <paramref name="boxDistance"/>, is the bound

@@ -41,4 +41,18 @@ public class InsideDistanceTests
         Assert.Equal(expected, result.Value.Value, 12);
         Assert.False(result.Value.IsInnerSolution);
     }
+
+    // The review's nit (decision 11305): a vertex 1.1e-7 inside a box at its corner or edge is within the classifier's
+    // margin of them, on the boundary to it, and reads as its distance to the boundary where 0 is right; the allowance
+    // covers that
+    [Theory]
+    [InlineData(1.1e-7, 1.1e-7, 1.1e-7)]
+    [InlineData(5, 1.1e-7, 1.1e-7)]
+    [InlineData(5, 5, 1.1e-7)]
+    public void A_vertex_inside_by_the_models_tolerance_is_within_the_allowance_of_0(double x, double y, double z)
+    {
+        Solid box = Primitives.Box(10, 10, 10).Value.Shape;
+        DistanceResult result = box.Distance(Vertex.At(new Point3D(x, y, z))).Value;
+        Assert.True(result.Value <= result.Allowance, $"{result.Value} with an allowance of {result.Allowance}");
+    }
 }

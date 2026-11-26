@@ -75,10 +75,13 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   returned, which is real, and `lower` the least it may be (decision 10602). An edge's or face's distance to a face is
   OCCT's, not searched (decision 10605).
 - `Allowance` is how far below `Value` the least distance may be, as the method that settled it proves (decision
-  11305): the deflection (at least 1e-7) where the near pairs are settled in closed form (two planes, a line or circle
-  against a plane, cylinder or sphere, a whole sphere, cylinders by their axes, coaxial cylinders and cones, a point
-  against a face), up to a thousandth of the value where a search proves only that (free-form faces, spline edges, a
-  distance reached all along a curve). A Ø5.6 pin in a Ø6 hole: 0.2, allowance 1e-7.
+  11305): the deflection (at least 1e-7) where the near pairs are settled in closed form (two planes; lines and circles
+  but two skew circles; a line or circle against a plane, cylinder or sphere, a line not parallel to a plane by its
+  ends; a whole sphere; cylinders by their axes; coaxial cylinders and cones, and a cone a plane can't face; a point
+  against a face), at least twice the classifier's margin (2e-7) where a solid was classified against, and up to a
+  thousandth of the value where a pair is proved only to that share (free-form faces, spline edges, a cone against most
+  things, two skew circles, whose extrema OCCT iterates to, a distance reached all along a curve). A Ø5.6 pin in a Ø6
+  hole: 0.2, allowance 2e-7.
 - A vertex of one shape inside a solid makes the distance 0, `IsInnerSolution` true, and the vertex the solution. OCCT
   classifies the vertices with a tolerance of 0.001, so one up to that far inside was given its distance to the
   boundary, up to 0.00099; a vertex within 0.001 of the boundary is now classified again at the model's tolerance

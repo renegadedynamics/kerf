@@ -442,7 +442,7 @@ public static class MeasureOperations
         {
             calc.Perform(indicator.Start());
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException)
+        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException || e is InexactFitException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<DistanceResult>.Failure(OperationDiagnostics.FromException(e));
@@ -475,6 +475,15 @@ public static class MeasureOperations
         double share = Math.Max(tolerance, AllowanceShare * calc.Value());
         double floor = Math.Min(calc.ProvedFloor, calc.UnprovenBelow);
         double allowance = double.IsFinite(floor) ? Math.Min(share, Math.Max(tolerance, calc.Value() - floor)) : tolerance;
+        // Kerf (decision 11305, the review's nit): a vertex inside a solid by no more than the classifier's margin (the
+        // model's tolerance, or an edge's or vertex's own, within which the point is on it) reads as its distance to the
+        // boundary, up to about that margin, where 0 is right: the allowance covers it, twice over, wherever a solid was
+        // classified against and no point was found inside
+        if (!calc.InnerSolution() && (IsSolid(a) || IsSolid(b)))
+        {
+            double margin = Math.Max(Tolerances.Confusion, Math.Max(SolidMargin(a), SolidMargin(b)));
+            allowance = Math.Max(allowance, 2 * margin);
+        }
         var result = new DistanceResult
         {
             Value = calc.Value(), Solutions = ordered, IsInnerSolution = calc.InnerSolution(), Allowance = allowance,
@@ -502,6 +511,13 @@ public static class MeasureOperations
 
         return result;
     }
+
+    private static bool IsSolid(in Shape s) => s.Type is ShapeType.Solid or ShapeType.CompSolid;
+
+    // The largest tolerance of a solid's vertices and edges, the classifier's margin for a point on them; 0 for another shape
+    private static double SolidMargin(in Shape s) => IsSolid(s)
+        ? Math.Max(global::Kerf.Engine.Topology.Brep.Tool.MaxTolerance(s, ShapeType.Vertex), global::Kerf.Engine.Topology.Brep.Tool.MaxTolerance(s, ShapeType.Edge))
+        : 0;
 
     private static SupportKind Kind(SupportType type) => type switch
     {

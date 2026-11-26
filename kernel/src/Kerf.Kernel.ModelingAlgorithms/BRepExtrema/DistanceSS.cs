@@ -1039,6 +1039,12 @@ internal sealed class DistanceSS
     {
         if (PairNearest.IsLeft(s1, s2))
         {
+            // Kerf (decision 11305): OCCT's iterative extrema of two skew circles are proved only to the share, where the
+            // pair's box is near enough to matter
+            if (_boxDistance < _dstRef && PairNearest.IsIterativeLeft(s1, s2))
+            {
+                _provedFloor = Math.Min(_provedFloor, Math.Max(_boxDistance, _dstRef - Math.Max(_eps, PairNearest.Share * _dstRef)));
+            }
             return;
         }
 
