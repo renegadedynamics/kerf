@@ -74,6 +74,12 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   the warning `measurement.distance-unproven` (`MeasureOperations.DistanceUnproven`), its value `found` the distance
   returned, which is real, and `lower` the least it may be (decision 10602). An edge's or face's distance to a face is
   OCCT's, not searched (decision 10605).
+- A vertex of one shape inside a solid makes the distance 0, `IsInnerSolution` true, and the vertex the solution. OCCT
+  classifies the vertices with a tolerance of 0.001, so one up to that far inside was given its distance to the
+  boundary, up to 0.00099; a vertex within 0.001 of the boundary is now classified again at the model's tolerance
+  (1e-7, or an edge's or vertex's own where the point is within it), and inside by more is inside (decision 11302).
+  One the classifier can't decide there gives its distance with `measurement.distance-unproven`, `lower` 0: the shapes
+  may overlap.
 - An area or volume with a `Tolerance` (the default, 1e-6) is right to it on every face: each face that isn't a plane,
   cylinder, cone, sphere or torus is integrated again ten times finer and the finer kept where they differ by more than the tolerance (or 1e-10, where that's finer), and the
   integration breaks at the surface's spans (an offset's, extrusion's or revolution's basis's too) and where a boundary

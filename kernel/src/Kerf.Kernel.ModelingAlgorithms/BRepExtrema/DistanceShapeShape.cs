@@ -43,6 +43,7 @@ internal sealed class DistanceShapeShape
     private readonly NCollection_Sequence<SolutionElem> _solutionsShape2 = new();
     private bool _innerSol;
     private double _unprovenBelow = double.PositiveInfinity; // Kerf: see UnprovenBelow
+    private bool _insideUndecided; // Kerf: see InsideUndecided
     private readonly List<(Shape A, Shape B, double Lower)> _open = []; // Kerf: the pairs whose searches left a bound
     private readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)> _measured = []; // Kerf: the pairs measured
     private double _eps;
@@ -601,6 +602,13 @@ internal sealed class DistanceShapeShape
     /// </summary>
     public double UnprovenBelow => _unprovenBelow;
 
+    /// <summary>
+    /// Kerf (decision 11302): a vertex of one shape within 0.001 of a solid's boundary couldn't be classified in that
+    /// solid at the model's tolerance, so it may be inside and the distance 0. Read only where <see cref="InnerSolution"/>
+    /// is false: an inner point found elsewhere decides it.
+    /// </summary>
+    public bool InsideUndecided => _insideUndecided;
+
     //=================================================================================================
 
     /// <summary>An empty tool.</summary>
@@ -688,6 +696,7 @@ internal sealed class DistanceShapeShape
         public double DistRef;
         public volatile bool InnerSol;
         public volatile bool IsDone;
+        public volatile bool Undecided; // Kerf (decision 11302): a vertex near the boundary couldn't be classified
         public object? Mutex;
 
         public TreatmentFunctor(NCollection_Array1<NCollection_Array1<Shape>> arrayOfArrays,
@@ -733,7 +742,23 @@ internal sealed class DistanceShapeShape
                 Vertex vertex = ShapeCasts.Vertex(ArrayOfArrays.Value(index).Value(i));
                 Point3D pnt = Tool.Pnt(vertex);
                 classifier.Perform(pnt, tolerance);
-                if (classifier.State() == In)
+                Containment state = classifier.State();
+                if (state == On)
+                {
+                    // Kerf (decision 11302): at OCCT's tolerance a vertex up to 0.001 inside is on the boundary, and the
+                    // distance went on to the boundary, up to 0.001 where 0 is right. Such a vertex is classified again
+                    // at the model's tolerance: inside by more is inside. One the classifier can't decide there may be
+                    // inside, so the distance isn't proved, and it says so rather than failing a distance it once gave
+                    classifier.Perform(pnt, global::Kerf.Engine.Foundation.Precision.Confusion());
+                    state = classifier.StateOrUnknown();
+                    if (state == Unknown)
+                    {
+                        Undecided = true;
+                        continue;
+                    }
+                }
+
+                if (state == In)
                 {
                     if (Mutex is not null)
                     {
@@ -812,6 +837,7 @@ internal sealed class DistanceShapeShape
         _distRef = functor.DistRef;
         _innerSol = functor.InnerSol;
         _isDone = functor.IsDone;
+        _insideUndecided |= functor.Undecided;
 
         return scope.More();
     }
@@ -826,6 +852,7 @@ internal sealed class DistanceShapeShape
     {
         _isDone = false;
         _innerSol = false;
+        _insideUndecided = false;
         _unprovenBelow = double.PositiveInfinity;
         _open.Clear();
         _measured.Clear();

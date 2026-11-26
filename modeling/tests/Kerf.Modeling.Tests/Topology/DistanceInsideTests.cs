@@ -1,0 +1,113 @@
+// Kernel decision 11302: a point just inside a solid is no distance from it. OCCT classifies the other shape's vertices
+// in the solid with a tolerance of 0.001, so a point up to that far inside was on the boundary to it and was given its
+// distance to the boundary, up to 0.00099, with no warning: the review's 29 of 43 points just inside a revolution of a
+// rational spline and 4 of 6 just inside a box. A caller that tests a distance above 0, or at most 1e-5, misread them.
+namespace Kerf.Modeling.Tests.Topology;
+
+using Kerf.Measurement;
+using Kerf.Modeling;
+
+public class DistanceInsideTests
+{
+    // The review's solid: a cubic with weights 1, 20, 1, 20, 1 from the axis back to it in the XZ plane, closed by the
+    // axis, turned a whole turn about Z
+    private static Solid Revolution()
+    {
+        Point3D[] poles = [new(0, 0, 0), new(4, 0, 0.2), new(0.3, 0, 3), new(5, 0, 5), new(0, 0, 6)];
+        var spline = Edge.MakeBSpline(poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]);
+        return Solid.Revolve(Wire.Make([spline, Edge.MakeLine(poles[^1], poles[0])]), 360, Axis.Z);
+    }
+
+    // Points off the revolved face along its normal, at each depth in turn, at parameters drawn from a fixed seed: inside
+    // and outside, told apart by a point 0.05 along the same line, well clear of the face (the normal's sense isn't known)
+    private static List<(Point3D Inside, Point3D Outside, double Depth)> Near(Solid solid, Face face, int count, int seed)
+    {
+        var random = new Random(seed);
+        var surface = face.AsSurface();
+        var (u0, u1, v0, v1) = face.UVBounds();
+        var points = new List<(Point3D, Point3D, double)>();
+        for (int guard = 0; points.Count < count && guard < count * 10; guard++)
+        {
+            double u = u0 + random.NextDouble() * (u1 - u0), v = v0 + random.NextDouble() * (v1 - v0);
+            SurfaceDerivatives d = surface.Derivatives(u, v, 1);
+            Vector3D n = d.DU.Crossed(d.DV);
+            if (n.Magnitude < 1e-9)
+                continue;
+            n /= n.Magnitude;
+            Point3D at = surface.Evaluate(u, v);
+            if (solid.IsInside(at.Translated(n * 0.05)) == solid.IsInside(at.Translated(n * -0.05)))
+                continue;
+            if (solid.IsInside(at.Translated(n * 0.05)))
+                n = -n;
+            double depth = Depths[points.Count % Depths.Length];
+            points.Add((at.Translated(n * -depth), at.Translated(n * depth), depth));
+        }
+        return points;
+    }
+
+    private static readonly double[] Depths = [1e-6, 1e-5, 1e-4, 5e-4, 9e-4, 2e-3];
+
+    [Fact]
+    public void Points_just_inside_a_revolution_are_no_distance_from_it()
+    {
+        // The review's sampling found 43 points, of which OCCT's classification gave 29 their distance to the face
+        Solid solid = Revolution();
+        Face side = solid.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        var points = Near(solid, side, 60, 60);
+        Assert.True(points.Count >= 50, $"{points.Count} points");
+        foreach (var (p, _, depth) in points)
+        {
+            Result<DistanceResult> result = MeasureOperations.Distance(solid, Vertex.Make(p));
+            Assert.Empty(result.Diagnostics);
+            Assert.True(result.Value.Value == 0 && result.Value.IsInnerSolution, $"({p.X:R}, {p.Y:R}, {p.Z:R}), {depth} inside, is given {result.Value.Value:R}");
+        }
+    }
+
+    [Fact]
+    public void Points_just_outside_a_revolution_keep_their_distance()
+    {
+        Solid solid = Revolution();
+        Face side = solid.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        var points = Near(solid, side, 60, 61);
+        Assert.True(points.Count >= 50, $"{points.Count} points");
+        foreach (var (_, p, depth) in points)
+        {
+            Result<DistanceResult> result = MeasureOperations.Distance(solid, Vertex.Make(p));
+            Assert.False(result.Value.IsInnerSolution);
+            Assert.Equal(depth, result.Value.Value, 9);
+        }
+    }
+
+    [Theory]
+    // The review's box points: 0.0001, 0.0005 and 0.00099 above its floor, and 0.0001 in from a corner were given those
+    // distances; a point 1e-6 in was within the review's allowance, and one 0.0011 in was already inside
+    [InlineData(5, 5, 1e-6)]
+    [InlineData(5, 5, 1e-4)]
+    [InlineData(5, 5, 5e-4)]
+    [InlineData(5, 5, 9.9e-4)]
+    [InlineData(5, 5, 1.1e-3)]
+    [InlineData(1e-4, 1e-4, 1e-4)]
+    public void Points_just_inside_a_box_are_no_distance_from_it(double x, double y, double z)
+    {
+        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeBox(10, 10, 10), Vertex.Make(new Point3D(x, y, z)));
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(0, result.Value.Value);
+        Assert.True(result.Value.IsInnerSolution);
+    }
+
+    [Theory]
+    // A box sitting on another, sunk into it, touching or a gap above: sunk is inside, touching on its face, apart by the gap
+    [InlineData(-5e-4, 0, true)]
+    [InlineData(-1e-5, 0, true)]
+    [InlineData(0, 0, false)]
+    [InlineData(1e-5, 1e-5, false)]
+    [InlineData(5e-4, 5e-4, false)]
+    public void A_box_just_into_another_is_inside_it(double gap, double expected, bool inner)
+    {
+        Shape lid = Solid.MakeBox(3, 3, 3).Moved(new Location(new Point3D(2, 2, 10 + gap)));
+        Result<DistanceResult> result = MeasureOperations.Distance(Solid.MakeBox(10, 10, 10), lid);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(expected, result.Value.Value, 9);
+        Assert.Equal(inner, result.Value.IsInnerSolution);
+    }
+}

@@ -36,7 +36,9 @@ public static class MeasureOperations
     /// on the distance's result. The distance and its closest points are real (two points that far apart, one on each
     /// shape), so the least distance is no greater; a face near enough to be nearer couldn't be searched to the end (its
     /// surface's derivatives can't be bounded, an offset surface for one, or the search didn't settle within its budget),
-    /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned.
+    /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned. It is
+    /// also given, with <c>lower</c> 0, where a vertex of one shape within 0.001 of a solid's boundary couldn't be
+    /// classified in the solid, so the shapes may overlap (decision 11302).
     /// </summary>
     public static DiagnosticCode DistanceUnproven { get; } = new("measurement.distance-unproven");
 
@@ -472,6 +474,16 @@ public static class MeasureOperations
         {
             Value = calc.Value(), Solutions = ordered, IsInnerSolution = calc.InnerSolution(), Allowance = allowance,
         };
+
+        // Kerf (decision 11302): a vertex near a solid's boundary that couldn't be classified may be inside, the distance 0.
+        // A value within the model's tolerance is 0 already, as near as a distance is known
+        if (!result.IsInnerSolution && calc.InsideUndecided && result.Value > Tolerances.Confusion)
+        {
+            var warning = Diagnostic.Warning(DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The distance {result.Value:G6} isn't proved: a vertex of one shape lies within 0.001 of a solid's boundary and whether it is inside couldn't be decided, so the shapes may overlap and the distance may be 0."))
+                .WithValue("found", result.Value).WithValue("lower", 0.0);
+            return Result<DistanceResult>.Success(result, [warning]);
+        }
 
         // Kerf (decision 10602): a face searched only so far leaves the value unproved by what it left
         if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - allowance)
