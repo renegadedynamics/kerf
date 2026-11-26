@@ -69,7 +69,9 @@ internal static partial class ShapeConstruct
             try
             {
                 ApproxCurve approx = new(tcurve, tol3d, continuity, maxSegments, maxDeg);
-                if (approx.HasResult)
+                // Kerf: a conic's approximation is kept only within its tolerance, as a conic converts exactly otherwise
+                // (occt-issues.md); another curve keeps OCCT's, having no exact form to fall back on
+                if (approx.HasResult && (approx.IsDone || c3D is not ConicCurve3D))
                 {
                     bSpline = approx.InternalCurve();
                 }
@@ -109,7 +111,8 @@ internal static partial class ShapeConstruct
         {
             Curve2D tcurve = new TrimmedCurve2D(c2D, first, last); //protection against parabols ets
             ApproxCurve2D approx = new(tcurve, tol2d, continuity, maxSegments, maxDegree);
-            if (approx.HasResult)
+            // Kerf: only an approximation within its tolerance is kept; a conic converts exactly otherwise (occt-issues.md)
+            if (approx.HasResult && approx.IsDone)
             {
                 bSpline2d = approx.InternalCurve();
             }

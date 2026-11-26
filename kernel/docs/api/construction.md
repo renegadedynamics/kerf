@@ -60,6 +60,8 @@ public static class ShapeFactory   // static extension members
     // Vertex.At(Point3D)
     // Edge.Line(Point3D, Point3D), Edge.FromCurve(Curve3D, Interval? range = null), Edge.FromCurve(Curve2D, Surface, Interval?),
     // Edge.Circle(Circle3D), Edge.Arc(Circle3D, double, double)                                  -> Result<Edge>
+    // Edge.FromCurves(Curve3D, Interval, Vertex, Vertex, IEnumerable<(Curve2D, Surface)>, double tolerance)
+    //                                     -> Result<Edge>  (an edge faces on those surfaces share; curves-apart; decision 3208)
     // Wire.FromEdges(IEnumerable<Edge>, double tolerance = Tolerances.Confusion)                  -> Result<Wire>   (connects; WireError → diagnostics)
     // Wire.Polygon(ReadOnlySpan<Point3D>, bool closed)                                           -> Result<Wire>
     // Face.FromWire(Wire, bool onlyPlane = false), Face.FromWires(Wire outer, IEnumerable<Wire> holes)  -> Result<Face>
