@@ -52,7 +52,9 @@ public class MeshDeflectionWarningTests
         // guards, face 123 1.129 times its deflection. Bounded on every face once meshed (decisions 10201, 10209), more are
         // over or can't be confirmed within: a cylinder, face 275, the furthest, a point of it 1.458 times out, confirmed by
         // Kerf's distance to the face, and faces the bound can't confirm within (a B-spline face whose second derivative
-        // runs to 1e5 on a short knot span, its points within)
+        // runs to 1e5 on a short knot span, its points within). Bounded from their poles, with the small triangles still
+        // undecided halved (decision 10210), 14: thirteen confirmed within are no longer named, and two B-spline faces
+        // the sampled bound had passed can't be confirmed (faces 33 and 34, 22 triangles each, their points 0.04 from them)
         Shape shape = BrepTools.Cleaned(BRepMeshModelKit.ReadDataOcc("Bottom.brep"));
         Result<ShapeMesh> meshed = Mesher.Mesh(shape, Relative(0.005, 0.5));
 
@@ -60,7 +62,7 @@ public class MeshDeflectionWarningTests
         Diagnostic warning = Assert.Single(meshed.Diagnostics);
         Assert.Equal(Mesher.DeflectionExceeded, warning.Code);
         Assert.Equal(Severity.Warning, warning.Severity);
-        Assert.StartsWith("23 faces (faces 31, 49, 57, 71, 115, 116, 121, 123, 128, 180 and 13 more) are, or may be, further from their surfaces than the "
+        Assert.StartsWith("14 faces (faces 31, 33, 34, 49, 71, 123, 150, 152, 187, 197 and 4 more) are, or may be, further from their surfaces than the "
                           + "deflection: the furthest, face 275: a point of it is 0.1021 from it, 1.458 times the deflection of 0.07 (relative mode's for that face)",
                           warning.Message);
         Assert.Equal(0.1021, warning.Values.Single(v => v.Name == "measured").Value, 4);
@@ -126,22 +128,18 @@ public class MeshDeflectionWarningTests
     }
 
     [Fact]
-    public void A_face_a_little_over_inside_its_triangles_is_refined_within_and_the_bound_says_it_may_not_be()
+    public void A_face_a_little_over_inside_its_triangles_is_refined_within_and_the_bound_confirms_it()
     {
         // data/occ's MODERN_Cooker_1 at a relative deflection of 0.002: four fillet tori were 1.035 times their deflection
         // at the midpoints of their triangles' medians, where the guard measured nothing, with no warning (decision 2071's
         // 25 faces); the guard now measures there and refines them within (decision 2102). The bound on each mesh once made
-        // (decision 10209) can't confirm four of them within, by three parts in a thousand, and says so in those words, its
-        // furthest point measured within
+        // (decision 10209) couldn't confirm four of them within, by three parts in a thousand; halving the small triangles
+        // still undecided at the finest division (decision 10210) confirms them, and nothing is said
         Shape shape = BrepTools.Cleaned(BRepMeshModelKit.ReadDataOcc("MODERN_Cooker_1.brep"));
         Result<ShapeMesh> meshed = Mesher.Mesh(shape, Relative(0.002, 0.5));
 
         Assert.True(meshed.IsSuccess);
-        Diagnostic warning = Assert.Single(meshed.Diagnostics);
-        Assert.Contains("may be further from their surfaces", warning.Message);
-        Assert.Contains("couldn't be confirmed within the deflection", warning.Message);
-        Assert.True(warning.Values.Single(v => v.Name == "measured").Value <= warning.Values.Single(v => v.Name == "tolerance").Value);
-        Assert.InRange(warning.Values.Single(v => v.Name == "largest").Value / warning.Values.Single(v => v.Name == "tolerance").Value, 1, 1.01);
+        Assert.Empty(meshed.Diagnostics);
         ToolParameters parameters = BRepMeshModelKit.Params(0.002, 0.5, isRelative: true);
         ModelModel model = BRepMeshModelKit.Model(shape, parameters, BRepMeshModelKit.Stage.Healed);
         List<Shape> faces = MeshExtraction.Faces(shape);
@@ -189,6 +187,30 @@ public class MeshDeflectionWarningTests
         Assert.Equal(warning.Message, Assert.Single(serial.Diagnostics).Message);
         Assert.Equal(parallel.Value.Triangles.ToArray(), serial.Value.Triangles.ToArray());
         Assert.Equal(parallel.Value.Positions.ToArray(), serial.Value.Positions.ToArray());
+    }
+
+    // A figure the warning states as fact is true (decision 10210): a point's distance is said exactly from a closed form,
+    // as at least where its nearest over the whole surface was searched for from the poles, and from its foot only
+    // elsewhere, where the face only "may be" further; a point with no foot only as at most; a bound sampled says so
+    [Theory]
+    [InlineData((int)FootKind.Exact, true, "Face 0 is further from its surface than the deflection: a point of it is 0.012 from it, 1.200 times the deflection of 0.01, and the mesh up to 0.013.")]
+    [InlineData((int)FootKind.AtLeast, true, "Face 0 is further from its surface than the deflection: a point of it is at least 0.012 from it, 1.200 times the deflection of 0.01, and the mesh up to 0.013.")]
+    [InlineData((int)FootKind.Local, false, "Face 0 may be further from its surface than the deflection: it couldn't be confirmed within the deflection of 0.01: its furthest point measured is 0.012 from its foot on it, the nearest point about it, though not proven the nearest of all, 1.200 times the deflection, but the bound on the mesh is 0.013, a bound from the surface's curvature sampled, not proven, on this kind of surface.")]
+    public void The_warning_says_each_figure_as_it_is_known(int kind, bool proven, string expected)
+    {
+        Shape face = new MakeSphere(10).Shape();
+        Diagnostic warning = Mesher.DeflectionWarning([new ExceededFace(0, face, 0.01, 0.013, 0.012, 0.0, proven, (FootKind)kind)], relative: false, part: null);
+        Assert.StartsWith(expected, warning.Message);
+    }
+
+    [Fact]
+    public void A_point_with_no_foot_is_said_only_as_at_most()
+    {
+        Shape face = new MakeSphere(10).Shape();
+        Diagnostic warning = Mesher.DeflectionWarning([new ExceededFace(0, face, 0.1, 10.0, 0.03, 2.55, true, FootKind.AtLeast)], relative: false, part: null);
+        Assert.StartsWith("Face 0 may be further from its surface than the deflection: it couldn't be confirmed within the deflection of 0.1: its furthest point "
+                          + "measured is at least 0.03 from it, 0.300 times the deflection, and a point that couldn't be footed on the surface is at most 2.55 from "
+                          + "it, but the bound on the mesh is 10.", warning.Message);
     }
 
     [Fact]

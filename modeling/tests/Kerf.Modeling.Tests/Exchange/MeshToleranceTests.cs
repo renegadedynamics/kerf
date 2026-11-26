@@ -197,6 +197,94 @@ public class MeshToleranceTests
         Assert.InRange(Worst(made.Value, distance, step), 0, tolerance);
     }
 
+    // A figure stated as fact must be true (decision 10210). A torus's guard's figure is the mesh's before its last pass: the
+    // filleted cylinder at 0.002928 said 0.005061 where the torus is 0.003556 off, and at 0.004716 said 0.006973 for 0.004736.
+    // Only the mesh's own measure is said now: a torus's points are footed in closed form, so its point is its distance
+    [Theory]
+    [InlineData(0.002928)]
+    [InlineData(0.004716)]
+    public void A_guards_stale_figure_isnt_said(double tolerance)
+    {
+        var made = Fine(FilletedCylinder(), tolerance);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
+        double worst = Worst(made.Value, (face, p) => face.Kind == SurfaceKind.Torus ? ToFace(face, p) : 0, Math.Max(1, made.Value.TriangleCount / 20000));
+        double measured = Value(warning, "measured");
+        Assert.InRange(measured, worst * 0.98, worst * 1.02);
+        Assert.InRange(Value(warning, "largest"), measured, measured * 1.05);
+        Assert.Contains($"a point of it is {measured:G4} from it", warning.Message);
+    }
+
+    // A rational dome (its middle pole weighted 30) meshed by four triangles at 0.1: Newton's method finds no foot for its
+    // furthest points, whose distance to the point of the surface it reached was said as their distance ("a point of it is
+    // 2.55 from it", where none is further than 0.39). A point that isn't footed is said only as at most that far, and a
+    // point footed only after its nearest over the whole surface is searched for from the poles, as at least that far
+    [Fact]
+    public void A_point_that_cant_be_footed_isnt_said_as_its_distance()
+    {
+        IReadOnlyList<IReadOnlyList<Point3D>> poles =
+            [[new(-10, -10, 0), new(0, -10, 0), new(10, -10, 0)], [new(-10, 0, 0), new(0, 0, 10), new(10, 0, 0)], [new(-10, 10, 0), new(0, 10, 0), new(10, 10, 0)]];
+        var dome = Face.MakeBezierSurface(poles, [[1, 1, 1], [1, 30, 1], [1, 1, 1]]);
+        var made = Fine(dome, 0.1);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code.Value == Code);
+        Assert.Contains("a point that couldn't be footed on the surface is at most 2.55 from it", warning.Message);
+        // The point said is proven at least that far from the whole surface: no more than the furthest of a dense spread
+        // of the four triangles' points from the face, a part in a hundred allowed for the spread
+        Assert.Contains("is at least", warning.Message);
+        double densest = 0;
+        var nodes = made.Value.Faces[0].GetNodes();
+        foreach (var triangle in made.Value.Faces[0].GetTriangles())
+        {
+            var (a, b, c) = (nodes[triangle.A], nodes[triangle.B], nodes[triangle.C]);
+            for (int i = 0; i <= 40; i++)
+            {
+                for (int j = 0; i + j <= 40; j++)
+                {
+                    double x = i / 40.0, y = j / 40.0, z = 1 - x - y;
+                    var p = new Point3D(x * a.X + y * b.X + z * c.X, x * a.Y + y * b.Y + z * c.Y, x * a.Z + y * b.Z + z * c.Z);
+                    densest = Math.Max(densest, ToFace(made.Value.Faces[0], p));
+                }
+            }
+        }
+
+        Assert.InRange(Value(warning, "measured"), 0, densest * 1.01);
+    }
+
+    // Rational arcs bounded from their poles (decision 10210): an extrusion's and a revolution's bounds are never under the
+    // independent measure, and a revolution's point past its tolerance is said as at least its distance
+    [Theory]
+    [InlineData("extruded", 20, 0.01)]
+    [InlineData("extruded", 100, 0.001)]
+    [InlineData("revolved", 20, 0.01)]
+    public void A_rational_arcs_bound_from_its_poles_holds(string how, double weight, double tolerance)
+    {
+        bool extruded = how == "extruded";
+        var arc = extruded ? Edge.MakeBezier([P(-10, 0), P(0, 10), P(10, 0)], [1, weight, 1])
+                           : Edge.MakeBezier([new Point3D(2, 0, 0), new Point3D(12, 0, 10), new Point3D(2, 0, 20)], [1, weight, 1]);
+        Shape shape = extruded
+            ? Extrude([Face.Make(Wire.Make([arc, Edge.MakeLine(P(10, 0), P(-10, 0))]))], 5).Value.Shape
+            : Revolve([Face.Make(Wire.Make([arc, Edge.MakeLine(new Point3D(2, 0, 20), new Point3D(0, 0, 20)), Edge.MakeLine(new Point3D(0, 0, 20), new Point3D(0, 0, 0)),
+                Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(2, 0, 0))]))], Axis.Z, 360).Value.Shape;
+        var made = Fine(shape, tolerance);
+        // The arc's face's distance in closed form from the arc: across the extrusion, or in the point's half-plane through
+        // the axis of the revolution
+        var profile = (Shape)arc;
+        double worst = Worst(made.Value, (face, p) => face.Kind is SurfaceKind.SurfaceOfExtrusion or SurfaceKind.SurfaceOfRevolution
+            ? profile.DistanceTo(Vertex.Make(extruded ? new Point3D(p.X, p.Y, 0) : new Point3D(Math.Sqrt(p.X * p.X + p.Y * p.Y), 0, p.Z)))
+            : 0, Math.Max(1, made.Value.TriangleCount / 4000));
+        if (made.Diagnostics.FirstOrDefault(d => d.Code.Value == Code) is not { } warning)
+        {
+            Assert.InRange(worst, 0, tolerance);
+            return;
+        }
+
+        Assert.True(Value(warning, "largest") >= worst * (1 - 1e-6), $"{Value(warning, "largest")} for {worst}");
+        Assert.DoesNotContain("sampled, not proven", warning.Message);
+        if (worst > tolerance)
+        {
+            Assert.StartsWith("Face 0 is further from its surface than the deflection: a point of it is at least", warning.Message);
+        }
+    }
+
     // An M3 × 0.5 sleeve cut through 6, as Swarf cuts a threaded hole
     private static Shape Sleeve()
     {
