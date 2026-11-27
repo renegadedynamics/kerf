@@ -417,14 +417,14 @@ public static class ModelShapeOperations
         public static IReadOnlyList<T> operator *(IEnumerable<Location> locations, T s)
         {
             var step = new HistoryStep("Pattern");
-            return [.. locations.Select(l => (T)s.Moved(l).CopiedBy(step))];
+            return [.. locations.Select((l, i) => (T)s.Moved(l).CopiedBy(step, i))];
         }
 
         /// <summary>A copy of the object moved onto each plane: a pattern, as for locations.</summary>
         public static IReadOnlyList<T> operator *(IEnumerable<Plane> planes, T s)
         {
             var step = new HistoryStep("Pattern");
-            return [.. planes.Select(p => (T)s.Moved(p).CopiedBy(step))];
+            return [.. planes.Select((p, i) => (T)s.Moved(p).CopiedBy(step, i))];
         }
     }
 }

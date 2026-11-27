@@ -5,3 +5,20 @@
   the box keeps its 6 faces (the walls kept and the rim), 11 with `MadeByIncluding.Generated`; and the inner edges and
   corners are the shell's. Outwards, the shell makes its outer walls and the rounds between them. A solid's `Offset` is
   unchanged.
+- **What each new face, edge and vertex was derived from: `FacesDerivedFrom`, `EdgesDerivedFrom`,
+  `VerticesDerivedFrom` and `ParentsOf`** (the owner's K-26; decision 32716). New public API on every object
+  (`ModelShape`), and the new `DerivationKind` (`OfItsKind`, `OfAnotherKind`, `Intersection`). Each new sub-shape keeps,
+  as keys holding no geometry, the sub-shapes its operation made it from, so `part.FacesDerivedFrom([arc], sketch)`
+  finds the face an extrusion made from a sketch's arc through any number of later steps, and still finds it after the
+  sketch is edited and the part rebuilt. A sub-shape a later step keeps or trims is the same sub-shape, not one derived
+  from it. Where an operation didn't say what it made something from, the answer is the new failure
+  `modeling.derivation-unrecorded` (`ModelingDiagnostics.DerivationUnrecorded`) carrying it, never a guess: a
+  `Loft`'s faces, a fillet's, chamfer's, offset's, shell's or draft's new edges and vertices, a 2D fillet's arcs.
+- **Breaking: `Extrude(Shape, …)`, `Revolve(Shape, …)` and `Thicken(Shape, …)` take an `IShape`** (decision 32716),
+  so an object given brings its record and its result knows what each face came from; `Loft`, `Revolve` and `Sweep` of
+  objects bring theirs too. A caller passing an object or a kernel shape needs no change; a null object is now refused as
+  `ArgumentNullException` naming the parameter (`toExtrude`, `toThicken`), where the conversion to a shape named `model`.
+  New: `ControlledLoft<T>(IEnumerable<T>, LoftOptions?)`, which brings the objects given.
+- **A behaviour change: an extrusion, revolution, loft, sweep or thickening of an object is known to have been made
+  through it**, so `FacesMadeBy(sketch)` asked of it answers none (it made everything), where it failed with
+  `modeling.not-in-history`.

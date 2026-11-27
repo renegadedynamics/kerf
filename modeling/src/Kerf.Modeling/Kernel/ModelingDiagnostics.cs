@@ -316,6 +316,16 @@ public static class ModelingDiagnostics
     public static DiagnosticCode MadeByUnknown { get; } = new("modeling.made-by-unknown");
 
     /// <summary>
+    /// What was derived from some sub-shapes, or what one was derived from, can't be told
+    /// (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>,
+    /// <see cref="ModelShape.ParentsOf{T}(T, ModelShape, DerivationKind?)"/>): an operation on the way didn't say what it made
+    /// some sub-shapes from (a loft, a fillet's new edges), or was given a shape with no record, so they might be derived
+    /// from what was asked about. Nothing is guessed from the geometry. The failure carries them:
+    /// <c>modeling.derivation-unrecorded</c>.
+    /// </summary>
+    public static DiagnosticCode DerivationUnrecorded { get; } = new("modeling.derivation-unrecorded");
+
+    /// <summary>
     /// What a step made was asked of an object not known to have been made through it: <c>modeling.not-in-history</c>.
     /// </summary>
     public static DiagnosticCode NotInHistory { get; } = new("modeling.not-in-history");
@@ -367,7 +377,7 @@ public static class ModelingDiagnostics
     /// than the whole solid's (a hole reaching through the outer wall, or the whole solid not made, when the loft is
     /// carried alone), the error carries <c>wire</c> too, the loft's wire (0 the outer outline, then the holes), and the
     /// message says so; why the whole couldn't be made follows, with its own code (decision 3207). From
-    /// <see cref="Operations.Extrude(Shape, double, Operations.ExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
+    /// <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>, it carries <c>face</c> too: the 0-based
     /// index of the face it concerns among those extruded, in the order given (decision 3215), so a caller extruding several
     /// faces knows whose it is without extruding each alone.
     /// </summary>
@@ -382,7 +392,7 @@ public static class ModelingDiagnostics
     /// <c>largest</c>, the largest distance found, in millimetres; <c>mean</c>, that loft's mean; <c>tolerance</c>, the
     /// tolerance it's judged by; <c>limit</c>, the limit it was built within; <c>volume-error</c>, that loft's volume's
     /// relative error against its taper's; <c>wire</c>, the wire whose loft strays furthest (0 the outer outline, then the
-    /// holes); and, from <see cref="Operations.Extrude(Shape, double, Operations.ExtrudeOptions?)"/>, <c>face</c>, the
+    /// holes); and, from <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>, <c>face</c>, the
     /// 0-based index of the face it concerns among those extruded, in the order given (decision 3215), within which
     /// <c>wire</c> names the loop. The words give the figures too.
     /// </summary>

@@ -99,11 +99,19 @@ public static partial class Operations
     /// <param name="options">How to join them; null for <see cref="LoftOptions.Default"/>.</param>
     /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or face, a face
     /// with holes, seams not one per section, or end conditions on a ring.</exception>
-    public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, LoftOptions? options = null)
+    public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, LoftOptions? options = null) => ControlledLoft<Shape>(sections, options);
+
+    /// <summary>
+    /// The loft through objects or shapes of one kind (<see cref="ControlledLoft(IEnumerable{Shape}, LoftOptions?)"/>): an
+    /// object given brings its record, so what each of the loft's faces and edges was derived from is known (decision 32716).
+    /// </summary>
+    /// <inheritdoc cref="ControlledLoft(IEnumerable{Shape}, LoftOptions?)"/>
+    public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, LoftOptions? options = null) where T : IShape
     {
         ArgumentNullException.ThrowIfNull(sections);
         options ??= LoftOptions.Default;
-        var list = sections.ToList();
+        var given = sections.ToList();
+        var list = given.Select(s => s is null ? default : s.AsShape()).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
             throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsNull))
@@ -112,6 +120,12 @@ public static partial class Operations
             throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
         if (options.Closed && (options.Start is not LoftEnd.Free || options.End is not LoftEnd.Free))
             throw new ArgumentException("A closed loft has no ends, so it takes no end conditions.", nameof(options));
-        return Failures.TryWarned(null, () => Kerf.Modeling.ControlledLoft.Build(list, options));
+        return Failures.TryWarned(null, () =>
+        {
+            // The objects given, so what each face and edge of the loft was derived from is known (decision 32716)
+            using var log = HistoryLog.Open();
+            log.Bring(given);
+            return Kerf.Modeling.ControlledLoft.Build(list, options);
+        });
     }
 }

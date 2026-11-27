@@ -97,14 +97,17 @@ public static partial class Operations
     /// taper built whose sides stray from the taper's beyond the tolerance carries the warning
     /// <see cref="ModelingDiagnostics.TaperApproximate"/>, saying how far; so do the warnings of the steps it took.
     /// </returns>
-    public static Result<Part> Extrude(Shape toExtrude, double amount, ExtrudeOptions? options = null) =>
-        Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude, amount, options));
+    public static Result<Part> Extrude(IShape toExtrude, double amount, ExtrudeOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(toExtrude);
+        return Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude.AsShape(), amount, options, [toExtrude]));
+    }
 
-    internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ExtrudeOptions? options)
+    internal static Part ExtrudeOrThrow(Shape toExtrude, double amount, ExtrudeOptions? options, IEnumerable<IShape>? given = null)
     {
         // Phase 5: in builder mode the faces default to the pending faces (on their pending planes), and the result is
         // combined with mode
-        return ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ExtrudeOptions.Default);
+        return ExtrudeCore(FacesToExtrude(toExtrude), amount, null, null, options ?? ExtrudeOptions.Default, given);
     }
 
     // A face's or sketch's faces, which must be some if it isn't empty: a sketch of points would extrude to nothing
@@ -116,7 +119,7 @@ public static partial class Operations
         return faces;
     }
 
-    /// <inheritdoc cref="Extrude(Shape, double, ExtrudeOptions?)"/>
+    /// <inheritdoc cref="Extrude(IShape, double, ExtrudeOptions?)"/>
     public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, ExtrudeOptions? options = null) =>
         Failures.TryWarned(null, () => ExtrudeOrThrow(toExtrude, amount, options));
 
@@ -140,15 +143,18 @@ public static partial class Operations
     /// A face is non-planar and no direction is given, the target is empty, or the extrusion doesn't reach it.
     /// </exception>
     /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> as for the extrusion by an amount.</returns>
-    public static Result<Part> Extrude(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options = null) =>
-        Failures.Try(() => ExtrudeOrThrow(toExtrude, until, target, options));
-
-    internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options)
+    public static Result<Part> Extrude(IShape toExtrude, Until until, Shape target, ExtrudeOptions? options = null)
     {
-        return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ExtrudeOptions.Default);
+        ArgumentNullException.ThrowIfNull(toExtrude);
+        return Failures.Try(() => ExtrudeOrThrow(toExtrude.AsShape(), until, target, options, [toExtrude]));
     }
 
-    /// <inheritdoc cref="Extrude(Shape, Until, Shape, ExtrudeOptions?)"/>
+    internal static Part ExtrudeOrThrow(Shape toExtrude, Until until, Shape target, ExtrudeOptions? options, IEnumerable<IShape>? given = null)
+    {
+        return ExtrudeCore(FacesToExtrude(toExtrude), null, until, target, options ?? ExtrudeOptions.Default, given);
+    }
+
+    /// <inheritdoc cref="Extrude(IShape, Until, Shape, ExtrudeOptions?)"/>
     public static Result<Part> Extrude(IEnumerable<Face> toExtrude, Until until, Shape target, ExtrudeOptions? options = null) =>
         Failures.Try(() => ExtrudeOrThrow(toExtrude, until, target, options));
 
@@ -158,9 +164,13 @@ public static partial class Operations
         return ExtrudeCore([.. toExtrude], null, until, target, options ?? ExtrudeOptions.Default);
     }
 
-    private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ExtrudeOptions options)
+    private static Part ExtrudeCore(IReadOnlyList<Face> faces, double? amount, Until? until, Shape? target, ExtrudeOptions options,
+                                    IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
+        // The object given, so what each sub-shape was derived from is known (decision 32716); all of it is the extrusion's
+        if (given is not null)
+            log.Bring(given);
         var (dir, both, taper, clean) = (options.Direction, options.Both, options.Taper, options.Clean);
         // Only the direction is read, so a face's centre of mass isn't worked out
         var normals = new List<Direction3D>();
@@ -251,9 +261,11 @@ public static partial class Operations
     public static Result<Part> Loft(IEnumerable<Shape> sections, bool ruled = false, bool clean = true) =>
         Failures.Try(() => LoftOrThrow(sections, ruled, clean));
 
-    internal static Part LoftOrThrow(IEnumerable<Shape> sections, bool ruled, bool clean)
+    internal static Part LoftOrThrow(IEnumerable<Shape> sections, bool ruled, bool clean, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
+        if (given is not null)
+            log.Bring(given);
         // Phase 5: in builder mode the sections default to the pending faces, and the result is combined with mode
         var sectionList = sections?.ToList() ?? [];
         if (sectionList.Count == 0)
@@ -438,9 +450,11 @@ public static partial class Operations
     public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) =>
         Failures.Try(() => RevolveOrThrow(profiles, axis, revolutionArc, clean));
 
-    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis? axis, double revolutionArc, bool clean)
+    internal static Part RevolveOrThrow(IEnumerable<Shape> profiles, Axis? axis, double revolutionArc, bool clean, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
+        if (given is not null)
+            log.Bring(given);
         // Phase 5: in builder mode the profiles default to the pending faces, and the result is combined with mode
         var profileList = profiles?.ToList() ?? [];
 
@@ -468,8 +482,11 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, double, bool)"/>
-    public static Result<Part> Revolve(Shape profile, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) =>
-        Revolve([profile], axis, revolutionArc, clean);
+    public static Result<Part> Revolve(IShape profile, Axis? axis = null, double revolutionArc = 360.0, bool clean = true)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, revolutionArc, clean, [profile]));
+    }
 
     // ---- section ----
 
@@ -527,25 +544,26 @@ public static partial class Operations
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="toThicken"/> has no faces but
     /// isn't empty, carrying what it has.
     /// </returns>
-    public static Result<Part> Thicken(Shape toThicken, double amount, ThickenOptions? options = null)
+    public static Result<Part> Thicken(IShape toThicken, double amount, ThickenOptions? options = null)
     {
+        ArgumentNullException.ThrowIfNull(toThicken);
         // A thickness of nothing, or not a number, is misuse, checked first as Hollow checks it
         if (!double.IsFinite(amount) || amount == 0)
             throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
-        return Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
+        return Failures.Try(() => ThickenOrThrow(toThicken.AsShape(), amount, options, [toThicken]));
     }
 
-    internal static Part ThickenOrThrow(Shape toThicken, double amount, ThickenOptions? options)
+    internal static Part ThickenOrThrow(Shape toThicken, double amount, ThickenOptions? options, IEnumerable<IShape>? given = null)
     {
         // Phase 5: in builder mode the faces default to the pending faces, and the result is combined with mode.
         // Phase 7: a sheet Shell with SheetMetalParameters (and BuildSheet's pending sheets) is thickened as sheet material
         var faces = toThicken.Faces();
         if (faces.Count == 0 && !toThicken.IsEmpty)
             throw Failures.NoFaces("thicken", [toThicken]);
-        return ThickenCore(faces, amount, options ?? ThickenOptions.Default);
+        return ThickenCore(faces, amount, options ?? ThickenOptions.Default, given);
     }
 
-    /// <inheritdoc cref="Thicken(Shape, double, ThickenOptions?)"/>
+    /// <inheritdoc cref="Thicken(IShape, double, ThickenOptions?)"/>
     public static Result<Part> Thicken(IEnumerable<Face> toThicken, double amount, ThickenOptions? options = null) =>
         Failures.Try(() => ThickenOrThrow(toThicken, amount, options));
 
@@ -555,9 +573,11 @@ public static partial class Operations
         return ThickenCore([.. toThicken], amount, options ?? ThickenOptions.Default);
     }
 
-    private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ThickenOptions options)
+    private static Part ThickenCore(IReadOnlyList<Face> faces, double amount, ThickenOptions options, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
+        if (given is not null)
+            log.Bring(given);
         var (normalOverride, both, clean) = (options.NormalOverride, options.Both, options.Clean);
         var newSolids = new List<Shape>();
         foreach (var face in faces)
@@ -576,6 +596,8 @@ public static partial class Operations
         var record = Recorded([.. faces], newSolids);
         if (record is not null && !record.KeepsAllOf(faces.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
             record = null;
+        // The walls, which the kernel's record names nowhere, named from what it does name (decision 32716)
+        record = record?.NamingWalls(faces, TopoUtil.MakeCompound(newSolids));
         // Everything thickened is the thickening's own, whatever its record says: the faces are consumed
         return (Part)new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Thicken");
     }

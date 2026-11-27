@@ -269,6 +269,10 @@ public class Kerf.Modeling.Cylinder : BasePartObject, IEquatable<ModelShape>, IS
   public double ArcSize { get; }
   public double Height { get; }
   public double Radius { get; }
+public enum Kerf.Modeling.DerivationKind
+  OfItsKind = 0
+  OfAnotherKind = 1
+  Intersection = 2
 public class Kerf.Modeling.DoubleTangentArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public DoubleTangentArc(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top)
 public sealed record Kerf.Modeling.DxfLayer : IEquatable<DxfLayer>
@@ -783,15 +787,19 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public string Label { get; }
   public Result<MassProperties> Measure(Dimension? dimension = default)
   public Result<ShapeList<Edge>> Edges(Select select)
+  public Result<ShapeList<Edge>> EdgesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape
   public Result<ShapeList<Edge>> EdgesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
   public Result<ShapeList<Edge>> EdgesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
   public Result<ShapeList<Face>> Faces(Select select)
+  public Result<ShapeList<Face>> FacesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape
   public Result<ShapeList<Face>> FacesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
   public Result<ShapeList<Face>> FacesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<ShapeList<Shape>> ParentsOf<T>(T subShape, ModelShape source, DerivationKind? kind = default) where T : struct, IShape<T>
   public Result<ShapeList<Shell>> Shells(Select select)
   public Result<ShapeList<Solid>> Solids(Select select)
   public Result<ShapeList<T>> Trace<T>(T subShape, ModelShape maker) where T : struct, IShape<T>
   public Result<ShapeList<Vertex>> Vertices(Select select)
+  public Result<ShapeList<Vertex>> VerticesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape
   public Result<ShapeList<Vertex>> VerticesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
   public Result<ShapeList<Vertex>> VerticesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
   public Shape AsShape()
@@ -855,6 +863,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode CurvesEncloseNothing { get; }
   public static DiagnosticCode CurvesLeftOut { get; }
+  public static DiagnosticCode DerivationUnrecorded { get; }
   public static DiagnosticCode DraftFailed { get; }
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }
@@ -989,6 +998,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Curve> Split(Curve obj, IShape2D bisectBy, Keep keep = Keep.Top)
   public static Result<Curve> Split(Curve obj, Plane? bisectBy = default, Keep keep = Keep.Top)
   public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, Operations.LoftOptions? options = default)
+  public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, Operations.LoftOptions? options = default) where T : IShape
   public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? length2 = default, double? angle = default, Edge? reference = default)
   public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? length2 = default, double? angle = default, Edge? reference = default)
   public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius)
@@ -1020,8 +1030,8 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Plane neutralPlane, double angle)
   public static Result<Part> Extrude(IEnumerable<Face> toExtrude, Until until, Shape target, Operations.ExtrudeOptions? options = default)
   public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, Operations.ExtrudeOptions? options = default)
-  public static Result<Part> Extrude(Shape toExtrude, Until until, Shape target, Operations.ExtrudeOptions? options = default)
-  public static Result<Part> Extrude(Shape toExtrude, double amount, Operations.ExtrudeOptions? options = default)
+  public static Result<Part> Extrude(IShape toExtrude, Until until, Shape target, Operations.ExtrudeOptions? options = default)
+  public static Result<Part> Extrude(IShape toExtrude, double amount, Operations.ExtrudeOptions? options = default)
   public static Result<Part> Fillet(IShape target, Edge edge, double radius)
   public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius)
   public static Result<Part> Hollow(Part target, double thickness, Operations.OffsetOptions? options = default)
@@ -1039,7 +1049,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> MakeWedge(double xSize, double ySize, double zSize, double xMin, double zMin, double xMax, double zMax, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> Offset(Part obj, double amount, Operations.OffsetOptions? options = default)
   public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = default, double revolutionArc = 360, bool clean = true)
-  public static Result<Part> Revolve(Shape profile, Axis? axis = default, double revolutionArc = 360, bool clean = true)
+  public static Result<Part> Revolve(IShape profile, Axis? axis = default, double revolutionArc = 360, bool clean = true)
   public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = default, double revolutionArc = 360, bool clean = true) where T : IShape
   public static Result<Part> Split(Part obj, IShape2D bisectBy, Keep keep = Keep.Top)
   public static Result<Part> Split(Part obj, Plane? bisectBy = default, Keep keep = Keep.Top)
@@ -1047,7 +1057,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Sweep(Shell section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Part> Sweep(Sketch section, Shape path, Operations.SweepOptions? options = default)
   public static Result<Part> Thicken(IEnumerable<Face> toThicken, double amount, Operations.ThickenOptions? options = default)
-  public static Result<Part> Thicken(Shape toThicken, double amount, Operations.ThickenOptions? options = default)
+  public static Result<Part> Thicken(IShape toThicken, double amount, Operations.ThickenOptions? options = default)
   public static Result<Sketch> FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100)
   public static Result<Sketch> MakeCircle(double radius, double arcSize = 360, Alignment? align = default)
   public static Result<Sketch> MakeEllipse(double xRadius, double yRadius, double rotation = 0, Alignment? align = default)

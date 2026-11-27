@@ -295,7 +295,7 @@ public static partial class SolidExtensions
         /// The taper can't be built right: its profile's outline changes shape before the far end
         /// (<see cref="ModelingDiagnostics.TaperChangesShape"/>, saying how far along as its <see cref="DiagnosticValue.Bound"/>), the
         /// kernel can't offset the outline (<see cref="ModelingDiagnostics.TaperNotOffset"/>), or the solid built isn't the taper
-        /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(Shape, double, Operations.ExtrudeOptions?)"/>
+        /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(IShape, double, Operations.ExtrudeOptions?)"/>
         /// returns them as a failed result.
         /// </exception>
         public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true,
@@ -363,7 +363,7 @@ public static partial class SolidExtensions
         /// <paramref name="normalOverride"/> says which way is up, flipping the face's normal if it points the other way.
         /// </summary>
         /// <exception cref="ModelingException">The surface can't be thickened (<see cref="ModelingDiagnostics.ThickenFailed"/>,
-        /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(Shape, double, Operations.ThickenOptions?)"/>.</exception>
+        /// or the kernel's code): the shorthand of <see cref="Operations.Thicken(IShape, double, Operations.ThickenOptions?)"/>.</exception>
         public static Solid Thicken(IShape2D surface, double depth, Vector3D? normalOverride = null) =>
             double.IsFinite(depth) && depth != 0
                 ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(surface, depth, normalOverride))
@@ -485,10 +485,10 @@ public static partial class SolidExtensions
                 // The draft rebuilds the profile's edges and vertices, on its sides' new surfaces, and names them nowhere: each
                 // is where the profile's face, rebuilt, meets the side its edge made (decision 32710)
                 var rebuilt = ProfileRebuilt(profile, prism, prismBuilt.History, draft!.History, madeBy);
-                result = madeBy.MadeBy(
-                    ModelHistory.FromAlgorithm(s => prismBuilt.History.Modified(s), s => prismBuilt.History.Generated(s), [(Shape)profile], prism)
+                var record = ModelHistory.FromAlgorithm(s => prismBuilt.History.Modified(s), s => prismBuilt.History.Generated(s), [(Shape)profile], prism)
                     .Merge(ModelHistory.FromAlgorithm(s => rebuilt.TryGetValue(s, out var image) ? [.. draft!.History.Modified(s), image] : draft!.History.Modified(s),
-                                                      s => draft!.History.Generated(s), [prism], result.Value)));
+                                                      s => draft!.History.Generated(s), [prism], result.Value));
+                result = madeBy.MadeBy(DraftDerived(record, profile, prismBuilt.History, draft.History, madeBy));
             }
         }
         if (result is null)
@@ -711,6 +711,62 @@ public static partial class SolidExtensions
     /// face, as the draft rebuilt it, shares with the drafted side the edge made; a vertex the one vertex the images of its
     /// edges share. One that isn't exactly one shape is left out, and the record, unnamed for it, is dropped by its check.
     /// </summary>
+    /// <summary>
+    /// <paramref name="record"/>, a drafted taper's, with what each of the profile's edges and vertices made named too
+    /// (decision 32716): the draft generates each side afresh from the prism's and rebuilds every edge and vertex on the new
+    /// surfaces, so the record names neither the sides, the far edges, the edges along the taper nor the far corners as
+    /// coming from the profile. Each is found where the faces the record does name meet: an edge's side is the drafted
+    /// form of the prism's side it generated; its far edge, the one edge that side shares with the far cap; a vertex's edge
+    /// along the taper, the one edge at its near corner that isn't on the near cap; its far corner, that edge's other end.
+    /// Where any of these isn't exactly one, it is left unnamed, and so unrecorded (loud), never guessed.
+    /// </summary>
+    private static ModelHistory DraftDerived(ModelHistory record, Face profile, ShapeHistory prismHistory, ShapeHistory draft, Solid result)
+    {
+        var present = new HashSet<Shape>(ModelHistory.TrackedSubshapes([result]), ShapeComparer.Same);
+        var nearCaps = record.Modified(profile).Where(present.Contains).Concat(present.Contains(profile) ? [(Shape)profile] : []).ToList();
+        var farCaps = record.Generated(profile).Where(f => f.IsFace() && present.Contains(f) && !nearCaps.Any(n => n.IsSame(f))).Distinct(ShapeComparer.Same).ToList();
+        if (nearCaps.Count != 1 || farCaps.Count != 1)
+            return record;
+        // Only what the record doesn't name already: a kernel history can't have a shape both modified and generated from one
+        var added = new List<(Shape, Shape)>();
+        ModelHistory Named(ModelHistory into, Shape from, Shape made)
+        {
+            if (!into.Modified(from).Concat(into.Generated(from)).Any(m => m.IsSame(made)))
+                added.Add((from, made));
+            return into;
+        }
+        var nearEdges = new HashSet<Shape>(nearCaps[0].Edges().Select(e => (Shape)e), ShapeComparer.Same);
+        var farEdges = new HashSet<Shape>(farCaps[0].Edges().Select(e => (Shape)e), ShapeComparer.Same);
+        var farVertices = new HashSet<Shape>(farCaps[0].Vertices().Select(v => (Shape)v), ShapeComparer.Same);
+        foreach (var edge in profile.Edges())
+        {
+            var sides = prismHistory.Generated(edge).Where(s => s.IsFace()).SelectMany(s => draft.Generated(s).Concat(draft.Modified(s)))
+                                    .Where(present.Contains).Distinct(ShapeComparer.Same).ToList();
+            if (sides.Count != 1)
+                continue;
+            record = Named(record, edge, sides[0]);
+            var far = sides[0].Edges().Where(e => farEdges.Contains(e) && !nearEdges.Contains(e)).Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+            if (far.Count == 1)
+                record = Named(record, edge, far[0]);
+        }
+        var resultEdges = result.Edges();
+        foreach (var vertex in profile.Vertices())
+        {
+            var near = record.Modified(vertex).Where(present.Contains).Concat(present.Contains(vertex) ? [(Shape)vertex] : []).Distinct(ShapeComparer.Same).ToList();
+            if (near.Count != 1)
+                continue;
+            var along = resultEdges.Where(e => !nearEdges.Contains(e) && !e.IsDegenerated && e.Vertices().Any(v => v.IsSame(near[0])))
+                                   .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+            if (along.Count != 1)
+                continue;
+            record = Named(record, vertex, along[0]);
+            var farCorner = along[0].Vertices().Where(v => !v.IsSame(near[0]) && farVertices.Contains(v)).Select(v => (Shape)v).ToList();
+            if (farCorner.Count == 1)
+                record = Named(record, vertex, farCorner[0]);
+        }
+        return record.AddingGenerated(added);
+    }
+
     private static Dictionary<Shape, Shape> ProfileRebuilt(Face profile, Shape prism, ShapeHistory prismHistory, ShapeHistory draft, Solid result)
     {
         var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);

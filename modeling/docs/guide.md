@@ -444,6 +444,31 @@ or faces were selected from.
 `rounded.Trace(edge, bar)` gives the edge of `bar` that `edge` came from, through every step since, where `bar`'s
 step made it; tracing each of the edge's vertices tells which end is which, however the part has been turned.
 
+### What was derived from what
+
+A new face, edge or vertex remembers the sub-shapes its operation made it from: a fillet's round the edge it rounded, an
+extrusion's side the profile's edge, a shell's inner wall the wall it was offset from, a Boolean's section edge the face
+of each operand that meet there, a copy what it copies. So a selection can be kept as "the face made from this arc", and
+still finds the face when the sketch is edited and the part rebuilt:
+
+```csharp
+Sketch slot = new Rectangle(20, 10) + new Pos(10, 0) * new Circle(5);
+Edge arc = slot.Edges().Single(e => e.GeomType == GeomType.Circle);
+Part part = Extrude(slot, 5).Value;
+Part rounded = Fillet(part, part.Edges().Where(e => e.Center().Z > 4.9), 0.5).Value;
+var side = rounded.FacesDerivedFrom([arc], slot, directly: true).Value;    // the half-cylinder, trimmed by the rounds
+var all = rounded.FacesDerivedFrom([arc], slot).Value;                     // and the round along its top edge
+var from = rounded.ParentsOf(side[0], slot).Value;                         // the arc
+```
+
+`FacesDerivedFrom`, `EdgesDerivedFrom` and `VerticesDerivedFrom` follow the links through every later step (one
+generation with `directly: true`); `ParentsOf` gives a sub-shape's parents, as sub-shapes of the object named, and can
+be narrowed to one `DerivationKind`: `OfItsKind` (an offset, a far edge, a copy), `OfAnotherKind` (a round from an
+edge, a side from a profile edge) or `Intersection` (where two operands meet). A sub-shape a later step keeps or trims
+is the same sub-shape, never one derived from itself. Nothing is guessed from the geometry: where an operation didn't
+say what it made something from (a `Loft`'s faces, a fillet's new edges, a shape joined on with no record), the answer
+is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list.
+
 ### Selectors from a pick
 
 A `Selector` is a selection written as a value, which can be kept and applied again to a changed model.

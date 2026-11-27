@@ -97,19 +97,40 @@ public static partial class Operations
     public static Result<ModelShape> Split<T>(IEnumerable<T> objects, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape => Split(Shapes(objects), bisectBy, keep);
 
     /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, SweepOptions?)"/>
-    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, SweepOptions? options = null) where T : IShape =>
-        Sweep(Shapes(sections), path, options);
+    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, SweepOptions? options = null) where T : IShape
+    {
+        var given = Listed(sections);
+        return Failures.TryWarned(ModelingDiagnostics.SweepWarning, () => SweepOrThrow(Shapes(given), path, options, given));
+    }
 
     /// <inheritdoc cref="Sweep(IEnumerable{Shape}, IEnumerable{Edge}, SweepOptions?)"/>
-    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, SweepOptions? options = null) where T : IShape =>
-        Sweep(Shapes(sections), path, options);
+    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, SweepOptions? options = null) where T : IShape
+    {
+        var given = Listed(sections);
+        return Failures.TryWarned(ModelingDiagnostics.SweepWarning, () => SweepOrThrow(Shapes(given), path, options, given));
+    }
 
     /// <inheritdoc cref="Loft(IEnumerable{Shape}, bool, bool)"/>
-    public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape => Loft(Shapes(sections), ruled, clean);
+    public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
+    {
+        var given = Listed(sections);
+        return Failures.Try(() => LoftOrThrow(Shapes(given), ruled, clean, given));
+    }
 
     /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis?, double, bool)"/>
-    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) where T : IShape =>
-        Revolve(Shapes(profiles), axis, revolutionArc, clean);
+    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis? axis = null, double revolutionArc = 360.0, bool clean = true) where T : IShape
+    {
+        var given = Listed(profiles);
+        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, revolutionArc, clean, given));
+    }
+
+    // What an operation that consumes what it is given (a sweep, a loft, a revolution) was given, as objects where they are,
+    // so its result knows what each sub-shape was derived from (decision 32716)
+    private static List<IShape> Listed<T>(IEnumerable<T> shapes) where T : IShape
+    {
+        ArgumentNullException.ThrowIfNull(shapes);
+        return [.. shapes.Select(s => (IShape)s)];
+    }
 
     /// <inheritdoc cref="MakeFace(IEnumerable{Shape})"/>
     public static Result<Sketch> MakeFace<T>(IEnumerable<T> edges) where T : IShape => MakeFace(Shapes(edges));
@@ -986,14 +1007,14 @@ public static partial class Operations
     public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, Shape path, SweepOptions? options = null) =>
         Failures.TryWarned(ModelingDiagnostics.SweepWarning, () => SweepOrThrow(sections, path, options));
 
-    internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, Shape path, SweepOptions? options)
+    internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, Shape path, SweepOptions? options, IEnumerable<IShape>? given = null)
     {
         // Phase 5: in builder mode the path defaults to the pending edges and the sections to the pending faces, and the
         // result is combined with mode
         if (path.IsEmpty)
             throw new ArgumentException("Can't sweep along an empty path.", nameof(path));
         var pathWire = path.IsWire() ? (Wire)path : Wire.Make(path.Edges());
-        return SweepCore(sections, pathWire, options ?? SweepOptions.Default);
+        return SweepCore(sections, pathWire, options ?? SweepOptions.Default, given);
     }
 
     /// <summary>Sections swept along a path of edges, which must join into a wire.</summary>
@@ -1004,10 +1025,10 @@ public static partial class Operations
     public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, IEnumerable<Edge> path, SweepOptions? options = null) =>
         Failures.TryWarned(ModelingDiagnostics.SweepWarning, () => SweepOrThrow(sections, path, options));
 
-    internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, SweepOptions? options)
+    internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, SweepOptions? options, IEnumerable<IShape>? given = null)
     {
         // Edges that don't join fail in Wire.Make with modeling.path-not-joined, as for every operation that joins edges
-        return SweepCore(sections, Wire.Make(path), options ?? SweepOptions.Default);
+        return SweepCore(sections, Wire.Make(path), options ?? SweepOptions.Default, given);
     }
 
     /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, SweepOptions?)"/>
@@ -1027,7 +1048,7 @@ public static partial class Operations
 
     /// <summary>As the other forms of <c>Sweep</c>.</summary>
     public static Result<Part> Sweep(Sketch section, Shape path, SweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Part>();
+        Sweep<Sketch>([section], path, options).Narrowed<Part>();
 
     /// <summary>An edge, wire or curve swept along a path into a Sketch of faces.</summary>
     /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, SweepOptions?)"/>
@@ -1046,11 +1067,13 @@ public static partial class Operations
 
     /// <summary>A curve swept along a path gives a <see cref="Sketch"/>.</summary>
     public static Result<Sketch> Sweep(Curve section, Shape path, SweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Sketch>();
+        Sweep<Curve>([section], path, options).Narrowed<Sketch>();
 
-    private static ModelShape SweepCore(IEnumerable<Shape> sections, Wire pathWire, SweepOptions options)
+    private static ModelShape SweepCore(IEnumerable<Shape> sections, Wire pathWire, SweepOptions options, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
+        if (given is not null)
+            log.Bring(given);
         var (multisection, isFrenet, transition, normal, binormal, clean) =
             (options.Multisection, options.IsFrenet, options.Transition, options.Normal, options.Binormal, options.Clean);
         var sectionList = sections?.ToList() ?? [];
