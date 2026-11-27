@@ -875,11 +875,11 @@ internal class SClassifier
     ];
 
     // Kerf (decision 11307): where every line the explorer offered failed, a line through the point in each fixed direction
-    // in turn, both ways from it, decides it where it crosses only faces, inside them (no vertex or edge near it, no crossing
-    // on a face's boundary, none tangent), the nearest crossing taken as the explorer's lines take it: IN or OUT by its
+    // in turn, both ways from it, decides it where it crosses only faces, inside them, before any vertex or edge it passes
+    // through (no crossing on a face's boundary, none tangent), the nearest crossing taken as the explorer's lines take it: IN or OUT by its
     // transition and side. A solid all of whose faces are analytic has its crossings found in closed form, so none can be
-    // missed, and one clean line decides; for any other, three clean lines must agree. Where they don't, or not enough
-    // are clean, the point is undecided (5)
+    // missed, and one clean line decides; for any other, three clean lines, through no edge or vertex, must agree. Where
+    // clean lines disagree, or too few are clean, the point is undecided (5); where none is, OCCT's faulty reading (1)
     private int FallbackLines(SolidExplorer solidExplorer, in Point3D p, double tol)
     {
         var faces = new List<Face>();
@@ -898,7 +898,7 @@ internal class SClassifier
         double reach = 2 * solidExplorer.BoxDiagonal() + 1;
         if (faces.Count == 0 || reach <= 1)
         {
-            return 5;
+            return 1;
         }
 
         SpatialTree<int, Box> tree = solidExplorer.GetTree();
@@ -911,27 +911,25 @@ internal class SClassifier
             var line = new Line3D(p.Translated(direction * -reach), new Direction3D(direction));
             selectorLine.ClearResults();
             selectorLine.SetCurrentLine(line, 2 * reach);
+            // The nearest the line passes through an edge or a vertex, either way from the point: a crossing beyond it
+            // can't be read, and one at the point means the point is on the boundary there
+            double fault = double.PositiveInfinity;
             if (tree.Select(selectorLine) > 0)
             {
-                // A line through an edge or a vertex can't be read; one through it at the point means the point is on
-                // the boundary there
                 for (int i = 1; i <= selectorLine.GetNbVertParam(); i++)
                 {
                     selectorLine.GetVertParam(i, out _, out double at);
-                    if (Math.Abs(at - reach) <= tol + confusion)
-                    {
-                        return 2;
-                    }
+                    fault = Math.Min(fault, Math.Abs(at - reach));
                 }
                 for (int i = 1; i <= selectorLine.GetNbEdgeParam(); i++)
                 {
                     selectorLine.GetEdgeParam(i, out _, out _, out double at);
-                    if (Math.Abs(at - reach) <= tol + confusion)
-                    {
-                        return 2;
-                    }
+                    fault = Math.Min(fault, Math.Abs(at - reach));
                 }
-                continue;
+                if (fault <= tol + confusion)
+                {
+                    return 2;
+                }
             }
 
             double nearest = double.PositiveInfinity;
@@ -984,6 +982,14 @@ internal class SClassifier
                 }
             }
 
+            // An edge or a vertex no further than the nearest crossing leaves the line unread, as the explorer's lines are;
+            // on a solid whose crossings are found on polyhedra, any edge or vertex on the line does, as a crossing near it
+            // can be missed
+            if (clean && (fault <= nearest + confusion || (!analytic && double.IsFinite(fault))))
+            {
+                clean = false;
+            }
+
             if (clean)
             {
                 // No crossing: the line misses the solid, so the point is outside it
@@ -1003,7 +1009,10 @@ internal class SClassifier
             }
         }
 
-        return 5;
+        // Lines that read and disagree leave the point undecided. Where none could be read at all (each through an edge
+        // before it crossed a face, or crossing none), nothing contradicts OCCT's reading of a point its lines all failed
+        // on, which is kept: faulty, OUT. Left, for the owner: such a point isn't decided, only not known to be wrong
+        return agreed.Count > 0 ? 5 : 1;
     }
 
     private static void Trans(double parmin, ref TransitionOnCurve tran, ref int state)

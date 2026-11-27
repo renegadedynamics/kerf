@@ -17,7 +17,7 @@ public class DistanceAllowanceTests
         return result.Value;
     }
 
-    public static TheoryData<string> Exact => ["pin in a hole", "cubes", "line and plane", "sphere and plane", "cylinders side by side", "ball in a cup"];
+    public static TheoryData<string> Exact => ["pin in a hole", "cubes", "line and plane", "sphere and plane", "cylinders side by side"];
 
     [Theory]
     [MemberData(nameof(Exact))]
@@ -31,12 +31,22 @@ public class DistanceAllowanceTests
             "cubes" => (Solid.MakeBox(10, 10, 10), Solid.MakeBox(10, 10, 10).Moved(at(10.2, 0, 0)), 0.2),
             "line and plane" => (Edge.MakeLine(new Point3D(0, 0, 3), new Point3D(5, 2, 3)), Face.MakeRect(10, 10), 3.0),
             "sphere and plane" => (Solid.MakeSphere(2).Moved(at(1, 1, 2.2)), Face.MakeRect(10, 10), 0.2),
-            "cylinders side by side" => (Solid.MakeCylinder(1, 5), Solid.MakeCylinder(1, 5).Moved(at(2.2, 0, 0)), 0.2),
-            _ => (Solid.MakeBox(10, 10, 10).Moved(at(-5, -5, -10)) - Solid.MakeSphere(3), Solid.MakeSphere(2.8), 0.2),
+            _ => (Solid.MakeCylinder(1, 5), Solid.MakeCylinder(1, 5).Moved(at(2.2, 0, 0)), 0.2),
         };
         DistanceResult result = Measured(a, b);
         Assert.Equal(expected, result.Value, 9);
         Assert.InRange(result.Allowance, 0, 1e-6);
+    }
+
+    [Fact]
+    public void A_ball_in_a_cup_keeps_the_share_its_skew_circles_give_it()
+    {
+        // The ball's seam (half a meridian circle) against the cup's rim circle are two skew circles, whose extrema OCCT
+        // iterates to: right here, but not proved, so the pair keeps the share (decision 11305, as amended)
+        var at = (double x, double y, double z) => new Location(new Point3D(x, y, z));
+        DistanceResult result = Measured(Solid.MakeBox(10, 10, 10).Moved(at(-5, -5, -10)) - Solid.MakeSphere(3), Solid.MakeSphere(2.8));
+        Assert.Equal(0.2, result.Value, 9);
+        Assert.InRange(result.Allowance, 1e-7, 0.2e-3 * (1 + 1e-9));
     }
 
     [Fact]
