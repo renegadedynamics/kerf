@@ -23,3 +23,14 @@
   `DiagnosticValue.Limit` (a hole whose wall, moved by the thickness, meets the outline's is such a change). A shell too
   thick for the taper (its floor and roof meeting, or its walls filling it) fails with the kernel's `offset.too-large`,
   its `bound` the thickness no shell reaches where that is known.
+- **A taper whose hole meets its outer outline, or another hole, part way along is warned** (kernel decision 3217,
+  amended). It is built as before, as the outer outline's taper less the holes', and now carries the warning
+  `modeling.taper-changes-shape` (a warning, not an error), its `bound` the length at which they meet and its words which
+  hole meets what. **Behaviour changes:** such a taper was silent; Liberation Sans's O and D taper about 12% and 6% more
+  bytes, as their holes' sides are intersected with their outlines'.
+- **Every shell the kernel's 3D offset makes is checked** (kernel decision 3225): `Operations.Hollow`, `Hollow` and
+  `Operations.Offset` with `Openings` refuse a shell that comes out in more pieces than its input, or whose new faces
+  stray from the thickness by more than the tolerance at points inside them (measured by Kerf's proved distances), with
+  `modeling.offset-failed` and the values `largest` and `thickness`. The check samples, so a shell it passes isn't proved
+  right. **Behaviour changes:** shells the kernel built wrong are now refused: of the 109 kernel-built shells of the K3f sweep, Liberation Sans's h with the arc join (two solids). **Cost:** an ordinary shell
+  allocates more: a box 4.7 → 7.9 MB, a filleted box 17 → 84 MB, a cylinder 1.2 → 10.2 MB.

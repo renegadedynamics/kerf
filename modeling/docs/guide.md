@@ -602,6 +602,13 @@ the solid are looked for, and only once the result is known to be wrong or not m
 walls still fails as before. Once a pair that holds the whole solid between it has met, that pair is named, as it says
 why nothing is left: the L by −11 names its block's faces 20 apart, carrying 10 as its `bound`, not its arm's.
 
+**A shell checked.** Every shell the kernel's offset makes (`Hollow`, or `Offset` with `Openings`) is checked before it
+is returned: it must be one solid where its input was, and points inside each face it made must lie at the thickness
+from the input's surface (exactly, with the arc join; with the intersection join, where the nearest point is by an edge
+or a vertex, no further inwards or no nearer outwards), measured by Kerf's proved distances, within the tolerance asked.
+One that isn't fails with `modeling.offset-failed`, its values `largest` and `thickness`. The check samples sixteen
+points a face, so a shell it passes isn't proved right.
+
 **An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
 valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along
 it, 4 below the middle, shrunk by 9, came back as the box shrunk to 22 × 12 × 2 with no hole, where the grown hole takes
