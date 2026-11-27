@@ -413,7 +413,18 @@ public static partial class SolidExtensions
     internal static Solid ExtrudeTaperOf(Face profile, Vector3D direction, double taper, double deviationLimit, int index) =>
         Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index));
 
-    private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit, int? index = null)
+    /// <summary>
+    /// <see cref="ExtrudeTaper"/> built only exactly, for a shell's inner wall (decision 3220): drafted, or every wire's sides
+    /// ruled, with no loft and nothing warned. Where its outline changes shape it throws <see cref="TaperHollow.PieceChanges"/>,
+    /// saying what changed; where it can't be built exactly, <see cref="TaperHollow.NotExact"/>; its warnings, if any, are
+    /// the caller's to collect.
+    /// </summary>
+    internal static Solid ExtrudeTaperExactly(Face profile, Vector3D direction, double taper, bool flipInner) =>
+        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, flipInner, Operations.ExtrudeOptions.DefaultTaperDeviationLimit,
+                                                                        exactOnly: true));
+
+    private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit, int? index = null,
+                                          bool exactOnly = false, bool shortOfChange = false)
     {
         var pull = direction.Normalized();
         // A side split in two (two edges on one line to the tolerance, or on one circle, meeting smoothly) would be drafted
@@ -434,8 +445,37 @@ public static partial class SolidExtensions
         // The outline the sections follow: a taper past where it changes shape would be a solid crossing itself, so it
         // fails first, saying how far along (Swarf's request 32), as does one the kernel can't offset (31)
         var outline = new TaperOutline(profile, direction, taper, flipInner, index);
-        if (outline.ShapeFailure() is { } changes)
-            throw changes;
+        if (outline.FirstShapeChange() is { } changes)
+        {
+            if (!exactOnly)
+                throw changes.Failure;
+            // Built only exactly, the first change is the earlier of a wire's own and two wires meeting: each wire is
+            // checked alone, so where its holes meet its outline is found from the taper built short of the wire's change
+            // (the K3f self-attack: Liberation Sans's a, whose hole meets its outline 0.187 in, was refused as a side
+            // shrinking away 0.281 in, and the thickness said to keep it didn't)
+            // (a thousandth short: nearer, a side shrinking away is too short to build, and the change is found again within
+            // its bound's resolution, which isn't a meeting)
+            if (profileWires.Count > 1 && changes.Fraction > 1e-6 && !shortOfChange)
+            {
+                var shorter = changes.Fraction * (1 - 1e-3);
+                try
+                {
+                    ExtrudeTaperCore(profile, shorter * direction, taper, flipInner, deviationLimit, index, exactOnly: true, shortOfChange: true);
+                }
+                catch (TaperHollow.PieceChanges earlier) when (earlier.Change.Failure.Error.Code == ModelingDiagnostics.TaperChangesShape && earlier.Meeting)
+                {
+                    throw new TaperHollow.PieceChanges(earlier.Change with { Fraction = earlier.Change.Fraction * shorter }) { Meeting = true };
+                }
+                catch (TaperHollow.PieceChanges)
+                {
+                }
+                catch (Exception e) when (e is TaperHollow.NotExact || Failures.IsKernelFailure(e))
+                {
+                    throw new TaperHollow.NotExact($"it couldn't be built short of where its outline changes shape to see where its wires meet ({e.Message})");
+                }
+            }
+            throw new TaperHollow.PieceChanges(changes);
+        }
 
         // The prism shares the profile's face, which the draft no longer edits (the kernel's unit 10H5): no copy is made
 
@@ -458,7 +498,8 @@ public static partial class SolidExtensions
         bool alongNormal = Math.Abs(pull.Dot(profile.NormalAt())) > 1 - Constants.Tolerance;
         Solid? result = null;
         string? draftWrong = null;
-        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone))
+        // Built only exactly, a profile with holes is ruled, each wire's solid its own, so where its wires meet is found
+        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone) && !(exactOnly && profileWires.Count > 1))
         {
             // Draft the sides about the plane of the profile, which keeps its size
             var center = profile.Center();
@@ -519,6 +560,9 @@ public static partial class SolidExtensions
                     }
                     catch (TaperOutline.RuledFailure why)
                     {
+                        // Built only exactly, a wire that would be lofted is refused (a shell's inner wall: decision 3220)
+                        if (exactOnly)
+                            throw new TaperHollow.NotExact($"its sides couldn't be ruled exactly, as {why.Message}");
                         // The loft, only as the fallback: why the sides weren't ruled is said wherever its figures are
                         ruled.Add(null);
                         unruled[i] = why.Message;
@@ -610,12 +654,20 @@ public static partial class SolidExtensions
                     if (outline.RuledRecord(i, ruled[i]!, profileWires[i], profile) is { } record)
                         lofts[i] = lofts[i].MadeBy(record);
             result = lofts.Count > 1 ? ((Solid)lofts[0].Cut(lofts.Skip(1))).AfterSteps([.. lofts.Select(l => (Shape)l)]) : lofts[0];
+            // Built only exactly, a hole that meets the outer outline or another hole changes the outline's shape: each wire
+            // is right alone, but cut from the outer one they no longer take away their own volumes
+            if (exactOnly && lofts.Count > 1 && TaperHollow.WiresMeet(outline, lofts, figures.Select(f => f.Expected).ToList(), result.Value, direction) is { } meeting)
+                throw new TaperHollow.PieceChanges(meeting) { Meeting = true };
             // Beyond the tolerance, within the limit, it is built and said to be approximate, with how far it strays: how
-            // much a maker accepts within the limit is theirs to decide (decision 3206)
+            // much a maker accepts within the limit is theirs to decide (decision 3206). Built only exactly, it isn't built
+            if (exactOnly && furthest is { } off && off.Measured.Largest > Constants.Tolerance)
+                throw new TaperHollow.NotExact($"its sides stray from the taper's by {outline.Distance(off.Measured)}");
             if (furthest is { } f && f.Measured.Largest > Constants.Tolerance)
                 Warnings.Warn(outline.Approximate(result.Value, f.Wire, f.Measured, f.VolumeError, deviationLimit, How(f.Wire), ruled[f.Wire] is not null));
         }
         // The outline's offsets it was checked against, where one was only near its distance: said once
+        if (exactOnly && outline.ApproximateOffset is { } inexact)
+            throw new TaperHollow.NotExact($"it was checked against an offset of its outline that isn't exact ({inexact.Message})");
         if (outline.ApproximateOffset is { } approximate)
             Warnings.Warn(approximate with { Message = $"The taper was checked against an offset of its outline that isn't exact. {approximate.Message}" });
         return result.Value;

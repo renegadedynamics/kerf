@@ -122,21 +122,56 @@ internal sealed partial class TaperOutline
     /// <summary>The length of the extrusion.</summary>
     public double Length => _direction.Magnitude;
 
+    /// <summary>How far wire <paramref name="i"/> is moved at the far end, outward of its own region.</summary>
+    internal double FarOffset(int i) => _far[i];
+
+    /// <summary>
+    /// The change of shape where wire <paramref name="i"/> meets another wire <paramref name="fraction"/> of the way along, in
+    /// <see cref="FirstShapeChange"/>'s terms, its words as the taper's own.
+    /// </summary>
+    internal ShapeChange Meeting(int i, int other, double fraction)
+    {
+        var why = other == 0 ? "meets the outer outline" : "meets another hole";
+        var sample = new Sample(Outcome.Changed, null, double.NaN, why, null);
+        return new ShapeChange(i, fraction, ModelingDiagnostics.TaperChangesShape, $"has a hole that {why}", Failure(i, fraction, sample))
+        {
+            Moved = Math.Abs(_far[i] * fraction),
+        };
+    }
+
     /// <summary>
     /// Nothing, if every wire offset to the far end keeps its shape; otherwise the failure that says where along it first
     /// changes (<see cref="ModelingDiagnostics.TaperChangesShape"/>, with the length as its <see cref="DiagnosticValue.Bound"/>),
     /// or that the kernel couldn't offset it (<see cref="ModelingDiagnostics.TaperNotOffset"/>).
     /// </summary>
-    public ModelingException? ShapeFailure()
+    public ModelingException? ShapeFailure() => FirstShapeChange()?.Failure;
+
+    /// <summary>
+    /// Where the outline first changes shape, or can't be followed, as <see cref="ShapeFailure"/> says it: the wire, the
+    /// fraction of the length, the code, and in words what happens there (what the outline does, or that a corner's sides
+    /// stop meeting), for a caller that tapers this outline on another's behalf and says it in its own words (a shell's
+    /// inner wall, decision 3220).
+    /// </summary>
+    internal sealed record ShapeChange(int Wire, double Fraction, DiagnosticCode Code, string Why, ModelingException Failure)
     {
-        ModelingException? first = null;
+        /// <summary>How far the outline has moved there, in its plane.</summary>
+        public double Moved { get; init; }
+    }
+
+    /// <inheritdoc cref="ShapeChange"/>
+    internal ShapeChange? FirstShapeChange()
+    {
+        ShapeChange? first = null;
         double firstAt = double.PositiveInfinity;
+        ShapeChange Change(int i, double fraction, string why, ModelingException failure) =>
+            new(i, fraction, failure.Error.Code, why, failure) { Moved = Math.Abs(_far[i] * fraction) };
+        const string parts = "has a corner whose sides, carried on past their ends to meet, curve away from each other and no longer meet";
         for (int i = 0; i < _wires.Count; i++)
         {
             double fraction;
             Sample sample;
             if (_stalled?[i] == true)
-                return Stalled(i);
+                return Change(i, 0, "has a free-form edge whose curve stops at a point", Stalled(i));
             if (_mitred[i] is { } mitred)
             {
                 // Worked out exactly, with no offset made
@@ -145,7 +180,7 @@ internal sealed partial class TaperOutline
                 (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
                 if (change.Parted is { } corner && fraction < firstAt)
                 {
-                    (firstAt, first) = (fraction, Unmet(i, fraction, corner));
+                    (firstAt, first) = (fraction, Change(i, fraction, parts, Unmet(i, fraction, corner)));
                     continue;
                 }
             }
@@ -157,12 +192,12 @@ internal sealed partial class TaperOutline
                 (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
                 if (change.Parted is { } corner && fraction < firstAt)
                 {
-                    (firstAt, first) = (fraction, Unmet(i, fraction, corner));
+                    (firstAt, first) = (fraction, Change(i, fraction, parts, Unmet(i, fraction, corner)));
                     continue;
                 }
                 if (change.Unsolved is { } stuck && fraction < firstAt)
                 {
-                    (firstAt, first) = (fraction, Unsolved(i, fraction, stuck));
+                    (firstAt, first) = (fraction, Change(i, fraction, "can't be followed at a corner", Unsolved(i, fraction, stuck)));
                     continue;
                 }
             }
@@ -172,7 +207,7 @@ internal sealed partial class TaperOutline
             else
                 (fraction, sample) = FirstChange(i);
             if (fraction < firstAt)
-                (firstAt, first) = (fraction, Failure(i, fraction, sample));
+                (firstAt, first) = (fraction, Change(i, fraction, sample.Why, Failure(i, fraction, sample)));
         }
         return first;
     }

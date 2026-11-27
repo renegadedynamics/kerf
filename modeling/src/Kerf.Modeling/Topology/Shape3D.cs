@@ -272,6 +272,10 @@ public static partial class Shape3DExtensions
             }
             if (target.Type != ShapeType.Solid && solids.Count == 1)
                 target = solids[0];
+            // A tapered extrusion is shelled exactly, its other side its own sides moved, with no 3D offset (decision 3220);
+            // any other solid as it always was
+            if (TaperHollow.Shell((Solid)target, faceList, thickness, join) is { } exact)
+                return exact;
             var made = ThickSolid(target, faceList, thickness, options, "The hollow solid");
             if (made.TryGetInvalid(out _))
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "An alternative kind may resolve this error.", made);
@@ -328,6 +332,10 @@ public static partial class Shape3DExtensions
                 Join = join,
                 RemoveInternalEdges = true,
             };
+            // A tapered extrusion opened somewhere is shelled exactly, with no 3D offset (decision 3220); its record is the
+            // Boolean's that cut its inside away, each wall kept and the opening's rim what is left of the opening
+            if (faceList.Count > 0 && self.AsShape().TryAs(out Solid tapered) && TaperHollow.Shell(tapered, faceList, thickness, join) is { } exact)
+                return exact;
             var made = ThickSolid(self.AsShape(), faceList, thickness, options, "The offset's result");
             // The kernel's account of faces that met, or of a face past its centre, is the failure as it stands
             if (!made.TryGetValue(out var thick))
