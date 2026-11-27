@@ -7,7 +7,9 @@
   classified raises `measurement.distance-unproven` to `Warnings`.
 - **An approximation kept further off than its tolerance is said** (kernel decision 11303): the kernel's operations
   succeed with `geometry.conversion-inexact` (values `largest` and `tolerance`) where the engine keeps an approximation
-  past its tolerance with no exact form, and Kerf.Modeling passes it on where it passes on the kernel's warnings.
+  past its tolerance with no exact form, and Kerf.Modeling passes it on where it passes on the kernel's warnings. The
+  kernel now proves an approximation's distance rather than sampling it (kernel decision 11306): `largest` is a bound
+  the result may be off by, and where none can be proved (a projected curve) the warning says so and has no `largest`.
 - **A distance in closed form is proved to the model's tolerance** (kernel decision 11305): the kernel's
   `DistanceResult.Allowance`, which `Distance` documents, is 2e-7 for a pin in a hole or two boxes, 1e-7 for a line over
   a plane, and keeps a thousandth of the value only where a search or an iteration proves only that (spline and
