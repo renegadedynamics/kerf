@@ -1029,6 +1029,9 @@ internal class SClassifier
     // whose distance isn't proved, a pseudo-normal square to the offset, or nearest points that disagree leave it undecided
     internal static int ByNearestBoundary(in Shape solid, in Point3D p, double tol)
     {
+        // The winding number's mesh is made from the point's distance, so only where the nearest points were all found is it
+        // read (the review: an early return left the distance to the first face, 6.3 where the point was 0.012 from
+        // another, and the mesh made from it was too coarse to read)
         int state = ByPseudoNormal(solid, p, tol, out double least);
         return state == 5 ? ByWindingNumber(solid, p, least) : state;
     }
@@ -1049,25 +1052,19 @@ internal class SClassifier
             size = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
         }
         // The budget (the review of f7c483590): a mesh a quarter of the distance from the surface has triangles in number
-        // as the square of the size over the distance, so a point nearer than a thousandth of the solid's size, which would
-        // take seconds and gigabytes (a cone's apex 3e-5 away: 15 s and 722 MB), is undecided rather than meshed; and a
-        // mesh past 200,000 triangles isn't read
-        if (!double.IsFinite(distance) || size <= 0 || distance < 1e-3 * size)
+        // as the square of the size over the distance (a cone's apex 3e-5 away took 15 s and 722 MB), so the mesher is
+        // given a budget of 20,000 triangles, past which it stops and the point is undecided
+        if (!double.IsFinite(distance) || size <= 0 || distance < 1e-9 * size)
         {
             return 5;
         }
 
         Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.Mesh(solid, new global::Kerf.Meshing.MeshOptions
         {
-            LinearDeflection = distance / 4, AngularDeflection = 0.5, Relative = false, Parallel = false,
+            LinearDeflection = distance / 4, AngularDeflection = 0.5, Relative = false, Parallel = false, MaxTriangles = 20_000,
         });
         if (!meshed.TryGetValue(out global::Kerf.Meshing.ShapeMesh? mesh) || !meshed.IsSuccess
             || meshed.Diagnostics.Any(d => d.Code == global::Kerf.Meshing.Mesher.DeflectionExceeded || d.Code == global::Kerf.Meshing.Mesher.FacesNotMeshed))
-        {
-            return 5;
-        }
-
-        if (mesh.TriangleCount > 200_000)
         {
             return 5;
         }
@@ -1096,52 +1093,56 @@ internal class SClassifier
         var vertexFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
         Exploration.MapShapesAndAncestors(solid, ShapeType.Vertex, ShapeType.Face, vertexFaces);
 
+        // Each face's nearest points, then those of the faces within the proof's margin of the least: a face's distance is
+        // proved only to the search's share of it (decision 10703) where its extrema aren't closed forms, so a face within
+        // that of the nearest could hold the nearest point, and its nearest points are taken with the nearest's, and must
+        // agree (the review of f7c483590)
         least = double.PositiveInfinity;
-        var nearest = new List<(Point3D Q, Vector3D Normal)>();
+        var measured = new List<(Face Face, global::Kerf.Engine.Measurement.Distance.DistanceShapeShape Distance)>();
         for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
         {
             Face face = ShapeCasts.Face(faces.Current());
             var distance = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape(point, face);
             if (!distance.IsDone || distance.SolutionCount == 0)
             {
+                least = double.NaN; // not the point's distance: the winding number takes none
                 return 5;
             }
+            measured.Add((face, distance));
+            least = Math.Min(least, distance.Value());
+        }
 
+        double margin = Math.Max(tol, 1e-3 * least);
+        var nearest = new List<(Point3D Q, Vector3D Normal, Face? Face)>();
+        foreach (var (face, distance) in measured)
+        {
             double d = distance.Value();
-            if (distance.UnprovenBelow < d - Math.Max(tol, 1e-3 * d) && distance.UnprovenBelow < least)
+            if (distance.UnprovenBelow < least - margin)
             {
-                // A face nearer than proved could hold the nearest point
+                // A face could be nearer than proved, and hold the nearest point
+                least = double.NaN;
                 return 5;
             }
 
-            // A face's distance is proved only to the search's share of it (decision 10703) on a face whose extrema aren't
-            // closed forms: a face within that of the nearest could hold the nearest point, so its nearest points are taken
-            // with the nearest's, and they must agree (the review of f7c483590)
-            double margin = Math.Max(tol, 1e-3 * Math.Min(least, d));
             if (d > least + margin)
             {
                 continue;
             }
 
-            if (d < least - margin)
-            {
-                nearest.Clear();
-            }
-            least = Math.Min(least, d);
             for (int i = 1; i <= distance.SolutionCount; i++)
             {
                 Point3D q = distance.PointOnShape2(i);
                 Vector3D? normal = distance.SupportTypeShape2(i) switch
                 {
                     global::Kerf.Engine.Measurement.Distance.SupportType.IsInFace => FaceNormal(distance, i, face),
-                    global::Kerf.Engine.Measurement.Distance.SupportType.IsOnEdge => EdgeNormal(ShapeCasts.Edge(distance.SupportOnShape2(i)), q, edgeFaces),
+                    global::Kerf.Engine.Measurement.Distance.SupportType.IsOnEdge => EdgeNormal(ShapeCasts.Edge(distance.SupportOnShape2(i)), q, p, edgeFaces),
                     _ => VertexNormal(ShapeCasts.Vertex(distance.SupportOnShape2(i)), vertexFaces),
                 };
                 if (normal is not { } n)
                 {
                     return 5;
                 }
-                nearest.Add((q, n));
+                nearest.Add((q, n, distance.SupportTypeShape2(i) == global::Kerf.Engine.Measurement.Distance.SupportType.IsInFace ? face : null));
             }
         }
 
@@ -1156,13 +1157,28 @@ internal class SClassifier
         }
 
         int state = 0;
-        foreach (var (q, normal) in nearest)
+        foreach (var (q, given, onFace) in nearest)
         {
             var offset = new Vector3D(q, p);
+            Vector3D normal = given;
             double side = offset.Dot(normal);
+            if (onFace is { } face && offset.Crossed(normal).Magnitude > 1e-6 * offset.Magnitude * normal.Magnitude)
+            {
+                // Not along the face's normal: no foot inside the face (a foot's offset is along its normal), but its
+                // nearest point on its boundary, given as the face's: the pseudo-normal of the edge or vertex it is on
+                // decides, checked as an edge's is; where it is on none, the point is undecided
+                if (BoundaryNormal(face, q, p, edgeFaces, vertexFaces) is not { } boundary)
+                {
+                    return 5;
+                }
+                normal = boundary;
+                side = offset.Dot(normal);
+            }
             if (Math.Abs(side) <= 1e-9 * offset.Magnitude * normal.Magnitude)
             {
-                return 5;
+                // Still square: a nearest point of a face taken within the proof's margin of the nearest, which says
+                // nothing; the others decide, and with none the point is undecided
+                continue;
             }
 
             int here = side > 0 ? 4 : 3;
@@ -1173,7 +1189,40 @@ internal class SClassifier
             state = here;
         }
 
-        return state;
+        return state == 0 ? 5 : state;
+    }
+
+    // The pseudo-normal of the face's edge or vertex a point q of its boundary is on (within 1e-7 of its curve): a vertex's
+    // where q is at one of the edge's ends, else the edge's; null where q is on none
+    private static Vector3D? BoundaryNormal(in Face face, in Point3D q, Point3D p, IndexedMap<Shape, NCollection_List<Shape>> edgeFaces,
+                                            IndexedMap<Shape, NCollection_List<Shape>> vertexFaces)
+    {
+        var point = new global::Kerf.Engine.Construction.Api.MakeVertex(q).InternalVertex();
+        for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
+            {
+                continue;
+            }
+
+            var distance = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape(point, edge);
+            if (!distance.IsDone || distance.Value() > 1e-7 * (1 + q.DistanceTo(Point3D.Origin) * 1e-3))
+            {
+                continue;
+            }
+
+            for (int i = 1; i <= distance.SolutionCount; i++)
+            {
+                if (distance.SupportTypeShape2(i) == global::Kerf.Engine.Measurement.Distance.SupportType.IsVertex)
+                {
+                    return VertexNormal(ShapeCasts.Vertex(distance.SupportOnShape2(i)), vertexFaces);
+                }
+            }
+            return EdgeNormal(edge, q, p, edgeFaces);
+        }
+
+        return null;
     }
 
     // The face's outward normal, as the face is oriented in the solid, at (u, v); null where it vanishes
@@ -1196,7 +1245,11 @@ internal class SClassifier
     }
 
     // At an edge, the sum of the normals there of the faces meeting at it (each at its pcurve's point for the edge's)
-    private static Vector3D? EdgeNormal(in Edge edge, in Point3D q, IndexedMap<Shape, NCollection_List<Shape>> edgeFaces)
+    // With the point p, the nearest point q is checked to be the point's foot at the edge: the offset from q to p a
+    // combination of the faces' normals there of one sign (beyond a convex edge, or within a concave one), as it is of every
+    // true nearest point at an edge; one that isn't was found nearest in error (a face's search that put its own foot
+    // outside it), and gives null, undecided, rather than a side
+    private static Vector3D? EdgeNormal(in Edge edge, in Point3D q, Point3D? p, IndexedMap<Shape, NCollection_List<Shape>> edgeFaces)
     {
         if (!edgeFaces.TryGetValue(edge, out NCollection_List<Shape>? faces) || faces.Extent() == 0)
         {
@@ -1204,6 +1257,7 @@ internal class SClassifier
         }
 
         Vector3D sum = new(0, 0, 0);
+        var normals = new List<Vector3D>();
         for (var it = new NCollection_List<Shape>.Iterator(faces); it.More(); it.Next())
         {
             Face face = ShapeCasts.Face(it.Value());
@@ -1228,9 +1282,31 @@ internal class SClassifier
                 return null;
             }
             sum += n;
+            normals.Add(n);
+        }
+
+        if (p is { } point && normals.Count == 2 && !OneSigned(new Vector3D(q, point), normals[0], normals[1]))
+        {
+            return null;
         }
 
         return sum.Magnitude > 1e-12 ? sum : null;
+    }
+
+    // Whether the offset is a combination a n1 + b n2 of the two normals with a and b of one sign (either near nought),
+    // its part along the edge, square to both, left out
+    private static bool OneSigned(Vector3D offset, Vector3D n1, Vector3D n2)
+    {
+        double c = n1.Dot(n2), o1 = offset.Dot(n1), o2 = offset.Dot(n2), det = 1 - c * c;
+        if (det < 1e-12)
+        {
+            // The faces tangent there: the offset along their common normal decides alone
+            return true;
+        }
+
+        double a = (o1 - c * o2) / det, b = (o2 - c * o1) / det;
+        double slack = 1e-6 * offset.Magnitude;
+        return (a >= -slack && b >= -slack) || (a <= slack && b <= slack);
     }
 
     // At a vertex, the normals there of the faces meeting at it, each weighted by the angle between the face's two edges at

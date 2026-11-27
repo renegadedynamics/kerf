@@ -108,4 +108,15 @@ public class NearestBoundaryTests
         Assert.True(allocated < 50_000_000, $"{allocated} bytes");
         Assert.True(state is 4 or 5, $"{state}");
     }
+
+    // The review's bitten sphere: a point 3.9e-6 outside the sphere by its seam, where the sphere face's search put its foot
+    // on the cut's edge, 1.43e-5 away; read IN by that edge's pseudo-normal. The edge's check of the foot leaves it OUT or
+    // undecided, never IN
+    [Fact]
+    public void A_nearest_point_found_in_error_doesnt_decide()
+    {
+        Shape bitten = BooleanOperations.Cut([Primitives.Sphere(4).Value.Shape], [Primitives.Box(5, 5, 5).Value.Shape]).Value.Shape;
+        int state = SClassifier.ByNearestBoundary(bitten, new Point3D(4.0000038907086735, -1.3784297707158712E-05, 2.032688256199527E-05), 1e-7);
+        Assert.True(state is Out or 5, $"{state}");
+    }
 }
