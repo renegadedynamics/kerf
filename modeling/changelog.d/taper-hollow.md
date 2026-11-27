@@ -33,4 +33,9 @@
   stray from the thickness by more than the tolerance at points inside them (measured by Kerf's proved distances), with
   `modeling.offset-failed` and the values `largest` and `thickness`. The check samples, so a shell it passes isn't proved
   right. **Behaviour changes:** shells the kernel built wrong are now refused: of the 109 kernel-built shells of the K3f sweep, Liberation Sans's h with the arc join (two solids). **Cost:** an ordinary shell
-  allocates more: a box 4.7 → 7.9 MB, a filleted box 17 → 84 MB, a cylinder 1.2 → 10.2 MB.
+  allocates more: a box 4.8 → 7.4 MB, a filleted box 17 → 44 MB, a cylinder 1.0 → 3.3 MB. With the intersection join a
+  point by a corner counts only nearer than the thickness, as the faces' offsets carried on to meet lie further.
+- **A tapered extrusion's exact shell keeps its record** (kernel decision 3221, amended): `Select.New` gives the inside's
+  walls and floor, `FacesMadeBy` the taper's kept walls and caps; the rim is the opening's own inwards and the shell's
+  outwards. `Operations.Hollow` keeps one too where its shell is exact. A taper so slight that its shell would carry it on
+  past ten thousand times its size is shelled by the kernel's offset, as a prism.

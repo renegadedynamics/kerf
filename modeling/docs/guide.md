@@ -605,7 +605,9 @@ why nothing is left: the L by −11 names its block's faces 20 apart, carrying 1
 **A shell checked.** Every shell the kernel's offset makes (`Hollow`, or `Offset` with `Openings`) is checked before it
 is returned: it must be one solid where its input was, and points inside each face it made must lie at the thickness
 from the input's surface (exactly, with the arc join; with the intersection join, where the nearest point is by an edge
-or a vertex, no further inwards or no nearer outwards), measured by Kerf's proved distances, within the tolerance asked.
+or a vertex, no nearer, as the faces' offsets carried on to meet at a corner lie further), measured by Kerf's proved
+distances, within the tolerance asked. A small face the offset left out isn't seen by it: the kernel's
+`offset.face-left-out` covers that.
 One that isn't fails with `modeling.offset-failed`, its values `largest` and `thickness`. The check samples sixteen
 points a face, so a shell it passes isn't proved right.
 
