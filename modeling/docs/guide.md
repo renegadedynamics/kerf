@@ -388,7 +388,9 @@ What each operation records:
   tool's faces it brought in are last.
 - **`Extrude`** (one way, both ways, or up to a face): the sides and the far end are new, the profile isn't.
 - **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
-- **`Fillet`, `Chamfer`, `Draft`, `Loft`**: the rounds, flats and drafted faces; a loft is all new.
+- **`Fillet`, `Chamfer`, `Draft`**: the rounds, flats and drafted faces.
+- **`Loft`**: its sides and the edges along it; its ends are its first and last sections' faces, so aren't new. A loft of
+  faces with holes, or one recovered, has a record that starts from nothing, and is all new.
 - **`Offset` of a solid with no openings**: all new.
 - **`CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`**: as the cut they are, through or blind: the holes' walls
   and floors are last, the rims where they meet the part new (but for a countersink's rim, the cone's own edge, which
@@ -404,7 +406,7 @@ What each operation records:
 These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
 must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
 thickened both ways (it ends up inside and goes), a taper built by the loft it falls back on for any of its wires, a multi-section sweep, a
-sweep of curves, an `Offset` of a sketch or curve, a `Loft` with `clean: false`, and an object given its shape
+sweep of curves, an `Offset` of a sketch or curve, `MakeFace` and `MakeRegions` (made from curves, so all their own), and an object given its shape
 (`new Part(solid)`, an import) have no record: their `History` is null, and `Select.New` and `Select.Last` fail with
 `modeling.no-history`. Moving an object keeps its record.
 
@@ -481,13 +483,17 @@ var from = rounded.ParentsOf(side[0], slot).Value;                         // th
 `FacesDerivedFrom`, `EdgesDerivedFrom` and `VerticesDerivedFrom` follow the links through every later step (one
 generation with `directly: true`); `ParentsOf` gives a sub-shape's parents, as sub-shapes of the object named, and can
 be narrowed to one `DerivationKind`: `OfItsKind` (an offset, a far edge, a copy), `OfAnotherKind` (a round from an
-edge, a side from a profile edge) or `Intersection` (where two operands meet). A sub-shape a later step keeps or trims
+edge, a side from a profile edge), `Intersection` (where two operands meet) or `Between` (a fillet's or chamfer's new edge,
+between its new face and the face beside it). A sub-shape a later step keeps or trims
 is the same sub-shape, never one derived from itself. Nothing is guessed from the geometry: where an operation didn't
 say what it made something from (a fillet's new corners, the edge where two of its rounds meet, a shape joined on with no
 record), the answer
-is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list. A sketch made by
-`MakeFace` or `MakeRegions` is a step of its own, each face derived from the edges that bound it, so "derived from this
-edge of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of each section.
+is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list. Two sub-shapes the
+history holds as one (the pieces of an edge a cut split, or one edge in two moved copies joined) are told apart only when
+asked of the object the deriving step was given (or it moved); asked of any other, the answer is
+`modeling.derivation-ambiguous`, never one of them chosen. A sketch made by
+`MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived from this edge
+of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of each section.
 
 ### Selectors from a pick
 

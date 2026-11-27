@@ -170,14 +170,15 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
 
     /// <summary>
     /// A copy of this object as faces made from curves by the step <paramref name="name"/> (<c>MakeFace</c>,
-    /// <c>MakeRegions</c>): all of it the step's own, and each face derived from the edges that bound it (decision 32719). It
-    /// keeps no record: what it was given are curves, so <see cref="Select.New"/> is unanswered as before.
+    /// <c>MakeRegions</c>): all of it the step's own, as a primitive's, derived from nothing (decision 32719: a sketch's face
+    /// isn't made from its edges in a maker's sense). It keeps no record: what it was given are curves, so
+    /// <see cref="Select.New"/> is unanswered as before.
     /// </summary>
     internal ModelShape MadeFromCurves(string name)
     {
         var copy = (ModelShape)MemberwiseClone();
         copy._historyAt = copy._shape.Placement;
-        copy._lineage = Lineage.Bounded(new HistoryStep(name), copy._shape);
+        copy._lineage = Lineage.Uniform(new HistoryStep(name), copy._shape);
         return copy;
     }
 
@@ -255,9 +256,28 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             if (input._lineage is not { } lineage)
                 continue;
             var read = lineage.Reader(withKeys: true);
-            foreach (var sub in ModelHistory.TrackedSubshapes([input._shape]))
+            var subs = ModelHistory.TrackedSubshapes([input._shape]);
+            var read1 = new Credit[subs.Length];
+            // A key two of the input's sub-shapes share (pieces of one edge, two moved copies' edge): each says which it is, so
+            // what is derived from one isn't taken for the other's (decision 32716)
+            Dictionary<SubKey, int>? keyCount = null;
+            for (int i = 0; i < subs.Length; i++)
             {
-                var credit = read(input.KeyOf(sub));
+                read1[i] = read(input.KeyOf(subs[i]));
+                foreach (var key in read1[i].Born.IsDefault ? [] : read1[i].Born)
+                    (keyCount ??= [])[key] = keyCount.GetValueOrDefault(key) + 1;
+            }
+            Func<Shape, int>? positions = null;
+            for (int j = 0; j < subs.Length; j++)
+            {
+                var sub = subs[j];
+                var credit = read1[j];
+                if (keyCount is not null && !credit.Born.IsDefault && credit.Born.Any(k => keyCount[k] > 1))
+                {
+                    positions ??= lineage.Positions();
+                    var (named, ordinal) = lineage.Naming;
+                    credit = credit.Standing(new Occurrence(named, ordinal, positions(input.KeyOf(sub))));
+                }
                 if (!credits.TryGetValue(sub, out var had))
                     credits[sub] = credit;
                 else if (rule != CreditRule.ConsumeBrought && !ReferenceEquals(had, credit))
@@ -591,9 +611,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// was edited, as long as the arc is still there to select (decision 32716).
     /// </para>
     /// <para>
-    /// Nothing is guessed from the geometry: where an operation didn't say what it made a face from (a loft, a fillet's new
-    /// edges, a shape taken in with no record), that face is "derivation unrecorded", and the answer fails, carrying it,
-    /// wherever it might have been derived from the parents.
+    /// Nothing is guessed from the geometry: where an operation didn't say what it made a face from (a sweep of curves, a
+    /// fillet's new corners, a shape taken in with no record), that face is "derivation unrecorded", and the answer fails,
+    /// carrying it, wherever it might have been derived from the parents. Where two sub-shapes are one to the history
+    /// (pieces of an edge a cut split, one edge in two moved copies joined), asked of an object other than the one the
+    /// deriving step was given, the answer is <see cref="ModelingDiagnostics.DerivationAmbiguous"/>, never one chosen.
     /// </para>
     /// </remarks>
     /// <param name="parents">Vertices, edges or faces of <paramref name="source"/>.</param>
@@ -664,14 +686,69 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 return Result<ShapeList<Shape>>.Failure(Unrecorded([sub], [derived], $"what this {sub.Type.ToString().ToLowerInvariant()} was derived from"));
             return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>([]));
         }
-        var wanted = new HashSet<SubKey>(derived.Parents.Where(p => kind is null || p.Kind == kind).Select(p => p.Key));
-        var read = source._lineage!.Reader(withKeys: true);
+        var standing = SourceStanding(source);
         var found = new List<Shape>();
-        foreach (var candidate in ModelHistory.TrackedSubshapes([source._shape]))
-            if (candidate.Type is ShapeType.Vertex or ShapeType.Edge or ShapeType.Face && read(source.KeyOf(candidate)).Born.Any(wanted.Contains))
-                found.Add(candidate);
-        return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>(found, source));
+        var ambiguous = new List<Shape>();
+        foreach (var parent in derived.Parents.Where(p => kind is null || p.Kind == kind))
+        {
+            if (!standing.ByKey.TryGetValue(parent.Key, out var candidates))
+                continue;
+            // Which of the source's sub-shapes with the parent's key it was: the one at its place, where the source is the
+            // lineage it stood in; the only one, where there is one and the parent's key was its own where it stood; else
+            // more than one could be, and the answer is loud, never one chosen
+            if (parent.At is { } at && standing.Names(at))
+                found.AddRange(candidates.Where(c => c.Position == at.Position).Select(c => c.Shape));
+            else if (parent.At is null && candidates.Count == 1)
+                found.Add(candidates[0].Shape);
+            else
+                ambiguous.AddRange(candidates.Select(c => c.Shape));
+        }
+        if (ambiguous.Count > 0)
+            return Result<ShapeList<Shape>>.Failure(Ambiguous([sub, .. ambiguous],
+                $"which of the {ambiguous.Distinct(ShapeComparer.Same).Count()} sub-shapes of the source sharing a parent's identity this {sub.Type.ToString().ToLowerInvariant()} was derived from"));
+        var order = ModelHistory.TrackedSubshapes([source._shape]).ToList();
+        var distinct = found.Distinct(ShapeComparer.Same).OrderBy(f => order.FindIndex(o => o.IsSame(f))).ToList();
+        return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>(distinct, source));
     }
+
+    // Each sub-shape of the source by the keys of where it was first, with its place in the source's lineage, so a parent
+    // recorded at its occurrence is matched to it, and a key two share is seen (decision 32716)
+    private sealed record SourceSub(Shape Shape, int Position);
+
+    private sealed class Standing(Dictionary<SubKey, List<SourceSub>> byKey, (HistoryStep Lineage, int Ordinal) naming)
+    {
+        public Dictionary<SubKey, List<SourceSub>> ByKey { get; } = byKey;
+
+        public bool Names(Occurrence at) => ReferenceEquals(at.Lineage, naming.Lineage) && at.Ordinal == naming.Ordinal;
+    }
+
+    private static Standing SourceStanding(ModelShape source)
+    {
+        var lineage = source._lineage!;
+        var read = lineage.Reader(withKeys: true);
+        var positions = lineage.Positions();
+        var byKey = new Dictionary<SubKey, List<SourceSub>>();
+        foreach (var candidate in ModelHistory.TrackedSubshapes([source._shape]))
+        {
+            if (candidate.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
+                continue;
+            var key = source.KeyOf(candidate);
+            var entry = new SourceSub(candidate, positions(key));
+            foreach (var born in read(key).Born)
+            {
+                if (!byKey.TryGetValue(born, out var list))
+                    byKey[born] = list = [];
+                list.Add(entry);
+            }
+        }
+        return new Standing(byKey, lineage.Naming);
+    }
+
+    private static Diagnostic Ambiguous(IEnumerable<Shape> shapes, string what) =>
+        Diagnostic.Error(ModelingDiagnostics.DerivationAmbiguous,
+            $"Kerf can't say {what}: several of the source's sub-shapes are one sub-shape to the history (pieces of one split by "
+            + "a later step, or the same one in two moved copies joined), and which is meant can be told only of the object the "
+            + "step that made it was given. Ask of that object, or of the object made from it.").WithShapes(shapes.Distinct(ShapeComparer.Same));
 
     // Which of the given sub-shapes of this object are derived from the parents, sub-shapes of the source
     private Result<ShapeList<T>> DerivedFromCore<T, TParent>(ShapeList<T> shapes, IEnumerable<TParent> parents, ModelShape source, bool directly, string kind)
@@ -688,12 +765,20 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<T>>.Failure(failure);
         if (Failures.Foreign(ModelHistory.TrackedSubshapes([source._shape]), parentList, "sub-shape", "to find what was derived from") is { } foreign)
             return Result<ShapeList<T>>.Failure(foreign.Error);
-        // Where each parent was first: what a derivation names it by
-        var readSource = source._lineage!.Reader(withKeys: true);
-        var keys = new HashSet<SubKey>();
-        foreach (var parent in parentList)
-            foreach (var key in readSource(source.KeyOf(parent)).Born)
-                keys.Add(key);
+        // Where each parent was first, what a derivation names it by, and where it stands in the source: a key it shares with
+        // another of the source's sub-shapes is told apart only by its place (decision 32716)
+        var standing = SourceStanding(source);
+        var asked = new Dictionary<SubKey, List<(int Position, bool Alone)>>();
+        var askedShapes = new HashSet<Shape>(parentList, ShapeComparer.Same);
+        foreach (var (key, subs) in standing.ByKey)
+            foreach (var sub in subs)
+                if (askedShapes.Contains(sub.Shape))
+                {
+                    if (!asked.TryGetValue(key, out var list))
+                        asked[key] = list = [];
+                    list.Add((sub.Position, subs.Count == 1));
+                }
+        var keys = asked.Keys.ToHashSet();
         var bornSteps = keys.Select(k => k.Step).Distinct().ToList();
         var read = _lineage!.Reader(withKeys: true);
         // Each derivation's answer, once a query: derived, unknown (an unrecorded one on the way might hide it), or not
@@ -701,6 +786,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var resolved = new Dictionary<SubKey, Derivation?>();
         var selected = new List<T>();
         var unknown = new List<Shape>();
+        var ambiguous = new List<Shape>();
         var hiding = new List<Derivation>();
         foreach (var shape in shapes)
         {
@@ -714,11 +800,38 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 case Found.Unknown:
                     unknown.Add(shape.AsShape());
                     break;
+                case Found.Ambiguous:
+                    ambiguous.Add(shape.AsShape());
+                    break;
             }
         }
+        if (ambiguous.Count > 0)
+            return Result<ShapeList<T>>.Failure(Ambiguous(ambiguous,
+                $"whether these {ambiguous.Count} {kind} were derived from what was asked about"));
         if (unknown.Count > 0)
             return Result<ShapeList<T>>.Failure(Unrecorded(unknown, hiding, $"which of these {unknown.Count} {kind} were derived from what was asked about"));
         return Result<ShapeList<T>>.Success(new ShapeList<T>(selected, this));
+
+        // Whether a parent is one asked about: its key, and where it stood if that was recorded. Recorded at a place in the
+        // source's own lineage, only the one at that place; not recorded, only where its key is one sub-shape's in the source;
+        // else it might be any of those sharing it, and is ambiguous
+        Found Matches(ParentLink parent)
+        {
+            if (!asked.TryGetValue(parent.Key, out var occurrences))
+                return Found.No;
+            var found = Found.No;
+            foreach (var (position, alone) in occurrences)
+            {
+                var one = parent.At is { } at
+                    ? standing.Names(at) ? (at.Position == position ? Found.Derived : Found.No) : Found.Ambiguous
+                    : alone ? Found.Derived : Found.Ambiguous;
+                found = Better(found, one);
+            }
+            return found;
+        }
+
+        // Derived wins, then a loud answer (ambiguous before unknown), then none
+        static Found Better(Found a, Found b) => (Found)Math.Max((int)a, (int)b);
 
         // A parent's own derivation, a copy's worked out once a query
         Derivation? UpOf(ParentLink parent)
@@ -743,17 +856,22 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 if (answer == Found.Unknown)
                     hiding.Add(derived);
             }
-            else if (derived.Parents.Any(p => keys.Contains(p.Key)))
-                answer = Found.Derived;
             else
             {
                 answer = Found.No;
-                if (!oneGeneration)
+                foreach (var parent in derived.Parents)
+                {
+                    var direct = Matches(parent);
+                    answer = Better(answer, direct);
+                    if (answer == Found.Derived)
+                        break;
+                }
+                if (answer != Found.Derived && !oneGeneration)
                     foreach (var parent in derived.Parents)
                         if (UpOf(parent) is { } up && Resolve(up, oneGeneration) is var further && further != Found.No)
                         {
-                            answer = further;
-                            if (further == Found.Derived)
+                            answer = Better(answer, further);
+                            if (answer == Found.Derived)
                                 break;
                         }
             }
@@ -762,11 +880,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         }
     }
 
+    // In order of precedence, the greatest winning: none, unknown, ambiguous, derived
     private enum Found
     {
         No,
-        Derived,
         Unknown,
+        Ambiguous,
+        Derived,
     }
 
     private static Diagnostic Unrecorded(IEnumerable<Shape> shapes, IEnumerable<Derivation> at, string what)

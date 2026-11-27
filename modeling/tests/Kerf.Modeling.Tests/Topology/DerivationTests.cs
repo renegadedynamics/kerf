@@ -393,28 +393,45 @@ public class DerivationTests
     }
 
     [Fact]
-    public void TwoMovedCopiesJoinedShareTheirKeysSoBothAreFound()
+    public void OfTwoMovedCopiesJoinedOnlyTheOneRoundedIsItsParent()
     {
-        // A move keeps every sub-shape the same one (decision 32716), so two copies of one box moved apart and joined have
-        // each edge twice under one key: what was derived from it is both copies', never one of them chosen
-        Part box = new Box(10, 10, 10);
-        var moved = new Pos(30, 0, 0) * box;
-        Part joined = box + moved;
-        var edge = box.Edges().First(e => Near(e.Center().Z, 5));
-        var images = joined.Edges().Where(e => Near(e.Center().Z, 5) && Near(e.Length, edge.Length)
-            && (Near(e.Center().X, edge.Center().X) || Near(e.Center().X, edge.Center().X + 30)) && Near(e.Center().Y, edge.Center().Y)).ToList();
-        Assert.Equal(2, images.Count);
-        var rounded = Ops.Fillet(joined, images, 1).Value;
-        foreach (var source in new Part[] { box, moved })
+        // A move keeps every sub-shape the same one, so two copies of a box moved apart and joined have each edge twice under
+        // one key. Only one copy's edge is rounded: asked of the join, the round is told to come from that one and not the
+        // other; asked of either copy, which can't say which occurrence was rounded, the answer is loud, never a guess
+        Part a = new Box(10, 10, 10);
+        var b = new Pos(30, 0, 0) * a;
+        Part joined = a + b;
+        var edgeA = joined.Edges().Single(e => Near(e.Center().X, 0) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        var edgeB = joined.Edges().Single(e => Near(e.Center().X, 30) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        var rounded = Ops.Fillet(joined, [edgeA], 1).Value;
+        var round = Assert.Single(rounded.FacesDerivedFrom([edgeA], joined).Value);
+        Assert.Empty(rounded.FacesDerivedFrom([edgeB], joined).Value);
+        Assert.True(edgeA.AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, joined).Value)));
+        foreach (var copy in new[] { a, b })
         {
-            var asked = source == box ? edge : moved.Edges().Single(e => Near(e.Center().X, edge.Center().X + 30) && Near(e.Center().Y, edge.Center().Y) && Near(e.Center().Z, 5));
-            var derived = rounded.FacesDerivedFrom([asked], source);
-            Succeeds(derived);
-            Assert.Equal(2, derived.Value.Count);
+            var asked = rounded.ParentsOf(round, copy);
+            Assert.False(asked.IsSuccess);
+            Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, asked.Error!.Code);
+            var edge = copy.Edges().Single(e => Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+            Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, rounded.FacesDerivedFrom([edge], copy).Error!.Code);
         }
-        // Either round's parent, asked of the box, is the box's own edge
-        foreach (var round in rounded.FacesDerivedFrom([edge], box).Value)
-            Assert.True(edge.AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, box).Value)));
+    }
+
+    [Fact]
+    public void OfAnEdgeSplitInTwoOnlyThePieceRoundedIsItsParent()
+    {
+        // The reviewer's case: a slot cut across a block splits its top front edge in two; only one piece is rounded
+        Part block = new Box(40, 20, 10);
+        var cut = block - new Pos(0, 0, 5) * new Box(4, 40, 4);
+        var pieces = cut.Edges().Where(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).ToList();
+        Assert.Equal(2, pieces.Count);
+        var rounded = Ops.Fillet(cut, [pieces[0]], 1).Value;
+        var round = Assert.Single(rounded.FacesDerivedFrom([pieces[0]], cut).Value);
+        Assert.Empty(rounded.FacesDerivedFrom([pieces[1]], cut).Value);
+        Assert.True(pieces[0].AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, cut).Value)));
+        // Asked of the block, whose edge both pieces are, it can't say which piece: loud
+        var whole = block.Edges().Single(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5));
+        Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, rounded.FacesDerivedFrom([whole], block).Error!.Code);
     }
 
     [Fact]
@@ -427,7 +444,7 @@ public class DerivationTests
         var face = chamfered.FacesDerivedFrom([edge], box).Value.Single();
         foreach (var e in face.Edges().Where(e => e.GeomType == GeomType.Line && Near(e.Length, edge.Length)))
         {
-            var parents = chamfered.ParentsOf(e, chamfered, DerivationKind.Intersection);
+            var parents = chamfered.ParentsOf(e, chamfered, DerivationKind.Between);
             Succeeds(parents);
             Assert.Equal(2, parents.Value.Count);
             Assert.Contains(parents.Value, p => p.IsSame(face));
@@ -445,6 +462,72 @@ public class DerivationTests
         var atFloor = shell.ParentsOf(floorEdge, box);
         if (!atFloor.IsSuccess)
             Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, atFloor.Error!.Code);
+    }
+
+    [Theory]
+    [InlineData(-1.0)]
+    [InlineData(1.0)]
+    public void AnExactTaperShellsMakersAreRecordedAndItsNewWallsDerivationIsLoud(double thickness)
+    {
+        // K3f's exact shell of a tapered extrusion (the taper less, or more, its sides moved by the thickness, by a Boolean):
+        // its record names the taper's walls and caps it keeps, so made-by answers, the shell's new walls its own; they come
+        // from a region the record has as no input, so what each was derived from isn't said, and asked, the answer is loud
+        // (decision 32717)
+        var taper = Ops.Extrude(new Rectangle(20, 10), 10, new Ops.ExtrudeOptions { Taper = 5 }).Value;
+        var top = taper.Faces().Single(f => Near(f.Center().Z, 10, 1e-6));
+        var shell = Ops.Offset(taper, thickness, new Ops.OffsetOptions { Openings = [top] }).Value;
+        var own = shell.FacesMadeBy(shell);
+        Succeeds(own);
+        var walls = taper.Faces().Where(f => !Near(f.Center().Z, 10, 1e-6)).ToList();
+        var derived = shell.FacesDerivedFrom(walls, taper, directly: true);
+        if (thickness < 0)
+        {
+            // Inwards, built exactly: the four inner walls and the floor
+            Assert.Equal(5, own.Value.Count);
+            Assert.False(derived.IsSuccess);
+            Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, derived.Error!.Code);
+        }
+        else
+        {
+            // Outwards with the arc join, the kernel's offset builds it (K3f leaves that to it): every new face named, the
+            // rim the shell's and derived from the opening (decision 32715)
+            Succeeds(derived);
+            Assert.Contains(own.Value, f => Near(f.Center().Z, 10, 1e-6));
+            Assert.Contains(shell.FacesDerivedFrom([top], taper, directly: true).Value, f => Near(f.Center().Z, 10, 1e-6));
+        }
+    }
+
+    [Fact]
+    public void APatternKeepsNothingOfItsSourceOnceOnlyItsResultIsHeld()
+    {
+        // The pattern's copies' derivations are read from plain keys kept when the copies are made, not from the source's
+        // lineage, so a part made from the copies, held alone, lets the source's lineage and the copies' go (decision 32718)
+        // Made on a thread of its own, so nothing on this one's stack can keep what it made
+        (WeakReference[] Lineages, Part Final) made = default;
+        var thread = new Thread(() => made = Patterned());
+        thread.Start();
+        thread.Join();
+        var (lineages, final) = (made.Lineages!, made.Final!);
+        made = default;
+        for (int i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.All(lineages, l => Assert.False(l.IsAlive));
+        Succeeds(final.FacesMadeBy(final));
+        Assert.Equal(12, final.Faces().Count);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (WeakReference[] Lineages, Part Final) Patterned()
+    {
+        Part box = new Box(10, 10, 10);
+        var copies = new GridLocations(30, 1, 2, 1) * box;
+        Part final = copies[0] + copies[1];
+        // Asked once while the source is held, so the copies' derivations have been read
+        Assert.Equal(2, final.FacesDerivedFrom([box.Faces()[0]], box).Value.Count);
+        return ([new WeakReference(box.Lineage), new WeakReference(copies[0].Lineage), new WeakReference(copies[1].Lineage)], final);
     }
 
     // ---- loud where an operation didn't say ----
@@ -512,20 +595,49 @@ public class DerivationTests
         };
         foreach (var sketch in new[] { Ops.MakeRegions(edges).Value, Ops.MakeFace(edges.Select(e => (Shape)e)).Value })
         {
+            // A sketch's face isn't made from its edges in a maker's sense: it is the sketch's own, derived from nothing
             var face = Assert.Single(sketch.Faces());
-            var parents = sketch.ParentsOf(face, sketch, DerivationKind.OfAnotherKind);
+            var parents = sketch.ParentsOf(face, sketch);
             Succeeds(parents);
-            Assert.Equal(4, parents.Value.Count);
+            Assert.Empty(parents.Value);
             // All of it the step's own; no record, so Select.New is still unknown
             Assert.Single(sketch.FacesMadeBy(sketch).Value);
             Assert.Equal(4, sketch.EdgesMadeBy(sketch).Value.Count);
             Assert.Equal(ModelingDiagnostics.NoHistory, sketch.Faces(Select.New).Error!.Code);
-            // The sketch's edge, selected in it, finds the extrusion's side, and its near cap, which is the sketch's face, made
-            // from its edges
+            // The sketch's edge, selected in it, finds the extrusion's side, and only that
             var part = Ops.Extrude(sketch, 5).Value;
-            var fromEdge = part.FacesDerivedFrom([sketch.Edges()[0]], sketch, directly: true).Value;
-            Assert.Equal(2, fromEdge.Count);
-            Assert.Single(fromEdge, f => Near(f.Center().Z, 0));
+            var fromEdge = part.FacesDerivedFrom([sketch.Edges()[0]], sketch).Value;
+            Assert.Equal(2.5, Assert.Single(fromEdge).Center().Z, 6);
+        }
+    }
+
+    [Theory]
+    [InlineData("regions")]
+    [InlineData("face")]
+    public void DerivedFromTheArcOfASketchMadeFromCurvesSurvivesItsEdits(string how)
+    {
+        // A sketch made as Swarf makes one, from curves: a line, a three-point arc and two more lines. Edited by adding a
+        // line (a notch in the far end), by splitting the bottom line in two and deleting that line again, and by giving the
+        // curves in another order,
+        // "derived from the arc" gives exactly the side face swept from it, each time
+        var arc = Edge.MakeThreePointArc(new Point3D(10, 0, 0), new Point3D(15, 5, 0), new Point3D(10, 10, 0));
+        Edge L(double x0, double y0, double x1, double y1) => Edge.MakeLine(new Point3D(x0, y0, 0), new Point3D(x1, y1, 0));
+        var plain = new Shape[] { L(0, 0, 10, 0), arc, L(10, 10, 0, 10), L(0, 10, 0, 0) };
+        var notched = new Shape[] { L(0, 0, 10, 0), arc, L(10, 10, 0, 10), L(0, 10, 0, 7), L(0, 7, 2, 5), L(2, 5, 0, 3), L(0, 3, 0, 0) };
+        var split = new Shape[] { L(0, 0, 5, 0), L(5, 0, 10, 0), arc, L(10, 10, 0, 10), L(0, 10, 0, 0) };
+        var reordered = new Shape[] { L(0, 10, 0, 0), L(10, 10, 0, 10), arc, L(0, 0, 10, 0) };
+        foreach (var curves in new[] { plain, notched, split, reordered })
+        {
+            var sketch = how == "regions" ? Ops.MakeRegions(curves).Value : Ops.MakeFace(curves).Value;
+            var sketchArc = sketch.Edges().Single(e => e.GeomType == GeomType.Circle);
+            var part = Ops.Extrude(sketch, 5).Value;
+            foreach (var directly in new[] { true, false })
+            {
+                var derived = part.FacesDerivedFrom([sketchArc], sketch, directly);
+                Succeeds(derived);
+                var side = Assert.Single(derived.Value);
+                Assert.Equal(GeomType.Cylinder, side.GeomType);
+            }
         }
     }
 
@@ -542,7 +654,7 @@ public class DerivationTests
         // The edge where the round meets the top: from both, an intersection
         var spring = rounded.Edges().Where(e => Near(e.Center().Z, 10) && round.Edges().Any(r => r.IsSame(e))).ToList();
         var springEdge = Assert.Single(spring);
-        var parents = rounded.ParentsOf(springEdge, rounded, DerivationKind.Intersection);
+        var parents = rounded.ParentsOf(springEdge, rounded, DerivationKind.Between);
         Succeeds(parents);
         Assert.Equal(2, parents.Value.Count);
         Assert.Contains(parents.Value, p => p.IsSame(round));

@@ -397,9 +397,10 @@ public static partial class Operations
 
     // A loft's record (decision 32719): the kernel's answers for each section's edges and vertices (the sides each edge's
     // column made, the edges along each vertex's), with what it rebuilds and names nowhere named from those: a section's
-    // edge is the edge of a side it made that isn't an edge along and whose ends are its own ends; a vertex, the end of an
-    // edge along it made that is at it; an end face, the cap bounded by exactly its edges so found. The ends are a check of
-    // what the record names, not a search: where any isn't exactly one, it is left unnamed, and the record is then dropped
+    // edge is the edge of a side it made that isn't an edge along and whose ends are its own ends, or, split to match another
+    // section's corners, the edges of its sides lying on it; a vertex, the end of an edge along it made that is at it; an end
+    // face, the cap bounded by exactly its edges so found. The positions are a check of what the record names, not a search:
+    // what isn't found exactly is left unnamed, and where that leaves an end face's part unnamed the record is dropped
     private static ModelHistory LoftRecord(List<Face> faces, ShapeHistory history, Shape result)
     {
         var record = ModelHistory.FromAlgorithm(s => history.Modified(s), s => history.Generated(s), faces.Select(f => (Shape)f), result);
@@ -455,7 +456,8 @@ public static partial class Operations
         }
         return record;
 
-        // How near a rebuilt end must be to the section's: the two vertices' tolerances and ten times the modelling one
+        // How near a rebuilt end must be to the section's: the section's vertex's or edge's tolerance, the rebuilt vertex's, and
+        // ten times the modelling one
         static double Near(Shape a, Vertex b) => (a.TryAs(out Vertex av) ? av.Tolerance : ((Edge)a).Tolerance) + b.Tolerance + 10 * Constants.Tolerance;
     }
 

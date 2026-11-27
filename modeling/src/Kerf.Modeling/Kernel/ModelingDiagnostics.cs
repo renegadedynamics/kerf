@@ -319,11 +319,21 @@ public static class ModelingDiagnostics
     /// What was derived from some sub-shapes, or what one was derived from, can't be told
     /// (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>,
     /// <see cref="ModelShape.ParentsOf{T}(T, ModelShape, DerivationKind?)"/>): an operation on the way didn't say what it made
-    /// some sub-shapes from (a loft, a fillet's new edges), or was given a shape with no record, so they might be derived
+    /// some sub-shapes from (a fillet's new vertices, an edge between two of its new faces), or was given a shape with no record, so they might be derived
     /// from what was asked about. Nothing is guessed from the geometry. The failure carries them:
     /// <c>modeling.derivation-unrecorded</c>.
     /// </summary>
     public static DiagnosticCode DerivationUnrecorded { get; } = new("modeling.derivation-unrecorded");
+
+    /// <summary>
+    /// What was derived from a sub-shape, or what one was derived from, can't be told apart: several sub-shapes of the source
+    /// are one sub-shape to the history (pieces of an edge split by a later step, or the same edge in two moved copies joined),
+    /// and which one is meant can be told only of the object the deriving step was given
+    /// (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>,
+    /// <see cref="ModelShape.ParentsOf{T}(T, ModelShape, DerivationKind?)"/>). Never one of them chosen. The failure carries
+    /// them: <c>modeling.derivation-ambiguous</c>.
+    /// </summary>
+    public static DiagnosticCode DerivationAmbiguous { get; } = new("modeling.derivation-ambiguous");
 
     /// <summary>
     /// What a step made was asked of an object not known to have been made through it: <c>modeling.not-in-history</c>.

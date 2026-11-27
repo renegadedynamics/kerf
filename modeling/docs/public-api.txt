@@ -273,6 +273,7 @@ public enum Kerf.Modeling.DerivationKind
   OfItsKind = 0
   OfAnotherKind = 1
   Intersection = 2
+  Between = 3
 public class Kerf.Modeling.DoubleTangentArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public DoubleTangentArc(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top)
 public sealed record Kerf.Modeling.DxfLayer : IEquatable<DxfLayer>
@@ -863,6 +864,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode CurvesEncloseNothing { get; }
   public static DiagnosticCode CurvesLeftOut { get; }
+  public static DiagnosticCode DerivationAmbiguous { get; }
   public static DiagnosticCode DerivationUnrecorded { get; }
   public static DiagnosticCode DraftFailed { get; }
   public static DiagnosticCode DxfNotPlanar { get; }

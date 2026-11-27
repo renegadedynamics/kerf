@@ -671,11 +671,18 @@ public static partial class Operations
         // outwards, the rim (or the band round a side opening) lies beside the opening, not on it, and the owner ruled it the
         // shell's, derived from the opening (27 November 2026): an exception to rule B, keyed on the direction, never the
         // geometry (decision 32715)
-        bool outwards = openingList.Count > 0 && amount > 0;
-        if (outwards && record is not null)
-            record = record.GeneratingInsteadOfModifying([.. openingList.Select(f => (Shape)f)]);
-        return OfInputDimension(objectList, made).MadeBy(record, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset",
-                                                         outwards ? openingList.Select(f => (Shape)f) : null);
+        var (shellRecord, madeFromGone) = Outwards(record, openingList, amount);
+        return OfInputDimension(objectList, made).MadeBy(shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset", madeFromGone);
+    }
+
+    // A shell's record as the owner ruled (decision 32715): grown outwards, each opening's rim, or band round a side opening,
+    // is generated from the opening rather than modified from it, and is the shell's, though the opening is gone
+    private static (ModelHistory? Record, IEnumerable<Shape>? MadeFromGone) Outwards(ModelHistory? record, List<Face> openings, double thickness)
+    {
+        if (openings.Count == 0 || thickness <= 0)
+            return (record, null);
+        var gone = openings.Select(f => (Shape)f).ToList();
+        return (record?.GeneratingInsteadOfModifying(gone), gone);
     }
 
     /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, OffsetOptions?)"/>
@@ -743,7 +750,8 @@ public static partial class Operations
             if (!record.KeepsAllOf(walls, made, everyPiece: true, alsoPiecesOf: openingList.Select(f => (Shape)f)))
                 record = null;
         }
-        return (Part)new Part(made).MadeBy(record, CreditRule.Carry, "Shell");
+        var (shellRecord, madeFromGone) = Outwards(record, openingList, thickness);
+        return (Part)new Part(made).MadeBy(shellRecord, CreditRule.Carry, "Shell", madeFromGone);
     }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>

@@ -26,6 +26,13 @@ public enum DerivationKind
     /// or a vertex where an edge of one meets a face of the other. Each such parent is linked so.
     /// </summary>
     Intersection,
+
+    /// <summary>
+    /// Between a face a step made and a face it kept: an edge a fillet, chamfer, draft, offset or shell made and named
+    /// nowhere, bounding exactly those two (a fillet's spring edge, between the round and the face beside it), from both.
+    /// Read from which faces the edge bounds, not the geometry (decision 32717).
+    /// </summary>
+    Between,
 }
 
 /// <summary>
@@ -35,8 +42,19 @@ public enum DerivationKind
 /// </summary>
 internal readonly record struct SubKey(HistoryStep Step, int Index);
 
-/// <summary>One parent of a derived sub-shape: where it was first, how the sub-shape came from it, and how it was derived itself.</summary>
-internal readonly record struct ParentLink(SubKey Key, DerivationKind Kind, Derivation? Up);
+/// <summary>
+/// Which of several sub-shapes sharing a key a parent was (decision 32716, round 3): pieces of one edge split by a cut, or the
+/// same edge in two moved copies joined. The lineage it stood in (named by the step its own sub-shapes are keyed by, and which
+/// copy of a pattern) and its place there. Kept only for such a parent, so a question asked of that lineage (the deriving
+/// step's input, or it moved) tells the pieces or copies apart; asked of any other, the answer is loud.
+/// </summary>
+internal sealed record Occurrence(HistoryStep Lineage, int Ordinal, int Position);
+
+/// <summary>
+/// One parent of a derived sub-shape: where it was first, how the sub-shape came from it, how it was derived itself, and,
+/// where its key was shared with another sub-shape where it stood, which of them it was.
+/// </summary>
+internal readonly record struct ParentLink(SubKey Key, DerivationKind Kind, Derivation? Up, Occurrence? At = null);
 
 /// <summary>
 /// How a sub-shape was derived (K-26): the sub-shapes its operation made it from, each with how, or that the operation
@@ -77,8 +95,8 @@ internal abstract class Derivation
     /// <summary>A sub-shape made from these parents (one at least).</summary>
     public static Derivation From(IReadOnlyList<ParentLink> parents) => parents.Count switch
     {
-        1 => new One(parents[0]),
-        2 => new Two(parents[0], parents[1]),
+        1 => parents[0].At is null ? new One(parents[0]) : new OneAt(parents[0]),
+        2 => parents[0].At is null && parents[1].At is null ? new Two(parents[0], parents[1]) : new TwoAt(parents[0], parents[1]),
         _ => new Many([.. parents]),
     };
 
@@ -87,13 +105,13 @@ internal abstract class Derivation
     /// fillet's new edges, the faces of a loft): it may have been derived from anything made by one of
     /// <paramref name="ancestors"/> before it. One for all such sub-shapes of a step.
     /// </summary>
-    public static Derivation Unrecorded(HistoryStep at, ImmutableArray<HistoryStep> ancestors) => new Unsaid(at, ancestors, false);
+    public static Derivation Unrecorded(HistoryStep at, ImmutableArray<HistoryStep> ancestors) => new Unsaid(at, ancestors);
 
     /// <summary>
     /// A sub-shape that came from a shape with no record, which <paramref name="at"/> took in: what it was derived from is
     /// unknown, and might be anything made before.
     /// </summary>
-    public static Derivation Unknown(HistoryStep at, ImmutableArray<HistoryStep> ancestors) => new Unsaid(at, ancestors, true);
+    public static Derivation Unknown(HistoryStep at, ImmutableArray<HistoryStep> ancestors) => new UnsaidGiven(at, ancestors);
 
     /// <summary>The parents, each once, in the order the operation's record named them; empty where unrecorded.</summary>
     public abstract ImmutableArray<ParentLink> Parents { get; }
@@ -169,6 +187,37 @@ internal abstract class Derivation
         public override ImmutableArray<ParentLink> Parents => [Unpack(_stepA, _packedA, _upA), Unpack(_stepB, _packedB, _upB)];
     }
 
+    // One or two parents of which one or both were among several sharing a key where they stood: each with where, inline, so a
+    // link to a piece or a copy costs a field or two more than one to the only one (decision 32718)
+    private sealed class OneAt(ParentLink parent) : Derivation
+    {
+        private readonly HistoryStep _step = parent.Key.Step;
+        private readonly int _index = parent.Key.Index;
+        private readonly DerivationKind _kind = parent.Kind;
+        private readonly Derivation? _up = parent.Up;
+        private readonly HistoryStep _in = parent.At!.Lineage;
+        private readonly int _ordinal = parent.At!.Ordinal, _position = parent.At!.Position;
+
+        public override ImmutableArray<ParentLink> Parents => [new(new(_step, _index), _kind, _up, new Occurrence(_in, _ordinal, _position))];
+    }
+
+    private sealed class TwoAt(ParentLink a, ParentLink b) : Derivation
+    {
+        private readonly HistoryStep _stepA = a.Key.Step, _stepB = b.Key.Step;
+        private readonly int _indexA = a.Key.Index, _indexB = b.Key.Index;
+        private readonly DerivationKind _kindA = a.Kind, _kindB = b.Kind;
+        private readonly Derivation? _upA = a.Up, _upB = b.Up;
+        // Where each stood, where it was one of several; a null lineage for one that wasn't
+        private readonly HistoryStep? _inA = a.At?.Lineage, _inB = b.At?.Lineage;
+        private readonly int _ordinalA = a.At?.Ordinal ?? 0, _positionA = a.At?.Position ?? 0, _ordinalB = b.At?.Ordinal ?? 0, _positionB = b.At?.Position ?? 0;
+
+        public override ImmutableArray<ParentLink> Parents =>
+        [
+            new(new(_stepA, _indexA), _kindA, _upA, _inA is null ? null : new Occurrence(_inA, _ordinalA, _positionA)),
+            new(new(_stepB, _indexB), _kindB, _upB, _inB is null ? null : new Occurrence(_inB, _ordinalB, _positionB)),
+        ];
+    }
+
     private sealed class Many(ParentLink[] parents) : Derivation
     {
         public override ImmutableArray<ParentLink> Parents => [.. parents];
@@ -176,18 +225,16 @@ internal abstract class Derivation
 
     // What a step didn't say: the step, and which steps may have come before it, as a mask of their serials (a step made
     // before it whose bit isn't set wasn't among what it was made through), so the steps aren't held
-    private sealed class Unsaid : Derivation
+    private class Unsaid : Derivation
     {
         private readonly HistoryStep _at;
         private readonly ulong _before;
-        private readonly bool _unknownInput;
 
-        public Unsaid(HistoryStep at, ImmutableArray<HistoryStep> ancestors, bool unknownInput)
+        public Unsaid(HistoryStep at, ImmutableArray<HistoryStep> ancestors)
         {
             _at = at;
             foreach (var step in ancestors)
                 _before |= Bit(step);
-            _unknownInput = unknownInput;
         }
 
         private static ulong Bit(HistoryStep step) => 1UL << (int)(step.Serial & 63);
@@ -196,7 +243,7 @@ internal abstract class Derivation
 
         public override HistoryStep? UnrecordedAt => _at;
 
-        public override bool UnknownInput => _unknownInput;
+        public override bool UnknownInput => false;
 
         public override bool MightHide(HistoryStep born)
         {
@@ -205,12 +252,14 @@ internal abstract class Derivation
             return !ReferenceEquals(root, _at.Root) && root.Serial < _at.Serial && (_before & Bit(root)) != 0;
         }
     }
+
+    // What a step given a shape with no record didn't say
+    private sealed class UnsaidGiven(HistoryStep at, ImmutableArray<HistoryStep> ancestors) : Unsaid(at, ancestors)
+    {
+        public override bool UnknownInput => true;
+    }
 }
 
-/// <summary>
-/// What a copying step's copies copy (a mirror's, a pattern's), by the index of each copy's key: so a copy's derivation,
-/// of its own kind from what it copies, is worked out when read rather than kept for each copy (decision 32718).
-/// </summary>
 internal abstract class CopySource
 {
     /// <summary>Where what the copy keyed by <paramref name="index"/> copies was first, and how that was derived; null where it copies nothing.</summary>

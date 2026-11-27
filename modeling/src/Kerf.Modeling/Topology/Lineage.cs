@@ -212,8 +212,9 @@ internal class HeldOrigins
 internal sealed class Credit
 {
     private Credit(CreditSet set, Shape origin, ImmutableArray<Shape> moreOrigins, HeldOrigins? held, bool itsImage = false,
-                   Derivation? derived = null, ImmutableArray<SubKey> born = default, object? tail = null)
+                   Derivation? derived = null, ImmutableArray<SubKey> born = default, object? tail = null, Occurrence? at = null)
     {
+        At = at;
         Set = set;
         _origin = origin;
         _moreOrigins = moreOrigins;
@@ -265,6 +266,15 @@ internal sealed class Credit
     /// at the step reading it (one that came from a shape with no record).
     /// </summary>
     internal ImmutableArray<SubKey> Born { get; }
+
+    /// <summary>
+    /// Which sub-shape it was where it stood, where its key was shared there with another (pieces of one edge, two copies'
+    /// edge): read for the input sub-shapes an operation is given, so a link to it says which (decision 32716).
+    /// </summary>
+    internal Occurrence? At { get; }
+
+    /// <summary>This credit, standing at <paramref name="at"/>.</summary>
+    internal Credit Standing(Occurrence? at) => new(Set, _origin, _moreOrigins, Held, ItsImage, Derived, Born, Tail, at);
 
     /// <summary>This credit with how it was derived and where it was first.</summary>
     internal Credit With(Derivation? derived, ImmutableArray<SubKey> born) => new(Set, _origin, _moreOrigins, Held, ItsImage, derived, born, Tail);
@@ -420,11 +430,12 @@ internal enum CreditRule
 internal sealed class Lineage
 {
     private readonly bool _uniform;          // every sub-shape made by Step (a primitive, an extrusion)
-    private readonly Lineage? _copied;       // every sub-shape a copy, by Step, of the same sub-shape of another lineage
+    // Every sub-shape a copy, by Step, of the same sub-shape of another lineage (a pattern's), where it is one
+    private Lineage? CopiedFrom => _rare?.Copied;
     // What few lineages have, kept apart so the many don't pay a field for each (decision 32718): which of the step's
     // copies this is (a pattern's, so their keys differ), the credit of all of it where the step recorded nothing, and
     // what every sub-shape keeps beside its credit where they all keep the same (an extrusion of a shape with no record)
-    private sealed record Rare(int CopyOrdinal, Credit? Unrecorded, object? EveryTail, HistoryStep? BornAs);
+    private sealed record Rare(int CopyOrdinal, Credit? Unrecorded, object? EveryTail, HistoryStep? BornAs, Lineage? Copied);
     private readonly Rare? _rare;
     private int CopyOrdinalHere => _rare?.CopyOrdinal ?? 0;
     private Credit? UnrecordedAll => _rare?.Unrecorded;
@@ -434,9 +445,9 @@ internal sealed class Lineage
     private readonly Shape _result;
     private readonly Entries? _entries;
     // What every sub-shape keeps beside its credit, where they all keep the same (an extrusion of a shape with no record)
-    // Where each carried sub-shape was first: its place in its maker's result (the maker its credit set's one maker), Own
-    // where its identity starts here, Else where it is in _bornElse (a sub-shape merged from several, or whose first step
-    // isn't its maker). Null where every one starts here
+    // Where each carried sub-shape was first, kept with the entries (Entries.Born, bit-packed by BornBits): its first step's
+    // place among the ancestors and its index there, as one number; BornHere where its identity starts here, BornElse where
+    // its keys are kept apart (Entries.BornElse: one merged from several, or whose first step isn't among the ancestors)
     private const int BornHere = -1, BornElse = -2;
     // A carried key as one number: the place of its step among the ancestors, and its index
     private const int IndexBits = 20, IndexMask = (1 << IndexBits) - 1, OrdinalMax = (1 << (31 - IndexBits)) - 1;
@@ -444,12 +455,13 @@ internal sealed class Lineage
     // result is another
     private HistoryStep BornAsHere => _rare?.BornAs ?? Step;
     // Where each kind's entries start (vertices at 0, then edges, faces, solids: ModelHistory.TrackedTypes' order)
-    private readonly int _edgesAt, _facesAt, _solidsAt;
+    // (kept with the entries: a lineage with none counts them, Counted)
     // For each kind, its sub-shapes in the result and where each is among them: made when first read, for that kind only,
     // and kept only until the collector wants the memory. A query then costs a lookup a sub-shape, as when the lineage
     // held a dictionary for good, while what a part keeps for good stays the array (decision 32713)
-    private WeakReference<Index>?[]? _indexes;
-    private int[]? _starts;
+    // For a lineage with entries, each kind's index, kept weakly; for one without, where each kind starts (Counted): one
+    // field, as a lineage never needs both
+    private object? _cache;
 
     private sealed class Index
     {
@@ -470,11 +482,11 @@ internal sealed class Lineage
     // and whichever is kept answers the same
     private Index IndexOf(int kind)
     {
-        // A lineage with no entries (a primitive's, an extrusion's) is read once, as the next step works out its own: its
-        // index isn't kept, as the references keeping it weakly cost more than it saves
-        if (_entries is null && EveryTailHere is null && UnrecordedAll is null && _copied is null)
+        // A lineage with no entries (a primitive's, an extrusion's, a copy's) is read seldom, as the next step works out its
+        // own: its index isn't kept, as the references keeping it weakly cost more than it saves
+        if (_entries is null)
             return new Index(TopoUtil.Unique(_result, ModelHistory.TrackedTypes[kind]));
-        var indexes = _indexes ?? Interlocked.CompareExchange(ref _indexes, new WeakReference<Index>?[ModelHistory.TrackedTypes.Length], null) ?? _indexes;
+        var indexes = (WeakReference<Index>?[])(_cache ?? Interlocked.CompareExchange(ref _cache, new WeakReference<Index>?[ModelHistory.TrackedTypes.Length], null) ?? _cache);
         if (indexes[kind] is { } weak && weak.TryGetTarget(out var index))
             return index;
         index = new Index(TopoUtil.Unique(_result, ModelHistory.TrackedTypes[kind]));
@@ -489,8 +501,8 @@ internal sealed class Lineage
     private int Start(int kind)
     {
         if (_entries is not null)
-            return kind switch { 0 => 0, 1 => _edgesAt, 2 => _facesAt, 3 => _solidsAt, _ => _entries.Length };
-        var starts = _starts ?? Interlocked.CompareExchange(ref _starts, Counted(), null) ?? _starts;
+            return _entries.Start(kind);
+        var starts = (int[])(_cache ?? Interlocked.CompareExchange(ref _cache, Counted(), null) ?? _cache);
         return starts[kind];
     }
 
@@ -516,30 +528,34 @@ internal sealed class Lineage
     private sealed class Entries
     {
         private readonly CreditSet[] _sets;
-        private readonly byte[]? _small;
-        private readonly ushort[]? _large;
+        // A byte an entry where there are fewer than 255 sets, else two: one field of either
+        private readonly Array _places;
         private readonly object?[]? _tails;
 
-        private Entries(CreditSet[] sets, byte[]? small, ushort[]? large, object?[]? tails, int length, BornRuns? born,
-                        Dictionary<int, ImmutableArray<SubKey>>? bornElse)
+        private Entries(CreditSet[] sets, byte[]? small, ushort[]? large, object?[]? tails, int length, BornBits? born,
+                        KeysApart? bornElse)
         {
             Born = born;
             BornElse = bornElse;
             _sets = sets;
-            _small = small;
-            _large = large;
+            _places = (Array?)small ?? large!;
             _tails = tails;
             Length = length;
         }
 
         public int Length { get; }
 
+        // Where each kind's entries start (vertices at 0, then edges, faces, solids: ModelHistory.TrackedTypes' order)
+        private (int Edges, int Faces, int Solids) _starts;
+
+        public int Start(int kind) => kind switch { 0 => 0, 1 => _starts.Edges, 2 => _starts.Faces, 3 => _starts.Solids, _ => Length };
+
         // Where each carried sub-shape was first (see BornOf), and those kept apart
-        public BornRuns? Born { get; }
+        public BornBits? Born { get; }
 
-        public Dictionary<int, ImmutableArray<SubKey>>? BornElse { get; }
+        public KeysApart? BornElse { get; }
 
-        public static Entries Of(Entry[] entries, BornRuns? born, Dictionary<int, ImmutableArray<SubKey>>? bornElse)
+        public static Entries Of(Entry[] entries, BornBits? born, Dictionary<int, ImmutableArray<SubKey>>? bornElse, (int Edges, int Faces, int Solids) starts)
         {
             var table = new List<CreditSet>();
             var places = new Dictionary<CreditSet, int>(16, ReferenceEqualityComparer.Instance);
@@ -580,14 +596,14 @@ internal sealed class Lineage
                 for (int i = 0; i < entries.Length; i++)
                     tails[i] = entries[i].Tail;
             }
-            return new Entries([.. table], small, large, tails, entries.Length, born, bornElse);
+            return new Entries([.. table], small, large, tails, entries.Length, born, KeysApart.Of(bornElse)) { _starts = starts };
         }
 
         public Entry this[int at]
         {
             get
             {
-                int place = _small is not null ? _small[at] : _large![at];
+                int place = _places is byte[] small ? small[at] : ((ushort[])_places)[at];
                 return new Entry(place == 0 ? null : _sets[place - 1], _tails?[at]);
             }
         }
@@ -611,12 +627,11 @@ internal sealed class Lineage
         ancestors = ancestors.IsDefault ? [] : ancestors;
         Ancestors = ancestors.Contains(step) ? ancestors : ancestors.Add(step);
         _uniform = uniform;
-        _copied = copied;
         _result = result;
-        _entries = entries is null ? null : Entries.Of(entries, born is null ? null : BornRuns.Of(born), bornElse);
-        (_edgesAt, _facesAt, _solidsAt) = starts;
-        _rare = copyOrdinal != 0 || unrecorded is not null || everyTail is not null || bornAs is not null && !ReferenceEquals(bornAs, step)
-            ? new Rare(copyOrdinal, unrecorded, everyTail, bornAs is not null && !ReferenceEquals(bornAs, step) ? bornAs : null) : null;
+        _entries = entries is null ? null : Entries.Of(entries, born is null ? null : BornBits.Of(born), bornElse, starts);
+
+        _rare = copyOrdinal != 0 || unrecorded is not null || everyTail is not null || copied is not null || bornAs is not null && !ReferenceEquals(bornAs, step)
+            ? new Rare(copyOrdinal, unrecorded, everyTail, bornAs is not null && !ReferenceEquals(bornAs, step) ? bornAs : null, copied) : null;
         Gaps = gaps;
     }
 
@@ -637,46 +652,6 @@ internal sealed class Lineage
         new(step, ancestors, uniform: true, null, result, null, null, []);
 
     /// <summary>
-    /// The lineage of faces made from curves (<c>MakeFace</c>, <c>MakeRegions</c>; decision 32719): every sub-shape the
-    /// step's own, as a primitive's, and each face derived, of another kind, from each of the edges that bound it.
-    /// </summary>
-    public static Lineage Bounded(HistoryStep step, Shape result)
-    {
-        var subs = ModelHistory.TrackedSubshapes([result]);
-        var place = new Dictionary<Shape, int>(ShapeComparer.Same);
-        for (int i = 0; i < subs.Length; i++)
-            place.TryAdd(subs[i], i);
-        var entries = new Entry[subs.Length];
-        bool any = false;
-        for (int i = 0; i < subs.Length; i++)
-        {
-            if (subs[i].Type != ShapeType.Face)
-                continue;
-            var links = new List<ParentLink>();
-            foreach (var edge in TopoUtil.Unique(subs[i], ShapeType.Edge))
-                if (place.TryGetValue(edge, out int at) && !((Edge)edge).IsDegenerated)
-                {
-                    var link = new ParentLink(new SubKey(step, at), DerivationKind.OfAnotherKind, null);
-                    if (!links.Contains(link))
-                        links.Add(link);
-                }
-            if (links.Count > 0)
-            {
-                entries[i] = new Entry(null, Derivation.From(links));
-                any = true;
-            }
-        }
-        int StartOf(int kind)
-        {
-            int i = 0;
-            while (i < subs.Length && Array.IndexOf(ModelHistory.TrackedTypes, subs[i].Type) < kind)
-                i++;
-            return i;
-        }
-        return new Lineage(step, [], uniform: true, null, result, any ? entries : null, null, [], (StartOf(1), StartOf(2), StartOf(3)));
-    }
-
-    /// <summary>
     /// The lineage of an object whose operation recorded nothing: all of it is unknown, the step's own or anything's
     /// before it, and so is what each sub-shape was derived from.
     /// </summary>
@@ -694,41 +669,72 @@ internal sealed class Lineage
     /// </summary>
     public static Lineage CopyOf(HistoryStep step, Lineage source, int ordinal)
     {
-        step.Copying(new PatternCopies(source));
-        return new(step, source.Ancestors, uniform: false, source, default, null, null, source.Gaps, copyOrdinal: ordinal);
+        if (step.Copies is null)
+            step.Copying(PatternCopies.Of(source));
+        // Its sub-shapes are keyed as the source's (a copy is the source moved), so its result is the source's
+        return new(step, source.Ancestors, uniform: false, source, source._result, null, null, source.Gaps, copyOrdinal: ordinal);
     }
 
-    // A pattern's copies: each keyed by which copy and its place in the source, so what it copies is read from the source
-    private sealed class PatternCopies(Lineage source) : CopySource
+    // A pattern's copies: each keyed by which copy and its place in the source, so what it copies is the source's sub-shape
+    // at that place, read once, when the pattern is made, into plain keys (as a mirror's): the source's lineage and shape
+    // aren't kept by it, so a part holding only the copies' results lets them go (decision 32718)
+    private sealed class PatternCopies(int spacing, MirrorCopies table) : CopySource
     {
-        public override (ImmutableArray<SubKey> Born, Derivation? Derived)? Of(int index)
+        public override (ImmutableArray<SubKey> Born, Derivation? Derived)? Of(int index) =>
+            spacing == 0 || index < 0 ? null : table.Of(index % spacing);
+
+        public static PatternCopies Of(Lineage source)
         {
-            int spacing = source.Tracked;
-            if (spacing == 0)
-                return null;
-            var credit = source.CreditAt(index % spacing);
-            return credit is null ? null : (credit.Born, credit.Derived);
-        }
-    }
-
-    // The credit, read with its keys, of the sub-shape at a place among the result's tracked sub-shapes; null past them
-    private Credit? CreditAt(int position)
-    {
-        for (int kind = 0; kind < ModelHistory.TrackedTypes.Length; kind++)
-            if (position < Start(kind + 1))
+            int count = source.Tracked;
+            var keys = new ImmutableArray<SubKey>[count];
+            var derived = new Derivation?[count];
+            bool any = false;
+            var read = source.Reader(withKeys: true);
+            for (int kind = 0; kind < ModelHistory.TrackedTypes.Length; kind++)
             {
-                var subs = IndexOf(kind).Subs;
-                int i = position - Start(kind);
-                return i >= 0 && i < subs.Count ? Reader(withKeys: true)(subs[i]) : null;
+                var subs = source.IndexOf(kind).Subs;
+                int start = source.Start(kind);
+                for (int i = 0; i < subs.Count; i++)
+                {
+                    var credit = read(subs[i]);
+                    keys[start + i] = credit.Born;
+                    if ((derived[start + i] = credit.Derived) is not null)
+                        any = true;
+                }
             }
-        return null;
+            return new PatternCopies(count, MirrorCopies.Of(keys, any ? derived : null, source.Ancestors));
+        }
     }
 
     // A mirror's copies: for each place in its result, where what the copy there copies was first and how that was derived
     // (each key packed against the mirror's ancestors, as a lineage's own are, and kept apart where it can't be)
-    private sealed class MirrorCopies(BornRuns born, int length, Dictionary<int, ImmutableArray<SubKey>>? apart,
+    private sealed class MirrorCopies(BornBits born, int length, KeysApart? apart,
                                       ImmutableArray<HistoryStep> ancestors, Derivation?[]? derived) : CopySource
     {
+        // The table for these keys and derivations, each place's keys packed against the ancestors where they can be
+        public static MirrorCopies Of(ImmutableArray<SubKey>[] keys, Derivation?[]? derived, ImmutableArray<HistoryStep> ancestors)
+        {
+            var ordinals = new Dictionary<HistoryStep, int>(ReferenceEqualityComparer.Instance);
+            for (int k = 0; k < ancestors.Length; k++)
+                ordinals.TryAdd(ancestors[k], k);
+            var packed = NewBorn(keys.Length);
+            Dictionary<int, ImmutableArray<SubKey>>? apart = null;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                var k = keys[i];
+                if (k.IsDefaultOrEmpty)
+                    continue;
+                if (k.Length == 1 && k[0].Index is >= 0 and <= IndexMask && ordinals.TryGetValue(k[0].Step, out int at) && at <= OrdinalMax)
+                    packed[i] = at << IndexBits | k[0].Index;
+                else
+                {
+                    packed[i] = BornElse;
+                    (apart ??= [])[i] = k;
+                }
+            }
+            return new MirrorCopies(BornBits.Of(packed), keys.Length, KeysApart.Of(apart), ancestors, derived);
+        }
+
         public override (ImmutableArray<SubKey> Born, Derivation? Derived)? Of(int index)
         {
             if (index < 0 || index >= length)
@@ -748,6 +754,18 @@ internal sealed class Lineage
     public Credit CreditOf(Shape key) => Reader()(key);
 
     /// <summary>
+    /// What names this lineage in an <see cref="Occurrence"/>: the step its own sub-shapes are keyed by, and which copy of a
+    /// pattern it is. Two objects with the same are this lineage, one moved.
+    /// </summary>
+    internal (HistoryStep Lineage, int Ordinal) Naming => (BornAsHere, CopyOrdinalHere);
+
+    /// <summary>
+    /// What gives each sub-shape's place among the result's tracked sub-shapes (given where its operation recorded it), -1
+    /// for one that isn't there: for an <see cref="Occurrence"/>.
+    /// </summary>
+    internal Func<Shape, int> Positions() => PositionReader();
+
+    /// <summary>
     /// What gives the credit of each sub-shape asked about (given where its operation recorded it): the result's sub-shapes
     /// indexed once, for all of them, and the index kept weakly for the next reader. With <paramref name="withKeys"/>, each
     /// credit also says where its sub-shape was first (<see cref="Credit.Born"/>) and how it was derived: for working out
@@ -756,7 +774,7 @@ internal sealed class Lineage
     public Func<Shape, Credit> Reader(bool withKeys = false)
     {
         var step = Step;
-        if (_copied is { } source)
+        if (CopiedFrom is { } source)
         {
             var original = source.Reader(withKeys);
             if (!withKeys)
@@ -848,7 +866,7 @@ internal sealed class Lineage
         var own = Step.Own;
         if (_uniform)
             return _ => own;
-        if (_copied is not null || _entries is null)
+        if (CopiedFrom is not null || _entries is null)
         {
             var read = Reader();
             return key => read(key).Set;
@@ -994,6 +1012,7 @@ internal sealed class Lineage
         var derivs = new Derivation?[resultSubs.Length];
         var bornKeys = new ImmutableArray<SubKey>[resultSubs.Length];
         var fresh = new bool[resultSubs.Length];
+        var kept = new bool[resultSubs.Length];
         for (int i = 0; i < resultSubs.Length; i++)
         {
             var sub = resultSubs[i];
@@ -1047,12 +1066,14 @@ internal sealed class Lineage
             bornKeys[i] = BornKeys(named, carriedCredit ? credit : null);
             fresh[i] = derived is not null && derived.IsRecorded && !ReferenceEquals(derived, unknownDerivation)
                        && named is not null && !named.Any(n => n.Same) && rule != CreditRule.CopyAll;
+            kept[i] = named is not null && named.Any(n => n.Same);
         }
 
-        // An edge the step made and named nowhere, where it bounds exactly two faces, one the step made from what it was
-        // given (a fillet's round, a chamfer's face, an inner wall) and one it didn't: that is where the two meet, so it is
-        // derived from both, as an intersection. Found from the faces it bounds, not the geometry (decision 32717); an edge
-        // bounding one face twice (a seam), more than two, or two new ones, stays unrecorded
+        // An edge the step made and named nowhere, where it bounds exactly two faces, one the step made from what the record
+        // names (a fillet's round, a chamfer's face) and one it kept or rebuilt: that is where the two meet, so it is derived
+        // from both, between them (DerivationKind.Between). Found from the faces it bounds, not the geometry (decision
+        // 32717); an edge bounding one face twice (a seam), more than two, two new ones, or one the record names nowhere,
+        // stays unrecorded
         if (rule == CreditRule.Carry && unrecorded is not null)
         {
             // The edges in question, and then the faces each bounds, read once for all of them
@@ -1076,16 +1097,28 @@ internal sealed class Lineage
                                 list.Add(f);
                         }
                 }
+                // A face's key shared with another sub-shape of this result (a face split in two): the link says which
+                Dictionary<SubKey, int>? keyCount = null;
                 foreach (var (at, bounded) in facesOf)
                 {
-                    if (bounded.Count != 2 || fresh[bounded[0]] == fresh[bounded[1]])
+                    // One face the step made from what the record names, and one it kept or rebuilt: a face the step made and named
+                    // nowhere is neither, and leaves the edge unrecorded
+                    if (bounded.Count != 2 || !(fresh[bounded[0]] && kept[bounded[1]] || fresh[bounded[1]] && kept[bounded[0]]))
                         continue;
                     var links = new List<ParentLink>();
                     foreach (int f in bounded)
                     {
                         var keysF = bornKeys[f].IsDefaultOrEmpty ? [new SubKey(bornAs, f)] : bornKeys[f];
+                        if (keyCount is null)
+                        {
+                            keyCount = [];
+                            for (int k = 0; k < resultSubs.Length; k++)
+                                foreach (var key in bornKeys[k].IsDefaultOrEmpty ? [new SubKey(bornAs, k)] : bornKeys[k])
+                                    keyCount[key] = keyCount.GetValueOrDefault(key) + 1;
+                        }
+                        var standing = keysF.Any(k => keyCount[k] > 1) ? new Occurrence(bornAs, 0, f) : null;
                         foreach (var key in keysF)
-                            links.Add(new ParentLink(key, DerivationKind.Intersection, derivs[f]));
+                            links.Add(new ParentLink(key, DerivationKind.Between, derivs[f], standing));
                     }
                     derivs[at] = Derivation.From(links);
                 }
@@ -1129,7 +1162,7 @@ internal sealed class Lineage
             }
         }
         if (copied is not null)
-            bornAs.Copying(new MirrorCopies(BornRuns.Of(copied), copied.Length, copiedApart, ancestors, copiedDerived));
+            bornAs.Copying(new MirrorCopies(BornBits.Of(copied), copied.Length, KeysApart.Of(copiedApart), ancestors, copiedDerived));
         var starts = (StartOf(1), StartOf(2), StartOf(3));
         // Where every sub-shape keeps the same beside its credit (all unrecorded, all from a shape with no record) and all are
         // the step's own, one field says so
@@ -1213,15 +1246,15 @@ internal sealed class Lineage
                     return unknownDerivation;
                 foreach (var key in s.Credit.Born)
                 {
-                    var link = new ParentLink(key, kind, s.Credit.Derived);
+                    var link = new ParentLink(key, kind, s.Credit.Derived, s.Credit.At);
                     if (!links.Contains(link))
                         links.Add(link);
                 }
             }
             if (links.Count == 0)
                 return unrecorded;
-            // Equal derivations made by one operation are kept once (a section circle and the faces that meet there, asked of
-            // by two sub-shapes alike)
+            // Equal derivations made by one operation are kept once: two sub-shapes made from the same parents alike (rare
+            // on the chains measured, so this saves little, but costs nothing where there are none)
             var made = Derivation.From(links.ToImmutable());
             interned ??= new Dictionary<Derivation, Derivation>(Derivation.SameParents);
             return interned.TryGetValue(made, out var had) ? had : interned[made] = made;
@@ -1244,20 +1277,36 @@ internal sealed class Lineage
     // Where each sub-shape was first, packed into as few bits an entry as this lineage's keys need: the place of the key's
     // step among the ancestors and its index, as one number, with the two sentinels below them. A part's history keeps one
     // of these a step, so an int an entry was most of what derivation cost (decision 32718)
-    private readonly struct BornRuns
+    // The keys of the few sub-shapes whose keys can't be packed (merged from several, or first had by a step not among the
+    // ancestors), by place: two sorted arrays, as a dictionary's buckets cost more than the keys (decision 32718)
+    private sealed class KeysApart(int[] places, ImmutableArray<SubKey>[] keys)
+    {
+        public static KeysApart? Of(Dictionary<int, ImmutableArray<SubKey>>? apart)
+        {
+            if (apart is null)
+                return null;
+            var places = apart.Keys.Order().ToArray();
+            return new KeysApart(places, [.. places.Select(p => apart[p])]);
+        }
+
+        public ImmutableArray<SubKey> this[int place] =>
+            Array.BinarySearch(places, place) is var at and >= 0 ? keys[at] : throw new KeyNotFoundException("A sub-shape's keys kept apart are missing.");
+    }
+
+    private readonly struct BornBits
     {
         private readonly ulong[] _bits;
         private readonly int _width;
         private readonly int _stride;
 
-        private BornRuns(ulong[] bits, int width, int stride)
+        private BornBits(ulong[] bits, int width, int stride)
         {
             _bits = bits;
             _width = width;
             _stride = stride;
         }
 
-        public static BornRuns Of(int[] born)
+        public static BornBits Of(int[] born)
         {
             int maxIndex = 0, maxOrdinal = 0;
             foreach (var v in born)
@@ -1280,7 +1329,7 @@ internal sealed class Lineage
                 if (shift + width > 64)
                     bits[word + 1] |= code >> (64 - shift);
             }
-            return new BornRuns(bits, width, stride);
+            return new BornBits(bits, width, stride);
         }
 
         public int At(int at)
