@@ -581,7 +581,16 @@ public class OperationsGenericTests
     {
         var cup = Loft([new Circle(35), new Pos(0, 0, 50) * new Circle(37.62)]).Value;
         var topf = cup.Faces().OrderBy(Axis.Z)[^1];
-        Assert.Equal(ModelingDiagnostics.OffsetFailed, Offset(cup, -2, new OffsetOptions { Openings = [topf] }).Error!.Code);
+        // build123d's test expects the kernel's offset to fail here. The loft of two circles is a cone's frustum, which Kerf
+        // recognises as a taper and shells exactly (decision 3221): the cone moved in by 2 along its normal, its radius
+        // r(z) − 2·√(1 + k²) for the frustum's r(z) = 35 + k·z, from the floor at 2 to the open top
+        var shelled = Offset(cup, -2, new OffsetOptions { Openings = [topf] });
+        Assert.True(shelled.IsSuccess, shelled.Error?.Message);
+        var k = 2.62 / 50;
+        double Cone(double r0, double r1, double h) => Math.PI * h * (r0 * r0 + r0 * r1 + r1 * r1) / 3;
+        var inset = 2 * Math.Sqrt(1 + k * k);
+        var expected = Cone(35, 37.62, 50) - Cone(35 + 2 * k - inset, 37.62 - inset, 48);
+        Assert.Equal(expected, shelled.Value.Volume, 1e-6 * expected);
     }
 
     [Fact]

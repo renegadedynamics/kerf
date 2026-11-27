@@ -259,6 +259,21 @@ drafted are measured against the taper's: within the tolerance it is built; past
 whose values `largest` and `mean` say how far they stray, in millimetres, for the caller to judge; past the limit, or
 with its volume more than 0.1% off, it is refused.
 
+**A taper shelled.** `Offset` with `Openings`, or `Hollow`, of a solid that is a taper along its profile's normal is built
+exactly, with no 3D offset: a side of constant slope moved by t along its normal is the same side moved by t / sin α
+along the extrusion, so the shell's other side is the taper itself carried on past its ends and moved, cut to a floor
+and a roof as thick as the walls (or to the cap's own plane, where a cap is left open). The solid is recognised from its
+geometry, wherever it has been moved, by its two parallel caps and its sides of one slope, and only if the taper rebuilt
+from its cap lies on it within 1e-7 mm, face for face; so a taper changed in any way is shelled as any other solid is.
+Both joins are built inwards and the intersection join outwards, with either cap or both left open; the arc join rounds
+a corner concave for the solid with a cylinder of the shell's thickness about the taper's corner edge, where two lines
+meet there. Where the shell's other side would change shape (its outline moved in until a side shrinks away, a corner's
+sides stop meeting, or a hole meets the outline), it fails as the taper would, with `modeling.taper-changes-shape` or
+`modeling.taper-corner-unmet`, its `limit` the most thickness that keeps its shape; a shell whose floor and roof meet,
+or whose walls fill the taper, fails with `offset.too-large`, its `bound` the thickness no shell reaches where that is known. A slanted taper, a side face left open, the arc join
+outwards, and a concave corner whose edge is curved (a line meeting an arc or a Bézier) with the arc join, are left to
+the kernel's offset, as before.
+
 ### Regions: faces from any curves
 
 `MakeFace` makes one face from curves that join into one closed loop. `MakeRegions` takes any curves in one plane,
@@ -619,6 +634,15 @@ offset on) no size is carried at all, and with a curved face only a bound. Only 
 the solid are looked for, and only once the result is known to be wrong or not made, so a shell too thick for curved
 walls still fails as before. Once a pair that holds the whole solid between it has met, that pair is named, as it says
 why nothing is left: the L by −11 names its block's faces 20 apart, carrying 10 as its `bound`, not its arm's.
+
+**A shell checked.** Every shell the kernel's offset makes (`Hollow`, or `Offset` with `Openings`) is checked before it
+is returned: it must be one solid where its input was, and points inside each face it made must lie at the thickness
+from the input's surface (exactly, with the arc join; with the intersection join, where the nearest point is by an edge
+or a vertex, no nearer, as the faces' offsets carried on to meet at a corner lie further), measured by Kerf's proved
+distances, within the tolerance asked. A small face the offset left out isn't seen by it: the kernel's
+`offset.face-left-out` covers that.
+One that isn't fails with `modeling.offset-failed`, its values `largest` and `thickness`. The check samples sixteen
+points a face, so a shell it passes isn't proved right.
 
 **An offset that left a face out.** OCCT's offset can drop a face whose offset meets none of the others and hand back a
 valid solid of a believable size, which every other check passed: a box 40 × 30 × 20 with a hole of radius 1.5 along

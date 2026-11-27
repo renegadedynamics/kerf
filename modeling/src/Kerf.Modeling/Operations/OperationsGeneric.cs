@@ -700,12 +700,18 @@ public static partial class Operations
     /// <see cref="OffsetOptions.Openings"/> removed to open it; with none, a closed hollow solid (where <c>Offset</c> would
     /// give the solid grown or shrunk). <see cref="OffsetOptions.Kind"/> shapes the corners; the options for edges don't
     /// apply. <c>part.Hollow(faces, thickness)</c> is its shorthand, which throws the failure as a
-    /// <see cref="ModelingException"/>.
+    /// <see cref="ModelingException"/>. A tapered extrusion (along its profile's normal, its caps the only faces left open)
+    /// is shelled exactly, with no 3D offset: its other side is its own sides moved by the thickness (kernel decisions
+    /// 3221 to 3223); with the arc join outwards, or a concave corner the arc join would round about a curved edge, it is
+    /// shelled as any other solid.
     /// </summary>
     /// <returns>
     /// The part, or a failure: the kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c> where the thickness doesn't
     /// fit, saying what does; <see cref="ModelingDiagnostics.OffsetFailed"/> where the shell can't be built otherwise;
-    /// <see cref="ModelingDiagnostics.ForeignSelection"/> where an opening isn't the part's own, carrying it.
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> where an opening isn't the part's own, carrying it; for a tapered
+    /// extrusion, <see cref="ModelingDiagnostics.TaperChangesShape"/> or <see cref="ModelingDiagnostics.TaperCornerUnmet"/>
+    /// where its other side's outline would change shape, the most thickness that keeps it as the
+    /// <see cref="DiagnosticValue.Limit"/>.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="OffsetOptions.Kind"/> is neither Kind.Arc nor Kind.Intersection,
@@ -719,7 +725,25 @@ public static partial class Operations
         if (!double.IsFinite(thickness) || thickness == 0)
             throw new ArgumentOutOfRangeException(nameof(thickness), thickness, "A hollow's thickness must be a non-zero number.");
         options ??= OffsetOptions.Default;
-        return Failures.TryWarned(null, () => new Part(target.Hollow(options.Openings, thickness, kind: options.Kind)));
+        return Failures.TryWarned(null, () => HollowOrThrow(target, thickness, options));
+    }
+
+    // The hollow with its record where its shell has one (a tapered extrusion's, decision 3221; the kernel's hollow keeps
+    // none): its walls and caps kept, carried as they were made, the inside its own, as Offset with openings records it
+    private static Part HollowOrThrow(Part target, double thickness, OffsetOptions options)
+    {
+        using var log = HistoryLog.Open();
+        log.Bring(target);
+        var made = target.Hollow(options.Openings, thickness, kind: options.Kind);
+        var openingList = options.Openings.ToList();
+        var record = Recorded([target.AsShape()], [made]);
+        if (record is not null)
+        {
+            var walls = target.Solids().SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f);
+            if (!record.KeepsAllOf(walls, made, everyPiece: true, alsoPiecesOf: openingList.Select(f => (Shape)f)))
+                record = null;
+        }
+        return (Part)new Part(made).MadeBy(record, CreditRule.Carry, "Shell");
     }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>
