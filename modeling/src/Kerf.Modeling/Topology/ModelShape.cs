@@ -169,6 +169,19 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     }
 
     /// <summary>
+    /// A copy of this object as faces made from curves by the step <paramref name="name"/> (<c>MakeFace</c>,
+    /// <c>MakeRegions</c>): all of it the step's own, and each face derived from the edges that bound it (decision 32719). It
+    /// keeps no record: what it was given are curves, so <see cref="Select.New"/> is unanswered as before.
+    /// </summary>
+    internal ModelShape MadeFromCurves(string name)
+    {
+        var copy = (ModelShape)MemberwiseClone();
+        copy._historyAt = copy._shape.Placement;
+        copy._lineage = Lineage.Bounded(new HistoryStep(name), copy._shape);
+        return copy;
+    }
+
+    /// <summary>
     /// A copy of this object noting the record of how it was made, and the lineage that record gives it: who made each
     /// sub-shape, from what the open <see cref="HistoryLog"/> was given (<see cref="HistoryLog.Bring"/>) and
     /// <paramref name="rule"/>. With no record, all of it is unknown from this step, unless the step consumed all it was
@@ -637,7 +650,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         if (sub.IsNull || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
             return Result<ShapeList<Shape>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
                 $"The {sub.Type.ToString().ToLowerInvariant()} to find the parents of isn't one of this {GetType().Name}'s.").WithShapes(sub));
-        var derived = _lineage!.Reader(withKeys: true)(KeyOf(sub)).Derived;
+        var derived = Derivations.Of(_lineage!.Reader(withKeys: true)(KeyOf(sub)));
         if (derived is null)
             return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>([]));
         if (!derived.IsRecorded)
@@ -682,12 +695,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var read = _lineage!.Reader(withKeys: true);
         // Each derivation's answer, once a query: derived, unknown (an unrecorded one on the way might hide it), or not
         var answers = new Dictionary<Derivation, Found>(ReferenceEqualityComparer.Instance);
+        var resolved = new Dictionary<SubKey, Derivation?>();
         var selected = new List<T>();
         var unknown = new List<Shape>();
         var hiding = new List<Derivation>();
         foreach (var shape in shapes)
         {
-            if (read(KeyOf(shape.AsShape())).Derived is not { } derived)
+            if (Derivations.Of(read(KeyOf(shape.AsShape()))) is not { } derived)
                 continue;
             switch (Resolve(derived, directly))
             {
@@ -702,6 +716,16 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         if (unknown.Count > 0)
             return Result<ShapeList<T>>.Failure(Unrecorded(unknown, hiding, $"which of these {unknown.Count} {kind} were derived from what was asked about"));
         return Result<ShapeList<T>>.Success(new ShapeList<T>(selected, this));
+
+        // A parent's own derivation, a copy's worked out once a query
+        Derivation? UpOf(ParentLink parent)
+        {
+            if (parent.Up is { } up)
+                return up;
+            if (!resolved.TryGetValue(parent.Key, out var made))
+                resolved[parent.Key] = made = Derivations.Up(parent);
+            return made;
+        }
 
         Found Resolve(Derivation derived, bool oneGeneration)
         {
@@ -723,7 +747,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 answer = Found.No;
                 if (!oneGeneration)
                     foreach (var parent in derived.Parents)
-                        if (parent.Up is { } up && Resolve(up, oneGeneration) is var further && further != Found.No)
+                        if (UpOf(parent) is { } up && Resolve(up, oneGeneration) is var further && further != Found.No)
                         {
                             answer = further;
                             if (further == Found.Derived)

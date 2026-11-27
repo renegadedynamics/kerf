@@ -65,7 +65,7 @@ public static partial class Operations
     /// A solid lofted through closed sections (wires, or faces without holes) whose points are joined as asked: seams and
     /// connectors between consecutive sections, paired by arc length or parameter between them, and its ends free,
     /// square to their sections or tangent (G1) to faces, each with a weight (decisions 11201 to 11207). Beside
-    /// <see cref="Loft(IEnumerable{Shape}, bool, bool)"/>, which stays the default. The result's report says what was
+    /// <see cref="Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default. The result's report says what was
     /// joined, chosen or given, how far each pair twists and how the ends were met.
     /// </summary>
     /// <remarks>

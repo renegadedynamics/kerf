@@ -292,7 +292,8 @@ public static partial class Operations
             throw CurvesLeftOut(leftOut, outerEdges.Count);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
-        return new Sketch([pendingFace]);
+        // A step of its own, so what is made from the face and its edges can be asked about (decision 32719)
+        return (Sketch)new Sketch([pendingFace]).MadeFromCurves("MakeFace");
     }
 
     // The first closed wire the edges make once those given twice (or lying along an earlier one) and those with a free

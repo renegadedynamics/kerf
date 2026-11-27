@@ -110,7 +110,7 @@ public static partial class Operations
         return Failures.TryWarned(ModelingDiagnostics.SweepWarning, () => SweepOrThrow(Shapes(given), path, options, given));
     }
 
-    /// <inheritdoc cref="Loft(IEnumerable{Shape}, bool, bool)"/>
+    /// <inheritdoc cref="Loft(IEnumerable{IShape}, bool, bool)"/>
     public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
     {
         var given = Listed(sections);

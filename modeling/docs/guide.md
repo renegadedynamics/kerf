@@ -466,8 +466,11 @@ generation with `directly: true`); `ParentsOf` gives a sub-shape's parents, as s
 be narrowed to one `DerivationKind`: `OfItsKind` (an offset, a far edge, a copy), `OfAnotherKind` (a round from an
 edge, a side from a profile edge) or `Intersection` (where two operands meet). A sub-shape a later step keeps or trims
 is the same sub-shape, never one derived from itself. Nothing is guessed from the geometry: where an operation didn't
-say what it made something from (a `Loft`'s faces, a fillet's new edges, a shape joined on with no record), the answer
-is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list.
+say what it made something from (a fillet's new corners, the edge where two of its rounds meet, a shape joined on with no
+record), the answer
+is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list. A sketch made by
+`MakeFace` or `MakeRegions` is a step of its own, each face derived from the edges that bound it, so "derived from this
+edge of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of each section.
 
 ### Selectors from a pick
 

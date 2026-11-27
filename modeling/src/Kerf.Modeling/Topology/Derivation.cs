@@ -55,6 +55,25 @@ internal readonly record struct ParentLink(SubKey Key, DerivationKind Kind, Deri
 /// </remarks>
 internal abstract class Derivation
 {
+    /// <summary>Compares derivations by their parents, each the same key, kind and derivation above, in order.</summary>
+    public static IEqualityComparer<Derivation> SameParents { get; } = new ParentsComparer();
+
+    private sealed class ParentsComparer : IEqualityComparer<Derivation>
+    {
+        public bool Equals(Derivation? x, Derivation? y) =>
+            ReferenceEquals(x, y) || (x is not null && y is not null && x.IsRecorded && y.IsRecorded && x.Parents.SequenceEqual(y.Parents));
+
+        public int GetHashCode(Derivation d)
+        {
+            if (!d.IsRecorded)
+                return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(d);
+            var hash = new HashCode();
+            foreach (var p in d.Parents)
+                hash.Add(p);
+            return hash.ToHashCode();
+        }
+    }
+
     /// <summary>A sub-shape made from these parents (one at least).</summary>
     public static Derivation From(IReadOnlyList<ParentLink> parents) => parents.Count switch
     {
@@ -135,12 +154,19 @@ internal abstract class Derivation
 
     private sealed class Two(ParentLink a, ParentLink b) : Derivation
     {
+        // Each index with its kind in its top two bits, so the pair fits a smaller object
         private readonly HistoryStep _stepA = a.Key.Step, _stepB = b.Key.Step;
-        private readonly int _indexA = a.Key.Index, _indexB = b.Key.Index;
-        private readonly DerivationKind _kindA = a.Kind, _kindB = b.Kind;
+        private readonly int _packedA = Pack(a), _packedB = Pack(b);
         private readonly Derivation? _upA = a.Up, _upB = b.Up;
 
-        public override ImmutableArray<ParentLink> Parents => [new(new(_stepA, _indexA), _kindA, _upA), new(new(_stepB, _indexB), _kindB, _upB)];
+        private static int Pack(ParentLink link) => link.Key.Index is >= 0 and < 1 << 29
+            ? link.Key.Index | (int)link.Kind << 29
+            : throw new InvalidOperationException("A derivation's parent is past the indexes it can hold.");
+
+        private static ParentLink Unpack(HistoryStep step, int packed, Derivation? up) =>
+            new(new(step, packed & ((1 << 29) - 1)), (DerivationKind)(packed >>> 29), up);
+
+        public override ImmutableArray<ParentLink> Parents => [Unpack(_stepA, _packedA, _upA), Unpack(_stepB, _packedB, _upB)];
     }
 
     private sealed class Many(ParentLink[] parents) : Derivation
@@ -178,5 +204,50 @@ internal abstract class Derivation
             var root = born.Root;
             return !ReferenceEquals(root, _at.Root) && root.Serial < _at.Serial && (_before & Bit(root)) != 0;
         }
+    }
+}
+
+/// <summary>
+/// What a copying step's copies copy (a mirror's, a pattern's), by the index of each copy's key: so a copy's derivation,
+/// of its own kind from what it copies, is worked out when read rather than kept for each copy (decision 32718).
+/// </summary>
+internal abstract class CopySource
+{
+    /// <summary>Where what the copy keyed by <paramref name="index"/> copies was first, and how that was derived; null where it copies nothing.</summary>
+    public abstract (ImmutableArray<SubKey> Born, Derivation? Derived)? Of(int index);
+}
+
+/// <summary>How a sub-shape was derived, read from its credit or its key: a copy's is worked out from what it copies.</summary>
+internal static class Derivations
+{
+    /// <summary>The derivation of a sub-shape credited so: the one kept, else, for a copy, from what it copies.</summary>
+    public static Derivation? Of(Credit credit) => credit.Derived ?? (credit.Born.IsDefaultOrEmpty ? null : FromKeys(credit.Born));
+
+    /// <summary>The parent's own derivation: the one linked, else, for a copy, from what it copies.</summary>
+    public static Derivation? Up(ParentLink parent) => parent.Up ?? Copy(parent.Key);
+
+    /// <summary>
+    /// The derivation of a sub-shape carried from several, or merged from several: kept as it was where there is one, so a
+    /// copy's stays worked out when read, and else each worked out and merged.
+    /// </summary>
+    public static Derivation? Merged(IReadOnlyList<Credit> credits) =>
+        credits.Count == 1 ? credits[0].Derived : Derivation.Merged(credits.Select(Of));
+
+    private static Derivation? FromKeys(ImmutableArray<SubKey> born)
+    {
+        if (born.Length == 1)
+            return Copy(born[0]);
+        return Derivation.Merged(born.Select(Copy));
+    }
+
+    // A copy's derivation: from each key of what it copies, of its own kind, linked to how that was derived
+    private static Derivation? Copy(SubKey key)
+    {
+        if (key.Step.Copies?.Of(key.Index) is not { } source || source.Born.IsDefaultOrEmpty)
+            return null;
+        var links = new List<ParentLink>(source.Born.Length);
+        foreach (var from in source.Born)
+            links.Add(new ParentLink(from, DerivationKind.OfItsKind, source.Derived));
+        return Derivation.From(links);
     }
 }

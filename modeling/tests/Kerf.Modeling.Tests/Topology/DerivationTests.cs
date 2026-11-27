@@ -248,11 +248,12 @@ public class DerivationTests
             Assert.True(edge.AsShape().IsSame(Assert.Single(parents.Value)));
         }
         Assert.Equal(4, rounded.FacesDerivedFrom(top, box).Value.Count);
-        // The fillet's own new edges are made from nothing it says: asked what edges came from the box's, it can't say
-        var edges = rounded.EdgesDerivedFrom(top, box);
-        Assert.False(edges.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, edges.Error!.Code);
-        Assert.NotEmpty(edges.Error.Shapes);
+        // The fillet names its new edges nowhere; each where a round meets an old face is derived from both, but where two
+        // rounds meet at a corner the edge bounds two new faces and stays unrecorded, and so do the new vertices
+        var vertices = rounded.VerticesDerivedFrom(top, box);
+        Assert.False(vertices.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, vertices.Error!.Code);
+        Assert.NotEmpty(vertices.Error.Shapes);
     }
 
     // ---- an intersection: a join's section edge from the boss's wall and the plate's top ----
@@ -391,23 +392,165 @@ public class DerivationTests
         Assert.False(joined.EdgesDerivedFrom([box.Edges()[0]], box).IsSuccess);
     }
 
-    // ---- loud where an operation didn't say ----
+    [Fact]
+    public void TwoMovedCopiesJoinedShareTheirKeysSoBothAreFound()
+    {
+        // A move keeps every sub-shape the same one (decision 32716), so two copies of one box moved apart and joined have
+        // each edge twice under one key: what was derived from it is both copies', never one of them chosen
+        Part box = new Box(10, 10, 10);
+        var moved = new Pos(30, 0, 0) * box;
+        Part joined = box + moved;
+        var edge = box.Edges().First(e => Near(e.Center().Z, 5));
+        var images = joined.Edges().Where(e => Near(e.Center().Z, 5) && Near(e.Length, edge.Length)
+            && (Near(e.Center().X, edge.Center().X) || Near(e.Center().X, edge.Center().X + 30)) && Near(e.Center().Y, edge.Center().Y)).ToList();
+        Assert.Equal(2, images.Count);
+        var rounded = Ops.Fillet(joined, images, 1).Value;
+        foreach (var source in new Part[] { box, moved })
+        {
+            var asked = source == box ? edge : moved.Edges().Single(e => Near(e.Center().X, edge.Center().X + 30) && Near(e.Center().Y, edge.Center().Y) && Near(e.Center().Z, 5));
+            var derived = rounded.FacesDerivedFrom([asked], source);
+            Succeeds(derived);
+            Assert.Equal(2, derived.Value.Count);
+        }
+        // Either round's parent, asked of the box, is the box's own edge
+        foreach (var round in rounded.FacesDerivedFrom([edge], box).Value)
+            Assert.True(edge.AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, box).Value)));
+    }
 
     [Fact]
-    public void ALoftsFacesAreUnrecordedAndSaySo()
+    public void AChamfersAndAShellsNewEdgesBesideOldFacesAreWhereTheyMeet()
+    {
+        // The rule's neighbours: each edge of exactly two faces, one new and one not, from both; one of two new faces, loud
+        var box = new Box(20, 20, 20);
+        var edge = box.Edges().First(e => Near(e.Center().Z, 10));
+        var chamfered = Ops.Chamfer(box, [edge], 2).Value;
+        var face = chamfered.FacesDerivedFrom([edge], box).Value.Single();
+        foreach (var e in face.Edges().Where(e => e.GeomType == GeomType.Line && Near(e.Length, edge.Length)))
+        {
+            var parents = chamfered.ParentsOf(e, chamfered, DerivationKind.Intersection);
+            Succeeds(parents);
+            Assert.Equal(2, parents.Value.Count);
+            Assert.Contains(parents.Value, p => p.IsSame(face));
+        }
+        var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        // Where the inner front wall meets the rim, the kernel names the edge as made from the box's top front edge, so the
+        // rule isn't needed there: what the kernel says comes first
+        var rimEdge = shell.Edges().Single(e => Near(e.Center().Z, 10) && Near(e.Center().Y, -8));
+        var topFront = box.Edges().Single(e => Near(e.Center().Z, 10) && Near(e.Center().Y, -10));
+        var atRim = shell.ParentsOf(rimEdge, box);
+        Succeeds(atRim);
+        Assert.True(topFront.AsShape().IsSame(Assert.Single(atRim.Value)));
+        // Where it meets the floor, both new: unrecorded
+        var floorEdge = shell.Edges().Single(e => Near(e.Center().Z, -8) && Near(e.Center().Y, -8));
+        var atFloor = shell.ParentsOf(floorEdge, box);
+        if (!atFloor.IsSuccess)
+            Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, atFloor.Error!.Code);
+    }
+
+    // ---- loud where an operation didn't say ----
+
+    // ---- a loft's own naming (decision 32719) ----
+
+    [Fact]
+    public void ALoftsSidesAreDerivedFromEachSectionsEdgeAndItsCapsAreTheEndFaces()
     {
         var a = new Rectangle(10, 10);
         var b = new Pos(0, 0, 10) * new Rectangle(6, 6);
         var loft = Ops.Loft([a, b]).Value;
-        var asked = loft.FacesDerivedFrom([a.Edges()[0]], a);
-        if (asked.IsSuccess)
+        Assert.NotNull(loft.History);
+        foreach (var edge in a.Edges())
         {
-            // The loft's record names what each section's edge made: then each side is derived from one edge
-            Assert.Single(asked.Value);
-            return;
+            var side = loft.FacesDerivedFrom([edge], a, directly: true);
+            Succeeds(side);
+            var face = Assert.Single(side.Value);
+            // One parent in each section, of another kind
+            Assert.True(edge.AsShape().IsSame(Assert.Single(loft.ParentsOf(face, a, DerivationKind.OfAnotherKind).Value)));
+            Assert.Single(loft.ParentsOf(face, b, DerivationKind.OfAnotherKind).Value);
         }
-        Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, asked.Error!.Code);
-        Assert.NotEmpty(asked.Error.Shapes);
+        // Each section's edges and corners are kept, rebuilt, as the caps' edges: the same sub-shapes, not new
+        Assert.Equal(4, loft.Faces(Select.New).Value.Count);
+        Assert.Equal(4, loft.Edges(Select.New).Value.Count);
+        Assert.Empty(loft.Vertices(Select.New).Value);
+        // The caps are the end faces: kept, so derived from nothing new, and found as them
+        var bottom = loft.Faces().Single(f => Near(f.Center().Z, 0));
+        Assert.Empty(loft.ParentsOf(bottom, a).Value);
+        Assert.Empty(loft.FacesDerivedFrom(a.Faces(), a).Value);
+        // An edge along the loft from a corner of each section
+        var along = loft.EdgesDerivedFrom([a.Vertices()[0]], a, directly: true);
+        Succeeds(along);
+        Assert.Single(loft.ParentsOf(Assert.Single(along.Value), b).Value);
+    }
+
+    [Fact]
+    public void ALoftOfACircleToASquareNamesTheSplitEdgesAndIsLoudOnlyAboutTheNewCorners()
+    {
+        var a = new Rectangle(10, 10);
+        var b = new Pos(0, 0, 10) * new Circle(4);
+        var loft = Ops.Loft([a, b]).Value;
+        var circle = b.Edges().Single();
+        // The circle, split to match the square's corners, made all five sides, one with each piece
+        var sides = loft.FacesDerivedFrom([circle], b, directly: true);
+        Succeeds(sides);
+        Assert.Equal(loft.Faces().Count - 2, sides.Value.Count);
+        // The split points are named nowhere: asked about vertices, it can't say
+        var corners = loft.VerticesDerivedFrom(b.Vertices(), b);
+        Assert.False(corners.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.DerivationUnrecorded, corners.Error!.Code);
+    }
+
+    // ---- faces made from curves (decision 32719) ----
+
+    [Fact]
+    public void MakeRegionsAndMakeFaceFacesAreDerivedFromTheEdgesThatBoundThem()
+    {
+        var edges = new[]
+        {
+            Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(10, 0, 0)),
+            Edge.MakeLine(new Point3D(10, 0, 0), new Point3D(10, 10, 0)),
+            Edge.MakeLine(new Point3D(10, 10, 0), new Point3D(0, 10, 0)),
+            Edge.MakeLine(new Point3D(0, 10, 0), new Point3D(0, 0, 0)),
+        };
+        foreach (var sketch in new[] { Ops.MakeRegions(edges).Value, Ops.MakeFace(edges.Select(e => (Shape)e)).Value })
+        {
+            var face = Assert.Single(sketch.Faces());
+            var parents = sketch.ParentsOf(face, sketch, DerivationKind.OfAnotherKind);
+            Succeeds(parents);
+            Assert.Equal(4, parents.Value.Count);
+            // All of it the step's own; no record, so Select.New is still unknown
+            Assert.Single(sketch.FacesMadeBy(sketch).Value);
+            Assert.Equal(4, sketch.EdgesMadeBy(sketch).Value.Count);
+            Assert.Equal(ModelingDiagnostics.NoHistory, sketch.Faces(Select.New).Error!.Code);
+            // The sketch's edge, selected in it, finds the extrusion's side, and its near cap, which is the sketch's face, made
+            // from its edges
+            var part = Ops.Extrude(sketch, 5).Value;
+            var fromEdge = part.FacesDerivedFrom([sketch.Edges()[0]], sketch, directly: true).Value;
+            Assert.Equal(2, fromEdge.Count);
+            Assert.Single(fromEdge, f => Near(f.Center().Z, 0));
+        }
+    }
+
+    // ---- new edges where a new face meets an old one (decision 32717) ----
+
+    [Fact]
+    public void AFilletsSpringEdgesAreWhereItsRoundMeetsTheFaceBeside()
+    {
+        var box = new Box(20, 20, 20);
+        var edge = box.Edges().First(e => Near(e.Center().Z, 10));
+        var rounded = Ops.Fillet(box, [edge], 2).Value;
+        var round = rounded.FacesDerivedFrom([edge], box).Value.Single();
+        var top = box.Faces().Single(f => Near(f.Center().Z, 10));
+        // The edge where the round meets the top: from both, an intersection
+        var spring = rounded.Edges().Where(e => Near(e.Center().Z, 10) && round.Edges().Any(r => r.IsSame(e))).ToList();
+        var springEdge = Assert.Single(spring);
+        var parents = rounded.ParentsOf(springEdge, rounded, DerivationKind.Intersection);
+        Succeeds(parents);
+        Assert.Equal(2, parents.Value.Count);
+        Assert.Contains(parents.Value, p => p.IsSame(round));
+        Assert.True(top.AsShape().IsSame(Assert.Single(rounded.ParentsOf(springEdge, box).Value)));
+        // So asked what edges came from the box's top, the spring edge is among them
+        var fromTop = rounded.EdgesDerivedFrom([top], box, directly: true);
+        Succeeds(fromTop);
+        Assert.Contains(fromTop.Value, e => e.IsSame(springEdge));
     }
 
     [Fact]

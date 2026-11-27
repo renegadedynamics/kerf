@@ -258,8 +258,7 @@ public static partial class Operations
     /// many each has, carrying the sections' faces; <c>result.invalid</c>, carrying it, when the loft is invalid and can't be
     /// recovered.
     /// </returns>
-    public static Result<Part> Loft(IEnumerable<Shape> sections, bool ruled = false, bool clean = true) =>
-        Failures.Try(() => LoftOrThrow(sections, ruled, clean));
+    public static Result<Part> Loft(IEnumerable<IShape> sections, bool ruled = false, bool clean = true) => Loft<IShape>(sections, ruled, clean);
 
     internal static Part LoftOrThrow(IEnumerable<Shape> sections, bool ruled, bool clean, IEnumerable<IShape>? given = null)
     {
@@ -352,7 +351,14 @@ public static partial class Operations
         // which recovery can't mend, fails at once)
         static Shape Lofted(IEnumerable<Shape> sections, bool ruled) =>
             Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(sections, true, ruled, recoverable: true));
-        Shape newSolid = Lofted(loftSections, ruled);
+        ShapeHistory? loftHistory = null;
+        Shape newSolid = Failures.Doing(() => "loft", () => TopoUtil.MakeLoft(loftSections, true, ruled, recoverable: true, out loftHistory));
+        // The loft's own record (decision 32719): what each section's edges and vertices made, and each end face as the cap
+        // on its wire. Kept only for a loft of faces with no holes, made valid at once: the cut of the holes' lofts and the
+        // recovery below rebuild what it names, so then it keeps none, and what it made is unrecorded
+        bool recorded = holeSections.Count == 0 && newSolid.IsValid && faces.Count == loftSections.Count && loftHistory is not null;
+        if (recorded)
+            newSolid = newSolid.MadeBy(LoftRecord(faces, loftHistory!, newSolid));
         if (holeSections.Count > 0)
             newSolid = newSolid.Cut(holeSections.Select(holes => Lofted(holes.Select(w => (Shape)w), ruled)));
 
@@ -379,7 +385,76 @@ public static partial class Operations
         if (clean)
             newSolid = newSolid.Clean();
 
-        return (Part)new Part([newSolid]).MadeBy(ModelHistory.Of([newSolid]), CreditRule.ConsumeAll, "Loft");
+        var record = recorded ? Recorded([.. faces], [newSolid]) : null;
+        // The record must say where every part of the end faces went, as caps, or it is dropped (decision 32710's guard),
+        // and the loft keeps the record from nothing it always had
+        if (record is not null && !record.KeepsAllOf(new[] { faces[0], faces[^1] }.Distinct().Select(f => (Shape)f), newSolid, everyPiece: true))
+            record = null;
+        return (Part)new Part([newSolid]).MadeBy(record ?? ModelHistory.FromHistory(newSolid.History?.ToHistory()), CreditRule.ConsumeAll, "Loft");
+    }
+
+    // A loft's record (decision 32719): the kernel's answers for each section's edges and vertices (the sides each edge's
+    // column made, the edges along each vertex's), with what it rebuilds and names nowhere named from those: a section's
+    // edge is the edge of a side it made that isn't an edge along and whose ends are its own ends; a vertex, the end of an
+    // edge along it made that is at it; an end face, the cap bounded by exactly its edges so found. The ends are a check of
+    // what the record names, not a search: where any isn't exactly one, it is left unnamed, and the record is then dropped
+    private static ModelHistory LoftRecord(List<Face> faces, ShapeHistory history, Shape result)
+    {
+        var record = ModelHistory.FromAlgorithm(s => history.Modified(s), s => history.Generated(s), faces.Select(f => (Shape)f), result);
+        var along = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (var face in faces)
+            foreach (var vertex in face.Vertices())
+                along.UnionWith(history.Generated(vertex).Where(g => g.IsEdge()));
+        var images = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        var split = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
+        foreach (var face in faces)
+        {
+            foreach (var vertex in face.Vertices())
+            {
+                var at = vertex.Point;
+                var found = history.Generated(vertex).Where(g => g.IsEdge()).SelectMany(e => e.Vertices())
+                                   .Where(v => v.Point.DistanceTo(at) <= Near(vertex, v)).Select(v => (Shape)v).Distinct(ShapeComparer.Same).ToList();
+                if (found.Count == 1 && !found[0].IsSame(vertex))
+                    images[vertex] = found[0];
+            }
+            foreach (var edge in face.Edges())
+            {
+                var ends = edge.Vertices().Select(v => v.Point).ToList();
+                var found = history.Generated(edge).Where(f => f.IsFace()).SelectMany(f => f.Edges()).Where(e => !along.Contains(e) && !e.IsDegenerated)
+                                   .Where(e => e.Vertices().Count == ends.Count && e.Vertices().All(v => ends.Any(p => p.DistanceTo(v.Point) <= Near(edge, v))))
+                                   .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+                if (found.Count == 1 && !found[0].IsSame(edge))
+                {
+                    images[edge] = found[0];
+                    continue;
+                }
+                // Split where the loft matched another section's corners (a circle lofted to a square): its pieces, each an
+                // edge of a side it made, not along, lying on it at both ends and between
+                var pieces = history.Generated(edge).Where(f => f.IsFace()).SelectMany(f => f.Edges()).Where(e => !along.Contains(e) && !e.IsDegenerated)
+                                    .Where(e => new[] { 0.0, 0.5, 1.0 }.All(t => edge.DistanceTo(e.PositionAt(t)) <= Near(edge, e.Vertices()[0])))
+                                    .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+                if (found.Count == 0 && pieces.Count > 1)
+                    split[edge] = pieces;
+            }
+        }
+        foreach (var (from, to) in images)
+            record = record.AddModified(from, to);
+        foreach (var (from, to) in split)
+            foreach (var piece in to)
+                record = record.AddModified(from, piece);
+        var resultFaces = result.Faces();
+        foreach (var face in new[] { faces[0], faces[^1] }.Distinct())
+        {
+            var bound = face.Edges().SelectMany(e => images.TryGetValue(e, out var image) ? [image] : split.TryGetValue(e, out var pieces) ? pieces : [(Shape)e])
+                            .ToHashSet(ShapeComparer.Same);
+            var caps = resultFaces.Where(f => f.Edges().Count == bound.Count && f.Edges().All(e => bound.Contains(e))).Select(f => (Shape)f).ToList();
+            if (caps.Count == 1 && !caps[0].IsSame(face))
+                record = record.AddModified(face, caps[0]);
+        }
+        return record;
+
+        // How near a rebuilt end must be to the section's: the two vertices' tolerances and ten times the modelling one
+        static double Near(Shape a, Vertex b) => (a.TryAs(out Vertex av) ? av.Tolerance : ((Edge)a).Tolerance) + b.Tolerance + 10 * Constants.Tolerance;
     }
 
     /// <summary>The permutations of 0 … n - 1 in lexicographic order, as Python's <c>itertools.permutations</c>.</summary>

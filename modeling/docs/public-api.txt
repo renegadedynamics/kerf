@@ -1035,7 +1035,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Fillet(IShape target, Edge edge, double radius)
   public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius)
   public static Result<Part> Hollow(Part target, double thickness, Operations.OffsetOptions? options = default)
-  public static Result<Part> Loft(IEnumerable<Shape> sections, bool ruled = false, bool clean = true)
+  public static Result<Part> Loft(IEnumerable<IShape> sections, bool ruled = false, bool clean = true)
   public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
   public static Result<Part> MakeBox(double length, double width, double height, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeCone(double bottomRadius, double topRadius, double height, double arcSize = 360, Rotation? rotation = default, Alignment? align = default)
