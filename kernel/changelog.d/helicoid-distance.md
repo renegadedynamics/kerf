@@ -3,7 +3,7 @@
   ruled between one-turn helices) proves the least in closed form at each angle between their faces and by a search in
   that angle, so `DistanceResult.Allowance` is 2e-7 where it was up to a thousandth of the gap, and the
   `measurement.distance-unproven` warning that M8 to M12 bolts in step gave is gone. Measured M3 to M12, coarse and fine,
-  in step and out of step, either hand: within 2.6e-8 of a reference worked out from the thread form alone. With a lead-in
+  in step and out of step, either hand, and a two-start thread: within 2.6e-8 of a reference worked out from the thread form alone. With a lead-in
   and a chamfered tip the allowance is the proved distance of the Boolean's section edges from the flanks they lie on (up
   to 4.6e-6). The helicoid faces are recognised by a proof that they are within 1e-6 of the exact form; threads of
   another pitch, hand or axis are searched as before. The values are unchanged.
