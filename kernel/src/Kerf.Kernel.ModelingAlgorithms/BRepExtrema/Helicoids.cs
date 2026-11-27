@@ -66,9 +66,7 @@ internal static class Helicoids
     /// The points X(s, θ) = r(s)(cos θ, sin θ) + (ζ(s) + c θ) along the axis, s in [0, 1] along the profile from (R0, Z0) to
     /// (R1, Z1), θ in [T0, T1]; every point of the shape it stands for within <see cref="Deviation"/> of one of them.
     /// </summary>
-    /// <remarks><see cref="Circle"/>: the strip stands for a coaxial circle (or arc), the band of heights its turn sweeps
-    /// through, which a measure may cut into shorter arcs (<see cref="CircleFloor"/>).</remarks>
-    internal readonly record struct Strip(double R0, double Z0, double R1, double Z1, double T0, double T1, double Deviation, bool Circle = false)
+    internal readonly record struct Strip(double R0, double Z0, double R1, double Z1, double T0, double T1, double Deviation)
     {
         public bool IsPoint() => R0 == R1 && Z0 == Z1;
 
@@ -111,55 +109,6 @@ internal static class Helicoids
             double along = Along(theta), across = across0 + s * (across1 - across0);
             return AcrossU ? (across, along) : (along, across);
         }
-    }
-
-    /// <summary>
-    /// A bound below a coaxial circle's distance from a strip, proved, or null where a strips' search ran out: its turn cut
-    /// into arcs, each a point profile at its middle angle's height less rise, within |c| times half its angles of the arc,
-    /// an arc set aside where its bound is no nearer than the limit less the tolerance, or than the least already settled,
-    /// and halved where it is, until its slack is under a quarter of the tolerance. The band a whole circle stands for would
-    /// meet any strip at its radius.
-    /// </summary>
-    public static double? CircleFloor(Strip circle, Strip other, double c, double limit, double tolerance)
-    {
-        // The circle's height on the axis, from its band: ζ runs from h − c T1 to h − c T0 (c > 0), or the other way
-        double h = circle.Z0 + c * (c > 0 ? circle.T1 : circle.T0);
-        var arcs = new PriorityQueue<(double Lo, double Hi), double>();
-        int pieces = Math.Max(1, (int)Math.Ceiling((circle.T1 - circle.T0) / (Math.PI / 8)));
-        for (int i = 0; i < pieces; i++)
-        {
-            arcs.Enqueue((circle.T0 + (circle.T1 - circle.T0) * i / pieces, circle.T0 + (circle.T1 - circle.T0) * (i + 1) / pieces), 0);
-        }
-
-        double settled = limit;
-        int count = 0;
-        while (arcs.TryDequeue(out var arc, out double below))
-        {
-            if (below >= Math.Min(settled, limit - tolerance) || ++count > 20_000)
-            {
-                return Math.Min(settled, below);
-            }
-
-            double m = (arc.Lo + arc.Hi) / 2, slack = Math.Abs(c) * (arc.Hi - arc.Lo) / 2;
-            var piece = new Strip(circle.R0, h - c * m, circle.R0, h - c * m, arc.Lo, arc.Hi, circle.Deviation + slack);
-            double deviation = piece.Deviation + other.Deviation;
-            if (Nearest(piece, other, c, limit + deviation) is not var (low, _, _, _, _))
-            {
-                return null;
-            }
-
-            double bound = Math.Max(below, Math.Max(0, low - deviation));
-            if (bound >= limit - tolerance || slack <= tolerance / 4)
-            {
-                settled = Math.Min(settled, bound);
-                continue;
-            }
-
-            arcs.Enqueue((arc.Lo, m), bound);
-            arcs.Enqueue((m, arc.Hi), bound);
-        }
-
-        return settled;
     }
 
     // ---- Recognition ----
@@ -319,7 +268,7 @@ internal static class Helicoids
         double t0 = beta + sigma * curve.FirstParameter(), t1 = beta + sigma * curve.LastParameter();
         (t0, t1) = (Math.Min(t0, t1), Math.Max(t0, t1));
         return new Strip(circle.Radius, height - screw.C * (screw.C > 0 ? t1 : t0), circle.Radius, height - screw.C * (screw.C > 0 ? t0 : t1), t0, t1,
-                         deviation, Circle: true);
+                         deviation);
     }
 
     /// <summary>
@@ -349,7 +298,7 @@ internal static class Helicoids
         double t0 = beta + sigma * strip.T0, t1 = beta + sigma * strip.T1;
         (t0, t1) = (Math.Min(t0, t1), Math.Max(t0, t1));
         double z0 = height - screw.C * t0, z1 = height - screw.C * t1;
-        return new Strip(strip.R0, Math.Min(z0, z1), strip.R0, Math.Max(z0, z1), t0, t1, deviation, Circle: true);
+        return new Strip(strip.R0, Math.Min(z0, z1), strip.R0, Math.Max(z0, z1), t0, t1, deviation);
     }
 
     /// <summary>A line in a half-plane through the screw's axis (a ruling of a helicoid) as a strip of one angle; its distance

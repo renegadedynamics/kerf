@@ -384,31 +384,16 @@ internal static partial class PairNearest
         bool meets = false;
         foreach (Strip edge in round.Edges)
         {
-            // A circle by its arcs (the band it stands for meets any strip at its radius), else the edge's strip; an edge
-            // within its own deviation, a hair and four times the face's misalignment of the whole strip may touch it (the arc
-            // is worked out on the coaxial face, its ends within that of the face's own)
-            double bound;
-            if (edge.Circle)
+            // An edge within its own deviation, a hair and four times the face's misalignment of the whole strip may touch it
+            // (the arc is worked out on the coaxial face, its ends within that of the face's own). A coaxial circle's band of
+            // heights is exact here: against a whole strip a point's distance depends only on its height less rise
+            if (Helicoids.Nearest(edge, whole, screw.C, limit + edge.Deviation + whole.Deviation) is not var (low, _, _, _, _))
             {
-                if (Helicoids.CircleFloor(edge, whole, screw.C, limit, apart / 4) is not { } arcs)
-                {
-                    return null;
-                }
-
-                bound = arcs;
-                meets |= bound <= apart;
-            }
-            else
-            {
-                if (Helicoids.Nearest(edge, whole, screw.C, limit + edge.Deviation + whole.Deviation) is not var (low, _, _, _, _))
-                {
-                    return null;
-                }
-
-                meets |= low <= edge.Deviation + apart;
-                bound = low - edge.Deviation - whole.Deviation;
+                return null;
             }
 
+            meets |= low <= edge.Deviation + apart;
+            double bound = low - edge.Deviation - whole.Deviation;
             lower = Math.Min(lower, bound);
         }
 
