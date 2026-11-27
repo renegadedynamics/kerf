@@ -449,19 +449,29 @@ public class TaperRuledTests
     // ---- Cost (decision 1829, the owner's 100% for a result made right) ----
 
     [Theory]
-    [InlineData("O", 1, 1, 73)]
-    [InlineData("D", 1, 1, 62)]
-    [InlineData("half disc", -60, 5.5, 10)]
+    [InlineData("O", 1, 1, 93)]
+    [InlineData("D", 1, 1, 69)]
+    [InlineData("half disc", -60, 5.5, 8)]
     public void A_ruled_taper_allocates_within_its_bound(string name, double taper, double length, long megabytes)
     {
         // Counted, not timed: on 0631170c6 the O's loft allocated 62 MB and the D's 77 MB (warned), the half disc's 4.1 MB
         // (refused); ruled, 49, 56 and 7.4 MB; with their outlines followed exactly rather than by the kernel's offsets
-        // (decision 3217), 56, 47 and 6.9 MB. The bounds are about 1.3 times those, so a regression is caught
+        // (decision 3217), 56, 47 and 6.9 MB. Those were the calling thread's share alone, which a parallel loop's
+        // workers left uncounted, so the figure moved with the machine's load: the O 64 MB run alone, at f476fc251 and on
+        // fix/loud-follow-ups alike, but 78 MB in a full run of the suite. Counted now with every loop run on the calling
+        // thread, all of the work: 84.4, 62.2 and 7.1 MB at f476fc251 and on that branch alike, the same to a thousandth
+        // each run; the bounds 1.1 times those
         var face = name == "half disc" ? TaperProfiles.HalfDisc() : Letter(name);
         Assert.True(Tapered(face, length, taper).IsSuccess);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        var made = Tapered(face, length, taper);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        long before, allocated;
+        Result<Part> made;
+        // every parallel loop as a plain one on this thread, so that the count is of all the work, whatever the load
+        using (global::Kerf.Engine.Foundation.OsdParallel.ForceSerialScope())
+        {
+            before = GC.GetAllocatedBytesForCurrentThread();
+            made = Tapered(face, length, taper);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
         Assert.True(made.IsSuccess);
         Assert.InRange(allocated, 0, megabytes << 20);
     }
