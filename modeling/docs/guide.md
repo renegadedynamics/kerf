@@ -488,10 +488,12 @@ between its new face and the face beside it). A sub-shape a later step keeps or 
 is the same sub-shape, never one derived from itself. Nothing is guessed from the geometry: where an operation didn't
 say what it made something from (a fillet's new corners, the edge where two of its rounds meet, a shape joined on with no
 record), the answer
-is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list. Two sub-shapes the
-history holds as one (the pieces of an edge a cut split, or one edge in two moved copies joined) are told apart only when
-asked of the object the deriving step was given (or it moved); asked of any other, the answer is
-`modeling.derivation-ambiguous`, never one of them chosen. A sketch made by
+is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list. A moved copy's
+sub-shapes, and the pieces of an edge a step splits, are sub-shapes of their own: in a box joined with its copy moved
+beside it, a round on the copy's edge isn't derived from the box's edge. Asked of the copy alone, the copy's edge is
+the box's edge moved, so a sketch moved into place and extruded is still asked about as the sketch; asked about a whole
+edge a cut later split, a round on either piece is found. Only where the same object is given twice, so that two
+sub-shapes are identical to the history, is the answer `modeling.derivation-ambiguous`, never one of them chosen. A sketch made by
 `MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived from this edge
 of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of each section.
 

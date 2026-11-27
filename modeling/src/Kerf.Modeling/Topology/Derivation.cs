@@ -36,25 +36,89 @@ public enum DerivationKind
 }
 
 /// <summary>
-/// A sub-shape where the step that first had it placed it: the step, and its place among the step's result's tracked
-/// sub-shapes (vertices, then edges, faces and solids, as <see cref="ModelHistory.TrackedSubshapes"/> enumerates them). A
-/// key holds no shape, so a derivation naming it can't keep the geometry alive (decision 32716).
+/// One refinement of a sub-shape's identity (decision 32716, round 4): a move or transformation of an object that may be used
+/// beside the original (<c>Pos * a</c>, <c>part.Mirror(plane)</c>), whose sub-shapes are then copies of the original's, or a
+/// split of a sub-shape into pieces by a step (an edge a slot cut in two). A value: a move's token is an object of its own,
+/// one for every sub-shape the move made; a piece's is the step that split it, with the piece's place in its result.
 /// </summary>
-internal readonly record struct SubKey(HistoryStep Step, int Index);
+internal readonly record struct Mark(object Token, int Index, bool IsPiece)
+{
+    /// <summary>A move's mark: a token of its own.</summary>
+    public static Mark Moved() => new(new object(), 0, false);
+
+    /// <summary>The mark of the piece at <paramref name="index"/> of <paramref name="step"/>'s result: no object of its own.</summary>
+    public static Mark PieceOf(HistoryStep step, int index) => new(step, index, true);
+
+    // Equal by the token's identity, the index and the kind
+    public bool Equals(Mark other) => ReferenceEquals(Token, other.Token) && Index == other.Index && IsPiece == other.IsPiece;
+
+    public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Token), Index, IsPiece);
+}
 
 /// <summary>
-/// Which of several sub-shapes sharing a key a parent was (decision 32716, round 3): pieces of one edge split by a cut, or the
-/// same edge in two moved copies joined. The lineage it stood in (named by the step its own sub-shapes are keyed by, and which
-/// copy of a pattern) and its place there. Kept only for such a parent, so a question asked of that lineage (the deriving
-/// step's input, or it moved) tells the pieces or copies apart; asked of any other, the answer is loud.
+/// The refinements of a sub-shape's identity since the step that first had it, oldest first: none for most. Immutable, and
+/// equal where the same marks come in the same order, however built.
 /// </summary>
-internal sealed record Occurrence(HistoryStep Lineage, int Ordinal, int Position);
+internal sealed record CopyPath(CopyPath? Before, Mark Mark)
+{
+    /// <summary><paramref name="path"/> with <paramref name="mark"/> after it.</summary>
+    public static CopyPath Then(CopyPath? path, Mark mark) => new(path, mark);
+
+    /// <summary><paramref name="first"/> with every mark of <paramref name="then"/> after it, in order.</summary>
+    public static CopyPath? Joined(CopyPath? first, CopyPath? then) =>
+        then is null ? first : first is null ? then : new CopyPath(Joined(first, then.Before), then.Mark);
+
+    /// <summary>The marks, oldest first.</summary>
+    public static List<Mark> Marks(CopyPath? path)
+    {
+        var marks = new List<Mark>();
+        for (var p = path; p is not null; p = p.Before)
+            marks.Add(p.Mark);
+        marks.Reverse();
+        return marks;
+    }
+
+    /// <summary>Whether a path holds this mark.</summary>
+    public static bool Holds(CopyPath? path, Mark mark)
+    {
+        for (var p = path; p is not null; p = p.Before)
+            if (p.Mark.Equals(mark))
+                return true;
+        return false;
+    }
+}
 
 /// <summary>
-/// One parent of a derived sub-shape: where it was first, how the sub-shape came from it, how it was derived itself, and,
-/// where its key was shared with another sub-shape where it stood, which of them it was.
+/// A sub-shape where the step that first had it placed it: the step, its place among the step's result's tracked
+/// sub-shapes (vertices, then edges, faces and solids, as <see cref="ModelHistory.TrackedSubshapes"/> enumerates them), and
+/// the refinements since (copies by moves, pieces by splits). A key holds no shape, so a derivation naming it can't keep the
+/// geometry alive (decision 32716). Two sub-shapes of one object share a key only where the same object was given twice.
 /// </summary>
-internal readonly record struct ParentLink(SubKey Key, DerivationKind Kind, Derivation? Up, Occurrence? At = null);
+internal readonly record struct SubKey(HistoryStep Step, int Index, CopyPath? Path = null)
+{
+    /// <summary>This key, refined further by <paramref name="then"/>.</summary>
+    public SubKey Then(CopyPath? then) => then is null ? this : this with { Path = CopyPath.Joined(Path, then) };
+
+    /// <summary>
+    /// This key as its first step's, with any move step it was kept by read as that move's mark (a primitive's moved copy is
+    /// keyed by a move step of its own, which stands for the primitive's keys refined by the move): what keys are compared
+    /// as, so the copy relates to the original as any moved copy does.
+    /// </summary>
+    public SubKey Normal()
+    {
+        if (Step.Moving is not { } move)
+            return this;
+        var inner = new SubKey(move.Of, Index).Normal();
+        return new SubKey(inner.Step, inner.Index, CopyPath.Joined(CopyPath.Then(inner.Path, move.Mark), Path));
+    }
+}
+
+/// <summary>
+/// One parent of a derived sub-shape: who it was (its key, with its refinements when the link was made), how the sub-shape
+/// came from it, how it was derived itself, and whether its key was shared there by another sub-shape, the same object given
+/// twice, so which one it was can't be told.
+/// </summary>
+internal readonly record struct ParentLink(SubKey Key, DerivationKind Kind, Derivation? Up, bool Shared = false);
 
 /// <summary>
 /// How a sub-shape was derived (K-26): the sub-shapes its operation made it from, each with how, or that the operation
@@ -95,10 +159,13 @@ internal abstract class Derivation
     /// <summary>A sub-shape made from these parents (one at least).</summary>
     public static Derivation From(IReadOnlyList<ParentLink> parents) => parents.Count switch
     {
-        1 => parents[0].At is null ? new One(parents[0]) : new OneAt(parents[0]),
-        2 => parents[0].At is null && parents[1].At is null ? new Two(parents[0], parents[1]) : new TwoAt(parents[0], parents[1]),
+        1 => Plain(parents[0]) ? new One(parents[0]) : new OneAt(parents[0]),
+        2 => Plain(parents[0]) && Plain(parents[1]) ? new Two(parents[0], parents[1]) : new TwoAt(parents[0], parents[1]),
         _ => new Many([.. parents]),
     };
+
+    // A link with no refinement and not shared, as nearly all are
+    private static bool Plain(ParentLink link) => link.Key.Path is null && !link.Shared;
 
     /// <summary>
     /// A sub-shape of <paramref name="at"/>'s result that it made from what it was given without saying from what (a
@@ -187,36 +254,37 @@ internal abstract class Derivation
         public override ImmutableArray<ParentLink> Parents => [Unpack(_stepA, _packedA, _upA), Unpack(_stepB, _packedB, _upB)];
     }
 
-    // One or two parents of which one or both were among several sharing a key where they stood: each with where, inline, so a
-    // link to a piece or a copy costs a field or two more than one to the only one (decision 32718)
+    // One or two parents refined (a copy's, a piece's) or shared: each with its path and whether it was shared, inline, so a
+    // link to a piece or a copy costs a field or two more than one to the original (decision 32718)
     private sealed class OneAt(ParentLink parent) : Derivation
     {
+        // The index with the kind and whether shared in its top bits (Pack), so the link is one small object
         private readonly HistoryStep _step = parent.Key.Step;
-        private readonly int _index = parent.Key.Index;
-        private readonly DerivationKind _kind = parent.Kind;
+        private readonly int _packed = PackLink(parent);
         private readonly Derivation? _up = parent.Up;
-        private readonly HistoryStep _in = parent.At!.Lineage;
-        private readonly int _ordinal = parent.At!.Ordinal, _position = parent.At!.Position;
+        private readonly CopyPath? _path = parent.Key.Path;
 
-        public override ImmutableArray<ParentLink> Parents => [new(new(_step, _index), _kind, _up, new Occurrence(_in, _ordinal, _position))];
+        public override ImmutableArray<ParentLink> Parents => [UnpackLink(_step, _packed, _up, _path)];
     }
 
     private sealed class TwoAt(ParentLink a, ParentLink b) : Derivation
     {
         private readonly HistoryStep _stepA = a.Key.Step, _stepB = b.Key.Step;
-        private readonly int _indexA = a.Key.Index, _indexB = b.Key.Index;
-        private readonly DerivationKind _kindA = a.Kind, _kindB = b.Kind;
+        private readonly int _packedA = PackLink(a), _packedB = PackLink(b);
         private readonly Derivation? _upA = a.Up, _upB = b.Up;
-        // Where each stood, where it was one of several; a null lineage for one that wasn't
-        private readonly HistoryStep? _inA = a.At?.Lineage, _inB = b.At?.Lineage;
-        private readonly int _ordinalA = a.At?.Ordinal ?? 0, _positionA = a.At?.Position ?? 0, _ordinalB = b.At?.Ordinal ?? 0, _positionB = b.At?.Position ?? 0;
+        private readonly CopyPath? _pathA = a.Key.Path, _pathB = b.Key.Path;
 
-        public override ImmutableArray<ParentLink> Parents =>
-        [
-            new(new(_stepA, _indexA), _kindA, _upA, _inA is null ? null : new Occurrence(_inA, _ordinalA, _positionA)),
-            new(new(_stepB, _indexB), _kindB, _upB, _inB is null ? null : new Occurrence(_inB, _ordinalB, _positionB)),
-        ];
+        public override ImmutableArray<ParentLink> Parents => [UnpackLink(_stepA, _packedA, _upA, _pathA), UnpackLink(_stepB, _packedB, _upB, _pathB)];
     }
+
+    // A link's index, kind and whether it was shared, in one number: the index below 2^28, the kind in the next two bits, the
+    // flag in the top one
+    private static int PackLink(ParentLink link) => link.Key.Index is >= 0 and < 1 << 28
+        ? link.Key.Index | (int)link.Kind << 28 | (link.Shared ? 1 << 30 : 0)
+        : throw new InvalidOperationException("A derivation's parent is past the indexes it can hold.");
+
+    private static ParentLink UnpackLink(HistoryStep step, int packed, Derivation? up, CopyPath? path) =>
+        new(new(step, packed & ((1 << 28) - 1), path), (DerivationKind)((packed >> 28) & 3), up, (packed & (1 << 30)) != 0);
 
     private sealed class Many(ParentLink[] parents) : Derivation
     {

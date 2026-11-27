@@ -28,6 +28,10 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     private Placement? _historyAt;
     // Who made each sub-shape, keyed where the history is (_historyAt): worked out as the operation ran (Lineage)
     private Lineage? _lineage;
+    // The refinement of every sub-shape's key by the moves made of this object since its lineage was worked out (decision
+    // 32716, round 4): a move makes a copy that may be used beside the original, so its sub-shapes are told apart from the
+    // original's. One small chain for the object, not one a sub-shape
+    private CopyPath? _path;
 
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
@@ -157,6 +161,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         copy._historyAt = null;
         copy.FileUnits = [];
         copy._lineage = null;
+        copy._path = null;
         return copy;
     }
 
@@ -179,6 +184,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var copy = (ModelShape)MemberwiseClone();
         copy._historyAt = copy._shape.Placement;
         copy._lineage = Lineage.Uniform(new HistoryStep(name), copy._shape);
+        copy._path = null;
         return copy;
     }
 
@@ -197,6 +203,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         var copy = WithRecord(history);
         copy._lineage = LineageOf(copy, history, rule, new HistoryStep(name), madeFromGone);
+        copy._path = null;
         return copy;
     }
 
@@ -214,11 +221,14 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// transformation of the geometry): <paramref name="record"/> is what that part did, and the object's record and
     /// lineage are carried through it.
     /// </summary>
-    internal ModelShape ThroughStep(Shape result, ModelHistory? history, ModelHistory record)
+    internal ModelShape ThroughStep(Shape result, ModelHistory? history, ModelHistory record, bool copies = false)
     {
         var before = this;
         var copy = Placed(result).WithRecord(history);
-        copy._lineage = _lineage?.Through(record, before._shape, before.KeyOf, copy._shape);
+        // A transformation (a mirror, a scale, a turn) makes what may be used beside the original: its sub-shapes are copies,
+        // each refined by a move's mark; a clean keeps them the same
+        copy._lineage = _lineage?.Through(record, before._shape, before.KeyOf, copy._shape, copies ? CopyPath.Then(_path, Mark.Moved()) : _path);
+        copy._path = null;
         // New geometry: its lengths aren't the file's (FileUnits), as Rewrapped's
         copy.FileUnits = [];
         return copy;
@@ -255,29 +265,26 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         {
             if (input._lineage is not { } lineage)
                 continue;
-            var read = lineage.Reader(withKeys: true);
+            // Read once, as the operation works out its own lineage: no index kept for it
+            var read = input.KeysReader(keepIndex: false);
             var subs = ModelHistory.TrackedSubshapes([input._shape]);
             var read1 = new Credit[subs.Length];
-            // A key two of the input's sub-shapes share (pieces of one edge, two moved copies' edge): each says which it is, so
-            // what is derived from one isn't taken for the other's (decision 32716)
-            Dictionary<SubKey, int>? keyCount = null;
+            // A key two of the input's sub-shapes share: the same object given twice (a move or a split makes keys of their
+            // own, decision 32716), so a link to either is marked as not telling which
+            HashSet<SubKey>? seen = null, twice = null;
             for (int i = 0; i < subs.Length; i++)
             {
-                read1[i] = read(input.KeyOf(subs[i]));
+                read1[i] = read(subs[i]);
                 foreach (var key in read1[i].Born.IsDefault ? [] : read1[i].Born)
-                    (keyCount ??= [])[key] = keyCount.GetValueOrDefault(key) + 1;
+                    if (!(seen ??= []).Add(key))
+                        (twice ??= []).Add(key);
             }
-            Func<Shape, int>? positions = null;
             for (int j = 0; j < subs.Length; j++)
             {
                 var sub = subs[j];
                 var credit = read1[j];
-                if (keyCount is not null && !credit.Born.IsDefault && credit.Born.Any(k => keyCount[k] > 1))
-                {
-                    positions ??= lineage.Positions();
-                    var (named, ordinal) = lineage.Naming;
-                    credit = credit.Standing(new Occurrence(named, ordinal, positions(input.KeyOf(sub))));
-                }
+                if (twice is not null && !credit.Born.IsDefault && credit.Born.Any(twice.Contains))
+                    credit = credit.AsShared();
                 if (!credits.TryGetValue(sub, out var had))
                     credits[sub] = credit;
                 else if (rule != CreditRule.ConsumeBrought && !ReferenceEquals(had, credit))
@@ -314,11 +321,38 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// This object's lineage, for the <paramref name="ordinal"/>th copy made by <paramref name="step"/> (a pattern's): a copy
     /// of all of it.
     /// </summary>
-    internal ModelShape CopiedBy(HistoryStep step, int ordinal)
+    internal ModelShape CopiedBy(HistoryStep step, int ordinal, ModelShape source)
     {
         var copy = (ModelShape)MemberwiseClone();
-        copy._lineage = _lineage is { } lineage ? Lineage.CopyOf(step, lineage, ordinal) : null;
+        copy._lineage = _lineage is { } lineage ? Lineage.CopyOf(step, lineage, ordinal, source._path) : null;
+        // A pattern's copy has keys of its own, so no refinement
+        copy._path = null;
         return copy;
+    }
+
+    /// <summary>
+    /// This object moved as the caller moves it (<c>Pos * a</c>, <c>Moved</c>, <c>Located</c>): its sub-shapes refined by a
+    /// move's mark of its own, so the copy, used beside the original, is told apart from it (decision 32716, round 4).
+    /// </summary>
+    internal ModelShape AsMovedCopy()
+    {
+        if (_lineage is null)
+            return this;
+        var copy = (ModelShape)MemberwiseClone();
+        // A primitive's, all its own: keyed by a move step of its own, as cheaply as any key; else its keys refined by a path
+        if (_path is null && _lineage.MovedAsItsOwn() is { } moved)
+            copy._lineage = moved;
+        else
+            copy._path = CopyPath.Then(_path, Mark.Moved());
+        return copy;
+    }
+
+    /// <summary>What is derived from and what was derived from this object's sub-shapes reads their keys so: refined by its moves.</summary>
+    internal Func<Shape, Credit> KeysReader(bool keepIndex = true)
+    {
+        var read = _lineage!.Reader(withKeys: true, keepIndex);
+        var path = _path;
+        return path is null ? key => read(KeyOf(key)) : key => read(KeyOf(key)).Refined(path);
     }
 
     internal ModelShape WithLabelCore(string label)
@@ -391,6 +425,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         wrapped = typeof(T) == typeof(Part) ? new Part(held) : typeof(T) == typeof(Sketch) ? new Sketch(held) : new Curve(held);
         var typedCopy = (T)CopyAttributesTo(wrapped).WithRecord(History);
         typedCopy._lineage = _lineage;
+        typedCopy._path = _path;
         return typedCopy;
     }
 
@@ -686,22 +721,24 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 return Result<ShapeList<Shape>>.Failure(Unrecorded([sub], [derived], $"what this {sub.Type.ToString().ToLowerInvariant()} was derived from"));
             return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>([]));
         }
-        var standing = SourceStanding(source);
+        var standing = SourceStanding(source, this);
         var found = new List<Shape>();
         var ambiguous = new List<Shape>();
         foreach (var parent in derived.Parents.Where(p => kind is null || p.Kind == kind))
         {
-            if (!standing.ByKey.TryGetValue(parent.Key, out var candidates))
+            var key = parent.Key.Normal();
+            if (!standing.ByKey.TryGetValue((key.Step, key.Index), out var candidates))
                 continue;
-            // Which of the source's sub-shapes with the parent's key it was: the one at its place, where the source is the
-            // lineage it stood in; the only one, where there is one and the parent's key was its own where it stood; else
-            // more than one could be, and the answer is loud, never one chosen
-            if (parent.At is { } at && standing.Names(at))
-                found.AddRange(candidates.Where(c => c.Position == at.Position).Select(c => c.Shape));
-            else if (parent.At is null && candidates.Count == 1)
-                found.Add(candidates[0].Shape);
+            // Which of the source's sub-shapes with the parent's key it is, by its refinements (decision 32716, round 4): the
+            // same; one it was refined into later (split, or moved: traced through the moves as Trace is); or the whole it was
+            // a piece of; or what it was moved from, asked of an object made before that move. Two the same, or a parent that
+            // was one of two the same where it stood, can't be told apart: loud, never one chosen
+            var matched = candidates.Where(c => standing.Relates(c.Path, key.Path)).ToList();
+            bool alike = matched.GroupBy(c => c.Path).Any(g => g.Count() > 1);
+            if (matched.Count > 0 && (parent.Shared || alike))
+                ambiguous.AddRange(matched.Select(c => c.Shape));
             else
-                ambiguous.AddRange(candidates.Select(c => c.Shape));
+                found.AddRange(matched.Select(c => c.Shape));
         }
         if (ambiguous.Count > 0)
             return Result<ShapeList<Shape>>.Failure(Ambiguous([sub, .. ambiguous],
@@ -711,37 +748,80 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>(distinct, source));
     }
 
-    // Each sub-shape of the source by the keys of where it was first, with its place in the source's lineage, so a parent
-    // recorded at its occurrence is matched to it, and a key two share is seen (decision 32716)
-    private sealed record SourceSub(Shape Shape, int Position);
+    // Each sub-shape of the source by where it was first (its step and index) with its refinements, and every move mark the
+    // source's sub-shapes are refined by, to tell what it holds of a copy from what it holds of the original (decision 32716)
+    private sealed record SourceSub(Shape Shape, CopyPath? Path);
 
-    private sealed class Standing(Dictionary<SubKey, List<SourceSub>> byKey, (HistoryStep Lineage, int Ordinal) naming)
+    private sealed class Standing(Dictionary<(HistoryStep, int), List<SourceSub>> byKey, HashSet<Mark> alongside)
     {
-        public Dictionary<SubKey, List<SourceSub>> ByKey { get; } = byKey;
+        public Dictionary<(HistoryStep, int), List<SourceSub>> ByKey { get; } = byKey;
 
-        public bool Names(Occurrence at) => ReferenceEquals(at.Lineage, naming.Lineage) && at.Ordinal == naming.Ordinal;
+        // Whether a source sub-shape with these refinements is, or stands for, the sub-shape with the other's: the same; or one
+        // the other refined further, by splits (a piece is part of the whole, either way), or by moves, traced through as Trace
+        // traces through transformations, unless the object asked about holds a move's copy beside its original, when the
+        // copy and the original are two sub-shapes and neither stands for the other (decision 32716, round 4)
+        public bool Relates(CopyPath? source, CopyPath? other)
+        {
+            if (Equals(source, other))
+                return true;
+            var s = CopyPath.Marks(source);
+            var o = CopyPath.Marks(other);
+            List<Mark> extra;
+            if (s.Count < o.Count && o.Take(s.Count).SequenceEqual(s))
+                extra = [.. o.Skip(s.Count)];
+            else if (o.Count < s.Count && s.Take(o.Count).SequenceEqual(o))
+                extra = [.. s.Skip(o.Count)];
+            else
+                return false;
+            return extra.All(m => m.IsPiece || !alongside.Contains(m));
+        }
     }
 
-    private static Standing SourceStanding(ModelShape source)
+    private static Standing SourceStanding(ModelShape source, ModelShape asked)
     {
-        var lineage = source._lineage!;
-        var read = lineage.Reader(withKeys: true);
-        var positions = lineage.Positions();
-        var byKey = new Dictionary<SubKey, List<SourceSub>>();
+        var read = source.KeysReader();
+        var byKey = new Dictionary<(HistoryStep, int), List<SourceSub>>();
         foreach (var candidate in ModelHistory.TrackedSubshapes([source._shape]))
         {
             if (candidate.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
                 continue;
-            var key = source.KeyOf(candidate);
-            var entry = new SourceSub(candidate, positions(key));
-            foreach (var born in read(key).Born)
+            foreach (var raw in read(candidate).Born)
             {
-                if (!byKey.TryGetValue(born, out var list))
-                    byKey[born] = list = [];
-                list.Add(entry);
+                var born = raw.Normal();
+                if (!byKey.TryGetValue((born.Step, born.Index), out var list))
+                    byKey[(born.Step, born.Index)] = list = [];
+                list.Add(new SourceSub(candidate, born.Path));
             }
         }
-        return new Standing(byKey, lineage.Naming);
+        return new Standing(byKey, asked.Alongside());
+    }
+
+    // The moves whose copies this object holds beside their originals: a mark some of the sub-shapes with one key are refined
+    // by and others aren't (a box and its copy joined), so there the copy and the original are two
+    private HashSet<Mark> Alongside()
+    {
+        var alongside = new HashSet<Mark>();
+        var read = KeysReader();
+        var byKey = new Dictionary<(HistoryStep, int), List<CopyPath?>>();
+        foreach (var sub in ModelHistory.TrackedSubshapes([_shape]))
+            foreach (var born in read(sub).Born.Select(b => b.Normal()))
+            {
+                if (!byKey.TryGetValue((born.Step, born.Index), out var paths))
+                    byKey[(born.Step, born.Index)] = paths = [];
+                if (!paths.Contains(born.Path))
+                    paths.Add(born.Path);
+            }
+        foreach (var paths in byKey.Values)
+        {
+            if (paths.Count < 2)
+                continue;
+            var marks = paths.Select(p => new HashSet<Mark>(CopyPath.Marks(p).Where(m => !m.IsPiece))).ToList();
+            foreach (var set in marks)
+                foreach (var mark in set)
+                    if (marks.Any(other => !other.Contains(mark)))
+                        alongside.Add(mark);
+        }
+        return alongside;
     }
 
     private static Diagnostic Ambiguous(IEnumerable<Shape> shapes, string what) =>
@@ -767,18 +847,18 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<T>>.Failure(foreign.Error);
         // Where each parent was first, what a derivation names it by, and where it stands in the source: a key it shares with
         // another of the source's sub-shapes is told apart only by its place (decision 32716)
-        var standing = SourceStanding(source);
-        var asked = new Dictionary<SubKey, List<(int Position, bool Alone)>>();
+        var standing = SourceStanding(source, this);
         var askedShapes = new HashSet<Shape>(parentList, ShapeComparer.Same);
+        var asked = new Dictionary<(HistoryStep, int), List<(CopyPath? Path, bool Alike)>>();
         foreach (var (key, subs) in standing.ByKey)
             foreach (var sub in subs)
                 if (askedShapes.Contains(sub.Shape))
                 {
                     if (!asked.TryGetValue(key, out var list))
                         asked[key] = list = [];
-                    list.Add((sub.Position, subs.Count == 1));
+                    list.Add((sub.Path, subs.Count(x => Equals(x.Path, sub.Path)) > 1));
                 }
-        var keys = asked.Keys.ToHashSet();
+        var keys = asked.Keys.Select(k => new SubKey(k.Item1, k.Item2)).ToHashSet();
         var bornSteps = keys.Select(k => k.Step).Distinct().ToList();
         var read = _lineage!.Reader(withKeys: true);
         // Each derivation's answer, once a query: derived, unknown (an unrecorded one on the way might hide it), or not
@@ -815,18 +895,18 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         // Whether a parent is one asked about: its key, and where it stood if that was recorded. Recorded at a place in the
         // source's own lineage, only the one at that place; not recorded, only where its key is one sub-shape's in the source;
         // else it might be any of those sharing it, and is ambiguous
+        // Whether a parent is one asked about: its key, and its refinements standing to the asked one's as the same, a piece
+        // either way, or the asked one moved, asked of an object made before the move (decision 32716, round 4). One of two
+        // the same, where it stood or in the source, can't be told apart, and is ambiguous
         Found Matches(ParentLink parent)
         {
-            if (!asked.TryGetValue(parent.Key, out var occurrences))
+            var key = parent.Key.Normal();
+            if (!asked.TryGetValue((key.Step, key.Index), out var askedPaths))
                 return Found.No;
             var found = Found.No;
-            foreach (var (position, alone) in occurrences)
-            {
-                var one = parent.At is { } at
-                    ? standing.Names(at) ? (at.Position == position ? Found.Derived : Found.No) : Found.Ambiguous
-                    : alone ? Found.Derived : Found.Ambiguous;
-                found = Better(found, one);
-            }
+            foreach (var (path, alike) in askedPaths)
+                if (standing.Relates(path, key.Path))
+                    found = Better(found, parent.Shared || alike ? Found.Ambiguous : Found.Derived);
             return found;
         }
 
