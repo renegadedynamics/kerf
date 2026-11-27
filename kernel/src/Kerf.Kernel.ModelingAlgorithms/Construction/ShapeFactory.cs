@@ -572,7 +572,7 @@ public static class ShapeFactory
         {
             return run();
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is InexactFitException)
         {
             return Result<T>.Failure(FailureDiagnostics.ToDiagnostic(e));
         }

@@ -434,6 +434,8 @@ public static class Step
             }
 
             var document = new ExchangeDocument();
+            // An approximation the translation or its healing keeps past its tolerance is said (decision 11306)
+            using InexactFits.Scope fits = InexactFits.Watch();
             reader.Transfer(document, new ProgressIndicator(cancellationToken).Start());
             cancellationToken.ThrowIfCancellationRequested();
             if (ExchangeTree.FromTree(document.ToTree(), options.ProductNames, meshes: false) is not { } model)
@@ -446,7 +448,8 @@ public static class Step
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             model = model with { FileUnits = units };
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units)).OfType<Diagnostic>()];
+                [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                    .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))

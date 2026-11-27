@@ -305,6 +305,11 @@ public static class FilletOperations
                     // A radius changing at a corner of its ball's path can leave a crease, which is the swept surface's own:
                     // returned, with a warning for each one past the angular tolerance (the owner, 13 November 2026)
                     outcome = outcome with { Warnings = Creased(fillet, outcome.Shape) };
+                    // A corner's filling further from its edges than their tolerance, kept as OCCT keeps it: said (decision 11306)
+                    if (fillet.CornerStrays is { } strays)
+                    {
+                        outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, CornerWarning(strays)] };
+                    }
 
                     // Where a rim's arc ends on two concave edges and ChFi3d's faces there aren't tangent to one another, its result
                     // is wrong, though valid: the one made rim first, which is proved, in its place (unit 15T4). A caller who has
@@ -605,7 +610,10 @@ public static class FilletOperations
                 }
                 if (outcome.IsDone)
                 {
-                    return outcome;
+                    // A corner's filling further from its edges than their tolerance, kept as OCCT keeps it: said (decision 11306)
+                    return chamfer.CornerStrays is { } strays
+                        ? outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, CornerWarning(strays)] }
+                        : outcome;
                 }
                 if (FilletLimits.Chamfer(solid, specs, faces, options) is { } limit)
                 {
@@ -719,6 +727,12 @@ public static class FilletOperations
     }
 
     // The warnings for the fillet's creases past the angular tolerance, each with its edge in the result
+    // Kerf (decision 11306): the warning for a corner's filling kept further from its edges than their tolerance
+    private static Diagnostic CornerWarning((double Largest, double Tolerance) strays) =>
+        Diagnostic.Warning(global::Kerf.Geometry.GeometryOperations.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"A corner's filling is up to {strays.Largest:G3} from the edges it meets, past their tolerance of {strays.Tolerance:G3}: OCCT's filling, kept, there being no exact form."))
+            .WithValue("largest", strays.Largest).WithValue("tolerance", strays.Tolerance);
+
     internal static ImmutableArray<Diagnostic> Creased(MakeFillet fillet, Func<Shape> made)
     {
         var creases = fillet.InternalBuilder().EnvelopeCreaseWarnings;

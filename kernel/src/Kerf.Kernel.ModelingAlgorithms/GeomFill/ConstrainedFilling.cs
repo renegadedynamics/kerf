@@ -1142,6 +1142,56 @@ internal class ConstrainedFilling
         }
         _surf = new BSplineSurface(temp, _nk[0]!.Array1(), _nk[1]!.Array1(), _nm[0]!.Array1(), _nm[1]!.Array1(),
                                        _degree[0], _degree[1]);
+        MeasureAgainstBoundaries();
+    }
+
+    /// <summary>
+    /// Kerf (decision 11306): the furthest a boundary's points are from the surface past that boundary's tolerance, and the
+    /// tolerance, or null where every boundary is within: the surface is kept whatever its approximation's error, as OCCT
+    /// keeps it, and its user says so where the filling is kept in what it makes.
+    /// </summary>
+    internal (double Largest, double Tolerance)? Strays { get; private set; }
+
+    // Kerf (decision 11306): the surface measured against its constraints, each boundary's points' distance from it at
+    // its ends and seven points between
+    private void MeasureAgainstBoundaries()
+    {
+        var surface = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(_surf!);
+        double worst = 0, tolerance = 0, ratio = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            Boundary bound = _ptch!.Bound(i);
+            if (bound.IsDegenerated)
+            {
+                continue;
+            }
+
+            bound.Bounds(out double first, out double last);
+            for (int k = 0; k <= 8; k++)
+            {
+                Point3D p = bound.Value(first + (last - first) * k / 8);
+                var ext = new global::Kerf.Engine.Extrema.ExtPS(p, surface, global::Kerf.Engine.Foundation.Precision.PConfusion(),
+                                                               global::Kerf.Engine.Foundation.Precision.PConfusion(), global::Kerf.Engine.Extrema.ExtFlag.ExtFlag_MIN);
+                if (!ext.IsDone || ext.ExtCount == 0)
+                {
+                    continue;
+                }
+
+                double d = double.PositiveInfinity;
+                for (int e = 1; e <= ext.ExtCount; e++)
+                {
+                    d = Min(d, Math.Sqrt(ext.SquareDistance(e)));
+                }
+
+                double allowed = Max(bound.Tol3d(), global::Kerf.Engine.Foundation.Precision.Confusion());
+                if (d > allowed && d / allowed > ratio)
+                {
+                    (worst, tolerance, ratio) = (d, allowed, d / allowed);
+                }
+            }
+        }
+
+        Strays = ratio > 0 ? (worst, tolerance) : null;
     }
 
     private bool CheckTgte(int i)

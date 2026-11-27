@@ -570,6 +570,11 @@ public static partial class GeometryOperations
         {
             return run();
         }
+        catch (InexactFitException inexact)
+        {
+            // A fit kept past its tolerance with nothing watching (decision 11306): its own code and figures
+            return Result<T>.Failure(inexact.Diagnostic);
+        }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             Diagnostic engine = FailureDiagnostics.ToDiagnostic(e);

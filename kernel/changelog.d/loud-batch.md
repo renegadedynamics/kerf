@@ -30,8 +30,10 @@
 - **A point on a cone's axis below its apex is inside the cone** (decision 11307): the solid classifier read it as
   outside, at any tolerance, so `Solid.IsInside` was false there and a vertex there was its distance to the side from the
   cone, not 0. Where every line the classifier tries from a point fails, it now tries lines in fixed directions; where
-  those disagree the point is undecided (`measurement.classification-unknown`), and where none can be read the point is
-  read as outside, as before.
+  those disagree the point is undecided (`measurement.classification-unknown`); where none can be read, the point is
+  decided by the boundary nearest it (its outward normal there, angle-weighted at a vertex) or the winding number of the
+  solid's mesh about it, and only where those can't decide is it undecided. A point is no longer read as outside because
+  every line from it failed.
 - **Breaking: an approximation kept past its tolerance with nothing to say so fails** (decision 11306): the kernel's
   approximators now measure their fit densely and keep it only within its tolerance by that measure, falling back to the
   exact form where there is one; where there is none, the operation warns `geometry.conversion-inexact`, and a routine
@@ -39,3 +41,6 @@
   `GeometryOperations.ToBSpline` with its default options approximated an offset curve within a fixed 1e-4 whatever the
   tolerance asked (6.4e-5 off for 1e-7); it now comes within the tolerance or fails. **What a caller does:** expect
   `geometry.conversion-inexact` as a failure where it was a silent loss of accuracy; none of the suites meets it.
+- **A fillet's corner filling further from its edges than their tolerance is said** (decision 11306): the corner of
+  three or four edges filled by OCCT's constrained filling is measured against its boundaries, and the fillet warns
+  `geometry.conversion-inexact` where it is past their tolerance.
