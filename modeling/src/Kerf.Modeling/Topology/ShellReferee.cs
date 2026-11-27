@@ -14,9 +14,11 @@ namespace Kerf.Modeling;
 /// rim it leaves). At up to 16 points inside the triangles of a coarse mesh of it, the distance to the input's
 /// boundary is measured with its allowance. With the arc join every such point is the thickness from the input, the
 /// boundary's points within it being exactly those the offset moved. With the intersection join a face's offset is
-/// carried on to meet its neighbours', so near a corner a point may be nearer than the thickness (inwards, by a concave
-/// edge) or further (outwards, beyond a convex one): there the nearest point of the input is an edge or a vertex, and only
-/// that side of the thickness is required; where it is inside a face, the thickness exactly.
+/// carried on to meet its neighbours', so near a corner a point may lie further than the thickness from the input, inwards
+/// (the offsets of a concave edge's faces carried on past it to meet) and outwards (beyond a convex edge) alike, never
+/// nearer: there the nearest point of the input is an edge or a vertex, and only nearer than the thickness counts; where it
+/// is inside a face, the thickness exactly. A small face the offset left out isn't seen here (its neighbours' points can
+/// all be right): the kernel's own check, <c>offset.face-left-out</c>, covers that.
 /// </para>
 /// <para>
 /// The allowance is the shell's tolerance (what the caller asked the kernel's offset to keep) and twice the distance's
@@ -43,8 +45,8 @@ internal static class ShellReferee
         var depth = Math.Abs(thickness);
         var onInput = Math.Max(tolerance, 1e-7 * size);
         var openingSurfaces = openings.Select(f => f.AsSurface()).ToList();
-        double largest = 0;
-        Point3D? worst = null;
+        // Each point measured off the thickness by more than the tolerance, with how far, paired with its point
+        var suspects = new List<(double Off, Point3D At)>();
         foreach (var face in shell.Faces())
         {
             var points = Points(face);
@@ -53,72 +55,85 @@ internal static class ShellReferee
             // The rim an opening leaves lies on its surface (within the opening inwards, carried on past it outwards)
             if (openingSurfaces.Any(o => points.All(p => o.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) <= onInput)))
                 continue;
-            var measured = new List<(double D, double Allowance, SupportKind Support)>();
+            var measured = new List<(Point3D At, double D, double Allowance, SupportKind Support)>();
             foreach (var p in points)
-            {
-                // The faces whose boxes come within reach: the least of their boxes' far corners bounds the distance, and
-                // only a box nearer than that can hold a nearer point
-                var gaps = faces.Select(f => (f.Face, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
-                var bound = gaps.Min(g => g.Far);
-                (double D, double Allowance, SupportKind Support)? best = null;
-                foreach (var (candidate, near, _) in gaps.Where(g => g.Near <= bound).OrderBy(g => g.Near))
-                {
-                    if (best is { } b && near > b.D + b.Allowance)
-                        break;
-                    // A point whose foot on the face's surface lies on the face is that far from it: the surface's own
-                    // nearest point, cheaply; elsewhere (by its edges) Kerf's proved distance
-                    var (surface, inside) = Foot(candidate, p);
-                    if (inside)
-                    {
-                        if (best is not { } kept0 || surface < kept0.D)
-                            best = (surface, 0, SupportKind.Face);
-                        continue;
-                    }
-                    // Off the face, the point is no nearer to it than to its surface
-                    if (best is { } kept1 && surface >= kept1.D)
-                        continue;
-                    if (Proved(candidate, p, rims) is { } proved && (best is not { } kept || proved.D < kept.D))
-                        best = proved;
-                }
-                if (best is { } found)
-                    measured.Add(found);
-            }
+                if (Nearest(faces, rims, p) is { } found)
+                    measured.Add((p, found.D, found.Allowance, found.Support));
             // A face lying on the input is one it kept
             if (measured.Count == 0 || measured.All(m => m.D <= onInput + 2 * m.Allowance))
                 continue;
-            for (int k = 0; k < measured.Count; k++)
-            {
-                var (d, allowance, support) = measured[k];
-                if (support == OpeningEdge)
-                    continue;
-                double off;
-                if (join == JoinKind.Arc || support == SupportKind.Face)
-                    off = Math.Abs(d - depth);
-                else
-                    off = thickness < 0 ? Math.Max(0, d - depth) : Math.Max(0, depth - d);
-                off -= 2 * allowance;
-                if (off > largest)
-                    (largest, worst) = (off, points[k]);
-            }
+            foreach (var (at, d, allowance, support) in measured)
+                if (support != OpeningEdge && Off(d, support, depth, join) - 2 * allowance is var off && off > tolerance)
+                    suspects.Add((off, at));
         }
-        if (largest <= tolerance || worst is not { } at)
-            return null;
-        // A failure is said only as Kerf's proved distances find it: the worst point measured again, face by face
-        var depth2 = depth;
-        (double D, double Allowance, SupportKind Support)? confirmed = null;
-        foreach (var f in faces)
-            if (Proved(f.Face, at, rims) is { } m && (confirmed is not { } c || m.D < c.D))
-                confirmed = m;
-        if (confirmed is not { } sure || sure.Support == OpeningEdge)
-            return null;
-        var offSure = (join == JoinKind.Arc || sure.Support == SupportKind.Face ? Math.Abs(sure.D - depth2)
-                       : thickness < 0 ? Math.Max(0, sure.D - depth2) : Math.Max(0, depth2 - sure.D)) - 2 * sure.Allowance;
-        if (offSure <= tolerance)
-            return null;
-        largest = offSure;
-        return Wrong(shell, thickness, largest, string.Create(CultureInfo.InvariantCulture,
-            $"a face it made has a point, at ({Formatting.Number(at.X)}, {Formatting.Number(at.Y)}, {Formatting.Number(at.Z)}), {Formatting.Number(largest)} further from "
-            + $"or nearer to the solid's surface than the thickness, past the tolerance of {Formatting.Number(tolerance)}"));
+        // A failure is said only as Kerf's proved distances find it: each suspect, worst first, measured again face by face.
+        // One that can't be proved (its measure failing, or nearest an opening's edge) is no pass: the next is tried, and if
+        // none is proved either way the shell is refused as unconfirmed
+        var unconfirmed = 0;
+        foreach (var (_, at) in suspects.OrderByDescending(s => s.Off))
+        {
+            (double D, double Allowance, SupportKind Support)? confirmed = null;
+            var failed = false;
+            foreach (var f in faces)
+            {
+                var m = Proved(f.Face, at, rims);
+                if (m is null)
+                    failed = true;
+                else if (confirmed is not { } c || m.Value.D < c.D)
+                    confirmed = m;
+            }
+            if (failed || confirmed is not { } sure || sure.Support == OpeningEdge)
+            {
+                unconfirmed++;
+                continue;
+            }
+            var offSure = Off(sure.D, sure.Support, depth, join) - 2 * sure.Allowance;
+            if (offSure <= tolerance)
+                continue;
+            return Wrong(shell, thickness, offSure, string.Create(CultureInfo.InvariantCulture,
+                $"a face it made has a point, at ({Formatting.Number(at.X)}, {Formatting.Number(at.Y)}, {Formatting.Number(at.Z)}), {Formatting.Number(offSure)} "
+                + $"{(sure.D < depth ? "nearer to" : "further from")} the solid's surface than the thickness, past the tolerance of {Formatting.Number(tolerance)}"));
+        }
+        if (unconfirmed > 0 && unconfirmed == suspects.Count)
+            return Wrong(shell, thickness, suspects.Max(s => s.Off), string.Create(CultureInfo.InvariantCulture,
+                $"{unconfirmed} point{(unconfirmed == 1 ? "" : "s")} of the faces it made measured off the thickness, the furthest by "
+                + $"{Formatting.Number(suspects.Max(s => s.Off))}, and Kerf's proved distances couldn't confirm {(unconfirmed == 1 ? "it" : "any of them")} either way"));
+        return null;
+    }
+
+    // How far a point at distance d from the input is off the thickness: with the arc join, or where its nearest point is
+    // inside a face, either way; by an edge or a vertex with the intersection join, only nearer than the thickness counts,
+    // as the faces' offsets carried on to meet at a corner lie further than it from the input, inwards (at a concave edge)
+    // and outwards (at a convex one) alike (the review of e7b02401d: an L prism shelled inwards was refused)
+    private static double Off(double d, SupportKind support, double depth, JoinKind join) =>
+        join == JoinKind.Arc || support == SupportKind.Face ? Math.Abs(d - depth) : Math.Max(0, depth - d);
+
+    // A point's distance to the input's surface (less its openings): the faces whose boxes come within reach, nearest first,
+    // each by its surface's foot where that lies on the face, else by Kerf's proved distance
+    private static (double D, double Allowance, SupportKind Support)? Nearest(List<(Face Face, BoundingBox Box)> faces, List<Shape> rims, Point3D p)
+    {
+        // The least of the boxes' far corners bounds the distance, and only a box nearer than that can hold a nearer point
+        var gaps = faces.Select(f => (f.Face, Near: Gap(f.Box, p), Far: Reach(f.Box, p))).ToList();
+        var bound = gaps.Min(g => g.Far);
+        (double D, double Allowance, SupportKind Support)? best = null;
+        foreach (var (candidate, near, _) in gaps.Where(g => g.Near <= bound).OrderBy(g => g.Near))
+        {
+            if (best is { } b && near > b.D + b.Allowance)
+                break;
+            var (surface, inside) = Foot(candidate, p);
+            if (inside)
+            {
+                if (best is not { } kept0 || surface < kept0.D)
+                    best = (surface, 0, SupportKind.Face);
+                continue;
+            }
+            // Off the face, the point is no nearer to it than to its surface
+            if (best is { } kept1 && surface >= kept1.D)
+                continue;
+            if (Proved(candidate, p, rims) is { } proved && (best is not { } kept || proved.D < kept.D))
+                best = proved;
+        }
+        return best;
     }
 
     private static ModelingException Wrong(Shape shell, double thickness, double largest, string why)
@@ -178,37 +193,63 @@ internal static class ShellReferee
     // The most points measured on a face
     internal const int Most = 16;
 
-    // Points on a face: inside the triangles of a coarse mesh of it, at each one's centre and towards each of its corners
-    // (a quarter of the way from the centre), put on the face's surface; at most Most of them, spread through the mesh.
-    // A mesh's triangles cover the face, and points inside them are away from its edges, where a join's corner makes its
-    // own rule (a grid of its parameters needs each point classified against its trimming, which the kernel's shells can
-    // mislead: the bottom of a cylinder shelled open at its top and side read two of a 4 × 4 grid's corners, 0.6 outside
-    // its disc, as on it; and its nodes alone, for a plane, are its corners)
+    // Points on a face: inside the triangles of a coarse mesh of it, taken in the mesh's own parameters (each triangle's
+    // centre and the points a quarter of the way from it towards each corner) and put on the surface by its own evaluation,
+    // so each lies on the surface exactly. The samples are chosen first, at most Most spread through the mesh, and only
+    // those in a triangle touching the face's boundary are classified, where a chord of a curved boundary can leave a point
+    // past the face; one inside the mesh is inside the face. (A grid of the face's parameters needed every point classified,
+    // and its classifications misled; a point projected onto a torus could fall past the face: the review of e7b02401d.)
     private static List<Point3D> Points(Face face)
     {
         var size = Math.Max(1e-3, face.Bounds().Diagonal);
-        var deflection = 0.05 * size;
-        var (vertices, triangles) = face.Tessellate(deflection, 0.5);
-        var surface = face.AsSurface();
-        var inside = new List<Point3D>();
-        foreach (var (i, j, k) in triangles)
+        var meshed = Kerf.Meshing.Mesher.Mesh(face, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05 * size, AngularDeflection = 0.5, Parallel = false });
+        if (!meshed.TryGetValue(out var mesh))
+            return [];
+        var candidates = new List<(Point2D UV, bool ByBoundary)>();
+        foreach (var faceMesh in mesh.Faces)
         {
-            var (a, b, c) = (vertices[i], vertices[j], vertices[k]);
-            var centre = new Point3D((a.X + b.X + c.X) / 3, (a.Y + b.Y + c.Y) / 3, (a.Z + b.Z + c.Z) / 3);
-            // (a point the surface's projection doesn't find, finds further than the mesh's sag, or finds on the surface
-            // past the face's trimming, is left out: it would read as off the thickness; the bottle's fillets, tori, read
-            // one point a face 3.7e-3 off so, its foot on the torus past the face)
-            foreach (var q in new[] { centre, Between(centre, a), Between(centre, b), Between(centre, c) })
-                if (surface.TryProjectNearest(q, out var on) && on.Point.DistanceTo(q) <= 1.5 * deflection
-                    && MeasureOperations.Classify(face, new Point2D(on.U, on.V)) == Containment.In)
-                    inside.Add(on.Point);
+            var uv = faceMesh.GetSurfaceParameters();
+            var triangles = faceMesh.GetTriangles();
+            if (uv.Length == 0)
+                continue;
+            // A boundary edge of the mesh is one only a single triangle has
+            var uses = new Dictionary<(int, int), int>();
+            void Use(int i, int j)
+            {
+                var key = i < j ? (i, j) : (j, i);
+                uses[key] = uses.GetValueOrDefault(key) + 1;
+            }
+            foreach (var t in triangles)
+            {
+                Use(t.A, t.B);
+                Use(t.B, t.C);
+                Use(t.C, t.A);
+            }
+            var onBoundary = new HashSet<int>();
+            foreach (var ((i, j), n) in uses)
+                if (n == 1)
+                {
+                    onBoundary.Add(i);
+                    onBoundary.Add(j);
+                }
+            foreach (var t in triangles)
+            {
+                var (pa, pb, pc) = (uv[t.A], uv[t.B], uv[t.C]);
+                var byBoundary = onBoundary.Contains(t.A) || onBoundary.Contains(t.B) || onBoundary.Contains(t.C);
+                foreach (var (wa, wb, wc) in Weights)
+                    candidates.Add((new Point2D(wa * pa.X + wb * pb.X + wc * pc.X, wa * pa.Y + wb * pb.Y + wc * pc.Y), byBoundary));
+            }
         }
-        if (inside.Count <= Most)
-            return inside;
-        var step = (double)inside.Count / Most;
-        return [.. Enumerable.Range(0, Most).Select(n => inside[(int)(n * step + step / 2)])];
+        var chosen = candidates.Count <= Most ? candidates
+            : [.. Enumerable.Range(0, Most).Select(n => candidates[(int)((n + 0.5) * candidates.Count / Most)])];
+        var surface = face.AsSurface();
+        var points = new List<Point3D>();
+        foreach (var (at, byBoundary) in chosen)
+            if (!byBoundary || MeasureOperations.Classify(face, at) == Containment.In)
+                points.Add(surface.Evaluate(at.X, at.Y));
+        return points;
     }
 
-    private static Point3D Between(Point3D centre, Point3D corner) =>
-        new(centre.X + 0.25 * (corner.X - centre.X), centre.Y + 0.25 * (corner.Y - centre.Y), centre.Z + 0.25 * (corner.Z - centre.Z));
+    // A triangle's centre, and a quarter of the way from it towards each corner
+    private static readonly (double, double, double)[] Weights = [(1 / 3.0, 1 / 3.0, 1 / 3.0), (0.5, 0.25, 0.25), (0.25, 0.5, 0.25), (0.25, 0.25, 0.5)];
 }

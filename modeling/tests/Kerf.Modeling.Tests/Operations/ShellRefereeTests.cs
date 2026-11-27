@@ -25,6 +25,49 @@ public class ShellRefereeTests
         Assert.Null(ShellReferee.Check(cylinder, cup, -2, JoinKind.Arc, [Top(cylinder)], 1e-4));
     }
 
+    private static Face Poly(params (double X, double Y)[] points) =>
+        Face.Make(Wire.MakePolygon([.. points.Select(p => new Point3D(p.X, p.Y, 0))], close: true));
+
+    public static TheoryData<string, double, Kind> Prisms()
+    {
+        var data = new TheoryData<string, double, Kind>();
+        foreach (var name in new[] { "L", "U", "T" })
+            foreach (var t in new[] { -0.5, -1.5, -4.0, 0.5, 1.5 })
+                foreach (var kind in new[] { Kind.Intersection, Kind.Arc })
+                    data.Add(name, t, kind);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Prisms))]
+    public void A_prism_with_concave_corners_is_never_refused_by_the_check(string name, double t, Kind kind)
+    {
+        // The review of e7b02401d: with the intersection join the offsets of a concave edge's faces are carried on past it to
+        // meet, further than the thickness from the input, and the first form of the check read them as too near and refused
+        // an L shelled 4 inwards. Whatever the kernel makes of these, the check never refuses it
+        var face = name switch
+        {
+            "L" => Poly((0, 0), (30, 0), (30, 10), (10, 10), (10, 20), (0, 20)),
+            "U" => Poly((0, 0), (30, 0), (30, 20), (20, 20), (20, 8), (10, 8), (10, 20), (0, 20)),
+            _ => Poly((0, 0), (30, 0), (30, 8), (20, 8), (20, 20), (10, 20), (10, 8), (0, 8)),
+        };
+        var prism = Extrude([face], 10).Value;
+        var shelled = Offset(prism, t, new OffsetOptions { Openings = [Top(prism)], Kind = kind });
+        if (!shelled.IsSuccess)
+            Assert.DoesNotContain("Kerf checks a shell", shelled.Error!.Message);
+    }
+
+    [Fact]
+    public void An_L_shelled_four_inwards_with_sharp_joins_holds_its_hand_worked_volume()
+    {
+        // The review's case: the L (area 400, 10 tall) with its walls moved in by 4 has an inside of arms 2 wide, 22 × 2 and
+        // 2 × 10 (area 64), from the floor at 4 to its open top: 4000 − 64 × 6 = 3616
+        var prism = Extrude([Poly((0, 0), (30, 0), (30, 10), (10, 10), (10, 20), (0, 20))], 10).Value;
+        var shelled = Offset(prism, -4, new OffsetOptions { Openings = [Top(prism)], Kind = Kind.Intersection });
+        Assert.True(shelled.IsSuccess, shelled.Error?.Message);
+        Assert.Equal(3616, shelled.Value.Volume, 1e-6);
+    }
+
     [Fact]
     public void A_shell_whose_walls_are_the_wrong_thickness_is_refused_with_how_far_off()
     {
