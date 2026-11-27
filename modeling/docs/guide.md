@@ -414,9 +414,12 @@ combined it:
 - A step makes what it creates from nothing and what it generates from sub-shapes of another kind (a fillet's rounds,
   from edges). What a later step keeps or rebuilds stays its maker's: the boss's walls, trimmed by the fillet, are the
   boss's.
-- **A solid's `Offset`** keeps each face its maker's, moved out, and makes the rounds at its edges and corners. **A
-  shell** likewise: the walls it keeps, those offset from them and the rim round an opening are their makers'; it makes
-  the rounds and the edges where its offset walls meet.
+- **A face made from one of its own kind** (an offset face) is the step's where the face it was made from is still in
+  the result, and stands for that face where it is gone; edges and vertices alike. So **a solid's `Offset`** keeps each
+  face its maker's, moved out, and makes the rounds at its edges and corners; **a shell** keeps the walls it doesn't open,
+  and the rim round an opening (the opening trimmed), their makers', and makes its walls offset from them, with their
+  edges and corners: inwards, the inner walls and floor; outwards, the outer walls and the rounds between them. That is
+  what `Select.Last` gives on the shell itself.
 - **Join and intersect** make only what they truly create, whichever operand is which: `plate + boss` and
   `boss + plate` credit the same faces to the boss.
 - **Cut** makes what its tool leaves (a pocket's walls and floor); the target's faces stay the target's. The tool made

@@ -645,7 +645,8 @@ public static partial class Operations
             if (!record.KeepsAllOf(walls, TopoUtil.MakeCompound(made), everyPiece: true, alsoPiecesOf: openingList.Select(f => (Shape)f)))
                 record = null;
         }
-        // A solid's offset or shell rebuilds its faces, which stay their makers'; the rims of its openings are its own
+        // A solid's offset rebuilds its faces, which stay their makers' as their sources are gone; a shell's walls offset from
+        // the walls it keeps are its own (rule B), and the rim of an opening, the opening trimmed, stays its maker's
         return OfInputDimension(objectList, made).MadeBy(record, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset");
     }
 

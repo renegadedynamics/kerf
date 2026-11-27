@@ -155,8 +155,10 @@ internal sealed class HeldOrigins
 /// <para>
 /// A sub-shape is credited to the step that made it, not to a Boolean that combined it: a face modified or kept by a later
 /// step stays its maker's, a face a step made from nothing or generated from a sub-shape of another kind is that step's
-/// (the faces it was generated from are its <see cref="GeneratedFrom"/>), and a face merged from the faces of two steps
-/// has both as <see cref="Makers"/>. A copy is the copying step's, remembering what it copies (<see cref="CopyOf"/>).
+/// (the steps that made what it was generated from are its <see cref="GeneratedFrom"/>), and so is one generated from a
+/// sub-shape of its own kind that is still in the result (a shell's inner wall, beside the wall it was offset from; one
+/// whose source is gone, a solid's offset face, stands for its source and stays its maker's), and a face merged from the
+/// faces of two steps has both as <see cref="Makers"/>. A copy is the copying step's, remembering what it copies (<see cref="CopyOf"/>).
 /// </para>
 /// <para>
 /// Made as it is read and while an operation works out its lineage, not kept: a lineage keeps each sub-shape's
@@ -488,9 +490,10 @@ internal sealed class Lineage
     /// <summary>
     /// The lineage of an operation's result, from its record and the credits of what it was given. Each sub-shape of the
     /// result kept or rebuilt from the inputs carries their credits (merged where it came from several), unless the rule
-    /// makes it the step's own; so does one generated from a sub-shape of its own kind, as a solid's offset names its
-    /// offset faces; one generated from sub-shapes of another kind is the step's, generated from their makers; anything
-    /// else is new, the step's own. An input sub-shape with no credit is unknown from this step on.
+    /// makes it the step's own; so does one generated from a sub-shape of its own kind that is gone from the result, as a
+    /// solid's offset names its offset faces; one generated from a sub-shape of another kind, or of its own kind still in
+    /// the result (a shell's inner wall), is the step's, generated from their makers; anything else is new, the step's
+    /// own. An input sub-shape with no credit is unknown from this step on.
     /// </summary>
     /// <param name="step">The step that made the result.</param>
     /// <param name="ancestors">The steps its inputs were made through.</param>
@@ -542,9 +545,15 @@ internal sealed class Lineage
                     Add(carried, image, credit);
             foreach (var made in record.Generated(sub))
                 if (present.Contains(made))
-                    // A face made from a face (an offset's) is that face moved, not made from it as a fillet's is from an edge
-                    Add(made.Type == sub.Type ? carried : generated, made, credit);
+                    // A sub-shape made from one of its own kind belongs to the step that made it wherever its source is still
+                    // in the result (a shell's inner wall beside the wall it was offset from); where its source is gone (a
+                    // solid's offset) it stands for its source, and is carried as if modified (the owner's rule B, 27 November
+                    // 2026)
+                    Add(made.Type == sub.Type && !StillThere(sub) ? carried : generated, made, credit);
         }
+
+        // Whether an input sub-shape is in the result, as itself or rebuilt
+        bool StillThere(Shape sub) => present.Contains(sub) || record.Modified(sub).Any(present.Contains);
 
         // Each credit kept as a shared set and, where it didn't come from the sub-shape itself, its origins. Equal sets
         // made for different sub-shapes are kept once

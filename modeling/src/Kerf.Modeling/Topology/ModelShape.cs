@@ -463,7 +463,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// truly creates, whichever operand is which; a cut makes what its tool leaves (a pocket's walls and floor), and the
     /// target's faces stay the target's; an extrusion, revolution, loft, sweep or thickening makes everything of its result;
     /// a mirror or a pattern makes its copies (<c>IEnumerable&lt;Location&gt; * part</c> is a pattern), each remembering what
-    /// it copies.
+    /// it copies. A face made from one of its own kind is the step's where the face it was made from is still in the result
+    /// (a shell's inner walls, beside the walls it keeps), and stands for that face, staying its maker's, where it is gone (a
+    /// solid's offset); edges and vertices alike.
     /// </para>
     /// <para>
     /// A face merged from faces of two steps (a boss flush with a plate's side, joined) is left out and said, as the warning

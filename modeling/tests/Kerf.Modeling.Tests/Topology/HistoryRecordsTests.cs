@@ -65,22 +65,54 @@ public class HistoryRecordsTests
     [Fact]
     public void WhatCameThroughAShellIsItsMakers()
     {
-        // As for a solid's offset (decision 32703): the walls it keeps are the box's, and so are those offset from them, and
-        // the rim, the opening's face trimmed
+        // The owner's rule B (27 November 2026): a sub-shape made from one of its own kind whose source is still in the
+        // result is the step's. So the inner walls and floor, offset from the walls the shell keeps outside, are the shell's,
+        // as Select.Last says; the walls kept and the rim (the opening's face trimmed) are the box's
         var (box, shell) = Shelled();
         var boxes = shell.FacesMadeBy(box);
         Assert.True(boxes.IsSuccess, boxes.Error?.Message);
-        Assert.Equal(11, boxes.Value.Count);
+        Assert.Equal(6, boxes.Value.Count);
+        Assert.All(boxes.Value, f => Assert.True(!Inner(f) || Near(f.Center().Z, 10), $"{f.Center()}"));
         var own = shell.FacesMadeBy(shell);
         Assert.True(own.IsSuccess, own.Error?.Message);
-        Assert.Empty(own.Value);
-        Assert.Equal(shell.Edges().Count, shell.EdgesMadeBy(box).Value.Count + shell.EdgesMadeBy(shell).Value.Count);
+        Assert.Equal(5, own.Value.Count);
+        Assert.All(own.Value, f => Assert.True(Inner(f), $"{f.Center()}"));
+        var last = shell.Faces(Select.Last).Value;
+        Assert.Equal(last.Count, own.Value.Count);
+        Assert.All(own.Value, f => Assert.Contains(last, l => l.IsSame(f)));
+        // With what it generated, the box answers for the inner walls too: 6 and 5
+        Assert.Equal(11, shell.FacesMadeBy(box, MadeByIncluding.Generated).Value.Count);
+        // Edges and corners alike: the 12 inside and the 8 inner corners are the shell's
+        Assert.Equal(12, shell.EdgesMadeBy(shell).Value.Count);
+        Assert.All(shell.EdgesMadeBy(shell).Value, e => Assert.True(Inner(e), $"{e.Center()}"));
+        Assert.Equal(12, shell.EdgesMadeBy(box).Value.Count);
+        Assert.Equal(8, shell.VerticesMadeBy(shell).Value.Count);
+        Assert.All(shell.VerticesMadeBy(shell).Value, v => Assert.True(Inner(v), $"{v.Center()}"));
+        Assert.Equal(8, shell.VerticesMadeBy(box).Value.Count);
         // An outer corner traced back to the box is the box's own corner
         var corner = shell.Vertices().Single(v => Near(v.Center().X, 10) && Near(v.Center().Y, 10) && Near(v.Center().Z, -10));
         var traced = shell.Trace(corner, box);
         Assert.True(traced.IsSuccess, traced.Error?.Message);
         Assert.Single(traced.Value);
         Assert.Contains(box.Vertices(), v => v.IsSame(traced.Value[0]));
+    }
+
+    [Fact]
+    public void AShellOutwardsMakesItsOuterWallsAndRoundsAndTheRimIsTheBoxs()
+    {
+        // Outwards, the box's five faces are kept inside and the shell's walls are offset from them outside: the shell's
+        // (rule B), with the rounds at the 8 edges and 4 corners below the rim, 17 as Select.Last says. The rim is what OCCT
+        // calls the opening modified, and the opening is gone, so it keeps the box as maker (decision 32715)
+        var box = new Box(20, 20, 20);
+        var shell = Ops.Offset(box, 2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        var own = shell.FacesMadeBy(shell).Value;
+        Assert.Equal(17, own.Count);
+        Assert.Equal(17, shell.Faces(Select.Last).Value.Count);
+        var boxes = shell.FacesMadeBy(box).Value;
+        Assert.Equal(6, boxes.Count);
+        Assert.Single(boxes, f => Near(f.Center().Z, 10));
+        // With what it generated, all of it: the outer walls from its faces, the rounds from its edges and corners
+        Assert.Equal(6 + 17, shell.FacesMadeBy(box, MadeByIncluding.Generated).Value.Count);
     }
 
     [Fact]
@@ -94,12 +126,13 @@ public class HistoryRecordsTests
         Assert.Equal(4, rounded.Faces(Select.New).Value.Count);
         Assert.All(rounded.Faces(Select.New).Value, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
         Assert.Equal(4, rounded.FacesMadeBy(rounded).Value.Count);
-        Assert.Equal(11, rounded.FacesMadeBy(box).Value.Count);
-        Assert.Empty(rounded.FacesMadeBy(shell).Value);
-        // The inside corners are where two walls offset from the box's met: the shell made them, so the rounds made from
-        // them are generated from the shell, not the box
+        // The box's outer walls and rim; the shell's inner walls and floor, trimmed by the rounds
+        Assert.Equal(6, rounded.FacesMadeBy(box).Value.Count);
+        Assert.Equal(5, rounded.FacesMadeBy(shell).Value.Count);
+        // The inside corners are where two of the shell's walls met: the shell made them, so the rounds made from them are
+        // generated from the shell, not the box
         Assert.All(corners, e => Assert.Contains(shell.EdgesMadeBy(shell).Value, m => m.IsSame(e)));
-        Assert.Equal(4, rounded.FacesMadeBy(shell, MadeByIncluding.Generated).Value.Count);
+        Assert.Equal(5 + 4, rounded.FacesMadeBy(shell, MadeByIncluding.Generated).Value.Count);
         Assert.Equal(11, rounded.FacesMadeBy(box, MadeByIncluding.Generated).Value.Count);
     }
 
