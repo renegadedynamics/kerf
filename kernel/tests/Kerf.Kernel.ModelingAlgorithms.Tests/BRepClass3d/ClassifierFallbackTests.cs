@@ -264,14 +264,13 @@ public class ClassifierFallbackTests(ITestOutputHelper output)
         }
     }
 
-    // The reviews of f7c483590 and 00656e80d: the winding number's mesh, a quarter of the point's distance from the
-    // boundary, grows as the area over that distance and the surface's radius; past the budget the point is undecided at
-    // once, before any mesh is made. Measured by what it allocates, not by the clock: 722 MB once by a cone's apex, and
-    // 4.6 s by a spline extrusion 1e-5 from its side
+    // The reviews of f7c483590, 00656e80d and f476fc251: the winding number's mesh, a quarter of the point's distance from
+    // the boundary, has a lower bound on its triangles from the mesher's own steps; past the budget the point is
+    // undecided at once, before any mesh is made. Measured by what it allocates, not by the clock: 722 MB once by a cone's
+    // apex
     [Theory]
     [InlineData("cone", 3e-5)]
     [InlineData("hourglass", 2.2e-5)]
-    [InlineData("spline extrusion", 1e-5)]
     [InlineData("holed", 1e-6)]
     public void A_winding_number_past_its_budget_is_undecided_at_once(string name, double offset)
     {
@@ -284,6 +283,63 @@ public class ClassifierFallbackTests(ITestOutputHelper output)
         Assert.Equal(Undecided, state);
         Assert.Contains("past the 20,000 allowed", why, StringComparison.Ordinal);
         Assert.True(allocated < 5_000_000, $"{allocated} bytes");
+    }
+
+    // A B-spline face's triangles have no lower bound the estimate can count, so the spline extrusion 1e-5 from its side
+    // is meshed, and the mesher's own budget stops it: undecided, cheaply (4.6 s once)
+    [Fact]
+    public void A_winding_number_whose_mesh_runs_past_its_budget_is_undecided_cheaply()
+    {
+        Known known = SplineExtrusion();
+        var direction = new Vector3D(0.31, -0.52, 0.27);
+        Point3D near = known.Features[0].Translated(direction / direction.Magnitude * 1e-5);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int state = SClassifier.ByWindingNumber(known.Shape, near, out _);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(Undecided, state);
+        Assert.True(allocated < 40_000_000, $"{allocated} bytes");
+    }
+
+    // The review of f476fc251: the estimate, area over 8 r δ, was 35 times the real count on a holed block, so meshes that
+    // fit were skipped, and a fifth of it on a bitten sphere. Now a lower bound from the mesher's own steps: never above an
+    // unbudgeted mesh's count, and within a factor of 2 of it on these solids (a B-spline face's triangles aren't counted)
+    [Theory]
+    [InlineData("holed", 0.01)]
+    [InlineData("holed", 0.001)]
+    [InlineData("bitten", 0.03)]
+    [InlineData("bitten", 0.01)]
+    [InlineData("cone", 0.01)]
+    [InlineData("hourglass", 0.003)]
+    [InlineData("torus", 0.03)]
+    [InlineData("bitten torus", 0.03)]
+    [InlineData("cylinder seam", 0.001)]
+    [InlineData("L-corner", 0.001)]
+    [InlineData("spline extrusion", 0.01)]
+    public void The_triangles_expected_are_no_more_than_the_mesh_has(string name, double deflection)
+    {
+        Known known = name == "spline extrusion" ? SplineExtrusion() : Solids().First(k => k.Name == name);
+        double expected = SClassifier.ExpectedTriangles(known.Shape, deflection);
+        ShapeMesh mesh = known.Shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = 0.5, Relative = false, Parallel = false }).Value;
+        output.WriteLine($"{name} at {deflection}: expected {expected}, the mesh {mesh.TriangleCount}");
+        Assert.True(expected <= mesh.TriangleCount, $"{expected} expected, {mesh.TriangleCount} made");
+        if (name != "spline extrusion")
+        {
+            Assert.True(mesh.TriangleCount <= 2 * expected, $"{expected} expected, {mesh.TriangleCount} made");
+        }
+    }
+
+    // The review of f476fc251: a mesh whose distance from its surface is a bound sampled from the surface's curvature
+    // (an offset surface's) isn't proved within its deflection, so the winding number doesn't read it
+    [Fact]
+    public void A_mesh_whose_bounds_are_sampled_says_so()
+    {
+        var basis = new BSplineSurface(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 5, 1), new(5, 0, 1), new(5, 5, 0) }, 2, 2),
+                                       [0.0, 1.0], [0.0, 1.0], [2, 2], [2, 2], 1, 1);
+        Face offset = Face.FromSurface(new OffsetSurface(basis, 0.5)).Value;
+        ShapeMesh sampled = offset.Mesh(new MeshOptions { LinearDeflection = 0.01, Relative = false }).Value;
+        Assert.True(sampled.UnprovenFaces > 0);
+        ShapeMesh sphere = Primitives.Sphere(3).Value.Shape.Mesh(new MeshOptions { LinearDeflection = 0.01, Relative = false }).Value;
+        Assert.Equal(0, sphere.UnprovenFaces);
     }
 
     // The mesher's own refinement stops at its budget too: the spline extrusion meshed 1e-5 from its surface took 135 MB
