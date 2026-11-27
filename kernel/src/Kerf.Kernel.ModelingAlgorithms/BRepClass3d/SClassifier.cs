@@ -914,8 +914,14 @@ internal class SClassifier
             // The nearest the line passes through an edge or a vertex, either way from the point: a crossing beyond it
             // can't be read, and one at the point means the point is on the boundary there
             double fault = double.PositiveInfinity;
-            if (tree.Select(selectorLine) > 0)
+            if (tree.Select(selectorLine) > 0 || !selectorLine.IsCorrect)
             {
+                // An edge the line runs along (the selector's flag) can't be read through: not this line
+                if (!selectorLine.IsCorrect)
+                {
+                    continue;
+                }
+
                 for (int i = 1; i <= selectorLine.GetNbVertParam(); i++)
                 {
                     selectorLine.GetVertParam(i, out _, out double at);
@@ -1042,7 +1048,11 @@ internal class SClassifier
             box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
             size = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
         }
-        if (!double.IsFinite(distance) || size <= 0 || distance < 1e-6 * size)
+        // The budget (the review of f7c483590): a mesh a quarter of the distance from the surface has triangles in number
+        // as the square of the size over the distance, so a point nearer than a thousandth of the solid's size, which would
+        // take seconds and gigabytes (a cone's apex 3e-5 away: 15 s and 722 MB), is undecided rather than meshed; and a
+        // mesh past 200,000 triangles isn't read
+        if (!double.IsFinite(distance) || size <= 0 || distance < 1e-3 * size)
         {
             return 5;
         }
@@ -1053,6 +1063,11 @@ internal class SClassifier
         });
         if (!meshed.TryGetValue(out global::Kerf.Meshing.ShapeMesh? mesh) || !meshed.IsSuccess
             || meshed.Diagnostics.Any(d => d.Code == global::Kerf.Meshing.Mesher.DeflectionExceeded || d.Code == global::Kerf.Meshing.Mesher.FacesNotMeshed))
+        {
+            return 5;
+        }
+
+        if (mesh.TriangleCount > 200_000)
         {
             return 5;
         }
@@ -1099,12 +1114,16 @@ internal class SClassifier
                 return 5;
             }
 
-            if (d > least + Math.Max(tol, 1e-9 * least))
+            // A face's distance is proved only to the search's share of it (decision 10703) on a face whose extrema aren't
+            // closed forms: a face within that of the nearest could hold the nearest point, so its nearest points are taken
+            // with the nearest's, and they must agree (the review of f7c483590)
+            double margin = Math.Max(tol, 1e-3 * Math.Min(least, d));
+            if (d > least + margin)
             {
                 continue;
             }
 
-            if (d < least - Math.Max(tol, 1e-9 * least))
+            if (d < least - margin)
             {
                 nearest.Clear();
             }

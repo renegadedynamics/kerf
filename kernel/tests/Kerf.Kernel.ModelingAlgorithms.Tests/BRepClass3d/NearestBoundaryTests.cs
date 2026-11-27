@@ -88,4 +88,24 @@ public class NearestBoundaryTests
         }
         Assert.True(checkedPoints > 300);
     }
+
+    // The review of f7c483590: the winding number's mesh, a quarter of the point's distance from the boundary, grew as the
+    // square of the size over the distance: 15.5 s and 722 MB for a point 3e-5 above a cone's apex, 151 s by an hourglass's
+    // waist. A point that near is undecided at once; one a little further is decided by a mesh within the budget
+    [Theory]
+    [InlineData("cone", 3e-5)]
+    [InlineData("cone", 1.7e-5)]
+    [InlineData("hourglass", 2.2e-5)]
+    public void A_point_very_near_where_no_normal_is_is_decided_or_undecided_within_a_budget(string name, double offset)
+    {
+        Shape solid = name == "cone"
+            ? Primitives.Cone(4, 0, 6).Value.Shape
+            : BooleanOperations.Fuse([Primitives.Cone(4, 0, 6).Value.Shape], [Primitives.Cone(0, 4, 6, new Frame3D(new Point3D(0, 0, 6), Direction3D.UnitZ)).Value.Shape]).Value.Shape;
+        // Measured by what it allocates, not by the clock: 722 MB before
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int state = SClassifier.ByNearestBoundary(solid, new Point3D(offset, 0, 6 + (name == "cone" ? offset : 0)), 1e-7);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 50_000_000, $"{allocated} bytes");
+        Assert.True(state is 4 or 5, $"{state}");
+    }
 }
