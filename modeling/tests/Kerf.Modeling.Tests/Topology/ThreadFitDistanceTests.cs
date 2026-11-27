@@ -60,7 +60,7 @@ public class ThreadFitDistanceTests
         Assert.True(measured.IsSuccess, fit.ToString());
         Assert.Empty(measured.Diagnostics);
         DistanceResult result = measured.Value;
-        // The least, proved: within a millionth of the reference (it is within 2.6e-8), and the allowance the solids' twice the
+        // The least, proved: within a millionth of the reference (within 2.6e-8 measured), and the allowance the solids' twice the
         // model's tolerance, not the thousandth of the gap it was; with a chamfered tip, where the least may be reached on the
         // chamfer's section edges, the distance they keep from their flank, proved (4.6e-6 at M5 in step)
         Assert.True(Math.Abs(result.Value - reference) <= 1e-6, $"{fit}: {result.Value} against {reference}");
@@ -112,17 +112,40 @@ public class ThreadFitDistanceTests
     }
 
     [Fact]
-    public void A_bolt_off_the_holes_axis_is_searched_as_before_and_said_so()
+    public void A_bolt_off_the_holes_axis_is_not_taken_as_one_screw_with_it()
     {
-        // An M8 bolt 0.02 off its hole's axis: no one screw carries both, so the pair is searched as it was, to the share
+        // What it guards: an M8 bolt 0.02 off its hole's axis isn't carried by one screw with it (recognising the hole's flanks
+        // against the bolt's screw would prove a wrong figure), so it is searched as before, said where it isn't proved
         var fit = new ThreadFit(8, 1.25) { Aside = 0.02 };
         Shape bolt = fit.Bolt().Shape.Solids().Single(), hole = fit.Hole().Shape.Solids().Single();
+        var screws = bolt.Faces().Select(f => Helicoids.SheetOf(Kerf.Engine.Topology.ShapeCasts.Face((Shape)f), null)).Where(h => h is not null).ToList();
+        Assert.NotEmpty(screws);
+        Helicoids.Screw screw = screws[0]!.Screw;
+        Assert.All(hole.Faces(), f => Assert.Null(Helicoids.SheetOf(Kerf.Engine.Topology.ShapeCasts.Face((Shape)f), screw)));
         Result<DistanceResult> measured = MeasureOperations.Distance(bolt, hole, new DistanceOptions { Parallel = true });
         Assert.True(measured.IsSuccess);
         DistanceResult result = measured.Value;
         bool unproven = measured.Diagnostics.Any(d => d.Code == MeasureOperations.DistanceUnproven);
         Assert.True(unproven || result.Allowance > 1e-6, $"{result.Value} allowance {result.Allowance}");
         Assert.InRange(result.Value, 0.07, 0.0999);
+    }
+
+    public static TheoryData<double> TwoStarts() => Environment.GetEnvironmentVariable("KERF_THREAD_SWEEP") == "1" ? new() { 0, 0.04, 0.08 } : new() { 0 };
+
+    [Theory]
+    [MemberData(nameof(TwoStarts))]
+    public void A_two_start_bolt_in_its_hole_is_proved_as_one_screw_of_its_lead(double step)
+    {
+        // Each face of a two-start thread is a ruled helicoid of the lead (twice the pitch): the screw of the lead carries
+        // both starts, so the pair is proved as a single start is, against the reference with the lead's rise
+        var fit = new ThreadFit(8, 1.25, OutOfStep: step) { Starts = 2 };
+        Shape bolt = fit.Bolt().Shape.Solids().Single(), hole = fit.Hole().Shape.Solids().Single();
+        Result<DistanceResult> measured = MeasureOperations.Distance(bolt, hole, new DistanceOptions { Parallel = true });
+        Assert.Empty(measured.Diagnostics);
+        var (reference, radius) = fit.Reference();
+        Assert.True(Math.Abs(measured.Value.Value - reference) <= 1e-6, $"{fit}: {measured.Value.Value} against {reference}");
+        Assert.InRange(measured.Value.Allowance, 0, 1e-6);
+        Assert.True(Math.Abs(measured.Value.Value - fit.Hand(radius)) <= 1e-5);
     }
 
     [Fact]

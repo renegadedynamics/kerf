@@ -12,22 +12,29 @@ namespace Kerf.Engine.Measurement.Distance;
 /// Kerf (decision 11401): pairs of a thread, answered by the screw that carries their shapes into themselves. Where one of
 /// the pair is a ruled helicoid face or a helix edge (<see cref="Helicoids"/>), both are taken as strips of its screw: a
 /// helicoid face of the same screw, a helix, an edge on such a face, a coaxial cylinder's face, a coaxial circle, a line in
-/// a meridian; and a plane square to the axis or a coaxial cone by its edges, as their nearest points to a whole strip are
-/// on their boundaries. The strips' least distance is proved (<see cref="Helicoids.Nearest"/>); where the nearest pair of
-/// two faces or edges is found inside both, it is the pair's, proved to the tolerance.
+/// a meridian. The strips' least distance is proved (<see cref="Helicoids.Nearest"/>); where the nearest pair of two faces
+/// or edges is found inside both, it is the pair's, proved to the tolerance.
 /// </summary>
 /// <remarks>
-/// Why a plane or cone's nearest point to a whole strip is on its boundary: the distance to a strip turned through every
-/// angle is the same along each screw path, so its gradient (a unit vector) is square to the path, whose part along the
-/// meridian's radius and the axis is (0, 0) only where the gradient runs round the axis, which isn't square to the path.
-/// Seen in the meridian, as (radius, height less rise), the distance has no stationary point; a plane square to the axis
-/// (in polar coordinates) and a cone (along and round it) map onto the meridian with a non-zero Jacobian, so neither has a
-/// local least inside it but on the axis, where a plane's point is taken too. A cylinder maps onto a line, so it is a strip.
+/// A plane square to the axis or a coaxial cone is turned about the axis, not screwed along it. The distance to a strip
+/// turned through every angle is the same along each screw path, so its gradient (a unit vector) is square to the path,
+/// and seen in the meridian, as (radius, height less rise), it has no stationary point where it is positive; such a face
+/// maps onto the meridian with a Jacobian that doesn't vanish, so where the strip doesn't meet the face its least over the
+/// face is on the face's edges. That it doesn't meet the face is proved, not assumed (the review of 11401 found the bound
+/// false where the strip crossed a plane inside it): the whole strip meets the face's surface in one arc (each profile
+/// point reaches the plane's height, or the cone's radius, at one angle), which enters the face only across an edge, which
+/// the edges' bounds would show, or from an end inside it, which is classified. Where it may meet, the bound is nothing.
 /// </remarks>
 internal static partial class PairNearest
 {
-    // A shape's part as a strip of the screw, and where the strip's (s, θ) is on the shape (null: a bound only)
-    private sealed record Piece(Strip Strip, Func<double, double, (double U, double V)>? Place);
+    // A shape's part as a strip of the screw, and where the strip's (s, θ) is on the shape (null: a bound only); or a plane
+    // square to the axis or a coaxial cone, by its edges' strips
+    private sealed record Piece(Strip Strip, Func<double, double, (double U, double V)>? Place, Round? Round = null);
+
+    // A plane square to the axis (Plane, at height H on it) or a coaxial cone (radius R0 + v Sine at height H + v Rise along
+    // the axis, v in [V0, V1]), its face's element and its edges' strips
+    private sealed record Round(Element Element, List<Strip> Edges, Plane3D? Plane, Cone3D? Cone, double H, double R0, double Sine, double Rise,
+                                double V0, double V1, double Misaligned);
 
     /// <summary>
     /// The pair by its screw, where one of them is a helicoid face or a helix edge; null where it isn't, or the other can't
@@ -52,8 +59,7 @@ internal static partial class PairNearest
                 continue;
             }
 
-            bool roundA = false, roundB = false;
-            List<Piece>? pa = Pieces(ea, a, screw, ref roundA), pb = Pieces(eb, b, screw, ref roundB);
+            List<Piece>? pa = Pieces(ea, a, screw), pb = Pieces(eb, b, screw);
             if (pa is not null && pb is null && eb.Analytic?.GetType() == SurfaceKind.Plane || pb is not null && pa is null && ea.Analytic?.GetType() == SurfaceKind.Plane)
             {
                 // A plane face the screw doesn't carry (a block's side, seen at any angle): no nearer than its plane is to
@@ -69,12 +75,12 @@ internal static partial class PairNearest
                 continue;
             }
 
-            if (pa is null || pb is null || roundA && roundB)
+            if (pa is null || pb is null || pa.Any(x => x.Round is not null) && pb.Any(y => y.Round is not null))
             {
                 continue;
             }
 
-            if (Measure(ea, eb, pa, pb, roundA, roundB, screw, limit, tolerance, out double bound) is { } proved)
+            if (Measure(ea, eb, pa, pb, screw, limit, tolerance, out double bound) is { } proved)
             {
                 floor = bound;
                 return proved;
@@ -87,8 +93,8 @@ internal static partial class PairNearest
     }
 
     // The pair's strips measured: the least of their bounds, and the nearest pair of their families found inside both
-    private static Outcome? Measure(Element ea, Element eb, List<Piece> pa, List<Piece> pb, bool roundA, bool roundB, in Screw screw, double limit,
-                                    double tolerance, out double floor)
+    private static Outcome? Measure(Element ea, Element eb, List<Piece> pa, List<Piece> pb, in Screw screw, double limit, double tolerance,
+                                    out double floor)
     {
         floor = 0;
         double lower = double.PositiveInfinity, best = limit;
@@ -97,7 +103,18 @@ internal static partial class PairNearest
         {
             foreach (Piece y in pb)
             {
-                Strip sx = roundB ? x.Strip.Whole() : x.Strip, sy = roundA ? y.Strip.Whole() : y.Strip;
+                if ((x.Round ?? y.Round) is { } round)
+                {
+                    if (RoundFloor(round, x.Round is null ? x.Strip : y.Strip, screw, limit) is not { } bound)
+                    {
+                        return null;
+                    }
+
+                    lower = Math.Min(lower, bound);
+                    continue;
+                }
+
+                Strip sx = x.Strip, sy = y.Strip;
                 double deviation = sx.Deviation + sy.Deviation;
                 if (Helicoids.Nearest(sx, sy, screw.C, limit + deviation) is not var (low, near, s, t, delta))
                 {
@@ -105,7 +122,7 @@ internal static partial class PairNearest
                 }
 
                 lower = Math.Min(lower, low - deviation);
-                if (near < best + deviation && x.Place is { } placeX && y.Place is { } placeY && !roundA && !roundB
+                if (near < best + deviation && x.Place is { } placeX && y.Place is { } placeY
                     && Realise(ea, eb, sx, sy, placeX, placeY, s, t, delta, best - tolerance) is var (ra, rb, d) && ra is not null)
                 {
                     (best, fa, fb) = (d, ra, rb);
@@ -236,10 +253,9 @@ internal static partial class PairNearest
 
     /// <summary>
     /// A shape as strips of the screw, with how to place a strip's point on it where it can be; null where it can't be
-    /// taken so. A plane square to the axis or a coaxial cone is its edges' strips (and the axis's point in it), and
-    /// <paramref name="round"/> says so: the other is then taken whole.
+    /// taken so. A plane square to the axis or a coaxial cone is its edges' strips (<see cref="Round"/>).
     /// </summary>
-    private static List<Piece>? Pieces(Element element, in Shape shape, in Screw screw, ref bool round)
+    private static List<Piece>? Pieces(Element element, in Shape shape, in Screw screw)
     {
         if (shape.Type == ShapeType.Edge)
         {
@@ -261,7 +277,11 @@ internal static partial class PairNearest
         if (SheetOf(face, screw) is { } sheet)
         {
             double u0 = element.U0, u1 = element.U1, v0 = element.V0, v1 = element.V1;
-            Strip strip = sheet.Over(u0, u1, v0, v1, 0);
+            if (sheet.Over(u0, u1, v0, v1, 0) is not { } strip)
+            {
+                return null;
+            }
+
             (double a0, double a1) = sheet.AcrossU ? (u0, u1) : (v0, v1);
             return [new Piece(strip, (s, theta) => sheet.Parameters(a0, a1, s, theta))];
         }
@@ -271,12 +291,71 @@ internal static partial class PairNearest
             return [new Piece(cylinder, null)];
         }
 
-        if (!RoundAboutAxis(element, face, screw, out Point3D? onAxis))
+        return RoundFace(element, face, screw) is { } round ? [new Piece(default, null, round)] : null;
+    }
+
+    // An edge as a strip: a helix, an edge on a helicoid face, a coaxial circle, a line in a meridian
+    private static Strip? EdgeStrip(in Edge e, in Screw screw) =>
+        HelixOf(e, screw)?.Strip ?? CircleOf(e, screw) ?? MeridianLineOf(e, screw) ?? OnSheetOf(e, screw) ?? RoundOf(e, screw);
+
+    // A plane square to the screw's axis or a cone about it, each to within 1e-8 (how far its points can be from the coaxial
+    // one's, which the arc is worked out on, and which its edges must be proved apart by besides), with its edges' strips;
+    // null where an edge can't be taken as one
+    private static Round? RoundFace(Element element, in Face face, in Screw screw)
+    {
+        if (element.Analytic is not { } s)
         {
             return null;
         }
 
-        var pieces = new List<Piece>();
+        Round? round = null;
+        switch (s.GetType())
+        {
+            case SurfaceKind.Plane:
+            {
+                Plane3D pl = s.Plane();
+                var n = new Vector3D(pl.Axis.Direction);
+                double most = 0;
+                foreach (double u in new[] { element.U0, element.U1 })
+                {
+                    foreach (double v in new[] { element.V0, element.V1 })
+                    {
+                        most = Math.Max(most, screw.Of(global::Kerf.Engine.Geometry.ElSLib.Value(u, v, pl)).Rho);
+                    }
+                }
+
+                // Tilted, its points are off the square plane through its axis's point by up to the tilt times their radius
+                double misaligned = n.Crossed(screw.A).Magnitude * most;
+                if (!(misaligned <= 1e-8))
+                {
+                    return null;
+                }
+
+                double h = new Vector3D(screw.O, pl.Location).Dot(n) / n.Dot(screw.A);
+                round = new Round(element, [], pl, null, h, 0, 0, 0, 0, 0, misaligned);
+                break;
+            }
+            case SurfaceKind.Cone:
+            {
+                Cone3D co = s.Cone();
+                var dir = new Vector3D(co.Axis.Direction);
+                var off = new Vector3D(screw.O, co.Location);
+                double height = off.Dot(screw.A), apart = (off - screw.A * height).Magnitude, sine = Math.Sin(co.SemiAngle);
+                double reach = Math.Abs(co.RefRadius) + Math.Max(Math.Abs(element.V0), Math.Abs(element.V1));
+                double misaligned = apart + dir.Crossed(screw.A).Magnitude * reach;
+                if (!(misaligned <= 1e-8) || Math.Abs(sine) < 1e-6)
+                {
+                    return null;
+                }
+
+                double sigma = dir.Dot(screw.A) >= 0 ? 1 : -1;
+                round = new Round(element, [], null, co, height, co.RefRadius, sine, sigma * Math.Cos(co.SemiAngle), element.V0, element.V1, misaligned);
+                break;
+            }
+            default:
+                return null;
+        }
+
         foreach (Edge e in face.Explore<Edge>())
         {
             if (Tool.Degenerated(e))
@@ -289,88 +368,118 @@ internal static partial class PairNearest
                 return null;
             }
 
-            pieces.Add(new Piece(strip, null));
+            round.Edges.Add(strip);
         }
 
-        if (onAxis is { } point)
-        {
-            pieces.Add(new Piece(PointOf(point, screw), null));
-        }
-
-        round = true;
-        return pieces;
+        return round;
     }
 
-    // An edge as a strip: a helix, an edge on a helicoid face, a coaxial circle, a line in a meridian
-    private static Strip? EdgeStrip(in Edge e, in Screw screw) =>
-        HelixOf(e, screw)?.Strip ?? CircleOf(e, screw) ?? MeridianLineOf(e, screw) ?? OnSheetOf(e, screw) ?? RoundOf(e, screw);
-
-    // Whether a face is a plane square to the screw's axis or a cone about it, each to within 1e-9; and where the axis meets
-    // it inside the face (the plane's point on the axis, the cone's apex), where it does: an unclassified point fails
-    private static bool RoundAboutAxis(Element element, in Face face, in Screw screw, out Point3D? onAxis)
+    // A bound below a round face's distance from a strip (decision 11401, as its review amended): its edges' against the
+    // strip turned through every angle, where the whole strip is proved not to meet the face; nothing where it may. Null
+    // where a strips' search ran out
+    private static double? RoundFloor(Round round, Strip strip, in Screw screw, double limit)
     {
-        onAxis = null;
-        if (element.Analytic is not { } s)
+        Strip whole = strip.Whole();
+        double lower = double.PositiveInfinity, apart = 1e-9 + 4 * round.Misaligned;
+        bool meets = false;
+        foreach (Strip edge in round.Edges)
         {
-            return false;
+            // A circle by its arcs (the band it stands for meets any strip at its radius), else the edge's strip; an edge
+            // within its own deviation, a hair and four times the face's misalignment of the whole strip may touch it (the arc
+            // is worked out on the coaxial face, its ends within that of the face's own)
+            double bound;
+            if (edge.Circle)
+            {
+                if (Helicoids.CircleFloor(edge, whole, screw.C, limit, apart / 4) is not { } arcs)
+                {
+                    return null;
+                }
+
+                bound = arcs;
+                meets |= bound <= apart;
+            }
+            else
+            {
+                if (Helicoids.Nearest(edge, whole, screw.C, limit + edge.Deviation + whole.Deviation) is not var (low, _, _, _, _))
+                {
+                    return null;
+                }
+
+                meets |= low <= edge.Deviation + apart;
+                bound = low - edge.Deviation - whole.Deviation;
+            }
+
+            lower = Math.Min(lower, bound);
         }
 
-        switch (s.GetType())
+        if (meets || ArcEnters(round, whole, screw))
         {
-            case SurfaceKind.Plane:
-            {
-                Plane3D pl = s.Plane();
-                var n = new Vector3D(pl.Axis.Direction);
-                if (n.Crossed(screw.A).Magnitude > 1e-9)
-                {
-                    return false;
-                }
+            return 0;
+        }
 
-                double h = new Vector3D(screw.O, pl.Location).Dot(n) / n.Dot(screw.A);
-                Point3D p = screw.O.Translated(screw.A * h);
-                global::Kerf.Engine.Geometry.ElSLib.Parameters(pl, p, out double u, out double v);
-                return Axial(element, u, v, p, out onAxis);
-            }
-            case SurfaceKind.Cone:
-            {
-                Cone3D co = s.Cone();
-                var dir = new Vector3D(co.Axis.Direction);
-                var off = new Vector3D(screw.O, co.Location);
-                if (dir.Crossed(screw.A).Magnitude > 1e-9 || (off - screw.A * off.Dot(screw.A)).Magnitude > 1e-9 * (1 + co.RefRadius)
-                    || Math.Abs(Math.Sin(co.SemiAngle)) < 1e-6)
-                {
-                    return false;
-                }
+        return Math.Max(0, lower);
+    }
 
-                Point3D apex = co.Apex;
-                global::Kerf.Engine.Geometry.ElSLib.Parameters(co, apex, out double u, out double v);
-                return Axial(element, u, v, apex, out onAxis);
+    // Whether the whole strip's arc on the face's surface may start inside the face: the arc's ends, where its profile's ends
+    // reach the plane's height, or where the cone's radius is reached within the face's box of v, classified on the face
+    private static bool ArcEnters(Round round, Strip whole, in Screw screw)
+    {
+        var ends = new List<(double R, double Zeta, double Z)>();
+        if (round.Plane is not null)
+        {
+            ends.Add((whole.R0, whole.Z0, round.H));
+            ends.Add((whole.R1, whole.Z1, round.H));
+        }
+        else
+        {
+            // v at which the cone's radius is the profile's r(s), linear in s; the s where it is in [V0, V1]
+            double V(double s) => (whole.R0 + s * (whole.R1 - whole.R0) - round.R0) / round.Sine;
+            double va = V(0), vb = V(1);
+            double lo = 0, hi = 1;
+            if (va != vb)
+            {
+                double s0 = (round.V0 - va) / (vb - va), s1 = (round.V1 - va) / (vb - va);
+                (lo, hi) = (Math.Max(0, Math.Min(s0, s1)), Math.Min(1, Math.Max(s0, s1)));
             }
-            default:
+            else if (va < round.V0 || va > round.V1)
+            {
                 return false;
-        }
-    }
+            }
 
-    private static bool Axial(Element element, double u, double v, in Point3D p, out Point3D? onAxis)
-    {
-        onAxis = null;
-        if (u < element.U0 - 1e-9 || u > element.U1 + 1e-9 || v < element.V0 - 1e-9 || v > element.V1 + 1e-9)
+            if (lo > hi)
+            {
+                return false;
+            }
+
+            foreach (double s in new[] { lo, hi })
+            {
+                double v = V(s);
+                ends.Add((whole.R0 + s * (whole.R1 - whole.R0), whole.Z0 + s * (whole.Z1 - whole.Z0), round.H + v * round.Rise));
+            }
+        }
+
+        foreach (var (r, zeta, z) in ends)
         {
-            return true;
+            double theta = (z - zeta) / screw.C;
+            Point3D p = screw.At(r, theta, zeta);
+            double u, v;
+            if (round.Plane is { } pl)
+            {
+                global::Kerf.Engine.Geometry.ElSLib.Parameters(pl, p, out u, out v);
+            }
+            else
+            {
+                global::Kerf.Engine.Geometry.ElSLib.Parameters(round.Cone!.Value, p, out u, out v);
+            }
+
+            Containment state = round.Element.Classify(round.Plane is null ? Period(u, round.Element.U0) : u, v);
+            if (state != Containment.Out)
+            {
+                return true;
+            }
         }
 
-        Containment state = element.Classify(u, v);
-        if (state == Containment.Unknown)
-        {
-            return false;
-        }
-
-        if (state is Containment.In or Containment.On)
-        {
-            onAxis = p;
-        }
-
-        return true;
+        return false;
     }
 
     // The nearest pair's family (every angle both strips hold at Δ apart) tried at angles along it for a pair inside both

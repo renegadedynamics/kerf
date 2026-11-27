@@ -28,9 +28,10 @@ namespace Kerf.Engine.Measurement.Distance;
 /// <para>
 /// <b>The distance.</b> The screw carries each strip along itself, so two strips' distance depends only on the profile
 /// parameters s and t and the angle Δ between their points: F = (r_a − r_b)² + 2 r_a r_b (1 − cos Δ) + (z_a − z_b − c Δ)²,
-/// Δ over the difference of their turns. Its least is found and proved by branch and bound over (s, t, Δ) with bounds on
-/// F's gradient and second derivatives, in closed form over each box; the bound below the shapes' distance is its root
-/// less the two deviations.
+/// Δ over the difference of their turns. At each Δ, F is a quadratic in (s, t), least over the square in closed form, and
+/// over an interval of Δ it is bounded below to second order (<see cref="Nearest"/>), so a search in Δ alone proves its
+/// least; the bound below the shapes' distance is its root less the two deviations. A plane square to the axis or a coaxial
+/// cone isn't screwed but turned: it is measured by its edges where a strip is proved not to meet it (PairNearest.Measure).
 /// </para>
 /// </remarks>
 internal static class Helicoids
@@ -65,7 +66,9 @@ internal static class Helicoids
     /// The points X(s, θ) = r(s)(cos θ, sin θ) + (ζ(s) + c θ) along the axis, s in [0, 1] along the profile from (R0, Z0) to
     /// (R1, Z1), θ in [T0, T1]; every point of the shape it stands for within <see cref="Deviation"/> of one of them.
     /// </summary>
-    internal readonly record struct Strip(double R0, double Z0, double R1, double Z1, double T0, double T1, double Deviation)
+    /// <remarks><see cref="Circle"/>: the strip stands for a coaxial circle (or arc), the band of heights its turn sweeps
+    /// through, which a measure may cut into shorter arcs (<see cref="CircleFloor"/>).</remarks>
+    internal readonly record struct Strip(double R0, double Z0, double R1, double Z1, double T0, double T1, double Deviation, bool Circle = false)
     {
         public bool IsPoint() => R0 == R1 && Z0 == Z1;
 
@@ -75,17 +78,24 @@ internal static class Helicoids
 
     /// <summary>A recognised ruled helicoid face's surface: its strip over the whole surface and how the surface's parameters
     /// map to the strip's (θ = Theta0 + K (u − U0); s = (v − V0) / (V1 − V0), or u and v the other way round).</summary>
-    internal sealed record Sheet(Screw Screw, double R0, double Z0, double R1, double Z1, double U0, double Theta0, double K, double V0, double V1,
-                                 bool AcrossU, double Deviation)
+    internal sealed record Sheet(Screw Screw, double R0, double Z0, double R1, double Z1, double U0, double U1, double Theta0, double K, double V0,
+                                 double V1, bool AcrossU, double Deviation)
     {
         public double Theta(double along) => Theta0 + K * (along - U0);
 
         public double Along(double theta) => U0 + (theta - Theta0) / K;
 
-        /// <summary>The strip over a box of the surface's parameters (u along the helices, v across, as the surface's own).</summary>
-        public Strip Over(double u0, double u1, double v0, double v1, double deviation)
+        /// <summary>The strip over a box of the surface's parameters (u along the helices, v across, as the surface's own);
+        /// null where the box runs along past the rows' knots, where the deviation isn't proved.</summary>
+        public Strip? Over(double u0, double u1, double v0, double v1, double deviation)
         {
             (double a0, double a1, double c0, double c1) = AcrossU ? (v0, v1, u0, u1) : (u0, u1, v0, v1);
+            double slack = 1e-9 * (1 + Math.Abs(U0) + Math.Abs(U1));
+            if (Math.Min(a0, a1) < U0 - slack || Math.Max(a0, a1) > U1 + slack)
+            {
+                return null;
+            }
+
             double s0 = (c0 - V0) / (V1 - V0), s1 = (c1 - V0) / (V1 - V0);
             double t0 = Theta(a0), t1 = Theta(a1);
             // Past the rows (a pcurve's hull a hair outside them) the surface runs on straight, (1 − s) C0 + s C1, as the
@@ -101,6 +111,55 @@ internal static class Helicoids
             double along = Along(theta), across = across0 + s * (across1 - across0);
             return AcrossU ? (across, along) : (along, across);
         }
+    }
+
+    /// <summary>
+    /// A bound below a coaxial circle's distance from a strip, proved, or null where a strips' search ran out: its turn cut
+    /// into arcs, each a point profile at its middle angle's height less rise, within |c| times half its angles of the arc,
+    /// an arc set aside where its bound is no nearer than the limit less the tolerance, or than the least already settled,
+    /// and halved where it is, until its slack is under a quarter of the tolerance. The band a whole circle stands for would
+    /// meet any strip at its radius.
+    /// </summary>
+    public static double? CircleFloor(Strip circle, Strip other, double c, double limit, double tolerance)
+    {
+        // The circle's height on the axis, from its band: ζ runs from h − c T1 to h − c T0 (c > 0), or the other way
+        double h = circle.Z0 + c * (c > 0 ? circle.T1 : circle.T0);
+        var arcs = new PriorityQueue<(double Lo, double Hi), double>();
+        int pieces = Math.Max(1, (int)Math.Ceiling((circle.T1 - circle.T0) / (Math.PI / 8)));
+        for (int i = 0; i < pieces; i++)
+        {
+            arcs.Enqueue((circle.T0 + (circle.T1 - circle.T0) * i / pieces, circle.T0 + (circle.T1 - circle.T0) * (i + 1) / pieces), 0);
+        }
+
+        double settled = limit;
+        int count = 0;
+        while (arcs.TryDequeue(out var arc, out double below))
+        {
+            if (below >= Math.Min(settled, limit - tolerance) || ++count > 20_000)
+            {
+                return Math.Min(settled, below);
+            }
+
+            double m = (arc.Lo + arc.Hi) / 2, slack = Math.Abs(c) * (arc.Hi - arc.Lo) / 2;
+            var piece = new Strip(circle.R0, h - c * m, circle.R0, h - c * m, arc.Lo, arc.Hi, circle.Deviation + slack);
+            double deviation = piece.Deviation + other.Deviation;
+            if (Nearest(piece, other, c, limit + deviation) is not var (low, _, _, _, _))
+            {
+                return null;
+            }
+
+            double bound = Math.Max(below, Math.Max(0, low - deviation));
+            if (bound >= limit - tolerance || slack <= tolerance / 4)
+            {
+                settled = Math.Min(settled, bound);
+                continue;
+            }
+
+            arcs.Enqueue((arc.Lo, m), bound);
+            arcs.Enqueue((m, arc.Hi), bound);
+        }
+
+        return settled;
     }
 
     // ---- Recognition ----
@@ -158,7 +217,7 @@ internal static class Helicoids
         double e0 = Deviation(screw, row0, knots, degree, a0, a1, r0, zeta0, theta0, k, a0);
         double e1 = e0 <= MostDeviation ? Deviation(screw, row1, knots, degree, a0, a1, r1, zeta1, theta0, k, a0) : double.PositiveInfinity;
         double e = Math.Max(e0, e1);
-        return e <= MostDeviation ? new Sheet(screw, r0, zeta0, r1, zeta1, a0, theta0, k, c0, c1, acrossU, e) : null;
+        return e <= MostDeviation ? new Sheet(screw, r0, zeta0, r1, zeta1, a0, a1, theta0, k, c0, c1, acrossU, e) : null;
     }
 
     /// <summary>
@@ -187,6 +246,13 @@ internal static class Helicoids
         Func<double, Point3D> at = u => b.Value(u).Transformed(t);
         double a0 = b.Knots[0], a1 = b.Knots[^1];
         if ((given ?? Fit(at, a0, a1)) is not { } screw || Angles(screw, at, a0, a1) is not var (theta0, k) || k == 0)
+        {
+            return null;
+        }
+
+        // The proof holds over the knots only: an edge running past them (the curve extrapolated) isn't taken
+        double slack = 1e-9 * (1 + Math.Abs(a0) + Math.Abs(a1));
+        if (first < a0 - slack || last > a1 + slack)
         {
             return null;
         }
@@ -253,7 +319,7 @@ internal static class Helicoids
         double t0 = beta + sigma * curve.FirstParameter(), t1 = beta + sigma * curve.LastParameter();
         (t0, t1) = (Math.Min(t0, t1), Math.Max(t0, t1));
         return new Strip(circle.Radius, height - screw.C * (screw.C > 0 ? t1 : t0), circle.Radius, height - screw.C * (screw.C > 0 ? t0 : t1), t0, t1,
-                         deviation);
+                         deviation, Circle: true);
     }
 
     /// <summary>
@@ -283,7 +349,7 @@ internal static class Helicoids
         double t0 = beta + sigma * strip.T0, t1 = beta + sigma * strip.T1;
         (t0, t1) = (Math.Min(t0, t1), Math.Max(t0, t1));
         double z0 = height - screw.C * t0, z1 = height - screw.C * t1;
-        return new Strip(strip.R0, Math.Min(z0, z1), strip.R0, Math.Max(z0, z1), t0, t1, deviation);
+        return new Strip(strip.R0, Math.Min(z0, z1), strip.R0, Math.Max(z0, z1), t0, t1, deviation, Circle: true);
     }
 
     /// <summary>A line in a half-plane through the screw's axis (a ruling of a helicoid) as a strip of one angle; its distance
@@ -631,7 +697,10 @@ internal static class Helicoids
         }
 
         double limit2 = limit * limit;
-        // How exactly F's least is proved: to 1e-9 of the distance (a hundredth of the model's tolerance), and F's rounding
+        // How exactly F's least is proved: to 1e-9 of the distance (a hundredth of the model's tolerance), and F's rounding.
+        // Each quadratic's coefficients and value are a dozen products and sums of terms no larger than the radii's and the
+        // heights' squares (scale² + reach²), each rounded by half an ulp (1.1e-16): their error is under 20 × 2.2e-16 of
+        // that, which 64e-16 of it covers three times over; the least over the square is certified separately (Least)
         double rounding = 64 * 1e-16 * (scale * scale + reach * reach);
         double Tau(double f) => 2e-9 * Math.Sqrt(Math.Max(f, 0)) * (1 + Math.Sqrt(Math.Max(f, 0))) + rounding;
         double sHi = dra == 0 && dza == 0 ? 0 : 1, tHi = drb == 0 && dzb == 0 ? 0 : 1;
@@ -718,30 +787,31 @@ internal static class Helicoids
         (q.A + by * g.A, q.B + by * g.B, q.C + by * g.C, q.D + by * g.D, q.E + by * g.E, q.K + by * g.K);
 
     // The least of A s² + B t² + C s t + D s + E t + K over s in [0, sHi], t in [0, tHi] (a width of 0 holds it at 0): at the
-    // stationary point where the quadratic is convex and the point inside, else on an edge (a quadratic in one), or a corner
+    // corners, the least on each edge (a quadratic in one, less Q'² / 4B for where it was found), and inside a bound below
+    // certified as the comment there says. The figure returned is no more than the least
     private static (double F, double S, double T) Least((double A, double B, double C, double D, double E, double K) q, double sHi, double tHi)
     {
         var (a, b, c, d, e, k) = q;
         double Q(double s, double t) => a * s * s + b * t * t + c * s * t + d * s + e * t + k;
         (double F, double S, double T) best = (Q(0, 0), 0, 0);
-        void Try(double s, double t)
+        void Try(double f, double s, double t)
         {
-            double f = Q(s, t);
             if (f < best.F)
             {
                 best = (f, s, t);
             }
         }
 
-        Try(sHi, 0);
-        Try(0, tHi);
-        Try(sHi, tHi);
+        Try(Q(sHi, 0), sHi, 0);
+        Try(Q(0, tHi), 0, tHi);
+        Try(Q(sHi, tHi), sHi, tHi);
         // Along each edge: in t at s = 0 and s = sHi, in s at t = 0 and t = tHi
         foreach (double s in new[] { 0.0, sHi })
         {
             if (b > 0 && tHi > 0)
             {
-                Try(s, Math.Clamp(-(c * s + e) / (2 * b), 0, tHi));
+                double t = Math.Clamp(-(c * s + e) / (2 * b), 0, tHi), slope = 2 * b * t + c * s + e;
+                Try(Q(s, t) - (t > 0 && t < tHi ? slope * slope / (4 * b) : 0), s, t);
             }
         }
 
@@ -749,18 +819,40 @@ internal static class Helicoids
         {
             if (a > 0 && sHi > 0)
             {
-                Try(Math.Clamp(-(c * t + d) / (2 * a), 0, sHi), t);
+                double s = Math.Clamp(-(c * t + d) / (2 * a), 0, sHi), slope = 2 * a * s + c * t + d;
+                Try(Q(s, t) - (s > 0 && s < sHi ? slope * slope / (4 * a) : 0), s, t);
             }
         }
 
-        double det = 4 * a * b - c * c;
-        if (sHi > 0 && tHi > 0 && a > 0 && det > 0)
+        if (sHi > 0 && tHi > 0 && a > 0 && b > 0)
         {
-            double s = (c * e - 2 * b * d) / det, t = (c * d - 2 * a * e) / det;
-            if (s >= 0 && s <= sHi && t >= 0 && t <= tHi)
+            // Inside, where the quadratic is convex: the Hessian H = [[2A, C], [C, 2B]] has eigenvalues A + B ± √((A − B)² + C²),
+            // its determinant known to within a few ulps of 4AB + C². Its least x*, solved in floating point (ill-conditioned
+            // where two strips are nearly parallel, as two flanks are), is certified: Q(x*) ≥ Q(x) − |r|² / 2λ_min for the
+            // computed x and its residual r; and from x* the least eigenvector reaches the boundary within the box's diagonal,
+            // so Q(x*) ≥ (the boundary's least) − λ_min d² / 2. The higher is kept. Where the quadratic isn't convex its least
+            // is on the boundary, found above, so a lower figure added does no harm
+            double most = a + b + Math.Sqrt((a - b) * (a - b) + c * c), det = 4 * a * b - c * c, slack = 8e-16 * (4 * a * b + c * c);
+            double lambdaLo = Math.Max(0, det - slack) / most, lambdaHi = (Math.Max(0, det) + slack) / most;
+            double inside = best.F - 0.5 * lambdaHi * (sHi * sHi + tHi * tHi);
+            if (lambdaLo > 0)
             {
-                Try(s, t);
+                double s = (c * e - 2 * b * d) / det, t = (c * d - 2 * a * e) / det;
+                if (s >= 0 && s <= sHi && t >= 0 && t <= tHi)
+                {
+                    double rs = 2 * a * s + c * t + d, rt = c * s + 2 * b * t + e;
+                    double off = 4e-16 * (2 * a * Math.Abs(s) + Math.Abs(c) * (Math.Abs(s) + Math.Abs(t)) + 2 * b * Math.Abs(t) + Math.Abs(d) + Math.Abs(e));
+                    double r = Math.Sqrt(rs * rs + rt * rt) + off;
+                    inside = Math.Max(inside, Q(s, t) - r * r / (2 * lambdaLo));
+                }
+                else
+                {
+                    // The least outside the box: the convex quadratic's least over the box is on its boundary
+                    inside = best.F;
+                }
             }
+
+            Try(inside, best.S, best.T);
         }
 
         return best;
