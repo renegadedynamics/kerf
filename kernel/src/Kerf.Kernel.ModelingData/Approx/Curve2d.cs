@@ -150,10 +150,10 @@ internal sealed class Curve2d
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _curve = new BSplineCurve2D(poles2d, knots.Array1(), mults.Array1(), degree);
-            // Kerf (decision 11306): measured densely, AdvApprox's own figure where that is larger
-            var measured = global::Kerf.Engine.Geometry.Conversion.FitDeviation.Of(c2D, _curve);
-            _maxError2dU = Math.Max(approx.MaxError(1, 1), measured.X);
-            _maxError2dV = Math.Max(approx.MaxError(1, 2), measured.Y);
+            // Kerf (decision 11306): each coordinate's deviation proved, AdvApprox's own figure where that is larger
+            var (proofU, proofV) = global::Kerf.Engine.Geometry.Conversion.FitDeviation.OfCoordinates(c2D, _curve, tolU, tolV);
+            _maxError2dU = Math.Max(approx.MaxError(1, 1), proofU.Upper);
+            _maxError2dV = Math.Max(approx.MaxError(1, 2), proofV.Upper);
         }
     }
 
@@ -161,8 +161,8 @@ internal sealed class Curve2d
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11306): whether there is an approximation and its measured deviation (<see cref="MaxError2dU"/>, <see cref="MaxError2dV"/>) is
-    /// within the tolerances asked in U and V. AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
+    /// Kerf (decision 11306): whether there is an approximation proved within the tolerances asked in U and V (its proved
+    /// bounds <see cref="MaxError2dU"/> and <see cref="MaxError2dV"/> within them). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
     /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
     public bool IsWithin => _hasResult && _maxError2dU <= _tolU && _maxError2dV <= _tolV;
@@ -179,9 +179,9 @@ internal sealed class Curve2d
     // The result without freezing it, for ported code that discards this object.
     internal BSplineCurve2D? InternalCurve() => _curve;
 
-    /// <summary>The largest error in U, measured densely (decision 11306), or AdvApprox's own where that is larger (0 without an approximation).</summary>
+    /// <summary>A proved bound on the error in U (decision 11306; infinite where none could be proved), or AdvApprox's own figure where that is larger (0 without an approximation).</summary>
     public double MaxError2dU() => _maxError2dU;
 
-    /// <summary>The largest error in V, measured densely (decision 11306), or AdvApprox's own where that is larger (0 without an approximation).</summary>
+    /// <summary>A proved bound on the error in V (decision 11306; infinite where none could be proved), or AdvApprox's own figure where that is larger (0 without an approximation).</summary>
     public double MaxError2dV() => _maxError2dV;
 }

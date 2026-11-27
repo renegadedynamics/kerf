@@ -70,4 +70,6 @@ internal class SimpleBound : Boundary
     }
 
     public override bool IsDegenerated => false;
+
+    internal override CurveAdaptorBase? Curve => _c3d;
 }

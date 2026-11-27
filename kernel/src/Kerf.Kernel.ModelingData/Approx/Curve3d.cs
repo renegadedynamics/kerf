@@ -139,7 +139,7 @@ internal sealed class Curve3d
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _bSplCurve = new BSplineCurve3D(poles, knots.Array1(), mults.Array1(), degree);
-            _deviation = Math.Max(approx.MaxError(3, 1), global::Kerf.Engine.Geometry.Conversion.FitDeviation.Of(curve, _bSplCurve));
+            _deviation = Math.Max(approx.MaxError(3, 1), global::Kerf.Engine.Geometry.Conversion.FitDeviation.Of(curve, _bSplCurve, tol3d).Upper);
         }
     }
 
@@ -160,13 +160,13 @@ internal sealed class Curve3d
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11306): whether there is an approximation and its measured deviation (<see cref="Deviation"/>) is
-    /// within the tolerance asked. AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
+    /// Kerf (decision 11306): whether there is an approximation proved within the tolerance asked (its proved bound
+    /// <see cref="Deviation"/> within it). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
     /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
     public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
-    /// <summary>Kerf (decision 11306): the measured deviation, as <c>ApproxCurve.Deviation</c>; infinity without an approximation.</summary>
+    /// <summary>Kerf (decision 11306): the proved bound on the deviation, as <c>ApproxCurve.Deviation</c>; infinity without an approximation.</summary>
     public double Deviation => _deviation;
 
     /// <summary>Writes the degree, the number of segments and the maximum error.</summary>

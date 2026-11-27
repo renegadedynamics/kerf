@@ -366,10 +366,10 @@ internal sealed class ApproxSurface
 
         _bSplSurf = approx.Surface(1);
         _hasResult = approx.HasResult;
-        // OCCT: AdvApp2Var's maximum error is underestimated (mma2ce1_, occt-issues.md), so it's measured (decision 11306)
+        // OCCT: AdvApp2Var's maximum error is underestimated (mma2ce1_, occt-issues.md), so it's proved (decision 11306)
         if (_hasResult && _bSplSurf is not null)
         {
-            _deviation = Math.Max(approx.MaxError(3, 1), FitDeviation.Of(surf, _bSplSurf));
+            _deviation = Math.Max(approx.MaxError(3, 1), FitDeviation.Of(surf, _bSplSurf, tol3d).Upper);
         }
     }
 
@@ -383,16 +383,16 @@ internal sealed class ApproxSurface
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11306): whether there is an approximation and its measured deviation (<see cref="Deviation"/>) is
-    /// within the tolerance asked. AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
+    /// Kerf (decision 11306): whether there is an approximation proved within the tolerance asked (its proved bound
+    /// <see cref="Deviation"/> within it). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
     /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
     public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
     /// <summary>
-    /// Kerf (decision 11306): how far the approximation is from the surface, measured densely over its spans
-    /// (<see cref="FitDeviation"/>), or AdvApp2Var's own figure (an underestimate, occt-issues.md) where that is larger;
-    /// infinity without one.
+    /// Kerf (decision 11306): a proved bound on how far the approximation is from the surface at the same parameters
+    /// (<see cref="FitDeviation"/>; infinite where none could be proved), or AdvApp2Var's own figure (an underestimate,
+    /// occt-issues.md) where that is larger; infinity without an approximation.
     /// </summary>
     public double Deviation => _deviation;
 

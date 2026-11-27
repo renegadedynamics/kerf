@@ -733,7 +733,7 @@ public static class FilletOperations
                 $"A corner's filling is up to {strays.Largest:G3} from the edges it meets, past their tolerance of {strays.Tolerance:G3}: OCCT's filling, kept, there being no exact form."))
             .WithValue("largest", strays.Largest).WithValue("tolerance", strays.Tolerance)
         : Diagnostic.Warning(global::Kerf.Geometry.GeometryOperations.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"A corner's filling couldn't be confirmed within {strays.Tolerance:G3} of the edges it meets: a point of an edge has no nearest point on it that could be found. OCCT's filling, kept."))
+                $"A corner's filling couldn't be confirmed within {strays.Tolerance:G3} of the edges it meets: no bound on its distance from them could be proved. OCCT's filling, kept."))
             .WithValue("tolerance", strays.Tolerance);
 
     internal static ImmutableArray<Diagnostic> Creased(MakeFillet fillet, Func<Shape> made)

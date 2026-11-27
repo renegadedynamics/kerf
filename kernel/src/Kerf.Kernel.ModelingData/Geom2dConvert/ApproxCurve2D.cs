@@ -153,7 +153,7 @@ internal sealed class ApproxCurve2D
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _bSplCurve = new BSplineCurve2D(poles, knots, mults, degree);
-            _deviation = Math.Max(approx.MaxError(2, 1), FitDeviation.Of(curve, _bSplCurve).Distance);
+            _deviation = Math.Max(approx.MaxError(2, 1), FitDeviation.Of(curve, _bSplCurve, tol2d).Upper);
         }
     }
 
@@ -174,15 +174,16 @@ internal sealed class ApproxCurve2D
     public bool HasResult => _hasResult;
 
     /// <summary>
-    /// Kerf (decision 11306): whether there is an approximation and its measured deviation (<see cref="Deviation"/>) is
-    /// within the tolerance asked. AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
+    /// Kerf (decision 11306): whether there is an approximation proved within the tolerance asked (its proved bound
+    /// <see cref="Deviation"/> within it). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
     /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
     /// </summary>
     public bool IsWithin => _hasResult && _deviation <= _tolerance;
 
     /// <summary>
-    /// Kerf (decision 11306): how far the approximation is from what it stands for, measured densely at the same
-    /// parameter (<see cref="FitDeviation"/>), or AdvApprox's own figure where that is larger; infinity without one.
+    /// Kerf (decision 11306): a proved bound on how far the approximation is from what it stands for at the same
+    /// parameter (<see cref="FitDeviation"/>; infinite where none could be proved), or AdvApprox's own figure where that
+    /// is larger; infinity without an approximation.
     /// </summary>
     public double Deviation => _deviation;
 

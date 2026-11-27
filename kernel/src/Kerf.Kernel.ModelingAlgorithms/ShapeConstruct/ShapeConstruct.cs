@@ -101,7 +101,7 @@ internal static partial class ShapeConstruct
     // Kerf (decision 11303): whether the curve is an offset curve, or one trimmed from one, which has no exact B-spline
     private static bool IsOffset(Curve3D curve) => (curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve) is OffsetCurve3D;
 
-    // Kerf (decision 11303): an offset curve's approximation OCCT's missed: piece by piece, checked densely, as ToBSpline does
+    // Kerf (decision 11303): an offset curve's approximation OCCT's missed: piece by piece, its deviation proved, as ToBSpline does
     // (decision 3212); where that misses too, OCCT's approximation, reported with how far it strays; with none, as OCCT does
     // without one
     private static BSplineCurve3D? OffsetToBSpline(Curve3D trimmed, ApproxCurve approx, double tol3d, Continuity continuity,
@@ -120,8 +120,8 @@ internal static partial class ShapeConstruct
 
         // OCCT's approximation, or with none its conversion, itself an approximation of an offset curve (to 1e-4)
         BSplineCurve3D kept = approx.HasResult ? approx.InternalCurve()! : global::Kerf.Engine.Geometry.Conversion.GeomConvert.CurveToBSplineCurve(trimmed, QuasiAngular);
-        // Its deviation measured, as the approximation's own is (decision 11306)
-        double strays = approx.HasResult ? approx.Deviation : global::Kerf.Geometry.CheckedApproximation.Strays(trimmed, kept);
+        // Its deviation proved, as the approximation's own is (decision 11306)
+        double strays = approx.HasResult ? approx.Deviation : global::Kerf.Geometry.CheckedApproximation.Strays(trimmed, kept, tol3d);
         if (strays > tol3d)
         {
             InexactFits.Report(strays, tol3d, "an offset curve");
@@ -283,10 +283,12 @@ internal static partial class ShapeConstruct
                 {
                     if (approx.HasResult)
                     {
-                        errSpl = approx.Surface();
                         // Kerf (decision 11303): kept past its tolerance, as OCCT does, the surface having no exact form here
-                        // (an offset or another surface approximated); the operation running this says so
+                        // (an offset or another surface approximated); the operation running this says so, and only once
+                        // it has is the surface kept (the review of 00656e80d: kept first, a report that threw left it
+                        // to be returned by the retries' catch, with nothing said)
                         InexactFits.Report(approx.Deviation, tol3d, "a surface");
+                        errSpl = approx.Surface();
                     }
                     break;
                 }

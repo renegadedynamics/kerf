@@ -65,34 +65,30 @@ public class InexactFitWarningTests
 
         Assert.True(worst < 1e-6, $"{worst} off");
     }
-    // The review of f7c483590's narrow bump: a cubic B-spline along x, `length` long, with a bump `height` high and `width`
-    // (as a share of its parameter) wide at a parameter of 0.53, its poles at the Greville abscissae
-    private static BSplineCurve3D Bumped(double width, double length, double height)
+    // The reviews' narrow bump: a B-spline of the degree along x, `length` long, of 40 simple spans and five more crowded
+    // by a parameter of 0.53, the pole whose Greville abscissa is nearest it raised by `height`
+    private static BSplineCurve3D Bumped(int degree, double width, double length, double height)
     {
         var knots = Enumerable.Range(0, 41).Select(i => i / 40.0)
             .Concat([0.53 - width, 0.53 - width / 2, 0.53, 0.53 + width / 2, 0.53 + width]).Distinct().Order().ToList();
-        int spans = knots.Count - 1;
-        int[] mults = [.. knots.Select((_, i) => i == 0 || i == spans ? 4 : 1)];
-        var full = new List<double>();
-        for (int i = 0; i < knots.Count; i++)
-        {
-            full.AddRange(Enumerable.Repeat(knots[i], mults[i]));
-        }
-        var poles = new List<Point3D>();
-        for (int i = 0; i < spans + 3; i++)
-        {
-            double g = (full[i + 1] + full[i + 2] + full[i + 3]) / 3;
-            poles.Add(new Point3D(length * g, Math.Abs(g - 0.53) < width * 0.6 ? height : 0, 0));
-        }
-        return new BSplineCurve3D([.. poles], [.. knots], mults, 3);
+        int[] mults = [.. knots.Select((_, i) => i == 0 || i == knots.Count - 1 ? degree + 1 : 1)];
+        var flat = knots.SelectMany((k, i) => Enumerable.Repeat(k, mults[i])).ToList();
+        int count = flat.Count - degree - 1;
+        double[] greville = [.. Enumerable.Range(0, count).Select(i => Enumerable.Range(1, degree).Average(j => flat[i + j]))];
+        int raised = Array.IndexOf(greville, greville.MinBy(g => Math.Abs(g - 0.53)));
+        Point3D[] poles = [.. greville.Select((g, i) => new Point3D(length * g, i == raised ? height : 0, 0))];
+        return new BSplineCurve3D(poles, [.. knots], mults, degree);
     }
 
-    [Fact]
-    public void Healing_that_loses_a_narrow_bump_says_so()
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void Healing_that_loses_a_narrow_bump_says_so(int degree)
     {
-        // The review of f7c483590: an edge 10 long with a bump 0.1 high, approximated at 0.01 in at most four segments, lost
-        // its bump silently. Its approximation's measure now sees the bump, and the result warns with how far it is off
-        Edge edge = ShapeFactory.FromCurve(Bumped(0.002, 10, 0.1)).Value;
+        // The reviews of f7c483590 and 00656e80d: an edge 10 long with a bump 0.1 high, approximated at 0.01 in at most four
+        // segments, lost its bump silently, at degree 3 and then, past the sampled measure's breaks, at degree 5. Its
+        // approximation's deviation is now proved, and the result warns with how far it may be off
+        Edge edge = ShapeFactory.FromCurve(Bumped(degree, 0.002, 10, 0.1)).Value;
         Result<Built<Shape>> healed = Kerf.Healing.HealingOperations.ApproximateBSplines(edge,
             new Kerf.Healing.BSplineApproximationOptions { Tolerance3D = 0.01, MaxSegments = 4, MaxDegree = 9, CheckResult = false });
         Assert.True(healed.IsSuccess, healed.Error?.Message);
