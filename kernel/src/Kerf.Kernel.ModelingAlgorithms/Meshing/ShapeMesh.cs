@@ -268,6 +268,13 @@ public sealed class ShapeMesh
     /// <summary>The edges whose points couldn't be shared between their faces (<see cref="Mesher.PointsUnshared"/>).</summary>
     internal IReadOnlyList<Shape> UnsharedEdges { get; init; } = [];
 
+    /// <summary>
+    /// Kerf (decision 11307): how many faces' bounds on their distance from the surface weren't proven (sampled from
+    /// the surface's curvature, or not measured): a reader that relies on the deflection, as the classifier's winding
+    /// number does, reads a mesh only where this is 0.
+    /// </summary>
+    internal int UnprovenFaces { get; set; }
+
     /// <summary>The double-precision point of node <paramref name="node"/>.</summary>
     internal Point3D NodePoint(int node)
     {
