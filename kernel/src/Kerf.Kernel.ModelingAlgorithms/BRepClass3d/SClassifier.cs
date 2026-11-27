@@ -1010,9 +1010,264 @@ internal class SClassifier
         }
 
         // Lines that read and disagree leave the point undecided. Where none could be read at all (each through an edge
-        // before it crossed a face, or crossing none), nothing contradicts OCCT's reading of a point its lines all failed
-        // on, which is kept: faulty, OUT. Left, for the owner: such a point isn't decided, only not known to be wrong
-        return agreed.Count > 0 ? 5 : 1;
+        // before it crossed a face, or crossing none), the point is decided by the boundary nearest it
+        return agreed.Count > 0 ? 5 : ByNearestBoundary(solidExplorer.ExploredShape, p, tol);
+    }
+
+    // Kerf (decision 11307): a point classified by the solid's boundary nearest it, where no line could be read. Its
+    // nearest points over the faces (each face's distance proved, decision 10601) and, at each, the boundary's outward
+    // pseudo-normal: a face's own normal inside it; at an edge, the sum of its faces' normals there; at a vertex, its
+    // faces' normals there weighted by the angle each face makes at it (Bærentzen and Aanæs's angle-weighted
+    // pseudo-normal, whose sign against the offset to the point is the point's side for a closed, oriented boundary).
+    // Outward from all nearest points is OUT, inward from all IN, within the tolerance of the boundary ON; a nearest point
+    // whose distance isn't proved, a pseudo-normal square to the offset, or nearest points that disagree leave it undecided
+    internal static int ByNearestBoundary(in Shape solid, in Point3D p, double tol)
+    {
+        int state = ByPseudoNormal(solid, p, tol, out double least);
+        return state == 5 ? ByWindingNumber(solid, p, least) : state;
+    }
+
+    // Kerf (decision 11307): the generalised winding number of the solid's mesh about the point, where the pseudo-normals
+    // can't decide (a nearest point at a cone's apex, where no normal is): the sum of the solid angles its triangles,
+    // wound outwards, subtend at the point, over 4π, is 1 inside and 0 outside a closed boundary. The mesh is made with a
+    // deflection of a quarter of the point's distance from the boundary, so that its triangles can't pass the point, and
+    // only a mesh that says it keeps to it is read; a number not within a quarter of 0 or 1 leaves the point undecided
+    private static int ByWindingNumber(in Shape solid, in Point3D p, double distance)
+    {
+        double size = 0;
+        var box = new Box();
+        global::Kerf.Engine.Measurement.Bounds.Add(solid, ref box, false);
+        if (!box.IsVoid)
+        {
+            box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+            size = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+        }
+        if (!double.IsFinite(distance) || size <= 0 || distance < 1e-6 * size)
+        {
+            return 5;
+        }
+
+        Result<global::Kerf.Meshing.ShapeMesh> meshed = global::Kerf.Meshing.Mesher.Mesh(solid, new global::Kerf.Meshing.MeshOptions
+        {
+            LinearDeflection = distance / 4, AngularDeflection = 0.5, Relative = false, Parallel = false,
+        });
+        if (!meshed.TryGetValue(out global::Kerf.Meshing.ShapeMesh? mesh) || !meshed.IsSuccess
+            || meshed.Diagnostics.Any(d => d.Code == global::Kerf.Meshing.Mesher.DeflectionExceeded || d.Code == global::Kerf.Meshing.Mesher.FacesNotMeshed))
+        {
+            return 5;
+        }
+
+        Point3D[] points = mesh.GetPoints();
+        double total = 0;
+        foreach (var triangle in mesh.GetPointTriangles())
+        {
+            Vector3D a = new(p, points[triangle.A]), b = new(p, points[triangle.B]), c = new(p, points[triangle.C]);
+            double la = a.Magnitude, lb = b.Magnitude, lc = c.Magnitude;
+            // Van Oosterom and Strackee's solid angle of a triangle
+            double numerator = a.Dot(b.Crossed(c));
+            double denominator = la * lb * lc + a.Dot(b) * lc + b.Dot(c) * la + c.Dot(a) * lb;
+            total += 2 * Math.Atan2(numerator, denominator);
+        }
+
+        double winding = total / (4 * Math.PI);
+        return Math.Abs(winding - 1) < 0.25 ? 3 : Math.Abs(winding) < 0.25 ? 4 : 5;
+    }
+
+    private static int ByPseudoNormal(in Shape solid, in Point3D p, double tol, out double least)
+    {
+        var point = new global::Kerf.Engine.Construction.Api.MakeVertex(p).InternalVertex();
+        var edgeFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
+        Exploration.MapShapesAndAncestors(solid, ShapeType.Edge, ShapeType.Face, edgeFaces);
+        var vertexFaces = new IndexedMap<Shape, NCollection_List<Shape>>(ShapeHasher.Instance);
+        Exploration.MapShapesAndAncestors(solid, ShapeType.Vertex, ShapeType.Face, vertexFaces);
+
+        least = double.PositiveInfinity;
+        var nearest = new List<(Point3D Q, Vector3D Normal)>();
+        for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            var distance = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape(point, face);
+            if (!distance.IsDone || distance.SolutionCount == 0)
+            {
+                return 5;
+            }
+
+            double d = distance.Value();
+            if (distance.UnprovenBelow < d - Math.Max(tol, 1e-3 * d) && distance.UnprovenBelow < least)
+            {
+                // A face nearer than proved could hold the nearest point
+                return 5;
+            }
+
+            if (d > least + Math.Max(tol, 1e-9 * least))
+            {
+                continue;
+            }
+
+            if (d < least - Math.Max(tol, 1e-9 * least))
+            {
+                nearest.Clear();
+            }
+            least = Math.Min(least, d);
+            for (int i = 1; i <= distance.SolutionCount; i++)
+            {
+                Point3D q = distance.PointOnShape2(i);
+                Vector3D? normal = distance.SupportTypeShape2(i) switch
+                {
+                    global::Kerf.Engine.Measurement.Distance.SupportType.IsInFace => FaceNormal(distance, i, face),
+                    global::Kerf.Engine.Measurement.Distance.SupportType.IsOnEdge => EdgeNormal(ShapeCasts.Edge(distance.SupportOnShape2(i)), q, edgeFaces),
+                    _ => VertexNormal(ShapeCasts.Vertex(distance.SupportOnShape2(i)), vertexFaces),
+                };
+                if (normal is not { } n)
+                {
+                    return 5;
+                }
+                nearest.Add((q, n));
+            }
+        }
+
+        if (nearest.Count == 0)
+        {
+            return 5;
+        }
+
+        if (least <= tol)
+        {
+            return 2;
+        }
+
+        int state = 0;
+        foreach (var (q, normal) in nearest)
+        {
+            var offset = new Vector3D(q, p);
+            double side = offset.Dot(normal);
+            if (Math.Abs(side) <= 1e-9 * offset.Magnitude * normal.Magnitude)
+            {
+                return 5;
+            }
+
+            int here = side > 0 ? 4 : 3;
+            if (state != 0 && here != state)
+            {
+                return 5;
+            }
+            state = here;
+        }
+
+        return state;
+    }
+
+    // The face's outward normal, as the face is oriented in the solid, at (u, v); null where it vanishes
+    private static Vector3D? NormalAt(in Face face, double u, double v)
+    {
+        new FaceSurfaceAdaptor(face, false).D1(u, v, out _, out Vector3D du, out Vector3D dv);
+        Vector3D n = du.Crossed(dv);
+        if (n.Magnitude <= 1e-300)
+        {
+            return null;
+        }
+        n /= n.Magnitude;
+        return face.Orientation == Reversed ? -n : n;
+    }
+
+    private static Vector3D? FaceNormal(global::Kerf.Engine.Measurement.Distance.DistanceShapeShape distance, int i, in Face face)
+    {
+        distance.ParOnFaceS2(i, out double u, out double v);
+        return NormalAt(face, u, v);
+    }
+
+    // At an edge, the sum of the normals there of the faces meeting at it (each at its pcurve's point for the edge's)
+    private static Vector3D? EdgeNormal(in Edge edge, in Point3D q, IndexedMap<Shape, NCollection_List<Shape>> edgeFaces)
+    {
+        if (!edgeFaces.TryGetValue(edge, out NCollection_List<Shape>? faces) || faces.Extent() == 0)
+        {
+            return null;
+        }
+
+        Vector3D sum = new(0, 0, 0);
+        for (var it = new NCollection_List<Shape>.Iterator(faces); it.More(); it.Next())
+        {
+            Face face = ShapeCasts.Face(it.Value());
+            var ext = new ExtPS(q, new FaceSurfaceAdaptor(face, false), global::Kerf.Engine.Foundation.Precision.PConfusion(),
+                                global::Kerf.Engine.Foundation.Precision.PConfusion(), ExtFlag_MIN);
+            if (!ext.IsDone || ext.ExtCount == 0)
+            {
+                return null;
+            }
+
+            int best = 1;
+            for (int e = 2; e <= ext.ExtCount; e++)
+            {
+                if (ext.SquareDistance(e) < ext.SquareDistance(best))
+                {
+                    best = e;
+                }
+            }
+            ext.Point(best).Parameter(out double u, out double v);
+            if (NormalAt(face, u, v) is not { } n)
+            {
+                return null;
+            }
+            sum += n;
+        }
+
+        return sum.Magnitude > 1e-12 ? sum : null;
+    }
+
+    // At a vertex, the normals there of the faces meeting at it, each weighted by the angle between the face's two edges at
+    // the vertex
+    private static Vector3D? VertexNormal(in Vertex vertex, IndexedMap<Shape, NCollection_List<Shape>> vertexFaces)
+    {
+        if (!vertexFaces.TryGetValue(vertex, out NCollection_List<Shape>? faces) || faces.Extent() == 0)
+        {
+            return null;
+        }
+
+        Vector3D sum = new(0, 0, 0);
+        for (var it = new NCollection_List<Shape>.Iterator(faces); it.More(); it.Next())
+        {
+            Face face = ShapeCasts.Face(it.Value());
+            Point2D uv = global::Kerf.Engine.Topology.Brep.Tool.Parameters(vertex, face);
+            if (NormalAt(face, uv.X, uv.Y) is not { } n)
+            {
+                return null;
+            }
+
+            var tangents = new List<Vector3D>();
+            for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+            {
+                Edge edge = ShapeCasts.Edge(edges.Current());
+                if (global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+                Exploration.Vertices(edge, out Vertex first, out Vertex last);
+                bool atFirst = first.IsSame(vertex), atLast = last.IsSame(vertex);
+                if (!atFirst && !atLast)
+                {
+                    continue;
+                }
+
+                var curve = new EdgeCurveAdaptor(edge);
+                double t = global::Kerf.Engine.Topology.Brep.Tool.Parameter(vertex, edge);
+                curve.D1(t, out _, out Vector3D d1);
+                if (d1.Magnitude <= 1e-300)
+                {
+                    return null;
+                }
+                // Leaving the vertex along the edge
+                tangents.Add((atFirst ? d1 : -d1) / d1.Magnitude);
+            }
+
+            if (tangents.Count != 2)
+            {
+                return null;
+            }
+            double angle = Math.Acos(Math.Clamp(tangents[0].Dot(tangents[1]), -1, 1));
+            sum += n * angle;
+        }
+
+        return sum.Magnitude > 1e-12 ? sum : null;
     }
 
     private static void Trans(double parmin, ref TransitionOnCurve tran, ref int state)
