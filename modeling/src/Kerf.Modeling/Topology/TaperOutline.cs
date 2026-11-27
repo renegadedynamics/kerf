@@ -67,7 +67,7 @@ internal sealed partial class TaperOutline
     /// The outline of <paramref name="profile"/> tapered as <c>Solid.ExtrudeTaper</c> takes its arguments;
     /// <paramref name="face"/> is its index among the faces an <c>Extrude</c> was given, which its diagnostics carry.
     /// </summary>
-    public TaperOutline(Face profile, Vector3D direction, double taper, bool flipInner, int? face = null)
+    public TaperOutline(Face profile, Vector3D direction, double taper, bool flipInner, int? face = null, Rounding? rounding = null)
     {
         _face = face;
         _profile = profile;
@@ -83,6 +83,12 @@ internal sealed partial class TaperOutline
         _height = Math.Abs(direction.Dot(_plane.ZDir));
         _mitred = [.. _wires.Select(MitredOutline.Of)];
         var n = _wires.Count;
+        // A wire with corners rounded is followed exactly as any wire that isn't of lines and arcs alone, its rounds among
+        // its sides (decision 3226); one with none is tapered exactly as with sharp corners
+        _rounds = rounding is null ? new bool[]?[n] : RoundsFor(rounding);
+        for (int i = 0; i < n; i++)
+            if (_rounds[i] is not null)
+                _mitred[i] = null;
         (_corners, _areas, _quadratic, _perimeters) = (new int[n], new double[n], new bool[n], new double[n]);
         for (int i = 0; i < n; i++)
         {
@@ -104,7 +110,7 @@ internal sealed partial class TaperOutline
                 corners = [];
             }
             _corners[i] = corners.Count;
-            _quadratic[i] = corners.All(c => c.Straight);
+            _quadratic[i] = _rounds[i] is not null ? RoundedQuadratic(i) : corners.All(c => c.Straight);
             _areas[i] = Face.Make(_wires[i]).Area;
             _perimeters[i] = _wires[i].Length;
         }
@@ -690,7 +696,8 @@ internal sealed partial class TaperOutline
                       + "side is carried on past its end to meet the other (a line along itself, an arc round its circle, a free-form "
                       + $"curve round its end's circle of curvature), and the two curve away from each other: {Number(along)} along, "
                       + $"moved by {Number(Math.Abs(_far[i] * fraction))}, they no longer meet, so the taper has no sharp corner there. "
-                      + "A shorter extrusion or a smaller taper keeps it; drawn with the corner rounded, it may be tapered.";
+                      + "A shorter extrusion or a smaller taper keeps it; with rounded corners (ExtrudeOptions.TaperCorners = TaperCorners.Rounded), "
+                      + "the true offset, the corner is rounded about its vertex as it opens and may be tapered.";
         var error = Diagnostic.Error(ModelingDiagnostics.TaperCornerUnmet, message)
                               .WithValue(DiagnosticValue.Bound, along)
                               .WithShapes([(Shape)_profile]);

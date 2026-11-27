@@ -343,7 +343,9 @@ public static class ModelingDiagnostics
     /// end's circle of curvature), and the two curve away from each other so that, moved as far as the taper needs, they no
     /// longer meet: the taper's sharp corner isn't defined there: <c>modeling.taper-corner-unmet</c>. The message names the
     /// corner (its point on the profile) and the face; the error's <see cref="DiagnosticValue.Bound"/> is how far along the
-    /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead.
+    /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead unless asked:
+    /// with <see cref="TaperCorners.Rounded"/> (<see cref="Operations.ExtrudeOptions.TaperCorners"/>) such a corner is
+    /// rounded about its vertex, the true offset, and this isn't said.
     /// </summary>
     public static DiagnosticCode TaperCornerUnmet { get; } = new("modeling.taper-corner-unmet");
 

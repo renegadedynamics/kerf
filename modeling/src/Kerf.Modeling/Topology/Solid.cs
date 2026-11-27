@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kerf.Construction;
 using Kerf.Features;
 using Kerf.Healing;
@@ -290,6 +291,9 @@ public static partial class SolidExtensions
         /// lofted to its offset, saying why. <paramref name="flipInner"/> tapers holes the opposite way, for mould release.
         /// <paramref name="deviationLimit"/> is how far a taper's sides that aren't drafted may stray from the taper's and still be built,
         /// with the warning <see cref="ModelingDiagnostics.TaperApproximate"/> (<see cref="Operations.ExtrudeOptions.TaperDeviationLimit"/>).
+        /// <paramref name="corners"/> is how the outline's corners are made (<see cref="Operations.ExtrudeOptions.TaperCorners"/>):
+        /// sharp, or rounded where the taper opens them out, at <paramref name="roundedAt"/>, the profile's vertices to round,
+        /// or at every such corner where it is null or empty.
         /// </summary>
         /// <exception cref="ModelingException">
         /// The taper can't be built right: its profile's outline changes shape before the far end
@@ -298,11 +302,16 @@ public static partial class SolidExtensions
         /// (<see cref="ModelingDiagnostics.TaperInexact"/>). <see cref="Operations.Extrude(Shape, double, Operations.ExtrudeOptions?)"/>
         /// returns them as a failed result.
         /// </exception>
+        /// <exception cref="ArgumentException">Vertices to round are given with sharp corners, or one isn't a vertex of the profile.</exception>
         public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true,
-                                         double deviationLimit = Operations.ExtrudeOptions.DefaultTaperDeviationLimit) =>
-            double.IsFinite(deviationLimit) && deviationLimit >= 0
-                ? Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner, deviationLimit))
-                : throw new ArgumentOutOfRangeException(nameof(deviationLimit), deviationLimit, "A deviation limit must be a distance of zero or more.");
+                                         double deviationLimit = Operations.ExtrudeOptions.DefaultTaperDeviationLimit,
+                                         TaperCorners corners = TaperCorners.Sharp, IEnumerable<Vertex>? roundedAt = null)
+        {
+            if (!(double.IsFinite(deviationLimit) && deviationLimit >= 0))
+                throw new ArgumentOutOfRangeException(nameof(deviationLimit), deviationLimit, "A deviation limit must be a distance of zero or more.");
+            var rounding = SolidExtensions.TaperRounding(corners, roundedAt?.ToList() ?? [], [profile]);
+            return Failures.Doing(() => "tapered extrude", () => SolidExtensions.ExtrudeTaperCore(profile, direction, taper, flipInner, deviationLimit, rounding: rounding));
+        }
 
         /// <summary>
         /// A face extruded along <paramref name="direction"/> until it meets a surface of <paramref name="target"/>: the next
@@ -410,8 +419,32 @@ public static partial class SolidExtensions
     /// <see cref="ExtrudeTaper"/> of the face at <paramref name="index"/> among those an <c>Extrude</c> was given, its
     /// taper diagnostics carrying that index as their value <c>face</c> (decision 3215).
     /// </summary>
-    internal static Solid ExtrudeTaperOf(Face profile, Vector3D direction, double taper, double deviationLimit, int index) =>
-        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index));
+    internal static Solid ExtrudeTaperOf(Face profile, Vector3D direction, double taper, double deviationLimit, int index, TaperOutline.Rounding? rounding = null) =>
+        Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, true, deviationLimit, index, rounding: rounding));
+
+    /// <summary>
+    /// The corners a taper rounds, from <see cref="Operations.ExtrudeOptions.TaperCorners"/> and the vertices to round
+    /// (<paramref name="at"/>, empty for every corner the taper opens out), checked against the faces extruded: null for
+    /// sharp corners. Vertices given with sharp corners would round nothing, and one that isn't a vertex of any of
+    /// <paramref name="faces"/> would round nothing either, so each is refused.
+    /// </summary>
+    internal static TaperOutline.Rounding? TaperRounding(TaperCorners corners, IReadOnlyList<Vertex> at, IReadOnlyList<Face> faces)
+    {
+        if (!Enum.IsDefined(corners))
+            throw new ArgumentOutOfRangeException(nameof(corners), corners, "Corners are sharp or rounded.");
+        if (corners == TaperCorners.Sharp)
+            return at.Count == 0 ? null : throw new ArgumentException("Vertices to round were given with sharp corners, which round none: ask for TaperCorners.Rounded.", nameof(at));
+        var points = new List<Point3D>();
+        foreach (var vertex in at)
+        {
+            var point = vertex.Point;
+            if (!faces.Any(f => f.Vertices().Any(v => v.Point.DistanceTo(point) <= Constants.Tolerance)))
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"The vertex at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}) to round isn't a vertex of the profile extruded."), nameof(at));
+            points.Add(point);
+        }
+        return new TaperOutline.Rounding(points);
+    }
 
     /// <summary>
     /// <see cref="ExtrudeTaper"/> built only exactly, for a shell's inner wall (decision 3220): drafted, or every wire's sides
@@ -419,12 +452,12 @@ public static partial class SolidExtensions
     /// saying what changed; where it can't be built exactly, <see cref="TaperHollow.NotExact"/>; its warnings, if any, are
     /// the caller's to collect.
     /// </summary>
-    internal static Solid ExtrudeTaperExactly(Face profile, Vector3D direction, double taper, bool flipInner) =>
+    internal static Solid ExtrudeTaperExactly(Face profile, Vector3D direction, double taper, bool flipInner, TaperOutline.Rounding? rounding = null) =>
         Failures.Doing(() => "tapered extrude", () => ExtrudeTaperCore(profile, direction, taper, flipInner, Operations.ExtrudeOptions.DefaultTaperDeviationLimit,
-                                                                        exactOnly: true));
+                                                                        exactOnly: true, rounding: rounding));
 
     private static Solid ExtrudeTaperCore(Face profile, Vector3D direction, double taper, bool flipInner, double deviationLimit, int? index = null,
-                                          bool exactOnly = false, bool shortOfChange = false)
+                                          bool exactOnly = false, bool shortOfChange = false, TaperOutline.Rounding? rounding = null)
     {
         var pull = direction.Normalized();
         // A side split in two (two edges on one line to the tolerance, or on one circle, meeting smoothly) would be drafted
@@ -444,7 +477,7 @@ public static partial class SolidExtensions
 
         // The outline the sections follow: a taper past where it changes shape would be a solid crossing itself, so it
         // fails first, saying how far along (Swarf's request 32), as does one the kernel can't offset (31)
-        var outline = new TaperOutline(profile, direction, taper, flipInner, index);
+        var outline = new TaperOutline(profile, direction, taper, flipInner, index, rounding);
         if (outline.FirstShapeChange() is { } changes)
         {
             // The first change is the earlier of a wire's own and two wires meeting: each wire is checked alone, so where its
@@ -460,7 +493,7 @@ public static partial class SolidExtensions
                 var shorter = changes.Fraction * (1 - 1e-3);
                 try
                 {
-                    ExtrudeTaperCore(profile, shorter * direction, taper, flipInner, deviationLimit, index, exactOnly: true, shortOfChange: true);
+                    ExtrudeTaperCore(profile, shorter * direction, taper, flipInner, deviationLimit, index, exactOnly: true, shortOfChange: true, rounding: rounding);
                 }
                 catch (TaperHollow.PieceChanges earlier) when (earlier.Change.Failure.Error.Code == ModelingDiagnostics.TaperChangesShape && earlier.Meeting)
                 {
@@ -499,7 +532,9 @@ public static partial class SolidExtensions
         Solid? result = null;
         string? draftWrong = null;
         // Built only exactly, a profile with holes is ruled, each wire's solid its own, so where its wires meet is found
-        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone) && !(exactOnly && profileWires.Count > 1))
+        // (nor where a corner is rounded, which the draft would keep sharp: decision 3226)
+        if (alongNormal && sideFaces.All(s => s.Face.GeomType is GeomType.Plane or GeomType.Cylinder or GeomType.Cone) && !(exactOnly && profileWires.Count > 1)
+            && !outline.Rounded)
         {
             // Draft the sides about the plane of the profile, which keeps its size
             var center = profile.Center();
@@ -563,6 +598,9 @@ public static partial class SolidExtensions
                         // Built only exactly, a wire that would be lofted is refused (a shell's inner wall: decision 3220)
                         if (exactOnly)
                             throw new TaperHollow.NotExact($"its sides couldn't be ruled exactly, as {why.Message}");
+                        // A rounded wire isn't lofted: the loft's far end is the kernel's offset, with sharp corners (decision 3226)
+                        if (outline.RoundedWire(i))
+                            throw outline.Unroundable(i, why.Message);
                         // The loft, only as the fallback: why the sides weren't ruled is said wherever its figures are
                         ruled.Add(null);
                         unruled[i] = why.Message;

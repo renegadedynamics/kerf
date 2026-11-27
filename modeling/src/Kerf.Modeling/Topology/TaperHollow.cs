@@ -60,7 +60,13 @@ internal static class TaperHollow
     /// length, the taper (degrees, positive narrowing away from the profile) and whether its holes are flipped, and its two
     /// caps among its faces.
     /// </summary>
-    internal sealed record Taper(Face Profile, Vector3D Up, double Height, double Angle, bool FlipInner, Face Near, Face Far, bool HasHoles);
+    /// <remarks>
+    /// <see cref="Rounding"/> is the corners the taper rounds (decision 3226), each a cone from a vertex of the profile, or null
+    /// where none is: the taper is rebuilt and carried on with the same corners rounded, which a round's cone, being a
+    /// surface of the taper's slope too, keeps exact.
+    /// </remarks>
+    internal sealed record Taper(Face Profile, Vector3D Up, double Height, double Angle, bool FlipInner, Face Near, Face Far, bool HasHoles,
+                                 TaperOutline.Rounding? Rounding = null);
 
     // How closely a solid's faces must lie on the taper rebuilt from its cap to be taken for it: the ruled build's own fit
     private const double SameWithin = 1e-7;
@@ -115,7 +121,7 @@ internal static class TaperHollow
         {
             try
             {
-                rebuilt = SolidExtensions.ExtrudeTaperExactly(taper.Profile, taper.Height * taper.Up, taper.Angle, taper.FlipInner);
+                rebuilt = SolidExtensions.ExtrudeTaperExactly(taper.Profile, taper.Height * taper.Up, taper.Angle, taper.FlipInner, taper.Rounding);
             }
             catch (Exception e) when (e is ModelingException or NotExact or PieceChanges || Failures.IsKernelFailure(e))
             {
@@ -181,7 +187,19 @@ internal static class TaperHollow
         if (!flip && slopes.Skip(1).Any(s => Math.Sign(s) == Math.Sign(sine)))
             return null;
         var angle = Math.Asin(sine) / Constants.DegToRad;
-        return new Taper((Face)near.Reversed(), up, height, angle, flip, near, far, wires.Count > 1);
+        // Rounded corners (decision 3226): a wall that is a cone whose apex is a vertex of the near cap, the round the taper
+        // made about that vertex; the taper is rebuilt with those corners rounded
+        var size = Math.Max(1, near.Bounds().Diagonal);
+        var vertices = near.Vertices();
+        var apexes = new List<Point3D>();
+        // (a round's face is its two rulings from the apex and its arc at the far end, its apex's edge degenerate, so three
+        // edges and three vertices; an arc's cone has four edges, and a whole circle's two vertices and a seam)
+        foreach (var wall in walls.Where(w => w.GeomType == GeomType.Cone && w.Edges().Count == 3 && w.Vertices().Count == 3))
+            foreach (var apex in wall.Vertices())
+                if (vertices.Any(v => v.Point.DistanceTo(apex.Point) <= SameWithin * size))
+                    apexes.Add(apex.Point);
+        var rounding = apexes.Count > 0 ? new TaperOutline.Rounding(apexes) : null;
+        return new Taper((Face)near.Reversed(), up, height, angle, flip, near, far, wires.Count > 1, rounding);
     }
 
     /// <summary>
@@ -510,6 +528,9 @@ internal static class TaperHollow
                 // Smooth (a font's curves join within a millionth), or turning towards the solid's side: convex
                 if (Math.Abs(turn) <= 1e-6 && ta.Dot(tb) > 0 || turn * side > 0)
                     continue;
+                // A corner the taper rounds is smooth in the solid, its sides tangent to its cone (decision 3226)
+                if (taper.Rounding is { } rounded && rounded.At.Any(p => p.DistanceTo(a[^1]) <= SameWithin * Math.Max(1, taper.Profile.Bounds().Diagonal)))
+                    continue;
                 var straight = edges[k].GeomType == GeomType.Line && edges[(k + 1) % edges.Count].GeomType == GeomType.Line;
                 found.Add(new Concave(a[^1], (1.0 * side) * ta.Cross(up), (1.0 * side) * tb.Cross(up), straight));
             }
@@ -567,7 +588,7 @@ internal static class TaperHollow
                 Solid above;
                 try
                 {
-                    above = SolidExtensions.ExtrudeTaperExactly(taper.Profile, length * up, taper.Angle, taper.FlipInner);
+                    above = SolidExtensions.ExtrudeTaperExactly(taper.Profile, length * up, taper.Angle, taper.FlipInner, taper.Rounding);
                 }
                 catch (PieceChanges changed)
                 {
@@ -697,7 +718,8 @@ internal static class TaperHollow
         if (b > 0)
             pieces.Add(above);
         if (a < 0)
-            pieces.Add(SolidExtensions.ExtrudeTaperExactly((Face)profile.Reversed(), a * up, -angle, flip));
+            // (a corner rounded above the profile closes below it, the taper reversed, and is sharp there, as the true offset is)
+            pieces.Add(SolidExtensions.ExtrudeTaperExactly((Face)profile.Reversed(), a * up, -angle, flip, taper.Rounding));
         var region = pieces.Count == 1 ? pieces[0] : ShapeExtensions.BoolOp([pieces[0]], [pieces[1]], BooleanKind.Fuse);
         // Cut to [a, b] where it runs past: at a above the profile, at b below it, or at b short of the taper's own length
         var (cutBelow, cutAbove) = (a > 0, b < 0 || b > 0 && b < length);

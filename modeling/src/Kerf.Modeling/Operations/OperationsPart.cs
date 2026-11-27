@@ -182,6 +182,8 @@ public static partial class Operations
         if (normals.Count != faces.Count)
             throw new ArgumentException("A direction is needed to extrude a non-planar face.", nameof(options));
 
+        // The corners a taper rounds, the vertices named checked against the faces (decision 3226)
+        var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners, faces);
         var newSolids = new List<Shape>();
         for (int i = 0; i < faces.Count; i++)
         {
@@ -192,7 +194,7 @@ public static partial class Operations
                 {
                     newSolids.Add(taper == 0
                         ? Solid.Extrude(face, normal * a * sign)
-                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.TaperDeviationLimit, i));
+                        : SolidExtensions.ExtrudeTaperOf(face, normal * a * sign, taper, options.TaperDeviationLimit, i, rounding));
                 }
                 else
                 {

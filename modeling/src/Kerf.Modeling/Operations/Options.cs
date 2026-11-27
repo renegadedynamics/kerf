@@ -46,7 +46,8 @@ public static partial class Operations
         /// A taper angle in degrees: positive narrows the extrusion away from the face, negative widens it. The sides are
         /// drafted where they are planes, cylinders or cones, which keeps sharp corners sharp, and otherwise ruled exactly,
         /// each edge's side to its own offset (decision 3208), or lofted where they can't be. Only applied when extruding by
-        /// an amount. Each section is the face's outline moved in (or out) with sharp corners, so a taper past where that
+        /// an amount. Each section is the face's outline moved in (or out) with sharp corners (or rounded where they open,
+        /// with <see cref="TaperCorners"/>), so a taper past where that
         /// changes the outline's shape fails, as does a solid further from the taper than
         /// <see cref="TaperDeviationLimit"/> (<see cref="ModelingDiagnostics.TaperChangesShape"/>,
         /// <see cref="ModelingDiagnostics.TaperInexact"/>).
@@ -77,6 +78,21 @@ public static partial class Operations
         /// within 1e-7, so the limit now judges the loft a wire falls back on.
         /// </summary>
         public const double DefaultTaperDeviationLimit = 0.05;
+
+        /// <summary>
+        /// How a taper makes its outline's corners: <see cref="Kerf.Modeling.TaperCorners.Sharp"/> by default, or
+        /// <see cref="Kerf.Modeling.TaperCorners.Rounded"/>, the true offset, which rounds each corner the taper opens out
+        /// about the profile's vertex, so no side is carried on past its end there and such a corner never fails
+        /// <see cref="ModelingDiagnostics.TaperCornerUnmet"/>. A corner the taper closes stays sharp either way.
+        /// </summary>
+        public TaperCorners TaperCorners { get; init; }
+
+        /// <summary>
+        /// With <see cref="TaperCorners"/> rounded, the profile's vertices whose corners are rounded; empty (the default),
+        /// every corner the taper opens out. A vertex is matched by its point, within Kerf.Modeling's tolerance. One that
+        /// isn't a vertex of a face extruded is refused, as is a list given with sharp corners, which would round nothing.
+        /// </summary>
+        public ImmutableArray<Vertex> RoundedCorners { get; init; } = [];
 
         /// <summary>Remove extraneous internal structure.</summary>
         public bool Clean { get; init; } = true;

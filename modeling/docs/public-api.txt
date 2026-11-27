@@ -1096,6 +1096,8 @@ public sealed record Kerf.Modeling.Operations.ChamferOptions : IEquatable<Operat
 public sealed record Kerf.Modeling.Operations.ExtrudeOptions : IEquatable<Operations.ExtrudeOptions>
   public ExtrudeOptions()
   public const double DefaultTaperDeviationLimit = 0.05
+  public ImmutableArray<Vertex> RoundedCorners { get; init; }
+  public TaperCorners TaperCorners { get; init; }
   public Vector3D? Direction { get; init; }
   public bool Both { get; init; }
   public bool Clean { get; init; }
@@ -1789,7 +1791,7 @@ public static class Kerf.Modeling.SolidExtensions
   public static Solid Extrude(Face obj, Vector3D direction)
   public static Solid ExtrudeLinearWithRotation(IShape2D section, Point3D center, Vector3D normal, double angle)
   public static Solid ExtrudeLinearWithRotation(Wire section, Point3D center, Vector3D normal, double angle, IEnumerable<Wire>? innerWires = default)
-  public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true, double deviationLimit = 0.05)
+  public static Solid ExtrudeTaper(Face profile, Vector3D direction, double taper, bool flipInner = true, double deviationLimit = 0.05, TaperCorners corners = TaperCorners.Sharp, IEnumerable<Vertex>? roundedAt = default)
   public static Solid ExtrudeUntil(Face profile, Shape target, Vector3D direction, Until until = Until.Next)
   public static Solid FromBoundingBox(BoundingBox box)
   public static Solid FromBoundingBox(OrientedBoundBox box)
@@ -1859,6 +1861,9 @@ public readonly record struct Kerf.Modeling.Tangent : IEquatable<Tangent>
 public class Kerf.Modeling.TangentArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public TangentArc(IEnumerable<Point3D> points, Vector3D tangent, bool tangentFromFirst = true)
   public TangentArc(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true)
+public enum Kerf.Modeling.TaperCorners
+  Sharp = 0
+  Rounded = 1
 public class Kerf.Modeling.Text : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public Text(string txt, double fontSize, string font = "Arial", string? fontPath = default, FontStyle fontStyle = FontStyle.Regular, (TextAlign Horizontal, TextAlign Vertical)? textAlign = default, Alignment? align = default, IShape1D? path = default, double positionOnPath = 0, double? singleLineWidth = default, double rotation = 0)
   public (TextAlign Horizontal, TextAlign Vertical) TextAlign { get; }

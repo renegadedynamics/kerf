@@ -43,9 +43,21 @@ internal sealed partial class TaperOutline
         var sides = SidesOf(_wires[i]);
         var n = sides.Count;
         var (starts, ends) = (new double[n], new double[n]);
+        var curves = new List<(Func<double, int, CurveDerivatives>, double, double)>();
+        var rounds = RoundedWire(i) ? _rounds[i] : null;
         for (int k = 0; k < n; k++)
         {
             var (a, b) = (sides[k], sides[(k + 1) % n]);
+            // A rounded corner (decision 3226): the sides end at the vertex, and between them the points s from it, the arc
+            // about it of radius |s| from the one's normal to the other's, worked out here from the vertex and the two
+            // normals alone
+            if (rounds?[k] == true && s != 0)
+            {
+                (ends[k], starts[(k + 1) % n]) = (a.EndParameter, b.StartParameter);
+                curves.Add(RoundOf(a.At(a.EndParameter).P, Math.Sign(s) * a.NormalAt(a.EndParameter), a.Tangent(a.EndParameter),
+                                   Math.Sign(s) * b.NormalAt(b.StartParameter), Math.Abs(s)));
+                continue;
+            }
             var (ta, tb) = (a.Tangent(a.EndParameter), b.Tangent(b.StartParameter));
             if (Math.Abs(ta.Cross(tb)) <= SmoothJoin && ta.Dot(tb) > 0)
             {
@@ -56,7 +68,6 @@ internal sealed partial class TaperOutline
                 return null;
             (ends[k], starts[(k + 1) % n]) = found;
         }
-        var curves = new List<(Func<double, int, CurveDerivatives>, double, double)>();
         for (int k = 0; k < n; k++)
         {
             var side = sides[k];
@@ -86,6 +97,23 @@ internal sealed partial class TaperOutline
             curves.Add((Curve, lo, hi));
         }
         return new Reference(curves);
+    }
+
+    // The arc about `vertex` of radius r from the unit direction `from` to `to`, turning first towards `across` (the side's
+    // tangent as the wire runs, square to `from`), by its angle
+    private static (Func<double, int, CurveDerivatives>, double, double) RoundOf(Flat vertex, Flat from, Flat across, Flat to, double r)
+    {
+        var turn = Math.Atan2(to.Dot(across), to.Dot(from));
+        CurveDerivatives Curve(double t, int order)
+        {
+            var (c, sn) = (Math.Cos(t), Math.Sin(t));
+            var radial = c * from + sn * across;
+            var along = c * across - sn * from;
+            var p = vertex + r * radial;
+            return new CurveDerivatives(Math.Min(order, 2), new Point3D(p.X, p.Y, 0), new Vector3D(r * along.X, r * along.Y, 0),
+                                        new Vector3D(-r * radial.X, -r * radial.Y, 0));
+        }
+        return (Curve, 0, turn);
     }
 
     // Where a's offset by s meets b's, nearest their shared vertex: the parameters on each, or null if they don't meet
