@@ -60,10 +60,11 @@ public class ThreadFitDistanceTests
         Assert.True(measured.IsSuccess, fit.ToString());
         Assert.Empty(measured.Diagnostics);
         DistanceResult result = measured.Value;
-        // The least, proved: within a millionth of the reference (it is within 2e-9), and the allowance the solids' twice the
-        // model's tolerance, not the thousandth of the gap it was
+        // The least, proved: within a millionth of the reference (it is within 2.6e-8), and the allowance the solids' twice the
+        // model's tolerance, not the thousandth of the gap it was; with a chamfered tip, where the least may be reached on the
+        // chamfer's section edges, the distance they keep from their flank, proved (4.6e-6 at M5 in step)
         Assert.True(Math.Abs(result.Value - reference) <= 1e-6, $"{fit}: {result.Value} against {reference}");
-        Assert.InRange(result.Allowance, 0, 1e-6);
+        Assert.InRange(result.Allowance, 0, ends ? 1e-5 : 1e-6);
         // Swarf's hand figure, which takes the flanks for planes at the radius where the least is: first order, so within 1e-5
         Assert.True(Math.Abs(result.Value - fit.Hand(radius)) <= 1e-5, $"{fit}: {result.Value} against the hand figure {fit.Hand(radius)}");
     }
