@@ -489,13 +489,14 @@ is the same sub-shape, never one derived from itself. Nothing is guessed from th
 say what it made something from (a fillet's new corners, the edge where two of its rounds meet, a shape joined on with no
 record), the answer
 is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list. A moved copy's
-sub-shapes, and the pieces of an edge a step splits, are sub-shapes of their own: in a box joined with its copy moved
-beside it, a round on the copy's edge isn't derived from the box's edge. Asked of the copy alone, the copy's edge is
-the box's edge moved, so a sketch moved into place and extruded is still asked about as the sketch; asked about a whole
-edge a cut later split, a round on either piece is found. An answer is given only where the history proves it: asked
+sub-shapes, and the pieces of an edge a step splits, are sub-shapes of their own. Asked of an object that holds the copy
+(a box joined with its copy moved beside it), a round on the copy's edge is the copy's, not derived from the box's edge.
+Asked of an object made before the copy (the box itself), the copy's edge is the box's edge moved, so the round is found,
+as a pattern's copy's would be, and a sketch moved into place and extruded is asked about as the sketch. Asked about a
+whole edge a cut later split, a round on either piece is found. An answer is given only where the history proves it: asked
 about one piece of a face split after something was made from the whole (a boss's section circle, a slot cut across the
-top later), or where the same object is given twice, the answer is `modeling.derivation-ambiguous`, never one chosen. A
-pattern's copy is derived from what it copies; a moved copy beside its original isn't. A sketch made by
+top later), where the same object is given twice, or asked of a part moved as a whole about what was made from it
+unmoved, the answer is `modeling.derivation-ambiguous`, never one chosen. A sketch made by
 `MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived from this edge
 of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of each section.
 

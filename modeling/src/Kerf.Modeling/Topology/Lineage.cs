@@ -22,43 +22,24 @@ internal sealed class HistoryStep
     }
 
     // What few steps have, in one field: the step this is a later part of (a HistoryStep), what a copying step's copies copy
-    // (a CopySource), for the move of an object whose sub-shapes are all its step's own, that step and the move's mark
-    // (a Move), or, for a step given a copy beside its original, the moves that made the copies (Besides). A step is never
-    // more than one
+    // (a CopySource), or, for the move of an object whose sub-shapes are all its step's own, that step, what it was made
+    // through and the move's mark (a Move). A step is never more than one
     private object? _more;
 
-    // The moves whose copies a step was given beside their originals (decision 32716, round 5)
-    private sealed record Besides(ImmutableArray<Mark> Marks);
+    /// <summary>A move step's step and what the object moved was made through: its keys are the step's, refined by its mark (decision 32716).</summary>
+    // Its mark is the move step itself, with no index (Mark), made when read, so the record holds no copy of it
+    internal sealed record Move(HistoryStep Of, ImmutableArray<HistoryStep> Ancestors);
 
     /// <summary>
-    /// The moves whose copies this step was given beside their originals (a box and its moved copy joined): there, and in
-    /// everything made from it, the copy and the original are two sub-shapes, and neither stands for the other.
+    /// The step keying the sub-shapes of <paramref name="of"/>'s object moved, which all its step made, the object made
+    /// through <paramref name="ancestors"/>.
     /// </summary>
-    internal ImmutableArray<Mark> Beside => More is Besides b ? b.Marks : [];
-
-    /// <summary>Notes the moves whose copies this step was given beside their originals, once, as it is made.</summary>
-    internal void GivenBeside(ImmutableArray<Mark> marks)
-    {
-        while (true)
-        {
-            var had = _more;
-            if (More is not null)
-                throw new InvalidOperationException("A step given copies beside their originals is no later part, move or copying step.");
-            var next = had is CreditSet own ? new OwnAnd(own, new Besides(marks)) : (object)new Besides(marks);
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _more, next, had), had))
-                return;
-        }
-    }
-
-    /// <summary>A move step's step and mark: its keys are the step's, refined by the mark (decision 32716, round 4).</summary>
-    internal sealed record Move(HistoryStep Of, Mark Mark);
-
-    /// <summary>The step keying the sub-shapes of <paramref name="of"/>'s object moved, which all its step made.</summary>
-    internal static HistoryStep MoveOf(HistoryStep of)
+    internal static HistoryStep MoveOf(HistoryStep of, ImmutableArray<HistoryStep> ancestors)
     {
         // The move step itself is its mark's token: no object of its own
         var move = new HistoryStep(of.Name, null);
-        move._more = new Move(of, new Mark(move, 0, false));
+        // Made through its own step alone, as a primitive is: that step says so, and no array is held for it
+        move._more = new Move(of, ancestors.Length == 1 && ReferenceEquals(ancestors[0], of) ? default : ancestors);
         return move;
     }
 
@@ -86,8 +67,8 @@ internal sealed class HistoryStep
         while (true)
         {
             var had = _more;
-            if (More is HistoryStep or Move or Besides)
-                throw new InvalidOperationException("A later part, a move or a join of a step copies nothing.");
+            if (More is HistoryStep or Move)
+                throw new InvalidOperationException("A later part or a move of a step copies nothing.");
             if (More is CopySource)
                 return;
             var next = had is CreditSet own ? new OwnAnd(own, source) : (object)source;
@@ -835,7 +816,7 @@ internal sealed class Lineage
     {
         if (!_uniform || _entries is not null || _rare is not null)
             return null;
-        var move = HistoryStep.MoveOf(BornAsHere);
+        var move = HistoryStep.MoveOf(BornAsHere, Ancestors);
         return new Lineage(Step, Ancestors.Add(move), uniform: true, null, _result, null, null, Gaps, bornAs: move);
     }
 
@@ -1013,7 +994,7 @@ internal sealed class Lineage
         var generated = new Dictionary<Shape, List<Credit?>>(ShapeComparer.Same);
         // And, for how each was derived, every input sub-shape that named it: whether kept or rebuilt into it (and not
         // consumed), and the input it came from (an operand of a Boolean)
-        var sources = new Dictionary<Shape, List<Source>>(ShapeComparer.Same);
+        var sources = new Dictionary<Shape, Named>(ShapeComparer.Same);
         bool tookUnknown = false;
         var unknownDerivation = Derivation.Unknown(step, ancestors);
         var unknownHere = Credit.Unknown(step, unknownDerivation);
@@ -1085,8 +1066,8 @@ internal sealed class Lineage
         // How many of the result's sub-shapes each input sub-shape is kept or rebuilt as: more than one is a split
         Dictionary<Shape, int>? images = null;
         foreach (var list in sources.Values)
-            foreach (var source in list)
-                if (source.Same)
+            for (int n = 0; n < list.Count; n++)
+                if (list[n] is { Same: true } source)
                 {
                     images ??= new Dictionary<Shape, int>(ShapeComparer.Same);
                     images[source.Sub] = images.GetValueOrDefault(source.Sub) + 1;
@@ -1132,10 +1113,11 @@ internal sealed class Lineage
             if (credit is null && sub.Type == ShapeType.Solid && !consumeAll)
                 credit = Credit.Unrecorded(step);
 
-            var derived = DerivationOf(sub, sources.TryGetValue(sub, out var named) ? named : null);
-            if (copied is not null && named is not null && named.Any(n => n.Same) && !named.Any(n => n.Unknown))
+            Named? named = sources.TryGetValue(sub, out var namedHere) ? namedHere : null;
+            var derived = DerivationOf(sub, named);
+            if (copied is not null && named is { AnySame: true, AnyUnknown: false } copiedFrom)
             {
-                var same = named.Where(n => n.Same).Select(n => n.Credit).ToList();
+                var same = copiedFrom.All.Where(n => n.Same).Select(n => n.Credit).ToList();
                 var keys0 = same.SelectMany(c => Keys(c)).Distinct().ToImmutableArray();
                 if (keys0.Length > 0 && (copied[i] = keys0.Length == 1 ? copiedPacker.Pack(keys0[0]) : BornElse) == BornElse)
                     (copiedApart ??= [])[i] = keys0;
@@ -1146,8 +1128,8 @@ internal sealed class Lineage
             derivs[i] = derived;
             bornKeys[i] = BornKeys(named, carriedCredit ? credit : null, i);
             fresh[i] = derived is not null && derived.IsRecorded && !ReferenceEquals(derived, unknownDerivation)
-                       && named is not null && !named.Any(n => n.Same) && rule != CreditRule.CopyAll;
-            kept[i] = named is not null && named.Any(n => n.Same);
+                       && named is { AnySame: false } && rule != CreditRule.CopyAll;
+            kept[i] = named is { AnySame: true };
         }
 
         // An edge the step made and named nowhere, where it bounds exactly two faces, one the step made from what the record
@@ -1265,17 +1247,26 @@ internal sealed class Lineage
         // Where a result sub-shape was first: the keys of what it is the same sub-shape as, or of the credit it carries
         // A source split into several pieces here refines each piece's keys by a mark of its own (decision 32716, round 4), so
         // the pieces are told apart from here on, through every step that keeps them
-        ImmutableArray<SubKey> BornKeys(List<Source>? named, Credit? carriedFrom, int at)
+        ImmutableArray<SubKey> BornKeys(Named? named, Credit? carriedFrom, int at)
         {
             if (rule == CreditRule.CopyAll)
                 return default;
-            var same = named?.Where(s => s.Same).ToList();
-            if (same is { Count: > 0 })
+            if (named is { AnySame: true } list)
             {
+                // Nearly always one, kept or rebuilt as one: its keys as they are
+                if (list.Count == 1 && !(list.First.Sub.Type != ShapeType.Solid && images is not null && images.TryGetValue(list.First.Sub, out int one) && one > 1))
+                    return Keys(list.First.Credit);
                 CopyPath? piece = null;
                 var all = new List<SubKey>();
-                foreach (var s in same)
+                int sameCount = 0;
+                Credit? onlySame = null;
+                for (int n = 0; n < list.Count; n++)
                 {
+                    var s = list[n];
+                    if (!s.Same)
+                        continue;
+                    sameCount++;
+                    onlySame = s.Credit;
                     // A solid's pieces aren't told apart: what is derived from, and asked about, is vertices, edges and faces
                     bool split = s.Sub.Type != ShapeType.Solid && images is not null && images.TryGetValue(s.Sub, out int count) && count > 1;
                     if (split)
@@ -1287,7 +1278,7 @@ internal sealed class Lineage
                             all.Add(k);
                     }
                 }
-                return same.Count == 1 && piece is null ? Keys(same[0].Credit) : [.. all];
+                return sameCount == 1 && piece is null ? Keys(onlySame!) : [.. all];
             }
             return carriedFrom is null ? default : Keys(carriedFrom);
         }
@@ -1298,33 +1289,42 @@ internal sealed class Lineage
 
         void AddSource(Shape key, Source source)
         {
-            if (!sources.TryGetValue(key, out var list))
-                sources[key] = list = [];
-            if (!list.Any(s => s.Sub.IsSame(source.Sub)))
+            ref var list = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(sources, key, out bool had);
+            if (!had)
+                list = new Named(source);
+            else if (!list.Has(source.Sub))
                 list.Add(source);
         }
 
         // How a result sub-shape was derived: kept or rebuilt from what the step didn't consume, it is the same sub-shape and
         // keeps its derivation; a copy, from what it copies; else from every input sub-shape that named it, or unrecorded
-        Derivation? DerivationOf(Shape sub, List<Source>? named)
+        Derivation? DerivationOf(Shape sub, Named? maybe)
         {
-            if (named is null)
+            if (maybe is not { } named)
                 return unrecorded;
-            if (rule != CreditRule.CopyAll && named.Any(s => s.Same))
-                return Derivations.Merged([.. named.Where(s => s.Same).Select(s => s.Credit)]);
-            if (named.Any(s => s.Unknown))
+            if (rule != CreditRule.CopyAll && named.AnySame)
+            {
+                if (named.Count == 1)
+                    return named.First.Credit.Derived;
+                return Derivations.Merged([.. named.All.Where(s => s.Same).Select(s => s.Credit)]);
+            }
+            if (named.AnyUnknown)
                 return unknownDerivation;
             // A copy: worked out from its key when asked, from what MirrorCopies says it copies
-            if (rule == CreditRule.CopyAll && named.Any(s => s.Same))
+            if (rule == CreditRule.CopyAll && named.AnySame)
                 return null;
-            var parents = named.Where(s => rule != CreditRule.CopyAll || s.Same).ToList();
             // Where faces or edges of two inputs meet (a Boolean's section edge, from a face of each): an intersection. Not
             // where the step consumed what it joins (a loft's edge between its sections' corners) or copies it
-            bool meet = rule is CreditRule.Carry or CreditRule.ConsumeBrought && sub.Type is ShapeType.Edge or ShapeType.Vertex
-                        && parents.Select(s => s.Operand).Distinct().Skip(1).Any();
-            var links = ImmutableArray.CreateBuilder<ParentLink>();
-            foreach (var s in parents)
+            bool twoInputs = false;
+            for (int n = 1; n < named.Count; n++)
+                twoInputs |= named[n].Operand != named.First.Operand;
+            bool meet = rule is CreditRule.Carry or CreditRule.ConsumeBrought && sub.Type is ShapeType.Edge or ShapeType.Vertex && twoInputs;
+            var links = ImmutableArray.CreateBuilder<ParentLink>(named.Count);
+            for (int n = 0; n < named.Count; n++)
             {
+                var s = named[n];
+                if (rule == CreditRule.CopyAll && !s.Same)
+                    continue;
                 var kind = s.Sub.Type == sub.Type ? DerivationKind.OfItsKind : meet ? DerivationKind.Intersection : DerivationKind.OfAnotherKind;
                 if (s.Credit.Born.IsDefault)
                     throw new InvalidOperationException("A lineage was worked out from credits read without their keys.");
@@ -1359,6 +1359,52 @@ internal sealed class Lineage
     // lineage), whether it was kept or rebuilt into it (so is the same sub-shape, consumed or not), which input it came from,
     // and whether that has no lineage
     private readonly record struct Source(Shape Sub, Credit Credit, bool Same, int Operand, bool Unknown);
+
+    // The input sub-shapes that named a result sub-shape: nearly always one, held inline, so a step's lineage builds no list
+    // for each of its sub-shapes (decision 32718)
+    private struct Named(Source first)
+    {
+        public readonly Source First = first;
+        private List<Source>? _more;
+
+        public readonly int Count => _more is null ? 1 : 1 + _more.Count;
+
+        public readonly Source this[int i] => i == 0 ? First : _more![i - 1];
+
+        public readonly IEnumerable<Source> All => _more is null ? [First] : [First, .. _more];
+
+        public readonly bool AnySame
+        {
+            get
+            {
+                for (int i = 0; i < Count; i++)
+                    if (this[i].Same)
+                        return true;
+                return false;
+            }
+        }
+
+        public readonly bool AnyUnknown
+        {
+            get
+            {
+                for (int i = 0; i < Count; i++)
+                    if (this[i].Unknown)
+                        return true;
+                return false;
+            }
+        }
+
+        public readonly bool Has(Shape sub)
+        {
+            for (int i = 0; i < Count; i++)
+                if (this[i].Sub.IsSame(sub))
+                    return true;
+            return false;
+        }
+
+        public void Add(Source source) => (_more ??= new List<Source>(1)).Add(source);
+    }
 
     // Where each sub-shape was first, packed into as few bits an entry as this lineage's keys need: the place of the key's
     // step among the ancestors and its index, as one number, with the two sentinels below them. A part's history keeps one

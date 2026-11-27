@@ -36,15 +36,37 @@ public enum DerivationKind
 }
 
 /// <summary>
-/// One refinement of a sub-shape's identity (decision 32716, round 4): a move or transformation of an object that may be used
-/// beside the original (<c>Pos * a</c>, <c>part.Mirror(plane)</c>), whose sub-shapes are then copies of the original's, or a
-/// split of a sub-shape into pieces by a step (an edge a slot cut in two). A value: a move's token is an object of its own,
-/// one for every sub-shape the move made; a piece's is the step that split it, with the piece's place in its result.
+/// One refinement of a sub-shape's identity (decision 32716): a move or transformation of an object that may be used beside
+/// the original (<c>Pos * a</c>, <c>part.Mirror(plane)</c>), whose sub-shapes are then copies of the original's, or a split of
+/// a sub-shape into pieces by a step (an edge a slot cut in two). A value: a move's token is its own, one for every sub-shape
+/// the move made, and says what the object moved was made through; a piece's is the step that split it, with the piece's
+/// place in its result.
 /// </summary>
 internal readonly record struct Mark(object Token, int Index, bool IsPiece)
 {
-    /// <summary>A move's mark: a token of its own.</summary>
-    public static Mark Moved() => new(new object(), 0, false);
+    /// <summary>
+    /// The mark of a move of an object made through <paramref name="ancestors"/>: its token that array, which the object's
+    /// lineage already holds, so a move costs no object of its own, told from other moves of the same object by a number of
+    /// its own (one of 2^31 made in a process, more than any part is moved).
+    /// </summary>
+    public static Mark Moved(ImmutableArray<HistoryStep> ancestors) =>
+        // An object made through one step (a primitive) is that step's: the step stands for the array
+        new(ancestors.Length == 1 ? ancestors[0] : System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsArray(ancestors) ?? [],
+            Interlocked.Increment(ref s_moves), false);
+
+    private static int s_moves;
+
+    /// <summary>
+    /// Whether this is a move of what was made through <paramref name="step"/>: of an object whose history holds it, so what
+    /// it moved came from that step's result, moved on the way from it (decision 32716, round 6).
+    /// </summary>
+    public bool Moves(HistoryStep step) => !IsPiece && Token switch
+    {
+        HistoryStep[] ancestors => Array.IndexOf(ancestors, step) >= 0,
+        HistoryStep { Moving: { } move } => move.Ancestors.IsDefault ? ReferenceEquals(move.Of, step) : move.Ancestors.Contains(step),
+        HistoryStep only => ReferenceEquals(only, step),
+        _ => false,
+    };
 
     /// <summary>The mark of the piece at <paramref name="index"/> of <paramref name="step"/>'s result: no object of its own.</summary>
     public static Mark PieceOf(HistoryStep step, int index) => new(step, index, true);
@@ -109,7 +131,7 @@ internal readonly record struct SubKey(HistoryStep Step, int Index, CopyPath? Pa
         if (Step.Moving is not { } move)
             return this;
         var inner = new SubKey(move.Of, Index).Normal();
-        return new SubKey(inner.Step, inner.Index, CopyPath.Joined(CopyPath.Then(inner.Path, move.Mark), Path));
+        return new SubKey(inner.Step, inner.Index, CopyPath.Joined(CopyPath.Then(inner.Path, new Mark(Step, 0, false)), Path));
     }
 }
 

@@ -15,8 +15,9 @@
   from it. Where an operation didn't say what it made something from, the answer is the new failure
   `modeling.derivation-unrecorded` (`ModelingDiagnostics.DerivationUnrecorded`) carrying it, never a guess: a fillet's,
   chamfer's, offset's, shell's or draft's new vertices and the edges between two of its new faces, a 2D fillet's arcs.
-  A moved copy's sub-shapes and the pieces of a split edge are sub-shapes of their own, told apart from their originals
-  wherever both are in the object asked about, and traced back through the move where only the copy is. An answer is
+  A moved copy's sub-shapes and the pieces of a split edge are sub-shapes of their own: asked of an object that holds the
+  copy they are the copy's, and asked of one made before the copy they are the original's moved, as a pattern's copies
+  are. An answer is
   given only where the history proves it; where a sub-shape asked about might be a parent but isn't proved to be (a piece
   of a face split after something was made from the whole, the same object given twice), the answer is the new failure
   `modeling.derivation-ambiguous` (`ModelingDiagnostics.DerivationAmbiguous`), never one of them chosen.
