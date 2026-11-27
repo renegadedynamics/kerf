@@ -65,4 +65,38 @@ public class InexactFitWarningTests
 
         Assert.True(worst < 1e-6, $"{worst} off");
     }
+    // The review of f7c483590's narrow bump: a cubic B-spline along x, `length` long, with a bump `height` high and `width`
+    // (as a share of its parameter) wide at a parameter of 0.53, its poles at the Greville abscissae
+    private static BSplineCurve3D Bumped(double width, double length, double height)
+    {
+        var knots = Enumerable.Range(0, 41).Select(i => i / 40.0)
+            .Concat([0.53 - width, 0.53 - width / 2, 0.53, 0.53 + width / 2, 0.53 + width]).Distinct().Order().ToList();
+        int spans = knots.Count - 1;
+        int[] mults = [.. knots.Select((_, i) => i == 0 || i == spans ? 4 : 1)];
+        var full = new List<double>();
+        for (int i = 0; i < knots.Count; i++)
+        {
+            full.AddRange(Enumerable.Repeat(knots[i], mults[i]));
+        }
+        var poles = new List<Point3D>();
+        for (int i = 0; i < spans + 3; i++)
+        {
+            double g = (full[i + 1] + full[i + 2] + full[i + 3]) / 3;
+            poles.Add(new Point3D(length * g, Math.Abs(g - 0.53) < width * 0.6 ? height : 0, 0));
+        }
+        return new BSplineCurve3D([.. poles], [.. knots], mults, 3);
+    }
+
+    [Fact]
+    public void Healing_that_loses_a_narrow_bump_says_so()
+    {
+        // The review of f7c483590: an edge 10 long with a bump 0.1 high, approximated at 0.01 in at most four segments, lost
+        // its bump silently. Its approximation's measure now sees the bump, and the result warns with how far it is off
+        Edge edge = ShapeFactory.FromCurve(Bumped(0.002, 10, 0.1)).Value;
+        Result<Built<Shape>> healed = Kerf.Healing.HealingOperations.ApproximateBSplines(edge,
+            new Kerf.Healing.BSplineApproximationOptions { Tolerance3D = 0.01, MaxSegments = 4, MaxDegree = 9, CheckResult = false });
+        Assert.True(healed.IsSuccess, healed.Error?.Message);
+        Diagnostic warning = Assert.Single(healed.Diagnostics, d => d.Code == GeometryOperations.ConversionInexact);
+        Assert.True(warning.TryGetValue("largest", out double largest) && largest > 0.05);
+    }
 }

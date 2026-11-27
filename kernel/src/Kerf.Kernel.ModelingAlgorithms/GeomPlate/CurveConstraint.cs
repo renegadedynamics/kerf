@@ -287,11 +287,13 @@ internal class CurveConstraint : Transient
                                                      _tolU, _tolV, continuity, maxDegree, maxSeg);
             c2d = appr.Curve();
             // Kerf (decision 11306): kept whatever its error, as OCCT does (a projection has no exact form); past its
-            // tolerances in the surface's parameters, measured, the operation says so, as a share of them
+            // tolerances in the surface's parameters, measured, the operation says so: the coordinate further past its own, its
+            // error and tolerance in the surface's parameters
             if (c2d is not null && !appr.IsWithin)
             {
-                InexactFits.Report(Math.Max(appr.MaxError2dU() / Math.Max(_tolU, 1e-300), appr.MaxError2dV() / Math.Max(_tolV, 1e-300)), 1,
-                                   "a curve on a surface (as a share of its tolerance in the surface's parameters)");
+                bool inU = appr.MaxError2dU() / Math.Max(_tolU, 1e-300) >= appr.MaxError2dV() / Math.Max(_tolV, 1e-300);
+                InexactFits.Report(inU ? appr.MaxError2dU() : appr.MaxError2dV(), inU ? _tolU : _tolV,
+                                   inU ? "a curve on a surface, in the surface's u parameter" : "a curve on a surface, in the surface's v parameter");
             }
             return c2d;
         }

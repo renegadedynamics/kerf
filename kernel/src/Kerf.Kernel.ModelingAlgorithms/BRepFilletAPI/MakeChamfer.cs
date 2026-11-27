@@ -26,7 +26,7 @@ internal class MakeChamfer : LocalOperation
     private readonly ChBuilder _builder;
 
     /// <summary>Kerf (decision 11306): the corner filling furthest from its edges past their tolerance, or null.</summary>
-    internal (double Largest, double Tolerance)? CornerStrays => _builder.CornerStrays;
+    internal (double Largest, double Tolerance, bool Measured)? CornerStrays => _builder.CornerStrays;
     private readonly HashSet<Shape> _map = new(ShapeHasher.Instance);
 
     //=================================================================================================

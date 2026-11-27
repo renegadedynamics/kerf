@@ -728,10 +728,13 @@ public static class FilletOperations
 
     // The warnings for the fillet's creases past the angular tolerance, each with its edge in the result
     // Kerf (decision 11306): the warning for a corner's filling kept further from its edges than their tolerance
-    private static Diagnostic CornerWarning((double Largest, double Tolerance) strays) =>
-        Diagnostic.Warning(global::Kerf.Geometry.GeometryOperations.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+    private static Diagnostic CornerWarning((double Largest, double Tolerance, bool Measured) strays) => strays.Measured
+        ? Diagnostic.Warning(global::Kerf.Geometry.GeometryOperations.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"A corner's filling is up to {strays.Largest:G3} from the edges it meets, past their tolerance of {strays.Tolerance:G3}: OCCT's filling, kept, there being no exact form."))
-            .WithValue("largest", strays.Largest).WithValue("tolerance", strays.Tolerance);
+            .WithValue("largest", strays.Largest).WithValue("tolerance", strays.Tolerance)
+        : Diagnostic.Warning(global::Kerf.Geometry.GeometryOperations.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"A corner's filling couldn't be confirmed within {strays.Tolerance:G3} of the edges it meets: a point of an edge has no nearest point on it that could be found. OCCT's filling, kept."))
+            .WithValue("tolerance", strays.Tolerance);
 
     internal static ImmutableArray<Diagnostic> Creased(MakeFillet fillet, Func<Shape> made)
     {

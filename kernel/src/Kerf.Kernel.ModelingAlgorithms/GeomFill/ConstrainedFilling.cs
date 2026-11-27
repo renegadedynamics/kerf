@@ -1150,14 +1150,16 @@ internal class ConstrainedFilling
     /// tolerance, or null where every boundary is within: the surface is kept whatever its approximation's error, as OCCT
     /// keeps it, and its user says so where the filling is kept in what it makes.
     /// </summary>
-    internal (double Largest, double Tolerance)? Strays { get; private set; }
+    internal (double Largest, double Tolerance, bool Measured)? Strays { get; private set; }
 
-    // Kerf (decision 11306): the surface measured against its constraints, each boundary's points' distance from it at
-    // its ends and seven points between
+    // Kerf (decision 11306): the surface measured against its constraints by the approximators' shared measure
+    // (FitDeviation.Sample): each boundary's points' distance from the surface at 33 points along it and eight between each
+    // two; a point whose foot isn't found leaves the boundary unmeasured, said as unconfirmed, never as within
     private void MeasureAgainstBoundaries()
     {
         var surface = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(_surf!);
         double worst = 0, tolerance = 0, ratio = 0;
+        bool measured = true;
         for (int i = 0; i < 4; i++)
         {
             Boundary bound = _ptch!.Bound(i);
@@ -1167,14 +1169,15 @@ internal class ConstrainedFilling
             }
 
             bound.Bounds(out double first, out double last);
-            for (int k = 0; k <= 8; k++)
+            double allowed = Max(bound.Tol3d(), global::Kerf.Engine.Foundation.Precision.Confusion());
+            var measure = global::Kerf.Engine.Geometry.Conversion.FitDeviation.Sample(Enumerable.Range(0, 33).Select(k => first + (last - first) * k / 32), t =>
             {
-                Point3D p = bound.Value(first + (last - first) * k / 8);
+                Point3D p = bound.Value(t);
                 var ext = new global::Kerf.Engine.Extrema.ExtPS(p, surface, global::Kerf.Engine.Foundation.Precision.PConfusion(),
                                                                global::Kerf.Engine.Foundation.Precision.PConfusion(), global::Kerf.Engine.Extrema.ExtFlag.ExtFlag_MIN);
                 if (!ext.IsDone || ext.ExtCount == 0)
                 {
-                    continue;
+                    return null;
                 }
 
                 double d = double.PositiveInfinity;
@@ -1182,16 +1185,20 @@ internal class ConstrainedFilling
                 {
                     d = Min(d, Math.Sqrt(ext.SquareDistance(e)));
                 }
-
-                double allowed = Max(bound.Tol3d(), global::Kerf.Engine.Foundation.Precision.Confusion());
-                if (d > allowed && d / allowed > ratio)
-                {
-                    (worst, tolerance, ratio) = (d, allowed, d / allowed);
-                }
+                return d;
+            });
+            measured &= measure.Complete;
+            if (measure.Largest > allowed && measure.Largest / allowed > ratio)
+            {
+                (worst, tolerance, ratio) = (measure.Largest, allowed, measure.Largest / allowed);
+            }
+            else if (!measure.Complete && ratio == 0)
+            {
+                tolerance = allowed;
             }
         }
 
-        Strays = ratio > 0 ? (worst, tolerance) : null;
+        Strays = ratio > 0 || !measured ? (worst, tolerance, measured) : null;
     }
 
     private bool CheckTgte(int i)

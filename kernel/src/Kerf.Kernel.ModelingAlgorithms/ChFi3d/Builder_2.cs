@@ -33,12 +33,15 @@ internal partial class FilletBuilderBase
     /// Kerf (decision 11306): the corner filling furthest from its edges past their tolerance, of those this builder has
     /// kept, as its figure and the tolerance, or null: for the fillet or chamfer that keeps the builder's result to warn of.
     /// </summary>
-    internal (double Largest, double Tolerance)? CornerStrays { get; private set; }
+    internal (double Largest, double Tolerance, bool Measured)? CornerStrays { get; private set; }
 
     // Kerf (decision 11306): a corner filling kept, noted where it strays past its edges' tolerance
     internal void NoteFilling(global::Kerf.Engine.Construction.Surfaces.ConstrainedFilling filling)
     {
-        if (filling.Strays is { } strays && (CornerStrays is not { } worst || strays.Largest / strays.Tolerance > worst.Largest / worst.Tolerance))
+        // The worst: unmeasured before measured, then furthest past its tolerance as a share of it
+        if (filling.Strays is { } strays
+            && (CornerStrays is not { } worst || (!strays.Measured && worst.Measured)
+                || (strays.Measured == worst.Measured && strays.Largest / strays.Tolerance > worst.Largest / worst.Tolerance)))
         {
             CornerStrays = strays;
         }

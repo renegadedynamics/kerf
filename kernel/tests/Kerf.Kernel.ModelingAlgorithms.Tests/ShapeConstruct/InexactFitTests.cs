@@ -130,4 +130,39 @@ public class InexactFitTests
         Assert.Equal(64, fits.Recorded.Count);
         Assert.Equal(0.002 + 63 * 1e-6, fits.Recorded.Largest, 15);
     }
+    // The review of f7c483590's narrow bump: a cubic B-spline along x, `length` long, with a bump `height` high and `width`
+    // (as a share of its parameter) wide at a parameter of 0.53, its poles at the Greville abscissae
+    private static BSplineCurve3D Bumped(double width, double length, double height)
+    {
+        var knots = Enumerable.Range(0, 41).Select(i => i / 40.0)
+            .Concat([0.53 - width, 0.53 - width / 2, 0.53, 0.53 + width / 2, 0.53 + width]).Distinct().Order().ToList();
+        int spans = knots.Count - 1;
+        int[] mults = [.. knots.Select((_, i) => i == 0 || i == spans ? 4 : 1)];
+        var full = new List<double>();
+        for (int i = 0; i < knots.Count; i++)
+        {
+            full.AddRange(Enumerable.Repeat(knots[i], mults[i]));
+        }
+        var poles = new List<Point3D>();
+        for (int i = 0; i < spans + 3; i++)
+        {
+            double g = (full[i + 1] + full[i + 2] + full[i + 3]) / 3;
+            poles.Add(new Point3D(length * g, Math.Abs(g - 0.53) < width * 0.6 ? height : 0, 0));
+        }
+        return new BSplineCurve3D([.. poles], [.. knots], mults, 3);
+    }
+
+    [Theory]
+    [InlineData(0.002)]
+    [InlineData(0.0005)]
+    public void A_narrow_bump_between_the_fits_knots_is_measured(double width)
+    {
+        // One span of the fit over the whole curve: its knots and eight points between them missed the bump, so the
+        // deviation said 7.15e-5, within 1e-3, of a fit 0.01 off. The source's own breaks are measured too now
+        BSplineCurve3D curve = Bumped(width, 1, 0.01);
+        var approx = new ApproxCurve(curve, 1e-3, C2, 10, 9);
+        Assert.True(approx.HasResult);
+        Assert.False(approx.IsWithin);
+        Assert.InRange(approx.Deviation, 0.009, 0.011);
+    }
 }
