@@ -382,8 +382,9 @@ What each operation records:
 - **`Mirror`**: nothing new. Each face is one of the input's mirrored, which `History.Modified` gives.
 - **A tapered `Extrude`, `Sweep` of a face, `Thicken`**: as an extrusion, the walls and the far end are new, the face
   they started from isn't.
-- **`Offset` with openings (a shell)**: the walls offset inside (or outside) and the rounds between them are new; the
-  walls it keeps, the rim round each opening and the pieces left of an edge between two openings aren't.
+- **`Offset` with openings (a shell)**: the walls offset inside (or outside) and the rounds between them are new, and so,
+  outwards, is the rim round each opening, which lies beside it; the walls it keeps, the rim round each opening inwards
+  (the opening trimmed) and the pieces left of an edge between two openings aren't.
 
 These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
 must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
@@ -417,8 +418,9 @@ combined it:
 - **A face made from one of its own kind** (an offset face) is the step's where the face it was made from is still in
   the result, and stands for that face where it is gone; edges and vertices alike. So **a solid's `Offset`** keeps each
   face its maker's, moved out, and makes the rounds at its edges and corners; **a shell** keeps the walls it doesn't open,
-  and the rim round an opening (the opening trimmed), their makers', and makes its walls offset from them, with their
-  edges and corners: inwards, the inner walls and floor; outwards, the outer walls and the rounds between them. That is
+  and, inwards, the rim round an opening (the opening trimmed), their makers', and makes its walls offset from them, with their
+  edges and corners: inwards, the inner walls and floor; outwards, the outer walls, the rounds between them and the rim
+  round each opening, which lies beside the opening and is derived from it. That is
   what `Select.Last` gives on the shell itself.
 - **Join and intersect** make only what they truly create, whichever operand is which: `plate + boss` and
   `boss + plate` credit the same faces to the boss.

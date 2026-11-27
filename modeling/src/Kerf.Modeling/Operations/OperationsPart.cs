@@ -390,7 +390,9 @@ public static partial class Operations
         // and the loft keeps the record from nothing it always had
         if (record is not null && !record.KeepsAllOf(new[] { faces[0], faces[^1] }.Distinct().Select(f => (Shape)f), newSolid, everyPiece: true))
             record = null;
-        return (Part)new Part([newSolid]).MadeBy(record ?? ModelHistory.FromHistory(newSolid.History?.ToHistory()), CreditRule.ConsumeAll, "Loft");
+        // Dropped: as before, a cleaned loft's record starts from nothing, and an unclean one has none
+        record ??= clean ? ModelHistory.FromHistory(newSolid.History?.ToHistory()) : null;
+        return (Part)new Part([newSolid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
     }
 
     // A loft's record (decision 32719): the kernel's answers for each section's edges and vertices (the sides each edge's

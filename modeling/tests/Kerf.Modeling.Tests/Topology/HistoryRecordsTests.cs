@@ -56,10 +56,11 @@ public class HistoryRecordsTests
         var box = new Box(20, 20, 20);
         var shell = Ops.Offset(box, 2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
         // The box's five faces kept inside, five offset outside, the rim, and a round at each of the 8 edges and 4 corners
-        // that the five faces outside meet at below the rim
+        // that the five faces outside meet at below the rim. The rim lies beside the opening, not on it, so it is new too
+        // (the owner's ruling, decision 32715)
         Assert.Equal(23, shell.Faces().Count);
-        Assert.Equal(5 + 8 + 4, shell.Faces(Select.New).Value.Count);
-        Assert.DoesNotContain(shell.Faces(Select.New).Value, f => Inner(f) && f.GeomType == GeomType.Plane);
+        Assert.Equal(5 + 8 + 4 + 1, shell.Faces(Select.New).Value.Count);
+        Assert.DoesNotContain(shell.Faces(Select.New).Value, f => Inner(f) && f.GeomType == GeomType.Plane && !Near(f.Center().Z, 10));
     }
 
     [Fact]
@@ -98,21 +99,47 @@ public class HistoryRecordsTests
     }
 
     [Fact]
-    public void AShellOutwardsMakesItsOuterWallsAndRoundsAndTheRimIsTheBoxs()
+    public void AShellOutwardsMakesItsOuterWallsRoundsAndRim()
     {
         // Outwards, the box's five faces are kept inside and the shell's walls are offset from them outside: the shell's
-        // (rule B), with the rounds at the 8 edges and 4 corners below the rim, 17 as Select.Last says. The rim is what OCCT
-        // calls the opening modified, and the opening is gone, so it keeps the box as maker (decision 32715)
+        // (rule B), with the rounds at the 8 edges and 4 corners below the rim. The rim lies wholly beside the opening, and
+        // the owner ruled it the shell's, derived from the opening, an exception to rule B keyed on the shell growing
+        // outwards (decision 32715): 18, as Select.Last says
         var box = new Box(20, 20, 20);
-        var shell = Ops.Offset(box, 2, new Ops.OffsetOptions { Openings = [box.Faces().Single(f => Near(f.Center().Z, 10))] }).Value;
+        var top = box.Faces().Single(f => Near(f.Center().Z, 10));
+        var shell = Ops.Offset(box, 2, new Ops.OffsetOptions { Openings = [top] }).Value;
         var own = shell.FacesMadeBy(shell).Value;
-        Assert.Equal(17, own.Count);
-        Assert.Equal(17, shell.Faces(Select.Last).Value.Count);
+        Assert.Equal(18, own.Count);
+        var rim = Assert.Single(own, f => Near(f.Center().Z, 10));
+        Assert.Equal(18, shell.Faces(Select.Last).Value.Count);
         var boxes = shell.FacesMadeBy(box).Value;
-        Assert.Equal(6, boxes.Count);
-        Assert.Single(boxes, f => Near(f.Center().Z, 10));
-        // With what it generated, all of it: the outer walls from its faces, the rounds from its edges and corners
-        Assert.Equal(6 + 17, shell.FacesMadeBy(box, MadeByIncluding.Generated).Value.Count);
+        Assert.Equal(5, boxes.Count);
+        Assert.DoesNotContain(boxes, f => Near(f.Center().Z, 10));
+        // With what it generated, all of it: the outer walls from its faces, the rim from its top, the rounds from its edges
+        // and corners
+        Assert.Equal(5 + 18, shell.FacesMadeBy(box, MadeByIncluding.Generated).Value.Count);
+        // And the rim is derived from the box's top, of its own kind
+        var fromTop = shell.FacesDerivedFrom([top], box, directly: true).Value;
+        Assert.Contains(fromTop, f => f.IsSame(rim));
+        Assert.True(top.AsShape().IsSame(Assert.Single(shell.ParentsOf(rim, box, DerivationKind.OfItsKind).Value)));
+    }
+
+    [Fact]
+    public void AShellOutwardsWithASideOpenMakesTheBandRoundIt()
+    {
+        // The +X side open, shelled 2 mm outwards: the band round the opening, in its plane, is the shell's and derived from
+        // the side; inwards, the band is the side trimmed, and stays the box's
+        var box = new Box(20, 20, 20);
+        var side = box.Faces().Single(f => Near(f.Center().X, 10));
+        var outwards = Ops.Offset(box, 2, new Ops.OffsetOptions { Openings = [side] }).Value;
+        var band = Assert.Single(outwards.Faces(), f => f.GeomType == GeomType.Plane && Near(f.Center().X, 10));
+        Assert.Contains(outwards.FacesMadeBy(outwards).Value, f => f.IsSame(band));
+        Assert.DoesNotContain(outwards.FacesMadeBy(box).Value, f => f.IsSame(band));
+        Assert.Contains(outwards.FacesDerivedFrom([side], box, directly: true).Value, f => f.IsSame(band));
+        var inwards = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [side] }).Value;
+        var inBand = Assert.Single(inwards.Faces(), f => f.GeomType == GeomType.Plane && Near(f.Center().X, 10));
+        Assert.Contains(inwards.FacesMadeBy(box).Value, f => f.IsSame(inBand));
+        Assert.DoesNotContain(inwards.FacesDerivedFrom([side], box).Value, f => f.IsSame(inBand));
     }
 
     [Fact]

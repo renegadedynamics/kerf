@@ -190,10 +190,12 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <param name="history">The operation's record, or null if it recorded nothing.</param>
     /// <param name="rule">How the operation's inputs are credited.</param>
     /// <param name="name">The operation, for messages: "Join", "Fillet".</param>
-    internal ModelShape MadeBy(ModelHistory? history, CreditRule rule, string name)
+    /// <param name="madeFromGone">Input sub-shapes whose own kind the step generated, and whose images are its own though
+    /// they are gone from the result: an outward shell's openings (the owner's exception to rule B, decision 32715).</param>
+    internal ModelShape MadeBy(ModelHistory? history, CreditRule rule, string name, IEnumerable<Shape>? madeFromGone = null)
     {
         var copy = WithRecord(history);
-        copy._lineage = LineageOf(copy, history, rule, new HistoryStep(name));
+        copy._lineage = LineageOf(copy, history, rule, new HistoryStep(name), madeFromGone);
         return copy;
     }
 
@@ -222,7 +224,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     }
 
     /// <summary>The lineage of an object an operation made, from its record and the inputs brought into the open log.</summary>
-    private static Lineage LineageOf(ModelShape made, ModelHistory? record, CreditRule rule, HistoryStep step)
+    private static Lineage LineageOf(ModelShape made, ModelHistory? record, CreditRule rule, HistoryStep step, IEnumerable<Shape>? madeFromGone = null)
     {
         var inputs = HistoryLog.Current?.Inputs ?? [];
         var ancestors = ImmutableArray<HistoryStep>.Empty;
@@ -266,7 +268,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             }
         }
         bool given = inputs.Count > 0 || record.Before.Count + record.Brought.Count > 0;
-        return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps, given);
+        return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps, given,
+                          madeFromGone: madeFromGone);
     }
 
     /// <summary>A sub-shape of this object where its history and lineage recorded it: moved back if the object has moved since.</summary>

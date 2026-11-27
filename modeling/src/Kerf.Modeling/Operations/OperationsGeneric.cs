@@ -667,8 +667,15 @@ public static partial class Operations
                 record = null;
         }
         // A solid's offset rebuilds its faces, which stay their makers' as their sources are gone; a shell's walls offset from
-        // the walls it keeps are its own (rule B), and the rim of an opening, the opening trimmed, stays its maker's
-        return OfInputDimension(objectList, made).MadeBy(record, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset");
+        // the walls it keeps are its own (rule B). Inwards, the rim of an opening is the opening trimmed and stays its maker's;
+        // outwards, the rim (or the band round a side opening) lies beside the opening, not on it, and the owner ruled it the
+        // shell's, derived from the opening (27 November 2026): an exception to rule B, keyed on the direction, never the
+        // geometry (decision 32715)
+        bool outwards = openingList.Count > 0 && amount > 0;
+        if (outwards && record is not null)
+            record = record.GeneratingInsteadOfModifying([.. openingList.Select(f => (Shape)f)]);
+        return OfInputDimension(objectList, made).MadeBy(record, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset",
+                                                         outwards ? openingList.Select(f => (Shape)f) : null);
     }
 
     /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, OffsetOptions?)"/>

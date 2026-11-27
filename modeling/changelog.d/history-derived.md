@@ -7,8 +7,9 @@
   made from is still in the result, and stands for it, keeping its maker, where that is gone. So `FacesMadeBy(shell)` on
   a box shelled inwards with its top open gives the 5 inner walls and floor, where it gave none, matching `Select.Last`;
   the box keeps its 6 faces (the walls kept and the rim), 11 with `MadeByIncluding.Generated`; and the inner edges and
-  corners are the shell's. Outwards, the shell makes its outer walls and the rounds between them. A solid's `Offset` is
-  unchanged.
+  corners are the shell's. Outwards, the shell makes its outer walls, the rounds between them, and the rim round each
+  opening, which lies beside the opening and is derived from it (the owner's exception to rule B for outward shells),
+  so `Select.New` counts the rim too. A solid's `Offset` is unchanged.
 - **What each new face, edge and vertex was derived from: `FacesDerivedFrom`, `EdgesDerivedFrom`,
   `VerticesDerivedFrom` and `ParentsOf`** (the owner's K-26; decision 32716). New public API on every object
   (`ModelShape`), and the new `DerivationKind` (`OfItsKind`, `OfAnotherKind`, `Intersection`). Each new sub-shape keeps,

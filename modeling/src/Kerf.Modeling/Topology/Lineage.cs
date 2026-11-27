@@ -888,10 +888,13 @@ internal sealed class Lineage
     /// <param name="gaps">The gaps of the inputs' lineages.</param>
     /// <param name="given">Whether the step was given anything with a lineage, so what it names nowhere is unrecorded.</param>
     /// <param name="bornAs">The step a sub-shape whose identity starts here is keyed by, if not <paramref name="step"/>.</param>
+    /// <param name="madeFromGone">Input sub-shapes whose images of their own kind are the step's though the sub-shapes are gone
+    /// from the result (an outward shell's openings: the owner's exception to rule B, decision 32715).</param>
     public static Lineage Of(HistoryStep step, ImmutableArray<HistoryStep> ancestors, ModelHistory record, Shape result,
                              Func<Shape, Credit?> creditOf, CreditRule rule, ImmutableArray<HistoryStep> gaps, bool given = true,
-                             HistoryStep? bornAs = null)
+                             HistoryStep? bornAs = null, IEnumerable<Shape>? madeFromGone = null)
     {
+        var exceptions = madeFromGone is null ? null : new HashSet<Shape>(madeFromGone, ShapeComparer.Same);
         bornAs ??= step;
         ancestors = ancestors.IsDefault ? [step] : ancestors.Contains(step) ? ancestors : ancestors.Add(step);
         // What the operation brought in and consumed: a cut's tool, or all of it. A sub-shape the tool shares with the
@@ -960,7 +963,7 @@ internal sealed class Lineage
                         // gone (a solid's offset) it stands for its source, and is carried as if modified (the owner's rule
                         // B, 27 November 2026)
                         if (!consumeAll)
-                            Add(made.Type == sub.Type && !StillThere(sub) ? carried : generated, made, credit);
+                            Add(made.Type == sub.Type && !StillThere(sub) && exceptions?.Contains(sub) != true ? carried : generated, made, credit);
                         AddSource(made, new Source(sub, from, Same: false, operand, read is null));
                     }
             }

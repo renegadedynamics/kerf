@@ -422,6 +422,27 @@ public sealed class ModelHistory
         return AddingGenerated(added);
     }
 
+    /// <summary>
+    /// This record with what it says each of <paramref name="sources"/> was modified into said as generated from it instead:
+    /// for an operation whose result there lies wholly beside the source rather than being it trimmed (an outward shell's
+    /// rim round an opening, decision 32715). Rebuilt with the removals first, as <see cref="AddingGenerated"/> is.
+    /// </summary>
+    internal ModelHistory GeneratingInsteadOfModifying(IReadOnlyCollection<Shape> sources)
+    {
+        var from = new HashSet<Shape>(sources, ShapeComparer.Same);
+        var entries = _wrapped.Entries.ToList();
+        var turned = entries.Where(e => e.Kind == ShapeHistoryKind.Modified && from.Contains(e.Initial))
+                            .Select(e => new ShapeHistoryEntry(e.Initial, ShapeHistoryKind.Generated, e.Results)).ToList();
+        if (turned.Count == 0)
+            return this;
+        var ordered = entries.Where(e => e.Kind == ShapeHistoryKind.Removed)
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Modified && !from.Contains(e.Initial)))
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
+            .Concat(turned)
+            .Concat(sources.Where(IsSupportedType).Select(s => new ShapeHistoryEntry(s, ShapeHistoryKind.Removed, [])));
+        return new ModelHistory(ShapeHistory.Create(ordered), Before, Brought);
+    }
+
     /// <summary>This record extended with the operation that came after it.</summary>
     public ModelHistory Merge(ModelHistory? later)
     {
