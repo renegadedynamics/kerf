@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -64,7 +65,9 @@ internal static class TaperHollow
     /// a side of the one slope, and the taper of the one cap to the other, rebuilt exactly, lying on the solid's faces within
     /// 1e-7, face for face. Only a taper along its profile's normal is recognised.
     /// </summary>
-    internal static Taper? Recognise(Solid solid)
+    internal static Taper? Recognise(Solid solid) => Recognise(solid, rebuild: true);
+
+    private static Taper? Recognise(Solid solid, bool rebuild)
     {
         var faces = solid.Faces();
         if (faces.Count < 3)
@@ -87,9 +90,34 @@ internal static class TaperHollow
         // The cap whose edges are the simpler curves first: a ruled taper's far edges are its near ones' offsets, fitted
         // (both would serve, but the profile's own curves are exact); then the larger, so the taper narrows from it
         foreach (var (near, far, up, height) in candidates.OrderBy(c => Complexity(c.Near)).ThenByDescending(c => c.Near.Area))
-            if (Recognise(solid, faces, near, far, up, height) is { } taper)
+            if (Candidate(solid, faces, near, far, up, height) is { } taper && (!rebuild || IsRebuilt(solid, taper)))
                 return taper;
         return null;
+    }
+
+    /// <summary>
+    /// The taper <paramref name="solid"/> looks to be, by its caps and the slope of its sides, not yet confirmed: the shell
+    /// confirms it against the taper it carries on for its inside (<see cref="LiesOn"/>), which spans the taper's length,
+    /// rather than build the taper again on its own.
+    /// </summary>
+    internal static Taper? Candidate(Solid solid) => Recognise(solid, rebuild: false);
+
+    // Whether the taper rebuilt from its cap, on its own, is the solid face for face
+    private static bool IsRebuilt(Solid solid, Taper taper)
+    {
+        Solid rebuilt;
+        using (Warnings.CaptureForResult())
+        {
+            try
+            {
+                rebuilt = SolidExtensions.ExtrudeTaperExactly(taper.Profile, taper.Height * taper.Up, taper.Angle, taper.FlipInner);
+            }
+            catch (Exception e) when (e is ModelingException or NotExact or PieceChanges || Failures.IsKernelFailure(e))
+            {
+                return false;
+            }
+        }
+        return SameSolid(solid, rebuilt);
     }
 
     // How many poles a cap's edges hold: a line or circle counts one
@@ -97,7 +125,7 @@ internal static class TaperHollow
         cap.Edges().Sum(e => e.TryGetCurve(out var curve, out _) && curve is BSplineCurve3D spline ? spline.Poles.Count
                              : curve is BezierCurve3D bezier ? bezier.Poles.Count : 1);
 
-    private static Taper? Recognise(Solid solid, ShapeList<Face> faces, Face near, Face far, Vector3D up, double height)
+    private static Taper? Candidate(Solid solid, ShapeList<Face> faces, Face near, Face far, Vector3D up, double height)
     {
         var walls = faces.Where(f => !f.IsSame(near) && !f.IsSame(far)).ToList();
         // The slope of the side on each of the profile's wires, by the side its first edge makes: positive where it leans
@@ -148,23 +176,62 @@ internal static class TaperHollow
         if (!flip && slopes.Skip(1).Any(s => Math.Sign(s) == Math.Sign(sine)))
             return null;
         var angle = Math.Asin(sine) / Constants.DegToRad;
-        var profile = (Face)near.Reversed();
-        // Rebuilt from the cap, exactly; the solid must lie on it, face for face
-        Solid rebuilt;
-        using (Warnings.CaptureForResult())
+        return new Taper((Face)near.Reversed(), up, height, angle, flip, near, far, wires.Count > 1);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="solid"/> is <paramref name="taper"/>, judged against <paramref name="longer"/>, the same taper
+    /// built exactly to its length or beyond: its near caps the same, each of its sides lying on a side of the longer one
+    /// (one each, as many as there are), and its far cap's edges on those sides, each within 1e-7 of the size. A solid whose
+    /// faces all lie on the taper's sides and caps, bounded where the taper's are, is the taper.
+    /// </summary>
+    internal static bool LiesOn(Solid solid, Taper taper, Solid longer)
+    {
+        var size = Math.Max(1, solid.Bounds().Diagonal);
+        var within = SameWithin * size;
+        bool IsCap(Face f) => f.GeomType == GeomType.Plane && Math.Abs(f.NormalAt().Normalized().Dot(taper.Up)) > 1 - 1e-12;
+        var ourWalls = solid.Faces().Where(f => !f.IsSame(taper.Near) && !f.IsSame(taper.Far)).ToList();
+        var theirFaces = longer.Faces();
+        var theirWalls = theirFaces.Where(f => !IsCap(f)).ToList();
+        if (ourWalls.Count != theirWalls.Count)
+            return false;
+        // The near caps: the same face of the profile's plane
+        var theirNear = theirFaces.Where(IsCap).MinBy(f => (f.Center() - taper.Profile.Center()).Dot(taper.Up) is var h ? Math.Abs(h) : 0);
+        if (!(Math.Abs(theirNear.Area - taper.Near.Area) <= 3 * TopoUtil.Measured.Tolerance * Math.Max(1, taper.Near.Area))
+            || Points(taper.Near).Any(p => !(theirNear.DistanceTo(p) <= within)))
+            return false;
+        var used = new bool[theirWalls.Count];
+        foreach (var wall in ourWalls)
         {
-            try
-            {
-                rebuilt = SolidExtensions.ExtrudeTaperExactly(profile, height * up, angle, flip);
-            }
-            catch (Exception e) when (e is ModelingException or NotExact or PieceChanges || Failures.IsKernelFailure(e))
-            {
-                return null;
-            }
+            var points = Points(wall);
+            var match = -1;
+            for (int k = 0; k < theirWalls.Count && match < 0; k++)
+                if (!used[k] && theirWalls[k].GeomType == wall.GeomType && points.All(p => theirWalls[k].DistanceTo(p) <= within))
+                    match = k;
+            if (match < 0)
+                return false;
+            used[match] = true;
         }
-        if (!SameSolid(solid, rebuilt))
-            return null;
-        return new Taper(profile, up, height, angle, flip, near, far, wires.Count > 1);
+        // The far cap bounded where the longer taper's sides are at its height
+        var sides = TopoUtil.MakeCompound(theirWalls.Select(f => (Shape)f));
+        return taper.Far.Edges().SelectMany(e => new[] { e.PositionAt(0.25), e.PositionAt(0.5), e.PositionAt(0.75) }).All(p => sides.DistanceTo(p) <= within);
+    }
+
+    // Points of a face on a 5 × 5 grid of its parameters, those on the face, and its edges' middles
+    private static List<Point3D> Points(Face face)
+    {
+        var points = new List<Point3D>();
+        var (uMin, uMax, vMin, vMax) = face.UVBounds();
+        for (int a = 0; a < 5; a++)
+            for (int b = 0; b < 5; b++)
+            {
+                // Classified by its parameters, which never leaves a point undecided as a point's classification can
+                var (u, v) = (uMin + (uMax - uMin) * (a + 0.5) / 5, vMin + (vMax - vMin) * (b + 0.5) / 5);
+                if (MeasureOperations.Classify(face, new Point2D(u, v)) == Containment.In)
+                    points.Add(face.PositionAt((a + 0.5) / 5, (b + 0.5) / 5));
+            }
+        points.AddRange(face.Edges().Select(e => e.PositionAt(0.5)));
+        return points;
     }
 
     // Whether two solids are the same, within the ruled build's fit: as many faces, the same volume, and each face of the one
@@ -191,15 +258,7 @@ internal static class TaperHollow
             if (match < 0)
                 return false;
             // Points of the face on a 5 × 5 grid of its parameters, those on the face, and its edges' middles
-            var points = new List<Point3D>();
-            for (int a = 0; a < 5; a++)
-                for (int b = 0; b < 5; b++)
-                {
-                    var p = face.PositionAt((a + 0.5) / 5, (b + 0.5) / 5);
-                    if (face.IsInside(p, 1e-9))
-                        points.Add(p);
-                }
-            points.AddRange(face.Edges().Select(e => e.PositionAt(0.5)));
+            var points = Points(face);
             var other = theirs[match];
             if (points.Any(p => !(other.DistanceTo(p) <= SameWithin * size)))
                 return false;
@@ -263,7 +322,7 @@ internal static class TaperHollow
         // The arc join rounds every convex edge outwards (the caps' among them), which this doesn't build
         if (join == JoinKind.Arc && thickness > 0)
             return null;
-        if (Recognise(solid) is not { } taper)
+        if (Candidate(solid) is not { } taper)
             return null;
         // Only the caps may be left open: a side left open needs its neighbours carried on to meet it
         var (nearOpen, farOpen) = (false, false);
@@ -380,11 +439,28 @@ internal static class TaperHollow
         {
             try
             {
-                region = Region(taper, a, b);
+                // The taper carried on above the profile to its own length at least, so the solid is confirmed as the taper
+                // against it (decision 3224's cheaper form), and not built again on its own
+                var length = Math.Max(b, height);
+                Solid above;
+                try
+                {
+                    above = SolidExtensions.ExtrudeTaperExactly(taper.Profile, length * up, taper.Angle, taper.FlipInner);
+                }
+                catch (PieceChanges changed)
+                {
+                    throw new PieceChanges(changed.Change) { Above = true, Meeting = changed.Meeting };
+                }
+                if (!LiesOn(solid, taper, above))
+                    return null;
+                region = Region(taper, a, b, above, length);
             }
             catch (PieceChanges changed) when (changed.Change.Code == ModelingDiagnostics.TaperChangesShape
                                                || changed.Change.Code == ModelingDiagnostics.TaperCornerUnmet)
             {
+                // Said only of a solid confirmed as the taper: one that merely looks like it is the kernel's to shell
+                if (!IsRebuilt(solid, taper))
+                    return null;
                 throw Changes(taper, changed.Change, changed.Above, t, nearOpen, farOpen);
             }
             catch (Exception e) when (e is NotExact or PieceChanges or ModelingException || Failures.IsKernelFailure(e))
@@ -476,30 +552,28 @@ internal static class TaperHollow
 
     // The taper carried on past its ends to span the heights a to b along the extrusion (b > a): above the profile a longer
     // taper of it, below it the profile extruded the other way with the taper reversed, each cut where it runs past
-    private static Shape Region(Taper taper, double a, double b)
+    // The taper carried on past its ends to span the heights a to b along the extrusion (b > a): above the profile the longer
+    // taper already built (`above`, `length` long), below it the profile extruded the other way with the taper reversed,
+    // each cut where it runs past
+    private static Shape Region(Taper taper, double a, double b, Solid above, double length)
     {
         var (profile, up, angle, flip) = (taper.Profile, taper.Up, taper.Angle, taper.FlipInner);
         var pieces = new List<Shape>();
-        try
-        {
-            if (b > 0)
-                pieces.Add(SolidExtensions.ExtrudeTaperExactly(profile, b * up, angle, flip));
-        }
-        catch (PieceChanges changed)
-        {
-            throw new PieceChanges(changed.Change) { Above = true, Meeting = changed.Meeting };
-        }
+        if (b > 0)
+            pieces.Add(above);
         if (a < 0)
             pieces.Add(SolidExtensions.ExtrudeTaperExactly((Face)profile.Reversed(), a * up, -angle, flip));
         var region = pieces.Count == 1 ? pieces[0] : ShapeExtensions.BoolOp([pieces[0]], [pieces[1]], BooleanKind.Fuse);
-        // Cut to [a, b] where it runs past: at a above the profile, or at b below it
-        if (a > 0 || b < 0)
+        // Cut to [a, b] where it runs past: at a above the profile, at b below it, or at b short of the taper's own length
+        var (cutBelow, cutAbove) = (a > 0, b < 0 || b > 0 && b < length);
+        if (cutBelow || cutAbove)
         {
             var size = 4 * (region.Bounds().Diagonal + Math.Abs(a) + Math.Abs(b));
             var origin = taper.Profile.Center();
-            var from = a > 0 ? a : b - size;
+            var from = cutBelow ? a : b - size;
+            var to = cutAbove ? b : from + size;
             var frame = new Plane(origin + from * up, zDir: up);
-            var box = Solid.MakeBox(size, size, size, new Plane(frame.Origin - 0.5 * size * frame.XDir - 0.5 * size * frame.YDir, frame.XDir, up));
+            var box = Solid.MakeBox(size, size, to - from, new Plane(frame.Origin - 0.5 * size * frame.XDir - 0.5 * size * frame.YDir, frame.XDir, up));
             region = ShapeExtensions.BoolOp([region], [box], BooleanKind.Common);
         }
         return region;

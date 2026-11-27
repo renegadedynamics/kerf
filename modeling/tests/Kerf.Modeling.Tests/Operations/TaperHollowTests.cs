@@ -311,6 +311,45 @@ public class TaperHollowTests
         Assert.Equal(Kerf.Offsets.OffsetOperations.TooLarge, refused.Error!.Code);
     }
 
+    // ---- A taper whose hole meets its outline (decision 3217, amended) ----
+
+    [Theory]
+    [InlineData(5, 0.25)]
+    [InlineData(1, -1)]
+    public void A_taper_whose_hole_meets_its_outline_is_built_and_warned(double length, double meetsAt)
+    {
+        // A 20 × 12 plate with a hole of radius 1.5 at (0, 4), 0.5 from its side, tapered 10°: they meet where each has
+        // moved 0.25, 0.25 / tan 10° along, within 5 and not within 1
+        var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(1.5).Moved(new Location(new Point3D(0, 4, 0)))]);
+        var made = Extrude([plate], length, new ExtrudeOptions { Taper = 10 });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var warned = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.TaperChangesShape).ToList();
+        if (meetsAt < 0)
+        {
+            Assert.Empty(warned);
+            return;
+        }
+        var warning = Assert.Single(warned);
+        Assert.False(warning.IsError);
+        Assert.True(warning.TryGetValue(DiagnosticValue.Bound, out var bound));
+        Assert.Equal(meetsAt / Math.Tan(10 * Math.PI / 180), bound, 1e-6);
+        Assert.Contains("meets the outer outline", warning.Message);
+        // Its shell isn't the taper's to build exactly, as its other side would cross itself: the kernel's, checked
+        Assert.Null(TaperHollow.Recognise(made.Value.Solids()[0]));
+    }
+
+    [Fact]
+    public void Two_holes_meeting_are_warned_where_they_meet()
+    {
+        var plate = Face.MakeRect(30, 12).MakeHoles([Wire.MakeCircle(2).Moved(new Location(new Point3D(-2.5, 0, 0))),
+                                                     Wire.MakeCircle(2).Moved(new Location(new Point3D(2.5, 0, 0)))]);
+        var made = Extrude([plate], 5, new ExtrudeOptions { Taper = 10 });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
+        Assert.True(warning.TryGetValue(DiagnosticValue.Bound, out var bound));
+        Assert.Equal(0.5 / Math.Tan(10 * Math.PI / 180), bound, 1e-6);
+    }
+
     // ---- Not a taper: as it always was ----
 
     [Fact]
