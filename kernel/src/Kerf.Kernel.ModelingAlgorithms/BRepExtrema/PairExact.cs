@@ -407,7 +407,7 @@ internal static partial class PairNearest
 
         var plane = new PlaneFace(face, faceShape);
         var (points, circles) = Support(faceShape);
-        double best = limit, unsettled = double.PositiveInfinity;
+        double best = limit, unsettled = double.PositiveInfinity, setAside = double.PositiveInfinity;
         Foot? onEdge = null, onFace = null;
         var boxes = new PriorityQueue<(double T0, double T1), double>();
         boxes.Enqueue((edge.U0, edge.U1), 0.0);
@@ -417,6 +417,7 @@ internal static partial class PairNearest
             double proof = Math.Max(tolerance, Share * best);
             if (below >= best - proof)
             {
+                setAside = Math.Min(setAside, below);
                 break;
             }
 
@@ -476,6 +477,7 @@ internal static partial class PairNearest
             lower = Math.Max(below, lower);
             if (lower >= best - proof)
             {
+                setAside = Math.Min(setAside, lower);
                 continue;
             }
 
@@ -492,7 +494,10 @@ internal static partial class PairNearest
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
         // The face's own distance, its boundary too, over the edge's whole run: the proof covers both (decision 10711)
-        return edgeFirst ? new Outcome(onEdge, onFace, best, proven, low, proven, proven) : new Outcome(onFace, onEdge, best, proven, low, proven, proven);
+        // What its boxes were proved no nearer than (decision 11403)
+        double floor = Math.Max(0, Math.Min(Math.Min(setAside, unsettled), best));
+        return edgeFirst ? new Outcome(onEdge, onFace, best, proven, low, proven, proven, Searched: floor)
+                         : new Outcome(onFace, onEdge, best, proven, low, proven, proven, Searched: floor);
     }
 
     // Points and circles whose hull holds a face's edges: a line's ends, a circle's whole, a B-spline's or Bézier's poles;
