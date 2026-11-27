@@ -29,8 +29,9 @@
   it is exact.
 - **A point on a cone's axis below its apex is inside the cone** (decision 11307): the solid classifier read it as
   outside, at any tolerance, so `Solid.IsInside` was false there and a vertex there was its distance to the side from the
-  cone, not 0. Where every line the classifier tries from a point fails, it now tries lines in fixed directions, and a
-  point none of them decides is undecided (`measurement.classification-unknown`), never outside.
+  cone, not 0. Where every line the classifier tries from a point fails, it now tries lines in fixed directions; where
+  those disagree the point is undecided (`measurement.classification-unknown`), and where none can be read the point is
+  read as outside, as before.
 - **Breaking: an approximation kept past its tolerance with nothing to say so fails** (decision 11306): the kernel's
   approximators now measure their fit densely and keep it only within its tolerance by that measure, falling back to the
   exact form where there is one; where there is none, the operation warns `geometry.conversion-inexact`, and a routine
