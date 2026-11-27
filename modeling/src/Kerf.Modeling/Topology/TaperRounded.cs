@@ -83,7 +83,8 @@ internal sealed partial class TaperOutline
     /// <summary>
     /// For a rounded wire of lines and arcs ruled along the profile's normal (decision 3229): how far the corners and joins of
     /// its solid's far cap lie from the outline's there, worked out by hand (<see cref="MitredOutline"/>), or null where the
-    /// cap isn't that outline (another count of corners, or another area) or the wire isn't such a one, and the referee
+    /// solid isn't a face for each side and round and its two caps, the cap isn't that outline (another count of corners, or
+    /// another area), or the wire isn't such a one, and the referee
     /// measures it. Its sides are planes and cones built in closed form, each checked on its surface as it was made, trimmed
     /// where their offsets cross exactly; so, as a drafted taper is (<see cref="FarEndWrong"/>), a solid valid between the
     /// profile and a far cap with the outline's corners and area is the taper.
@@ -94,6 +95,9 @@ internal sealed partial class TaperOutline
             return null;
         var (dx, dy, dz) = (Dot(_direction, _plane.XDir), Dot(_direction, _plane.YDir), Dot(_direction, _plane.ZDir));
         if (!(Math.Abs(dx) <= 1e-12 * Math.Abs(dz) && Math.Abs(dy) <= 1e-12 * Math.Abs(dz)))
+            return null;
+        // Every face where the assembly put it: a side for each of the outline's sides and rounds, and its two caps
+        if (pieces.Solid.Faces().Count != SidesFor(i).Count + 2)
             return null;
         var (points, area) = mitred.At(_far[i]);
         var cap = (Face)pieces.FarCap;

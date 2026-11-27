@@ -278,7 +278,7 @@ public static partial class Shape3DExtensions
                 return exact;
             var made = ThickSolid(target, faceList, thickness, options, "The hollow solid");
             if (made.TryGetInvalid(out _))
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : OtherJoin(target, "An alternative kind may resolve this error."), made);
+                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made);
             if (made.IsFailure && PassedACentre(made))
                 throw Failures.Failed(made.Diagnostics);
             // OCCT can report success and still hand back a null shape
@@ -289,8 +289,8 @@ public static partial class Shape3DExtensions
                 if (Shape3DExtensions.PastACentre(self.AsShape(), thickness) is { } past)
                     throw Failures.Failed([past, .. made.IsFailure ? made.Diagnostics : []]);
                 throw made.IsFailure
-                    ? Failures.Expected(ModelingDiagnostics.OffsetFailed, OtherJoin(target, "An alternative kind may resolve this error."), made)
-                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. " + OtherJoin(target, "An alternative kind may resolve this error."));
+                    ? Failures.Expected(ModelingDiagnostics.OffsetFailed, OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."), made)
+                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, "The hollow solid couldn't be built: the kernel made no shape. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."));
             }
             var shellShape = thick.Shape;
             if (faceList.Count > 0)
@@ -300,7 +300,7 @@ public static partial class Shape3DExtensions
             var shell2 = target.Shells()[0];
             // The first can be the outer or inner shell depending on the thickness's sign
             var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
-            return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", OtherJoin(target, "An alternative kind may resolve this error.")), thickness, join, faceList, tolerance);
+            return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error.")), thickness, join, faceList, tolerance);
         }
 
         /// <summary>Whether a point is inside the solid (or on its surface) within a tolerance.</summary>
@@ -341,10 +341,10 @@ public static partial class Shape3DExtensions
             if (!made.TryGetValue(out var thick))
                 throw PassedACentre(made) && !made.TryGetInvalid(out _)
                     ? Failures.Failed(made.Diagnostics)
-                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + OtherJoin(self.AsShape(), "Another kind of join may work."), made);
+                    : Failures.Expected(ModelingDiagnostics.OffsetFailed, PassedACentre(made) ? "" : "The offset failed. " + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."), made);
             var solid = thick.Shape;
             if (solid.IsNull)
-                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The offset couldn't be built: the kernel made no shape. " + OtherJoin(self.AsShape(), "Another kind of join may work."));
+                throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The offset couldn't be built: the kernel made no shape. " + OtherJoin(self.AsShape(), faceList.Count > 0, join, "Another kind of join may work."));
             if (solid.Type == ShapeType.Solid)
                 solid = ThreeD.ForwardSolid((Solid)solid);
             var result = (solid);
@@ -352,7 +352,7 @@ public static partial class Shape3DExtensions
             result = result.Volume < 0 ? (result.Reversed()) : result;
             // A shell the kernel made is checked as a hollow's is (decision 3225), and so is a whole solid offset where the solid
             // has a cone's apex, which the kernel's offset can't move but has been seen to build all the same (decision 3228)
-            if (faceList.Count > 0 || ConeApex(self.AsShape()) is not null)
+            if (faceList.Count > 0 || HasConeApex(self.AsShape()))
                 result = Refereed(self.AsShape(), result, thickness, join, faceList, tolerance);
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
             // as modified into what stands for them (decision 32710); Operations.Offset checks that it names every one
@@ -403,9 +403,10 @@ public static partial class Shape3DExtensions
     {
         if (ShellReferee.Check(input, shell, thickness, join, openings, tolerance) is not { } wrong)
             return shell;
-        // At a cone's apex no join may work: said so (decision 3228)
-        if (ConeApex(input) is not { } apex)
+        // At a cone's apex, what may work instead, as the solid is (decision 3228)
+        if (!HasConeApex(input))
             throw wrong;
+        var apex = OtherJoin(input, openings.Count > 0, join, "");
         var first = wrong.Error;
         var said = first with { Message = first.Message.Replace("another kind of join may work.", apex, StringComparison.Ordinal) };
         var failure = Failures.Failed([said, .. wrong.Diagnostics.Where(d => !ReferenceEquals(d, first))]);
@@ -475,18 +476,33 @@ public static partial class Shape3DExtensions
     // What to suggest where the kernel's offset failed: another join, unless the solid has a cone whose apex is one of its
     // points (a rounded taper's corners are such cones, decision 3228; MakeCone(5, 0, 5) is one), which the kernel's offset
     // can't move with either join
-    private static string OtherJoin(Shape target, string otherwise) => ConeApex(target) ?? otherwise;
+    private static string OtherJoin(Shape target, bool opened, JoinKind join, string otherwise)
+    {
+        if (!HasConeApex(target))
+            return otherwise;
+        // A rounded taper shelled with a cap open is built exactly with the intersection join (decision 3221), so where the arc
+        // join failed that is the advice; offset whole it is the kernel's offset's with either join, which can't move its
+        // rounds' apexes; any other solid with a cone's apex is said as that alone (decision 3228)
+        var rounded = target.TryAs(out Solid solid) && TaperHollow.Candidate(solid) is { Rounding: not null };
+        if (rounded && opened && join == JoinKind.Arc)
+            return "The solid is a tapered extrusion with rounded corners, each a cone from a vertex, and the kernel's offset, which the arc "
+                   + "join needs, can't move a cone at its apex; with the intersection join Kerf shells this taper exactly.";
+        if (rounded)
+            return "The solid is a tapered extrusion with rounded corners, each a cone from a vertex, and the kernel's offset can't move a cone "
+                   + "at its apex, with either join; with sharp corners the taper can be offset.";
+        return "The solid has a cone whose apex is one of its points, and the kernel's offset can't move a cone at its apex.";
+    }
 
-    // Words for a solid with a cone whose apex is one of its points, or null where it has none
-    private static string? ConeApex(Shape target)
+    // Whether a solid has a cone whose apex is one of its points (a rounded taper's corners are such cones; MakeCone(5, 0, 5)
+    // is one)
+    private static bool HasConeApex(Shape target)
     {
         var size = Math.Max(1, target.Bounds().Diagonal);
         foreach (var face in target.Faces())
             if (face.GeomType == GeomType.Cone && face.TryGetSurface(out var surface) && surface is ConicalSurface cone
                 && face.DistanceTo(cone.Apex) <= 1e-7 * size)
-                return "The solid has a cone whose apex is one of its points (a tapered extrusion's rounded corners are such cones), "
-                       + "and the kernel's offset can't move a cone at its apex with either join; a taper with sharp corners can be offset.";
-        return null;
+                return true;
+        return false;
     }
 
     private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code && (code == OffsetOperations.TooLarge || code == OffsetOperations.FacesMeet || code == OffsetOperations.FaceLeftOut);

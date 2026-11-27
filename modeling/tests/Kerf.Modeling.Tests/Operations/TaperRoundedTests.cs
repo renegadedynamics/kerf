@@ -663,9 +663,39 @@ public class TaperRoundedTests
             var offset = Offset(part, thickness, new OffsetOptions { Kind = kind });
             if (offset.IsSuccess)
                 continue;
-            Assert.Contains("can't move a cone at its apex with either join", offset.Error!.Message);
+            Assert.Contains("rounded corners", offset.Error!.Message);
+            Assert.Contains("can't move a cone at its apex, with either join", offset.Error.Message);
             Assert.DoesNotContain("another kind of join may work", offset.Error.Message, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Fact]
+    public void A_rounded_taper_shelled_with_the_arc_join_where_it_fails_points_to_the_intersection_join()
+    {
+        // Liberation Sans's y narrowing 1° over 1, rounded, shelled 0.1 inwards open at its top: with the arc join it is the
+        // kernel's offset's (a concave corner kept sharp within the tolerance, its edge curved), which can't move a round's
+        // apex; with the intersection join it is built exactly, and the arc join's failure says so (decision 3228)
+        var y = Letter("y");
+        var part = Built(y, 1, 1);
+        var top = part.Faces().Where(f => f.GeomType == GeomType.Plane).MaxBy(f => f.Center().Z);
+        var arc = Offset(part, -0.1, new OffsetOptions { Openings = [top], Kind = Kind.Arc });
+        Assert.False(arc.IsSuccess);
+        Assert.Contains("with the intersection join Kerf shells this taper exactly", arc.Error!.Message);
+        Assert.DoesNotContain("either join", arc.Error.Message);
+        var sharp = Offset(part, -0.1, new OffsetOptions { Openings = [top], Kind = Kind.Intersection });
+        Assert.True(sharp.IsSuccess, sharp.Error?.Message);
+    }
+
+    [Fact]
+    public void A_cone_offset_whole_where_it_fails_is_said_as_a_cone_not_a_taper()
+    {
+        // A cone from its apex, no taper: its failure names its apex, and neither tapers nor their corners
+        var cone = MakeCone(5, 0, 5).Value;
+        var offset = Offset(cone, 0.3, new OffsetOptions { Kind = Kind.Arc });
+        Assert.False(offset.IsSuccess);
+        Assert.Contains("a cone whose apex is one of its points", offset.Error!.Message);
+        Assert.DoesNotContain("taper", offset.Error.Message);
+        Assert.DoesNotContain("another kind of join may work", offset.Error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
