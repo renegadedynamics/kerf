@@ -313,17 +313,16 @@ internal partial class WireFixer
                         bsp = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SplitBSplineCurve(bsp, fbsp, lbsp, Kerf.Engine.Foundation.Precision.Confusion());
                     }
                 }
-                else if (c is ConicCurve3D)
+                // Kerf (decision 11303): a conic's approximation only within its tolerance; otherwise it converts exactly,
+                // as other curves do below
+                else if (c is ConicCurve3D
+                         && new Curve3d(new CurveAdaptor(c, first, last),
+                                        _analyzer.Precision(),
+                                        global::Kerf.Geometry.Continuity.C1,
+                                        9,
+                                        1000) is { IsWithin: true } conv)
                 {
-                    var conv = new Curve3d(new CurveAdaptor(c, first, last),
-                                                  _analyzer.Precision(),
-                                                  global::Kerf.Geometry.Continuity.C1,
-                                                  9,
-                                                  1000);
-                    if (conv.IsDone || conv.HasResult)
-                    {
-                        bsp = conv.InternalCurve(); // Kerf: frozen: Curve() freezes; the poles are edited below
-                    }
+                    bsp = conv.InternalCurve(); // Kerf: frozen: Curve() freezes; the poles are edited below
                 }
                 else
                 {
@@ -791,6 +790,24 @@ internal partial class WireFixer
         return (done1 || done2);
     }
 
+    // Kerf (decision 11303): a conic pcurve approximated within the analyzer's precision, or null where the approximation
+    // isn't within it, for the exact conversion to take it
+    private BSplineCurve2D? ConicApproximation(Curve2D pc, double first, double last)
+    {
+        SurfaceAdaptor AS   = _analyzer.Surface()!.Adaptor3d()!;
+        double              tolu = AS.UResolution(_analyzer.Precision()),
+                            tolv = AS.VResolution(_analyzer.Precision());
+        var conv = new Curve2d(new CurveAdaptor2D(pc, first, last),
+                                      first,
+                                      last,
+                                      tolu,
+                                      tolv,
+                                      C1,
+                                      9,
+                                      1000);
+        return conv.IsWithin ? conv.InternalCurve() : null;
+    }
+
     private static double AdjustOnPeriodic2d(Curve2D pc, bool takefirst, double first, double last, double param)
     {
         // 15.11.2002 PTV OCC966
@@ -1008,23 +1025,11 @@ internal partial class WireFixer
                         bsp = Geom2dConvert2D.SplitBSplineCurve(bsp, fbsp, lbsp, Kerf.Engine.Foundation.Precision.PConfusion());
                     }
                 }
-                else if (pc is ConicCurve2D)
+                // Kerf (decision 11303): a conic's approximation only within its tolerance; otherwise it converts exactly,
+                // as other curves do below
+                else if (pc is ConicCurve2D && ConicApproximation(pc, first, last) is { } approximated)
                 {
-                    SurfaceAdaptor AS   = _analyzer.Surface()!.Adaptor3d()!;
-                    double              tolu = AS.UResolution(_analyzer.Precision()),
-                                        tolv = AS.VResolution(_analyzer.Precision());
-                    var conv = new Curve2d(new CurveAdaptor2D(pc, first, last),
-                                                  first,
-                                                  last,
-                                                  tolu,
-                                                  tolv,
-                                                  C1,
-                                                  9,
-                                                  1000);
-                    if (conv.IsDone || conv.HasResult)
-                    {
-                        bsp = conv.InternalCurve(); // Kerf: frozen: Curve() freezes; the poles are edited below
-                    }
+                    bsp = approximated; // Kerf: frozen: Curve() freezes; the poles are edited below
                 }
                 else
                 {

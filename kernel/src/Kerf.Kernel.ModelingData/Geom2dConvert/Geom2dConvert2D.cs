@@ -301,6 +301,12 @@ internal static class Geom2dConvert2D
                 if (apprCOffs.HasResult)
                 {
                     theCurve = apprCOffs.InternalCurve()!;
+                    // Kerf (decision 11303): an offset curve has no exact B-spline, so OCCT's approximation is kept past its
+                    // tolerance too; the operation running this says so (geometry.conversion-inexact)
+                    if (!apprCOffs.IsWithin)
+                    {
+                        global::Kerf.InexactFits.Report(apprCOffs.Deviation, tol2d, "an offset curve");
+                    }
                 }
                 else
                 {
@@ -365,6 +371,12 @@ internal static class Geom2dConvert2D
                 if (apprCOffs.HasResult)
                 {
                     theCurve = apprCOffs.InternalCurve()!;
+                    // Kerf (decision 11303): an offset curve has no exact B-spline, so OCCT's approximation is kept past its
+                    // tolerance too; the operation running this says so (geometry.conversion-inexact)
+                    if (!apprCOffs.IsWithin)
+                    {
+                        global::Kerf.InexactFits.Report(apprCOffs.Deviation, tol2d, "an offset curve");
+                    }
                 }
                 else
                 {

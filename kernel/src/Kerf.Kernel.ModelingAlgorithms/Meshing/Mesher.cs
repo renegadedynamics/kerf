@@ -43,8 +43,9 @@ public static class Mesher
     /// Some faces' meshes are further from their surfaces than the deflection: <c>meshing.deflection-exceeded</c>, a
     /// warning naming the faces (<c>Shapes</c>) and giving the furthest, as a share of the deflection and in model units
     /// (decision 2071), and carrying them as its values <c>largest</c> (the most the mesh can be from the surface, never
-    /// understated where the bound's assumption holds), <c>measured</c> (the furthest point of it measured) and
-    /// <c>tolerance</c> (the deflection that face was kept to). Every face's mesh is bounded once made: a plane's, a cylinder's and a sphere's triangles exactly, a cone's
+    /// understated where the bound's assumption holds), <c>measured</c> (the furthest point of it measured),
+    /// <c>tolerance</c> (the deflection that face was kept to) and <c>proven</c> (1 where a point is proven further than the
+    /// deflection, so the mesh is off; 0 where only the bound couldn't confirm it within, so it may be). Every face's mesh is bounded once made: a plane's, a cylinder's and a sphere's triangles exactly, a cone's
     /// by a bound in closed form, any other surface's by its points' distances on a grid over each triangle plus the
     /// interpolation's error from the surface's second derivatives (decision 10209). Each sphere and torus is also measured as
     /// it's meshed and refined until it keeps to the deflection; a face that still misses it stays as it is, and the mesh
@@ -76,76 +77,85 @@ public static class Mesher
                 throw new KernelArgumentException("The shape is null.", nameof(shape));
             }
 
-            options ??= MeshOptions.Default;
-            cancellationToken = Cancellation.Effective(cancellationToken);
-            using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            var indicator = new ProgressIndicator(cancellationToken, progress);
-            ShapeMesh? mesh;
-            int status;
-            ImmutableArray<ExceededFace> exceeded;
-            ToolParameters parameters = options.ToEngine();
-            // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 4701): so the
-            // shape moved or turned meshes as it does where drawn, and a point isn't worked out through two compositions
-            Placement own = input.Placement;
-            Transform3D? last = own.IsIdentity || Math.Abs(own.Transformation.ScaleFactor) != 1.0 ? null : own.Transformation;
-            Shape drawn = last is null ? input : input.Located(new Placement());
-            try
-            {
-                mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
-                                                  out status, out exceeded);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (MeshTooLargeException e)
-            {
-                return Result<ShapeMesh>.Failure(Diagnostic.Error(TooLarge, e.Message));
-            }
-            catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                return Result<ShapeMesh>.Failure(OperationDiagnostics.FromException(e));
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            if (mesh is null)
-            {
-                return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshFailed, "The shape couldn't be meshed."));
-            }
-
-            if (last is not null)
-            {
-                // The faces the caller knows: the input's, placed
-                exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
-            }
-
-            ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.Relative, null)];
-            if (mesh.UnsharedEdges.Count > 0)
-            {
-                warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
-            }
-            if (parameters.Budget is { RefusedFaces: > 0 and int refused })
-            {
-                return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(FacesRefused,
-                    $"{refused} {(refused == 1 ? "face was" : "faces were")} refused and left without triangles: their mesh would "
-                    + "take far more memory than their size and the deflection justify, as a damaged surface or range in a file does."), warnings);
-            }
-
-            if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
-            {
-                if (mesh.TriangleCount == 0)
-                {
-                    // Not one face meshed: an invalid result, never a success (decision 1742), carrying the edges' polylines
-                    return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(MeshFailed, "No face could be meshed: the mesh has no triangles."), warnings);
-                }
-
-                return Result<ShapeMesh>.Success(mesh, [Diagnostic.Warning(FacesNotMeshed, "Some faces couldn't be meshed: they have no triangles."), .. warnings]);
-            }
-
-            return Result<ShapeMesh>.Success(mesh, warnings);
+            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            return InexactFits.Watched(() => MeshOf(input, options ?? MeshOptions.Default, progress, cancellationToken));
         }
+    }
+
+    private static Result<ShapeMesh> MeshOf(Shape input, MeshOptions options, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var indicator = new ProgressIndicator(cancellationToken, progress);
+        ShapeMesh? mesh;
+        int status;
+        ImmutableArray<ExceededFace> exceeded;
+        ToolParameters parameters = options.ToEngine();
+        // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 4701): so the
+        // shape moved or turned meshes as it does where drawn, and a point isn't worked out through two compositions
+        Placement own = input.Placement;
+        Transform3D? last = own.IsIdentity || Math.Abs(own.Transformation.ScaleFactor) != 1.0 ? null : own.Transformation;
+        Shape drawn = last is null ? input : input.Located(new Placement());
+        try
+        {
+            mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
+                                              out status, out exceeded, out int unproven);
+            if (mesh is not null)
+            {
+                mesh.UnprovenFaces = unproven;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (MeshTooLargeException e)
+        {
+            return Result<ShapeMesh>.Failure(Diagnostic.Error(TooLarge, e.Message));
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<ShapeMesh>.Failure(OperationDiagnostics.FromException(e));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (mesh is null)
+        {
+            return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshFailed, "The shape couldn't be meshed."));
+        }
+
+        if (last is not null)
+        {
+            // The faces the caller knows: the input's, placed
+            exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
+        }
+
+        ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.Relative, null)];
+        if (mesh.UnsharedEdges.Count > 0)
+        {
+            warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
+        }
+        if (parameters.Budget is { RefusedFaces: > 0 and int refused })
+        {
+            return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(FacesRefused,
+                $"{refused} {(refused == 1 ? "face was" : "faces were")} refused and left without triangles: their mesh would "
+                + "take far more memory than their size and the deflection justify, as a damaged surface or range in a file does."), warnings);
+        }
+
+        if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
+        {
+            if (mesh.TriangleCount == 0)
+            {
+                // Not one face meshed: an invalid result, never a success (decision 1742), carrying the edges' polylines
+                return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(MeshFailed, "No face could be meshed: the mesh has no triangles."), warnings);
+            }
+
+            return Result<ShapeMesh>.Success(mesh, [Diagnostic.Warning(FacesNotMeshed, "Some faces couldn't be meshed: they have no triangles."), .. warnings]);
+        }
+
+        return Result<ShapeMesh>.Success(mesh, warnings);
     }
 
     /// <summary>
@@ -201,7 +211,10 @@ public static class Mesher
             : $"{faces.Length} faces{of} (faces {indices}) {(faces.All(Past) ? "are" : anyPast ? "are, or may be," : "may be")} further from their surfaces than the deflection: the furthest, face {worst.Index}: "
               + $"{figures}. The mesher couldn't refine them further.";
         return Diagnostic.Warning(DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face))
-            .WithValue("largest", worst.Deviation).WithValue("measured", worst.Measured).WithValue("tolerance", worst.Limit);
+            .WithValue("largest", worst.Deviation).WithValue("measured", worst.Measured).WithValue("tolerance", worst.Limit)
+            // Whether the mesh is off or only may be, as the words say, for a caller that can't read them: 1 where a point
+            // is proven past its deflection, 0 where only the bound couldn't confirm the mesh within it
+            .WithValue("proven", past ? 1 : 0);
     }
 
     /// <summary>

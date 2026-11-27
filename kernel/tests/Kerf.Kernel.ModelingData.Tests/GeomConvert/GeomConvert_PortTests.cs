@@ -488,8 +488,8 @@ public class GeomConvert_PortTests
         OffsetCurve3D anOffset = new(Cubic(), -0.3, new Direction3D(0, 0, 1));
         global::Kerf.Engine.Geometry.Conversion.ApproxCurve anApprox = new(anOffset, 1e-5, C2, 20, 9);
         Assert.True(anApprox.HasResult);
-        Assert.True(anApprox.IsDone);
-        Assert.True(anApprox.MaxError() < 1e-5);
+        Assert.True(anApprox.IsWithin);
+        Assert.True(anApprox.Deviation < 1e-5);
         BSplineCurve3D aCurve = anApprox.Curve()!;
         Assert.True(aCurve.IsFrozen);
         Assert.Same(aCurve, anApprox.Curve());
@@ -515,7 +515,7 @@ public class GeomConvert_PortTests
         Assert.True(anApprox.HasResult);
         BSplineSurface aSurface = anApprox.Surface()!;
         Assert.True(aSurface.IsFrozen);
-        Assert.True(anApprox.MaxError() >= 0.0);
+        Assert.True(anApprox.Deviation >= 0.0);
         for (int i = 0; i <= 6; i++)
         {
             for (int j = 0; j <= 4; j++)

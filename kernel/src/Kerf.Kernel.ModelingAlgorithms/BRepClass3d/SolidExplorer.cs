@@ -1151,6 +1151,30 @@ internal class SolidExplorer
     }
 
     /// <summary>
+    /// Kerf (decision 11307): the shape explored, for the classifier's fallback lines.
+    /// </summary>
+    internal Shape ExploredShape => _shape;
+
+    /// <summary>Kerf (decision 11307): the diagonal of the shape's box, or 0 for a shape without one.</summary>
+    internal double BoxDiagonal()
+    {
+        if (_bounds is null)
+        {
+            Box box = new();
+            Bounds.Add(_shape, ref box, false);
+            _bounds = box;
+        }
+
+        if (_bounds.Value.IsVoid || _bounds.Value.IsWhole)
+        {
+            return 0;
+        }
+
+        _bounds.Value.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
+        return Math.Sqrt((xmax - xmin) * (xmax - xmin) + (ymax - ymin) * (ymax - ymin) + (zmax - zmin) * (zmax - zmin));
+    }
+
+    /// <summary>
     /// Kerf (unit 15E17, decision 2447): true if <paramref name="p"/> is farther than <paramref name="tol"/> outside the
     /// shape's box and the shape bounds a finite region (it isn't reversed, its shells are closed, no face is placed with a
     /// scale, and its point at infinity

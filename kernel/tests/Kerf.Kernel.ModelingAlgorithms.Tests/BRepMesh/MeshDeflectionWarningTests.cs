@@ -201,6 +201,24 @@ public class MeshDeflectionWarningTests
         Shape face = new MakeSphere(10).Shape();
         Diagnostic warning = Mesher.DeflectionWarning([new ExceededFace(0, face, 0.01, 0.013, 0.012, 0.0, proven, (FootKind)kind)], relative: false, part: null);
         Assert.StartsWith(expected, warning.Message);
+        // The value `proven` says the same as the words: 1 for "is further", 0 for "may be"
+        Assert.Equal(expected.Contains(" is further", StringComparison.Ordinal) ? 1 : 0, Proven(warning));
+    }
+
+    private static double Proven(Diagnostic warning) => warning.Values.Single(v => v.Name == "proven").Value;
+
+    // Of several faces, the value is 1 where any is proven past its deflection, as the furthest named is then that one
+    [Theory]
+    [InlineData((int)FootKind.Local, (int)FootKind.Local, 0, "2 faces (faces 0, 1) may be further")]
+    [InlineData((int)FootKind.Local, (int)FootKind.AtLeast, 1, "2 faces (faces 0, 1) are, or may be, further")]
+    [InlineData((int)FootKind.Exact, (int)FootKind.AtLeast, 1, "2 faces (faces 0, 1) are further")]
+    public void The_proven_value_of_several_faces_follows_the_words(int first, int second, double proven, string expected)
+    {
+        Shape face = new MakeSphere(10).Shape();
+        Diagnostic warning = Mesher.DeflectionWarning([new ExceededFace(0, face, 0.01, 0.013, 0.012, 0.0, true, (FootKind)first),
+                                                       new ExceededFace(1, face, 0.01, 0.02, 0.011, 0.0, true, (FootKind)second)], relative: false, part: null);
+        Assert.StartsWith(expected, warning.Message);
+        Assert.Equal(proven, Proven(warning));
     }
 
     [Fact]
@@ -211,6 +229,7 @@ public class MeshDeflectionWarningTests
         Assert.StartsWith("Face 0 may be further from its surface than the deflection: it couldn't be confirmed within the deflection of 0.1: its furthest point "
                           + "measured is at least 0.03 from it, 0.300 times the deflection, and a point that couldn't be footed on the surface is at most 2.55 from "
                           + "it, but the bound on the mesh is 10.", warning.Message);
+        Assert.Equal(0, Proven(warning));
     }
 
     [Fact]

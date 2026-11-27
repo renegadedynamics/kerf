@@ -176,6 +176,42 @@ public readonly struct Result<T>
     // A failure's diagnostics carried into a result of another type (already checked)
     internal static Result<T> Carry(ImmutableArray<Diagnostic> diagnostics) => new(false, default!, diagnostics);
 
+    /// <summary>
+    /// The same result with <paramref name="warning"/> among its diagnostics: where one of the same code is there already
+    /// (an operation run inside another warns of the same approximation as the outer does, decision 11306), the worse of
+    /// the two, by its <c>largest</c> over its <c>tolerance</c> (one without <c>largest</c>, unproved, the worst), kept in
+    /// its place; nothing for a failure that carries nothing for the warning to be about.
+    /// </summary>
+    internal Result<T> WithWarning(Diagnostic warning)
+    {
+        if (!IsSuccess && !_carriesInvalid)
+        {
+            return this;
+        }
+
+        ImmutableArray<Diagnostic> diagnostics = Diagnostics;
+        int same = -1;
+        for (int i = 0; i < diagnostics.Length && same < 0; i++)
+        {
+            if (diagnostics[i].Code == warning.Code && !diagnostics[i].IsError)
+            {
+                same = i;
+            }
+        }
+        if (same >= 0)
+        {
+            return Severity(warning) > Severity(diagnostics[same])
+                ? new(IsSuccess, _value, diagnostics.SetItem(same, warning), _carriesInvalid)
+                : this;
+        }
+        return new(IsSuccess, _value, IsSuccess ? [.. diagnostics, warning] : [warning, .. diagnostics], _carriesInvalid);
+
+        // how far past its tolerance a warning says the result may be
+        static double Severity(Diagnostic d) =>
+            !d.TryGetValue("largest", out double largest) ? double.PositiveInfinity
+            : d.TryGetValue("tolerance", out double tolerance) && tolerance > 0 ? largest / tolerance : largest;
+    }
+
     // This result with earlier warnings before its own diagnostics
     private Result<T> After(ImmutableArray<Diagnostic> warnings) => new(IsSuccess, _value, [.. warnings, .. Diagnostics], _carriesInvalid);
 }

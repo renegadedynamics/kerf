@@ -82,10 +82,10 @@ internal sealed class Curve3d
         }
     }
 
-    private readonly bool _isDone;
     private readonly bool _hasResult;
     private readonly BSplineCurve3D? _bSplCurve;
-    private readonly double _maxError;
+    private readonly double _deviation = double.PositiveInfinity;
+    private readonly double _tolerance; // Kerf: the tolerance asked, for IsWithin
 
     /// <summary>
     /// Approximates Curve within Tol3d, with continuity Order, at most MaxSegments segments and degree at most
@@ -112,7 +112,7 @@ internal sealed class Curve3d
 
         PrefAndRec cutTool = new(CutPnts_C2, CutPnts_C3);
 
-        _maxError = 0;
+        _tolerance = tol3d;
 
         Approx_Curve3d_Eval ev = new(curve, first, last);
         ApproxAFunction approx = new(num1DSS,
@@ -129,7 +129,6 @@ internal sealed class Curve3d
                                                 ev,
                                                 cutTool);
 
-        _isDone = approx.IsDone;
         _hasResult = approx.HasResult;
 
         if (_hasResult)
@@ -140,7 +139,7 @@ internal sealed class Curve3d
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _bSplCurve = new BSplineCurve3D(poles, knots.Array1(), mults.Array1(), degree);
-            _maxError = approx.MaxError(3, 1);
+            _deviation = global::Kerf.Engine.Geometry.Conversion.FitDeviation.Of(curve, _bSplCurve, tol3d).Upper;
         }
     }
 
@@ -157,14 +156,18 @@ internal sealed class Curve3d
     // The result without freezing it, for ported code that discards this object.
     internal BSplineCurve3D? InternalCurve() => _bSplCurve;
 
-    /// <summary>Whether the approximation is within the required tolerance.</summary>
-    public bool IsDone => _isDone;
-
     /// <summary>Whether the approximation has a result, not necessarily within the required tolerance.</summary>
     public bool HasResult => _hasResult;
 
-    /// <summary>The largest distance between the curve and its approximation (0 without an approximation).</summary>
-    public double MaxError() => _maxError;
+    /// <summary>
+    /// Kerf (decision 11306): whether there is an approximation proved within the tolerance asked (its proved bound
+    /// <see cref="Deviation"/> within it). AdvApprox's "done", which OCCT's callers read as that, is given when it stops cutting,
+    /// within or not (an offset curve asked for 1e-7 came back done 0.238 off), so it isn't offered.
+    /// </summary>
+    public bool IsWithin => _hasResult && _deviation <= _tolerance;
+
+    /// <summary>Kerf (decision 11306): the proved bound on the deviation, as <c>ApproxCurve.Deviation</c>; infinity without an approximation.</summary>
+    public double Deviation => _deviation;
 
     /// <summary>Writes the degree, the number of segments and the maximum error.</summary>
     public void Dump(TextWriter o)
@@ -174,7 +177,7 @@ internal sealed class Curve3d
         o.Write("******* Dump of ApproxCurve *******" + '\n');
         o.Write("*******Degree     " + curve.Degree.ToString(CultureInfo.InvariantCulture) + '\n');
         o.Write("*******NbSegments " + (curve.KnotCount - 1).ToString(CultureInfo.InvariantCulture) + '\n');
-        o.Write("*******Error      " + MaxError().ToString(CultureInfo.InvariantCulture) + '\n');
+        o.Write("*******Error      " + Deviation.ToString(CultureInfo.InvariantCulture) + '\n');
     }
 
     /// <summary>What <see cref="Dump"/> writes.</summary>

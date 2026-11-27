@@ -48,9 +48,11 @@ internal static partial class PairNearest
     /// than it is left; where not, <see cref="Lower"/> is a bound below the distance of every pair left unsearched.
     /// <see cref="CoversA"/> (<see cref="CoversB"/>): the proof holds for every point of the first (second) shape, its
     /// boundary too, not only for those inside it, whose boundary's pairs are measured apart (decision 10711).
+    /// <see cref="ProvedTo"/>: how near a proven outcome is proved, no pair nearer than <see cref="Distance"/> less it; NaN
+    /// for a search's share (decision 10703), a figure for a closed form (decision 11305).
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
-                                            bool CoversB = false);
+                                            bool CoversB = false, double ProvedTo = double.NaN);
 
     // The most boxes one search divides the pair into: more for two curves, whose boxes are cheap and whose distance is
     // the one most often reached all along them (two sweeps seen as curves)
@@ -59,7 +61,7 @@ internal static partial class PairNearest
     // The share of the distance within which a pair is proved the least, besides the tolerance: a distance reached all
     // along a curve (a peg in its offset hole) is proved in boxes about as long as the root of this share, not the
     // tolerance's (decision 10703)
-    private const double Share = 1e-3;
+    internal const double Share = 1e-3;
 
     /// <summary>
     /// Whether OCCT's extrema for the pair are its own closed forms, complete (decision 10708): two planes
@@ -83,6 +85,36 @@ internal static partial class PairNearest
     }
 
     /// <summary>
+    /// Kerf (decision 11305, as the review of it amended): of the pairs <see cref="IsLeft"/> leaves to OCCT, those whose
+    /// extrema OCCT finds by an iteration, not a closed form: two circles neither coplanar nor coaxial (Extrema_ExtCC's
+    /// iterative solver), proved only to the search's share, as nothing bounds how near the iteration came.
+    /// </summary>
+    public static bool IsIterativeLeft(in Shape a, in Shape b)
+    {
+        if (a.Type != ShapeType.Edge || b.Type != ShapeType.Edge)
+        {
+            return false;
+        }
+
+        var ca = new EdgeCurveAdaptor(ShapeCasts.Edge(a));
+        var cb = new EdgeCurveAdaptor(ShapeCasts.Edge(b));
+        if (ca.GetType() != CurveKind.Circle || cb.GetType() != CurveKind.Circle)
+        {
+            return false;
+        }
+
+        Circle3D x = ca.Circle(), y = cb.Circle();
+        var nx = new Vector3D(x.Axis.Direction);
+        var ny = new Vector3D(y.Axis.Direction);
+        bool parallel = Math.Abs(Math.Abs(nx.Dot(ny)) - 1) < 1e-12;
+        var between = new Vector3D(x.Location, y.Location);
+        // Coplanar: parallel axes and the centres in one plane; coaxial: parallel axes through both centres
+        bool coplanar = parallel && Math.Abs(between.Dot(nx)) <= 1e-12 * (1 + between.Magnitude);
+        bool coaxial = parallel && between.Crossed(nx).Magnitude <= 1e-12 * (1 + between.Magnitude);
+        return !coplanar && !coaxial;
+    }
+
+    /// <summary>
     /// Searches the pair for points nearer than <paramref name="limit"/> (a distance already found, to this pair or
     /// another, and no greater than the distance of either's boundary from the other), to within
     /// <paramref name="tolerance"/>. The distance between the shapes' boxes, <paramref name="boxDistance"/>, is the bound
@@ -96,7 +128,7 @@ internal static partial class PairNearest
             // A degenerate edge (a pole's) is a point, its vertex, measured already
             if ((a.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(a))) || (b.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(b))))
             {
-                return new Outcome(null, null, limit, true, limit);
+                return new Outcome(null, null, limit, true, limit, ProvedTo: tolerance);
             }
 
             if (Element.Of(a) is not { } ea || Element.Of(b) is not { } eb)

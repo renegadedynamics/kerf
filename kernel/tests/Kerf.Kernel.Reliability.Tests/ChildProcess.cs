@@ -26,6 +26,8 @@ internal static class ChildProcess
         start.ArgumentList.Add(typeof(ChildProcess).Assembly.Location);
         start.ArgumentList.Add(scenario);
         start.Environment["DOTNET_GCHeapHardLimit"] = HeapLimit;
+        // The scenario ends if this process goes before it does, as its limit is kept here (decision 11304)
+        Kerf.Kernel.Tests.OrphanGuard.Pass(start);
         using Process process = Process.Start(start)!;
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> errors = process.StandardError.ReadToEndAsync();
@@ -43,6 +45,7 @@ internal static class ChildProcess
     /// <summary>The child process: the scenario, on a thread with a stack of the size a thread commonly has.</summary>
     internal static int Main(string[] arguments)
     {
+        Kerf.Kernel.Tests.OrphanGuard.Start();
         string result = "";
         var thread = new Thread(() => result = Scenarios.All[arguments[0]](), StackBytes);
         thread.Start();

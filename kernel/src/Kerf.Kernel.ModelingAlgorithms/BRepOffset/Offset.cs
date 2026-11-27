@@ -1523,7 +1523,8 @@ internal sealed class Offset
         if (polynomial)
         {
             var approx = new ApproxSurface(s, tolApp, conti, conti, 10, 10, 10, 1);
-            if (approx.IsDone)
+            // Kerf (decision 11306): only within its tolerance, measured; the sphere itself otherwise, which is exact
+            if (approx.IsWithin)
             {
                 ss = approx.Surface()!;
             }

@@ -627,7 +627,8 @@ internal sealed partial class BuildEdgeBuilder
             {
                 Curve2D tcurve = new TrimmedCurve2D(result, aFirst, aLast); // protection against parabols ets
                 var approx = new ApproxCurve2D(tcurve, global::Kerf.Engine.Foundation.Precision.Approximation(), C1, 100, 6);
-                if (approx.HasResult)
+                // Kerf (decision 11303): only an approximation within its tolerance; a conic converts exactly otherwise
+                if (approx.IsWithin)
                 {
                     bSpline2d = approx.InternalCurve()!;
                 }

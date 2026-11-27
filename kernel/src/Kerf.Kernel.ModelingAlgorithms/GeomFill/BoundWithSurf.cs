@@ -152,4 +152,6 @@ internal class BoundWithSurf : Boundary
     }
 
     public override bool IsDegenerated => false;
+
+    internal override CurveAdaptorBase? Curve => _conS;
 }
