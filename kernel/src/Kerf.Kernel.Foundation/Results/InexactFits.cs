@@ -12,9 +12,10 @@ namespace Kerf;
 /// <remarks>
 /// A scope of an ambient setting, as <see cref="Cancellation"/> is (decision 2076): it flows into the parallel loops and
 /// tasks started inside it, and a report reaches every scope open on the flow, so an operation run inside another warns,
-/// and so does the outer one. A report made outside every scope isn't dropped (decision 11306): it throws
-/// <see cref="Kerf.Engine.Foundation.InexactFitException"/>, failing what was running rather than return a result further
-/// off than asked with nothing said.
+/// and so does the outer one. Every public operation that returns a <see cref="Result{T}"/> opens one where it turns the
+/// engine's failures into its result (<see cref="Watched{T}"/>, decision 11306), so a report always has a scope to reach;
+/// one made outside every scope is a programming error, a public entry point left unwatched, and throws
+/// <see cref="InvalidOperationException"/>, never a failure an operation could catch and carry on from.
 /// </remarks>
 internal static class InexactFits
 {
@@ -38,6 +39,31 @@ internal static class InexactFits
 
         /// <summary>What the worst approximated, in a few words ("an offset curve").</summary>
         public string What { get; private set; } = "";
+
+        /// <summary>
+        /// The warning (<c>geometry.conversion-inexact</c>, decision 11303) for the approximations kept further off than
+        /// their tolerance, the worst's figures as the values <c>largest</c> and <c>tolerance</c>; null for none.
+        /// </summary>
+        public Diagnostic? Warning()
+        {
+            if (Count == 0)
+            {
+                return null;
+            }
+
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            string others = Count == 1 ? "" : string.Create(culture, $" ({Count} approximations were, this the furthest)");
+            if (!double.IsFinite(Largest))
+            {
+                return Diagnostic.Warning(Code, string.Create(culture,
+                        $"The result may be off by more than {Tolerance:G3}: an approximation of {What} couldn't be proved within its tolerance of {Tolerance:G3}, and was kept, as there was no exact form to fall back on{others}."))
+                    .WithValue("tolerance", Tolerance);
+            }
+
+            return Diagnostic.Warning(Code, string.Create(culture,
+                    $"The result may be off by up to {Largest:G3}: an approximation of {What} was kept up to {Largest:G3} from it, past its tolerance of {Tolerance:G3}, as there was no exact form to fall back on{others}."))
+                .WithValue("largest", Largest).WithValue("tolerance", Tolerance);
+        }
 
         internal void Add(double largest, double tolerance, string what)
         {
@@ -64,18 +90,19 @@ internal static class InexactFits
     }
 
     /// <summary>
-    /// Reports an approximation of <paramref name="what"/> kept <paramref name="largest"/> from it where it was asked for
-    /// <paramref name="tolerance"/>, to every scope open on this flow; with none open, throws
-    /// <see cref="Kerf.Engine.Foundation.InexactFitException"/> (decision 11306).
+    /// Reports an approximation of <paramref name="what"/> kept up to <paramref name="largest"/> from it (a proved bound;
+    /// infinite where none could be proved) where it was asked for <paramref name="tolerance"/>, to every scope open on
+    /// this flow.
     /// </summary>
+    /// <exception cref="InvalidOperationException">No scope is open: the public operation running this didn't open one
+    /// (decision 11306), a programming error.</exception>
     public static void Report(double largest, double tolerance, string what)
     {
         var innermost = AmbientScope<Recorder>.Live(Innermost.Value);
         if (innermost is null)
         {
-            throw new Kerf.Engine.Foundation.InexactFitException(Diagnostic.Error(Code, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"An approximation of {what} would be kept {largest:G3} from it, past its tolerance of {tolerance:G3}, with no exact form to fall back on, and nothing to say so: it isn't returned."))
-                .WithValue("largest", largest).WithValue("tolerance", tolerance));
+            throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"An approximation of {what} was kept past its tolerance of {tolerance:G3} where no operation was watching for it: a public entry point that doesn't open an InexactFits scope (decision 11306)."));
         }
 
         for (var scope = innermost; scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))
@@ -83,6 +110,20 @@ internal static class InexactFits
             scope.Value.Add(largest, tolerance, what);
         }
     }
+
+    /// <summary>
+    /// Runs <paramref name="operation"/> inside a scope, its result given the warning for what was reported in it
+    /// (<see cref="Recorder.Warning"/>): what every public operation's boundary wraps its work in (decision 11306).
+    /// </summary>
+    public static Result<T> Watched<T>(Func<Result<T>> operation)
+    {
+        using Scope scope = Watch();
+        Result<T> result = operation();
+        return scope.Recorded.Warning() is { } warning ? result.WithWarning(warning) : result;
+    }
+
+    /// <summary>Whether a scope is open on this flow: what the tests of the public boundaries check.</summary>
+    internal static bool IsWatched => AmbientScope<Recorder>.Live(Innermost.Value) is not null;
 
     // geometry.conversion-inexact, as GeometryOperations.ConversionInexact names it
     private static readonly DiagnosticCode Code = new("geometry.conversion-inexact");

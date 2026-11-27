@@ -77,76 +77,81 @@ public static class Mesher
                 throw new KernelArgumentException("The shape is null.", nameof(shape));
             }
 
-            options ??= MeshOptions.Default;
-            cancellationToken = Cancellation.Effective(cancellationToken);
-            using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            var indicator = new ProgressIndicator(cancellationToken, progress);
-            ShapeMesh? mesh;
-            int status;
-            ImmutableArray<ExceededFace> exceeded;
-            ToolParameters parameters = options.ToEngine();
-            // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 4701): so the
-            // shape moved or turned meshes as it does where drawn, and a point isn't worked out through two compositions
-            Placement own = input.Placement;
-            Transform3D? last = own.IsIdentity || Math.Abs(own.Transformation.ScaleFactor) != 1.0 ? null : own.Transformation;
-            Shape drawn = last is null ? input : input.Located(new Placement());
-            try
-            {
-                mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
-                                                  out status, out exceeded);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (MeshTooLargeException e)
-            {
-                return Result<ShapeMesh>.Failure(Diagnostic.Error(TooLarge, e.Message));
-            }
-            catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException || e is InexactFitException)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                return Result<ShapeMesh>.Failure(OperationDiagnostics.FromException(e));
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            if (mesh is null)
-            {
-                return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshFailed, "The shape couldn't be meshed."));
-            }
-
-            if (last is not null)
-            {
-                // The faces the caller knows: the input's, placed
-                exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
-            }
-
-            ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.Relative, null)];
-            if (mesh.UnsharedEdges.Count > 0)
-            {
-                warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
-            }
-            if (parameters.Budget is { RefusedFaces: > 0 and int refused })
-            {
-                return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(FacesRefused,
-                    $"{refused} {(refused == 1 ? "face was" : "faces were")} refused and left without triangles: their mesh would "
-                    + "take far more memory than their size and the deflection justify, as a damaged surface or range in a file does."), warnings);
-            }
-
-            if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
-            {
-                if (mesh.TriangleCount == 0)
-                {
-                    // Not one face meshed: an invalid result, never a success (decision 1742), carrying the edges' polylines
-                    return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(MeshFailed, "No face could be meshed: the mesh has no triangles."), warnings);
-                }
-
-                return Result<ShapeMesh>.Success(mesh, [Diagnostic.Warning(FacesNotMeshed, "Some faces couldn't be meshed: they have no triangles."), .. warnings]);
-            }
-
-            return Result<ShapeMesh>.Success(mesh, warnings);
+            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            return InexactFits.Watched(() => MeshOf(input, options ?? MeshOptions.Default, progress, cancellationToken));
         }
+    }
+
+    private static Result<ShapeMesh> MeshOf(Shape input, MeshOptions options, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        cancellationToken = Cancellation.Effective(cancellationToken);
+        using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var indicator = new ProgressIndicator(cancellationToken, progress);
+        ShapeMesh? mesh;
+        int status;
+        ImmutableArray<ExceededFace> exceeded;
+        ToolParameters parameters = options.ToEngine();
+        // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 4701): so the
+        // shape moved or turned meshes as it does where drawn, and a point isn't worked out through two compositions
+        Placement own = input.Placement;
+        Transform3D? last = own.IsIdentity || Math.Abs(own.Transformation.ScaleFactor) != 1.0 ? null : own.Transformation;
+        Shape drawn = last is null ? input : input.Located(new Placement());
+        try
+        {
+            mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
+                                              out status, out exceeded);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (MeshTooLargeException e)
+        {
+            return Result<ShapeMesh>.Failure(Diagnostic.Error(TooLarge, e.Message));
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<ShapeMesh>.Failure(OperationDiagnostics.FromException(e));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (mesh is null)
+        {
+            return Result<ShapeMesh>.Failure(Diagnostic.Error(MeshFailed, "The shape couldn't be meshed."));
+        }
+
+        if (last is not null)
+        {
+            // The faces the caller knows: the input's, placed
+            exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
+        }
+
+        ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.Relative, null)];
+        if (mesh.UnsharedEdges.Count > 0)
+        {
+            warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
+        }
+        if (parameters.Budget is { RefusedFaces: > 0 and int refused })
+        {
+            return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(FacesRefused,
+                $"{refused} {(refused == 1 ? "face was" : "faces were")} refused and left without triangles: their mesh would "
+                + "take far more memory than their size and the deflection justify, as a damaged surface or range in a file does."), warnings);
+        }
+
+        if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
+        {
+            if (mesh.TriangleCount == 0)
+            {
+                // Not one face meshed: an invalid result, never a success (decision 1742), carrying the edges' polylines
+                return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(MeshFailed, "No face could be meshed: the mesh has no triangles."), warnings);
+            }
+
+            return Result<ShapeMesh>.Success(mesh, [Diagnostic.Warning(FacesNotMeshed, "Some faces couldn't be meshed: they have no triangles."), .. warnings]);
+        }
+
+        return Result<ShapeMesh>.Success(mesh, warnings);
     }
 
     /// <summary>

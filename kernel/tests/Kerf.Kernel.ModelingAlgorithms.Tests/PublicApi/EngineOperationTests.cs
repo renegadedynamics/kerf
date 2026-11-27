@@ -86,7 +86,7 @@ public class EngineOperationTests
         Assert.False(warning.IsError);
         Assert.True(warning.TryGetValue("largest", out double largest) && largest == 3e-6);
         Assert.True(warning.TryGetValue("tolerance", out double tolerance) && tolerance == 1e-6);
-        Assert.Equal("The result may be off by up to 3E-06: an approximation of an offset curve was kept 3E-06 from it, past its tolerance of 1E-06, "
+        Assert.Equal("The result may be off by up to 3E-06: an approximation of an offset curve was kept up to 3E-06 from it, past its tolerance of 1E-06, "
                      + "as there was no exact form to fall back on (2 approximations were, this the furthest).", warning.Message);
         Assert.Empty(EngineOperation.Run<Solid>(_ => Box(2), Failed).Diagnostics);
     }

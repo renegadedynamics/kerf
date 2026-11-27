@@ -565,14 +565,14 @@ public static class ShapeFactory
     private static Diagnostic Failed(string what) =>
         Diagnostic.Error(Primitives.Failed, $"The {what} couldn't be built.");
 
-    // The engine's failures as a failed result
+    // The engine's failures as a failed result, and approximations kept past their tolerance as a warning (decision 11306)
     private static Result<T> Guarded<T>(Func<Result<T>> run)
     {
         try
         {
-            return run();
+            return InexactFits.Watched(run);
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is InexactFitException)
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
             return Result<T>.Failure(FailureDiagnostics.ToDiagnostic(e));
         }

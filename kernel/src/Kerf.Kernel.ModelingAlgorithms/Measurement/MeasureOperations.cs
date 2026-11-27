@@ -169,7 +169,11 @@ public static class MeasureOperations
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
         public Result<DistanceResult> Distance<TOther>(TOther other, DistanceOptions? options = null, CancellationToken cancellationToken = default)
             where TOther : struct, IShape<TOther>
-            => DistanceCore(NotNull(shape.AsShape()), NotNull(other.AsShape()), options ?? DistanceOptions.Default, cancellationToken);
+        {
+            Shape a = NotNull(shape.AsShape()), b = NotNull(other.AsShape());
+            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            return InexactFits.Watched(() => DistanceCore(a, b, options ?? DistanceOptions.Default, cancellationToken));
+        }
 
         /// <summary>
         /// Where the line meets the shape's faces (OCCT's <c>BRepIntCurveSurface_Inter</c>), sorted along the line
@@ -442,7 +446,7 @@ public static class MeasureOperations
         {
             calc.Perform(indicator.Start());
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException || e is InexactFitException)
+        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<DistanceResult>.Failure(OperationDiagnostics.FromException(e));

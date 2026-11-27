@@ -116,10 +116,37 @@ public class InexactFitTests
             Assert.Equal(3, outer.Recorded.Count);
         }
 
-        // Outside every scope a report isn't dropped: it fails what was running, with the code and the figures (decision 11306)
-        var thrown = Assert.Throws<Kerf.Engine.Foundation.InexactFitException>(() => InexactFits.Report(1, 0.1, "an offset curve"));
-        Assert.Equal("geometry.conversion-inexact", thrown.Diagnostic.Code.Value);
-        Assert.True(thrown.Diagnostic.TryGetValue("largest", out double largest) && largest == 1);
+        // Outside every scope a report is a programming error, a public entry point left unwatched (decision 11306): never
+        // a failure an operation could catch and carry on from
+        Assert.False(InexactFits.IsWatched);
+        var thrown = Assert.Throws<InvalidOperationException>(() => InexactFits.Report(1, 0.1, "an offset curve"));
+        Assert.False(Kerf.Engine.Foundation.Refusal.IsFailure(thrown));
+    }
+
+    [Fact]
+    public void A_watched_operation_carries_the_warning_once()
+    {
+        // The boundary every public operation wraps its work in: what was reported becomes the result's warning, once,
+        // however many boundaries it passes through
+        Result<int> result = InexactFits.Watched(() => InexactFits.Watched(() =>
+        {
+            InexactFits.Report(0.02, 0.01, "a curve");
+            return Result<int>.Success(7);
+        }));
+        Assert.True(result.IsSuccess);
+        Diagnostic warning = Assert.Single(result.Diagnostics);
+        Assert.Equal("geometry.conversion-inexact", warning.Code.Value);
+        Assert.True(warning.TryGetValue("largest", out double largest) && largest == 0.02);
+
+        // A fit no bound could be proved for says so, without a figure
+        Result<int> unproved = InexactFits.Watched(() =>
+        {
+            InexactFits.Report(double.PositiveInfinity, 0.01, "a curve");
+            return Result<int>.Success(7);
+        });
+        Diagnostic said = Assert.Single(unproved.Diagnostics);
+        Assert.Contains("couldn't be proved within its tolerance", said.Message, StringComparison.Ordinal);
+        Assert.False(said.TryGetValue("largest", out _));
     }
 
     [Fact]

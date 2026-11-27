@@ -63,7 +63,7 @@ internal static class EngineOperation
         {
             throw;
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException || e is InexactFitException)
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e) || e is UndecidedPointException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<Built<TShape>>.Failure(OperationDiagnostics.FromException(e));
@@ -88,7 +88,7 @@ internal static class EngineOperation
         {
             shape = outcome.Shape();
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException || e is InexactFitException)
+        catch (Exception e) when (Refusal.IsFailure(e) || e is UndecidedPointException)
         {
             return Result<Built<TShape>>.Failure(OperationDiagnostics.FromException(e));
         }
@@ -118,18 +118,7 @@ internal static class EngineOperation
 
     /// <summary>
     /// The warning (<c>geometry.conversion-inexact</c>, decision 11303) for the approximations an operation's engine kept
-    /// further off than their tolerance, the worst's figures as the values <c>largest</c> and <c>tolerance</c>; null for none.
+    /// further off than their tolerance (<see cref="InexactFits.Recorder.Warning"/>); null for none.
     /// </summary>
-    internal static Diagnostic? Inexact(InexactFits.Recorder recorded)
-    {
-        if (recorded.Count == 0)
-        {
-            return null;
-        }
-
-        string others = recorded.Count == 1 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $" ({recorded.Count} approximations were, this the furthest)");
-        return Diagnostic.Warning(global::Kerf.Geometry.GeometryOperations.ConversionInexact, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The result may be off by up to {recorded.Largest:G3}: an approximation of {recorded.What} was kept {recorded.Largest:G3} from it, past its tolerance of {recorded.Tolerance:G3}, as there was no exact form to fall back on{others}."))
-            .WithValue("largest", recorded.Largest).WithValue("tolerance", recorded.Tolerance);
-    }
+    internal static Diagnostic? Inexact(InexactFits.Recorder recorded) => recorded.Warning();
 }

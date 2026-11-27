@@ -568,12 +568,8 @@ public static partial class GeometryOperations
     {
         try
         {
-            return run();
-        }
-        catch (InexactFitException inexact)
-        {
-            // A fit kept past its tolerance with nothing watching (decision 11306): its own code and figures
-            return Result<T>.Failure(inexact.Diagnostic);
+            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            return InexactFits.Watched(run);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
