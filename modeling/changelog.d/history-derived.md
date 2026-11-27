@@ -16,8 +16,9 @@
   `modeling.derivation-unrecorded` (`ModelingDiagnostics.DerivationUnrecorded`) carrying it, never a guess: a fillet's,
   chamfer's, offset's, shell's or draft's new vertices and the edges between two of its new faces, a 2D fillet's arcs.
   A moved copy's sub-shapes and the pieces of a split edge are sub-shapes of their own, told apart from their originals
-  wherever both are in the object asked about, and traced back through the move where only the copy is. Where the same
-  object is given twice, so two sub-shapes are identical to the history, the answer is the new failure
+  wherever both are in the object asked about, and traced back through the move where only the copy is. An answer is
+  given only where the history proves it; where a sub-shape asked about might be a parent but isn't proved to be (a piece
+  of a face split after something was made from the whole, the same object given twice), the answer is the new failure
   `modeling.derivation-ambiguous` (`ModelingDiagnostics.DerivationAmbiguous`), never one of them chosen.
 - **Breaking: `Extrude(Shape, …)`, `Revolve(Shape, …)` and `Thicken(Shape, …)` take an `IShape`, and
   `Loft(IEnumerable<Shape>, …)` takes an `IEnumerable<IShape>`** (decisions 32716 and 32719), so an object given brings

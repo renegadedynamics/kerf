@@ -294,9 +294,63 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 // A cut keeps the target's, brought first, as it was there before the tool was made from it
             }
         }
+        if (inputs.Count(i => i._lineage is not null) > 1 && BesideIn(credits.Values) is { Length: > 0 } beside)
+            step.GivenBeside(beside);
         bool given = inputs.Count > 0 || record.Before.Count + record.Brought.Count > 0;
         return Lineage.Of(step, ancestors, record, made._shape, s => credits.TryGetValue(s, out var c) ? c : null, rule, gaps, given,
                           madeFromGone: madeFromGone);
+    }
+
+    // The moves whose copies the sub-shapes credited so hold beside their originals: a move some sub-shape was refined by
+    // where the same sub-shape as it was before that move is among them too (decision 32716, round 5). Read without building
+    // anything where nothing given was moved, as in most steps
+    private static ImmutableArray<Mark> BesideIn(IEnumerable<Credit> credits)
+    {
+        Dictionary<(HistoryStep, int), List<Mark[]>>? moved = null;
+        foreach (var credit in credits)
+            foreach (var raw in credit.Born.IsDefault ? [] : credit.Born)
+            {
+                if (raw.Path is null && raw.Step.Moving is null)
+                    continue;
+                var key = raw.Normal();
+                Mark[] moves = [.. CopyPath.Marks(key.Path).Where(m => !m.IsPiece)];
+                if (moves.Length == 0)
+                    continue;
+                moved ??= [];
+                if (!moved.TryGetValue((key.Step, key.Index), out var list))
+                    moved[(key.Step, key.Index)] = list = [];
+                if (!list.Any(l => l.AsSpan().SequenceEqual(moves)))
+                    list.Add(moves);
+            }
+        if (moved is null)
+            return [];
+        // The originals, unmoved: the same keys with no moves
+        foreach (var credit in credits)
+            foreach (var raw in credit.Born.IsDefault ? [] : credit.Born)
+            {
+                if (raw.Step.Moving is not null || !moved.TryGetValue((raw.Step, raw.Index), out var list))
+                    continue;
+                Mark[] moves = [.. CopyPath.Marks(raw.Path).Where(m => !m.IsPiece)];
+                if (moves.Length == 0 && !list.Any(l => l.Length == 0))
+                    list.Add([]);
+            }
+        return [.. BesideAmong(moved.Values)];
+    }
+
+    // Of the moves each sub-shape with one key was moved by, those whose copies are beside the sub-shape as it was before
+    private static HashSet<Mark> BesideAmong(IEnumerable<List<Mark[]>> keys)
+    {
+        var beside = new HashSet<Mark>();
+        foreach (var list in keys)
+        {
+            if (list.Count < 2)
+                continue;
+            foreach (var moves in list)
+                for (int i = 0; i < moves.Length; i++)
+                    if (list.Any(other => other.AsSpan().SequenceEqual(moves.AsSpan(0, i))))
+                        beside.Add(moves[i]);
+        }
+        return beside;
     }
 
     /// <summary>A sub-shape of this object where its history and lineage recorded it: moved back if the object has moved since.</summary>
@@ -648,9 +702,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <para>
     /// Nothing is guessed from the geometry: where an operation didn't say what it made a face from (a sweep of curves, a
     /// fillet's new corners, a shape taken in with no record), that face is "derivation unrecorded", and the answer fails,
-    /// carrying it, wherever it might have been derived from the parents. Where two sub-shapes are one to the history
-    /// (pieces of an edge a cut split, one edge in two moved copies joined), asked of an object other than the one the
-    /// deriving step was given, the answer is <see cref="ModelingDiagnostics.DerivationAmbiguous"/>, never one chosen.
+    /// carrying it, wherever it might have been derived from the parents. A moved copy's sub-shapes are its own, told from the
+    /// original's wherever the copy was beside it, and a piece of a split sub-shape is part of the whole. A face is derived
+    /// from a parent only where that is proved: where a parent asked about might be the one it was made from but isn't
+    /// proved to be (it was split after, and the face was made from the whole; or the same object was given twice), the
+    /// answer is <see cref="ModelingDiagnostics.DerivationAmbiguous"/>, never one chosen (decision 32716).
     /// </para>
     /// </remarks>
     /// <param name="parents">Vertices, edges or faces of <paramref name="source"/>.</param>
@@ -710,7 +766,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         if (sub.IsNull || !TopoUtil.Unique(_shape, sub.Type).Any(s => s.IsSame(sub)))
             return Result<ShapeList<Shape>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
                 $"The {sub.Type.ToString().ToLowerInvariant()} to find the parents of isn't one of this {GetType().Name}'s.").WithShapes(sub));
-        var derived = Derivations.Of(_lineage!.Reader(withKeys: true)(KeyOf(sub)));
+        var credit = KeysReader()(sub);
+        var derived = Derivations.Of(credit);
         if (derived is null)
             return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>([]));
         if (!derived.IsRecorded)
@@ -722,59 +779,119 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>([]));
         }
         var standing = SourceStanding(source, this);
+        var moved = MovesSinceMade(credit);
         var found = new List<Shape>();
         var ambiguous = new List<Shape>();
         foreach (var parent in derived.Parents.Where(p => kind is null || p.Kind == kind))
         {
-            var key = parent.Key.Normal();
-            if (!standing.ByKey.TryGetValue((key.Step, key.Index), out var candidates))
+            // The parent is the source's sub-shape only where it is provably the one (decision 32716, round 5): the only
+            // candidate, the same sub-shape or the whole it was a piece of, by a link that didn't name one of two the same, and
+            // made from what this sub-shape was made from by the same moves. Otherwise, where any might be it, loud
+            // Merged from sub-shapes moved differently, which parent came with which isn't kept: one only where it is so
+            // whichever it came with
+            var each = moved.Select(m => standing.Candidates(parent, m).DistinctBy(c => c.Sub.Shape, ShapeComparer.Same).ToList()).ToList();
+            var candidates = each.SelectMany(c => c).DistinctBy(c => c.Sub.Shape, ShapeComparer.Same).ToList();
+            if (candidates.Count == 0)
                 continue;
-            // Which of the source's sub-shapes with the parent's key it is, by its refinements (decision 32716, round 4): the
-            // same; one it was refined into later (split, or moved: traced through the moves as Trace is); or the whole it was
-            // a piece of; or what it was moved from, asked of an object made before that move. Two the same, or a parent that
-            // was one of two the same where it stood, can't be told apart: loud, never one chosen
-            var matched = candidates.Where(c => standing.Relates(c.Path, key.Path)).ToList();
-            bool alike = matched.GroupBy(c => c.Path).Any(g => g.Count() > 1);
-            if (matched.Count > 0 && (parent.Shared || alike))
-                ambiguous.AddRange(matched.Select(c => c.Shape));
+            if (each.All(c => c.Count == 1) && candidates.Count == 1 && candidates[0].Whole && !parent.Shared)
+                found.Add(candidates[0].Sub.Shape);
             else
-                found.AddRange(matched.Select(c => c.Shape));
+                ambiguous.AddRange(candidates.Select(c => c.Sub.Shape));
         }
         if (ambiguous.Count > 0)
             return Result<ShapeList<Shape>>.Failure(Ambiguous([sub, .. ambiguous],
-                $"which of the {ambiguous.Distinct(ShapeComparer.Same).Count()} sub-shapes of the source sharing a parent's identity this {sub.Type.ToString().ToLowerInvariant()} was derived from"));
+                $"which of the {ambiguous.Distinct(ShapeComparer.Same).Count()} sub-shapes of the source it might be derived from this {sub.Type.ToString().ToLowerInvariant()} was derived from"));
         var order = ModelHistory.TrackedSubshapes([source._shape]).ToList();
         var distinct = found.Distinct(ShapeComparer.Same).OrderBy(f => order.FindIndex(o => o.IsSame(f))).ToList();
         return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>(distinct, source));
     }
 
-    // Each sub-shape of the source by where it was first (its step and index) with its refinements, and every move mark the
-    // source's sub-shapes are refined by, to tell what it holds of a copy from what it holds of the original (decision 32716)
-    private sealed record SourceSub(Shape Shape, CopyPath? Path);
+    // The moves a sub-shape was moved by since the step that made it, oldest first, one list for each place it was made at
+    // (more than one only where it was merged from sub-shapes of different copies): its parents were moved with it, so the
+    // link's parent is the one it named moved so too (decision 32716, round 5)
+    private static List<CopyPath?> MovesSinceMade(Credit credit)
+    {
+        var moves = new List<CopyPath?>();
+        if (credit.Born.IsDefaultOrEmpty)
+            return [null];
+        foreach (var born in credit.Born)
+        {
+            var only = MovesOf(born.Normal().Path);
+            if (!moves.Contains(only))
+                moves.Add(only);
+        }
+        return moves;
+    }
 
-    private sealed class Standing(Dictionary<(HistoryStep, int), List<SourceSub>> byKey, HashSet<Mark> alongside)
+    // The moves of a path, oldest first, without its pieces
+    private static CopyPath? MovesOf(CopyPath? path)
+    {
+        CopyPath? result = null;
+        foreach (var mark in CopyPath.Marks(path))
+            if (!mark.IsPiece)
+                result = CopyPath.Then(result, mark);
+        return result;
+    }
+
+    // A sub-shape of the source as its keys read: the moves and the pieces since the step that made it, apart, as each is
+    // compared on its own (decision 32716, round 5)
+    private sealed record SourceSub(Shape Shape, Mark[] Moves, Mark[] Pieces);
+
+    // A source's sub-shape that a link's parent might be: Whole, where the parent is it or a piece of it; else it is a piece
+    // of the parent, one of several the parent is now
+    private readonly record struct Candidate(SourceSub Sub, bool Whole);
+
+    private sealed class Standing(Dictionary<(HistoryStep, int), List<SourceSub>> byKey, HashSet<Mark> beside)
     {
         public Dictionary<(HistoryStep, int), List<SourceSub>> ByKey { get; } = byKey;
 
-        // Whether a source sub-shape with these refinements is, or stands for, the sub-shape with the other's: the same; or one
-        // the other refined further, by splits (a piece is part of the whole, either way), or by moves, traced through as Trace
-        // traces through transformations, unless the object asked about holds a move's copy beside its original, when the
-        // copy and the original are two sub-shapes and neither stands for the other (decision 32716, round 4)
-        public bool Relates(CopyPath? source, CopyPath? other)
+        /// <summary>
+        /// The source's sub-shapes the parent a link names might be, the sub-shape derived from it having been moved by
+        /// <paramref name="since"/> since it was made (decision 32716, round 5). A sub-shape and the parent are one where:
+        /// <list type="bullet">
+        /// <item>Both were moved by the same moves, or the moves of one are the other's and more, none of them a move the
+        /// source or the object asked about holds a copy of beside its original. A move refines every sub-shape of the object
+        /// moved, so the parent, moved with what was derived from it, has every move since; and one object's sub-shapes are
+        /// placed once each, so with no copy beside its original, the one moved and the one not are the same sub-shape, as
+        /// Trace takes them; with one, they are two, and neither is the other.</item>
+        /// <item>Their pieces are the same, or one's are the other's and more: a step splitting a sub-shape marks each piece
+        /// with its own mark, carried ever after, so pieces with marks neither of which leads to the other are disjoint, and
+        /// one whose marks lead to the other's is part of it. Where the parent is a piece of the source's sub-shape, the
+        /// sub-shape holds it (Whole); where the source's sub-shape is a piece of the parent, it is only part of it.</item>
+        /// </list>
+        /// </summary>
+        public IEnumerable<Candidate> Candidates(ParentLink link, CopyPath? since)
         {
-            if (Equals(source, other))
-                return true;
-            var s = CopyPath.Marks(source);
-            var o = CopyPath.Marks(other);
-            List<Mark> extra;
-            if (s.Count < o.Count && o.Take(s.Count).SequenceEqual(s))
-                extra = [.. o.Skip(s.Count)];
-            else if (o.Count < s.Count && s.Take(o.Count).SequenceEqual(o))
-                extra = [.. s.Skip(o.Count)];
-            else
-                return false;
-            return extra.All(m => m.IsPiece || !alongside.Contains(m));
+            var key = link.Key.Normal();
+            if (!ByKey.TryGetValue((key.Step, key.Index), out var subs))
+                yield break;
+            var marks = CopyPath.Marks(key.Path);
+            var moves = marks.Where(m => !m.IsPiece).Concat(CopyPath.Marks(since)).ToArray();
+            var pieces = marks.Where(m => m.IsPiece).ToArray();
+            foreach (var sub in subs)
+            {
+                if (!SameByMoves(sub.Moves, moves))
+                    continue;
+                if (Leads(sub.Pieces, pieces))
+                    yield return new Candidate(sub, Whole: true);
+                else if (Leads(pieces, sub.Pieces))
+                    yield return new Candidate(sub, Whole: false);
+            }
         }
+
+        private bool SameByMoves(Mark[] a, Mark[] b)
+        {
+            var (shorter, longer) = a.Length <= b.Length ? (a, b) : (b, a);
+            if (!Leads(shorter, longer))
+                return false;
+            for (int i = shorter.Length; i < longer.Length; i++)
+                if (beside.Contains(longer[i]))
+                    return false;
+            return true;
+        }
+
+        // Whether the marks of one lead to the other's: the same, or the same and more after
+        private static bool Leads(Mark[] first, Mark[] then) => first.Length <= then.Length && first.AsSpan().SequenceEqual(then.AsSpan(0, first.Length));
     }
 
     private static Standing SourceStanding(ModelShape source, ModelShape asked)
@@ -785,50 +902,55 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         {
             if (candidate.Type is not (ShapeType.Vertex or ShapeType.Edge or ShapeType.Face))
                 continue;
-            foreach (var raw in read(candidate).Born)
+            var born = read(candidate).Born;
+            foreach (var raw in born.IsDefault ? [] : born)
             {
-                var born = raw.Normal();
-                if (!byKey.TryGetValue((born.Step, born.Index), out var list))
-                    byKey[(born.Step, born.Index)] = list = [];
-                list.Add(new SourceSub(candidate, born.Path));
+                var key = raw.Normal();
+                if (!byKey.TryGetValue((key.Step, key.Index), out var list))
+                    byKey[(key.Step, key.Index)] = list = [];
+                var marks = CopyPath.Marks(key.Path);
+                list.Add(new SourceSub(candidate, [.. marks.Where(m => !m.IsPiece)], [.. marks.Where(m => m.IsPiece)]));
             }
         }
-        return new Standing(byKey, asked.Alongside());
+        var beside = source.Beside();
+        if (!ReferenceEquals(source, asked))
+            beside.UnionWith(asked.Beside());
+        return new Standing(byKey, beside);
     }
 
-    // The moves whose copies this object holds beside their originals: a mark some of the sub-shapes with one key are refined
-    // by and others aren't (a box and its copy joined), so there the copy and the original are two
-    private HashSet<Mark> Alongside()
+    // The moves whose copies this object holds beside their originals: a move some sub-shape was refined by where the same
+    // sub-shape, as it was before that move, is here too (a box and its copy joined). Two copies of one sub-shape by two moves,
+    // with the original not here, are each a copy beside the other, not beside the original
+    private HashSet<Mark> Beside()
     {
-        var alongside = new HashSet<Mark>();
+        var beside = new HashSet<Mark>();
         var read = KeysReader();
-        var byKey = new Dictionary<(HistoryStep, int), List<CopyPath?>>();
+        var byKey = new Dictionary<(HistoryStep, int), List<Mark[]>>();
         foreach (var sub in ModelHistory.TrackedSubshapes([_shape]))
-            foreach (var born in read(sub).Born.Select(b => b.Normal()))
-            {
-                if (!byKey.TryGetValue((born.Step, born.Index), out var paths))
-                    byKey[(born.Step, born.Index)] = paths = [];
-                if (!paths.Contains(born.Path))
-                    paths.Add(born.Path);
-            }
-        foreach (var paths in byKey.Values)
         {
-            if (paths.Count < 2)
-                continue;
-            var marks = paths.Select(p => new HashSet<Mark>(CopyPath.Marks(p).Where(m => !m.IsPiece))).ToList();
-            foreach (var set in marks)
-                foreach (var mark in set)
-                    if (marks.Any(other => !other.Contains(mark)))
-                        alongside.Add(mark);
+            var born = read(sub).Born;
+            foreach (var key in (born.IsDefault ? [] : born).Select(b => b.Normal()))
+            {
+                if (!byKey.TryGetValue((key.Step, key.Index), out var list))
+                    byKey[(key.Step, key.Index)] = list = [];
+                Mark[] moves = [.. CopyPath.Marks(key.Path).Where(m => !m.IsPiece)];
+                if (!list.Any(l => l.AsSpan().SequenceEqual(moves)))
+                    list.Add(moves);
+            }
         }
-        return alongside;
+        beside.UnionWith(BesideAmong(byKey.Values));
+        // And those of every step it was made through: a copy once beside its original is two sub-shapes ever after, though
+        // a later cut takes the original away
+        foreach (var step in _lineage!.Ancestors)
+            beside.UnionWith(step.Beside);
+        return beside;
     }
 
     private static Diagnostic Ambiguous(IEnumerable<Shape> shapes, string what) =>
         Diagnostic.Error(ModelingDiagnostics.DerivationAmbiguous,
-            $"Kerf can't say {what}: several of the source's sub-shapes are one sub-shape to the history (pieces of one split by "
-            + "a later step, or the same one in two moved copies joined), and which is meant can be told only of the object the "
-            + "step that made it was given. Ask of that object, or of the object made from it.").WithShapes(shapes.Distinct(ShapeComparer.Same));
+            $"Kerf can't say {what}: the history doesn't tell which of the source's sub-shapes it was (a piece of what was split "
+            + "after it was used, or one of the same object given twice, or of two copies of it). Ask of the object the step "
+            + "that made it was given, or name every piece.").WithShapes(shapes.Distinct(ShapeComparer.Same));
 
     // Which of the given sub-shapes of this object are derived from the parents, sub-shapes of the source
     private Result<ShapeList<T>> DerivedFromCore<T, TParent>(ShapeList<T> shapes, IEnumerable<TParent> parents, ModelShape source, bool directly, string kind)
@@ -845,34 +967,25 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<T>>.Failure(failure);
         if (Failures.Foreign(ModelHistory.TrackedSubshapes([source._shape]), parentList, "sub-shape", "to find what was derived from") is { } foreign)
             return Result<ShapeList<T>>.Failure(foreign.Error);
-        // Where each parent was first, what a derivation names it by, and where it stands in the source: a key it shares with
-        // another of the source's sub-shapes is told apart only by its place (decision 32716)
         var standing = SourceStanding(source, this);
         var askedShapes = new HashSet<Shape>(parentList, ShapeComparer.Same);
-        var asked = new Dictionary<(HistoryStep, int), List<(CopyPath? Path, bool Alike)>>();
-        foreach (var (key, subs) in standing.ByKey)
-            foreach (var sub in subs)
-                if (askedShapes.Contains(sub.Shape))
-                {
-                    if (!asked.TryGetValue(key, out var list))
-                        asked[key] = list = [];
-                    list.Add((sub.Path, subs.Count(x => Equals(x.Path, sub.Path)) > 1));
-                }
-        var keys = asked.Keys.Select(k => new SubKey(k.Item1, k.Item2)).ToHashSet();
-        var bornSteps = keys.Select(k => k.Step).Distinct().ToList();
-        var read = _lineage!.Reader(withKeys: true);
-        // Each derivation's answer, once a query: derived, unknown (an unrecorded one on the way might hide it), or not
-        var answers = new Dictionary<Derivation, Found>(ReferenceEqualityComparer.Instance);
-        var resolved = new Dictionary<SubKey, Derivation?>();
+        var bornSteps = standing.ByKey
+            .Where(kv => kv.Value.Any(s => askedShapes.Contains(s.Shape)))
+            .Select(kv => kv.Key.Item1).Distinct().ToList();
+        var read = KeysReader();
+        // Each derivation's answer for the moves since, once a query: derived, ambiguous, unknown (an unrecorded one on the
+        // way might hide it), or not
+        var answers = new Dictionary<(Derivation, CopyPath?[]), Found>(new AnswerComparer());
         var selected = new List<T>();
         var unknown = new List<Shape>();
         var ambiguous = new List<Shape>();
         var hiding = new List<Derivation>();
         foreach (var shape in shapes)
         {
-            if (Derivations.Of(read(KeyOf(shape.AsShape()))) is not { } derived)
+            var credit = read(shape.AsShape());
+            if (Derivations.Of(credit) is not { } derived)
                 continue;
-            switch (Resolve(derived, directly))
+            switch (Resolve(derived, [.. MovesSinceMade(credit)], directly))
             {
                 case Found.Derived:
                     selected.Add(shape);
@@ -892,43 +1005,34 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<T>>.Failure(Unrecorded(unknown, hiding, $"which of these {unknown.Count} {kind} were derived from what was asked about"));
         return Result<ShapeList<T>>.Success(new ShapeList<T>(selected, this));
 
-        // Whether a parent is one asked about: its key, and where it stood if that was recorded. Recorded at a place in the
-        // source's own lineage, only the one at that place; not recorded, only where its key is one sub-shape's in the source;
-        // else it might be any of those sharing it, and is ambiguous
-        // Whether a parent is one asked about: its key, and its refinements standing to the asked one's as the same, a piece
-        // either way, or the asked one moved, asked of an object made before the move (decision 32716, round 4). One of two
-        // the same, where it stood or in the source, can't be told apart, and is ambiguous
-        Found Matches(ParentLink parent)
+        // Whether a parent is one asked about, the sub-shape derived from it moved since by those moves (decision 32716,
+        // round 5): derived only where provably, every one of the source's sub-shapes it might be being asked about and each
+        // the parent or the whole it is a piece of, by a link that didn't name one of two the same. Where one asked about
+        // might be it but that isn't proved, ambiguous
+        // Merged from sub-shapes moved differently (since holds more than one), which parent came with which isn't kept: derived
+        // only where it is so whichever it came with, and none only where none is
+        Found Matches(ParentLink parent, CopyPath?[] since)
         {
-            var key = parent.Key.Normal();
-            if (!asked.TryGetValue((key.Step, key.Index), out var askedPaths))
+            var each = since.Select(m => MatchesMoved(parent, m)).Distinct().ToList();
+            return each.Count == 1 ? each[0] : Found.Ambiguous;
+        }
+
+        Found MatchesMoved(ParentLink parent, CopyPath? since)
+        {
+            var candidates = standing.Candidates(parent, since).DistinctBy(c => c.Sub.Shape, ShapeComparer.Same).ToList();
+            if (!candidates.Any(c => askedShapes.Contains(c.Sub.Shape)))
                 return Found.No;
-            var found = Found.No;
-            foreach (var (path, alike) in askedPaths)
-                if (standing.Relates(path, key.Path))
-                    found = Better(found, parent.Shared || alike ? Found.Ambiguous : Found.Derived);
-            return found;
+            if (parent.Shared || candidates.Any(c => !c.Whole) || candidates.Any(c => !askedShapes.Contains(c.Sub.Shape)))
+                return Found.Ambiguous;
+            return Found.Derived;
         }
 
-        // Derived wins, then a loud answer (ambiguous before unknown), then none
-        static Found Better(Found a, Found b) => (Found)Math.Max((int)a, (int)b);
-
-        // A parent's own derivation, a copy's worked out once a query
-        Derivation? UpOf(ParentLink parent)
+        Found Resolve(Derivation derived, CopyPath?[] since, bool oneGeneration)
         {
-            if (parent.Up is { } up)
-                return up;
-            if (!resolved.TryGetValue(parent.Key, out var made))
-                resolved[parent.Key] = made = Derivations.Up(parent);
-            return made;
-        }
-
-        Found Resolve(Derivation derived, bool oneGeneration)
-        {
-            if (answers.TryGetValue(derived, out var known))
+            if (answers.TryGetValue((derived, since), out var known))
                 return known;
             // A derivation links only to earlier ones, so this ends; marked first so a shared one is worked out once
-            answers[derived] = Found.No;
+            answers[(derived, since)] = Found.No;
             Found answer;
             if (!derived.IsRecorded)
             {
@@ -941,22 +1045,41 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 answer = Found.No;
                 foreach (var parent in derived.Parents)
                 {
-                    var direct = Matches(parent);
-                    answer = Better(answer, direct);
+                    answer = Better(answer, Matches(parent, since));
                     if (answer == Found.Derived)
                         break;
                 }
+                // The parent's own parents were moved with it: by its moves when the link was made, then these
                 if (answer != Found.Derived && !oneGeneration)
                     foreach (var parent in derived.Parents)
-                        if (UpOf(parent) is { } up && Resolve(up, oneGeneration) is var further && further != Found.No)
+                        if (Derivations.Up(parent) is { } up && Resolve(up, [.. since.Select(m => CopyPath.Joined(MovesOf(parent.Key.Normal().Path), m)).Distinct()], oneGeneration) is var further && further != Found.No)
                         {
                             answer = Better(answer, further);
                             if (answer == Found.Derived)
                                 break;
                         }
             }
-            answers[derived] = answer;
+            answers[(derived, since)] = answer;
             return answer;
+        }
+    }
+
+    // Derived wins, then a loud answer (ambiguous before unknown), then none
+    private static Found Better(Found a, Found b) => (Found)Math.Max((int)a, (int)b);
+
+    // A derivation by identity, with the moves since by their marks
+    private sealed class AnswerComparer : IEqualityComparer<(Derivation, CopyPath?[])>
+    {
+        public bool Equals((Derivation, CopyPath?[]) x, (Derivation, CopyPath?[]) y) =>
+            ReferenceEquals(x.Item1, y.Item1) && x.Item2.AsSpan().SequenceEqual(y.Item2);
+
+        public int GetHashCode((Derivation, CopyPath?[]) x)
+        {
+            var hash = new HashCode();
+            hash.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(x.Item1));
+            foreach (var m in x.Item2)
+                hash.Add(m);
+            return hash.ToHashCode();
         }
     }
 

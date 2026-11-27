@@ -326,9 +326,9 @@ public static class ModelingDiagnostics
     public static DiagnosticCode DerivationUnrecorded { get; } = new("modeling.derivation-unrecorded");
 
     /// <summary>
-    /// What was derived from a sub-shape, or what one was derived from, can't be told apart: several sub-shapes of the source
-    /// are one sub-shape to the history (pieces of an edge split by a later step, or the same edge in two moved copies joined),
-    /// and which one is meant can be told only of the object the deriving step was given
+    /// What was derived from a sub-shape, or what one was derived from, isn't proved: a sub-shape of the source asked about
+    /// might be the one a step made something from but the history doesn't say it is (a piece of a sub-shape split after
+    /// the step used the whole, the same object given twice, or one of two copies of it)
     /// (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>,
     /// <see cref="ModelShape.ParentsOf{T}(T, ModelShape, DerivationKind?)"/>). Never one of them chosen. The failure carries
     /// them: <c>modeling.derivation-ambiguous</c>.

@@ -22,9 +22,33 @@ internal sealed class HistoryStep
     }
 
     // What few steps have, in one field: the step this is a later part of (a HistoryStep), what a copying step's copies copy
-    // (a CopySource), or, for the move of an object whose sub-shapes are all its step's own, that step and the move's mark
-    // (a Move). A step is never more than one
+    // (a CopySource), for the move of an object whose sub-shapes are all its step's own, that step and the move's mark
+    // (a Move), or, for a step given a copy beside its original, the moves that made the copies (Besides). A step is never
+    // more than one
     private object? _more;
+
+    // The moves whose copies a step was given beside their originals (decision 32716, round 5)
+    private sealed record Besides(ImmutableArray<Mark> Marks);
+
+    /// <summary>
+    /// The moves whose copies this step was given beside their originals (a box and its moved copy joined): there, and in
+    /// everything made from it, the copy and the original are two sub-shapes, and neither stands for the other.
+    /// </summary>
+    internal ImmutableArray<Mark> Beside => More is Besides b ? b.Marks : [];
+
+    /// <summary>Notes the moves whose copies this step was given beside their originals, once, as it is made.</summary>
+    internal void GivenBeside(ImmutableArray<Mark> marks)
+    {
+        while (true)
+        {
+            var had = _more;
+            if (More is not null)
+                throw new InvalidOperationException("A step given copies beside their originals is no later part, move or copying step.");
+            var next = had is CreditSet own ? new OwnAnd(own, new Besides(marks)) : (object)new Besides(marks);
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _more, next, had), had))
+                return;
+        }
+    }
 
     /// <summary>A move step's step and mark: its keys are the step's, refined by the mark (decision 32716, round 4).</summary>
     internal sealed record Move(HistoryStep Of, Mark Mark);
@@ -62,8 +86,8 @@ internal sealed class HistoryStep
         while (true)
         {
             var had = _more;
-            if (More is HistoryStep or Move)
-                throw new InvalidOperationException("A later part or a move of a step copies nothing.");
+            if (More is HistoryStep or Move or Besides)
+                throw new InvalidOperationException("A later part, a move or a join of a step copies nothing.");
             if (More is CopySource)
                 return;
             var next = had is CreditSet own ? new OwnAnd(own, source) : (object)source;

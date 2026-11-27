@@ -561,6 +561,81 @@ public class DerivationTests
     }
 
     [Fact]
+    public void ACopyOnceBesideItsOriginalIsNotItThoughTheOriginalIsCutAway()
+    {
+        // The reviewer's R8: a box and its moved copy joined, the copy's edge rounded, then a's half cut away. The round is
+        // the copy's, judged where the copy was beside its original (the join), not only in the object asked
+        Part a = new Box(10, 10, 10);
+        Part b = new Pos(30, 0, 0) * a;
+        Part j = a + b;
+        Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        var f = Ops.Fillet(j, [FrontAt(j, 30)], 1).Value;
+        Part j2 = f - new Box(14, 14, 14);
+        var round = j2.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        Assert.Empty(j2.FacesDerivedFrom([FrontAt(j, 0)], j).Value);
+        Assert.True(round.AsShape().IsSame(Assert.Single(j2.FacesDerivedFrom([FrontAt(j, 30)], j).Value)));
+        Assert.True(FrontAt(j, 30).AsShape().IsSame(Assert.Single(j2.ParentsOf(round, j).Value)));
+        Assert.Empty(j2.FacesDerivedFrom([FrontAt(a, 0)], a).Value);
+        Assert.True(FrontAt(b, 30).AsShape().IsSame(Assert.Single(j2.ParentsOf(round, b).Value)));
+    }
+
+    [Fact]
+    public void APieceIsNotTakenForTheWholeItWasSplitFrom()
+    {
+        // The reviewer's R9: the boss's section circle is derived from the plate's whole top; a later slot splits the top, so
+        // asked about either piece, which one it lies on isn't recorded: loud, never the circle given as the right piece's
+        Part plate = new Box(60, 40, 10);
+        var boss = new Pos(-15, 0, 0) * Ops.Extrude(new Circle(4), 10).Value;
+        Part joined = plate + boss;
+        Part cut = joined - new Pos(10, 0, 5) * new Box(4, 60, 4);
+        var tops = cut.Faces().Where(face => Near(face.Center().Z, 5) && face.GeomType == GeomType.Plane).OrderBy(face => face.Center().X).ToList();
+        Assert.Equal(2, tops.Count);
+        var circle = cut.Edges().Single(e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5));
+        foreach (var top in tops)
+            Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, cut.EdgesDerivedFrom([top], cut).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, cut.ParentsOf(circle, cut).Error!.Code);
+        var rounded = Ops.Fillet(cut, [circle], 1).Value;
+        Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, rounded.FacesDerivedFrom([tops[^1]], cut).Error!.Code);
+        // Asked of the object before the split, the whole: derived
+        var wholeTop = joined.Faces().Single(face => Near(face.Center().Z, 5) && face.GeomType == GeomType.Plane);
+        Assert.Contains(cut.EdgesDerivedFrom([wholeTop], joined).Value, e => e.AsShape().IsSame(circle));
+        // And a piece's child asked of the whole it was split from is the whole's
+        Part box = new Box(40, 20, 10);
+        Part slotted = box - new Pos(0, 0, 5) * new Box(4, 40, 4);
+        var piece = slotted.Edges().Where(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).First();
+        var onePiece = Ops.Fillet(slotted, [piece], 1).Value;
+        var whole = box.Edges().Single(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5));
+        Assert.Single(onePiece.FacesDerivedFrom([whole], box).Value);
+        Assert.True(whole.AsShape().IsSame(Assert.Single(onePiece.ParentsOf(onePiece.Faces().Single(face => face.GeomType == GeomType.Cylinder), box).Value)));
+    }
+
+    [Fact]
+    public void WhatWasDerivedMovesWithItsParents()
+    {
+        // A boss joined on a plate, then the whole joined beside a moved copy of itself: each section circle is derived from
+        // its own plate's top, the copy's moved with it, not from the original's
+        Part plate = new Box(40, 40, 10);
+        Part x = plate + Ops.Extrude(new Circle(4), 10).Value;
+        Part j = x + new Pos(100, 0, 0) * x;
+        var tops = j.Faces().Where(face => Near(face.Center().Z, 5) && face.GeomType == GeomType.Plane).OrderBy(face => face.Center().X).ToList();
+        var circles = j.Edges().Where(e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).ToList();
+        Assert.True(circles[0].AsShape().IsSame(Assert.Single(j.EdgesDerivedFrom([tops[0]], j).Value)));
+        Assert.True(circles[1].AsShape().IsSame(Assert.Single(j.EdgesDerivedFrom([tops[1]], j).Value)));
+        Assert.Contains(j.ParentsOf(circles[1], j).Value, p => p.IsSame(tops[1]));
+        Assert.DoesNotContain(j.ParentsOf(circles[1], j).Value, p => p.IsSame(tops[0]));
+        // A rounded box's two copies, the original not among them: each round traced back to the box's edge. With the original
+        // beside its copy, only the original's
+        Part a = new Box(10, 10, 10);
+        var edge = a.Edges().Single(e => Near(e.Center().X, 0) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        var rounded = Ops.Fillet(a, [edge], 1).Value;
+        Part twoCopies = new Pos(30, 0, 0) * rounded + new Pos(60, 0, 0) * rounded;
+        Assert.Equal(2, twoCopies.FacesDerivedFrom([edge], a).Value.Count);
+        Part beside = rounded + new Pos(30, 0, 0) * rounded;
+        var original = Assert.Single(beside.FacesDerivedFrom([edge], a).Value);
+        Assert.True(Near(original.Center().X, 0, 1));
+    }
+
+    [Fact]
     public void APatternsHalvesJoinedBesideEachOtherAreToldApart()
     {
         // Two copies of a pattern, one rounded before they are joined: the round is that copy's

@@ -492,8 +492,10 @@ is the failure `modeling.derivation-unrecorded` carrying what might be derived, 
 sub-shapes, and the pieces of an edge a step splits, are sub-shapes of their own: in a box joined with its copy moved
 beside it, a round on the copy's edge isn't derived from the box's edge. Asked of the copy alone, the copy's edge is
 the box's edge moved, so a sketch moved into place and extruded is still asked about as the sketch; asked about a whole
-edge a cut later split, a round on either piece is found. Only where the same object is given twice, so that two
-sub-shapes are identical to the history, is the answer `modeling.derivation-ambiguous`, never one of them chosen. A sketch made by
+edge a cut later split, a round on either piece is found. An answer is given only where the history proves it: asked
+about one piece of a face split after something was made from the whole (a boss's section circle, a slot cut across the
+top later), or where the same object is given twice, the answer is `modeling.derivation-ambiguous`, never one chosen. A
+pattern's copy is derived from what it copies; a moved copy beside its original isn't. A sketch made by
 `MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived from this edge
 of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of each section.
 
