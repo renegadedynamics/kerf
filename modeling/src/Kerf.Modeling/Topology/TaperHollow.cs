@@ -128,6 +128,21 @@ internal static class TaperHollow
         var exact = walls.FirstOrDefault(w => w.GeomType is GeomType.Plane or GeomType.Cone);
         if (!exact.IsEmpty)
             sine = Math.Sign(sine) * Math.Abs(exact.NormalAt(0.5, 0.5).Normalized().Dot(up));
+        else
+        {
+            // Every side free-form: the slope averaged over a 5 × 5 grid of each, as each point's is off by its far curve's
+            // fit, which runs either way (the wavy spline at 2° over 4 read 6.2e-8 mm off over its length from one point)
+            double sum = 0;
+            int count = 0;
+            foreach (var wall in walls)
+                for (int a = 0; a < 5; a++)
+                    for (int b = 0; b < 5; b++)
+                    {
+                        sum += Math.Abs(wall.NormalAt((a + 0.5) / 5, (b + 0.5) / 5).Normalized().Dot(up));
+                        count++;
+                    }
+            sine = Math.Sign(sine) * sum / count;
+        }
         // The holes flipped (leaning as the outer wire does about their own regions) or not, all alike
         var flip = slopes.Skip(1).All(s => Math.Sign(s) == Math.Sign(sine));
         if (!flip && slopes.Skip(1).Any(s => Math.Sign(s) == Math.Sign(sine)))
@@ -403,10 +418,18 @@ internal static class TaperHollow
         var shell = t < 0 ? ShapeExtensions.BoolOp([solid], tools, BooleanKind.Cut) : ShapeExtensions.BoolOp([region], [solid], BooleanKind.Cut);
         var expected = Math.Abs(solid.Volume - removed);
         var made = shell.Volume;
-        if (!shell.IsValid || !(Math.Abs(made - expected) <= 3 * TopoUtil.Measured.Tolerance * Math.Max(solid.Volume, removed)))
+        // One solid in, one out: a shell in pieces has lost a wall somewhere
+        var whole = shell.Solids().Count == 1;
+        var right = shell.IsValid && whole && Math.Abs(made - expected) <= 3 * TopoUtil.Measured.Tolerance * Math.Max(solid.Volume, removed);
+        // The arc join's rounds cut where the Boolean meets a cylinder tangent to a wall along a line: where that went wrong
+        // (the sweep: random polygons whose concave corners turn a few degrees, the rounds slivers the Boolean left in
+        // pieces), the kernel's offset is used, as before, with its own checks
+        if (!right && concave.Count > 0)
+            return null;
+        if (!right)
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, string.Create(CultureInfo.InvariantCulture,
                 $"The shell of the tapered extrusion couldn't be built right: Kerf builds it exactly, as the taper less its own sides moved by "
-                + $"the thickness, and that came out {(shell.IsValid ? $"holding {Formatting.Number(made)} where the taper less its inside holds {Formatting.Number(expected)}" : "not valid")}."), shapes: [shell]);
+                + $"the thickness, and that came out {(!shell.IsValid ? "not valid" : !whole ? $"in {shell.Solids().Count} pieces" : $"holding {Formatting.Number(made)} where the taper less its inside holds {Formatting.Number(expected)}")}."), shapes: [shell]);
         return shell;
     }
 
@@ -438,14 +461,16 @@ internal static class TaperHollow
         return CornerRound.Room(axis, -1.0 * sa, -1.0 * sb, At(low - reach), At(high + reach), up, origin, low, high);
     }
 
-    // The kernel's own code for a shell too thick for the solid, the most that fits as its limit where it is known
-    private static ModelingException TooThick(double t, double fits, string why)
+    // The kernel's own code for a shell too thick for the solid, with the thickness no shell reaches as its bound where it is
+    // known: a bound, not a limit, as the shell's other side may change shape before it (the sweep: random polygons whose
+    // floor and roof would meet at 0.2656 change shape at 0.17)
+    private static ModelingException TooThick(double t, double bound, string why)
     {
         var message = $"The shell {Formatting.Number(Math.Abs(t))} thick can't be built: {why}."
-                      + (fits > 0 ? $" A shell under {Formatting.Number(fits)} thick fits." : " A thinner shell may fit.");
+                      + (bound > 0 ? $" No shell {Formatting.Number(bound)} thick or more fits; a thinner one may." : " A thinner shell may fit.");
         var error = Diagnostic.Error(Kerf.Offsets.OffsetOperations.TooLarge, message);
-        if (fits > 0)
-            error = error.WithValue(DiagnosticValue.Limit, fits);
+        if (bound > 0)
+            error = error.WithValue(DiagnosticValue.Bound, bound);
         return Failures.Failed([error]);
     }
 
