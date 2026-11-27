@@ -209,8 +209,10 @@ public static partial class ShapeExtensions
         /// The minimal distance between this shape and another. Where it isn't proved the least (a face near enough
         /// couldn't be searched to the end), the kernel's warning <c>measurement.distance-unproven</c> is raised
         /// (<see cref="Warnings"/>), with the least it may be as its value <c>lower</c>; the same holds for the other
-        /// distances and closest points here. Otherwise it is proved the least to within the deflection or a thousandth
-        /// of it, whichever is more (the kernel's <c>DistanceResult.Allowance</c>): compare clearances with that.
+        /// distances and closest points here. Otherwise it is proved the least to within the kernel's
+        /// <c>DistanceResult.Allowance</c>: the model's tolerance, or twice it against a solid, where it is settled in closed
+        /// form (planes, cylinders, spheres, lines and circles, coaxial cones), up to a thousandth of it where a search or
+        /// an iteration proves only that (free-form faces, spline edges, cones, skew circles): compare clearances with that.
         /// </summary>
         /// <exception cref="InvalidOperationException">Either shape is empty.</exception>
         public double Distance(Shape other)

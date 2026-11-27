@@ -1163,7 +1163,8 @@ internal class ThruSections : MakeShape
             {
                 Curve3D curveTrimmed = trimCurve; // to avoid ambiguity
                 ApproxCurve appr = new(curveTrimmed, global::Kerf.Engine.Foundation.Precision.Confusion(), C1, 16, 14);
-                if (appr.HasResult)
+                // Kerf (decision 11303): only an approximation within its tolerance; a conic converts exactly otherwise
+                if (appr.IsWithin)
                 {
                     bsCurve = appr.InternalCurve();
                 }

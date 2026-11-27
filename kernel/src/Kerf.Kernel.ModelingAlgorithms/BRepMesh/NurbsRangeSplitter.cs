@@ -563,6 +563,12 @@ internal class NurbsRangeSplitter : UVParamRangeSplitter
             {
                 // insertion
                 _controlParams.InsertBefore(index, midParam);
+                // Kerf (decision 11307): the refinement stops at the budget, each iso line's points being nodes of the grid
+                // (a deflection a thousand times too fine otherwise inserts a million points along each before any is counted)
+                if ((_controlParams.Length() & 255) == 0)
+                {
+                    _parameters.Budget?.Check(_controlParams.Length());
+                }
             }
             else
             {

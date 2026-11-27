@@ -68,4 +68,26 @@ public class EngineOperationTests
             return Box(1);
         }, Failed, cancellationToken: later.Token));
     }
+
+    // Decision 11303: an approximation kept past its tolerance deep in the engine is said on the operation's result, the
+    // worst's figures as its values; an operation where none was kept says nothing of it
+    [Fact]
+    public void An_approximation_kept_past_its_tolerance_is_said_on_the_result()
+    {
+        Result<Built<Solid>> result = EngineOperation.Run<Solid>(_ =>
+        {
+            InexactFits.Report(3e-6, 1e-6, "an offset curve");
+            InexactFits.Report(2e-4, 1e-4, "the swept surface");
+            return Box(2);
+        }, Failed);
+        Assert.True(result.IsSuccess);
+        Diagnostic warning = Assert.Single(result.Diagnostics);
+        Assert.Equal(Kerf.Geometry.GeometryOperations.ConversionInexact, warning.Code);
+        Assert.False(warning.IsError);
+        Assert.True(warning.TryGetValue("largest", out double largest) && largest == 3e-6);
+        Assert.True(warning.TryGetValue("tolerance", out double tolerance) && tolerance == 1e-6);
+        Assert.Equal("The result may be off by up to 3E-06: an approximation of an offset curve was kept up to 3E-06 from it, past its tolerance of 1E-06, "
+                     + "as there was no exact form to fall back on (2 approximations were, this the furthest).", warning.Message);
+        Assert.Empty(EngineOperation.Run<Solid>(_ => Box(2), Failed).Diagnostics);
+    }
 }

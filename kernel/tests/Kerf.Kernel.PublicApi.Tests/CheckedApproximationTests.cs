@@ -92,4 +92,25 @@ public class CheckedApproximationTests
         Assert.True(Densely(curve, fit) <= 1e-7);
         Assert.True(fit.Knots.Count < 40);
     }
+
+    // Decision 11306 (the review's B2): with the default options, which convert exactly where OCCT can, an offset curve went
+    // to GeomConvert, which approximates an offset within a fixed 1e-4 and keeps it: the bumped circle's offset came back
+    // 6.4e-5 off for 1e-7, silently. An offset curve is approximated within the tolerance asked, or the conversion fails
+    [Theory]
+    [InlineData(32, 6, 0.7)]
+    [InlineData(64, 4, 0.35)]
+    public void An_offset_curve_converted_with_the_default_options_is_within_the_tolerance_asked(int points, double bump, double offset)
+    {
+        var curve = new OffsetCurve3D(BumpedCircle(50, points, bump), offset, Direction3D.UnitZ);
+        var result = curve.ToBSpline(new ConversionOptions { Tolerance = 1e-7 });
+        if (result.TryGetValue(out var fit))
+        {
+            Assert.Empty(result.Diagnostics);
+            Assert.True(Densely(curve, fit) <= 1e-7, $"{Densely(curve, fit)} off");
+        }
+        else
+        {
+            Assert.Equal(GeometryOperations.ConversionInexact, result.Error!.Code);
+        }
+    }
 }

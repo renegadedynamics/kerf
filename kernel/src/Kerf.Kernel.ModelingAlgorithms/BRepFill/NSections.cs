@@ -78,7 +78,9 @@ internal sealed class NSections : SectionLaw
 
             Curve3D curveTemp = trimCurve; // to avoid ambiguity
             ApproxCurve appr = new(curveTemp, global::Kerf.Engine.Foundation.Precision.Confusion(), C1, 16, 14);
-            if (appr.HasResult)
+            // Kerf (decision 11303): only an approximation within its tolerance; otherwise the conversion below, exact but
+            // for an offset curve, whose conversion says where it misses
+            if (appr.IsWithin)
             {
                 bsCurve = appr.InternalCurve();
             }

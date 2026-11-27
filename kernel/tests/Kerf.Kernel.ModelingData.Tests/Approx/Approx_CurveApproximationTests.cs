@@ -37,9 +37,9 @@ public class Approx_CurveApproximationTests
         EllipseCurve3D anEllipse = new(new Frame3D(P(1, 2, 3), new Direction3D(0, 0, 1)), 5.0, 2.0);
         CurveAdaptor anAdaptor = new(anEllipse, 0.3, 4.0);
         Curve3d anApprox = new(anAdaptor, 1e-6, C2, 50, 12);
-        Assert.True(anApprox.IsDone);
+        Assert.True(anApprox.IsWithin);
         Assert.True(anApprox.HasResult);
-        Assert.True(anApprox.MaxError() < 1e-6);
+        Assert.True(anApprox.Deviation < 1e-6);
         BSplineCurve3D aCurve = anApprox.Curve()!;
         Assert.True(aCurve.IsFrozen);
         Assert.Same(aCurve, anApprox.Curve());
@@ -59,7 +59,7 @@ public class Approx_CurveApproximationTests
         CircleCurve2D aCircle = new(new Axis2D(new Point2D(1, -1), new Direction2D(1, 0)), 3.0);
         CurveAdaptor2D anAdaptor = new(aCircle);
         Curve2d anApprox = new(anAdaptor, 0.5, 2.5, 1e-7, 1e-5, C1, 10, 20);
-        Assert.True(anApprox.IsDone);
+        Assert.True(anApprox.IsWithin);
         Assert.True(anApprox.MaxError2dU() < 1e-7);
         Assert.True(anApprox.MaxError2dV() < 1e-5);
         BSplineCurve2D aCurve = anApprox.Curve()!;

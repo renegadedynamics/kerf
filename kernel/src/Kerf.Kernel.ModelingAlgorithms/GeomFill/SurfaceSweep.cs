@@ -242,7 +242,9 @@ internal sealed class SurfaceSweep
                 ApproxSurface convertApprox = new ApproxSurface(_surface, theTol, theUCont,
                                                                                         theVCont, degU, degV, nmax,
                                                                                         thePrec);
-                if (convertApprox.HasResult)
+                // Kerf (decision 11303): the C1 surface only where it is within its tolerance, as its error is then said to
+                // be that tolerance; otherwise the swept surface is kept, as OCCT keeps it when there's no approximation
+                if (convertApprox.IsWithin)
                 {
                     _surface = convertApprox.Surface();
                     _curve2d = new NCollection_HArray1<Curve2D?>(1, 2);

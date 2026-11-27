@@ -36,7 +36,9 @@ public static class MeasureOperations
     /// on the distance's result. The distance and its closest points are real (two points that far apart, one on each
     /// shape), so the least distance is no greater; a face near enough to be nearer couldn't be searched to the end (its
     /// surface's derivatives can't be bounded, an offset surface for one, or the search didn't settle within its budget),
-    /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned.
+    /// and the least distance is at least the value <c>lower</c>. The value <c>found</c> is the distance returned. It is
+    /// also given, with <c>lower</c> 0, where a vertex of one shape within 0.001 of a solid's boundary couldn't be
+    /// classified in the solid, so the shapes may overlap (decision 11302).
     /// </summary>
     public static DiagnosticCode DistanceUnproven { get; } = new("measurement.distance-unproven");
 
@@ -167,7 +169,11 @@ public static class MeasureOperations
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
         public Result<DistanceResult> Distance<TOther>(TOther other, DistanceOptions? options = null, CancellationToken cancellationToken = default)
             where TOther : struct, IShape<TOther>
-            => DistanceCore(NotNull(shape.AsShape()), NotNull(other.AsShape()), options ?? DistanceOptions.Default, cancellationToken);
+        {
+            Shape a = NotNull(shape.AsShape()), b = NotNull(other.AsShape());
+            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            return InexactFits.Watched(() => DistanceCore(a, b, options ?? DistanceOptions.Default, cancellationToken));
+        }
 
         /// <summary>
         /// Where the line meets the shape's faces (OCCT's <c>BRepIntCurveSurface_Inter</c>), sorted along the line
@@ -465,16 +471,40 @@ public static class MeasureOperations
         // the first pair's points are the value's (a vertex 5.7e-8 from a point on its edge came first, the value 0)
         var ordered = solutions.MoveToImmutable().OrderBy(s => s.OnA.DistanceTo(s.OnB)).ToImmutableArray();
 
-        // Kerf (decision 10709): the searches prove the least to within the deflection or a thousandth of the distance
+        // Kerf (decision 10709): the searches prove the least to within the deflection or a thousandth of the distance; the
+        // allowance is what they did prove (decision 11305): the deflection where every pair near enough was settled in
+        // closed form, as far below the value as a search's proof or an unproved bound reaches otherwise, never more than
+        // the share, past which the warning below says what was proved
         double tolerance = Math.Max(options.Deflection, Tolerances.Confusion);
-        double allowance = Math.Max(tolerance, AllowanceShare * calc.Value());
+        double share = Math.Max(tolerance, AllowanceShare * calc.Value());
+        double floor = Math.Min(calc.ProvedFloor, calc.UnprovenBelow);
+        double allowance = double.IsFinite(floor) ? Math.Min(share, Math.Max(tolerance, calc.Value() - floor)) : tolerance;
+        // Kerf (decision 11305, the review's nit): a vertex inside a solid by no more than the classifier's margin (the
+        // model's tolerance, or an edge's or vertex's own, within which the point is on it) reads as its distance to the
+        // boundary, up to about that margin, where 0 is right: the allowance covers it, twice over, wherever a solid was
+        // classified against and no point was found inside
+        if (!calc.InnerSolution() && (IsSolid(a) || IsSolid(b)))
+        {
+            double margin = Math.Max(Tolerances.Confusion, Math.Max(SolidMargin(a), SolidMargin(b)));
+            allowance = Math.Max(allowance, 2 * margin);
+        }
         var result = new DistanceResult
         {
             Value = calc.Value(), Solutions = ordered, IsInnerSolution = calc.InnerSolution(), Allowance = allowance,
         };
 
+        // Kerf (decision 11302): a vertex near a solid's boundary that couldn't be classified may be inside, the distance 0.
+        // A value within the model's tolerance is 0 already, as near as a distance is known
+        if (!result.IsInnerSolution && calc.InsideUndecided && result.Value > Tolerances.Confusion)
+        {
+            var warning = Diagnostic.Warning(DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The distance {result.Value:G6} isn't proved: a vertex of one shape lies within 0.001 of a solid's boundary and whether it is inside couldn't be decided, so the shapes may overlap and the distance may be 0."))
+                .WithValue("found", result.Value).WithValue("lower", 0.0);
+            return Result<DistanceResult>.Success(result, [warning]);
+        }
+
         // Kerf (decision 10602): a face searched only so far leaves the value unproved by what it left
-        if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - allowance)
+        if (!result.IsInnerSolution && calc.UnprovenBelow < result.Value - share)
         {
             double lower = calc.UnprovenBelow;
             var warning = Diagnostic.Warning(DistanceUnproven, string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -485,6 +515,13 @@ public static class MeasureOperations
 
         return result;
     }
+
+    private static bool IsSolid(in Shape s) => s.Type is ShapeType.Solid or ShapeType.CompSolid;
+
+    // The largest tolerance of a solid's vertices and edges, the classifier's margin for a point on them; 0 for another shape
+    private static double SolidMargin(in Shape s) => IsSolid(s)
+        ? Math.Max(global::Kerf.Engine.Topology.Brep.Tool.MaxTolerance(s, ShapeType.Vertex), global::Kerf.Engine.Topology.Brep.Tool.MaxTolerance(s, ShapeType.Edge))
+        : 0;
 
     private static SupportKind Kind(SupportType type) => type switch
     {

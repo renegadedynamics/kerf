@@ -8,8 +8,8 @@ using Kerf.Engine.Geometry.Conversion;
 namespace Kerf.Geometry;
 
 /// <summary>
-/// A curve approximated with a B-spline (OCCT's <c>GeomConvert_ApproxCurve</c>) and checked against it densely, piece by
-/// piece where the whole won't come within the tolerance: what <see cref="GeometryOperations.ToBSpline(Curve3D, ConversionOptions?)"/>
+/// A curve approximated with a B-spline (OCCT's <c>GeomConvert_ApproxCurve</c>), its deviation proved (decision 11306), piece
+/// by piece where the whole won't come within the tolerance: what <see cref="GeometryOperations.ToBSpline(Curve3D, ConversionOptions?)"/>
 /// returns, so an approximation further off than asked is a failure, never a result.
 /// </summary>
 /// <remarks>
@@ -20,8 +20,6 @@ namespace Kerf.Geometry;
 /// </remarks>
 internal static class CheckedApproximation
 {
-    // Points checked between each two breaks of the curve's or the approximation's spans, besides the breaks
-    private const int PointsEachSpan = 8;
     // How many times each of the curve's own pieces may be halved before the conversion gives up
     private const int MostHalvings = 4;
     // The most pieces the curve is approximated in, which bounds the cost of a curve that can't be approximated at all
@@ -36,8 +34,7 @@ internal static class CheckedApproximation
         var tolerance = options.Tolerance;
         var (first, last) = (curve.Range.Min, curve.Range.Max);
         var breaks = Breaks(curve, first, last);
-        var whole = Fit(curve, first, last, options);
-        var largest = whole is { } fit ? Deviation(curve, fit, breaks) : double.PositiveInfinity;
+        var (whole, largest) = Fit(curve, first, last, options);
         if (whole is { } accepted && largest <= tolerance)
         {
             accepted.Freeze();
@@ -53,8 +50,7 @@ internal static class CheckedApproximation
         while (pending.Count > 0)
         {
             var (a, b, halvings) = pending.Pop();
-            var piece = Fit(curve, a, b, options);
-            var off = piece is { } p ? Deviation(curve, p, Breaks(curve, a, b)) : double.PositiveInfinity;
+            var (piece, off) = Fit(curve, a, b, options);
             if (piece is { } good && off <= tolerance)
             {
                 pieces.Add(good);
@@ -73,7 +69,7 @@ internal static class CheckedApproximation
         }
         if (worst == 0 && pieces.Count > 0 && Join(pieces, options) is { } joined)
         {
-            var joinedOff = Deviation(curve, joined, breaks);
+            var joinedOff = Deviation(curve, joined, tolerance);
             if (joinedOff <= tolerance)
             {
                 joined.Freeze();
@@ -91,14 +87,21 @@ internal static class CheckedApproximation
         return Result<BSplineCurve3D>.Failure(error);
     }
 
-    // The curve between a and b approximated, unfrozen, or null where OCCT's approximation made nothing. Whether it is
-    // within the tolerance is the dense check's to say, not OCCT's own estimate (IsDone), which is made at other points:
-    // a piece the check finds within is kept, so a failure never names a nearest approximation inside the tolerance
-    private static BSplineCurve3D? Fit(Curve3D curve, double a, double b, ConversionOptions options)
+    /// <summary>
+    /// A proved bound on the distance between <paramref name="curve"/> and <paramref name="fit"/> at the same parameter
+    /// (decision 11303: for a routine that keeps one past its tolerance, to say how far), infinite where none could be proved.
+    /// </summary>
+    internal static double Strays(Curve3D curve, BSplineCurve3D fit, double tolerance) => Deviation(curve, fit, tolerance);
+
+    // The curve between a and b approximated, unfrozen, and the proved bound on its deviation (infinite where none could
+    // be proved), or null where OCCT's approximation made nothing. Whether it is within the tolerance is the proof's to
+    // say, not OCCT's own estimate (IsDone), which is made at other points: a piece proved within is kept, so a failure
+    // never names a nearest approximation inside the tolerance
+    private static (BSplineCurve3D? Fit, double Deviation) Fit(Curve3D curve, double a, double b, ConversionOptions options)
     {
         Curve3D piece = a == curve.Range.Min && b == curve.Range.Max ? curve : new TrimmedCurve3D(curve, a, b);
         var approx = new ApproxCurve(piece, options.Tolerance, options.Continuity, options.MaxSegments, options.MaxDegree);
-        return approx.HasResult ? approx.InternalCurve() : null;
+        return approx.HasResult ? (approx.InternalCurve(), approx.Deviation) : (null, double.PositiveInfinity);
     }
 
     // Where the curve's continuity breaks between a and b (its own spans, as the approximation's continuity needs them),
@@ -117,29 +120,10 @@ internal static class CheckedApproximation
         return breaks;
     }
 
-    // The largest distance between the curve and its approximation at the same parameter, at the ends of the curve's
-    // spans and of the approximation's, and at points spread between each two
-    private static double Deviation(Curve3D curve, BSplineCurve3D fit, List<double> breaks)
-    {
-        var (a, b) = (fit.Range.Min, fit.Range.Max);
-        var cuts = new SortedSet<double>(breaks.Where(t => t >= a && t <= b));
-        foreach (var knot in fit.Knots)
-            cuts.Add(knot);
-        double largest = 0;
-        double? previous = null;
-        foreach (var cut in cuts)
-        {
-            largest = Math.Max(largest, curve.Evaluate(cut).DistanceTo(fit.Evaluate(cut)));
-            if (previous is { } p)
-                for (int k = 1; k <= PointsEachSpan; k++)
-                {
-                    var t = p + (cut - p) * k / (PointsEachSpan + 1);
-                    largest = Math.Max(largest, curve.Evaluate(t).DistanceTo(fit.Evaluate(t)));
-                }
-            previous = cut;
-        }
-        return largest;
-    }
+    // A proved bound on the distance between the curve and its approximation at the same parameter (FitDeviation,
+    // decision 11306), infinite where none could be proved: what decides whether a fit is kept
+    private static double Deviation(Curve3D curve, BSplineCurve3D fit, double tolerance) =>
+        FitDeviation.Of(new CurveAdaptor(curve, fit.Range.Min, fit.Range.Max), fit, tolerance).Upper;
 
     // The pieces, in order end to end, as one B-spline of the highest of their degrees, its parameter theirs. At each join
     // the two meet at the curve's point (each piece's end is fitted to it), so a join is first a knot of full multiplicity

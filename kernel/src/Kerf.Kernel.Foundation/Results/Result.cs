@@ -176,6 +176,16 @@ public readonly struct Result<T>
     // A failure's diagnostics carried into a result of another type (already checked)
     internal static Result<T> Carry(ImmutableArray<Diagnostic> diagnostics) => new(false, default!, diagnostics);
 
+    /// <summary>
+    /// The same result with <paramref name="warning"/> among its diagnostics, unless one of the same code is there already
+    /// (an operation run inside another warns of the same approximation as the outer does, decision 11306), or it is a
+    /// failure that carries nothing for the warning to be about.
+    /// </summary>
+    internal Result<T> WithWarning(Diagnostic warning) =>
+        (!IsSuccess && !_carriesInvalid) || Diagnostics.Any(d => d.Code == warning.Code && !d.IsError)
+            ? this
+            : new(IsSuccess, _value, IsSuccess ? [.. Diagnostics, warning] : [warning, .. Diagnostics], _carriesInvalid);
+
     // This result with earlier warnings before its own diagnostics
     private Result<T> After(ImmutableArray<Diagnostic> warnings) => new(IsSuccess, _value, [.. warnings, .. Diagnostics], _carriesInvalid);
 }

@@ -108,7 +108,10 @@ public static class ShapeProjections
         return Wires(() => new Projection(wire, target, eye));
     }
 
-    private static Result<ImmutableArray<Wire>> Wires(Func<Projection> project)
+    // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+    private static Result<ImmutableArray<Wire>> Wires(Func<Projection> project) => InexactFits.Watched(() => Projected(project));
+
+    private static Result<ImmutableArray<Wire>> Projected(Func<Projection> project)
     {
         try
         {

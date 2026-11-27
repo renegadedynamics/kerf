@@ -166,10 +166,19 @@ public sealed record DistanceResult
     public bool IsInnerSolution { get; init; }
 
     /// <summary>
-    /// How far below <see cref="Value"/> the least distance may be: the value is proved the least to within this, the
-    /// deflection or a thousandth of the value, whichever is more. Compare a clearance with it, not with zero: a value of
-    /// 0.05 with an allowance of 0.00005 is a clearance of at least 0.04995. Where the search couldn't prove even this,
-    /// the result carries the warning <c>measurement.distance-unproven</c>, whose <c>lower</c> is the bound it did prove.
+    /// How far below <see cref="Value"/> the least distance may be: the value is proved the least to within this. It is
+    /// what the method that settled the distance proves (decision 11305): the deflection (at least the model's tolerance,
+    /// 1e-7) where every pair near enough to matter is settled in closed form or by a search proved to that (two planes;
+    /// two lines, a line and a circle, coplanar or coaxial circles; a line or circle against a plane, cylinder or sphere,
+    /// a line not parallel to a plane nearest at its ends, which are measured apart; a whole sphere; two cylinders by their
+    /// axes; coaxial cylinders and cones, and a cone a plane can't face; a vertex against a face), and twice the
+    /// classifier's margin (2e-7) where a solid was classified against; up to a thousandth of the value where a pair is
+    /// proved only to that share (a free-form face, a spline edge, a cone against most things, two skew circles, whose
+    /// extrema OCCT iterates to, a distance reached all along a curve). A Ø5.6 pin in a Ø6 hole gives 0.2 with an
+    /// allowance of 2e-7; a spline peg in its offset hole 0.2 with up to 0.0002. Compare a
+    /// clearance with it, not with zero: a value of 0.05 with an allowance of 0.00005 is a clearance of at least 0.04995.
+    /// Where the search couldn't prove even a thousandth, the result carries the warning
+    /// <c>measurement.distance-unproven</c>, whose <c>lower</c> is the bound it did prove.
     /// </summary>
     public double Allowance { get; init; }
 }

@@ -145,7 +145,9 @@ succeeds with these warnings:
   point measured; the values `largest` (the bound), `measured` and `tolerance` carry them. A point's distance is said as
   it is known: exactly on a closed form; "at least" where its nearest point over the whole surface was searched for from
   the poles; as its distance from its foot where it couldn't be; and a point Newton's method found no foot for only as
-  "at most". A face is said to be further only where a point is proven past its deflection; otherwise it "may be". A B-spline extrusion meshed at 0.001 is 0.0107 from its
+  "at most". A face is said to be further only where a point is proven past its deflection; otherwise it "may be". The
+  value `proven` says which without the words: 1 where a point is proven past the deflection (the mesh is off), 0 where
+  only the bound couldn't confirm it within (it may be). A B-spline extrusion meshed at 0.001 is 0.0107 from its
   surface, a spline revolved at 0.01 1.037 times its deflection, a duct loft at 0.01 1.027 times; none was said before. The mesh is the same with
   or without it.
 

@@ -1461,13 +1461,23 @@ internal static partial class GeomLib
             int thePrec = 1;
             Surface surf = surface; // to resolve ambiguity
             ApproxSurface theApprox = new(surf, tol, uCont, vCont, degU, degV, nmax, thePrec);
-            if (theApprox.HasResult)
+            // Kerf (decision 11306): the approximation only within its tolerance, measured; otherwise the exact conversion,
+            // and where there is none (it fails) the approximation, said past its tolerance
+            if (theApprox.IsWithin)
             {
                 bs = theApprox.Surface();
             }
             else
             {
-                bs = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SurfaceToBSplineSurface(surface);
+                try
+                {
+                    bs = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SurfaceToBSplineSurface(surface);
+                }
+                catch (Exception caught) when (Refusal.IsFailure(caught) && theApprox.HasResult)
+                {
+                    bs = theApprox.Surface();
+                    global::Kerf.InexactFits.Report(theApprox.Deviation, tol, "a surface extended");
+                }
             }
         }
         // OCCT changes the caller's B-spline surface (or ApproxSurface's frozen one) in place below: the port changes a

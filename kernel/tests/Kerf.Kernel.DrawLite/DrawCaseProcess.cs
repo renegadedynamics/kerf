@@ -96,6 +96,8 @@ internal static class DrawCaseProcess
         }
 
         aStart.Environment[DrawCorpus.TimeScaleVariable] = theCorpus.TimeScale.ToString(CultureInfo.InvariantCulture);
+        // The case ends if this process goes before it does, as its limit is kept here (decision 11304)
+        Kerf.Kernel.Tests.OrphanGuard.Pass(aStart);
 
         aStart.ArgumentList.Add(typeof(DrawCaseProcess).Assembly.Location);
         foreach (string anArgument in new[]
@@ -146,6 +148,7 @@ internal static class DrawCaseProcess
             return 2;
         }
 
+        Kerf.Kernel.Tests.OrphanGuard.Start();
         Own = Enum.Parse<Reading>(theArguments[1]);
         var aCorpus = new DrawCorpus(theArguments[2]);
         var aCase = new DrawTestCase(theArguments[3], theArguments[4], theArguments[5], theArguments[6]);

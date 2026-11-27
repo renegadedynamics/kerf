@@ -52,6 +52,8 @@ internal static class EngineOperation
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var indicator = new ProgressIndicator(cancellationToken, progress);
+        // The approximations OCCT's routines keep past their tolerance, with no exact form to fall back on (decision 11303)
+        using InexactFits.Scope fits = InexactFits.Watch();
         EngineOutcome outcome;
         try
         {
@@ -104,9 +106,19 @@ internal static class EngineOperation
         {
             warnings = [.. warnings, .. outcome.Warnings];
         }
+        if (Inexact(fits.Recorded) is { } inexact)
+        {
+            warnings = [.. warnings, inexact];
+        }
         var built = new Built<TShape>(typed, ShapeHistory.FromEngine(outcome.History));
         return checkedAs is not null && ((outcome.Valid ? null : Validity.Problem(shape, checkedAs)) ?? alsoCheck?.Invoke(shape)) is { } problem
             ? Result<Built<TShape>>.Invalid(built, problem, warnings)
             : Result<Built<TShape>>.Success(built, warnings);
     }
+
+    /// <summary>
+    /// The warning (<c>geometry.conversion-inexact</c>, decision 11303) for the approximations an operation's engine kept
+    /// further off than their tolerance (<see cref="InexactFits.Recorder.Warning"/>); null for none.
+    /// </summary>
+    internal static Diagnostic? Inexact(InexactFits.Recorder recorded) => recorded.Warning();
 }

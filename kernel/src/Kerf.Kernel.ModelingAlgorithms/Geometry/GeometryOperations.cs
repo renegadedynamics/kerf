@@ -39,7 +39,9 @@ public static partial class GeometryOperations
     /// <summary>
     /// No approximation of the curve within the tolerance was found, checked densely, even piece by piece:
     /// <c>geometry.conversion-inexact</c>, with the largest distance found as its value <c>largest</c> and the tolerance
-    /// as <c>tolerance</c>.
+    /// as <c>tolerance</c>. Also a warning on an operation's result where the engine kept an approximation further off than
+    /// its tolerance with no exact form to fall back on (an offset curve's or surface's B-spline in healing, a loft or a
+    /// sweep), the worst's figures as the same values (decision 11303).
     /// </summary>
     public static DiagnosticCode ConversionInexact { get; } = new("geometry.conversion-inexact");
 
@@ -267,18 +269,29 @@ public static partial class GeometryOperations
             {
                 if (!options.ForceApproximation)
                 {
+                    // Kerf (decision 11306): GeomConvert's conversion is exact but for an offset curve, which it
+                    // approximates within a fixed 1e-4 and keeps, reporting where it misses: a conversion that reported
+                    // anything isn't exact, and is approximated within the tolerance asked below
+                    using InexactFits.Scope inexact = InexactFits.Watch();
                     try
                     {
-                        return GeomConvert.CurveToBSplineCurve(source, options.Parametrization switch
+                        if (!IsOffset(source))
                         {
-                            ConicParametrization.QuasiAngular => ParameterisationType.QuasiAngular,
-                            ConicParametrization.RationalC1 => ParameterisationType.RationalC1,
-                            _ => ParameterisationType.TgtThetaOver2,
-                        });
+                            BSplineCurve3D converted = GeomConvert.CurveToBSplineCurve(source, options.Parametrization switch
+                            {
+                                ConicParametrization.QuasiAngular => ParameterisationType.QuasiAngular,
+                                ConicParametrization.RationalC1 => ParameterisationType.RationalC1,
+                                _ => ParameterisationType.TgtThetaOver2,
+                            });
+                            if (inexact.Recorded.Count == 0)
+                            {
+                                return converted;
+                            }
+                        }
                     }
                     catch (Exception caught) when (Refusal.IsFailure(caught))
                     {
-                        // Not convertible exactly (an offset curve, an untrimmed line): approximate
+                        // Not convertible exactly (an untrimmed line): approximate
                     }
                 }
                 if (source.Range.IsInfinite)
@@ -512,6 +525,9 @@ public static partial class GeometryOperations
         }
     }
 
+    // Kerf (decision 11306): an offset curve, or one trimmed from one, which has no exact B-spline
+    private static bool IsOffset(Curve3D curve) => (curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve) is OffsetCurve3D;
+
     private static void CheckDegrees(ApproximationOptions options)
     {
         KernelArgumentOutOfRangeException.ThrowIfLessThan(options.MinDegree, 1, nameof(options));
@@ -552,7 +568,8 @@ public static partial class GeometryOperations
     {
         try
         {
-            return run();
+            // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+            return InexactFits.Watched(run);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {

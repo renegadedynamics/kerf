@@ -202,11 +202,18 @@ public static class Sweeps
             throw new KernelArgumentOutOfRangeException(nameof(options), endRadius, "The end radius must be zero or more.");
         }
         MakerOutcome.Positive(options.Tolerance, nameof(options));
+        // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
+        CoordinateSystem axes = new(frame);
+        return InexactFits.Watched(() => Helix(axes, radius, endRadius, pitch, height, options));
+    }
+
+    private static Result<Wire> Helix(CoordinateSystem axes, double radius, double endRadius, double pitch, double height, HelixOptions options)
+    {
         var builder = new BuilderHelix();
         var heights = new NCollection_Array1<double>(1, 1) { [1] = height };
         var pitches = new NCollection_Array1<double>(1, 1) { [1] = pitch };
         var isPitches = new NCollection_Array1<bool>(1, 1) { [1] = true };
-        builder.SetParameters(new CoordinateSystem(frame), 2 * radius, 2 * endRadius, heights, pitches, isPitches);
+        builder.SetParameters(axes, 2 * radius, 2 * endRadius, heights, pitches, isPitches);
         builder.SetApproxParameters(options.Tolerance, options.MaxDegree, options.Continuity);
         try
         {
@@ -311,6 +318,12 @@ public static class Sweeps
             if (!pipe.IsDone)
             {
                 return MakerOutcome.Done(pipe, inputs, () => StatusDiagnostics.ToDiagnostic(pipe.GetStatus()));
+            }
+            // The swept surface is OCCT's approximation, kept whatever its error, which widens the edges' tolerances to
+            // match: honest, but silent, so an error past the tolerance asked is said (decision 11303)
+            if (pipe.ErrorOnSurface() > options.Tolerance)
+            {
+                InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 10207)
             EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs));
