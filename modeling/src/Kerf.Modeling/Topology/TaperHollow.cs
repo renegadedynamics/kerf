@@ -289,13 +289,17 @@ internal static class TaperHollow
             {
                 // Their sides only: their caps share the profile's plane and the far end's
                 var (vertices, edges) = Sides(wires[i], up).OcpSection(Sides(wires[j], up));
-                var points = vertices.Select(v => v.Point).Concat(edges.SelectMany(e => Enumerable.Range(0, 33).Select(k => e.PositionAt(k / 32.0))));
-                foreach (var p in points)
-                {
-                    var h = (p - origin).Dot(up);
-                    if (first is not { } f || h < f.Height)
-                        first = (i, j, h);
-                }
+                var points = vertices.Select(v => v.Point).Concat(edges.SelectMany(e => Enumerable.Range(0, 33).Select(k => e.PositionAt(k / 32.0)))).ToList();
+                if (points.Count == 0)
+                    continue;
+                // The lowest of the section's points, then the lowest point where the two sides meet, solved from it: the
+                // sampled point is late by its spacing (an off-centre hole's meeting read 4.1e-7 high, the review of e7b02401d)
+                var lowest = points.MinBy(p => (p - origin).Dot(up));
+                // (the section's spacing: the longest step between its edges' samples)
+                var spacing = edges.Count == 0 ? 0 : edges.Max(e => e.Length) / 32;
+                var h = Lowest(SideFaces(wires[i], up), SideFaces(wires[j], up), lowest, up, origin, spacing) ?? (lowest - origin).Dot(up);
+                if (first is not { } f || h < f.Height)
+                    first = (i, j, h);
             }
         if (first is null && Math.Abs(cut.Volume - held) <= allowed)
             return null;
@@ -305,8 +309,115 @@ internal static class TaperHollow
     }
 
     // A wire's solid's sides, without its caps
-    private static Shape Sides(Solid wire, Vector3D up) =>
-        TopoUtil.MakeCompound(wire.Faces().Where(f => !(f.GeomType == GeomType.Plane && Math.Abs(f.NormalAt().Normalized().Dot(up)) > 1 - 1e-9)).Select(f => (Shape)f));
+    private static Shape Sides(Solid wire, Vector3D up) => TopoUtil.MakeCompound(SideFaces(wire, up).Select(f => (Shape)f));
+
+    private static List<Face> SideFaces(Solid wire, Vector3D up) =>
+        [.. wire.Faces().Where(f => !(f.GeomType == GeomType.Plane && Math.Abs(f.NormalAt().Normalized().Dot(up)) > 1 - 1e-9))];
+
+    /// <summary>
+    /// The height along <paramref name="up"/> of the lowest point where a side of the one set meets a side of the other,
+    /// solved by Newton's method from <paramref name="near"/>, a point of their section: on the two surfaces at once, and
+    /// lowest there, so the line the two meet along is level (n₁ × n₂ across <paramref name="up"/>); null where it doesn't
+    /// settle, within 1e-12 of the size, on two faces' insides.
+    /// </summary>
+    internal static double? Lowest(List<Face> ours, List<Face> theirs, Point3D near, Vector3D up, Point3D origin, double spacing)
+    {
+        static (Surface S, Face F, double U, double V, double Gap)? On(List<Face> faces, Point3D p)
+        {
+            (Surface S, Face F, double U, double V, double Gap)? best = null;
+            foreach (var face in faces)
+            {
+                var surface = face.AsSurface();
+                if (surface.TryProjectNearest(p, out var at) && (best is not { } b || at.Point.DistanceTo(p) < b.Gap))
+                    best = (surface, face, at.U, at.V, at.Point.DistanceTo(p));
+            }
+            return best;
+        }
+        if (On(ours, near) is not { } a || On(theirs, near) is not { } b)
+            return null;
+        var x = new[] { a.U, a.V, b.U, b.V };
+        double[] F(double[] q)
+        {
+            var da = a.S.Derivatives(q[0], q[1], 1);
+            var db = b.S.Derivatives(q[2], q[3], 1);
+            var gap = da.Point - db.Point;
+            var na = da.DU.Cross(da.DV);
+            var nb = db.DU.Cross(db.DV);
+            var level = na.Normalized().Cross(nb.Normalized()).Dot(up);
+            return [gap.X, gap.Y, gap.Z, level];
+        }
+        var scale = Math.Max(1, (near - origin).Magnitude);
+        for (int n = 0; n < 60; n++)
+        {
+            var f = F(x);
+            if (Math.Abs(f[0]) + Math.Abs(f[1]) + Math.Abs(f[2]) <= 1e-12 * scale && Math.Abs(f[3]) <= 1e-12)
+            {
+                // Taken only where it is on both faces, and no higher than the section's own lowest point nor further below
+                // it than the section's spacing could hide (a solve that wandered off the faces, or to another branch of
+                // where the surfaces meet, is the sampled point's: Liberation Sans's a)
+                var height = (a.S.Evaluate(x[0], x[1]) - origin).Dot(up);
+                var sampled = (near - origin).Dot(up);
+                // (on the faces by Kerf's distance to each: a periodic surface's projection can name the parameter a turn away)
+                var point = a.S.Evaluate(x[0], x[1]);
+                bool Touches(Face face) => MeasureOperations.Distance(Vertex.Make(point), face).TryGetValue(out var d) && d.Value <= 1e-9 * scale + d.Allowance;
+                // (on any of each set's faces: a hole's side ruled in two halves meets the outline across their seam, its
+                // solve on the one half's surface carried past it: the review's off-centre hole)
+                var onBoth = ours.Any(Touches) && theirs.Any(Touches);
+                return onBoth && height <= sampled + 1e-9 * scale && height >= sampled - spacing ? height : null;
+            }
+            // The Jacobian by central differences
+            var j = new double[4, 4];
+            for (int c = 0; c < 4; c++)
+            {
+                var h = 1e-7 * Math.Max(1, Math.Abs(x[c]));
+                var (xp, xm) = ((double[])x.Clone(), (double[])x.Clone());
+                xp[c] += h;
+                xm[c] -= h;
+                var (fp, fm) = (F(xp), F(xm));
+                for (int r = 0; r < 4; r++)
+                    j[r, c] = (fp[r] - fm[r]) / (2 * h);
+            }
+            if (SolveFour(j, [-f[0], -f[1], -f[2], -f[3]]) is not { } step)
+                return null;
+            for (int c = 0; c < 4; c++)
+                x[c] += step[c];
+        }
+        return null;
+    }
+
+    // Gaussian elimination with partial pivoting for a 4 × 4 system; null where it is singular
+    private static double[]? SolveFour(double[,] m, double[] r)
+    {
+        const int n = 4;
+        for (int c = 0; c < n; c++)
+        {
+            var pivot = c;
+            for (int k = c + 1; k < n; k++)
+                if (Math.Abs(m[k, c]) > Math.Abs(m[pivot, c]))
+                    pivot = k;
+            if (m[pivot, c] == 0)
+                return null;
+            for (int k = 0; k < n; k++)
+                (m[c, k], m[pivot, k]) = (m[pivot, k], m[c, k]);
+            (r[c], r[pivot]) = (r[pivot], r[c]);
+            for (int k = c + 1; k < n; k++)
+            {
+                var f = m[k, c] / m[c, c];
+                for (int q = c; q < n; q++)
+                    m[k, q] -= f * m[c, q];
+                r[k] -= f * r[c];
+            }
+        }
+        var x = new double[n];
+        for (int k = n - 1; k >= 0; k--)
+        {
+            var sum = r[k];
+            for (int q = k + 1; q < n; q++)
+                sum -= m[k, q] * x[q];
+            x[k] = sum / m[k, k];
+        }
+        return x;
+    }
 
     /// <summary>
     /// <paramref name="solid"/> shelled to <paramref name="thickness"/> (positive outwards) with <paramref name="openings"/>
@@ -323,6 +434,11 @@ internal static class TaperHollow
         if (join == JoinKind.Arc && thickness > 0)
             return null;
         if (Candidate(solid) is not { } taper)
+            return null;
+        // A slope so slight that the sides move along the extrusion past ten thousand times the part's size is all but a
+        // prism's: the taper carried on that far loses more to rounding than the shell's tolerance (3e-7°, its open top
+        // 1.04e-7 off: the review of e7b02401d), so the kernel's offset shells it as it does a prism
+        if (Math.Abs(thickness / Math.Sin(taper.Angle * Constants.DegToRad)) > 1e4 * Math.Max(1, solid.Bounds().Diagonal))
             return null;
         // Only the caps may be left open: a side left open needs its neighbours carried on to meet it
         var (nearOpen, farOpen) = (false, false);
@@ -491,7 +607,20 @@ internal static class TaperHollow
             removed += blend.Volume;
         }
         // Inwards the shell is the taper less the region; outwards the region less the taper
-        var shell = t < 0 ? ShapeExtensions.BoolOp([solid], tools, BooleanKind.Cut) : ShapeExtensions.BoolOp([region], [solid], BooleanKind.Cut);
+        // The kernel's Boolean, its history naming what became of each of the taper's faces, edges and vertices: the walls
+        // and caps it keeps are the taper's, carried; the inside's faces, from the region, which is no input, are the
+        // shell's own (rule B); the opening's rim is what is left of the opening (decisions 32710 and 3221)
+        var cut = t < 0 ? TopoUtil.Boolean(BooleanKind.Cut, [solid], tools) : TopoUtil.Boolean(BooleanKind.Cut, [region], [solid]);
+        if (!cut.TryGetValue(out var cutBuilt))
+        {
+            if (concave.Count > 0)
+                return null;
+            throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The shell of the tapered extrusion couldn't be built: the Boolean that cuts its inside away failed.", cut);
+        }
+        var shell = TopoUtil.Downcast(cutBuilt.Shape);
+        if (shell.IsCompound() && TopoUtil.TopLevelShapes(shell) is { Count: 1 } one)
+            shell = one[0];
+        shell = shell.MadeFrom(cutBuilt.History, [solid]);
         var expected = Math.Abs(solid.Volume - removed);
         var made = shell.Volume;
         // One solid in, one out: a shell in pieces has lost a wall somewhere
@@ -592,11 +721,13 @@ internal static class TaperHollow
         var most = l1 == 0 ? 0 : (reached - l0) / l1;
         var fits = Math.Sign(most) == Math.Sign(t) ? Math.Abs(most) : 0;
         var way = t < 0 ? "in" : "out";
-        // The taper carried on narrows where it continues a narrowing taper past its far end, or a widening one past its near end
+        // The taper carried on narrows where it continues a narrowing taper past its far end, or a widening one past its near
+        // end: its narrow end, said so, as which end is "far" is the recognition's choice of cap, not the maker's (the review of
+        // e7b02401d: a widening taper's refusal named the far end for the one at its base)
         var narrows = above ? taper.Angle > 0 : taper.Angle < 0;
         var message = $"The shell {Formatting.Number(Math.Abs(t))} thick can't be built: Kerf builds a tapered extrusion's shell exactly, its other "
                       + $"side the taper's own sides moved {way} by the thickness, which are the same taper's sides carried on past its "
-                      + $"{(above ? "far" : "near")} end and moved along it. Carried on that far, the profile's outline, moved "
+                      + $"{(narrows ? "narrow" : "wide")} end and moved along it. Carried on that far, the profile's outline, moved "
                       + $"{(narrows ? "in" : "out")} by {Formatting.Number(change.Moved)}, {change.Why}, so the shell's other side would cross "
                       + (fits > 0 ? $"itself. A shell up to {Formatting.Number(fits)} thick keeps its shape." : "itself.");
         var error = Diagnostic.Error(change.Code, message).WithValue(DiagnosticValue.Limit, fits).WithShapes([(Shape)taper.Profile]);

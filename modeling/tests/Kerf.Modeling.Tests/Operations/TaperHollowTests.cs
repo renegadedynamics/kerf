@@ -350,6 +350,72 @@ public class TaperHollowTests
         Assert.Equal(0.5 / Math.Tan(10 * Math.PI / 180), bound, 1e-6);
     }
 
+    [Fact]
+    public void An_off_centre_hole_meets_its_outline_where_the_hand_says_to_a_billionth()
+    {
+        // The review of e7b02401d: a hole of radius 2 at (6, 2.5) in a 20 × 12 plate, widened 20° over 5, meets the plate's
+        // side y = 6 − d where 2.5 + 2 + d = 6 − d: d = 0.75, 0.75 / tan 20° along. Sampled, its section's lowest point read
+        // 4.1e-7 late; solved, it is the meeting
+        var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(2).Moved(new Location(new Point3D(6, 2.5, 0)))]);
+        var made = Extrude([plate], 5, new ExtrudeOptions { Taper = 20 });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
+        Assert.True(warning.TryGetValue(DiagnosticValue.Bound, out var bound));
+        Assert.Equal(2.0606080646, bound, 1e-9);
+    }
+
+    [Fact]
+    public void A_shell_records_its_walls_as_the_tapers_and_its_inside_as_its_own()
+    {
+        // Rule B (the owner): the walls and caps the shell keeps are the taper's, carried; the inside, its walls and floor,
+        // the shell's own; the rim what is left of the opening. A 20 × 20 square tapered 10° over 5, shelled 1 inwards open
+        // at the top: 4 walls, the bottom and the rim the taper's, 4 inner walls and the floor new; 12 edges and 8
+        // vertices each way. Which way the rim goes is by direction: inwards the opening is the Boolean's argument, trimmed;
+        // outwards the rim lies on the inside region's cap, the shell's. (The kernel's shell of the same box straight credits
+        // all 11 faces to the box, as its record calls the inside modified from the walls: the derived-history lane
+        // reconciles it)
+        var part = Tapered(Face.MakeRect(20, 20), 5, 10);
+        var top = Top(part, Face.MakeRect(20, 20), 5);
+        foreach (var shelled in new[] { Shelled(part, top, -1, Kind.Intersection), Hollow(part, -1, new OffsetOptions { Openings = [.. top], Kind = Kind.Intersection }) })
+        {
+            Assert.True(shelled.IsSuccess, shelled.Error?.Message);
+            var shell = shelled.Value;
+            Assert.Equal(5, shell.Faces(Select.New).Value.Count);
+            Assert.Equal(6, shell.FacesMadeBy(part).Value.Count);
+            Assert.Equal(5, shell.FacesMadeBy(shell).Value.Count);
+            Assert.Equal(12, shell.EdgesMadeBy(part).Value.Count);
+            Assert.Equal(12, shell.EdgesMadeBy(shell).Value.Count);
+            Assert.Equal(8, shell.VerticesMadeBy(part).Value.Count);
+            Assert.Equal(8, shell.VerticesMadeBy(shell).Value.Count);
+            // Inwards the rim is the opening's own, trimmed
+            Assert.DoesNotContain(shell.FacesMadeBy(shell).Value, f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+        }
+        // Outwards (the owner): the rim, carried out past the opening, is the shell's, with the new walls and floor, 6 in
+        // all; the taper's 4 walls and bottom are kept, as the inside
+        foreach (var shelled in new[] { Shelled(part, top, 1, Kind.Intersection), Hollow(part, 1, new OffsetOptions { Openings = [.. top], Kind = Kind.Intersection }) })
+        {
+            Assert.True(shelled.IsSuccess, shelled.Error?.Message);
+            var shell = shelled.Value;
+            Assert.Equal(6, shell.FacesMadeBy(shell).Value.Count);
+            Assert.Equal(5, shell.FacesMadeBy(part).Value.Count);
+            Assert.Contains(shell.FacesMadeBy(shell).Value, f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+        }
+    }
+
+    [Fact]
+    public void A_slope_too_slight_to_carry_the_taper_on_is_shelled_as_a_prism()
+    {
+        // The review: at 3e-7° the sides move along the extrusion by 0.5 / sin α, about 1e8, and the open top came out
+        // 1.04e-7 off. Past 1e4 times the part's size the kernel shells it, as a near-prism; within its tolerance it is the
+        // same shell: a 20 × 20 square 5 tall less an inside of 19 × 19 from 0.5 up, the slope's 1e-7 of a part aside
+        var part = Tapered(Face.MakeRect(20, 20), 5, 3e-7);
+        var top = Top(part, Face.MakeRect(20, 20), 5);
+        var shelled = Shelled(part, top, -0.5, Kind.Intersection);
+        Assert.True(shelled.IsSuccess, shelled.Error?.Message);
+        Volume(shelled.Value.Volume, 2000 - 19 * 19 * 4.5, 1e-8);
+        Assert.Equal(5, shelled.Value.Bounds().Max.Z - shelled.Value.Bounds().Min.Z, 1e-9);
+    }
+
     // ---- Not a taper: as it always was ----
 
     [Fact]
