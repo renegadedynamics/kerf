@@ -879,7 +879,14 @@ internal sealed class DistanceSS
             // OCCT's sampled ones refined, not searched, so the distance keeps the share it was always given
             if (new EdgeCurveAdaptor(s2).GetType() is not (CurveKind.Line or CurveKind.Circle))
             {
-                _provedFloor = Math.Min(_provedFloor, dstmin - Math.Max(_eps, PairNearest.Share * dstmin));
+                // Kerf (decision 11401): unless the edge is a helix or on a helicoid, whose bound below it is proved
+                double floor = dstmin - Math.Max(_eps, PairNearest.Share * dstmin);
+                if (PairNearest.ScrewFloor(Tool.Pnt(s1), s2, dstmin) is { } screwed)
+                {
+                    floor = Math.Max(floor, Math.Min(screwed, dstmin));
+                }
+
+                _provedFloor = Math.Min(_provedFloor, floor);
             }
             if (NoFurther(dstmin, _dstRef, _eps))
             {

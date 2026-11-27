@@ -49,10 +49,12 @@ internal static partial class PairNearest
     /// <see cref="CoversA"/> (<see cref="CoversB"/>): the proof holds for every point of the first (second) shape, its
     /// boundary too, not only for those inside it, whose boundary's pairs are measured apart (decision 10711).
     /// <see cref="ProvedTo"/>: how near a proven outcome is proved, no pair nearer than <see cref="Distance"/> less it; NaN
-    /// for a search's share (decision 10703), a figure for a closed form (decision 11305).
+    /// for a search's share (decision 10703), a figure for a closed form (decision 11305). <see cref="Searched"/>: for a
+    /// search, the least its boxes set aside by their bounds were proved no nearer than (NaN for a closed form), which the
+    /// screw's pairs read in place of the share (decision 11403).
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
-                                            bool CoversB = false, double ProvedTo = double.NaN);
+                                            bool CoversB = false, double ProvedTo = double.NaN, double Searched = double.NaN);
 
     // The most boxes one search divides the pair into: more for two curves, whose boxes are cheap and whose distance is
     // the one most often reached all along them (two sweeps seen as curves)
@@ -136,43 +138,9 @@ internal static partial class PairNearest
                 return new Outcome(null, null, limit, false, Math.Max(0.0, boxDistance));
             }
 
-            // A closed form, where the pair has one (decision 10708)
-            if (Exact(ea, eb, a, b, limit, tolerance) is { } exact)
-            {
-                return exact;
-            }
-
-            // A sphere is its centre's points r away: a pair is no nearer than the centre's distance from the other less r
-            if (Ball.Of(ea, eb, a, b) is var (sphere, other, sphereFirst)
-                && Ball.Search(sphere, other, sphereFirst, limit, tolerance) is { } ball)
-            {
-                return ball;
-            }
-
-            // A plane face is searched as heights over its plane: a pair is at least as far apart as the other's point's
-            // height and its distance, in the plane, from the face's parameters' box; where that doesn't settle the pair is
-            // searched over both
-            if (Flat.Of(ea, eb) is var (plane, against, planeFirst) && Flat.Search(plane, against, planeFirst, limit, tolerance) is { } flat)
-            {
-                return flat;
-            }
-
-            // Two sweeps along one direction (extrusions, cylinders) are as far apart as their curves seen along it, where
-            // their heights meet, and no nearer anywhere: searched as those curves, a distance reached all along the sweeps
-            // (a peg in its offset hole) is a point's of the curves, not a line's
-            if (Sweeps.Along(ea, eb) is var (pa, pb, realise, apart))
-            {
-                search = new State(pa, pb, limit, tolerance, realise, planar: true, apart: apart);
-                search.Run();
-                return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                                   Math.Max(0.0, Math.Min(search.Unsettled, search.Best)));
-            }
-
-            search = new State(ea, eb, limit, tolerance);
-
-            search.Run();
-            return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                               Math.Max(0.0, Math.Min(search.Unsettled, search.Best)));
+            // A thread's pair by its screw, where one of them is a helicoid or a helix (decision 11401); else as before
+            Shape sa = a, sb = b;
+            return WithScrew(ea, eb, sa, sb, limit, tolerance, () => Searched(ea, eb, sa, sb, limit, tolerance, ref search)) ?? Searched(ea, eb, sa, sb, limit, tolerance, ref search);
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -180,6 +148,48 @@ internal static partial class PairNearest
             return new Outcome(search?.FoundA, search?.FoundB, search?.Best ?? limit, false,
                                Math.Max(0.0, Math.Min(boxDistance, search?.Best ?? double.PositiveInfinity)));
         }
+    }
+
+    // The pair by closed forms where it has one, else searched over both shapes' parameters
+    private static Outcome Searched(Element ea, Element eb, in Shape a, in Shape b, double limit, double tolerance, ref State? search)
+    {
+        // A closed form, where the pair has one (decision 10708)
+        if (Exact(ea, eb, a, b, limit, tolerance) is { } exact)
+        {
+            return exact;
+        }
+
+        // A sphere is its centre's points r away: a pair is no nearer than the centre's distance from the other less r
+        if (Ball.Of(ea, eb, a, b) is var (sphere, other, sphereFirst)
+            && Ball.Search(sphere, other, sphereFirst, limit, tolerance) is { } ball)
+        {
+            return ball;
+        }
+
+        // A plane face is searched as heights over its plane: a pair is at least as far apart as the other's point's
+        // height and its distance, in the plane, from the face's parameters' box; where that doesn't settle the pair is
+        // searched over both
+        if (Flat.Of(ea, eb) is var (plane, against, planeFirst) && Flat.Search(plane, against, planeFirst, limit, tolerance) is { } flat)
+        {
+            return flat;
+        }
+
+        // Two sweeps along one direction (extrusions, cylinders) are as far apart as their curves seen along it, where
+        // their heights meet, and no nearer anywhere: searched as those curves, a distance reached all along the sweeps
+        // (a peg in its offset hole) is a point's of the curves, not a line's
+        if (Sweeps.Along(ea, eb) is var (pa, pb, realise, apart))
+        {
+            search = new State(pa, pb, limit, tolerance, realise, planar: true, apart: apart);
+            search.Run();
+            return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
+                               Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Searched: search.Floor);
+        }
+
+        search = new State(ea, eb, limit, tolerance);
+
+        search.Run();
+        return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
+                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Searched: search.Floor);
     }
 
     // One of the pair: an edge's curve or a face's surface over its parameters, the bounds on its derivatives, and for an
@@ -652,6 +662,14 @@ internal static partial class PairNearest
         public double Unsettled = double.PositiveInfinity;
         public Foot? FoundA, FoundB;
 
+        // The least bound of the boxes set aside by it (decision 11403): those set aside as holding no nearest pair inside
+        // both (sloping, apart, outside) need none, their pairs' nearest being a boundary's, measured apart
+        private double _setAside = double.PositiveInfinity;
+
+        /// <summary>The least distance the search proved its pairs no nearer than: its boxes' bounds where it set them aside,
+        /// and what it left unsettled, no more than the nearest found.</summary>
+        public double Floor => Math.Max(0, Math.Min(Math.Min(_setAside, Unsettled), Best));
+
         public void Run()
         {
             Span<double> m = stackalloc double[16];
@@ -662,6 +680,7 @@ internal static partial class PairNearest
             {
                 if (below >= Best + _shift - Proof)
                 {
+                    _setAside = Math.Min(_setAside, below - _shift);
                     return;
                 }
 
@@ -756,8 +775,14 @@ internal static partial class PairNearest
                     return;
                 }
 
-                if (lower >= Best + _shift - Proof || sloping)
+                if (sloping)
                 {
+                    continue;
+                }
+
+                if (lower >= Best + _shift - Proof)
+                {
+                    _setAside = Math.Min(_setAside, lower - _shift);
                     continue;
                 }
 
@@ -1470,7 +1495,7 @@ internal static partial class PairNearest
             var y = new Vector3D(p.YAxis.Direction);
             // The plane face's parameters are the plane's own (Plane3D: S(u, v) = O + u X + v Y)
             double pu0 = plane.U0, pu1 = plane.U1, pv0 = plane.V0, pv1 = plane.V1;
-            double best = limit, unsettled = double.PositiveInfinity;
+            double best = limit, unsettled = double.PositiveInfinity, setAside = double.PositiveInfinity;
             Foot? onPlane = null, onOther = null;
             var boxes = new PriorityQueue<Box, double>();
             boxes.Enqueue(new Box(other.U0, other.U1, other.V0, other.V1, default, double.NaN), 0.0);
@@ -1480,6 +1505,7 @@ internal static partial class PairNearest
                 double proof = Math.Max(tolerance, Share * best);
                 if (below >= best - proof)
                 {
+                    setAside = Math.Min(setAside, below);
                     break;
                 }
 
@@ -1528,6 +1554,7 @@ internal static partial class PairNearest
 
                 if (lower >= best - proof)
                 {
+                    setAside = Math.Min(setAside, lower);
                     continue;
                 }
 
@@ -1565,7 +1592,10 @@ internal static partial class PairNearest
                 return null;
             }
 
-            return planeFirst ? new Outcome(onPlane, onOther, best, true, best) : new Outcome(onOther, onPlane, best, true, best);
+            // What the boxes were proved no nearer than (decision 11403)
+            double floor = Math.Max(0, Math.Min(Math.Min(setAside, unsettled), best));
+            return planeFirst ? new Outcome(onPlane, onOther, best, true, best, Searched: floor)
+                              : new Outcome(onOther, onPlane, best, true, best, Searched: floor);
         }
 
         // The point of the other shape where its height over the plane is least in size, by Newton's method from (u, v)

@@ -171,11 +171,14 @@ public sealed record DistanceResult
     /// 1e-7) where every pair near enough to matter is settled in closed form or by a search proved to that (two planes;
     /// two lines, a line and a circle, coplanar or coaxial circles; a line or circle against a plane, cylinder or sphere,
     /// a line not parallel to a plane nearest at its ends, which are measured apart; a whole sphere; two cylinders by their
-    /// axes; coaxial cylinders and cones, and a cone a plane can't face; a vertex against a face), and twice the
-    /// classifier's margin (2e-7) where a solid was classified against; up to a thousandth of the value where a pair is
+    /// axes; coaxial cylinders and cones, and a cone a plane can't face; a vertex against a face; a thread's flanks, crests
+    /// and roots, ruled helicoids of one screw, and the helices, edges, coaxial cylinders, cones and planes square to the
+    /// axis that meet them, decision 11401), and twice the model's tolerance (2e-7) where a solid was classified against
+    /// (twice its own edges' largest where the value is within that, decision 11402); up to a thousandth of the value where a pair is
     /// proved only to that share (a free-form face, a spline edge, a cone against most things, two skew circles, whose
     /// extrema OCCT iterates to, a distance reached all along a curve). A Ø5.6 pin in a Ø6 hole gives 0.2 with an
-    /// allowance of 2e-7; a spline peg in its offset hole 0.2 with up to 0.0002. Compare a
+    /// allowance of 2e-7; an M8 bolt in its tapped hole, allowances of 0.2 on each, 0.0998717 with 2e-7; a spline peg in its
+    /// offset hole 0.2 with up to 0.0002. Compare a
     /// clearance with it, not with zero: a value of 0.05 with an allowance of 0.00005 is a clearance of at least 0.04995.
     /// Where the search couldn't prove even a thousandth, the result carries the warning
     /// <c>measurement.distance-unproven</c>, whose <c>lower</c> is the bound it did prove.

@@ -483,10 +483,12 @@ public static class MeasureOperations
         // model's tolerance, or an edge's or vertex's own, within which the point is on it) reads as its distance to the
         // boundary, up to about that margin, where 0 is right: the allowance covers it, twice over, wherever a solid was
         // classified against and no point was found inside
+        // Kerf (decision 11402): such a vertex reads as no more than the margin, so a value further than twice the margin
+        // can't be one, and the solids' own margin is taken only within it; twice the model's tolerance always
         if (!calc.InnerSolution() && (IsSolid(a) || IsSolid(b)))
         {
             double margin = Math.Max(Tolerances.Confusion, Math.Max(SolidMargin(a), SolidMargin(b)));
-            allowance = Math.Max(allowance, 2 * margin);
+            allowance = Math.Max(allowance, 2 * (calc.Value() <= 2 * margin ? margin : Tolerances.Confusion));
         }
         var result = new DistanceResult
         {
