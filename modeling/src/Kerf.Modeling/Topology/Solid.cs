@@ -447,14 +447,14 @@ public static partial class SolidExtensions
         var outline = new TaperOutline(profile, direction, taper, flipInner, index);
         if (outline.FirstShapeChange() is { } changes)
         {
-            if (!exactOnly)
-                throw changes.Failure;
-            // Built only exactly, the first change is the earlier of a wire's own and two wires meeting: each wire is
-            // checked alone, so where its holes meet its outline is found from the taper built short of the wire's change
-            // (the K3f self-attack: Liberation Sans's a, whose hole meets its outline 0.187 in, was refused as a side
-            // shrinking away 0.281 in, and the thickness said to keep it didn't)
+            // The first change is the earlier of a wire's own and two wires meeting: each wire is checked alone, so where its
+            // holes meet its outline is found from the taper built short of the wire's change (the K3f self-attack:
+            // Liberation Sans's a, whose hole meets its outline 0.187 in, was refused as a side shrinking away 0.281 in, and
+            // the thickness said to keep it didn't)
             // (a thousandth short: nearer, a side shrinking away is too short to build, and the change is found again within
             // its bound's resolution, which isn't a meeting)
+            if (!exactOnly)
+                throw changes.Failure;
             if (profileWires.Count > 1 && changes.Fraction > 1e-6 && !shortOfChange)
             {
                 var shorter = changes.Fraction * (1 - 1e-3);
@@ -654,10 +654,17 @@ public static partial class SolidExtensions
                     if (outline.RuledRecord(i, ruled[i]!, profileWires[i], profile) is { } record)
                         lofts[i] = lofts[i].MadeBy(record);
             result = lofts.Count > 1 ? ((Solid)lofts[0].Cut(lofts.Skip(1))).AfterSteps([.. lofts.Select(l => (Shape)l)]) : lofts[0];
-            // Built only exactly, a hole that meets the outer outline or another hole changes the outline's shape: each wire
-            // is right alone, but cut from the outer one they no longer take away their own volumes
-            if (exactOnly && lofts.Count > 1 && TaperHollow.WiresMeet(outline, lofts, figures.Select(f => f.Expected).ToList(), result.Value, direction) is { } meeting)
-                throw new TaperHollow.PieceChanges(meeting) { Meeting = true };
+            // A hole that meets the outer outline or another hole changes the outline's shape: each wire is right alone, but
+            // cut from the outer one they no longer take away their own volumes, and the solid isn't the taper of the profile
+            // (decision 3217, amended: a plate whose hole widens through its wall was built so, silently)
+            if (lofts.Count > 1 && TaperHollow.WiresMeet(outline, lofts, figures.Select(f => f.Expected).ToList(), result.Value, direction) is { } meeting)
+            {
+                // Built for a shell's wall it is refused; asked for, it is built as the wires' tapers cut, which is what
+                // the profile's wires tapered each alone make, and warned (decision 3217, amended)
+                if (exactOnly)
+                    throw new TaperHollow.PieceChanges(meeting) { Meeting = true };
+                Warnings.Warn(outline.MeetingWarning(meeting));
+            }
             // Beyond the tolerance, within the limit, it is built and said to be approximate, with how far it strays: how
             // much a maker accepts within the limit is theirs to decide (decision 3206). Built only exactly, it isn't built
             if (exactOnly && furthest is { } off && off.Measured.Largest > Constants.Tolerance)

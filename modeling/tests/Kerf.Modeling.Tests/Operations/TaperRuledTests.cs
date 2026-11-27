@@ -449,8 +449,10 @@ public class TaperRuledTests
     // ---- Cost (decision 1829, the owner's 100% for a result made right) ----
 
     [Theory]
-    [InlineData("O", 1, 1, 93)]
-    [InlineData("D", 1, 1, 69)]
+    // (the O and the D 12% and 6% more than K3e's 93 and 69: their holes' sides intersected with the outline's, so a hole
+    // meeting it is said, decision 3217 amended)
+    [InlineData("O", 1, 1, 110)]
+    [InlineData("D", 1, 1, 78)]
     [InlineData("half disc", -60, 5.5, 8)]
     public void A_ruled_taper_allocates_within_its_bound(string name, double taper, double length, long megabytes)
     {

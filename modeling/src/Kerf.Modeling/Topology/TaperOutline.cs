@@ -126,6 +126,23 @@ internal sealed partial class TaperOutline
     internal double FarOffset(int i) => _far[i];
 
     /// <summary>
+    /// The warning for a taper whose hole meets the outer outline, or another hole, part way along (decision 3217, amended):
+    /// built as the wires' tapers cut, it isn't one outline's taper past there, and the words say where.
+    /// </summary>
+    internal Diagnostic MeetingWarning(ShapeChange meeting)
+    {
+        var along = meeting.Fraction * Length;
+        var which = _wires.Count == 2 ? "its hole" : $"hole {meeting.Wire} of its {_wires.Count - 1}";
+        var met = meeting.Other == 0 ? "the outer outline" : $"hole {meeting.Other}";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is built as its outer outline's taper less its holes', "
+                      + $"but {which}, moved by the taper, meets {met} {Number(along)} along, moved by {Number(meeting.Moved)}: past there the "
+                      + "solid isn't the taper of the profile's outline, which would have changed shape, and the hole opens through the side. "
+                      + "A shorter extrusion, or a smaller taper, keeps them apart.";
+        var warning = Diagnostic.Warning(ModelingDiagnostics.TaperChangesShape, message).WithValue(DiagnosticValue.Bound, along).WithShapes([(Shape)_profile]);
+        return _face is { } index ? warning.WithValue(FaceValue, index) : warning;
+    }
+
+    /// <summary>
     /// The change of shape where wire <paramref name="i"/> meets another wire <paramref name="fraction"/> of the way along, in
     /// <see cref="FirstShapeChange"/>'s terms, its words as the taper's own.
     /// </summary>
@@ -136,6 +153,7 @@ internal sealed partial class TaperOutline
         return new ShapeChange(i, fraction, ModelingDiagnostics.TaperChangesShape, $"has a hole that {why}", Failure(i, fraction, sample))
         {
             Moved = Math.Abs(_far[i] * fraction),
+            Other = other,
         };
     }
 
@@ -156,6 +174,9 @@ internal sealed partial class TaperOutline
     {
         /// <summary>How far the outline has moved there, in its plane.</summary>
         public double Moved { get; init; }
+
+        /// <summary>The wire it meets, where the change is two wires meeting.</summary>
+        public int Other { get; init; }
     }
 
     /// <inheritdoc cref="ShapeChange"/>

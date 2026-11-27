@@ -130,10 +130,16 @@ public class SolidTests
     public void ExtrudeTaperHoleThroughWall()
     {
         // The hole widens as the walls close in and breaks through them part way up: the draft isn't a solid there, so each
-        // wire is lofted and the hole's cut from the outer one's, which is the taper: against its volume worked out here,
-        // the rectangle drawn in less the disc widened, clipped to it, integrated along the length
+        // wire is ruled and the hole's cut from the outer one's: against its volume worked out here, the rectangle drawn in
+        // less the disc widened, clipped to it, integrated along the length. Past where they meet the solid isn't one
+        // outline's taper, and it says so: a warning, its bound where the disc of radius 3 + d meets the side 6 − d, d = 1.5
+        // (decision 3217, amended)
         var rectHole = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(3)]);
+        using var warnings = Warnings.Capture();
         var taperSolid = Solid.ExtrudeTaper(rectHole, new Vector3D(0, 0, 5), 20);
+        var met = Assert.Single(warnings.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
+        Assert.True(met.TryGetValue(DiagnosticValue.Bound, out var bound));
+        Assert.Equal(1.5 / Math.Tan(20 * Math.PI / 180), bound, 1e-6);
         Assert.True(taperSolid.IsValid);
         var t = Math.Tan(20 * Math.PI / 180);
         static double Clipped(double a, double b, double r)
