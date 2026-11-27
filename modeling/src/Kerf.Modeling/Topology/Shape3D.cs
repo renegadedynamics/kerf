@@ -294,13 +294,13 @@ public static partial class Shape3DExtensions
             }
             var shellShape = thick.Shape;
             if (faceList.Count > 0)
-                return (shellShape);
+                return Refereed(target, shellShape, thickness, join, faceList, tolerance);
             // With no faces removed, make a watertight solid of the two shells
             var shell1 = (shellShape).Shells()[0];
             var shell2 = target.Shells()[0];
             // The first can be the outer or inner shell depending on the thickness's sign
             var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [shell1, shell2] : [shell2, shell1], checkResult: false), () => "solid");
-            return Failures.Valid(solid.Fix(), "The hollow solid", "An alternative kind may resolve this error.");
+            return Refereed(target, Failures.Valid(solid.Fix(), "The hollow solid", "An alternative kind may resolve this error."), thickness, join, faceList, tolerance);
         }
 
         /// <summary>Whether a point is inside the solid (or on its surface) within a tolerance.</summary>
@@ -350,6 +350,9 @@ public static partial class Shape3DExtensions
             var result = (solid);
             // The solid can be inverted: if so, reverse it
             result = result.Volume < 0 ? (result.Reversed()) : result;
+            // A shell the kernel made is checked as a hollow's is (decision 3225)
+            if (faceList.Count > 0)
+                result = Refereed(self.AsShape(), result, thickness, join, faceList, tolerance);
             // Turning the solid forward or over keeps its faces. With openings the kernel's record names the faces the wall keeps
             // as modified into what stands for them (decision 32710); Operations.Offset checks that it names every one
             return result.MadeFrom(thick.History, [self.AsShape()]);
@@ -390,6 +393,13 @@ public static partial class Shape3DExtensions
             return results.Count > 0 ? new ShapeList<Shape>(results) : null;
         }
     }
+
+    /// <summary>
+    /// A shell the kernel's 3D offset made, checked by <see cref="ShellReferee"/> (decision 3225): returned as it is where it
+    /// passes, the failure thrown where it doesn't.
+    /// </summary>
+    private static Shape Refereed(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance) =>
+        ShellReferee.Check(input, shell, thickness, join, openings, tolerance) is { } wrong ? throw wrong : shell;
 
     /// <summary>
     /// The kernel's thick solid, which checks its size and makes it again with mitres if round joins failed at an apex
