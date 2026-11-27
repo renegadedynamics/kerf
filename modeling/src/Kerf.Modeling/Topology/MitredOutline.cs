@@ -229,7 +229,14 @@ internal sealed class MitredOutline
     /// changes shape: the distance (of <paramref name="far"/>'s sign, no further than it) and what happens there; or null if
     /// it keeps its shape all the way.
     /// </summary>
-    public (double Distance, string Why)? FirstChange(double far)
+    public (double Distance, string Why)? FirstChange(double far) => FirstChangeOrParting(far) is { } change ? (change.Distance, change.Why) : null;
+
+    /// <summary>
+    /// <see cref="FirstChange"/>, and where the change is a corner whose sides, carried on past their ends (an arc round
+    /// its circle, a line along itself), stop meeting, that corner's index and where it is on the profile
+    /// (decision 3216: no taper is defined there).
+    /// </summary>
+    public (double Distance, string Why, (double X, double Y)? Parted)? FirstChangeOrParting(double far)
     {
         var state = Start();
         double clear = 0;
@@ -249,11 +256,46 @@ internal sealed class MitredOutline
                     else
                         (clear, state) = (middle, at);
                 }
-                return (hi, reason);
+                return (hi, reason, reason == LostCorner ? PartedRunOn(state, hi) : null);
             }
             (clear, state) = (d, next);
         }
         return null;
+    }
+
+    private const string LostCorner = "loses a corner, its sides no longer meeting";
+
+    // The corner of the last state that keeps its shape whose sides stop meeting by `d`, where one of them meets it past its
+    // own end (carried on), and the profile's vertex there; null if the corner lost is the sides' own crossing
+    private (double X, double Y)? PartedRunOn(State clear, double d)
+    {
+        var n = _sides.Length;
+        for (int k = 0; k < n; k++)
+        {
+            var (a, b) = (_sides[(k + n - 1) % n], _sides[k]);
+            if (_turns[k] == 0 || n == 1 || Meet(a, b, d, clear.Xs[k], clear.Ys[k]) is not null)
+                continue;
+            var (x, y) = (clear.Xs[k], clear.Ys[k]);
+            if (PastEnd(a, x, y, true) || PastEnd(b, x, y, false))
+                return (b.X0, b.Y0);
+        }
+        return null;
+    }
+
+    // Whether a point by a side's offset lies past its end (`atEnd`) or before its start, along it: an arc's by its angle
+    // about its centre, a line's by its projection
+    private static bool PastEnd(Side s, double x, double y, bool atEnd)
+    {
+        var (ex, ey) = atEnd ? (s.X1, s.Y1) : (s.X0, s.Y0);
+        if (!s.IsArc)
+        {
+            var along = atEnd ? EndTangent(s) : (X: s.Tx, Y: s.Ty);
+            var ahead = (x - ex) * along.X + (y - ey) * along.Y;
+            return atEnd ? ahead > 0 : ahead < 0;
+        }
+        var turn = Math.Atan2(y - s.Cy, x - s.Cx) - Math.Atan2(ey - s.Cy, ex - s.Cx);
+        turn = Math.IEEERemainder(turn, 2 * Math.PI) * Math.Sign(s.Sweep);
+        return atEnd ? turn > 0 : turn < 0;
     }
 
     /// <summary>
@@ -341,7 +383,7 @@ internal sealed class MitredOutline
             else if (Meet(a, b, d, before.Xs[k], before.Ys[k]) is { } corner)
                 (xs[k], ys[k]) = corner;
             else
-                return "loses a corner, its sides no longer meeting";
+                return LostCorner;
         }
         for (int k = 0; k < n; k++)
         {

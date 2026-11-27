@@ -53,10 +53,23 @@ internal sealed partial class TaperOutline
         if (smooth)
         {
             profile = new Reference(_wires[i]);
-            // Which way across each edge the taper moves it: towards the far end's exact offset
-            if (At(i, MostPieces) is not { Outcome: Outcome.Same, Wire: { } farWire })
-                return (null, "the kernel couldn't offset the outline as far as the far end");
-            var farEnd = new Reference(farWire);
+            // Which way across each edge the taper moves it: towards the far end's exact offset, worked out on its own
+            // (decision 3217), else the kernel's
+            Reference? farEnd = null;
+            try
+            {
+                farEnd = ExactSection(i, _far[i]);
+            }
+            catch (RuledFailure)
+            {
+                // the kernel's offset follows
+            }
+            if (farEnd is null)
+            {
+                if (At(i, MostPieces) is not { Outcome: Outcome.Same, Wire: { } farWire })
+                    return (null, "the kernel couldn't offset the outline as far as the far end");
+                farEnd = new Reference(farWire);
+            }
             toward = new int[profile.Count];
             for (int e = 0; e < profile.Count; e++)
             {
@@ -76,6 +89,8 @@ internal sealed partial class TaperOutline
             // At the heights the rule for the volume took, with the quarters and the middle at least: the taper's section
             // worked out on its own (Section), else the kernel's offset there
             var made = _samples.Keys.Where(key => key.Wire == i && key.Sixteenths > 0 && key.Sixteenths < MostPieces).Select(key => key.Sixteenths);
+            // (A wire followed exactly makes no kernel offsets, so it is measured at the quarters and the middle alone, as
+            // one whose corners all lie between lines always was; decision 3217)
             foreach (var k in made.Concat([4, 8, 12]).Distinct().Order())
             {
                 if (SectionAt(i, k / (double)MostPieces, k) is not { } section)
@@ -333,6 +348,9 @@ internal sealed partial class TaperOutline
         private readonly List<(int Edge, double T, double X, double Y)> _seeds = [];
         // Each seed's neighbours' parameters on its edge, which the search from it keeps between
         private readonly List<(double Low, double High)> _brackets = [];
+        // Each edge's longest chord between neighbouring seeds: a point can be no nearer the edge than its nearest seed
+        // less half that and the chord's sag, which Foot uses to pass over edges that can't be nearer
+        private readonly List<double> _gaps = [];
 
         public Reference(Wire wire)
             : this(wire.Edges().Select(edge => edge.AsCurve()).Select(curve => ((Func<double, int, CurveDerivatives>)curve.Derivatives, curve.Range.Min, curve.Range.Max)))
@@ -344,10 +362,13 @@ internal sealed partial class TaperOutline
             foreach (var (curve, t0, t1) in curves)
             {
                 _edges.Add((curve, t0, t1));
+                _gaps.Add(0);
                 for (int s = 0; s <= SeedsEachEdge; s++)
                 {
                     var t = t0 + (t1 - t0) * s / SeedsEachEdge;
                     var p = curve(t, 0).Point;
+                    if (s > 0)
+                        _gaps[^1] = Math.Max(_gaps[^1], Math.Sqrt(Sq(p.X - _seeds[^1].X, p.Y - _seeds[^1].Y)));
                     _seeds.Add((_edges.Count - 1, t, p.X, p.Y));
                     _brackets.Add((t0 + (t1 - t0) * Math.Max(0, s - 1) / SeedsEachEdge, t0 + (t1 - t0) * Math.Min(SeedsEachEdge, s + 1) / SeedsEachEdge));
                 }
@@ -370,34 +391,61 @@ internal sealed partial class TaperOutline
         }
 
         /// <summary>
-        /// The nearest point of the wire to (x, y): from the nearest seed, and the nearest on any other edge (where the
-        /// nearest point lies past a seed's edge's end), each refined by Newton's method on its curve.
+        /// The nearest point of the wire to (x, y): from the nearest seed of each of the four edges whose seeds are nearest
+        /// (where the nearest point lies past a seed's edge's end, or beside short edges), each refined by Newton's method
+        /// on its curve, an edge that can't be nearer than the nearest found passed over.
         /// </summary>
         public (double Distance, int Edge, double X, double Y, double Nx, double Ny) Foot(double x, double y)
         {
-            int first = 0, second = -1;
-            for (int s = 1; s < _seeds.Count; s++)
-                if (Sq(_seeds[s].X - x, _seeds[s].Y - y) < Sq(_seeds[first].X - x, _seeds[first].Y - y))
-                    first = s;
+            // Each edge's nearest seed, and the four edges whose are nearest refined: a point beside a corner where short
+            // edges meet (Liberation Sans's b, a 0.01 mm line between two Béziers) can have its nearest seeds on two edges
+            // that aren't the one it lies on, which the first form, refining the nearest seed and the nearest on another
+            // edge only, missed by 0.029 mm. By plain arrays, as this is asked for every point measured
+            var count = _edges.Count;
+            Span<int> nearestOf = count <= 256 ? stackalloc int[count] : new int[count];
+            Span<double> squared = count <= 256 ? stackalloc double[count] : new double[count];
+            nearestOf.Fill(-1);
+            squared.Fill(double.PositiveInfinity);
             for (int s = 0; s < _seeds.Count; s++)
-                if (_seeds[s].Edge != _seeds[first].Edge
-                    && (second < 0 || Sq(_seeds[s].X - x, _seeds[s].Y - y) < Sq(_seeds[second].X - x, _seeds[second].Y - y)))
-                    second = s;
-            var e = _seeds[first].Edge;
-            var foot = Refine(first, x, y);
-            if (second >= 0 && Refine(second, x, y) is var other && other.Distance < foot.Distance)
-                foot = other;
-            // An edge that closes on itself (a closed spline, an ellipse) runs on past its end at its start: from the
-            // seed at its other end too
-            var (curve, t0, t1) = _edges[e];
-            if (Sq(curve(t0, 0).Point.X - curve(t1, 0).Point.X, curve(t0, 0).Point.Y - curve(t1, 0).Point.Y) <= 1e-24
-                && (foot.T == t0 || foot.T == t1))
             {
-                var across = _seeds.FindIndex(q => q.Edge == e && q.T == (foot.T == t0 ? t1 : t0));
-                if (across >= 0 && Refine(across, x, y) is var round && round.Distance < foot.Distance)
-                    foot = round;
+                var (e, d) = (_seeds[s].Edge, Sq(_seeds[s].X - x, _seeds[s].Y - y));
+                if (d < squared[e])
+                    (squared[e], nearestOf[e]) = (d, s);
             }
-            return (foot.Distance, foot.Edge, foot.X, foot.Y, foot.Nx, foot.Ny);
+            (double Distance, int Edge, double T, double X, double Y, double Nx, double Ny)? foot = null;
+            for (int pick = 0; pick < 4; pick++)
+            {
+                // The nearest edge not yet taken, the lower index on a tie
+                var next = -1;
+                for (int e = 0; e < count; e++)
+                    if (nearestOf[e] >= 0 && (next < 0 || squared[e] < squared[next]))
+                        next = e;
+                if (next < 0)
+                    break;
+                var seed = nearestOf[next];
+                var seedDistance = Math.Sqrt(squared[next]);
+                nearestOf[next] = -1;
+                // An edge whose every point is further than the nearest found is passed over: none of it is nearer than
+                // its nearest seed less its longest chord (a chord's points are within half of it of a seed, and the
+                // curve within the chord's length of the chord, generously)
+                if (foot is { } kept && seedDistance - 2 * _gaps[next] > kept.Distance)
+                    continue;
+                var here = Refine(seed, x, y);
+                // An edge that closes on itself (a closed spline, an ellipse) runs on past its end at its start: from the
+                // seed at its other end too
+                var (curve, t0, t1) = _edges[here.Edge];
+                if (Sq(curve(t0, 0).Point.X - curve(t1, 0).Point.X, curve(t0, 0).Point.Y - curve(t1, 0).Point.Y) <= 1e-24
+                    && (here.T == t0 || here.T == t1))
+                {
+                    var across = _seeds.FindIndex(q => q.Edge == here.Edge && q.T == (here.T == t0 ? t1 : t0));
+                    if (across >= 0 && Refine(across, x, y) is var round && round.Distance < here.Distance)
+                        here = round;
+                }
+                if (foot is not { } best || here.Distance < best.Distance)
+                    foot = here;
+            }
+            var f = foot!.Value;
+            return (f.Distance, f.Edge, f.X, f.Y, f.Nx, f.Ny);
         }
 
         // Newton's method from a seed, kept between its neighbours, where the nearest point lies when the seeds are dense
@@ -408,10 +456,15 @@ internal sealed partial class TaperOutline
             var (curve, _, _) = _edges[e];
             var (t0, t1) = _brackets[seed];
             CurveDerivatives d = default;
+            // The nearest of the steps taken, should they not settle (a step overshooting where the curve's second
+            // derivative jumps can swing between a bracket's ends)
+            var (nearestT, nearest) = (t, double.PositiveInfinity);
             for (int step = 0; step < 30; step++)
             {
                 d = curve(t, 2);
                 var (ex, ey) = (d.Point.X - x, d.Point.Y - y);
+                if (Sq(ex, ey) < nearest)
+                    (nearestT, nearest) = (t, Sq(ex, ey));
                 var slope = ex * d.D1.X + ey * d.D1.Y;
                 var speed = Sq(d.D1.X, d.D1.Y);
                 var curving = speed + ex * d.D2.X + ey * d.D2.Y;
@@ -421,6 +474,8 @@ internal sealed partial class TaperOutline
                     break;
                 t = next;
             }
+            if (Sq(curve(t, 0).Point.X - x, curve(t, 0).Point.Y - y) > nearest)
+                t = nearestT;
             d = curve(t, 1);
             var length = Math.Sqrt(Sq(d.D1.X, d.D1.Y));
             return (Math.Sqrt(Sq(d.Point.X - x, d.Point.Y - y)), e, t, d.Point.X, d.Point.Y, d.D1.Y / length, -d.D1.X / length);

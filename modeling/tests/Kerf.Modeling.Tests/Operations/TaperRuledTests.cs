@@ -19,7 +19,7 @@ public class TaperRuledTests
 
     // The taper built clean, every wire's sides ruled, measured by the referee within `largest` (never past 1e-7), each
     // wire's solid holding its taper's volume within 1e-7 of it, relatively; the measured figures, by wire
-    private static double[] Ruled(Face face, double length, double taper, double largest, Vector3D? slant = null)
+    internal static double[] Ruled(Face face, double length, double taper, double largest, Vector3D? slant = null)
     {
         var result = Tapered(face, length, taper, slant);
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -238,17 +238,14 @@ public class TaperRuledTests
     }
 
     [Fact]
-    public void A_free_form_side_that_would_run_on_past_its_end_is_not_ruled_saying_why()
+    public void A_free_form_side_carried_on_past_its_end_is_ruled_round_its_circle_of_curvature()
     {
-        // Decision 3209: Liberation Sans's B at 1° over 1 needs its outer outline's free-form side carried on past a
-        // corner. The ruled build refuses it in words; the taper itself is refused first, as the kernel can't offset the
-        // outline (as on 0631170c6)
+        // Decision 3216, reversing 3209: Liberation Sans's B at 1° over 1 needs its outer outline's free-form sides carried
+        // on past corners. They were refused for the ruled build and the kernel couldn't offset the outline for the loft,
+        // so the taper failed as taper-not-offset on K3d; each is now carried on round its circle of curvature, and it is
+        // ruled clean, narrowing and widening alike
         var b = Letter("B");
-        var outline = new TaperOutline(b, new Vector3D(0, 0, 1), 1, true);
-        var refused = Assert.Throws<TaperOutline.RuledFailure>(() => outline.Ruled(0));
-        Assert.Equal(TaperOutline.RunsOn, refused.Message);
-        Assert.Equal(ModelingDiagnostics.TaperNotOffset, Tapered(b, 1, 1).Error!.Code);
-        // Widening, nothing runs on, and it is ruled clean
+        Ruled(b, 1, 1, 6e-8);
         Ruled(b, 1, -1, 3.4e-8);
     }
 
@@ -258,9 +255,9 @@ public class TaperRuledTests
         // A loft's figures name it as the loft and why the sides weren't ruled; a ruled wire's never say "loft"
         var outline = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true);
         var deviation = new TaperOutline.Deviation(2e-5, 1e-5, 0.5);
-        var how = SolidExtensions.TaperHow(outline, 0, false, TaperOutline.RunsOn, true, true);
+        var how = SolidExtensions.TaperHow(outline, 0, false, "a free-form side's offset folds at an end it's carried on past", true, true);
         var lofted = outline.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05, how, ruled: false);
-        Assert.Contains("Its sides couldn't be ruled exactly, as a free-form side would have to be carried on past its end at a corner", lofted.Message);
+        Assert.Contains("Its sides couldn't be ruled exactly, as a free-form side's offset folds at an end it's carried on past", lofted.Message);
         Assert.Contains("so Kerf lofted them to their outline offset at the far end, and a loft only approaches the taper's sides", lofted.Message);
         Assert.Contains("its loft strays", lofted.Message);
         var ruled = outline.Approximate(Solid.MakeBox(1, 1, 1), 0, deviation, 1e-6, 0.05,
@@ -341,32 +338,15 @@ public class TaperRuledTests
     }
 
     [Fact]
-    public void A_fallback_loft_is_warned_saying_why_the_sides_werent_ruled()
+    public void Two_Beziers_meeting_nearly_tangent_are_ruled_where_their_loft_failed()
     {
-        // The blob slanted (−2, 3, 4) widening 15°: one of its free-form sides curves more tightly than the taper moves it,
-        // so its offset folds and it isn't ruled; the loft it falls back on is built and warned, about 8e-3 mm off, the
-        // warning naming the loft and why the sides weren't ruled
-        var result = Tapered(TaperProfiles.Blob(), 4, -15, new Vector3D(-2, 3, 4));
-        Assert.True(result.IsSuccess, result.Error?.Message);
-        var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.TaperApproximate);
-        Assert.Contains("its loft strays", warning.Message);
-        Assert.Contains("Its sides couldn't be ruled exactly, as a free-form side's offset folds back on itself", warning.Message);
-        Assert.Contains("a loft only approaches the taper's sides", warning.Message);
-        Assert.True(warning.TryGetValue("face", out var face));
-        Assert.Equal(0, face);
-    }
-
-    [Fact]
-    public void A_wire_whose_loft_fails_too_says_why_it_was_lofted()
-    {
-        // Two Béziers meeting at 1e-6 rad, 5° over 4: the ruled build can't find the corner's crossing, and the loft it
-        // falls back on fails as well. The failure says both, the loft's own code first
+        // Two Béziers meeting at 1e-6 rad, 5° over 4: under K3d the ruled build couldn't find the corner's crossing, held
+        // at the edge's end for a little way past it, and the loft it fell back on failed as well, saying both. Each side is
+        // now carried on from its very end round its circle of curvature (decision 3216), and the corner's crossing is
+        // found. (No taper of the K3e sweep falls back on the loft any more; its words are tested above, directly)
         var face = Face.Make(Wire.Make([Edge.MakeBezier(P(-10, 0), P(-5, -3), P(-5 * Math.Cos(1e-6), -5 * Math.Sin(1e-6)), P(0, 0)),
                                         Edge.MakeBezier(P(0, 0), P(5, 0), P(10, 5), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10)), Edge.MakeLine(P(-10, 10), P(-10, 0))]));
-        var result = Tapered(face, 4, 5);
-        Assert.False(result.IsSuccess);
-        Assert.Contains("couldn't be ruled exactly, as", result.Error!.Message);
-        Assert.Contains("and the loft failed:", result.Error.Message);
+        Ruled(face, 4, 5, 8e-8);
     }
 
     // ---- Which face a diagnostic concerns (decision 3215) ----
@@ -469,13 +449,14 @@ public class TaperRuledTests
     // ---- Cost (decision 1829, the owner's 100% for a result made right) ----
 
     [Theory]
-    [InlineData("O", 1, 1, 64)]
-    [InlineData("D", 1, 1, 72)]
+    [InlineData("O", 1, 1, 73)]
+    [InlineData("D", 1, 1, 62)]
     [InlineData("half disc", -60, 5.5, 10)]
     public void A_ruled_taper_allocates_within_its_bound(string name, double taper, double length, long megabytes)
     {
         // Counted, not timed: on 0631170c6 the O's loft allocated 62 MB and the D's 77 MB (warned), the half disc's 4.1 MB
-        // (refused); ruled, 49, 56 and 7.4 MB. The bounds are about 1.3 times those, so a regression is caught
+        // (refused); ruled, 49, 56 and 7.4 MB; with their outlines followed exactly rather than by the kernel's offsets
+        // (decision 3217), 56, 47 and 6.9 MB. The bounds are about 1.3 times those, so a regression is caught
         var face = name == "half disc" ? TaperProfiles.HalfDisc() : Letter(name);
         Assert.True(Tapered(face, length, taper).IsSuccess);
         long before = GC.GetAllocatedBytesForCurrentThread();

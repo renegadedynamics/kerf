@@ -27,9 +27,11 @@ namespace Kerf.Modeling;
 /// </para>
 /// <para>
 /// A wire of lines and circular arcs is worked out by hand (<see cref="MitredOutline"/>), with no kernel offset. Any other
-/// wire (a B-spline, an ellipse) is offset by the kernel, its curves exact (not fitted with B-splines), each offset made once
-/// and kept by sixteenths of the length; a smooth closed curve's area is Steiner's A + P·d + π·d², confirmed by the far
-/// end's offset, which its loft needs anyway.
+/// wire (a B-spline, an ellipse) is followed exactly too (<c>TaperTrace</c>, decision 3217): each edge offset along its own
+/// normal, carried on past its ends round its end's circle of curvature where a corner needs it (decision 3216), each
+/// corner the crossing of its sides' offsets; a smooth closed curve's area is Steiner's A + P·d + π·d². The kernel's
+/// offset is used only where a wire's sides can't be read exactly, and for the far wire of the loft a wire that can't be
+/// ruled falls back on.
 /// </para>
 /// </remarks>
 internal sealed partial class TaperOutline
@@ -89,13 +91,27 @@ internal sealed partial class TaperOutline
                 (_areas[i], _perimeters[i], _quadratic[i]) = (mitred.Area, mitred.Perimeter, mitred.Quadratic);
                 continue;
             }
-            var corners = Corners(_wires[i]);
+            List<(Point3D At, bool Straight)> corners;
+            try
+            {
+                corners = Corners(_wires[i]);
+            }
+            // A free-form edge whose curve stops at an end (a Bézier's first control point its start) has no tangent
+            // there, so no normal to move it along: refused in words by the shape check, never with the kernel's
+            catch (Exception e) when (Failures.IsKernelFailure(e))
+            {
+                (_stalled ??= new bool[n])[i] = true;
+                corners = [];
+            }
             _corners[i] = corners.Count;
             _quadratic[i] = corners.All(c => c.Straight);
             _areas[i] = Face.Make(_wires[i]).Area;
             _perimeters[i] = _wires[i].Length;
         }
     }
+
+    // Each wire whose free-form edge stops at an end, its speed falling to nothing, or null if none does
+    private readonly bool[]? _stalled;
 
     /// <summary>The wires of the profile: the outer one first, then its holes.</summary>
     public int Count => _wires.Count;
@@ -119,13 +135,38 @@ internal sealed partial class TaperOutline
         {
             double fraction;
             Sample sample;
+            if (_stalled?[i] == true)
+                return Stalled(i);
             if (_mitred[i] is { } mitred)
             {
                 // Worked out exactly, with no offset made
-                if (mitred.FirstChange(_far[i]) is not { } change)
+                if (mitred.FirstChangeOrParting(_far[i]) is not { } change)
                     continue;
                 (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
+                if (change.Parted is { } corner && fraction < firstAt)
+                {
+                    (firstAt, first) = (fraction, Unmet(i, fraction, corner));
+                    continue;
+                }
             }
+            else if (TraceOf(i) is not null)
+            {
+                // Followed exactly, with no offset made (decision 3217)
+                if (TracedChangeKept(i) is not { } change)
+                    continue;
+                (fraction, sample) = (change.Distance / _far[i], new(Outcome.Changed, null, double.NaN, change.Why, null));
+                if (change.Parted is { } corner && fraction < firstAt)
+                {
+                    (firstAt, first) = (fraction, Unmet(i, fraction, corner));
+                    continue;
+                }
+                if (change.Unsolved is { } stuck && fraction < firstAt)
+                {
+                    (firstAt, first) = (fraction, Unsolved(i, fraction, stuck));
+                    continue;
+                }
+            }
+            // A wire whose sides can't be read exactly: judged by the kernel's offset, as before
             else if (At(i, MostPieces).Outcome == Outcome.Same)
                 continue;
             else
@@ -172,6 +213,19 @@ internal sealed partial class TaperOutline
             var far = _far[i];
             var exact = _height * (_areas[i] + _perimeters[i] * far / 2 + Math.PI * far * far / 3);
             return (exact, tolerance + 1e-9 * Math.Abs(exact));
+        }
+        if (TraceOf(i) is not null)
+        {
+            // The outline followed exactly, its areas integrated (decision 3217)
+            try
+            {
+                var (exact, error) = TracedVolume(i);
+                return (exact, tolerance + 1e-9 * Math.Abs(exact) + 10 * error);
+            }
+            catch (TraceLost lost)
+            {
+                throw Lost(i, lost);
+            }
         }
         var previous = Simpson(i, 2);
         if (_quadratic[i])
@@ -551,6 +605,59 @@ internal sealed partial class TaperOutline
                 (changed, at) = (middle, sample);
         }
         return (changed, at);
+    }
+
+    // The failure for a corner whose sides, carried on past their ends to meet (decision 3216, rule C), curve away from each
+    // other and stop meeting `fraction` of the way along: named by its point on the profile and the face
+    private ModelingException Unmet(int i, double fraction, (double X, double Y) corner)
+    {
+        var along = fraction * Length;
+        var at = _plane.FromLocalCoords(new Point3D(corner.X, corner.Y, 0));
+        var which = _wires.Count == 1 ? "outline" : i == 0 ? "outer outline"
+                    : _wires.Count == 2 ? "hole" : $"hole {i} of {_wires.Count - 1}";
+        var whose = _face is { } f ? $"face {f}'s" : "the profile's";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: at the corner at "
+                      + $"({Number(at.X)}, {Number(at.Y)}, {Number(at.Z)}) of {whose} {which}, the taper opens the corner out, so each "
+                      + "side is carried on past its end to meet the other (a line along itself, an arc round its circle, a free-form "
+                      + $"curve round its end's circle of curvature), and the two curve away from each other: {Number(along)} along, "
+                      + $"moved by {Number(Math.Abs(_far[i] * fraction))}, they no longer meet, so the taper has no sharp corner there. "
+                      + "A shorter extrusion or a smaller taper keeps it; drawn with the corner rounded, it may be tapered.";
+        var error = Diagnostic.Error(ModelingDiagnostics.TaperCornerUnmet, message)
+                              .WithValue(DiagnosticValue.Bound, along)
+                              .WithShapes([(Shape)_profile]);
+        if (_face is { } index)
+            error = error.WithValue(FaceValue, index);
+        return Failures.Failed([error]);
+    }
+
+    // The failure for a corner whose crossing Kerf couldn't solve though its sides' offsets still meet there: not a change
+    // of the taper's shape, so no bound, and said as Kerf's failure
+    private ModelingException Unsolved(int i, double fraction, (double X, double Y) corner)
+    {
+        var at = _plane.FromLocalCoords(new Point3D(corner.X, corner.Y, 0));
+        var which = _wires.Count == 1 ? "outline" : i == 0 ? "outer outline"
+                    : _wires.Count == 2 ? "hole" : $"hole {i} of {_wires.Count - 1}";
+        var whose = _face is { } f ? $"face {f}'s" : "the profile's";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: Kerf couldn't follow the outline at "
+                      + $"the corner at ({Number(at.X)}, {Number(at.Y)}, {Number(at.Z)}) of {whose} {which}, {Number(fraction * Length)} along: "
+                      + "the crossing of its two sides' offsets couldn't be solved, though they still meet there. This is Kerf's failure, not a "
+                      + "change in the taper's shape; a straight extrusion needs no offset.";
+        var error = Diagnostic.Error(ModelingDiagnostics.TaperNotOffset, message).WithShapes([(Shape)_profile]);
+        if (_face is { } index)
+            error = error.WithValue(FaceValue, index);
+        return Failures.Failed([error]);
+    }
+
+    // The failure for a wire with a free-form edge whose curve stops at a point: it has no normal there to be moved along
+    private ModelingException Stalled(int i)
+    {
+        var which = _wires.Count == 1 ? "The profile's outline" : i == 0 ? "The profile's outer outline"
+                    : _wires.Count == 2 ? "The profile's hole" : $"Hole {i} of the profile's {_wires.Count - 1}";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: {which} has a free-form edge whose curve "
+                      + "stops at a point, its speed falling to nothing (as a Bézier's does where a control point sits on its end), so it has no "
+                      + "direction there for the taper to move it along. Drawn without the doubled control point it can be tapered; a straight "
+                      + "extrusion needs no offset.";
+        return Failures.Failed([Diagnostic.Error(ModelingDiagnostics.TaperNotOffset, message).WithShapes([(Shape)_profile])]);
     }
 
     private ModelingException Failure(int i, double fraction, Sample sample)
