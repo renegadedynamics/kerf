@@ -150,10 +150,10 @@ internal sealed class Curve2d
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _curve = new BSplineCurve2D(poles2d, knots.Array1(), mults.Array1(), degree);
-            // Kerf (decision 11306): each coordinate's deviation proved, AdvApprox's own figure where that is larger
+            // Kerf (decision 11306): each coordinate's deviation proved; AdvApprox's own figure isn't read
             var (proofU, proofV) = global::Kerf.Engine.Geometry.Conversion.FitDeviation.OfCoordinates(c2D, _curve, tolU, tolV);
-            _maxError2dU = Math.Max(approx.MaxError(1, 1), proofU.Upper);
-            _maxError2dV = Math.Max(approx.MaxError(1, 2), proofV.Upper);
+            _maxError2dU = proofU.Upper;
+            _maxError2dV = proofV.Upper;
         }
     }
 
@@ -179,9 +179,9 @@ internal sealed class Curve2d
     // The result without freezing it, for ported code that discards this object.
     internal BSplineCurve2D? InternalCurve() => _curve;
 
-    /// <summary>A proved bound on the error in U (decision 11306; infinite where none could be proved), or AdvApprox's own figure where that is larger (0 without an approximation).</summary>
+    /// <summary>A proved bound on the error in U (decision 11306; infinite where none could be proved; 0 without an approximation).</summary>
     public double MaxError2dU() => _maxError2dU;
 
-    /// <summary>A proved bound on the error in V (decision 11306; infinite where none could be proved), or AdvApprox's own figure where that is larger (0 without an approximation).</summary>
+    /// <summary>A proved bound on the error in V (decision 11306; infinite where none could be proved; 0 without an approximation).</summary>
     public double MaxError2dV() => _maxError2dV;
 }

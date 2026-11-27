@@ -273,6 +273,42 @@ public class FitDeviationTests
     }
 
     [Fact]
+    public void A_surface_fit_within_is_proved_so_whatever_AdvApp2Vars_own_figure()
+    {
+        // The review of f476fc251: a surface bumped 0.1 high and 0.01 wide in v only, fitted to 0.01 in four spans, is
+        // 0.00845 off; the proof had it within, at 0.00935, but AdvApp2Var's own figure, 0.021, was taken as the larger,
+        // and the fit came back past its tolerance. Only the proved bound is read now
+        const double w = 0.01;
+        var vk = Enumerable.Range(0, 11).Select(i => i / 10.0).Concat([0.53 - w, 0.53 - w / 2, 0.53, 0.53 + w / 2, 0.53 + w]).Distinct().Order().ToList();
+        int vs = vk.Count - 1, nv = vs + 3;
+        int[] vm = [.. vk.Select((_, i) => i == 0 || i == vs ? 4 : 1)];
+        var flat = vk.SelectMany((k, i) => Enumerable.Repeat(k, vm[i])).ToList();
+        var poles = new Point3D[4 * nv];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < nv; j++)
+            {
+                double g = (flat[j + 1] + flat[j + 2] + flat[j + 3]) / 3;
+                poles[i * nv + j] = new Point3D(i * 10.0 / 3, 10 * g, Math.Abs(g - 0.53) < w * 0.6 ? 0.1 : 0);
+            }
+        }
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, 4, nv), [0.0, 1.0], [.. vk], [4, 4], vm, 3, 3);
+        var approx = new ApproxSurface(surface, 0.01, C1, C1, 9, 9, 4, 1);
+        BSplineSurface fit = approx.Surface()!;
+        double dense = 0;
+        for (int i = 0; i <= 50; i++)
+        {
+            for (int j = 0; j <= 4000; j++)
+            {
+                dense = Math.Max(dense, surface.Evaluate(i / 50.0, j / 4000.0).DistanceTo(fit.Evaluate(i / 50.0, j / 4000.0)));
+            }
+        }
+        Assert.InRange(dense, 0.008, 0.01);
+        Assert.True(approx.IsWithin, $"{approx.Deviation}");
+        Assert.True(approx.Deviation >= dense);
+    }
+
+    [Fact]
     public void A_cylinder_is_proved_by_its_curvature()
     {
         var cylinder = new CylindricalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), 3);
