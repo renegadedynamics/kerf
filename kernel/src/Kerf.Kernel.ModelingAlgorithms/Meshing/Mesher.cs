@@ -100,7 +100,11 @@ public static class Mesher
         try
         {
             mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
-                                              out status, out exceeded);
+                                              out status, out exceeded, out int unproven);
+            if (mesh is not null)
+            {
+                mesh.UnprovenFaces = unproven;
+            }
         }
         catch (OperationCanceledException)
         {

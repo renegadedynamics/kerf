@@ -68,6 +68,7 @@ internal static class FitDeviation
     /// <summary>The proved deviation of <paramref name="fit"/> from <paramref name="curve"/> at the same parameter, against <paramref name="tolerance"/>.</summary>
     public static FitProof Of(CurveAdaptorBase curve, BSplineCurve3D fit, double tolerance)
     {
+        global::Kerf.InexactFits.Expect("a curve's fit");
         var pieces = BezierPieces.Of(fit) ?? throw new KernelArgumentException("A fit is a plain B-spline.", nameof(fit));
         return OfCurve(CurveSource.Of(curve), pieces, 3, fit.FirstParameter, fit.LastParameter, 0, 3, tolerance, (t, order, into) =>
         {
@@ -85,12 +86,16 @@ internal static class FitDeviation
     }
 
     /// <summary>The proved deviation of <paramref name="fit"/> from <paramref name="curve"/> at the same parameter.</summary>
-    public static FitProof Of(Curve2DAdaptorBase curve, BSplineCurve2D fit, double tolerance) =>
-        Of2D(CurveSource.Of(curve), fit, 0, 2, tolerance);
+    public static FitProof Of(Curve2DAdaptorBase curve, BSplineCurve2D fit, double tolerance)
+    {
+        global::Kerf.InexactFits.Expect("a 2D curve's fit");
+        return Of2D(CurveSource.Of(curve), fit, 0, 2, tolerance);
+    }
 
     /// <summary>The proved deviation of each coordinate of <paramref name="fit"/> from <paramref name="curve"/>'s, each against its own tolerance.</summary>
     public static (FitProof U, FitProof V) OfCoordinates(Curve2DAdaptorBase curve, BSplineCurve2D fit, double toleranceU, double toleranceV)
     {
+        global::Kerf.InexactFits.Expect("a 2D curve's fit");
         var source = CurveSource.Of(curve);
         return (Of2D(source, fit, 0, 1, toleranceU), Of2D(source, fit, 1, 1, toleranceV));
     }
@@ -116,6 +121,7 @@ internal static class FitDeviation
     /// <summary>The proved deviation of <paramref name="fit"/> from <paramref name="surface"/> at the same parameters.</summary>
     public static FitProof Of(SurfaceAdaptorBase surface, BSplineSurface fit, double tolerance)
     {
+        global::Kerf.InexactFits.Expect("a surface's fit");
         try
         {
             return ProveSurface(surface, fit, tolerance);
@@ -158,6 +164,7 @@ internal static class FitDeviation
     public static FitProof OfBoundary(CurveAdaptorBase boundary, double t0, double t1, BSplineSurface surface,
                                       Func<Point3D, (double U, double V)?> foot, double tolerance)
     {
+        global::Kerf.InexactFits.Expect("a filling's constraint");
         try
         {
             return ProveBoundary(boundary, t0, t1, surface, foot, tolerance);

@@ -1131,14 +1131,14 @@ internal class SClassifier
         }
 
         double deflection = distance / 4;
-        // The budget (the reviews of f7c483590 and 00656e80d): a mesh within a deflection δ of a surface whose radius of
-        // curvature is r has triangles about 8 r δ across in area, so about area / (8 r δ) of them on each face; summed
-        // over the faces before any mesh is made, past the budget the point is undecided at once
+        // The budget (the reviews of f7c483590, 00656e80d and f476fc251): a lower bound on the mesh's triangles, from the
+        // mesher's own steps, before any mesh is made; past the budget the point is undecided at once, and below it the
+        // mesher's budget stops it, so a mesh that would fit is never skipped
         double expected = ExpectedTriangles(solid, deflection);
         if (!(expected <= WindingBudget))
         {
             why = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"a mesh near enough to read its winding number ({deflection:G3} from the surface) would need about {expected:G2} triangles, past the {WindingBudget:N0} allowed");
+                $"a mesh near enough to read its winding number ({deflection:G3} from the surface) would need at least about {expected:G2} triangles, past the {WindingBudget:N0} allowed");
             return 5;
         }
 
@@ -1150,6 +1150,15 @@ internal class SClassifier
             || meshed.Diagnostics.Any(d => d.Code == global::Kerf.Meshing.Mesher.DeflectionExceeded || d.Code == global::Kerf.Meshing.Mesher.FacesNotMeshed))
         {
             why = "no mesh near enough to read its winding number could be made within its budget";
+            return 5;
+        }
+
+        // Only a mesh whose distance from the surface is proved keeps to its deflection for certain: a bound sampled from a
+        // surface's curvature (an offset surface's) could let a triangle pass the point (the review of f476fc251)
+        if (mesh.UnprovenFaces > 0)
+        {
+            why = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"the mesh to read its winding number from has {mesh.UnprovenFaces} {(mesh.UnprovenFaces == 1 ? "face" : "faces")} whose distance from the surface couldn't be proved within its deflection");
             return 5;
         }
 
@@ -1189,61 +1198,115 @@ internal class SClassifier
         return least;
     }
 
-    // About how many triangles a mesh within the deflection would have: each face's area over 8 r δ, r its least radius of
-    // curvature, sampled on a 9 by 9 grid of its parameters (a cone's apex, where r vanishes, has as little area there)
-    internal static double ExpectedTriangles(in Shape solid, double deflection)
+    // A lower bound on how many triangles the mesher makes of the solid within the deflection (the review of f476fc251:
+    // an estimate of area over 8 r δ was 35 times too high on a holed block and 5.6 times too low on a bitten sphere).
+    // Each face's triangulation has T = 2I + B − 2 triangles or more (Euler's formula for I nodes inside and B on its
+    // boundary), and the mesher puts there at least what its range splitter and its edges' tessellation put, each by
+    // its own step (TangentialDeflection.ArcAngularStep: the linear deflection's chord angle, no more than the angular
+    // deflection): on a circular edge an arc's angle over that step; inside a sphere its grid of 0.7 of the step both
+    // ways, inside a torus its grid by the tube's and the outer circle's steps, inside a cone its grid round and along it;
+    // inside a cylinder (whose splitter puts nothing there), a plane or any other surface nothing counted, which only
+    // lowers the bound. Where a face doesn't fill its parameter box, the share
+    // of the grid inside it is sampled at 16 by 16 points of the box and taken at 0.8 of that, so the bound stays below
+    // the mesh's count, by a factor measured against unbudgeted meshes, not proved for any trimming
+    internal static double ExpectedTriangles(in Shape solid, double deflection, double angle = 0.5)
     {
-        double total = 0;
-        for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
+        global::Kerf.Engine.Meshing.Tools.ToolParameters parameters = new global::Kerf.Meshing.MeshOptions
         {
-            Face face = ShapeCasts.Face(faces.Current());
-            var surface = new FaceSurfaceAdaptor(face, false);
-            if (surface.GetType() == SurfaceKind.Plane)
-            {
-                continue;
-            }
+            LinearDeflection = deflection, AngularDeflection = angle, Relative = false,
+        }.ToEngine();
+        double Step(double radius) =>
+            global::Kerf.Engine.Measurement.TangentialDeflection.ArcAngularStep(radius, deflection, parameters.Angle, parameters.MinSize);
 
-            global::Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
-            if (!double.IsFinite(u0) || !double.IsFinite(u1) || !double.IsFinite(v0) || !double.IsFinite(v1))
+        double total = 0;
+        try
+        {
+            for (var faces = new Explorer(solid, ShapeType.Face); faces.More(); faces.Next())
             {
-                return double.PositiveInfinity;
-            }
-
-            const int n = 8;
-            double du = (u1 - u0) / n, dv = (v1 - v0) / n, sum = 0;
-            for (int i = 0; i < n; i++)
-            {
-                for (int j = 0; j < n; j++)
+                Face face = ShapeCasts.Face(faces.Current());
+                double boundary = 0;
+                for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
                 {
-                    double u = u0 + (i + 0.5) * du, v = v0 + (j + 0.5) * dv;
-                    try
+                    Edge edge = ShapeCasts.Edge(edges.Current());
+                    if (global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
                     {
-                        surface.D2(u, v, out _, out Vector3D su, out Vector3D sv, out Vector3D suu, out Vector3D svv, out Vector3D suv);
-                        Vector3D normal = su.Crossed(sv);
-                        double area = normal.Magnitude;
-                        if (area <= 1e-300)
-                        {
-                            continue;
-                        }
+                        continue;
+                    }
 
-                        normal /= area;
-                        // The principal curvatures from the fundamental forms: the larger, κ = H + √(H² − K)
-                        double e = su.Dot(su), f = su.Dot(sv), g = sv.Dot(sv);
-                        double l = suu.Dot(normal), m = suv.Dot(normal), nn = svv.Dot(normal);
-                        double det = e * g - f * f;
-                        double h = (e * nn - 2 * f * m + g * l) / (2 * det), k = (l * nn - m * m) / det;
-                        double kappa = Math.Abs(h) + Math.Sqrt(Math.Max(0, h * h - k));
-                        sum += area * du * dv * kappa;
-                    }
-                    catch (Exception e) when (global::Kerf.Engine.Foundation.Refusal.IsFailure(e))
-                    {
-                        return double.PositiveInfinity;
-                    }
+                    var curve = new EdgeCurveAdaptor(edge);
+                    double span = Math.Abs(curve.LastParameter() - curve.FirstParameter());
+                    boundary += curve.GetType() == CurveKind.Circle ? Math.Max(1, Math.Floor(span / Step(curve.Circle().Radius))) : 1;
                 }
+
+                double inside = InsideNodes(face, Step);
+                total += Math.Max(0, 2 * inside + boundary - 2);
             }
-            total += Math.Abs(sum) / (8 * deflection);
+        }
+        catch (Exception e) when (global::Kerf.Engine.Foundation.Refusal.IsFailure(e))
+        {
+            // an edge or face whose form can't be read: nothing counted for the rest, which only lowers the bound
         }
         return total;
+    }
+
+    // The nodes the mesher's range splitter puts inside a sphere's, a torus's or a cone's face, from its grid's steps, the
+    // share in the face sampled; 0 for any other surface
+    private static double InsideNodes(in Face face, Func<double, double> step)
+    {
+        var surface = new FaceSurfaceAdaptor(face, false);
+        SurfaceKind kind = surface.GetType();
+        if (kind is not (SurfaceKind.Sphere or SurfaceKind.Torus or SurfaceKind.Cone))
+        {
+            return 0;
+        }
+
+        global::Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        double du = u1 - u0, dv = v1 - v0;
+        if (!(du > 0) || !(dv > 0))
+        {
+            return 0;
+        }
+
+        double grid;
+        if (kind == SurfaceKind.Sphere)
+        {
+            double s = 0.7 * step(surface.Sphere().Radius);
+            grid = Math.Floor(du / s) * Math.Floor(dv / s);
+        }
+        else if (kind == SurfaceKind.Cone)
+        {
+            // ConeRangeSplitter's grid: the step at the widest radius round, and along the side that over the log ratio
+            Cone3D cone = surface.Cone();
+            double sin = Math.Sin(cone.SemiAngle);
+            double radius = Math.Max(Math.Abs(cone.RefRadius + v0 * sin), Math.Abs(cone.RefRadius + v1 * sin));
+            double su = step(radius), scale = su * radius;
+            double ratio = Math.Max(1.0, Math.Log(dv / scale));
+            grid = Math.Floor(du / su) * Math.Floor(dv / scale / ratio);
+        }
+        else
+        {
+            Torus3D torus = surface.Torus();
+            double sv = step(torus.MinorRadius), su = step(torus.MajorRadius + torus.MinorRadius);
+            su *= Math.Min(sv, su) / Math.Sqrt(su * su + sv * sv);
+            double nbV = Math.Max(Math.Floor(dv / sv), 2);
+            grid = Math.Max(Math.Floor(du / su), 2) * nbV;
+        }
+
+        // the share of the box inside the face
+        var classifier = new FClass2d(face, 1e-9);
+        int inFace = 0;
+        const int n = 16;
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                if (classifier.Perform(new Point2D(u0 + du * (i + 0.5) / n, v0 + dv * (j + 0.5) / n)) == In)
+                {
+                    inFace++;
+                }
+            }
+        }
+        return grid * 0.8 * inFace / (n * n);
     }
 
     private static void Trans(double parmin, ref TransitionOnCurve tran, ref int state)

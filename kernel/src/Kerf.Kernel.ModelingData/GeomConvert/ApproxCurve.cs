@@ -154,7 +154,7 @@ internal sealed class ApproxCurve
             int degree = approx.Degree();
             _bSplCurve = new BSplineCurve3D(poles, knots, mults, degree);
             _occtError = approx.MaxError(3, 1);
-            _deviation = Math.Max(_occtError, FitDeviation.Of(curve, _bSplCurve, tol3d).Upper);
+            _deviation = FitDeviation.Of(curve, _bSplCurve, tol3d).Upper;
         }
     }
 
@@ -183,8 +183,9 @@ internal sealed class ApproxCurve
 
     /// <summary>
     /// Kerf (decision 11306): a proved bound on how far the approximation is from what it stands for at the same
-    /// parameter (<see cref="FitDeviation"/>; infinite where none could be proved), or AdvApprox's own figure where that
-    /// is larger; infinity without an approximation.
+    /// parameter (<see cref="FitDeviation"/>; infinite where none could be proved); infinity without an approximation.
+    /// AdvApprox's own figure, made at the points it fitted, isn't read (it can overstate a proved fit, the review of
+    /// f476fc251).
     /// </summary>
     public double Deviation => _deviation;
 

@@ -60,6 +60,9 @@ internal class IncrementalMesh : DiscretRoot
 
     // Kerf: the faces still over their deflection after their guards, by TShape, and the shape meshed (decision 2071)
     private Dictionary<object, MeshMeasure>? _exceeded;
+    // Kerf (decision 11307): how many faces' bounds on their distance from the surface weren't proven (sampled, or the
+    // face not measured), for a reader that may only trust a proven mesh
+    private int _unproven;
     private Shape _target;
 
     /// <summary>An algorithm without a shape.</summary>
@@ -167,6 +170,14 @@ internal class IncrementalMesh : DiscretRoot
     /// <exception cref="NumericErrorException">The deflection or the angle is too small.</exception>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
                                      out int status, out ImmutableArray<ExceededFace> exceeded)
+        => ReadMeshed(shape, parameters, read, range, out status, out exceeded, out _);
+
+    /// <summary>
+    /// <see cref="ReadMeshed{T}(in Shape, in ToolParameters, Func{Shape, T}, ProgressRange, out int, out ImmutableArray{ExceededFace})"/>,
+    /// with how many faces' bounds on their distance from the surface weren't proven (Kerf, decision 11307).
+    /// </summary>
+    internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
+                                     out int status, out ImmutableArray<ExceededFace> exceeded, out int unproven)
     {
         KernelArgumentNullException.ThrowIfNull(read);
         IncrementalMesh algo = new();
@@ -178,6 +189,7 @@ internal class IncrementalMesh : DiscretRoot
         algo.Perform(new MeshContext(algo._parameters.MeshAlgo), target, overlay, copies, range, finish: false);
         status = algo._status;
         exceeded = algo.ExceededFaces(shape, target);
+        unproven = algo._unproven;
         return algo.IsDone ? read(target) : default;
     }
 
@@ -256,6 +268,10 @@ internal class IncrementalMesh : DiscretRoot
                 // mesh's before the guard's last pass. A face left unmeasured that its guard marked keeps the guard's figure,
                 // unproven and with no point footed
                 MeshMeasure measure = dFace.Measured;
+                if (!(measure.Limit > 0 && measure.Proven))
+                {
+                    _unproven++;
+                }
                 if (measure.Limit > 0 ? measure.Bound > measure.Limit : dFace.ExceededLimit > 0)
                 {
                     (_exceeded ??= new(ReferenceEqualityComparer.Instance))[dFace.GetFace().TShape()!] = measure.Limit > 0

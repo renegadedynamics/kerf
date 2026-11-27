@@ -18,6 +18,7 @@ namespace Kerf.Engine.Geometry.Conversion;
 /// </summary>
 internal sealed class ApproxSurface
 {
+
     private sealed class GeomConvert_ApproxSurface_Eval : EvaluatorFunc2Var
     {
         // Re-trimmed at every call, as OCCT's mutable handle is (decision 200).
@@ -369,7 +370,7 @@ internal sealed class ApproxSurface
         // OCCT: AdvApp2Var's maximum error is underestimated (mma2ce1_, occt-issues.md), so it's proved (decision 11306)
         if (_hasResult && _bSplSurf is not null)
         {
-            _deviation = Math.Max(approx.MaxError(3, 1), FitDeviation.Of(surf, _bSplSurf, tol3d).Upper);
+            _deviation = FitDeviation.Of(surf, _bSplSurf, tol3d).Upper;
         }
     }
 
@@ -391,8 +392,9 @@ internal sealed class ApproxSurface
 
     /// <summary>
     /// Kerf (decision 11306): a proved bound on how far the approximation is from the surface at the same parameters
-    /// (<see cref="FitDeviation"/>; infinite where none could be proved), or AdvApp2Var's own figure (an underestimate,
-    /// occt-issues.md) where that is larger; infinity without an approximation.
+    /// (<see cref="FitDeviation"/>; infinite where none could be proved); infinity without an approximation.
+    /// AdvApp2Var's own figure, which its documentation calls an underestimate, isn't read: it overstated a fit 0.00845
+    /// off as 0.021, past a tolerance of 0.01 the proof had the fit within (the review of f476fc251).
     /// </summary>
     public double Deviation => _deviation;
 

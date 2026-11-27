@@ -101,6 +101,7 @@ internal static class InexactFits
         var innermost = AmbientScope<Recorder>.Live(Innermost.Value);
         if (innermost is null)
         {
+            Expect($"a report of {what}");
             throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"An approximation of {what} was kept past its tolerance of {tolerance:G3} where no operation was watching for it: a public entry point that doesn't open an InexactFits scope (decision 11306)."));
         }
@@ -124,6 +125,59 @@ internal static class InexactFits
 
     /// <summary>Whether a scope is open on this flow: what the tests of the public boundaries check.</summary>
     internal static bool IsWatched => AmbientScope<Recorder>.Live(Innermost.Value) is not null;
+
+    // The tests' hook (the review of f476fc251): while set on a flow, every fit proved and every report made on it outside
+    // a scope is noted with where it was made, so a sweep of the public operations finds any boundary left unwatched
+    // whether or not a fit there happened to miss its tolerance
+    private static readonly AsyncLocal<Check?> Checking = new();
+
+    /// <summary>What the tests' hook found: the fits measured inside a scope, and where one was outside every scope.</summary>
+    internal sealed class Check
+    {
+        private int _watched;
+
+        /// <summary>How many fits were measured inside a scope.</summary>
+        public int Watched => Volatile.Read(ref _watched);
+
+        /// <summary>Where a fit was measured, or a report made, outside every scope.</summary>
+        public List<string> Unwatched { get; } = [];
+
+        internal void Note(string what)
+        {
+            if (IsWatched)
+            {
+                Interlocked.Increment(ref _watched);
+                return;
+            }
+
+            lock (Unwatched)
+            {
+                Unwatched.Add($"{what}, at{Environment.NewLine}{new System.Diagnostics.StackTrace(2, false)}");
+            }
+        }
+    }
+
+    /// <summary>For the tests: notes, until disposed, every fit proved (<see cref="Expect"/>) and every report made on this
+    /// flow, and whether a scope was open.</summary>
+    internal static IDisposable CheckWatched(out Check check)
+    {
+        var found = new Check();
+        Check? before = Checking.Value;
+        Checking.Value = found;
+        check = found;
+        return new Restore(() => Checking.Value = before);
+    }
+
+    /// <summary>
+    /// Says that a fit of <paramref name="what"/> is being measured here, which only a watched operation may do: under the
+    /// tests' hook (<see cref="CheckWatched"/>) noted; otherwise nothing.
+    /// </summary>
+    internal static void Expect(string what) => Checking.Value?.Note(what);
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
 
     // geometry.conversion-inexact, as GeometryOperations.ConversionInexact names it
     private static readonly DiagnosticCode Code = new("geometry.conversion-inexact");

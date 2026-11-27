@@ -139,7 +139,7 @@ internal sealed class Curve3d
             NCollection_HArray1<int> mults = approx.Multiplicities()!;
             int degree = approx.Degree();
             _bSplCurve = new BSplineCurve3D(poles, knots.Array1(), mults.Array1(), degree);
-            _deviation = Math.Max(approx.MaxError(3, 1), global::Kerf.Engine.Geometry.Conversion.FitDeviation.Of(curve, _bSplCurve, tol3d).Upper);
+            _deviation = global::Kerf.Engine.Geometry.Conversion.FitDeviation.Of(curve, _bSplCurve, tol3d).Upper;
         }
     }
 

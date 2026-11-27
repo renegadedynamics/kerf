@@ -58,7 +58,8 @@ public class InexactFitTests
         Assert.True(occt.Occt.Done);
         Assert.False(occt.IsWithin);
         Assert.InRange(occt.Occt.Error, 0.1, 0.3);
-        Assert.True(occt.Deviation >= occt.Occt.Error);
+        // the proved bound, no less than the fit's distance anywhere (AdvApprox's own figure, at its points, isn't read)
+        Assert.True(occt.Deviation >= Densely(curve, occt.Curve()!, a, b));
         using InexactFits.Scope fits = InexactFits.Watch();
         BSplineCurve3D fit = ShapeConstruct.InternalConvertCurveToBSpline(curve, a, b, 1e-7, C2, 100, 9)!;
         Assert.True(Densely(curve, fit, a, b) <= 1e-7, $"{Densely(curve, fit, a, b)} off");
@@ -147,6 +148,36 @@ public class InexactFitTests
         Diagnostic said = Assert.Single(unproved.Diagnostics);
         Assert.Contains("couldn't be proved within its tolerance", said.Message, StringComparison.Ordinal);
         Assert.False(said.TryGetValue("largest", out _));
+    }
+
+    [Fact]
+    public void Of_two_warnings_of_one_code_the_worse_is_kept()
+    {
+        // The review of f476fc251: an inner operation's warning came first and an outer one's worse figure was dropped
+        Result<int> result = InexactFits.Watched(() =>
+        {
+            Result<int> inner = InexactFits.Watched(() =>
+            {
+                InexactFits.Report(0.02, 0.01, "a curve");
+                return Result<int>.Success(1);
+            });
+            InexactFits.Report(0.5, 0.01, "a surface");
+            return inner;
+        });
+        Diagnostic warning = Assert.Single(result.Diagnostics);
+        Assert.True(warning.TryGetValue("largest", out double largest) && largest == 0.5, $"{largest}");
+
+        // and one that couldn't be proved within is the worst of all
+        Result<int> unproved = InexactFits.Watched(() =>
+        {
+            Result<int> inner = InexactFits.Watched(() =>
+            {
+                InexactFits.Report(double.PositiveInfinity, 0.01, "a curve");
+                return Result<int>.Success(1);
+            });
+            return inner.WithWarning(Diagnostic.Warning(inner.Diagnostics[0].Code, "x").WithValue("largest", 5.0).WithValue("tolerance", 0.01));
+        });
+        Assert.False(Assert.Single(unproved.Diagnostics).TryGetValue("largest", out _));
     }
 
     [Fact]
