@@ -67,10 +67,11 @@ internal sealed partial class TaperOutline
 
     private Traced MakeTrace(int i)
     {
-        var sides = SidesOf(_wires[i]);
+        var sides = SidesFor(i);
         var far = _far[i];
-        // A side whose curve stops (its speed falling to nothing) has no normal there to offset along
-        foreach (var side in sides)
+        // A side whose curve stops (its speed falling to nothing) has no normal there to offset along (a round has no
+        // speed at the profile, where its radius is nothing, but its normal is its radius's)
+        foreach (var side in sides.Where(s => !s.IsRound))
             for (int k = 0; k <= 16; k++)
                 if (!(side.At(side.T0 + (side.T1 - side.T0) * k / 16).D1.Length > 1e-12 * Math.Max(1, side.T1 - side.T0)))
                     throw new RuledFailure("a free-form side's curve stops, its speed falling to nothing");
@@ -81,7 +82,7 @@ internal sealed partial class TaperOutline
             // Smooth as the ruled build takes it: the two sides' far ends, carried straight from the vertex, within the fit
             var (a, b) = (corner.A, corner.B);
             var (ta, tb) = (a.Tangent(a.EndParameter), b.Tangent(b.StartParameter));
-            corner.Smooth = ta.Dot(tb) > 0 && (a.NormalAt(a.EndParameter) - b.NormalAt(b.StartParameter)).Length * Math.Abs(far) <= TrimFit;
+            corner.Smooth = a.IsRound || b.IsRound || (ta.Dot(tb) > 0 && (a.NormalAt(a.EndParameter) - b.NormalAt(b.StartParameter)).Length * Math.Abs(far) <= TrimFit);
             corners.Add(corner);
         }
         double size = 0;
@@ -400,12 +401,17 @@ internal sealed partial class TaperOutline
                 // Segments one after the other along a piece touch at their shared end
                 if (g.Side == h.Side && Math.Abs(g.Index - h.Index) <= 1)
                     continue;
-                // and the last of a piece and the first of the next at their corner
-                if ((g.Side + 1) % n == h.Side && g.Index == lasts[g.Side] && h.Index == 0
-                    || (h.Side + 1) % n == g.Side && h.Index == lasts[h.Side] && g.Index == 0)
+                // and the last of a piece and the first of the next at their corner (or of the next but a round, whose
+                // two sides leave its vertex within twice the distance moved of each other)
+                if (Follows(trace, g.Side, h.Side) && g.Index == lasts[g.Side] && h.Index == 0
+                    || Follows(trace, h.Side, g.Side) && h.Index == lasts[h.Side] && g.Index == 0)
                     continue;
                 var margin = g.Sag + h.Sag + tolerance;
                 if (SegmentGap(g.P, g.Q, h.P, h.Q) > margin)
+                    continue;
+                // A round, an arc of a circle turning less than a half turn, never meets itself, though while its radius
+                // is within the tolerance all of it is (decision 3226)
+                if (g.Side == h.Side && trace.Sides[g.Side].IsRound)
                     continue;
                 if (PiecesMeet(trace, state, ranges, g, h, tolerance))
                     return true;
@@ -413,6 +419,18 @@ internal sealed partial class TaperOutline
         }
         return false;
     }
+
+    // Whether side h follows side g round the wire: next to it, or next but a round between them (decision 3226), whose two
+    // sides meet as neighbours do, at the round's vertex, when the distance moved is nothing
+    private static bool Follows(Traced trace, int g, int h)
+    {
+        var n = trace.Sides.Count;
+        return (g + 1) % n == h || (g + 2) % n == h && trace.Sides[(g + 1) % n].IsRound;
+    }
+
+    // Where side g's run ends and the side following it (Follows) starts, at the corner they share or the round between
+    private static (double End, double Start) Joined(Traced trace, TraceState state, int g, int h) =>
+        (g + 1) % trace.Sides.Count == h ? (state.U[g], state.W[g]) : (state.U[g], state.W[(g + 1) % trace.Sides.Count]);
 
     // How many of a free-form side's knot spans lie between lo and hi (one at least)
     private static int SpansBetween(Side side, double lo, double hi) =>
@@ -473,10 +491,13 @@ internal sealed partial class TaperOutline
         }
         bool Counts(double u, double w)
         {
-            // Not the corner two neighbours share, nor the way beside it they lie together
-            if ((g.Side + 1) % n == h.Side && CornerContact(a, b, rb, state.U[g.Side], state.W[g.Side], u, w))
+            // Not the corner two neighbours share, nor the way beside it they lie together (two sides with a round between
+            // them alike, from the round's two ends)
+            if (Follows(trace, g.Side, h.Side) && Joined(trace, state, g.Side, h.Side) is var (endG, startH)
+                && CornerContact(a, b, rb, endG, startH, u, w))
                 return false;
-            if ((h.Side + 1) % n == g.Side && CornerContact(b, a, ra, state.U[h.Side], state.W[h.Side], w, u))
+            if (Follows(trace, h.Side, g.Side) && Joined(trace, state, h.Side, g.Side) is var (endH, startG)
+                && CornerContact(b, a, ra, endH, startG, w, u))
                 return false;
             // Nor a piece meeting itself at one point
             return g.Side != h.Side || Math.Abs(u - w) > 1e-7 * Math.Max(1, ra.Hi - ra.Lo);

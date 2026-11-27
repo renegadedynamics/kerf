@@ -41,4 +41,43 @@ public class EdgeFromCurvesTests
         Assert.Equal(1e-4, largest, 9);
         KernelAssert.Throws<ArgumentException>(() => Edge.FromCurves(line, new Interval(1, 0), Vertex.At(Point3D.Origin), Vertex.At(Point3D.Origin), []));
     }
+
+    [Fact]
+    public void A_degenerate_edge_closes_a_cone_face_at_its_apex()
+    {
+        // A cone from its apex at the origin, half-angle 45°, cut to a quarter turn and a generatrix of length √2: its face is
+        // bounded by the two rulings, the arc at the top and, at the apex, the degenerate edge v = 0 from u = 0 to π/2
+        var cone = new ConicalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), Math.PI / 4, 0);
+        var apex = Vertex.At(Point3D.Origin);
+        var length = Math.Sqrt(2);
+        var (a, b) = (Vertex.At(new Point3D(1, 0, 1)), Vertex.At(new Point3D(0, 1, 1)));
+        Edge Ruling(Vertex top, double u)
+        {
+            var line = new LineCurve3D(Point3D.Origin, new Direction3D(top.Point - Point3D.Origin));
+            return Edge.FromCurves(line, new Interval(0, length), apex, top, [(new LineCurve2D(new Point2D(u, 0), new Direction2D(0, 1)), cone)]).Value;
+        }
+        var arc = Edge.FromCurves(new CircleCurve3D(new Frame3D(new Point3D(0, 0, 1), Direction3D.UnitZ, Direction3D.UnitX), 1), new Interval(0, Math.PI / 2), a, b,
+                                  [(new LineCurve2D(new Point2D(0, length), new Direction2D(1, 0)), cone)]).Value;
+        var bottom = Edge.Degenerate(apex, new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0)), cone, new Interval(0, Math.PI / 2)).Value;
+        Assert.True(bottom.IsDegenerated);
+        Assert.True(bottom.FirstVertex.IsSame(apex));
+        Assert.True(bottom.LastVertex.IsSame(apex));
+        var wire = Wire.FromEdges([bottom, Ruling(b, Math.PI / 2), arc.Reversed(), Ruling(a, 0).Reversed()]).Value;
+        var face = Face.FromSurface(cone, boundary: wire).Value;
+        // A quarter of the cone's side, π·r·l / 4
+        Assert.True(Kerf.Healing.HealingOperations.Validate(face).IsValid);
+        Assert.Equal(Math.PI * length / 4, Kerf.Measurement.MeasureOperations.IntegrateArea(face), 1e-9);
+    }
+
+    [Fact]
+    public void A_degenerate_edge_off_its_point_fails_saying_how_far()
+    {
+        var cone = new ConicalSurface(new CoordinateSystem(Point3D.Origin, Direction3D.UnitZ, Direction3D.UnitX), Math.PI / 4, 0);
+        var off = new LineCurve2D(new Point2D(0, 1e-3), new Direction2D(1, 0));
+        var result = Edge.Degenerate(Vertex.At(Point3D.Origin), off, cone, new Interval(0, 1));
+        Assert.Equal(ShapeFactory.CurvesApart, result.Error!.Code);
+        Assert.True(result.Error.TryGetValue("largest", out var largest));
+        Assert.Equal(1e-3, largest, 9);
+        KernelAssert.Throws<ArgumentException>(() => Edge.Degenerate(Vertex.At(Point3D.Origin), off, cone, new Interval(1, 1)));
+    }
 }

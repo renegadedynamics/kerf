@@ -319,6 +319,25 @@ public enum TightCorners
     Collapse,
 }
 
+/// <summary>
+/// How a tapered extrusion makes the corners of its profile's outline as the taper moves it (a Kerf addition, decision
+/// 3216 and the rounded corners' decision).
+/// </summary>
+public enum TaperCorners
+{
+    /// <summary>Sharp, the default: the sides moved by the taper meet, each carried on past its end where the corner opens
+    /// (a line along itself, an arc round its circle, a free-form curve round its end's circle of curvature: rule C). Where
+    /// two sides carried on curve away and stop meeting, the taper fails with
+    /// <see cref="ModelingDiagnostics.TaperCornerUnmet"/>.</summary>
+    Sharp,
+
+    /// <summary>Rounded: the true offset of the outline. A corner the taper opens out (a convex corner widening, or a concave
+    /// one narrowing) is rounded about the profile's vertex at the distance moved, a cone from the vertex tangent to both
+    /// sides, so no side is carried on past its end there; a corner the taper closes (a convex corner narrowing, or a
+    /// concave one widening) stays sharp, where the sides simply meet.</summary>
+    Rounded,
+}
+
 /// <summary>Sweep discontinuity handling option.</summary>
 public enum Transition
 {

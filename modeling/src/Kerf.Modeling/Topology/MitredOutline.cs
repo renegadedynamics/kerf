@@ -331,6 +331,43 @@ internal sealed class MitredOutline
         return ([.. state.Xs.Zip(state.Ys)], AreaOf(state, far));
     }
 
+    /// <summary>
+    /// The wire with its corners at <paramref name="at"/> rounded (decision 3226): before each side starting there, a round, an
+    /// arc of no radius about the vertex turning through the corner's turn, so offset by d it is the arc about the vertex of
+    /// radius |d| tangent to both sides' offsets, followed in closed form as any arc is; the corner's two joins smooth. Null
+    /// where a point isn't a corner of the wire, as it reads its corners (a join it takes as smooth is none), so the caller
+    /// follows the outline otherwise.
+    /// </summary>
+    public MitredOutline? WithRounds(IReadOnlyList<(double X, double Y)> at)
+    {
+        var n = _sides.Length;
+        var near = 1e-9 * Math.Max(1, _size);
+        var (sides, turns) = (new List<Side>(), new List<double>());
+        var found = 0;
+        for (int k = 0; k < n; k++)
+        {
+            var b = _sides[k];
+            if (!at.Any(p => Distance(p, (b.X0, b.Y0)) <= near))
+            {
+                sides.Add(b);
+                turns.Add(_turns[k]);
+                continue;
+            }
+            if (_turns[k] == 0 || n == 1)
+                return null;
+            var into = EndTangent(_sides[(k + n - 1) % n]);
+            sides.Add(new(true, b.X0, b.Y0, b.X0, b.Y0, 0, into.X, into.Y, b.X0, b.Y0, 0, _turns[k]));
+            turns.Add(0);
+            sides.Add(b);
+            turns.Add(0);
+            found++;
+        }
+        return found == at.Count ? new MitredOutline([.. sides], [.. turns], _orientation, Area) : null;
+    }
+
+    // Whether a side is a round, an arc of no radius about a vertex
+    private static bool IsRound(Side s) => s.IsArc && s.Radius == 0;
+
     /// <summary>How many sides the wire has, those on one line or circle joined smoothly counted as one.</summary>
     public int SideCount => _sides.Length;
 
@@ -376,8 +413,9 @@ internal sealed class MitredOutline
                 return "loses an arc, shrunk to a point";
             if (_turns[k] == 0 || n == 1)
             {
-                // A smooth join moves along the normal its sides share
-                var (nx, ny) = OutwardAt(b, b.X0, b.Y0);
+                // A smooth join moves along the normal its sides share (a round's, which has no radius at the profile, its
+                // side before's)
+                var (nx, ny) = IsRound(b) ? OutwardAt(a, a.X1, a.Y1) : OutwardAt(b, b.X0, b.Y0);
                 (xs[k], ys[k]) = (b.X0 + d * nx, b.Y0 + d * ny);
             }
             else if (Meet(a, b, d, before.Xs[k], before.Ys[k]) is { } corner)

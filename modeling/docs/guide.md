@@ -259,6 +259,24 @@ drafted are measured against the taper's: within the tolerance it is built; past
 whose values `largest` and `mean` say how far they stray, in millimetres, for the caller to judge; past the limit, or
 with its volume more than 0.1% off, it is refused.
 
+**Rounded corners.** With `ExtrudeOptions.TaperCorners = TaperCorners.Rounded` (or `corners:` on `Solid.ExtrudeTaper`),
+the section is the outline's true offset instead: each corner the taper opens out (a convex corner widening, or a
+concave one narrowing) is rounded about the face's vertex at the distance moved, so its round is a cone from the vertex
+at the taper's own angle, tangent to both its sides along their rulings, whatever those sides are; a corner the taper
+closes stays sharp, where its sides simply meet. No side is carried on past its end at a rounded corner, so such a
+corner never fails with `modeling.taper-corner-unmet`: the y and 4 above are built at a degree and the p at half a
+degree (at a degree the p fails as a change of shape 0.618 along, where a tight curve of it folds, which the true offset
+does too). `ExtrudeOptions.RoundedCorners` names the vertices to round, the others staying sharp (one named where the
+taper closes its corner stays sharp, as the true offset is); empty, every corner the taper opens is rounded. Each round
+is made from its vertex, in the record. A wire with no corner to round is tapered exactly as with sharp corners, and a
+rounded taper is never drafted or lofted: where its sides can't be ruled exactly it fails with
+`modeling.taper-not-offset`. A corner is kept sharp only where its sharp corner lies within 1e-7 mm of its round at the
+far end; where the round would then be too small to be an edge (a spike's tip widened by a few millionths of a degree),
+it fails the same way, saying so. Shelled with a cap left open, a rounded taper is recognised and built exactly, as any
+taper is, with the intersection join; with the arc join where Kerf can't build it exactly (outwards, or a concave corner
+kept sharp on a curved side), or offset whole with either join, it is the kernel's offset's, which can't move a cone at
+its apex, and fails, saying so and, with a cap open, that the intersection join shells it exactly.
+
 **A taper shelled.** `Offset` with `Openings`, or `Hollow`, of a solid that is a taper along its profile's normal is built
 exactly, with no 3D offset: a side of constant slope moved by t along its normal is the same side moved by t / sin α
 along the extrusion, so the shell's other side is the taper itself carried on past its ends and moved, cut to a floor

@@ -86,6 +86,12 @@ internal sealed partial class TaperOutline
         // The edges at its two ends of the length, and its face
         public Edge Near, Far;
         public Shape Face;
+        // A rounded corner's arc (decision 3226): an arc of no radius about the profile's vertex, its angle from 0 to its
+        // turn, its radius the distance moved (Away·s), so its side is a cone from the vertex; it has no edge of the
+        // profile, but the vertex it is made about, and its frame (the vertex, the cone's axis, the angle's zero)
+        public bool IsRound;
+        public Shape RoundOf;
+        public Frame3D RoundFrame;
 
         public double StartParameter => Sense > 0 ? T0 : T1;
         public double EndParameter => Sense > 0 ? T1 : T0;
@@ -145,9 +151,19 @@ internal sealed partial class TaperOutline
             return (point, first, second);
         }
 
+        // A round's unit vectors at its angle u: out from the vertex, and along it as the wire runs
+        private (Flat Radial, Flat Along) RoundAt(double u)
+        {
+            var (cu, su) = (Math.Cos(u), Math.Sin(u));
+            return (cu * X + su * Y, cu * Y - su * X);
+        }
+
         // The unit normal outward of the wire at u
         public Flat NormalAt(double u)
         {
+            // A round has no speed at the profile, where its radius is nothing: its normal is along its radius
+            if (IsRound)
+                return Away * RoundAt(u).Radial;
             var (_, d1, _) = At(u);
             var speed = d1.Length;
             return new(Normal * d1.Y / speed, -Normal * d1.X / speed);
@@ -156,6 +172,13 @@ internal sealed partial class TaperOutline
         // The offset by s at u, outward of the wire, and its derivative in u
         public (Flat O, Flat DO) Offset(double u, double s)
         {
+            if (IsRound)
+            {
+                // The arc about the vertex at the radius the distance moved
+                var (radial, round) = RoundAt(u);
+                var r = Away * s;
+                return (Centre + r * radial, r * round);
+            }
             var (p, d1, d2) = At(u);
             var speed = d1.Length;
             var (tx, ty) = (d1.X / speed, d1.Y / speed);
@@ -167,6 +190,8 @@ internal sealed partial class TaperOutline
         // The unit tangent as the wire runs, at u
         public Flat Tangent(double u)
         {
+            if (IsRound)
+                return RoundAt(u).Along;
             var (_, d1, _) = At(u);
             return (Sense / d1.Length) * d1;
         }
@@ -215,7 +240,7 @@ internal sealed partial class TaperOutline
         var lift = new Vector3D(dx, dy, dz);
         var alongNormal = Math.Abs(dx) <= 1e-12 * Math.Abs(dz) && Math.Abs(dy) <= 1e-12 * Math.Abs(dz);
 
-        var sides = SidesOf(wire);
+        var sides = SidesFor(i);
         var corners = new List<Corner>();
         for (int k = 0; k < sides.Count; k++)
             corners.Add(new Corner { A = sides[k], B = sides[(k + 1) % sides.Count] });
@@ -232,17 +257,18 @@ internal sealed partial class TaperOutline
 
         foreach (var side in sides)
             BuildSurface(side, corners, far, lift, alongNormal, i);
-        foreach (var corner in corners)
-            BuildCorner(corner, far, lift);
+        // (a round's two corners share the vertex at the profile, its apex)
+        for (int k = 0; k < corners.Count; k++)
+            BuildCorner(corners[k], far, lift, corners[k].A.IsRound ? corners[(k + corners.Count - 1) % corners.Count].NearVertex : null);
         foreach (var side in sides)
             BuildSide(side, corners, far, lift);
 
         // The near cap on the profile's plane, the far one where the sides end, each bounded by the sides' own edges as the
-        // wire runs, its region on the left as seen from +z
+        // wire runs, its region on the left as seen from +z; a round is a point at the profile, so no edge of the near cap
         var turning = Turning(sides);
-        Shape Cap(double height, Func<Side, Edge> edge, bool outwardUp)
+        Shape Cap(double height, Func<Side, Edge> edge, bool outwardUp, bool atProfile)
         {
-            var loop = sides.Select(s => s.Sense > 0 ? edge(s) : edge(s).Reversed()).ToList();
+            var loop = sides.Where(s => !(s.IsRound && atProfile)).Select(s => s.Sense > 0 ? edge(s) : edge(s).Reversed()).ToList();
             if (turning < 0)
                 loop = [.. Enumerable.Reverse(loop).Select(e => e.Reversed())];
             var boundary = Failures.Get(Wire.FromEdges(loop), () => "cap's wire");
@@ -250,8 +276,8 @@ internal sealed partial class TaperOutline
             var face = Failures.Get(Face.FromSurface(plane, boundary: boundary, checkResult: false), () => "cap");
             return outwardUp ? face : face.Reversed();
         }
-        var nearCap = Cap(0, s => s.Near, lift.Z < 0);
-        var farCap = Cap(lift.Z, s => s.Far, lift.Z > 0);
+        var nearCap = Cap(0, s => s.Near, lift.Z < 0, true);
+        var farCap = Cap(lift.Z, s => s.Far, lift.Z > 0, false);
 
         var shell = Shell.Create([.. sides.Select(s => (Face)s.Face), (Face)nearCap, (Face)farCap]);
         var made = Solid.FromShells([shell], checkResult: true);
@@ -279,6 +305,14 @@ internal sealed partial class TaperOutline
         }
         foreach (var side in sides)
         {
+            // A round is the taper's, made from the vertex it rounds: its face, its arc at the far end and its apex's edge
+            if (side.IsRound)
+            {
+                Add(generated, side.RoundOf, side.Face);
+                Add(generated, side.RoundOf, side.Far);
+                Add(generated, side.RoundOf, side.Near);
+                continue;
+            }
             Add(modified, side.Edge, side.Near);
             Add(generated, side.Edge, side.Face);
             Add(generated, side.Edge, side.Far);
@@ -293,8 +327,10 @@ internal sealed partial class TaperOutline
                 Add(generated, corner.A.Edge, corner.FarVertex);
                 continue;
             }
-            var vertex = SharedVertex(corner.A);
-            Add(modified, vertex, corner.NearVertex);
+            // (a round's second corner shares its first's vertex at the profile, which that one names)
+            var vertex = corner.A.IsRound ? corner.A.RoundOf : SharedVertex(corner.A);
+            if (!corner.A.IsRound)
+                Add(modified, vertex, corner.NearVertex);
             Add(generated, vertex, corner.Edge);
             Add(generated, vertex, corner.FarVertex);
         }
@@ -392,7 +428,8 @@ internal sealed partial class TaperOutline
     private static int Turning(List<Side> sides)
     {
         double twiceArea = 0;
-        foreach (var side in sides)
+        // (a round has no extent at the profile, so adds nothing)
+        foreach (var side in sides.Where(s => !s.IsRound))
             for (int k = 0; k < 16; k++)
             {
                 var (a, b) = (side.T0 + (side.T1 - side.T0) * k / 16, side.T0 + (side.T1 - side.T0) * (k + 1) / 16);
@@ -430,7 +467,8 @@ internal sealed partial class TaperOutline
         var (u0, w0) = (a.EndParameter, b.StartParameter);
         // How far apart the two sides' far ends are, carried straight from the vertex
         var apart = (a.NormalAt(u0) - b.NormalAt(w0)).Length * Math.Abs(far);
-        corner.Smooth = ta.Dot(tb) > 0 && apart <= TrimFit;
+        // (a round meets each of its sides tangent, along the ruling from the vertex, by its making)
+        corner.Smooth = a.IsRound || b.IsRound || (ta.Dot(tb) > 0 && apart <= TrimFit);
         if (corner.Smooth)
         {
             (corner.Heights, corner.U, corner.W) = ([0, 1], [u0, u0], [w0, w0]);
@@ -668,6 +706,65 @@ internal sealed partial class TaperOutline
                 side.Surface = new PlaneSurface(new CoordinateSystem(new Point3D(side.Start.X, side.Start.Y, 0), normal.ToDirection(), x.ToDirection()));
                 var t0 = side.T0;
                 side.Param = (u, fraction) => (u - t0 + fraction * rx, fraction * ry);
+                break;
+            }
+            case SideKind.Arc when side.IsRound && alongNormal:
+            {
+                // A round's cone, its apex the profile's vertex: its angle is the round's, from its frame's x axis, and
+                // its second parameter runs along the generatrix from the apex, 0 to ±its length (decision 3226)
+                var frame = side.RoundFrame;
+                var length = Math.Sqrt(lift.Z * lift.Z + far * far);
+                var up = Math.Sign(lift.Z * frame.Direction.Z);
+                var angle = Math.Atan2(side.Away * far * up, Math.Abs(lift.Z));
+                side.Surface = new ConicalSurface(new CoordinateSystem(frame.Location, frame.Direction, frame.XDirection), angle, 0);
+                var v1 = up * length;
+                side.Up = v1 > 0;
+                side.Param = (u, fraction) => (u, fraction * v1);
+                break;
+            }
+            case SideKind.Arc when side.IsRound:
+            {
+                // Along a slanted extrusion, an oblique cone from the vertex: the ruled surface between the apex and the far
+                // arc, its rows the same rational B-spline of the angle (the apex's row all at the vertex), so each ruling
+                // joins the apex to the far arc's point at its angle, exactly
+                var frame = side.RoundFrame;
+                var unit = new TrimmedCurve3D(new CircleCurve3D(new Circle3D(frame, 1)), side.T0, side.T1);
+                var arc = Failures.Get(unit.ToBSpline(new ConversionOptions { Parametrization = ConicParametrization.QuasiAngular }), () => "a round's arc as a B-spline");
+                if (arc.Multiplicities.Skip(1).SkipLast(1).Any(m => m >= arc.Degree))
+                    throw new RuledFailure("a round's oblique cone would only be C0 as a B-spline");
+                var c = frame.Location;
+                var count = arc.Poles.Count;
+                var poles = new Point3D[2 * count];
+                var weights = new double[2 * count];
+                for (int k = 0; k < count; k++)
+                {
+                    var p = arc.Poles[k];
+                    poles[2 * k] = c;
+                    poles[2 * k + 1] = new Point3D(c.X + lift.X + (p.X - c.X) * side.Away * far, c.Y + lift.Y + (p.Y - c.Y) * side.Away * far, lift.Z);
+                    weights[2 * k] = weights[2 * k + 1] = arc.Weights[k];
+                }
+                side.Surface = new BSplineSurface(new Grid<Point3D>(poles, count, 2), [.. arc.Knots], [0, 1], [.. arc.Multiplicities], [2, 2], arc.Degree, 1,
+                                                  weights: new Grid<double>(weights, count, 2));
+                side.Basis = arc;
+                // The angle's parameter on the B-spline, found by Newton's method on the arc's angle
+                var (ta, tb) = (arc.Range.Min, arc.Range.Max);
+                double T(double u)
+                {
+                    var t = ta + (u - side.T0) / (side.T1 - side.T0) * (tb - ta);
+                    for (int step = 0; step < 50; step++)
+                    {
+                        var d = arc.Derivatives(t, 1);
+                        var radial = new Flat(d.Point.X - c.X, d.Point.Y - c.Y);
+                        var at = Math.Atan2(radial.Dot(side.Y), radial.Dot(side.X));
+                        var miss = u - (at + 2 * Math.PI * Math.Round((u - at) / (2 * Math.PI)));
+                        var rate = (radial.X * d.D1.Y - radial.Y * d.D1.X) / radial.Dot(radial) * Math.Sign(side.X.Cross(side.Y));
+                        if (Math.Abs(miss) <= 1e-15 || rate == 0)
+                            break;
+                        t = Math.Clamp(t + miss / rate, ta, tb);
+                    }
+                    return t;
+                }
+                side.Param = (u, fraction) => (T(u), fraction);
                 break;
             }
             case SideKind.Arc when alongNormal:
@@ -1062,7 +1159,7 @@ internal sealed partial class TaperOutline
 
     // The corner's edge, one for both sides it bounds: the ruling from the vertex where it's smooth, a straight trim between
     // two lines, else the trim fitted through its crossings; and its near and far vertices
-    private static void BuildCorner(Corner corner, double far, Vector3D lift)
+    private static void BuildCorner(Corner corner, double far, Vector3D lift, Vertex? sharedNear)
     {
         var (a, b) = (corner.A, corner.B);
         Point3D Lifted(Flat p, double fraction) => new(p.X + fraction * lift.X, p.Y + fraction * lift.Y, fraction * lift.Z);
@@ -1070,7 +1167,7 @@ internal sealed partial class TaperOutline
         var topA = Lifted(TruePoint(a, corner.U[^1], 1, far), 1);
         var topB = Lifted(TruePoint(b, corner.W[^1], 1, far), 1);
         var top = new Point3D((topA.X + topB.X) / 2, (topA.Y + topB.Y) / 2, (topA.Z + topB.Z) / 2);
-        corner.NearVertex = Vertex.At(bottom);
+        corner.NearVertex = sharedNear ?? Vertex.At(bottom);
         corner.FarVertex = Vertex.At(top);
         Curve3D curve;
         Interval range;
@@ -1121,9 +1218,35 @@ internal sealed partial class TaperOutline
         // The trims at the smaller and larger parameter: the side starts at one corner (its B) and ends at the other (A)
         var (low, high) = side.Sense > 0 ? (start, end) : (end, start);
         var (lows, highs) = side.Sense > 0 ? (start.W, end.U) : (end.U, start.W);
-        var (nearCurve, farCurve) = EndCurves(side, far, lift);
-        side.Near = MakeAlong(side, nearCurve, 0, lows[0], highs[0], low.NearVertex, high.NearVertex);
-        side.Far = MakeAlong(side, farCurve, 1, lows[^1], highs[^1], low.FarVertex, high.FarVertex);
+        if (side.IsRound)
+        {
+            // A round is its apex at the profile, an edge only in the cone's parameters, and its arc at the far end
+            var (s0, t0) = side.Param!(lows[0], 0);
+            var (s1, _) = side.Param!(highs[0], 0);
+            var apex = new LineCurve2D(new Point2D(0, t0), new Direction2D(1, 0));
+            side.Near = Failures.Get(Edge.Degenerate(low.NearVertex, apex, side.Surface!, new Interval(s0, s1), EdgeTolerance), () => "a round's apex");
+            var frame = side.RoundFrame;
+            Curve3D arc = side.Surface is ConicalSurface
+                ? new CircleCurve3D(new Frame3D(new Point3D(frame.Location.X + lift.X, frame.Location.Y + lift.Y, lift.Z), frame.Direction, frame.XDirection), side.Away * far)
+                : ((BSplineSurface)side.Surface!).VIso(1);
+            try
+            {
+                side.Far = MakeAlong(side, arc, 1, lows[^1], highs[^1], low.FarVertex, high.FarVertex);
+            }
+            // An arc of a radius near the edges' tolerance can't be an edge (a spike's tip turning 177° rounded at 4.1e-8
+            // mm wasn't; at 5.5e-8 it was): said so, as its corner kept sharp would lie past the tolerance from it
+            catch (ModelingException e)
+            {
+                throw new RuledFailure(string.Create(CultureInfo.InvariantCulture,
+                    $"a corner turning {(side.T1 - side.T0) * 180 / Math.PI:G4}° would be rounded at the far end by an arc of radius only {Math.Abs(far):G3} mm, too small to be an edge ({e.Error.Code}), and kept sharp it would lie {Math.Abs(far) * (1 / Math.Cos((side.T1 - side.T0) / 2) - 1):G3} mm from the true offset"));
+            }
+        }
+        else
+        {
+            var (nearCurve, farCurve) = EndCurves(side, far, lift);
+            side.Near = MakeAlong(side, nearCurve, 0, lows[0], highs[0], low.NearVertex, high.NearVertex);
+            side.Far = MakeAlong(side, farCurve, 1, lows[^1], highs[^1], low.FarVertex, high.FarVertex);
+        }
 
         // The boundary: near (low to high), the high trim up, far back, the low trim down; reversed where the surface's
         // second parameter falls along the length

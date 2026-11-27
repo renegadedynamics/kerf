@@ -131,6 +131,61 @@ public static class ShapeFactory
             });
         }
 
+        /// <summary>
+        /// A degenerate edge: a point of space that is a line in a surface's parameters, as a cone's apex is, or a sphere's
+        /// pole, over <paramref name="range"/> of <paramref name="curve"/> on <paramref name="surface"/>, starting and
+        /// ending at <paramref name="vertex"/> (OCCT's <c>BRep_Builder::Degenerated</c>). It has no 3D curve; a face on the
+        /// surface whose boundary passes through such a point needs it to close its boundary in the surface's parameters.
+        /// The curve must map to the vertex's point all along the range: where a point of it strays further than
+        /// <paramref name="tolerance"/>, the edge's, it fails with <see cref="CurvesApart"/>.
+        /// </summary>
+        /// <exception cref="ArgumentException">A null curve, surface or vertex, a range that isn't finite and increasing,
+        /// or a tolerance that isn't positive.</exception>
+        public static Result<Edge> Degenerate(Vertex vertex, Curve2D curve, Surface surface, Interval range, double tolerance = Tolerances.Confusion)
+        {
+            KernelArgumentNullException.ThrowIfNull(curve);
+            KernelArgumentNullException.ThrowIfNull(surface);
+            MakerOutcome.NotNull(vertex, nameof(vertex));
+            if (!double.IsFinite(range.Min) || !double.IsFinite(range.Max) || range.Max <= range.Min)
+            {
+                throw new KernelArgumentException("An edge's range must be finite and increasing.", nameof(range));
+            }
+            if (!(tolerance > 0) || !double.IsFinite(tolerance))
+            {
+                throw new KernelArgumentException("An edge's tolerance must be a positive distance.", nameof(tolerance));
+            }
+            return Guarded(() =>
+            {
+                // The curve must be the point all along: the worst of 33 points along the range
+                Point3D at = vertex.Point;
+                double largest = 0;
+                for (int k = 0; k <= 32; k++)
+                {
+                    Point2D uv = curve.Evaluate(range.Min + (range.Max - range.Min) * k / 32);
+                    largest = Math.Max(largest, surface.Evaluate(uv.X, uv.Y).DistanceTo(at));
+                }
+                if (largest > tolerance)
+                {
+                    return Result<Edge>.Failure(Diagnostic.Error(CurvesApart, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The degenerate edge's curve on its surface strays {largest:G3} from its point, past its tolerance of {tolerance:G3}.")).WithValue("largest", largest));
+                }
+                var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+                Edge edge = new();
+                builder.MakeEdge(ref edge);
+                builder.UpdateEdge(edge, curve, surface, new Placement(), tolerance);
+                builder.Degenerated(edge, true);
+                Vertex first = vertex, last = vertex;
+                first.Orient(Orientation.Forward);
+                last.Orient(Orientation.Reversed);
+                builder.Add(edge, first);
+                builder.Add(edge, last);
+                builder.Range(edge, range.Min, range.Max);
+                builder.UpdateEdge(edge, tolerance);
+                edge.TShape()?.FreezeGraph();
+                return edge;
+            });
+        }
+
         /// <summary>The closed edge of a whole circle.</summary>
         public static Result<Edge> Circle(in Circle3D circle)
         {

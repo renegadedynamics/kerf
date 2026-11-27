@@ -343,7 +343,9 @@ public static class ModelingDiagnostics
     /// end's circle of curvature), and the two curve away from each other so that, moved as far as the taper needs, they no
     /// longer meet: the taper's sharp corner isn't defined there: <c>modeling.taper-corner-unmet</c>. The message names the
     /// corner (its point on the profile) and the face; the error's <see cref="DiagnosticValue.Bound"/> is how far along the
-    /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead.
+    /// extrusion they part, so a taper shorter than that may be built. Kerf doesn't round the corner instead unless asked:
+    /// with <see cref="TaperCorners.Rounded"/> (<see cref="Operations.ExtrudeOptions.TaperCorners"/>) such a corner is
+    /// rounded about its vertex, the true offset, and this isn't said.
     /// </summary>
     public static DiagnosticCode TaperCornerUnmet { get; } = new("modeling.taper-corner-unmet");
 
@@ -351,6 +353,10 @@ public static class ModelingDiagnostics
     /// A tapered extrusion can't be built because the kernel couldn't offset the profile's outline in its plane by as much
     /// as the taper needs (as for some of a font's letters, whose sides are B-splines): <c>modeling.taper-not-offset</c>. Kerf
     /// tapers a profile by offsetting its outline, so a straight extrusion needs none. The kernel's own diagnostics follow.
+    /// With <see cref="TaperCorners.Rounded"/> it also says a taper with rounded corners can't be built: a rounded wire whose
+    /// sides can't be ruled exactly (a rounded taper is never lofted), or one whose corner would be rounded at the far end by an
+    /// arc too small to be an edge while kept sharp it would lie further from the true offset than a tenth of the edges'
+    /// tolerance; its words say which, and that with sharp corners it may be built.
     /// </summary>
     public static DiagnosticCode TaperNotOffset { get; } = new("modeling.taper-not-offset");
 
