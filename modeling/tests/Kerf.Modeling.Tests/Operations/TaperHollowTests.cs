@@ -365,6 +365,28 @@ public class TaperHollowTests
     }
 
     [Fact]
+    public void A_meeting_whose_height_cannot_be_solved_says_it_is_sampled()
+    {
+        // The re-review: where the solve fails, the bound is the section's lowest sampled point, and the warning says so
+        var plate = Face.MakeRect(20, 12).MakeHoles([Wire.MakeCircle(2).Moved(new Location(new Point3D(6, 2.5, 0)))]);
+        TaperHollow.Seams.Value = new TaperHollow.TestSeams(Unsolved: true);
+        try
+        {
+            var made = Extrude([plate], 5, new ExtrudeOptions { Taper = 20 });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.TaperChangesShape);
+            Assert.True(warning.TryGetValue("sampled", out var spacing) && spacing > 0);
+            Assert.Contains("couldn't solve it exactly", warning.Message);
+            Assert.True(warning.TryGetValue(DiagnosticValue.Bound, out var bound));
+            Assert.InRange(bound, 2.0606080646, 2.0606080646 + spacing);
+        }
+        finally
+        {
+            TaperHollow.Seams.Value = null;
+        }
+    }
+
+    [Fact]
     public void A_shell_records_its_walls_as_the_tapers_and_its_inside_as_its_own()
     {
         // Rule B (the owner): the walls and caps the shell keeps are the taper's, carried; the inside, its walls and floor,

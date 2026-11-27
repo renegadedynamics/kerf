@@ -98,6 +98,48 @@ public class ShellRefereeTests
     }
 
     [Fact]
+    public void A_suspect_no_proof_settles_is_refused_though_others_are_proved_right()
+    {
+        // The re-review of b6afdc2b0: one suspect proved right waved through another no proof settled. The cheap measure
+        // biased 0.5, every point of the box's right shell is a suspect; the proofs clear those they settle, and those with
+        // x < 15 they can't settle, so the shell is refused as unconfirmed
+        var box = Solid.MakeBox(30, 20, 10);
+        var shelled = new Part(box).Hollow([Top(box)], -1, kind: Kind.Arc);
+        ShellReferee.Seams.Value = new ShellReferee.TestSeams(CheapBias: _ => 0.5);
+        try
+        {
+            Assert.Null(ShellReferee.Check(box, shelled, -1, JoinKind.Arc, [Top(box)], 1e-4));
+            ShellReferee.Seams.Value = new ShellReferee.TestSeams(CheapBias: _ => 0.5, Unprovable: p => p.X < 15);
+            var refused = ShellReferee.Check(box, shelled, -1, JoinKind.Arc, [Top(box)], 1e-4);
+            Assert.NotNull(refused);
+            Assert.Contains("couldn't be confirmed", refused!.Error.Message);
+        }
+        finally
+        {
+            ShellReferee.Seams.Value = null;
+        }
+    }
+
+    [Fact]
+    public void A_new_face_that_cannot_be_meshed_is_refused_as_unconfirmed()
+    {
+        // A face the check can't sample isn't passed: the box's inner walls and floor, their meshes forced to fail
+        var box = Solid.MakeBox(30, 20, 10);
+        var shelled = new Part(box).Hollow([Top(box)], -1, kind: Kind.Arc);
+        ShellReferee.Seams.Value = new ShellReferee.TestSeams(MeshFails: f => f.Center().X > 0.5 && f.Center().X < 29.5 && f.Center().Y > 0.5 && f.Center().Y < 19.5 && f.Center().Z < 9.9);
+        try
+        {
+            var refused = ShellReferee.Check(box, shelled, -1, JoinKind.Arc, [Top(box)], 1e-4);
+            Assert.NotNull(refused);
+            Assert.Contains("couldn't be meshed", refused!.Error.Message);
+        }
+        finally
+        {
+            ShellReferee.Seams.Value = null;
+        }
+    }
+
+    [Fact]
     public void A_shell_in_two_solids_is_refused()
     {
         var box = Solid.MakeBox(30, 20, 10);

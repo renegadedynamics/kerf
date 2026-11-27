@@ -47,9 +47,17 @@ internal static class ShellReferee
         var openingSurfaces = openings.Select(f => f.AsSurface()).ToList();
         // Each point measured off the thickness by more than the tolerance, with how far, paired with its point
         var suspects = new List<(double Off, Point3D At)>();
+        // Faces that couldn't be sampled at all (their mesh failed) and don't lie on the input: none of their points is
+        // known, which is no pass
+        var unsampled = 0;
         foreach (var face in shell.Faces())
         {
-            var points = Points(face);
+            if (Points(face) is not { } points)
+            {
+                if (Nearest(faces, rims, face.Center()) is not { } kept || kept.D > onInput + 2 * kept.Allowance)
+                    unsampled++;
+                continue;
+            }
             if (points.Count == 0)
                 continue;
             // The rim an opening leaves lies on its surface (within the opening inwards, carried on past it outwards)
@@ -63,26 +71,21 @@ internal static class ShellReferee
             if (measured.Count == 0 || measured.All(m => m.D <= onInput + 2 * m.Allowance))
                 continue;
             foreach (var (at, d, allowance, support) in measured)
-                if (support != OpeningEdge && Off(d, support, depth, join) - 2 * allowance is var off && off > tolerance)
+                if (support != OpeningEdge && Off(d + (Seams.Value?.CheapBias?.Invoke(at) ?? 0), support, depth, join) - 2 * allowance is var off && off > tolerance)
                     suspects.Add((off, at));
         }
         // A failure is said only as Kerf's proved distances find it: each suspect, worst first, measured again face by face.
-        // One that can't be proved (its measure failing, or nearest an opening's edge) is no pass: the next is tried, and if
-        // none is proved either way the shell is refused as unconfirmed
+        // One that no face's proof confirms (every measure failing, or the nearest an opening's edge) is no pass: the rest
+        // are tried, and if any stays unconfirmed the shell is refused as unconfirmed (the re-review of b6afdc2b0: one
+        // suspect proved right waved another through)
         var unconfirmed = 0;
         foreach (var (_, at) in suspects.OrderByDescending(s => s.Off))
         {
             (double D, double Allowance, SupportKind Support)? confirmed = null;
-            var failed = false;
             foreach (var f in faces)
-            {
-                var m = Proved(f.Face, at, rims);
-                if (m is null)
-                    failed = true;
-                else if (confirmed is not { } c || m.Value.D < c.D)
+                if (Proved(f.Face, at, rims) is { } m && (confirmed is not { } c || m.D < c.D))
                     confirmed = m;
-            }
-            if (failed || confirmed is not { } sure || sure.Support == OpeningEdge)
+            if (confirmed is not { } sure || sure.Support == OpeningEdge)
             {
                 unconfirmed++;
                 continue;
@@ -94,10 +97,13 @@ internal static class ShellReferee
                 $"a face it made has a point, at ({Formatting.Number(at.X)}, {Formatting.Number(at.Y)}, {Formatting.Number(at.Z)}), {Formatting.Number(offSure)} "
                 + $"{(sure.D < depth ? "nearer to" : "further from")} the solid's surface than the thickness, past the tolerance of {Formatting.Number(tolerance)}"));
         }
-        if (unconfirmed > 0 && unconfirmed == suspects.Count)
+        if (unconfirmed > 0)
             return Wrong(shell, thickness, suspects.Max(s => s.Off), string.Create(CultureInfo.InvariantCulture,
-                $"{unconfirmed} point{(unconfirmed == 1 ? "" : "s")} of the faces it made measured off the thickness, the furthest by "
-                + $"{Formatting.Number(suspects.Max(s => s.Off))}, and Kerf's proved distances couldn't confirm {(unconfirmed == 1 ? "it" : "any of them")} either way"));
+                $"{unconfirmed} of the {suspects.Count} point{(suspects.Count == 1 ? "" : "s")} of the faces it made that measured off the thickness, the "
+                + $"furthest by {Formatting.Number(suspects.Max(s => s.Off))}, couldn't be confirmed either way by Kerf's proved distances"));
+        if (unsampled > 0)
+            return Wrong(shell, thickness, double.NaN,
+                         $"{unsampled} face{(unsampled == 1 ? "" : "s")} it made couldn't be meshed to be measured, so the shell couldn't be confirmed");
         return null;
     }
 
@@ -159,8 +165,18 @@ internal static class ShellReferee
     }
 
     // Kerf's proved distance from a point to a face, with its allowance and what its nearest point lies on
+    /// <summary>
+    /// Ways a test forces the check's rarer paths, on its own flow only: a face whose mesh fails, a point no proof settles,
+    /// a bias on the cheap measure that makes right points suspects.
+    /// </summary>
+    internal sealed record TestSeams(Func<Face, bool>? MeshFails = null, Func<Point3D, bool>? Unprovable = null, Func<Point3D, double>? CheapBias = null);
+
+    internal static readonly AsyncLocal<TestSeams?> Seams = new();
+
     private static (double D, double Allowance, SupportKind Support)? Proved(Face face, Point3D p, IReadOnlyCollection<Shape>? openingRims = null)
     {
+        if (Seams.Value?.Unprovable?.Invoke(p) == true)
+            return null;
         var got = MeasureOperations.Distance(Vertex.Make(p), face);
         if (!got.TryGetValue(out var distance) || distance.Solutions.IsDefaultOrEmpty)
             return null;
@@ -199,12 +215,12 @@ internal static class ShellReferee
     // those in a triangle touching the face's boundary are classified, where a chord of a curved boundary can leave a point
     // past the face; one inside the mesh is inside the face. (A grid of the face's parameters needed every point classified,
     // and its classifications misled; a point projected onto a torus could fall past the face: the review of e7b02401d.)
-    private static List<Point3D> Points(Face face)
+    private static List<Point3D>? Points(Face face)
     {
         var size = Math.Max(1e-3, face.Bounds().Diagonal);
         var meshed = Kerf.Meshing.Mesher.Mesh(face, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05 * size, AngularDeflection = 0.5, Parallel = false });
-        if (!meshed.TryGetValue(out var mesh))
-            return [];
+        if (Seams.Value?.MeshFails?.Invoke(face) == true || !meshed.TryGetValue(out var mesh))
+            return null;
         var candidates = new List<(Point2D UV, bool ByBoundary)>();
         foreach (var faceMesh in mesh.Faces)
         {

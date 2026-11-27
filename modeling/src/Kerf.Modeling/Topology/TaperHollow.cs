@@ -35,6 +35,11 @@ namespace Kerf.Modeling;
 /// </remarks>
 internal static class TaperHollow
 {
+    /// <summary>A test's way to force the meeting's solve to fail, on its own flow only.</summary>
+    internal sealed record TestSeams(bool Unsolved = false);
+
+    internal static readonly AsyncLocal<TestSeams?> Seams = new();
+
     /// <summary>Why a taper built for a shell's wall couldn't be built exactly: the kernel's offset is used instead.</summary>
     internal sealed class NotExact(string why) : Exception(why);
 
@@ -283,7 +288,7 @@ internal static class TaperHollow
         // Each pair whose sides cross, the lowest point of their crossing along the extrusion
         var up = direction.Normalized();
         var origin = wires[0].Faces().Select(f => f.Center()).MinBy(c => (c - Point3D.Origin).Dot(up));
-        (int Wire, int Other, double Height)? first = null;
+        (int Wire, int Other, double Height, double? SampledTo)? first = null;
         for (int i = 1; i < wires.Count; i++)
             for (int j = 0; j < i; j++)
             {
@@ -297,15 +302,16 @@ internal static class TaperHollow
                 var lowest = points.MinBy(p => (p - origin).Dot(up));
                 // (the section's spacing: the longest step between its edges' samples)
                 var spacing = edges.Count == 0 ? 0 : edges.Max(e => e.Length) / 32;
-                var h = Lowest(SideFaces(wires[i], up), SideFaces(wires[j], up), lowest, up, origin, spacing) ?? (lowest - origin).Dot(up);
+                var solved = Seams.Value?.Unsolved == true ? null : Lowest(SideFaces(wires[i], up), SideFaces(wires[j], up), lowest, up, origin, spacing);
+                var h = solved ?? (lowest - origin).Dot(up);
                 if (first is not { } f || h < f.Height)
-                    first = (i, j, h);
+                    first = (i, j, h, solved is null ? spacing : null);
             }
         if (first is null && Math.Abs(cut.Volume - held) <= allowed)
             return null;
         // They take away less than their own volumes without crossing: one hole lies wholly in another, or outside
-        var (wire, other, height) = first ?? (1, 0, 0.0);
-        return outline.Meeting(wire, other, Math.Clamp(height / direction.Magnitude, 0, 1));
+        var (wire, other, height, sampledTo) = first ?? (1, 0, 0.0, null);
+        return outline.Meeting(wire, other, Math.Clamp(height / direction.Magnitude, 0, 1), sampledTo);
     }
 
     // A wire's solid's sides, without its caps

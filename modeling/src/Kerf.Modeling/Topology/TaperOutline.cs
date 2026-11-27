@@ -137,8 +137,13 @@ internal sealed partial class TaperOutline
         var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} is built as its outer outline's taper less its holes', "
                       + $"but {which}, moved by the taper, meets {met} {Number(along)} along, moved by {Number(meeting.Moved)}: past there the "
                       + "solid isn't the taper of the profile's outline, which would have changed shape, and the hole opens through the side. "
-                      + "A shorter extrusion, or a smaller taper, keeps them apart.";
+                      + "A shorter extrusion, or a smaller taper, keeps them apart."
+                      + (meeting.SampledTo is { } spacing
+                          ? $" Where they meet is read from the lowest of their crossing's sampled points, so it may be as much as {Number(spacing)} later: Kerf couldn't solve it exactly."
+                          : "");
         var warning = Diagnostic.Warning(ModelingDiagnostics.TaperChangesShape, message).WithValue(DiagnosticValue.Bound, along).WithShapes([(Shape)_profile]);
+        if (meeting.SampledTo is { } sampled)
+            warning = warning.WithValue("sampled", sampled);
         return _face is { } index ? warning.WithValue(FaceValue, index) : warning;
     }
 
@@ -146,14 +151,19 @@ internal sealed partial class TaperOutline
     /// The change of shape where wire <paramref name="i"/> meets another wire <paramref name="fraction"/> of the way along, in
     /// <see cref="FirstShapeChange"/>'s terms, its words as the taper's own.
     /// </summary>
-    internal ShapeChange Meeting(int i, int other, double fraction)
+    internal ShapeChange Meeting(int i, int other, double fraction, double? sampledTo = null)
     {
-        var why = other == 0 ? "meets the outer outline" : "meets another hole";
+        // Where the meeting's height couldn't be solved, it is the lowest sampled point of the sides' section, said so
+        var sampled = sampledTo is { } spacing
+            ? $" (where it is read from the lowest of the sides' crossing's sampled points, so it may be as much as {Number(spacing)} later: Kerf couldn't solve it exactly)"
+            : "";
+        var why = (other == 0 ? "meets the outer outline" : "meets another hole") + sampled;
         var sample = new Sample(Outcome.Changed, null, double.NaN, why, null);
         return new ShapeChange(i, fraction, ModelingDiagnostics.TaperChangesShape, $"has a hole that {why}", Failure(i, fraction, sample))
         {
             Moved = Math.Abs(_far[i] * fraction),
             Other = other,
+            SampledTo = sampledTo,
         };
     }
 
@@ -177,6 +187,9 @@ internal sealed partial class TaperOutline
 
         /// <summary>The wire it meets, where the change is two wires meeting.</summary>
         public int Other { get; init; }
+
+        /// <summary>Where the meeting's height is only sampled, the spacing it may be late by; null where it was solved.</summary>
+        public double? SampledTo { get; init; }
     }
 
     /// <inheritdoc cref="ShapeChange"/>
