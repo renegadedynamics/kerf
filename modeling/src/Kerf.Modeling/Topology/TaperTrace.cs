@@ -101,9 +101,9 @@ internal sealed partial class TaperOutline
     // ---- Where it changes shape ----
 
     // Each traced wire's change of shape, worked out once
-    private readonly Dictionary<int, (double Distance, string Why, (double X, double Y)? Parted)?> _changes = [];
+    private readonly Dictionary<int, (double Distance, string Why, (double X, double Y)? Parted, (double X, double Y)? Unsolved)?> _changes = [];
 
-    private (double Distance, string Why, (double X, double Y)? Parted)? TracedChangeKept(int i)
+    private (double Distance, string Why, (double X, double Y)? Parted, (double X, double Y)? Unsolved)? TracedChangeKept(int i)
     {
         if (!_changes.TryGetValue(i, out var change))
             _changes[i] = change = TracedChange(i);
@@ -117,7 +117,7 @@ internal sealed partial class TaperOutline
     /// Where wire <paramref name="i"/>, followed exactly to the far end, first changes shape: the distance moved there
     /// (of the far end's sign) and what happens; or null if it keeps its shape. Only for a wire <see cref="TraceOf"/> made.
     /// </summary>
-    private (double Distance, string Why, (double X, double Y)? Parted)? TracedChange(int i)
+    private (double Distance, string Why, (double X, double Y)? Parted, (double X, double Y)? Unsolved)? TracedChange(int i)
     {
         var trace = TraceOf(i)!;
         var far = _far[i];
@@ -141,7 +141,16 @@ internal sealed partial class TaperOutline
                     else
                         (clear, state) = (middle, at!);
                 }
-                return (hi, reason, corner is { } k ? PartedRunOn(trace, state, k) : null);
+                if (corner is not { } k)
+                    return (hi, reason, null, null);
+                // A corner's crossing that couldn't be solved is a lost corner only where the two offsets have truly
+                // parted; where they still meet, the solve failed, and that is said as Kerf's, not as the taper's
+                if (StillMeet(trace, state, k, hi, far))
+                {
+                    var vertex = trace.Corners[k].A.At(trace.Corners[k].A.EndParameter).P;
+                    return (hi, reason, null, (vertex.X, vertex.Y));
+                }
+                return (hi, reason, PartedRunOn(trace, state, k), null);
             }
             (clear, state) = (d, next!);
         }
@@ -161,6 +170,29 @@ internal sealed partial class TaperOutline
         var vertex = a.At(a.EndParameter).P;
         return (vertex.X, vertex.Y);
     }
+
+    // Whether corner k's two offsets, carried on as far as they need, still meet a step past `lost`, where their crossing
+    // couldn't be solved, followed from where it was at the last state kept: their nearest points (Levenberg and
+    // Marquardt's, from that crossing) within the tolerance a meeting is judged by. Two offsets that have truly parted
+    // move apart as fast as they move (the 4's line and circle by twice the move), so a step past the distance they part
+    // at, a sixty-fourth of the far end's, they lie well apart
+    private static bool StillMeet(Traced trace, TraceState clear, int k, double lost, double far)
+    {
+        var corner = trace.Corners[k];
+        var (a, b) = (corner.A, corner.B);
+        static (double Lo, double Hi) Reach(Side side) => side.Kind == SideKind.Arc
+            ? (side.T0 - 2 * Math.PI, side.T1 + 2 * Math.PI)
+            : (side.T0 - Math.Max(1, side.T1 - side.T0), side.T1 + Math.Max(1, side.T1 - side.T0));
+        var past = lost + far / MitredOutline.Steps;
+        var (_, _, gap) = Nearest(a, b, past, Reach(a), Reach(b), clear.U[k], clear.W[k]);
+        return gap <= 1e-10 * trace.Size;
+    }
+
+    /// <summary>
+    /// For tests only: a corner whose crossing is to be taken as unsolved at a distance, so the words for a solve that
+    /// fails where the offsets still meet can be tested (no outline probed makes the solve fail where they meet).
+    /// </summary>
+    internal static readonly AsyncLocal<Func<int, double, bool>?> UnsolvedForTests = new();
 
     // A corner whose sides' offsets stop meeting
     private sealed class CornerLost(int corner) : Exception
@@ -196,6 +228,8 @@ internal sealed partial class TaperOutline
             var corner = trace.Corners[k];
             try
             {
+                if (UnsolvedForTests.Value is { } unsolved && !corner.Smooth && unsolved(k, s))
+                    throw new RuledFailure("a corner's crossing didn't converge (a test's)");
                 (u[k], w[k]) = corner.Smooth ? (corner.A.EndParameter, corner.B.StartParameter) : Cross(corner, from.U[k], from.W[k], s, from.S);
             }
             catch (RuledFailure)
@@ -418,16 +452,31 @@ internal sealed partial class TaperOutline
         var (ra, rb) = (ranges[g.Side], ranges[h.Side]);
         var (ta, tb) = NearestAlong(g.P, g.Q, h.P, h.Q);
         // Two neighbours leaving their corner within a small angle of each other (a font's Béziers meet their lines at a
-        // fraction of a degree) lie within the tolerance of each other for a while beside it, so a meeting of neighbours
-        // counts only away from their corner, by a ten-thousandth of the part's size
-        var near = 1e-4 * trace.Size;
+        // fraction of a degree) lie within the tolerance of each other for a way beside it, so a meeting found along that
+        // way is their corner, not a meeting. It is that way where every point of the one between the corner and the
+        // meeting lies within the tolerance of the other; neighbours that part and come back together (a curve hovering
+        // over the line it leaves, its offset drawn down onto the line's) meet truly however near their corner. (A fixed
+        // allowance beside the corner, a ten-thousandth of the part's size, missed such a meeting 0.03 mm from the corner
+        // of a part a metre long)
+        bool CornerContact(Side first, Side second, (double Lo, double Hi) range, double atCorner, double onSecond, double meeting, double meetingOnSecond)
+        {
+            const int samples = 16;
+            for (int j = 1; j < samples; j++)
+            {
+                var t = j / (double)samples;
+                var u = atCorner + t * (meeting - atCorner);
+                var (_, _, gap) = Nearest(first, second, s, (u, u), range, u, onSecond + t * (meetingOnSecond - onSecond));
+                if (gap > 2 * tolerance)
+                    return false;
+            }
+            return true;
+        }
         bool Counts(double u, double w)
         {
-            var meet = a.Offset(u, s).O;
-            // Not the corner two neighbours share
-            if ((g.Side + 1) % n == h.Side && (meet - a.Offset(state.U[g.Side], s).O).Length <= near)
+            // Not the corner two neighbours share, nor the way beside it they lie together
+            if ((g.Side + 1) % n == h.Side && CornerContact(a, b, rb, state.U[g.Side], state.W[g.Side], u, w))
                 return false;
-            if ((h.Side + 1) % n == g.Side && (meet - b.Offset(state.U[h.Side], s).O).Length <= near)
+            if ((h.Side + 1) % n == g.Side && CornerContact(b, a, ra, state.U[h.Side], state.W[h.Side], w, u))
                 return false;
             // Nor a piece meeting itself at one point
             return g.Side != h.Side || Math.Abs(u - w) > 1e-7 * Math.Max(1, ra.Hi - ra.Lo);

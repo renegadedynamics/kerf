@@ -16,7 +16,7 @@
   outline, or that a wire it couldn't rule has a loft fallback whose far wire the kernel couldn't offset.
 - **A free-form side's offset folds where a convex stretch is drawn in past its radius of curvature, and is said there;
   one moved out doesn't fold** (decision 3218). The fold guard had the sign the other way round, so the blob slanted
-  (−2, 3, 4) widening 15° was lofted and warned 7.9e-3 mm off for a fold it hasn't. **Behavior changes:** that blob, and
+  (−2, 3, 4) widening 15° was lofted and warned 7.9e-3 mm off for a fold it hasn't. **Behaviour changes:** that blob, and
   it widening 17° to 30°, are ruled clean; the blob narrowing 15° over 6 fails `modeling.taper-changes-shape` 4.50492
   along, where its tightest convex stretch folds; Liberation Sans's t and f widening fail where their concave stretches
   fold (0.3268 and 0.3500 out). Bounds the kernel's offset found by their corners are the same, now said as the fold
@@ -28,7 +28,7 @@
 - **New: `ModelingDiagnostics.TaperCornerUnmet`, `modeling.taper-corner-unmet`** (decision 3216): a corner the taper
   opens out, whose two sides, carried on past their ends along their circles of curvature, curve away from each other
   and stop meeting, so the taper has no sharp corner there. Its words name the corner (its point on the profile) and the
-  face, with the value `face` from an `Extrude`; its `bound` is the length along at which they part. **Behavior
+  face, with the value `face` from an `Extrude`; its `bound` is the length along at which they part. **Behaviour
   changes:** Liberation Sans's p, y and 4 at 0.5° to 2° over 1, refused `taper-not-offset` before, are refused so (each
   at one sharp corner where a line meets a Bézier whose end curves tightly away: the 4 at 1° over 1 0.0586 along, moved
   1 micron); the y at 0.5° over 1 is still built, as its corner parts past the far end. Where Kerf's outline of lines

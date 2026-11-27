@@ -373,4 +373,71 @@ public class TaperRunOnTests
         // until each is within a quarter of it
         TaperRuledTests.Ruled(Letter("e"), 1, -20, 8e-8);
     }
+
+    // ---- A corner's solve that fails where its sides still meet, and neighbours meeting beside their corner ----
+
+    [Fact]
+    public void A_corner_whose_crossing_cant_be_solved_where_its_sides_still_meet_is_said_as_kerfs_failure()
+    {
+        // No outline probed makes the corner's solve fail where its offsets still meet (Newton's method, its step halved
+        // thirty times, settles wherever a crossing lies near the one before), so the failure is forced, past halfway, at
+        // the run-on square's first corner, which its sides' offsets go on meeting at. It must not be said as the corner's
+        // sides parting (taper-corner-unmet, with an early bound) nor as a change of shape: Kerf couldn't follow the outline
+        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-10, 10), P(-10, 0)), Edge.MakeLine(P(-10, 0), P(0, 0)),
+                                        Edge.MakeBezier(P(0, 0), P(6, 2), P(10, 6), P(10, 10)), Edge.MakeLine(P(10, 10), P(-10, 10))]));
+        var far = 4 * Math.Tan(10 * Math.PI / 180);
+        TaperOutline.UnsolvedForTests.Value = (k, s) => k == 1 && Math.Abs(s) > far / 2;
+        Result<Part> result;
+        try
+        {
+            result = Tapered(face, 4, -10);
+        }
+        finally
+        {
+            TaperOutline.UnsolvedForTests.Value = null;
+        }
+        Assert.False(result.IsSuccess, "the taper was built");
+        Assert.Equal(ModelingDiagnostics.TaperNotOffset, result.Error!.Code);
+        Assert.Matches(@"Kerf couldn't follow the outline at the corner at \((-?[0-9.E-]+), 0, 0\) of face 0's outline, 2 along", result.Error.Message);
+        Assert.Contains("though they still meet there", result.Error.Message);
+        Assert.False(result.Error.TryGetValue(DiagnosticValue.Bound, out _));
+        // and unforced, the same taper is ruled clean
+        TaperRuledTests.Ruled(face, 4, -10, 8e-8);
+    }
+
+    [Fact]
+    public void Neighbours_meeting_beside_their_corner_on_a_large_part_are_a_change_of_shape()
+    {
+        // A strip a metre long and 0.02 thick, its right end a line meeting a Bézier that rises at 60° and turns back to
+        // hover over the line, 0.00222 above it at its lowest, 0.049 from the corner, before rising to the strip's top.
+        // Drawn in, the Bézier's offset comes down onto the line's: they meet where each has moved half the lowest
+        // height, worked out here on the Bézier by golden sections, before its tightest turn (radius 0.0016) folds. The
+        // neighbours' corner was once allowed a ten-thousandth of the part's size, 0.1 mm here, inside which this
+        // meeting 0.049 from it fell
+        var hover = new[] { P(0, 0), P(0.006, 0.0104), P(-0.02, 0.0005), P(-0.06, 0.0025) };
+        var face = Face.Make(Wire.Make([Edge.MakeLine(P(-1000, 0), P(0, 0)), Edge.MakeBezier(hover[0], hover[1], hover[2], hover[3]),
+                                        Edge.MakeBezier(P(-0.06, 0.0025), P(-0.08, 0.003), P(-0.12, 0.02), P(-0.15, 0.02)),
+                                        Edge.MakeLine(P(-0.15, 0.02), P(-1000, 0.02)), Edge.MakeLine(P(-1000, 0.02), P(-1000, 0))]));
+        double Height(double t)
+        {
+            var m = 1 - t;
+            return m * m * m * hover[0].Y + 3 * m * m * t * hover[1].Y + 3 * m * t * t * hover[2].Y + t * t * t * hover[3].Y;
+        }
+        double lo = 0.3, hi = 1;
+        for (int k = 0; k < 200; k++)
+        {
+            var (m1, m2) = (lo + (hi - lo) * 0.381966, lo + (hi - lo) * 0.618034);
+            if (Height(m1) < Height(m2)) hi = m2; else lo = m1;
+        }
+        var lowest = Height((lo + hi) / 2);
+        Assert.InRange(lowest, 0.00222, 0.00223);
+        var result = Tapered(face, 0.05, 10);
+        Assert.False(result.IsSuccess, "the taper was built");
+        Assert.Equal(ModelingDiagnostics.TaperChangesShape, result.Error!.Code);
+        Assert.True(result.Error.Message.Contains("meets itself"), result.Error.Message);
+        Assert.True(result.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
+        // (a meeting is the two within 1e-10 of the part's size, here 1e-7 mm, so it is found that much short, halved)
+        var slope = Math.Tan(10 * Math.PI / 180);
+        Assert.InRange(lowest / 2 / slope - bound, 0, 1e-10 * 1000.2 / (2 * slope) + 1e-12);
+    }
 }

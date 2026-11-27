@@ -246,7 +246,9 @@ would shrink away, a free-form side's offset would fold (a convex stretch drawn 
 concave one moved out past its), or two parts of the outline would touch (a slot or gap closing, or a narrow neck drawn
 in until the outline would pinch into two); with `modeling.taper-corner-unmet`, naming the corner and the face, where
 two sides carried on past their ends curve away from each other and stop meeting (two arcs meeting at a neck, drawn in,
-or a tight curve turning back from a line at a sharp corner); where the outline can't be followed, with
+or a tight curve turning back from a line at a sharp corner); a sharp corner that nearly turns back (about 117° to 162°)
+beside a tightly curving side is refused this way almost at once, after a move of a few microns, so Liberation Sans's p,
+y and 4 are refused at a taper of a degree (the p and the 4 at half a degree); where the outline can't be followed, with
 `modeling.taper-not-offset`; and where the solid built can't be confirmed as the taper, with `modeling.taper-inexact`,
 carrying the whole solid to look at and its volume and the taper's as the values `volume` and `expected`. Sides that are
 planes, cylinders or cones along the face's normal are drafted; any others are ruled exactly, each edge joined point for

@@ -160,6 +160,11 @@ internal sealed partial class TaperOutline
                     (firstAt, first) = (fraction, Unmet(i, fraction, corner));
                     continue;
                 }
+                if (change.Unsolved is { } stuck && fraction < firstAt)
+                {
+                    (firstAt, first) = (fraction, Unsolved(i, fraction, stuck));
+                    continue;
+                }
             }
             // A wire whose sides can't be read exactly: judged by the kernel's offset, as before
             else if (At(i, MostPieces).Outcome == Outcome.Same)
@@ -620,6 +625,24 @@ internal sealed partial class TaperOutline
         var error = Diagnostic.Error(ModelingDiagnostics.TaperCornerUnmet, message)
                               .WithValue(DiagnosticValue.Bound, along)
                               .WithShapes([(Shape)_profile]);
+        if (_face is { } index)
+            error = error.WithValue(FaceValue, index);
+        return Failures.Failed([error]);
+    }
+
+    // The failure for a corner whose crossing Kerf couldn't solve though its sides' offsets still meet there: not a change
+    // of the taper's shape, so no bound, and said as Kerf's failure
+    private ModelingException Unsolved(int i, double fraction, (double X, double Y) corner)
+    {
+        var at = _plane.FromLocalCoords(new Point3D(corner.X, corner.Y, 0));
+        var which = _wires.Count == 1 ? "outline" : i == 0 ? "outer outline"
+                    : _wires.Count == 2 ? "hole" : $"hole {i} of {_wires.Count - 1}";
+        var whose = _face is { } f ? $"face {f}'s" : "the profile's";
+        var message = $"The tapered extrusion of {Number(_taper)}° over {Number(Length)} can't be built: Kerf couldn't follow the outline at "
+                      + $"the corner at ({Number(at.X)}, {Number(at.Y)}, {Number(at.Z)}) of {whose} {which}, {Number(fraction * Length)} along: "
+                      + "the crossing of its two sides' offsets couldn't be solved, though they still meet there. This is Kerf's failure, not a "
+                      + "change in the taper's shape; a straight extrusion needs no offset.";
+        var error = Diagnostic.Error(ModelingDiagnostics.TaperNotOffset, message).WithShapes([(Shape)_profile]);
         if (_face is { } index)
             error = error.WithValue(FaceValue, index);
         return Failures.Failed([error]);
