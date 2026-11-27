@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Kerf.Modeling;
 
 /// <summary>
@@ -31,8 +29,8 @@ internal sealed partial class TaperOutline
     /// </summary>
     internal sealed record Rounding(IReadOnlyList<Point3D> At);
 
-    // The shortest arc a round may have at the far end and be built (ten times the edges' tolerance)
-    private const double MostUnbuiltRound = 10 * EdgeTolerance;
+    // The furthest a corner kept sharp may lie from its round at the far end: the edges' tolerance
+    private const double MostSharpReach = EdgeTolerance;
 
     // Each wire's corners rounded, corner k being where side k of SidesOf ends; null for a wire with none, which is then
     // tapered exactly as with sharp corners
@@ -69,20 +67,59 @@ internal sealed partial class TaperOutline
             var vertex = a.At(a.EndParameter).P;
             if (chosen.Count > 0 && !chosen.Any(p => (p - vertex).Length <= Constants.Tolerance))
                 continue;
-            // A round too small to be an edge at the far end (its arc shorter than ten times the edges' tolerance) isn't
-            // made: turning a quarter turn or less, the sharp corner lies within |s|·(sec(φ/2) − 1), under 2.5e-7 mm, of it;
-            // turning more, the sharp corner reaches further from it than the tolerance, so it is refused
-            var turn = Math.Acos(Math.Clamp(na.Dot(nb), -1, 1));
-            if (Math.Abs(far) * turn < MostUnbuiltRound)
-            {
-                if (turn <= Math.PI / 2)
-                    continue;
-                throw new RuledFailure(string.Create(CultureInfo.InvariantCulture,
-                    $"a corner turning {turn * 180 / Math.PI:G4}° would be rounded by an arc only {Math.Abs(far) * turn:G3} mm long at the far end, too small to be built"));
-            }
+            // A corner whose sharp corner lies within the edges' tolerance of its round at the far end, |s|·(sec(φ/2) − 1) from
+            // it, is kept sharp: there the two are one to that tolerance, and the round may be too small to build (decision
+            // 3227). Otherwise it is rounded; where its round is then too small to be built, the taper is refused (BuildSide),
+            // never built sharp further from the true offset than the tolerance
+            var turn = Math.Abs(Math.Atan2(na.Cross(nb), na.Dot(nb)));
+            var reach = Math.Abs(far) * (1 / Math.Cos(turn / 2) - 1);
+            if (!(reach > MostSharpReach))
+                continue;
             rounds[k] = any = true;
         }
         return any ? rounds : null;
+    }
+
+    /// <summary>
+    /// For a rounded wire of lines and arcs ruled along the profile's normal (decision 3229): how far the corners and joins of
+    /// its solid's far cap lie from the outline's there, worked out by hand (<see cref="MitredOutline"/>), or null where the
+    /// cap isn't that outline (another count of corners, or another area) or the wire isn't such a one, and the referee
+    /// measures it. Its sides are planes and cones built in closed form, each checked on its surface as it was made, trimmed
+    /// where their offsets cross exactly; so, as a drafted taper is (<see cref="FarEndWrong"/>), a solid valid between the
+    /// profile and a far cap with the outline's corners and area is the taper.
+    /// </summary>
+    internal Deviation? RoundedFarEnd(int i, RuledPieces pieces)
+    {
+        if (!RoundedWire(i) || _mitred[i] is not { } mitred)
+            return null;
+        var (dx, dy, dz) = (Dot(_direction, _plane.XDir), Dot(_direction, _plane.YDir), Dot(_direction, _plane.ZDir));
+        if (!(Math.Abs(dx) <= 1e-12 * Math.Abs(dz) && Math.Abs(dy) <= 1e-12 * Math.Abs(dz)))
+            return null;
+        var (points, area) = mitred.At(_far[i]);
+        var cap = (Face)pieces.FarCap;
+        var corners = cap.Vertices().Select(v => _plane.ToLocalCoords(v.Point)).ToList();
+        if (corners.Count != points.Count)
+            return null;
+        if (!(Math.Abs(cap.Area - area) <= 1e-9 * Math.Abs(area) + _perimeters[i] * Constants.Tolerance / 100))
+            return null;
+        double most = 0;
+        foreach (var (x, y) in points)
+            most = Math.Max(most, corners.Min(c => Math.Sqrt(Sq(c.X - x, c.Y - y))));
+        return most <= EdgeTolerance ? new Deviation(most, most, 1) : null;
+    }
+
+    // The vertices of wire i's rounded corners, in the profile's plane
+    private List<(double X, double Y)> RoundPoints(int i, bool[] rounds)
+    {
+        var sides = SidesOf(_wires[i]);
+        var points = new List<(double X, double Y)>();
+        for (int k = 0; k < sides.Count; k++)
+            if (rounds[k])
+            {
+                var p = sides[k].At(sides[k].EndParameter).P;
+                points.Add((p.X, p.Y));
+            }
+        return points;
     }
 
     // Wire i's sides as the taper follows and rules them: SidesOf's, with a round after each side whose corner is rounded

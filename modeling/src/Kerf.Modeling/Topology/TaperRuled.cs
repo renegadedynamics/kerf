@@ -1229,7 +1229,17 @@ internal sealed partial class TaperOutline
             Curve3D arc = side.Surface is ConicalSurface
                 ? new CircleCurve3D(new Frame3D(new Point3D(frame.Location.X + lift.X, frame.Location.Y + lift.Y, lift.Z), frame.Direction, frame.XDirection), side.Away * far)
                 : ((BSplineSurface)side.Surface!).VIso(1);
-            side.Far = MakeAlong(side, arc, 1, lows[^1], highs[^1], low.FarVertex, high.FarVertex);
+            try
+            {
+                side.Far = MakeAlong(side, arc, 1, lows[^1], highs[^1], low.FarVertex, high.FarVertex);
+            }
+            // An arc of a radius near the edges' tolerance can't be an edge (a spike's tip turning 177° rounded at 4.1e-8
+            // mm wasn't; at 5.5e-8 it was): said so, as its corner kept sharp would lie past the tolerance from it
+            catch (ModelingException e)
+            {
+                throw new RuledFailure(string.Create(CultureInfo.InvariantCulture,
+                    $"a corner turning {(side.T1 - side.T0) * 180 / Math.PI:G4}° would be rounded at the far end by an arc of radius only {Math.Abs(far):G3} mm, too small to be an edge ({e.Error.Code}), and kept sharp it would lie {Math.Abs(far) * (1 / Math.Cos((side.T1 - side.T0) / 2) - 1):G3} mm from the true offset"));
+            }
         }
         else
         {

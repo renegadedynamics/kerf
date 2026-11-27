@@ -183,7 +183,7 @@ public static partial class Operations
             throw new ArgumentException("A direction is needed to extrude a non-planar face.", nameof(options));
 
         // The corners a taper rounds, the vertices named checked against the faces (decision 3226)
-        var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners, faces);
+        var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners.IsDefault ? [] : options.RoundedCorners, faces);
         var newSolids = new List<Shape>();
         for (int i = 0; i < faces.Count; i++)
         {

@@ -353,6 +353,10 @@ public static class ModelingDiagnostics
     /// A tapered extrusion can't be built because the kernel couldn't offset the profile's outline in its plane by as much
     /// as the taper needs (as for some of a font's letters, whose sides are B-splines): <c>modeling.taper-not-offset</c>. Kerf
     /// tapers a profile by offsetting its outline, so a straight extrusion needs none. The kernel's own diagnostics follow.
+    /// With <see cref="TaperCorners.Rounded"/> it also says a taper with rounded corners can't be built: a rounded wire whose
+    /// sides can't be ruled exactly (a rounded taper is never lofted), or one whose corner would be rounded at the far end by an
+    /// arc too small to be an edge while kept sharp it would lie further from the true offset than a tenth of the edges'
+    /// tolerance; its words say which, and that with sharp corners it may be built.
     /// </summary>
     public static DiagnosticCode TaperNotOffset { get; } = new("modeling.taper-not-offset");
 

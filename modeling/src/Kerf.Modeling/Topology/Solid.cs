@@ -634,7 +634,11 @@ public static partial class SolidExtensions
                     // (a solid after one that can't be confirmed is made only so the whole solid can be carried)
                     if (unconfirmed is not null)
                         continue;
-                    var (measured, why2) = outline.Measure(i, loft, trimmed: ruled[i] is not null);
+                    // (a rounded wire of lines and arcs, its sides planes and cones in closed form, by its far end, as a draft is:
+                    // decision 3229)
+                    var (measured, why2) = ruled[i] is { } pieces2 && outline.RoundedFarEnd(i, pieces2) is { } exactly
+                        ? (exactly, "")
+                        : outline.Measure(i, loft, trimmed: ruled[i] is not null);
                     var volumeError = (made - expected) / Math.Abs(expected);
                     var noun = ruled[i] is null ? "loft" : "ruled solid";
                     if (folds)

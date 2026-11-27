@@ -251,8 +251,9 @@ public class TaperRoundedTests
 
     // A representative third of the K3e corpus (the K3c review's sweep, the spike's and K3d's adversarial cases, K3e's own),
     // each as 4bd14d67c built or refused it, before rounded corners: the volume it held, or the code and bound it was refused
-    // with. The whole corpus, 556 tapers, gave the same results, codes, bounds and words (but the corner-unmet's) to the bit
-    // on this branch (its report); here each within 1e-12, as a platform's sine may differ in its last place
+    // with. The whole corpus, 557 tapers, gave the same results, codes, bounds and words (but the corner-unmet's) to the bit
+    // on one machine (the branch's report); here volumes within 1e-9 of themselves and bounds within 1e-9 of the length, as
+    // the platforms' mathematics libraries differ in their last places and the trace's stopping decisions may follow them
     [Theory]
     [InlineData("O", 1, 1, 16.629279946084957, null)]
     [InlineData("D", 1, 0.75, 16.795963846465376, null)]
@@ -302,13 +303,13 @@ public class TaperRoundedTests
             if (refused is null)
             {
                 Assert.True(made.IsSuccess, made.Error?.Message);
-                Assert.Equal(figure, made.Value.Volume, 1e-12 * figure);
+                Assert.Equal(figure, made.Value.Volume, 1e-9 * figure);
                 continue;
             }
             Assert.False(made.IsSuccess);
             Assert.Equal(refused, made.Error!.Code.ToString());
             Assert.True(made.Error.TryGetValue(DiagnosticValue.Bound, out var bound));
-            Assert.Equal(figure, bound, 1e-12 * figure);
+            Assert.Equal(figure, bound, 1e-9 * length);
         }
     }
 
@@ -554,6 +555,15 @@ public class TaperRoundedTests
     }
 
     [Fact]
+    public void A_default_array_of_vertices_rounds_every_corner()
+    {
+        var square = Face.MakeRect(10, 10);
+        var made = Extrude([square], 2, new ExtrudeOptions { Taper = -10, TaperCorners = TaperCorners.Rounded, RoundedCorners = default });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(4, Rounds(made.Value).Count);
+    }
+
+    [Fact]
     public void The_shorthand_rounds_as_the_option_does()
     {
         var square = Face.MakeRect(10, 10);
@@ -561,15 +571,55 @@ public class TaperRoundedTests
         Assert.Equal(Built(square, 2, -10).Volume, made.Volume);
     }
 
-    [Fact]
-    public void A_round_too_small_to_build_is_refused_where_its_sharp_corner_would_stray()
+    // The square's corners as the cap at its far end has them, each's distance from the profile's boundary against the move
+    private static double FurthestCorner(Part part, Face profile, double far)
     {
-        // A taper of 1e-6° over 1 moves the outline 1.7e-8: a corner turning more than a quarter turn would be rounded by an
-        // arc under a micron at the far end, too small to be an edge, and its sharp corner further from it than the tolerance
-        var made = Tapered(Letter("p"), 1, 1e-6);
+        var boundary = Compound.Make(profile.Wires().Select(w => (Shape)w));
+        var top = part.Faces().Where(f => f.GeomType == GeomType.Plane).MaxBy(f => f.Center().Z);
+        return top.Vertices().Max(v => Math.Abs(boundary.DistanceTo(new Point3D(v.X, v.Y, 0)) - Math.Abs(far)));
+    }
+
+    [Theory]
+    [InlineData(0.99, 0)]
+    [InlineData(1.01, 4)]
+    public void A_round_is_kept_sharp_only_where_its_sharp_corner_is_within_the_tolerance_of_it(double times, int rounds)
+    {
+        // A square widened by s: its sharp corner lies s·(sec 45° − 1) from its round, which is the edges' tolerance, 1e-7,
+        // at s = 2.41421e-7 (a taper of 1.38324e-5° over 1). Just short of it the corners are kept sharp, within the
+        // tolerance of the true offset; just past it they are rounded, on it (decision 3227)
+        var square = Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)]));
+        var limit = 1e-7 / (Math.Sqrt(2) - 1);
+        var far = times * limit;
+        var part = Built(square, 1, -Math.Atan(far) * 180 / Math.PI);
+        Assert.Equal(rounds, Rounds(part).Count);
+        Assert.InRange(FurthestCorner(part, square, far), 0, rounds == 0 ? 1e-7 : 1e-12);
+        Assert.InRange(FurthestFromTrueOffset(part, square, new Vector3D(0, 0, 1), -Math.Atan(far) * 180 / Math.PI), 0, 1e-7);
+    }
+
+    [Fact]
+    public void A_square_widened_by_a_hundred_thousandth_of_a_degree_is_rounded()
+    {
+        // The review's: widened −3.644e-5° over 1 its corners were kept sharp, 2.634e-7 mm off the true offset, and said
+        // nothing; its rounds, of radius 6.36e-7 at the far end, are built
+        var square = Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)]));
+        var part = Built(square, 1, -3.644e-5);
+        Assert.Equal(4, Rounds(part).Count);
+        Assert.InRange(FurthestCorner(part, square, Math.Tan(3.644e-5 * Math.PI / 180)), 0, 1e-12);
+    }
+
+    [Fact]
+    public void A_round_too_small_to_be_an_edge_is_refused_where_its_sharp_corner_would_stray()
+    {
+        // A spike's tip turning 177° widened 1e-6° over 1: its sharp corner would lie 6.9e-7 mm from its round, past the
+        // tolerance, and the round, of radius 1.75e-8 at the far end, can't be an edge; so the taper is refused, saying so
+        var spike = Face.Make(Wire.Make([Edge.MakeBezier(P(-5, 0), P(-2, 3), P(-0.05, 8), P(0, 10)),
+                                         Edge.MakeBezier(P(0, 10), P(0.05, 8), P(2, 3), P(5, 0)), Edge.MakeLine(P(5, 0), P(-5, 0))]));
+        var made = Tapered(spike, 1, -1e-6);
         Assert.Equal(ModelingDiagnostics.TaperNotOffset, made.Error!.Code);
-        Assert.Contains("too small to be built", made.Error.Message);
+        Assert.Contains("too small to be an edge", made.Error.Message);
         Assert.Contains("TaperCorners.Sharp", made.Error.Message);
+        // The p at that taper keeps its corners sharp, each within the tolerance of its round, and is built
+        Built(Letter("p"), 1, 1e-6);
     }
 
     // ---- Its record ----
@@ -596,6 +646,27 @@ public class TaperRoundedTests
     }
 
     // ---- Shells ----
+
+    [Theory]
+    [InlineData(0.3, Kind.Arc)]
+    [InlineData(0.3, Kind.Intersection)]
+    [InlineData(-0.3, Kind.Arc)]
+    [InlineData(-0.3, Kind.Intersection)]
+    public void A_rounded_taper_offset_whole_is_checked_and_where_it_fails_says_the_kernel_cant_move_a_cone_at_its_apex(double thickness, Kind kind)
+    {
+        // Offset whole, a rounded taper is the kernel's offset's, which mostly fails at each round's apex with either join,
+        // as at a cone's, and sometimes builds (decision 3228): what it builds is checked as a shell is (decision 3225),
+        // and a failure says why, not that another join may work. The review's square at (0, 0) to (10, 10), and centred
+        foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
+        {
+            var part = Built(square, 5, -10);
+            var offset = Offset(part, thickness, new OffsetOptions { Kind = kind });
+            if (offset.IsSuccess)
+                continue;
+            Assert.Contains("can't move a cone at its apex with either join", offset.Error!.Message);
+            Assert.DoesNotContain("another kind of join may work", offset.Error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     [Theory]
     [InlineData(Kind.Intersection)]

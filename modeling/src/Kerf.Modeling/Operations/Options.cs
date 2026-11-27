@@ -88,9 +88,11 @@ public static partial class Operations
         public TaperCorners TaperCorners { get; init; }
 
         /// <summary>
-        /// With <see cref="TaperCorners"/> rounded, the profile's vertices whose corners are rounded; empty (the default),
-        /// every corner the taper opens out. A vertex is matched by its point, within Kerf.Modeling's tolerance. One that
-        /// isn't a vertex of a face extruded is refused, as is a list given with sharp corners, which would round nothing.
+        /// With <see cref="TaperCorners"/> rounded, the profile's vertices whose corners are rounded; empty (the default, or
+        /// a default array), every corner the taper opens out. A vertex is matched by its point, within Kerf.Modeling's
+        /// tolerance. A vertex named at a corner the taper closes (a convex corner narrowing, a concave one widening) stays
+        /// sharp, as the true offset is sharp there. One that isn't a vertex of a face extruded is refused, as is a list given
+        /// with sharp corners, which would round nothing.
         /// </summary>
         public ImmutableArray<Vertex> RoundedCorners { get; init; } = [];
 

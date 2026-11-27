@@ -86,9 +86,10 @@ internal sealed partial class TaperOutline
         // A wire with corners rounded is followed exactly as any wire that isn't of lines and arcs alone, its rounds among
         // its sides (decision 3226); one with none is tapered exactly as with sharp corners
         _rounds = rounding is null ? new bool[]?[n] : RoundsFor(rounding);
+        // (a wire of lines and arcs keeps its closed form, its rounds arcs of no radius among its sides)
         for (int i = 0; i < n; i++)
-            if (_rounds[i] is not null)
-                _mitred[i] = null;
+            if (_rounds[i] is { } rounds)
+                _mitred[i] = _mitred[i]?.WithRounds(RoundPoints(i, rounds));
         (_corners, _areas, _quadratic, _perimeters) = (new int[n], new double[n], new bool[n], new double[n]);
         for (int i = 0; i < n; i++)
         {
