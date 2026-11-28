@@ -154,8 +154,11 @@ internal static partial class PairNearest
     // The limit's contract, which every search here relies on: no greater than either shape's boundary's distance from the
     // other. A box that slopes all across is set aside unbounded, as its pairs' nearest is on a boundary, measured apart
     // and no nearer than the limit; so the least a search proved (Outcome.Searched, decision 11403) and its proof hold only
-    // where the contract does. Checked where it can be cheaply, in debug builds: the boundary's distance is no more than
-    // any two vertices' (DistanceShapeShape measures those first), within the tolerance a distance is kept to
+    // where the contract does. The limit is the least distance found so far, which can be further than the boundary's
+    // true distance by that boundary pair's own proof; that proof is already in DistanceSS's proved floor, the least of
+    // every pair's, so a least credited past the true distance never raises the floor (decision 11403). Checked where it
+    // can be cheaply, in debug builds: the boundary's distance is no more than any two vertices' (DistanceShapeShape
+    // measures those first), within the tolerance a distance is kept to
     [System.Diagnostics.Conditional("DEBUG")]
     private static void AssertLimit(in Shape a, in Shape b, double limit, double tolerance)
     {
