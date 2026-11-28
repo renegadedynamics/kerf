@@ -318,8 +318,8 @@ public class DerivationTests
     [Fact]
     public void ParentsOfIsOneStepAndDerivedFromTheWholeChainSoOfACopysRoundTheyDisagree()
     {
-        // The guide's sentence: a round on a mirror's copy, asked of the source, is derived from the source's edge through the
-        // copy (1), but its parent, one step back, is the copy's edge, which isn't the source's (0); by definition, not a fault
+        // The guide's sentence: a round on a mirror's or a pattern's copy, asked of the source, is derived from the source's
+        // edge through the copy, but its parent, one step back, is the copy's edge, which isn't the source's; by definition
         Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
         Edge Front(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var mirrored = Ops.Mirror(box, Plane.YZ);
@@ -333,6 +333,16 @@ public class DerivationTests
         Assert.Empty(parents.Value);
         // Asked of the mirror, its parent is the copy's edge
         Assert.True(Front(mirrored, -20).AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, mirrored).Value)));
+
+        // And a pattern's copy the same: a round on the second copy's edge
+        var copies = new GridLocations(30, 1, 2, 1) * box;
+        var second = copies[1];
+        double x = second.Edges().Max(e => e.Center().X) - 5;
+        var onCopy = Ops.Fillet(second, [Front(second, x)], 1).Value;
+        var copyRound = onCopy.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        Assert.True(copyRound.AsShape().IsSame(Assert.Single(onCopy.FacesDerivedFrom([Front(box, 20)], box).Value)));
+        Assert.Empty(onCopy.ParentsOf(copyRound, box).Value);
+        Assert.True(Front(second, x).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(copyRound, second).Value)));
     }
 
     // ---- through transformations of a step, and copies of derived sub-shapes ----
