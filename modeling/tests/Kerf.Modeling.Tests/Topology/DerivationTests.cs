@@ -315,6 +315,26 @@ public class DerivationTests
         Assert.Empty(moved.FacesDerivedFrom([outer], box).Value);
     }
 
+    [Fact]
+    public void ParentsOfIsOneStepAndDerivedFromTheWholeChainSoOfACopysRoundTheyDisagree()
+    {
+        // The guide's sentence: a round on a mirror's copy, asked of the source, is derived from the source's edge through the
+        // copy (1), but its parent, one step back, is the copy's edge, which isn't the source's (0); by definition, not a fault
+        Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
+        Edge Front(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        var mirrored = Ops.Mirror(box, Plane.YZ);
+        var rounded = Ops.Fillet(mirrored, [Front(mirrored, -20)], 1).Value;
+        var round = rounded.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var derived = rounded.FacesDerivedFrom([Front(box, 20)], box);
+        Succeeds(derived);
+        Assert.True(round.AsShape().IsSame(Assert.Single(derived.Value)));
+        var parents = rounded.ParentsOf(round, box);
+        Succeeds(parents);
+        Assert.Empty(parents.Value);
+        // Asked of the mirror, its parent is the copy's edge
+        Assert.True(Front(mirrored, -20).AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, mirrored).Value)));
+    }
+
     // ---- through transformations of a step, and copies of derived sub-shapes ----
 
     [Theory]
