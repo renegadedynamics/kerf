@@ -324,7 +324,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     internal ModelShape CopiedBy(HistoryStep step, int ordinal, ModelShape source)
     {
         var copy = (ModelShape)MemberwiseClone();
-        copy._lineage = _lineage is { } lineage ? Lineage.CopyOf(step, lineage, ordinal, source._path) : null;
+        // The source's lineage, not this placed one's: a primitive placed is keyed by a move step of its own (AsMovedCopy),
+        // and the copy copies the source's sub-shapes, as it does any other object's, not the placement's
+        copy._lineage = source._lineage is { } lineage ? Lineage.CopyOf(step, lineage, ordinal, source._path) : null;
         // A pattern's copy has keys of its own, so no refinement
         copy._path = null;
         return copy;

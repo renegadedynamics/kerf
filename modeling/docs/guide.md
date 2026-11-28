@@ -492,7 +492,11 @@ is the failure `modeling.derivation-unrecorded` carrying what might be derived, 
 sub-shapes, and the pieces of an edge a step splits, are sub-shapes of their own. Asked of an object that holds the copy
 (a box joined with its copy moved beside it), a round on the copy's edge is the copy's, not derived from the box's edge.
 Asked of an object made before the copy (the box itself), the copy's edge is the box's edge moved, so the round is found,
-as a pattern's copy's would be, and a sketch moved into place and extruded is asked about as the sketch. Asked about a
+and a sketch moved into place and extruded is asked about as the sketch. A pattern's copies, and `Ops.Mirror`'s, are new
+sub-shapes derived from what they copy, so their faces are found "derived from" the source's, and a round on a copy is
+the source edge's, even joined beside it; a move or `part.Mirror(plane)` makes no new sub-shapes, only the same ones
+placed again, so its faces aren't derived from the original's, and joined beside it a round on the copy isn't the
+original's. Asked about a
 whole edge a cut later split, a round on either piece is found. An answer is given only where the history proves it: asked
 about one piece of a face split after something was made from the whole (a boss's section circle, a slot cut across the
 top later), where the same object is given twice, or asked of a part moved as a whole about what was made from it

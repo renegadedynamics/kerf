@@ -40,21 +40,30 @@ public enum DerivationKind
 /// the original (<c>Pos * a</c>, <c>part.Mirror(plane)</c>), whose sub-shapes are then copies of the original's, or a split of
 /// a sub-shape into pieces by a step (an edge a slot cut in two). A value: a move's token is its own, one for every sub-shape
 /// the move made, and says what the object moved was made through; a piece's is the step that split it, with the piece's
-/// place in its result.
+/// place in its result. A move's number and a piece's place are held in one: a piece's below zero (its place's complement),
+/// so a mark is two words.
 /// </summary>
-internal readonly record struct Mark(object Token, int Index, bool IsPiece)
+internal readonly record struct Mark(object Token, long Code)
 {
+    /// <summary>A move's mark (token, number) or a piece's (step, place).</summary>
+    public Mark(object token, long index, bool isPiece) : this(token, isPiece ? ~index : index)
+    {
+    }
+
+    /// <summary>Whether it marks a piece, not a move.</summary>
+    public bool IsPiece => Code < 0;
+
     /// <summary>
     /// The mark of a move of an object made through <paramref name="ancestors"/>: its token that array, which the object's
     /// lineage already holds, so a move costs no object of its own, told from other moves of the same object by a number of
-    /// its own (one of 2^31 made in a process, more than any part is moved).
+    /// its own (one of 2^63 made in a process).
     /// </summary>
     public static Mark Moved(ImmutableArray<HistoryStep> ancestors) =>
         // An object made through one step (a primitive) is that step's: the step stands for the array
         new(ancestors.Length == 1 ? ancestors[0] : System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsArray(ancestors) ?? [],
             Interlocked.Increment(ref s_moves), false);
 
-    private static int s_moves;
+    private static long s_moves;
 
     /// <summary>
     /// Whether this is a move of what was made through <paramref name="step"/>: of an object whose history holds it, so what
@@ -71,10 +80,10 @@ internal readonly record struct Mark(object Token, int Index, bool IsPiece)
     /// <summary>The mark of the piece at <paramref name="index"/> of <paramref name="step"/>'s result: no object of its own.</summary>
     public static Mark PieceOf(HistoryStep step, int index) => new(step, index, true);
 
-    // Equal by the token's identity, the index and the kind
-    public bool Equals(Mark other) => ReferenceEquals(Token, other.Token) && Index == other.Index && IsPiece == other.IsPiece;
+    // Equal by the token's identity and the number or place, with its kind
+    public bool Equals(Mark other) => ReferenceEquals(Token, other.Token) && Code == other.Code;
 
-    public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Token), Index, IsPiece);
+    public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Token), Code);
 }
 
 /// <summary>

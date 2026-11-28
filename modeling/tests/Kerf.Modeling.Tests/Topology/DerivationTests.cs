@@ -702,14 +702,40 @@ public class DerivationTests
         var movedPiece = moved.Edges().Where(e => Near(e.Center().Y, -10) && Near(e.Center().Z, 5)).OrderBy(e => e.Center().X).Last();
         Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, f.FacesDerivedFrom([movedPiece], moved).Error!.Code);
         Assert.Single(f.FacesDerivedFrom([piece], cut).Value);
-        // A pattern's copy joined beside its source: asked of the join, the copy's round isn't the source's, as a moved
-        // copy's isn't; asked of the source, made before the copy, it is
-        Part a = new Box(10, 10, 10);
+    }
+
+    [Theory]
+    [InlineData("box")]
+    [InlineData("holed")]
+    [InlineData("placed")]
+    public void APatternsCopyBesideItsSourceIsDerivedFromItWhateverTheSourceIs(string kind)
+    {
+        // The reviewer's R22: a pattern's copy is a new sub-shape, derived from what it copies (decision 32716), so the round
+        // on the copy's edge is derived from the source's edge through it, asked of the join holding both; the same for a
+        // primitive, whose placement is keyed by a move step of its own, as for a part with a history
+        Part a = kind switch
+        {
+            "box" => new Box(10, 10, 10),
+            "holed" => new Box(10, 10, 10) - new Pos(0, 0, 0) * new Cylinder(1, 20),
+            _ => new Pos(0, 0, 0) * new Box(10, 10, 10),
+        };
+        var answer = PatternCopyBesideItsSource(a);
+        Assert.True(Near(Assert.Single(answer.Value).Center().X, 30, 1));
         var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * a;
         Part pj = a + copies[1];
-        var pf = Ops.Fillet(pj, [pj.Edges().Single(e => Near(e.Center().X, 30) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5))], 1).Value;
-        Assert.Empty(pf.FacesDerivedFrom([pj.Edges().Single(e => Near(e.Center().X, 0) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5))], pj).Value);
-        Assert.Single(pf.FacesDerivedFrom([a.Edges().Single(e => Near(e.Center().X, 0) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5))], a).Value);
+        Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        Assert.True(FrontAt(pj, 0).AsShape().IsSame(Assert.Single(pj.ParentsOf(FrontAt(pj, 30), pj).Value)));
+        Assert.True(FrontAt(a, 0).AsShape().IsSame(Assert.Single(pj.ParentsOf(FrontAt(pj, 30), a).Value)));
+    }
+
+    // A pattern's copy of a joined beside it, the copy's front top edge rounded: the faces derived from a's edge in the join
+    private static Result<ShapeList<Face>> PatternCopyBesideItsSource(Part a)
+    {
+        var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * a;
+        Part pj = a + copies[1];
+        Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        var pf = Ops.Fillet(pj, [FrontAt(pj, 30)], 1).Value;
+        return pf.FacesDerivedFrom([FrontAt(pj, 0)], pj);
     }
 
     [Fact]
