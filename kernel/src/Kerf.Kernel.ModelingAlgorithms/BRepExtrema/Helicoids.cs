@@ -738,7 +738,7 @@ internal static class Helicoids
     // The least of A s² + B t² + C s t + D s + E t + K over s in [0, sHi], t in [0, tHi] (a width of 0 holds it at 0): at the
     // corners, the least on each edge (a quadratic in one, less Q'² / 4B for where it was found), and inside a bound below
     // certified as the comment there says. The figure returned is no more than the least
-    private static (double F, double S, double T) Least((double A, double B, double C, double D, double E, double K) q, double sHi, double tHi)
+    internal static (double F, double S, double T) Least((double A, double B, double C, double D, double E, double K) q, double sHi, double tHi)
     {
         var (a, b, c, d, e, k) = q;
         double Q(double s, double t) => a * s * s + b * t * t + c * s * t + d * s + e * t + k;
@@ -776,28 +776,47 @@ internal static class Helicoids
         if (sHi > 0 && tHi > 0 && a > 0 && b > 0)
         {
             // Inside, where the quadratic is convex: the Hessian H = [[2A, C], [C, 2B]] has eigenvalues A + B ± √((A − B)² + C²),
-            // its determinant known to within a few ulps of 4AB + C². Its least x*, solved in floating point (ill-conditioned
-            // where two strips are nearly parallel, as two flanks are), is certified: Q(x*) ≥ Q(x) − |r|² / 2λ_min for the
-            // computed x and its residual r; and from x* the least eigenvector reaches the boundary within the box's diagonal,
-            // so Q(x*) ≥ (the boundary's least) − λ_min d² / 2. The higher is kept. Where the quadratic isn't convex its least
-            // is on the boundary, found above, so a lower figure added does no harm
+            // the larger computed as 'most', the least λ_min = det / most with det = 4AB − C², which is computed to within
+            // (4AB + C²) ε, ε = 1.1e-16, a seventh of 'slack'; the rest of the slack covers the few ulps of 'most', so
+            // λ_lo ≤ λ_min ≤ λ_hi. Its least x*, solved in floating point (ill-conditioned where two strips are nearly
+            // parallel, as two flanks are), is certified three ways, each a figure no more than Q(x*):
+            // - by the eigenvector: Q rises by λ_min τ² / 2 along the least eigenvector from x*, and that line leaves the
+            //   box within its diagonal d (half its chord would do), so the boundary's least, best.F (no more than it, as the
+            //   edges' figures are certified), is at most Q(x*) + λ_min d² / 2: Q(x*) ≥ best.F − λ_hi d² / 2;
+            // - by the residual at the computed x, r = ∇Q(x) = H (x − x*), computed to within 'off': Q(x) − Q(x*) =
+            //   rᵀ H⁻¹ r / 2 ≤ |r|² / 2λ_min, so Q(x*) ≥ Q(x) − |r|² / 2λ_lo;
+            // - by the boundary, where x is outside the box: the segment from x* to x leaves the box at some p, and Q rises
+            //   along it from x*, so best.F ≤ Q(p) ≤ Q(x) ≤ Q(x*) + |r|² / 2λ_min, and Q(x*) ≥ best.F − |r|² / 2λ_lo.
+            // The highest is kept. The least is the boundary's only where x* is outside the box, which a computed x outside
+            // shows only when it is further outside than x* can be from it, |x − x*| ≤ |r| / λ_min: an x just outside is
+            // as far from x* as its rounding, and x* may be just inside: taking the boundary's least there, as was done
+            // before the review of decision 11405's branch, assumed what wasn't shown, and a probe found it up to 1e-16 of
+            // the coefficients above the least (within the rounding Nearest takes off, but not certified as Least says).
+            // Where the quadratic isn't convex its least is on the boundary, found above, so a lower figure added does no harm
             double most = a + b + Math.Sqrt((a - b) * (a - b) + c * c), det = 4 * a * b - c * c, slack = 8e-16 * (4 * a * b + c * c);
             double lambdaLo = Math.Max(0, det - slack) / most, lambdaHi = (Math.Max(0, det) + slack) / most;
             double inside = best.F - 0.5 * lambdaHi * (sHi * sHi + tHi * tHi);
             if (lambdaLo > 0)
             {
                 double s = (c * e - 2 * b * d) / det, t = (c * d - 2 * a * e) / det;
-                if (s >= 0 && s <= sHi && t >= 0 && t <= tHi)
+                double rs = 2 * a * s + c * t + d, rt = c * s + 2 * b * t + e;
+                double off = 4e-16 * (2 * a * Math.Abs(s) + Math.Abs(c) * (Math.Abs(s) + Math.Abs(t)) + 2 * b * Math.Abs(t) + Math.Abs(d) + Math.Abs(e));
+                double r = Math.Sqrt(rs * rs + rt * rt) + off;
+                // How far x is outside the box, with a hundredth over for its own rounding
+                double ps = Math.Max(0, Math.Max(-s, s - sHi)), pt = Math.Max(0, Math.Max(-t, t - tHi));
+                double outside = Math.Sqrt(ps * ps + pt * pt);
+                if (outside > 1.01 * r / lambdaLo)
                 {
-                    double rs = 2 * a * s + c * t + d, rt = c * s + 2 * b * t + e;
-                    double off = 4e-16 * (2 * a * Math.Abs(s) + Math.Abs(c) * (Math.Abs(s) + Math.Abs(t)) + 2 * b * Math.Abs(t) + Math.Abs(d) + Math.Abs(e));
-                    double r = Math.Sqrt(rs * rs + rt * rt) + off;
-                    inside = Math.Max(inside, Q(s, t) - r * r / (2 * lambdaLo));
+                    // x* is outside the box too: the convex quadratic's least over the box is on its boundary
+                    inside = best.F;
                 }
                 else
                 {
-                    // The least outside the box: the convex quadratic's least over the box is on its boundary
-                    inside = best.F;
+                    inside = Math.Max(inside, Q(s, t) - r * r / (2 * lambdaLo));
+                    if (outside > 0)
+                    {
+                        inside = Math.Max(inside, best.F - r * r / (2 * lambdaLo));
+                    }
                 }
             }
 

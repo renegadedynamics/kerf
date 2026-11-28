@@ -117,4 +117,97 @@ public class HelicoidPairTests
             Assert.InRange(outcome.Searched, limit - PairNearest.Share * limit - Tolerance, limit + 1e-12);
         }
     }
+
+    // Helicoids.Least, the least of a quadratic over the unit square: where the quadratic is convex but nearly flat along
+    // one direction (two strips nearly parallel, as two flanks are), its least solved in floating point can land just
+    // outside the square while the exact least is just inside. The figure was then the boundary's least, above the exact
+    // least; it must never be above it. Each case's exact least is inside the square, at t within 1e-4 of 1, and its
+    // solved least at t just past 1 (found by a probe of the method, replicated in Python, against exact fractions)
+    [Theory]
+    [InlineData(1.9615786173902816, 6.241007944639107, -6.997779000555709, 4.315859430304969, -7.698246255092305, 2.3739352653352803)]
+    [InlineData(1.7513197174103878, 5.1621398158276115, -6.013503883219887, 3.665676458038893, -6.293413879931485, 1.918151177921624)]
+    public void A_nearly_flat_quadratic_s_least_over_the_square_is_never_above_its_exact_least(double a, double b, double c, double d, double e, double k)
+    {
+        var (figure, _, _) = Helicoids.Least((a, b, c, d, e, k), 1, 1);
+        Exact least = ExactLeast(a, b, c, d, e, k);
+        Assert.True(Exact.Of(figure).CompareTo(least) <= 0, $"the figure {figure:R} is above the exact least {least.ToDouble():R}");
+    }
+
+    // The least of the quadratic over the unit square in exact arithmetic: at the corners, on each edge where its quadratic in
+    // one has its least inside it, and inside where it is convex and its least is there
+    private static Exact ExactLeast(double a0, double b0, double c0, double d0, double e0, double k0)
+    {
+        Exact a = Exact.Of(a0), b = Exact.Of(b0), c = Exact.Of(c0), d = Exact.Of(d0), e = Exact.Of(e0), k = Exact.Of(k0);
+        Exact zero = Exact.Of(0), one = Exact.Of(1), two = Exact.Of(2), four = Exact.Of(4);
+        Exact Q(Exact s, Exact t) => a * s * s + b * t * t + c * s * t + d * s + e * t + k;
+        bool Within(Exact x) => x.CompareTo(zero) >= 0 && x.CompareTo(one) <= 0;
+        var candidates = new List<Exact> { Q(zero, zero), Q(one, zero), Q(zero, one), Q(one, one) };
+        foreach (Exact s in new[] { zero, one })
+        {
+            if (b.CompareTo(zero) > 0 && -(c * s + e) / (two * b) is var t && Within(t))
+            {
+                candidates.Add(Q(s, t));
+            }
+        }
+
+        foreach (Exact t in new[] { zero, one })
+        {
+            if (a.CompareTo(zero) > 0 && -(c * t + d) / (two * a) is var s && Within(s))
+            {
+                candidates.Add(Q(s, t));
+            }
+        }
+
+        Exact det = four * a * b - c * c;
+        if (det.CompareTo(zero) > 0)
+        {
+            Exact s = (c * e - two * b * d) / det, t = (c * d - two * a * e) / det;
+            Assert.True(Within(s) && Within(t), "the case's exact least should be inside the square");
+            candidates.Add(Q(s, t));
+        }
+
+        return candidates.Aggregate((x, y) => x.CompareTo(y) <= 0 ? x : y);
+    }
+
+    // A rational number, exact: a double is one, its mantissa over a power of two
+    private readonly record struct Exact(System.Numerics.BigInteger N, System.Numerics.BigInteger D) : IComparable<Exact>
+    {
+        public static Exact Of(double x)
+        {
+            long bits = BitConverter.DoubleToInt64Bits(x);
+            int exponent = (int)((bits >> 52) & 0x7FF);
+            long mantissa = bits & 0xFFFFFFFFFFFFFL;
+            if (exponent == 0)
+            {
+                exponent = 1;
+            }
+            else
+            {
+                mantissa |= 1L << 52;
+            }
+
+            System.Numerics.BigInteger n = bits < 0 ? -mantissa : mantissa;
+            int shift = exponent - 1075;
+            return shift >= 0 ? new Exact(n << shift, 1) : Make(n, System.Numerics.BigInteger.One << -shift);
+        }
+
+        private static Exact Make(System.Numerics.BigInteger n, System.Numerics.BigInteger d)
+        {
+            if (d.Sign < 0)
+            {
+                (n, d) = (-n, -d);
+            }
+
+            var g = System.Numerics.BigInteger.GreatestCommonDivisor(n, d);
+            return g.IsOne || g.IsZero ? new Exact(n, d) : new Exact(n / g, d / g);
+        }
+
+        public static Exact operator +(Exact x, Exact y) => Make(x.N * y.D + y.N * x.D, x.D * y.D);
+        public static Exact operator -(Exact x, Exact y) => Make(x.N * y.D - y.N * x.D, x.D * y.D);
+        public static Exact operator -(Exact x) => new(-x.N, x.D);
+        public static Exact operator *(Exact x, Exact y) => Make(x.N * y.N, x.D * y.D);
+        public static Exact operator /(Exact x, Exact y) => Make(x.N * y.D, x.D * y.N);
+        public int CompareTo(Exact other) => (N * other.D).CompareTo(other.N * D);
+        public double ToDouble() => (double)(N * System.Numerics.BigInteger.Pow(10, 40) / D) / 1e40;
+    }
 }
