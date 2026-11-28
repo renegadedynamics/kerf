@@ -164,8 +164,13 @@ internal static partial class TopoUtil
     /// couldn't be made, fails with <see cref="ModelingDiagnostics.NotPlanar"/>, and another that isn't valid fails, carrying
     /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check.
     /// </summary>
-    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false)
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled = false, bool recoverable = false) =>
+        MakeLoft(objs, filled, ruled, recoverable, out _);
+
+    // As the other, saying too the kernel loft's record of what each section's edges and vertices made (decision 32719)
+    internal static Shape MakeLoft(IEnumerable<Shape> objs, bool filled, bool ruled, bool recoverable, out ShapeHistory? history)
     {
+        history = null;
         var list = objs.ToList();
         if (list.Count < 2)
             throw new ArgumentException("More than one wire is required");
@@ -201,7 +206,9 @@ internal static partial class TopoUtil
         // Sections in one plane make a "valid" solid of nothing (decision 1927), which the kernel's check finds
         if (built is null && made.Error!.Code == Sweeps.NoVolume && made.TryGetInvalid(out var flat))
             throw Failures.Expected(Sweeps.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: flat.Shape);
-        return (built ?? Failures.Get(made, () => "loft")).Shape;
+        var result = built ?? Failures.Get(made, () => "loft");
+        history = result.History;
+        return result.Shape;
     }
 
     // The loft's first or last section, if it's a wire that doesn't lie in one plane; a closed loft has no ends. Asked only of

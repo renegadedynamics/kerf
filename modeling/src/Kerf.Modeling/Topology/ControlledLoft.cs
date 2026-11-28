@@ -7,7 +7,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// The controlled loft (decisions 11201 to 11207): a loft whose sections' points are joined as asked (connectors and seams),
 /// paired between them by arc length or parameter, and whose ends leave free, square to their sections, or tangent to
-/// faces, each with a weight. Beside <see cref="Operations.Loft(IEnumerable{Shape}, bool, bool)"/>, which stays the default.
+/// faces, each with a weight. Beside <see cref="Operations.Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default.
 /// </summary>
 /// <remarks>
 /// <para>

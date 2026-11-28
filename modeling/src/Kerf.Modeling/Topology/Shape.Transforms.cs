@@ -276,7 +276,9 @@ public static class ModelShapeOperations
 {
     extension<T>(T shape) where T : ModelShape
     {
-        private T PlacedAs(Shape result) => (T)shape.Placed(result);
+        // Placed somewhere else: a copy that may be used beside the original, so its sub-shapes are told apart from the
+        // original's (decision 32716, round 4)
+        private T MovedAs(Shape result) => (T)shape.Placed(result).AsMovedCopy();
 
         // The geometry itself transformed, and the history carried through
         private T Applied(Transform3D transformation)
@@ -289,17 +291,17 @@ public static class ModelShapeOperations
             // The same step, moved: its record and who made what, carried through what the transformation did
             var moved = ModelHistory.FromAlgorithm(s => built.History.Modified(s), s => built.History.Generated(s), [shape.Shape], built.Shape);
             var record = shape.History is { } before ? ShapeTransforms.ThroughTransform(before, moved) : null;
-            return (T)shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved);
+            return (T)shape.ThroughStep(TopoUtil.Downcast(built.Shape), record, moved, copies: true);
         }
 
         /// <summary>A copy placed at <paramref name="location"/> in the absolute sense, sharing this object's geometry.</summary>
         public T Located(Location location) =>
             // Nothing is nothing wherever it is put
-            shape.PlacedAs(shape.IsEmpty ? TopoUtil.EmptyCompound() : shape.Shape.Located(location.Wrapped));
+            shape.MovedAs(shape.IsEmpty ? TopoUtil.EmptyCompound() : shape.Shape.Located(location.Wrapped));
 
         /// <summary>A copy moved by <paramref name="location"/> relative to where it is now, sharing this object's geometry.</summary>
         public T Moved(Location location) =>
-            shape.PlacedAs(shape.IsEmpty ? TopoUtil.EmptyCompound() : shape.Shape.Moved(location.Wrapped));
+            shape.MovedAs(shape.IsEmpty ? TopoUtil.EmptyCompound() : shape.Shape.Moved(location.Wrapped));
 
         /// <summary>A copy moved onto <paramref name="plane"/>, relative to where it is now.</summary>
         public T Moved(Plane plane) => shape.Moved(plane.Location);
@@ -385,7 +387,7 @@ public static class ModelShapeOperations
             (T)shape.Rewrapped(ShapeTransforms.ToSplines(shape.Shape, degree, tolerance, nurbs));
 
         /// <summary>A copy at <paramref name="location"/> (build123d's <c>location</c> setter).</summary>
-        public T WithLocation(Location location) => shape.IsEmpty ? shape : shape.PlacedAs(shape.Shape.Located(location.Wrapped));
+        public T WithLocation(Location location) => shape.IsEmpty ? shape : shape.MovedAs(shape.Shape.Located(location.Wrapped));
 
         /// <summary>A copy with its Location's position replaced (build123d's <c>position</c> setter).</summary>
         public T WithPosition(Point3D position) => shape.IsEmpty ? shape : shape.WithLocation(shape.Location.WithPosition(position));
@@ -417,14 +419,14 @@ public static class ModelShapeOperations
         public static IReadOnlyList<T> operator *(IEnumerable<Location> locations, T s)
         {
             var step = new HistoryStep("Pattern");
-            return [.. locations.Select(l => (T)s.Moved(l).CopiedBy(step))];
+            return [.. locations.Select((l, i) => (T)s.Moved(l).CopiedBy(step, i, s))];
         }
 
         /// <summary>A copy of the object moved onto each plane: a pattern, as for locations.</summary>
         public static IReadOnlyList<T> operator *(IEnumerable<Plane> planes, T s)
         {
             var step = new HistoryStep("Pattern");
-            return [.. planes.Select(p => (T)s.Moved(p).CopiedBy(step))];
+            return [.. planes.Select((p, i) => (T)s.Moved(p).CopiedBy(step, i, s))];
         }
     }
 }

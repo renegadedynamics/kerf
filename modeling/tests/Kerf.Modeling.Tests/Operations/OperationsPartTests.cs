@@ -223,7 +223,7 @@ public class OperationsPartTests
     {
         // An extrusion takes an amount or an Until and a target by its overload (unit 10M2); nothing to extrude is refused
         var e = Assert.Throws<ArgumentNullException>(() => Extrude((ModelShape)null!, 1));
-        Assert.Equal("model", e.ParamName);   // the null object; a kernel shape is never null
+        Assert.Equal("toExtrude", e.ParamName);   // the null object, refused as the argument it is
     }
 
     [Fact]
@@ -536,6 +536,6 @@ public class OperationsPartTests
     public void ThickenNoFace()
     {
         var e = Assert.Throws<ArgumentNullException>(() => Thicken((ModelShape)null!, 1));
-        Assert.Equal("model", e.ParamName);   // the null object; a kernel shape is never null
+        Assert.Equal("toThicken", e.ParamName);   // the null object, refused as the argument it is
     }
 }

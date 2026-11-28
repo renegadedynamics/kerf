@@ -354,6 +354,95 @@ public sealed class ModelHistory
         return new ModelHistory(history, Before, Brought);
     }
 
+    /// <summary>
+    /// This record extended with what each of <paramref name="made"/> was made from, a sub-shape of another kind or of its own
+    /// (decision 32716). Rebuilt with the removals first: a merged record can name a sub-shape both removed and modified,
+    /// and a kernel history built from its entries in their own order would drop the modification.
+    /// </summary>
+    internal ModelHistory AddingGenerated(IReadOnlyList<(Shape From, Shape Made)> made)
+    {
+        if (made.Count == 0)
+            return this;
+        var entries = _wrapped.Entries.ToList();
+        var ordered = entries.Where(e => e.Kind == ShapeHistoryKind.Removed)
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Modified))
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
+            .Concat(made.Where(m => IsSupportedType(m.From)).Select(m => new ShapeHistoryEntry(m.From, ShapeHistoryKind.Generated, [m.Made])));
+        return new ModelHistory(ShapeHistory.Create(ordered), Before, Brought);
+    }
+
+    /// <summary>
+    /// This record with the walls between a profile and its far copy named (decision 32716), for an operation that keeps
+    /// each face it is given as one side and generates the other (a thickening): each edge's wall is the one face of the
+    /// result bounded by both the edge, as kept, and the far edge it generated; each vertex's edge across, the one edge
+    /// joining it, as kept, to the far vertex it generated. Found from what the record names and the result's topology, so
+    /// never guessed: where either isn't exactly one, it is left unnamed, and so unrecorded.
+    /// </summary>
+    internal ModelHistory NamingWalls(IEnumerable<Face> profiles, Shape result)
+    {
+        var present = new HashSet<Shape>(TrackedSubshapes([result]), ShapeComparer.Same);
+        var faces = result.Faces();
+        var edges = result.Edges();
+        var added = new List<(Shape, Shape)>();
+        Shape? Near(Shape sub)
+        {
+            var near = Modified(sub).Where(present.Contains).Concat(present.Contains(sub) ? [sub] : []).Distinct(ShapeComparer.Same).ToList();
+            return near.Count == 1 ? near[0] : null;
+        }
+        Shape? Far(Shape sub, Shape near)
+        {
+            var far = Generated(sub).Where(g => g.Type == sub.Type && present.Contains(g) && !g.IsSame(near)).Distinct(ShapeComparer.Same).ToList();
+            return far.Count == 1 ? far[0] : null;
+        }
+        void Name(Shape from, Shape made)
+        {
+            if (!Modified(from).Concat(Generated(from)).Any(m => m.IsSame(made)))
+                added.Add((from, made));
+        }
+        foreach (var profile in profiles)
+        {
+            foreach (var edge in profile.Edges())
+            {
+                if (Near(edge) is not { } near || Far(edge, near) is not { } far)
+                    continue;
+                var walls = faces.Where(f => f.Edges().Any(e => e.IsSame(near)) && f.Edges().Any(e => e.IsSame(far))).Select(f => (Shape)f).Distinct(ShapeComparer.Same).ToList();
+                if (walls.Count == 1)
+                    Name(edge, walls[0]);
+            }
+            foreach (var vertex in profile.Vertices())
+            {
+                if (Near(vertex) is not { } near || Far(vertex, near) is not { } far)
+                    continue;
+                var across = edges.Where(e => !e.IsDegenerated && e.Vertices().Any(v => v.IsSame(near)) && e.Vertices().Any(v => v.IsSame(far)))
+                                  .Select(e => (Shape)e).Distinct(ShapeComparer.Same).ToList();
+                if (across.Count == 1)
+                    Name(vertex, across[0]);
+            }
+        }
+        return AddingGenerated(added);
+    }
+
+    /// <summary>
+    /// This record with what it says each of <paramref name="sources"/> was modified into said as generated from it instead:
+    /// for an operation whose result there lies wholly beside the source rather than being it trimmed (an outward shell's
+    /// rim round an opening, decision 32715). Rebuilt with the removals first, as <see cref="AddingGenerated"/> is.
+    /// </summary>
+    internal ModelHistory GeneratingInsteadOfModifying(IReadOnlyCollection<Shape> sources)
+    {
+        var from = new HashSet<Shape>(sources, ShapeComparer.Same);
+        var entries = _wrapped.Entries.ToList();
+        var turned = entries.Where(e => e.Kind == ShapeHistoryKind.Modified && from.Contains(e.Initial))
+                            .Select(e => new ShapeHistoryEntry(e.Initial, ShapeHistoryKind.Generated, e.Results)).ToList();
+        if (turned.Count == 0)
+            return this;
+        var ordered = entries.Where(e => e.Kind == ShapeHistoryKind.Removed)
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Modified && !from.Contains(e.Initial)))
+            .Concat(entries.Where(e => e.Kind == ShapeHistoryKind.Generated))
+            .Concat(turned)
+            .Concat(sources.Where(IsSupportedType).Select(s => new ShapeHistoryEntry(s, ShapeHistoryKind.Removed, [])));
+        return new ModelHistory(ShapeHistory.Create(ordered), Before, Brought);
+    }
+
     /// <summary>This record extended with the operation that came after it.</summary>
     public ModelHistory Merge(ModelHistory? later)
     {

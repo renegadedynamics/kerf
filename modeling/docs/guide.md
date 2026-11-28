@@ -406,7 +406,9 @@ What each operation records:
   tool's faces it brought in are last.
 - **`Extrude`** (one way, both ways, or up to a face): the sides and the far end are new, the profile isn't.
 - **`Revolve`**: the sides and, short of a whole turn, the end; the start is a copy of the profile, so isn't new.
-- **`Fillet`, `Chamfer`, `Draft`, `Loft`**: the rounds, flats and drafted faces; a loft is all new.
+- **`Fillet`, `Chamfer`, `Draft`**: the rounds, flats and drafted faces.
+- **`Loft`**: its sides and the edges along it; its ends are its first and last sections' faces, so aren't new. A loft of
+  faces with holes, or one recovered, has a record that starts from nothing, and is all new.
 - **`Offset` of a solid with no openings**: all new.
 - **`CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`**: as the cut they are, through or blind: the holes' walls
   and floors are last, the rims where they meet the part new (but for a countersink's rim, the cone's own edge, which
@@ -415,13 +417,14 @@ What each operation records:
 - **`Mirror`**: nothing new. Each face is one of the input's mirrored, which `History.Modified` gives.
 - **A tapered `Extrude`, `Sweep` of a face, `Thicken`**: as an extrusion, the walls and the far end are new, the face
   they started from isn't.
-- **`Offset` with openings (a shell)**: the walls offset inside (or outside) and the rounds between them are new; the
-  walls it keeps, the rim round each opening and the pieces left of an edge between two openings aren't.
+- **`Offset` with openings (a shell)**: the walls offset inside (or outside) and the rounds between them are new, and so,
+  outwards, is the rim round each opening, which lies beside it; the walls it keeps, the rim round each opening inwards
+  (the opening trimmed) and the pieces left of an edge between two openings aren't.
 
 These last keep what they were given in some form (a profile, a thickened face, a shell's walls), and their record
 must say where every vertex, edge and face of it went; one that doesn't is dropped rather than kept. So a face
 thickened both ways (it ends up inside and goes), a taper built by the loft it falls back on for any of its wires, a multi-section sweep, a
-sweep of curves, an `Offset` of a sketch or curve, a `Loft` with `clean: false`, and an object given its shape
+sweep of curves, an `Offset` of a sketch or curve, `MakeFace` and `MakeRegions` (made from curves, so all their own), and an object given its shape
 (`new Part(solid)`, an import) have no record: their `History` is null, and `Select.New` and `Select.Last` fail with
 `modeling.no-history`. Moving an object keeps its record.
 
@@ -447,9 +450,13 @@ combined it:
 - A step makes what it creates from nothing and what it generates from sub-shapes of another kind (a fillet's rounds,
   from edges). What a later step keeps or rebuilds stays its maker's: the boss's walls, trimmed by the fillet, are the
   boss's.
-- **A solid's `Offset`** keeps each face its maker's, moved out, and makes the rounds at its edges and corners. **A
-  shell** likewise: the walls it keeps, those offset from them and the rim round an opening are their makers'; it makes
-  the rounds and the edges where its offset walls meet.
+- **A face made from one of its own kind** (an offset face) is the step's where the face it was made from is still in
+  the result, and stands for that face where it is gone; edges and vertices alike. So **a solid's `Offset`** keeps each
+  face its maker's, moved out, and makes the rounds at its edges and corners; **a shell** keeps the walls it doesn't open,
+  and, inwards, the rim round an opening (the opening trimmed), their makers', and makes its walls offset from them, with their
+  edges and corners: inwards, the inner walls and floor; outwards, the outer walls, the rounds between them and the rim
+  round each opening, which lies beside the opening and is derived from it. That is
+  what `Select.Last` gives on the shell itself.
 - **Join and intersect** make only what they truly create, whichever operand is which: `plate + boss` and
   `boss + plate` credit the same faces to the boss.
 - **Cut** makes what its tool leaves (a pocket's walls and floor); the target's faces stay the target's. The tool made
@@ -473,6 +480,47 @@ or faces were selected from.
 
 `rounded.Trace(edge, bar)` gives the edge of `bar` that `edge` came from, through every step since, where `bar`'s
 step made it; tracing each of the edge's vertices tells which end is which, however the part has been turned.
+
+### What was derived from what
+
+A new face, edge or vertex remembers the sub-shapes its operation made it from: a fillet's round the edge it rounded, an
+extrusion's side the profile's edge, a shell's inner wall the wall it was offset from, a Boolean's section edge the face
+of each operand that meet there, a copy what it copies. So a selection can be kept as "the face made from this arc", and
+still finds the face when the sketch is edited and the part rebuilt:
+
+```csharp
+Sketch slot = new Rectangle(20, 10) + new Pos(10, 0) * new Circle(5);
+Edge arc = slot.Edges().Single(e => e.GeomType == GeomType.Circle);
+Part part = Extrude(slot, 5).Value;
+Part rounded = Fillet(part, part.Edges().Where(e => e.Center().Z > 4.9), 0.5).Value;
+var side = rounded.FacesDerivedFrom([arc], slot, directly: true).Value;    // the half-cylinder, trimmed by the rounds
+var all = rounded.FacesDerivedFrom([arc], slot).Value;                     // and the round along its top edge
+var from = rounded.ParentsOf(side[0], slot).Value;                         // the arc
+```
+
+`FacesDerivedFrom`, `EdgesDerivedFrom` and `VerticesDerivedFrom` follow the links through every later step (one
+generation with `directly: true`); `ParentsOf` gives a sub-shape's parents, as sub-shapes of the object named, and can
+be narrowed to one `DerivationKind`: `OfItsKind` (an offset, a far edge, a copy), `OfAnotherKind` (a round from an
+edge, a side from a profile edge), `Intersection` (where two operands meet) or `Between` (a fillet's or chamfer's new edge,
+between its new face and the face beside it). A sub-shape a later step keeps or trims
+is the same sub-shape, never one derived from itself. Nothing is guessed from the geometry: where an operation didn't
+say what it made something from (a fillet's new corners, the edge where two of its rounds meet, a shape joined on with no
+record), the answer
+is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list. A moved copy's
+sub-shapes, and the pieces of an edge a step splits, are sub-shapes of their own. Asked of an object that holds the copy
+(a box joined with its copy moved beside it), a round on the copy's edge is the copy's, not derived from the box's edge.
+Asked of an object made before the copy (the box itself), the copy's edge is the box's edge moved, so the round is found,
+and a sketch moved into place and extruded is asked about as the sketch. A pattern's copies, and `Ops.Mirror`'s, are new
+sub-shapes derived from what they copy, so their faces are found "derived from" the source's, and a round on a copy is
+the source edge's, even joined beside it; a move or `part.Mirror(plane)` makes no new sub-shapes, only the same ones
+placed again, so its faces aren't derived from the original's, and joined beside it a round on the copy isn't the
+original's. Asked about a
+whole edge a cut later split, a round on either piece is found. An answer is given only where the history proves it: asked
+about one piece of a face split after something was made from the whole (a boss's section circle, a slot cut across the
+top later), where the same object is given twice, or asked of a part moved as a whole about what was made from it
+unmoved, the answer is `modeling.derivation-ambiguous`, never one chosen. A sketch made by
+`MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived from this edge
+of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of each section.
 
 ### Selectors from a pick
 

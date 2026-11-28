@@ -30,7 +30,7 @@ public static partial class Operations
         public TimeSpan TimeLimit { get; init; } = Kerf.Fillets.ChamferOptions.Default.TimeLimit;
     }
 
-    /// <summary>How <see cref="Extrude(Shape, double, ExtrudeOptions?)"/> extrudes.</summary>
+    /// <summary>How <see cref="Extrude(IShape, double, ExtrudeOptions?)"/> extrudes.</summary>
     public sealed record ExtrudeOptions
     {
         /// <summary>The defaults: along each face's normal, one way, no taper, cleaned.</summary>
@@ -147,7 +147,7 @@ public static partial class Operations
         public double? MinEdgeLength { get; init; }
     }
 
-    /// <summary>How <see cref="Thicken(Shape, double, ThickenOptions?)"/> thickens.</summary>
+    /// <summary>How <see cref="Thicken(IShape, double, ThickenOptions?)"/> thickens.</summary>
     public sealed record ThickenOptions
     {
         /// <summary>The defaults: along each face's normal, one way, cleaned.</summary>

@@ -242,18 +242,21 @@ public class MadeByTests
     public void AShellsRecordKeepsWhatCameThroughItItsMakers()
     {
         // The kernel's shell names the faces it doesn't open as kept (decision 32710), so made-by answers through it: the walls
-        // kept, the walls offset from them and the rim are the box's, as for a solid's offset
+        // kept and the rim are the box's, and the walls offset inside from them the shell's, as their sources are still there
+        // (rule B, decision 32715)
         var box = new Box(20, 20, 20);
         var top = box.Faces().Single(f => Near(f.Center().Z, 10));
         var shell = Ops.Offset(box, -2, new Ops.OffsetOptions { Openings = [top] }).Value;
         Assert.NotNull(shell.History);
         var boxes = shell.FacesMadeBy(box);
         Assert.True(boxes.IsSuccess, boxes.Error?.Message);
-        Assert.Equal(11, boxes.Value.Count);
+        Assert.Equal(6, boxes.Value.Count);
+        Assert.Equal(5, shell.FacesMadeBy(shell).Value.Count);
         // A step after it answers for what it made itself
         var rounded = Ops.Fillet(shell, shell.Edges().Where(e => Near(e.Center().Z, -10) && Near(Math.Abs(e.Center().X), 10)), 1).Value;
         Assert.Equal(2, rounded.FacesMadeBy(rounded).Value.Count);
-        Assert.Equal(11, rounded.FacesMadeBy(box).Value.Count);
+        Assert.Equal(6, rounded.FacesMadeBy(box).Value.Count);
+        Assert.Equal(5, rounded.FacesMadeBy(shell).Value.Count);
     }
 
     [Fact]
