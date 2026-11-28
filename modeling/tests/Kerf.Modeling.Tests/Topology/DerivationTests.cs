@@ -505,13 +505,9 @@ public class DerivationTests
     {
         // The pattern's copies' derivations are read from plain keys kept when the copies are made, not from the source's
         // lineage, so a part made from the copies, held alone, lets the source's lineage and the copies' go (decision 32718)
-        // Made on a thread of its own, so nothing on this one's stack can keep what it made
-        (WeakReference[] Lineages, Part Final) made = default;
-        var thread = new Thread(() => made = Patterned());
-        thread.Start();
-        thread.Join();
-        var (lineages, final) = (made.Lineages!, made.Final!);
-        made = default;
+        // Made on a thread of its own, started and joined in a method of its own, so neither this one's stack nor the thread,
+        // nor what flowed into it, can keep what it made
+        var (lineages, final) = OnAThreadOfItsOwn();
         for (int i = 0; i < 3; i++)
         {
             GC.Collect();
@@ -520,6 +516,16 @@ public class DerivationTests
         Assert.All(lineages, l => Assert.False(l.IsAlive));
         Succeeds(final.FacesMadeBy(final));
         Assert.Equal(12, final.Faces().Count);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (WeakReference[] Lineages, Part Final) OnAThreadOfItsOwn()
+    {
+        (WeakReference[] Lineages, Part Final) made = default;
+        var thread = new Thread(() => made = Patterned());
+        thread.Start();
+        thread.Join();
+        return made;
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
