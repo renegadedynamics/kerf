@@ -124,6 +124,7 @@ internal static partial class PairNearest
     /// </summary>
     public static Outcome Search(in Shape a, in Shape b, double limit, double tolerance, double boxDistance)
     {
+        AssertLimit(a, b, limit, tolerance);
         State? search = null;
         try
         {
@@ -148,6 +149,30 @@ internal static partial class PairNearest
             return new Outcome(search?.FoundA, search?.FoundB, search?.Best ?? limit, false,
                                Math.Max(0.0, Math.Min(boxDistance, search?.Best ?? double.PositiveInfinity)));
         }
+    }
+
+    // The limit's contract, which every search here relies on: no greater than either shape's boundary's distance from the
+    // other. A box that slopes all across is set aside unbounded, as its pairs' nearest is on a boundary, measured apart
+    // and no nearer than the limit; so the least a search proved (Outcome.Searched, decision 11403) and its proof hold only
+    // where the contract does. Checked where it can be cheaply, in debug builds: the boundary's distance is no more than
+    // any two vertices' (DistanceShapeShape measures those first), within the tolerance a distance is kept to
+    [System.Diagnostics.Conditional("DEBUG")]
+    private static void AssertLimit(in Shape a, in Shape b, double limit, double tolerance)
+    {
+        System.Diagnostics.Debug.Assert(limit >= 0, $"a search's limit, {limit}, is a distance");
+        var others = b.Explore<Vertex>().Select(v => Tool.Pnt(v)).ToList();
+        double least = double.PositiveInfinity;
+        foreach (Vertex v in a.Explore<Vertex>())
+        {
+            Point3D p = Tool.Pnt(v);
+            foreach (Point3D q in others)
+            {
+                least = Math.Min(least, p.DistanceTo(q));
+            }
+        }
+
+        System.Diagnostics.Debug.Assert(limit <= least + 2 * tolerance,
+                                        $"a search's limit, {limit}, is further than two of the shapes' vertices are apart, {least}");
     }
 
     // The pair by closed forms where it has one, else searched over both shapes' parameters
