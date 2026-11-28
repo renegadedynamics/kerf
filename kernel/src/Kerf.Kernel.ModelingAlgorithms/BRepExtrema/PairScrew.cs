@@ -384,9 +384,23 @@ internal static partial class PairNearest
         bool meets = false;
         foreach (Strip edge in round.Edges)
         {
-            // An edge within its own deviation, a hair and four times the face's misalignment of the whole strip may touch it
-            // (the arc is worked out on the coaxial face, its ends within that of the face's own). A coaxial circle's band of
-            // heights is exact here: against a whole strip a point's distance depends only on its height less rise
+            // An edge within its own deviation, a hair and four times the face's misalignment of the whole strip may touch it,
+            // as the arc is worked out on the coaxial face, not the face's own. Why four is enough (twice would do): where
+            // the strip's arc on the face's own surface has an end inside the face but the coaxial arc's end, classified
+            // in its stead (ArcEnters), is outside it, an edge lies within twice the misalignment of the strip. Both ends
+            // are where one profile end's helix (radius r, rising c a radian) meets the surface. Along that helix between
+            // them, its height over the face's own plane (which meets the axis at H, as the coaxial one does) is
+            // f(θ) = c (θ − θ_coaxial) + r tan α cos(θ − φ), α the tilt: nothing at the face's end, so
+            // |c (θ_face − θ_coaxial)| ≤ r tan α, and |f| ≤ 2 r tan α between. The helix's points dropped onto the plane,
+            // each |f| cos α ≤ 2 r sin α from its own, make a path in it from outside the face to inside, which crosses an
+            // edge within 2 r sin α ≤ 2 'misaligned' of the strip (r, the inside end's radius, is no more than 'most'). A cone
+            // is the same: the helix's signed distance from the coaxial cone is linear in its height, and from the face's
+            // own within its misalignment of that, so between the two ends it is within twice it. An arc that enters
+            // across an edge meets it, within the edge's deviation. Measured, the path's furthest from the helix is 1.87
+            // times the misalignment (200,000 random tilts, radii and rises). The edges' tolerances, between their curves
+            // and their pcurves on the face, aren't in this: a face is its edges' curves here, as the strips are.
+            // A coaxial circle's band of heights is exact here: against a whole strip a point's distance depends only on
+            // its height less rise
             if (Helicoids.Nearest(edge, whole, screw.C, limit + edge.Deviation + whole.Deviation) is not var (low, _, _, _, _))
             {
                 return null;
