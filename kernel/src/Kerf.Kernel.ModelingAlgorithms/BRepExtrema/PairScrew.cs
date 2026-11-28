@@ -398,7 +398,11 @@ internal static partial class PairNearest
             // own within its misalignment of that, so between the two ends it is within twice it. An arc that enters
             // across an edge meets it, within the edge's deviation. Measured, the path's furthest from the helix is 1.87
             // times the misalignment (200,000 random tilts, radii and rises). The edges' tolerances, between their curves
-            // and their pcurves on the face, aren't in this: a face is its edges' curves here, as the strips are.
+            // and their pcurves on the face, aren't in this: a face is its edges' curves here, as the strips are. An arc
+            // that crosses the face's pcurves is within the edge's tolerance τ of its curve, so the edges are proved apart
+            // to τ + 2 'misaligned' at worst; decision 11402's floor covers that only for a solid's distance (twice the
+            // largest edge tolerance where the value is within it), not for faces measured alone. A tolerant face's
+            // boundary is a separate item, queued after the review of K-30.
             // A coaxial circle's band of heights is exact here: against a whole strip a point's distance depends only on
             // its height less rise
             if (Helicoids.Nearest(edge, whole, screw.C, limit + edge.Deviation + whole.Deviation) is not var (low, _, _, _, _))
