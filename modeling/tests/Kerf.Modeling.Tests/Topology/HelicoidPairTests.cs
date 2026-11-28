@@ -119,18 +119,26 @@ public class HelicoidPairTests
     }
 
     // Helicoids.Least, the least of a quadratic over the unit square: where the quadratic is convex but nearly flat along
-    // one direction (two strips nearly parallel, as two flanks are), its least solved in floating point can land just
-    // outside the square while the exact least is just inside. The figure was then the boundary's least, above the exact
-    // least; it must never be above it. Each case's exact least is inside the square, at t within 1e-4 of 1, and its
-    // solved least at t just past 1 (found by a probe of the method, replicated in Python, against exact fractions)
+    // one direction (two strips nearly parallel, as two flanks are), its least solved in floating point is ill-conditioned.
+    // Its figure is no more than the exact least but for the rounding of Q's own evaluation, which Nearest takes off (a
+    // few ulps of the coefficients' sizes: 1e-15 of their sum is allowed here, seven times the most a probe of 120,000
+    // such quadratics found), and no more than 1e-12 of their sum below it. The first two are from that probe: the solved
+    // least just outside the square, the exact one just inside; the third, the review's, is above its exact least by its
+    // evaluation's rounding; the fourth, the review's too, was 1.7e-7 below it, its certificate taken from the least
+    // eigenvalue alone where Cramer's rule left a residual along the steep direction
     [Theory]
     [InlineData(1.9615786173902816, 6.241007944639107, -6.997779000555709, 4.315859430304969, -7.698246255092305, 2.3739352653352803)]
     [InlineData(1.7513197174103878, 5.1621398158276115, -6.013503883219887, 3.665676458038893, -6.293413879931485, 1.918151177921624)]
-    public void A_nearly_flat_quadratic_s_least_over_the_square_is_never_above_its_exact_least(double a, double b, double c, double d, double e, double k)
+    [InlineData(0.7467878163418112, 0.004504676800005103, 1.1513632904082218, -5.555417575530892, -4.601975465155151, -0.6686725316088347)]
+    [InlineData(9.37391114467919, 9.372675218361836, -18.74658614791344, 14.03600258240883, -14.035077464497853, 5.762140865253758)]
+    public void A_nearly_flat_quadratic_s_least_over_the_square_is_its_exact_least_to_within_rounding_above_and_1e_12_below(double a, double b, double c, double d, double e, double k)
     {
         var (figure, _, _) = Helicoids.Least((a, b, c, d, e, k), 1, 1);
         Exact least = ExactLeast(a, b, c, d, e, k);
-        Assert.True(Exact.Of(figure).CompareTo(least) <= 0, $"the figure {figure:R} is above the exact least {least.ToDouble():R}");
+        double sizes = Math.Abs(a) + Math.Abs(b) + Math.Abs(c) + Math.Abs(d) + Math.Abs(e) + Math.Abs(k);
+        double off = (Exact.Of(figure) - least).ToDouble();
+        Assert.True(off <= 1e-15 * sizes, $"the figure {figure:R} is {off:R} above the exact least, more than Q's rounding");
+        Assert.True(off >= -1e-12 * sizes, $"the figure {figure:R} is {-off:R} below the exact least");
     }
 
     // The least of the quadratic over the unit square in exact arithmetic: at the corners, on each edge where its quadratic in
@@ -162,8 +170,10 @@ public class HelicoidPairTests
         if (det.CompareTo(zero) > 0)
         {
             Exact s = (c * e - two * b * d) / det, t = (c * d - two * a * e) / det;
-            Assert.True(Within(s) && Within(t), "the case's exact least should be inside the square");
-            candidates.Add(Q(s, t));
+            if (Within(s) && Within(t))
+            {
+                candidates.Add(Q(s, t));
+            }
         }
 
         return candidates.Aggregate((x, y) => x.CompareTo(y) <= 0 ? x : y);

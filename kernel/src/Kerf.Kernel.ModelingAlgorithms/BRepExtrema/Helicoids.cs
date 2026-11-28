@@ -649,7 +649,8 @@ internal static class Helicoids
         // How exactly F's least is proved: to 1e-9 of the distance (a hundredth of the model's tolerance), and F's rounding.
         // Each quadratic's coefficients and value are a dozen products and sums of terms no larger than the radii's and the
         // heights' squares (scale² + reach²), each rounded by half an ulp (1.1e-16): their error is under 20 × 2.2e-16 of
-        // that, which 64e-16 of it covers three times over; the least over the square is certified separately (Least)
+        // that, which 64e-16 of it covers three times over; the least over the square is certified separately (Least) but
+        // for that rounding of the quadratic's value, which this takes off
         double rounding = 64 * 1e-16 * (scale * scale + reach * reach);
         double Tau(double f) => 2e-9 * Math.Sqrt(Math.Max(f, 0)) * (1 + Math.Sqrt(Math.Max(f, 0))) + rounding;
         double sHi = dra == 0 && dza == 0 ? 0 : 1, tHi = drb == 0 && dzb == 0 ? 0 : 1;
@@ -737,7 +738,8 @@ internal static class Helicoids
 
     // The least of A s² + B t² + C s t + D s + E t + K over s in [0, sHi], t in [0, tHi] (a width of 0 holds it at 0): at the
     // corners, the least on each edge (a quadratic in one, less Q'² / 4B for where it was found), and inside a bound below
-    // certified as the comment there says. The figure returned is no more than the least
+    // certified as the comment there says. The figure returned is no more than the least, less the rounding of Q's own
+    // evaluation (a few ulps of its terms' sizes, |A| s² + … + |K|), which Nearest's 'rounding' takes off
     internal static (double F, double S, double T) Least((double A, double B, double C, double D, double E, double K) q, double sHi, double tHi)
     {
         var (a, b, c, d, e, k) = q;
@@ -776,46 +778,57 @@ internal static class Helicoids
         if (sHi > 0 && tHi > 0 && a > 0 && b > 0)
         {
             // Inside, where the quadratic is convex: the Hessian H = [[2A, C], [C, 2B]] has eigenvalues A + B ± √((A − B)² + C²),
-            // the larger computed as 'most', the least λ_min = det / most with det = 4AB − C², which is computed to within
-            // (4AB + C²) ε, ε = 1.1e-16, a seventh of 'slack'; the rest of the slack covers the few ulps of 'most', so
-            // λ_lo ≤ λ_min ≤ λ_hi. Its least x*, solved in floating point (ill-conditioned where two strips are nearly
-            // parallel, as two flanks are), is certified three ways, each a figure no more than Q(x*):
+            // the larger computed as 'most', the least λ_min = det / most with det = 4AB − C². det is computed to within
+            // (4AB + C²) ε + |det| ε ≤ 2 (4AB + C²) ε, ε = 1.1e-16, under a third of 'slack'; the rest of the slack covers the
+            // few ulps of 'most', so λ_lo ≤ λ_min ≤ λ_hi, and det_lo = det − slack is no more than the exact determinant.
+            // Its least x*, solved in floating point (ill-conditioned where two strips are nearly parallel, as two flanks
+            // are), is certified three ways, each a figure no more than Q(x*):
             // - by the eigenvector: Q rises by λ_min τ² / 2 along the least eigenvector from x*, and that line leaves the
             //   box within its diagonal d (half its chord would do), so the boundary's least, best.F (no more than it, as the
             //   edges' figures are certified), is at most Q(x*) + λ_min d² / 2: Q(x*) ≥ best.F − λ_hi d² / 2;
-            // - by the residual at the computed x, r = ∇Q(x) = H (x − x*), computed to within 'off': Q(x) − Q(x*) =
-            //   rᵀ H⁻¹ r / 2 ≤ |r|² / 2λ_min, so Q(x*) ≥ Q(x) − |r|² / 2λ_lo;
+            // - by the residual at the computed x, r = ∇Q(x) = H (x − x*): Q(x) − Q(x*) = rᵀ H⁻¹ r / 2, the gap, with the
+            //   exact inverse H⁻¹ = adj H / det, adj H = [[2B, −C], [−C, 2A]], so Q(x*) ≥ Q(x) − gap;
             // - by the boundary, where x is outside the box: the segment from x* to x leaves the box at some p, and Q rises
-            //   along it from x*, so best.F ≤ Q(p) ≤ Q(x) ≤ Q(x*) + |r|² / 2λ_min, and Q(x*) ≥ best.F − |r|² / 2λ_lo.
-            // The highest is kept. The least is the boundary's only where x* is outside the box, which a computed x outside
-            // shows only when it is further outside than x* can be from it, |x − x*| ≤ |r| / λ_min: an x just outside is
-            // as far from x* as its rounding, and x* may be just inside: taking the boundary's least there, as was done
-            // before the review of decision 11405's branch, assumed what wasn't shown, and a probe found it up to 1e-16 of
-            // the coefficients above the least (within the rounding Nearest takes off, but not certified as Least says).
+            //   along it from x*, so best.F ≤ Q(p) ≤ Q(x) = Q(x*) + gap, and Q(x*) ≥ best.F − gap.
+            // The gap is bounded above as computed: r is the computed residual r_c, within 'off' of the exact one, so
+            // √(2 gap) ≤ √(r_cᵀ adj r_c / det) + off / √λ_min, the quadratic form computed to within 8e-16 of its terms'
+            // sizes and divided by det_lo. The inverse matters: Cramer's rule leaves a residual along the steep direction,
+            // where rᵀ H⁻¹ r is |r|² / λ_max, not the |r|² / λ_min the eigenvalue alone bounds it by. The highest of the
+            // three is kept. The least is the boundary's only where x* is
+            // outside the box, which a computed x outside shows only when it is further outside than x* can be from it,
+            // |x − x*| = |adj r / det|, bounded the same way: an x just outside is as far from x* as its rounding, and x* may
+            // be just inside. The figures are certified but for the rounding of Q's own evaluation, which Nearest takes off.
             // Where the quadratic isn't convex its least is on the boundary, found above, so a lower figure added does no harm
             double most = a + b + Math.Sqrt((a - b) * (a - b) + c * c), det = 4 * a * b - c * c, slack = 8e-16 * (4 * a * b + c * c);
             double lambdaLo = Math.Max(0, det - slack) / most, lambdaHi = (Math.Max(0, det) + slack) / most;
             double inside = best.F - 0.5 * lambdaHi * (sHi * sHi + tHi * tHi);
             if (lambdaLo > 0)
             {
-                double s = (c * e - 2 * b * d) / det, t = (c * d - 2 * a * e) / det;
+                double s = (c * e - 2 * b * d) / det, t = (c * d - 2 * a * e) / det, detLo = det - slack;
                 double rs = 2 * a * s + c * t + d, rt = c * s + 2 * b * t + e;
                 double off = 4e-16 * (2 * a * Math.Abs(s) + Math.Abs(c) * (Math.Abs(s) + Math.Abs(t)) + 2 * b * Math.Abs(t) + Math.Abs(d) + Math.Abs(e));
-                double r = Math.Sqrt(rs * rs + rt * rt) + off;
+                // rᵀ adj r and adj r, each bounded above by their rounding; a part in 1e12 over for the roots and quotients
+                double t1 = 2 * b * rs * rs, t2 = 2 * c * rs * rt, t3 = 2 * a * rt * rt;
+                double form = t1 - t2 + t3 + 8e-16 * (Math.Abs(t1) + Math.Abs(t2) + Math.Abs(t3));
+                double root = Math.Sqrt(Math.Max(0, form) / detLo) + off / Math.Sqrt(lambdaLo);
+                double gap = 0.5 * root * root * (1 + 1e-12);
+                double us = 2 * b * rs - c * rt, ut = 2 * a * rt - c * rs;
+                double spread = 4e-16 * (2 * b * Math.Abs(rs) + 2 * a * Math.Abs(rt) + Math.Abs(c) * (Math.Abs(rs) + Math.Abs(rt)));
+                double far = ((Math.Sqrt(us * us + ut * ut) + spread) / detLo + off / lambdaLo) * (1 + 1e-12);
                 // How far x is outside the box, with a hundredth over for its own rounding
                 double ps = Math.Max(0, Math.Max(-s, s - sHi)), pt = Math.Max(0, Math.Max(-t, t - tHi));
                 double outside = Math.Sqrt(ps * ps + pt * pt);
-                if (outside > 1.01 * r / lambdaLo)
+                if (outside > 1.01 * far)
                 {
                     // x* is outside the box too: the convex quadratic's least over the box is on its boundary
                     inside = best.F;
                 }
                 else
                 {
-                    inside = Math.Max(inside, Q(s, t) - r * r / (2 * lambdaLo));
+                    inside = Math.Max(inside, Q(s, t) - gap);
                     if (outside > 0)
                     {
-                        inside = Math.Max(inside, best.F - r * r / (2 * lambdaLo));
+                        inside = Math.Max(inside, best.F - gap);
                     }
                 }
             }
