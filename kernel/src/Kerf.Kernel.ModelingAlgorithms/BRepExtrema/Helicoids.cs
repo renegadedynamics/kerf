@@ -334,7 +334,7 @@ internal static class Helicoids
     /// <summary>
     /// An edge on a recognised helicoid or a coaxial cylinder (an edge of a flank or a crest cut by the end of the part or a
     /// chamfer) as the strip of that surface over its pcurve's parameters there, its deviation the surface's and the proved
-    /// distance its curve keeps from the surface at its pcurve's points (<see cref="Apart"/>); null where none of its pcurves
+    /// distance its curve keeps from the surface at its pcurve's points (<see cref="EdgeGaps.Apart"/>); null where none of its pcurves
     /// is on one, or that distance can't be proved within <see cref="MostDeviation"/>.
     /// </summary>
     public static Strip? OnSheetOf(in Edge edge, Screw screw)
@@ -365,7 +365,7 @@ internal static class Helicoids
             double ulo = hull.Min(p => p.U), uhi = hull.Max(p => p.U), vlo = hull.Min(p => p.V), vhi = hull.Max(p => p.V);
             if (s is BSplineSurface && SheetOf(s, l, screw) is { } sheet)
             {
-                return Apart(edge, c, first, last, s, l) is var off && off <= MostApart ? sheet.Over(ulo, uhi, vlo, vhi, off) : null;
+                return EdgeGaps.Apart(edge, c) is var off && off <= MostApart ? sheet.Over(ulo, uhi, vlo, vhi, off) : null;
             }
 
             if (s is CylindricalSurface cs)
@@ -383,7 +383,7 @@ internal static class Helicoids
                     (lo, hi) = (Math.Min(lo, zeta), Math.Max(hi, zeta));
                 }
 
-                double off = Apart(edge, c, first, last, s, l);
+                double off = EdgeGaps.Apart(edge, c);
                 if (!(off <= MostApart))
                 {
                     return null;
@@ -395,208 +395,6 @@ internal static class Helicoids
         }
 
         return null;
-    }
-
-    // Each edge's proved distances from its surfaces, by pcurve, worked out once for the edge (its TShape: a placement moves
-    // its curve and surfaces together) and shared by every pair it is in
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Dictionary<Curve2D, double>> ApartCache = new();
-
-    /// <summary>
-    /// The proved distance between an edge's curve and its pcurve's points on a surface (a non-rational B-spline, or a
-    /// cylinder), W(t) = C(t) − S(u(t), v(t)): at samples a step h apart, the largest |W| plus M h² / 8, M a bound on |W''|
-    /// from the curves' and surface's poles (their derivatives' control points hold their derivatives in their hulls): |C''|
-    /// + |S_uu| u'² + 2 |S_uv| |u' v'| + |S_vv| v'² + |S_u| |u''| + |S_v| |v''|. Infinity where a curve is of another kind or
-    /// the samples needed are too many.
-    /// </summary>
-    private static double Apart(in Edge edge, Curve2D pcurve, double first, double last, Surface surface, in Placement placed)
-    {
-        Edge e = edge;
-        var known = ApartCache.GetValue(edge.TShape()!, _ =>
-        {
-            var all = new Dictionary<Curve2D, double>(ReferenceEqualityComparer.Instance);
-            Curve2D? c = null;
-            Surface? s = null;
-            var l = new Placement();
-            double f = 0, t = 0;
-            for (int i = 1; i <= 8; i++)
-            {
-                Curve2D? before = c;
-                Tool.CurveOnSurface(e, ref c, ref s, ref l, ref f, ref t, i);
-                if (c is null || (i > 1 && ReferenceEquals(c, before)))
-                {
-                    break;
-                }
-
-                if (s is BSplineSurface or CylindricalSurface)
-                {
-                    all[c] = Measure(e, c, f, t, s, l);
-                }
-            }
-
-            return all;
-        });
-        return known.TryGetValue(pcurve, out double apart) ? apart : double.PositiveInfinity;
-
-        static double Measure(Edge edge, Curve2D pcurve, double first, double last, Surface surface, Placement placed)
-        {
-            if (Tool.Curve(edge, out Placement cl, out double cf, out double clast) is not { } curve || Math.Abs(cf - first) > 1e-9 * (1 + Math.Abs(first))
-                || Math.Abs(clast - last) > 1e-9 * (1 + Math.Abs(last)))
-            {
-                return double.PositiveInfinity;
-            }
-
-            while (curve is TrimmedCurve3D t3)
-            {
-                curve = t3.BasisCurve;
-            }
-
-            double c2 = curve switch
-            {
-                LineCurve3D => 0,
-                BSplineCurve3D b when !b.IsRational => Derivatives(b.Poles.Select(p => new[] { p.X, p.Y, p.Z }).ToList(), b.KnotSequence, b.Degree).Second,
-                _ => double.NaN,
-            };
-            Curve2D pc = pcurve;
-            while (pc is TrimmedCurve2D t2)
-            {
-                pc = t2.BasisCurve;
-            }
-
-            (double du, double dv, double ddu, double ddv) = pc switch
-            {
-                LineCurve2D line => (Math.Abs(line.Line.Direction.X), Math.Abs(line.Line.Direction.Y), 0.0, 0.0),
-                BSplineCurve2D b when !b.IsRational => Components(b),
-                _ => (double.NaN, double.NaN, double.NaN, double.NaN),
-            };
-            (double su, double sv, double suu, double suv, double svv) = surface switch
-            {
-                BSplineSurface b when !b.IsURational && !b.IsVRational && !b.IsUPeriodic && !b.IsVPeriodic => SurfaceDerivatives(b),
-                CylindricalSurface cy => (cy.Radius, 1.0, cy.Radius, 0.0, 0.0),
-                _ => (double.NaN, double.NaN, double.NaN, double.NaN, double.NaN),
-            };
-            double m = c2 + suu * du * du + 2 * suv * du * dv + svv * dv * dv + su * ddu + sv * ddv;
-            if (!double.IsFinite(m) || !(last > first))
-            {
-                return double.PositiveInfinity;
-            }
-
-            // Steps so that M h² / 8 is a twentieth of a model's tolerance
-            const double within = 5e-9;
-            double h = m > 0 ? Math.Sqrt(8 * within / m) : last - first;
-            double steps = Math.Ceiling((last - first) / h);
-            if (steps > 200_000)
-            {
-                return double.PositiveInfinity;
-            }
-
-            int n = Math.Max(1, (int)steps);
-            h = (last - first) / n;
-            Transform3D tc = cl.Transformation, ts = placed.Transformation;
-            double most = 0, scale = 1;
-            for (int k = 0; k <= n; k++)
-            {
-                double t = first + h * k;
-                Point2D uv = pcurve.Value(t);
-                Point3D p = curve.Value(t).Transformed(tc), q = surface.Value(uv.X, uv.Y).Transformed(ts);
-                most = Math.Max(most, p.DistanceTo(q));
-                scale = Math.Max(scale, Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
-            }
-
-            return most + m * h * h / 8 + 1e-13 * scale;
-        }
-    }
-
-    // Bounds on a non-rational B-spline's first and second derivatives over its whole range: the largest of its derivatives'
-    // control points (p (P[i+1] − P[i]) / (t[i+p+1] − t[i+1]), and again), whose hull holds them
-    private static (double First, double Second) Derivatives(List<double[]> poles, IReadOnlyList<double> flat, int degree)
-    {
-        var d1 = Difference(poles, flat, degree, 0);
-        var d2 = degree >= 2 ? Difference(d1, flat, degree - 1, 1) : d1 is null ? null : [];
-        return (Most(d1), Most(d2));
-    }
-
-    private static List<double[]>? Difference(List<double[]>? poles, IReadOnlyList<double> flat, int degree, int shift)
-    {
-        if (poles is null)
-        {
-            return null;
-        }
-
-        var d = new List<double[]>();
-        for (int i = 0; i + 1 < poles.Count; i++)
-        {
-            double span = flat[i + degree + 1 + shift] - flat[i + 1 + shift];
-            if (span <= 0)
-            {
-                // A span of no length: the bounds below would be misaligned, so none is given
-                return null;
-            }
-
-            d.Add([.. poles[i + 1].Select((x, k) => degree * (x - poles[i][k]) / span)]);
-        }
-
-        return d;
-    }
-
-    private static double Most(List<double[]>? v) => v is null ? double.NaN : v.Count == 0 ? 0 : v.Max(x => Math.Sqrt(x.Sum(c => c * c)));
-
-    private static (double U, double V, double UU, double VV) Components(BSplineCurve2D b)
-    {
-        var poles = b.Poles.Select(p => new[] { p.X, p.Y }).ToList();
-        var d1 = Difference(poles, b.KnotSequence, b.Degree, 0);
-        var d2 = b.Degree >= 2 ? Difference(d1, b.KnotSequence, b.Degree - 1, 1) : d1 is null ? null : [];
-        static double Of(List<double[]>? v, int k) => v is null ? double.NaN : v.Count == 0 ? 0 : v.Max(x => Math.Abs(x[k]));
-        return (Of(d1, 0), Of(d1, 1), Of(d2, 0), Of(d2, 1));
-    }
-
-    // Bounds on a non-rational B-spline surface's derivatives, from its poles' differences along u, along v and both
-    private static (double U, double V, double UU, double UV, double VV) SurfaceDerivatives(BSplineSurface b)
-    {
-        Grid<Point3D> g = b.Poles;
-        IReadOnlyList<double> fu = b.UKnotSequence, fv = b.VKnotSequence;
-        int nu = g.RowCount, nv = g.ColumnCount, p = b.UDegree, q = b.VDegree;
-        List<double[]> Row(int j) => [.. Enumerable.Range(0, nu).Select(i => new[] { g[i, j].X, g[i, j].Y, g[i, j].Z })];
-        List<double[]> Column(int i) => [.. Enumerable.Range(0, nv).Select(j => new[] { g[i, j].X, g[i, j].Y, g[i, j].Z })];
-        double su = 0, suu = 0, sv = 0, svv = 0, suv = 0;
-        var rowsU = new List<List<double[]>>();
-        for (int j = 0; j < nv; j++)
-        {
-            var (a, c) = Derivatives(Row(j), fu, p);
-            (su, suu) = (Math.Max(su, a), Math.Max(suu, c));
-            if (Difference(Row(j), fu, p, 0) is not { } row || double.IsNaN(a) || double.IsNaN(c))
-            {
-                return (double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
-            }
-
-            rowsU.Add(row);
-        }
-
-        for (int i = 0; i < nu; i++)
-        {
-            var (a, c) = Derivatives(Column(i), fv, q);
-            if (double.IsNaN(a) || double.IsNaN(c))
-            {
-                return (double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
-            }
-
-            (sv, svv) = (Math.Max(sv, a), Math.Max(svv, c));
-        }
-
-        // The mixed derivative: the u-derivatives' control points differenced along v
-        int m = rowsU.Count > 0 ? rowsU[0].Count : 0;
-        for (int i = 0; i < m && rowsU.All(r => r.Count == m); i++)
-        {
-            var column = rowsU.Select(r => r[i]).ToList();
-            double mixed = Most(Difference(column, fv, q, 0));
-            suv = double.IsNaN(mixed) ? double.NaN : Math.Max(suv, mixed);
-        }
-
-        if (rowsU.Any(r => r.Count != m))
-        {
-            suv = double.NaN;
-        }
-
-        return (su, sv, suu, suv, svv);
     }
 
     // ---- The pair ----
