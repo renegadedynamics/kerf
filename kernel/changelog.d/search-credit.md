@@ -10,6 +10,6 @@
   that couldn't settle, combined with another search, no longer lends its unproved figure; and a search no longer
   leans on the distance found so far to take a box as outside a trimmed face, which it now reads from the face's
   pcurves. Values and warnings are unchanged.
-- A trimmed face is taken as outside a box only where its pcurves' boxes are proved (lines, conics, Béziers, B-splines
-  and offsets of lines and circles); a face with any other kind of pcurve is divided by its bounds instead (decision
+- A trimmed face is taken as outside a box only where its pcurves' boxes are proved (as the bounds code itself says of each
+  box: closed forms and poles' hulls, not samples); a face with any other kind of pcurve is divided by its bounds instead (decision
   11906).

@@ -27,6 +27,9 @@ internal sealed class Curve2dBounds
 
         Box2d Box(double u1, double u2, double tol);
 
+        /// <summary>Kerf (decision 11906): the arc's box, and whether it is proved to hold the arc, not sampled.</summary>
+        Box2d Box(double u1, double u2, double tol, out bool proved);
+
         Box2d BoxOptimal(double u1, double u2, double tol);
 
         /// <summary>The evaluator's <c>Geometry()</c> as a Geom2d_Curve; null for GeomBndLib_OtherCurve2d, which has none.</summary>
@@ -194,6 +197,21 @@ internal sealed class Curve2dBounds
     /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box2d Box(double u1, double u2, double tol)
         => _evaluator is null ? new Box2d() : _evaluator.Box(u1, u2, tol);
+
+    /// <summary>
+    /// Kerf (decision 11906): the arc's box, and whether it is proved to hold the arc: the evaluator's own word, false for
+    /// samples (OtherCurve2dBounds, anywhere in the chain) and where there is no evaluator.
+    /// </summary>
+    public Box2d Box(double u1, double u2, double tol, out bool proved)
+    {
+        if (_evaluator is null)
+        {
+            proved = false;
+            return new Box2d();
+        }
+
+        return _evaluator.Box(u1, u2, tol, out proved);
+    }
 
     /// <summary>Compute precise bounding box for full curve.</summary>
     public Box2d BoxOptimal(double tol)

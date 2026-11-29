@@ -815,7 +815,7 @@ internal static partial class PairNearest
             var trims = new List<(double, double, double, double)>();
             foreach (Edge edge in Face.Explore<Edge>())
             {
-                if (Tool.CurveOnSurface(edge, Face, out double first, out double last) is not { } curve || !Boxed(curve))
+                if (Tool.CurveOnSurface(edge, Face, out double first, out double last) is not { } curve)
                 {
                     _noTrims = true;
                     return null;
@@ -824,8 +824,10 @@ internal static partial class PairNearest
                 for (int i = 0; i < 16; i++)
                 {
                     var box = new Kerf.Engine.Geometry.Bounds.Box2d();
-                    Kerf.Engine.Geometry.Bounds.Add2dCurve.Add(curve, first + (last - first) * i / 16, first + (last - first) * (i + 1) / 16, 0, ref box);
-                    if (box.IsVoid)
+                    // The bounds' own word whether the box is proved, not a list of kinds kept here (decision 11906): a box
+                    // from samples anywhere in the chain leaves the face undecided
+                    Kerf.Engine.Geometry.Bounds.Add2dCurve.Add(curve, first + (last - first) * i / 16, first + (last - first) * (i + 1) / 16, 0, ref box, out bool proved);
+                    if (box.IsVoid || !proved)
                     {
                         _noTrims = true;
                         return null;
@@ -838,31 +840,6 @@ internal static partial class PairNearest
             }
 
             return trims;
-        }
-
-        // Whether a pcurve's arc boxes are proved to hold it: a line's, a conic's (their coordinates' extrema in closed form),
-        // a Bézier's or a B-spline's (its poles cut to the arc, whose hull holds it), and an offset of a line or a circle (a
-        // line or a circle), through any trimming. Another kind's box is from samples, widened by a guess of the deflection,
-        // which isn't a proof
-        private static bool Boxed(Curve2D curve)
-        {
-            while (curve is TrimmedCurve2D trimmed)
-            {
-                curve = trimmed.BasisCurve;
-            }
-
-            if (curve is OffsetCurve2D offset)
-            {
-                Curve2D basis = offset.BasisCurve;
-                while (basis is TrimmedCurve2D trimmed)
-                {
-                    basis = trimmed.BasisCurve;
-                }
-
-                return basis is LineCurve2D or CircleCurve2D;
-            }
-
-            return curve is LineCurve2D or CircleCurve2D or EllipseCurve2D or HyperbolaCurve2D or ParabolaCurve2D or BezierCurve2D or BSplineCurve2D;
         }
 
         public bool KnownOut(double u0, double u1, double v0, double v1)

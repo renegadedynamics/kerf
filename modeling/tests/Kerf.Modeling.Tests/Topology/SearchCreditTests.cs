@@ -179,6 +179,57 @@ public class SearchCreditTests(ITestOutputHelper output)
         output.WriteLine($"{samples} points of pcurves, each in a box");
     }
 
+    [Fact]
+    public void A_pcurve_box_is_called_proved_only_where_it_is_not_sampled_and_then_it_holds_the_arc()
+    {
+        // Decision 11906: the outside test reads the bounds' own word whether a box is proved. An offset circle's box is in
+        // closed form only where its radius stays positive and its basis is the circle itself; an inward offset past the
+        // radius, an offset of a trimmed circle and an offset of an ellipse fall back to samples, and must say so
+        var circle = new Kerf.Geometry.CircleCurve2D(new Circle2D(new Axis2D(new Point2D(0.3, -0.2), new Direction2D(1, 0)), 1));
+        var ellipse = new Kerf.Geometry.EllipseCurve2D(new Ellipse2D(new Axis2D(new Point2D(0, 0), new Direction2D(0.6, 0.8)), 2, 1));
+        var line = new Kerf.Geometry.LineCurve2D(new Line2D(new Point2D(1, 2), new Direction2D(0.3, 0.7)));
+        var cases = new (string Name, Kerf.Geometry.Curve2D Curve, double U0, double U1, bool? Proved)[]
+        {
+            ("line", line, -2, 3, true),
+            ("circle", circle, 0.4, 5.9, true),
+            ("ellipse", ellipse, 1.0, 4.0, true),
+            ("circle trimmed", new Kerf.Geometry.TrimmedCurve2D(circle, 0.4, 2.5), 0.4, 2.5, true),
+            ("offset line", new Kerf.Geometry.OffsetCurve2D(line, 0.7), -2, 3, true),
+            ("offset circle out", new Kerf.Geometry.OffsetCurve2D(circle, 0.5), 0.4, 5.9, true),
+            ("offset circle in", new Kerf.Geometry.OffsetCurve2D(circle, -0.5), 0.4, 5.9, true),
+            ("offset of a trimmed circle", new Kerf.Geometry.OffsetCurve2D(new Kerf.Geometry.TrimmedCurve2D(circle, 0.4, 2.5), 0.2), 0.4, 2.5, false),
+            ("offset of an ellipse", new Kerf.Geometry.OffsetCurve2D(ellipse, 0.3), 1.0, 4.0, false),
+            ("offset circle by +3", new Kerf.Geometry.OffsetCurve2D(circle, 3), 0.4, 5.9, null),
+            ("offset circle by -3", new Kerf.Geometry.OffsetCurve2D(circle, -3), 0.4, 5.9, null),
+        };
+        var proved = new Dictionary<string, bool>();
+        foreach (var (name, curve, u0, u1, expected) in cases)
+        {
+            Kerf.Engine.Geometry.Bounds.Box2d box = new Kerf.Engine.Geometry.Bounds.Computation.Curve2dBounds(curve).Box(u0, u1, 0, out bool isProved);
+            proved[name] = isProved;
+            output.WriteLine($"{name}: proved {isProved}");
+            if (expected is { } e)
+            {
+                Assert.True(e == isProved, $"{name}: proved {isProved}, expected {e}");
+            }
+
+            if (isProved)
+            {
+                // A box called proved holds the arc: every sample of it, as near as the arc's own rounding
+                box.Get(out double x0, out double y0, out double x1, out double y1);
+                for (int k = 0; k <= 4000; k++)
+                {
+                    Point2D p = curve.Evaluate(u0 + (u1 - u0) * k / 4000);
+                    Assert.True(p.X >= x0 - 1e-12 && p.X <= x1 + 1e-12 && p.Y >= y0 - 1e-12 && p.Y <= y1 + 1e-12,
+                                $"{name}: ({p.X:R}, {p.Y:R}) is outside its proved box");
+                }
+            }
+        }
+
+        // An offset of 3 one way is a circle of radius 4; the other way it passes the centre (radius −2) and is sampled
+        Assert.True(proved["offset circle by +3"] != proved["offset circle by -3"], "exactly one way of offsetting by 3 inward past the radius");
+    }
+
     private static Point3D Casteljau(Point3D[] poles, double t)
     {
         var work = (Point3D[])poles.Clone();
