@@ -7,6 +7,7 @@
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Engine.Classification;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Measurement;
@@ -133,13 +134,13 @@ public class TolerantBoundaryDistanceTests
     // moved into the region by its own gap (bottom, right, top, left), so the curves lie inside the region the pcurves bound
     // and its edges' tolerances, half as much again as their gaps, say how far apart the two are. Its corners are the
     // pcurves', within their tolerance of the curves' ends
-    private static Face Rectangle(Point3D o, Vector3D x, Vector3D y, double w, double h, double[] inward)
+    private static Face Rectangle(Point3D o, Vector3D x, Vector3D y, double w, double h, double[] inward, double? stated = null)
     {
         var builder = new BrepBuilder();
         var plane = new PlaneSurface(new CoordinateSystem(o, new Direction3D(x.Crossed(y)), new Direction3D(x)));
         var face = new Face();
         builder.MakeFace(ref face, plane, 1e-7);
-        double Tol(double gap) => Math.Max(1e-7, 1.5 * gap);
+        double Tol(double gap) => stated ?? Math.Max(1e-7, 1.5 * gap);
         Point2D[] corners = [new(0, 0), new(w, 0), new(w, h), new(0, h)];
         Direction2D[] along = [new(1, 0), new(0, 1), new(-1, 0), new(0, -1)];
         Vector2D[] into = [new(0, 1), new(-1, 0), new(0, -1), new(1, 0)];
@@ -172,11 +173,11 @@ public class TolerantBoundaryDistanceTests
     }
 
     // The plate: the unit square on z = 0, its side at x = 1 off its pcurve by the gap
-    private static Face Plate(double gap, int side = 1)
+    private static Face Plate(double gap, int side = 1, double? stated = null)
     {
         var inward = new double[4];
         inward[side] = gap;
-        return Rectangle(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), 1, 1, inward);
+        return Rectangle(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), 1, 1, inward, stated);
     }
 
     public static TheoryData<string, double> Kinds()
@@ -262,5 +263,188 @@ public class TolerantBoundaryDistanceTests
         Assert.Empty(measured.Diagnostics);
         Assert.Equal(0.0015, measured.Value.Value, 12);
         Assert.InRange(measured.Value.Allowance, 0, 1e-6);
+    }
+
+    // The gap between an edge's curve and its pcurve's points on the face, sampled densely (a measurement, not a proof)
+    private static double Sampled(Edge edge, Face face)
+    {
+        Curve2D pc = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
+        Curve3D c3 = Tool.Curve(edge, out Placement cl, out _, out _)!;
+        Surface s = Tool.Surface(face, out Placement sl)!;
+        double most = 0;
+        for (int k = 0; k <= 20000; k++)
+        {
+            double t = f + (l - f) * k / 20000.0;
+            Point2D uv = pc.Value(t);
+            most = Math.Max(most, c3.Value(t).Transformed(cl.Transformation).DistanceTo(s.Value(uv.X, uv.Y).Transformed(sl.Transformation)));
+        }
+
+        return most;
+    }
+
+    private static Kerf.Engine.NCollection_Array1<T> Array<T>(params T[] items)
+    {
+        var a = new Kerf.Engine.NCollection_Array1<T>(1, items.Length);
+        for (int i = 0; i < items.Length; i++)
+        {
+            a[i + 1] = items[i];
+        }
+
+        return a;
+    }
+
+    // The review of decision 11601: the unit square on z = 0, its bottom edge of tolerance 1e-4 with a kink of 5e-5 at its
+    // middle, in its pcurve (bulging out of the face) or its 3D curve (into it), each a degree-1 B-spline with a knot at 0.5,
+    // the other straight. A degree-1 B-spline has no second derivative inside a span but a kink at a knot, so the gap's
+    // proof must sample there; it gave 1e-13, sampling only the ends
+    private static (Face Face, Edge Bottom) Kinked(bool kinkIn3D)
+    {
+        const double g = 5e-5, tol = 1e-4;
+        var builder = new BrepBuilder();
+        var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)));
+        Vertex V(Point3D p)
+        {
+            var v = new Vertex();
+            builder.MakeVertex(ref v, p, tol);
+            return v;
+        }
+
+        Vertex v00 = V(new Point3D(0, 0, 0)), v10 = V(new Point3D(1, 0, 0)), v11 = V(new Point3D(1, 1, 0)), v01 = V(new Point3D(0, 1, 0));
+        var face = new Face();
+        builder.MakeFace(ref face, plane, 1e-7);
+        Edge Make(Curve3D c3, Curve2D c2, double t0, double t1, Vertex va, Vertex vb, double et)
+        {
+            var e = new Edge();
+            builder.MakeEdge(ref e, c3, et);
+            builder.Add(e, va.Oriented(Orientation.Forward));
+            builder.Add(e, vb.Oriented(Orientation.Reversed));
+            builder.Range(e, t0, t1);
+            builder.UpdateEdge(e, c2, face, et);
+            return e;
+        }
+
+        var knots = Array(0.0, 0.5, 1.0);
+        var mults = Array(2, 1, 2);
+        Curve3D c3 = kinkIn3D
+            ? new BSplineCurve3D(Array(new Point3D(0, 0, 0), new Point3D(0.5, g, 0), new Point3D(1, 0, 0)), knots, mults, 1)
+            : new BSplineCurve3D(Array(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Array(0.0, 1.0), Array(2, 2), 1);
+        Curve2D c2 = kinkIn3D
+            ? new BSplineCurve2D(Array(new Point2D(0, 0), new Point2D(1, 0)), Array(0.0, 1.0), Array(2, 2), 1)
+            : new BSplineCurve2D(Array(new Point2D(0, 0), new Point2D(0.5, -g), new Point2D(1, 0)), knots, mults, 1);
+        Edge bottom = Make(c3, c2, 0, 1, v00, v10, tol);
+        Edge Line(Point3D a, Point3D b, Vertex va, Vertex vb) =>
+            Make(new LineCurve3D(a, new Direction3D(b - a)), new LineCurve2D(new Point2D(a.X, a.Y), new Direction2D(b.X - a.X, b.Y - a.Y)), 0, a.DistanceTo(b), va, vb, 1e-7);
+        var wire = new Wire();
+        builder.MakeWire(ref wire);
+        builder.Add(wire, bottom);
+        builder.Add(wire, Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0), v10, v11));
+        builder.Add(wire, Line(new Point3D(1, 1, 0), new Point3D(0, 1, 0), v11, v01));
+        builder.Add(wire, Line(new Point3D(0, 1, 0), new Point3D(0, 0, 0), v01, v00));
+        wire.Closed(true);
+        builder.Add(face, wire);
+        return (face, bottom);
+    }
+
+    [Theory]
+    [InlineData(false, 2e-4)]
+    [InlineData(false, 1e-3)]
+    [InlineData(true, 2e-4)]
+    [InlineData(true, 1e-3)]
+    public void A_kink_at_a_degree_1_knot_is_in_the_gap(bool kinkIn3D, double below)
+    {
+        var (face, bottom) = Kinked(kinkIn3D);
+        double sampled = Sampled(bottom, face);
+        Assert.True(EdgeGaps.Band(bottom, face) >= sampled - 1e-15, $"the band {EdgeGaps.Band(bottom, face)} is less than the gap sampled, {sampled}");
+        // A point and a plate below the edge's middle, where the face's own boundary is at y = −5e-5 (the pcurve's kink)
+        // or 0: the truth is no more than 'below', and the value 5e-5 more (before: an allowance of 2.5e-7, unwarned)
+        double boundary = kinkIn3D ? 0 : -5e-5;
+        Shape point = Vertex.Make(new Point3D(0.5, boundary - below, 0));
+        Shape plate = Face.Make(Wire.MakePolygon([new Point3D(0.2, boundary - below, -0.1), new Point3D(0.8, boundary - below, -0.1),
+                                                  new Point3D(0.8, boundary - below, 0.1), new Point3D(0.2, boundary - below, 0.1)], close: true));
+        foreach (Shape other in new[] { point, plate })
+        {
+            foreach ((Shape x, Shape y) in new[] { (other, (Shape)face), ((Shape)face, other) })
+            {
+                Result<DistanceResult> measured = MeasureOperations.Distance(x, y);
+                DistanceResult d = measured.Value;
+                Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= below + 1e-12,
+                            $"{d.Value:E4} with an allowance of {d.Allowance:E3}, unwarned, where the truth is at most {below}");
+            }
+        }
+    }
+
+    [Fact]
+    public void A_crease_of_a_ruled_surface_through_three_sections_is_in_the_gap()
+    {
+        // A B-spline surface of degree 1 both ways, ruled through three sections (z 0, 1 and 2, the middle one 0.5 aside), so
+        // creased along its middle knot, where its second derivative is a kink; an edge whose pcurve crosses the crease and
+        // whose curve is the chord between its ends' points. Taking S_vv as nothing, the proof gave the gap at the ends
+        var poles = new Kerf.Engine.NCollection_Array2<Point3D>(1, 2, 1, 3);
+        for (int i = 1; i <= 2; i++)
+        {
+            poles[i, 1] = new Point3D(i - 1, 0, 0);
+            poles[i, 2] = new Point3D(i - 1, 0.5, 1);
+            poles[i, 3] = new Point3D(i - 1, 0, 2);
+        }
+
+        var surface = new BSplineSurface(poles, Array(0.0, 1.0), Array(0.0, 0.5, 1.0), Array(2, 2), Array(2, 1, 2), 1, 1);
+        var builder = new BrepBuilder();
+        var face = new Face();
+        builder.MakeFace(ref face, surface, 1e-7);
+        Point2D from = new(0.2, 0.1), to = new(0.8, 0.9);
+        Point3D a = surface.Value(from.X, from.Y), b = surface.Value(to.X, to.Y);
+        // Both curves degree-1 B-splines over 0 to 1, so they share their parameter; the edge's tolerance, 0.5, covers the
+        // gap (0.4 at the crease), which can only be bounded by splitting where the pcurve crosses it: none is given, and the
+        // band is the tolerance
+        var edge = new Edge();
+        builder.MakeEdge(ref edge, new BSplineCurve3D(Array(a, b), Array(0.0, 1.0), Array(2, 2), 1), 0.5);
+        builder.Range(edge, 0, 1);
+        builder.UpdateEdge(edge, new BSplineCurve2D(Array(from, to), Array(0.0, 1.0), Array(2, 2), 1), face, 0.5);
+        double sampled = Sampled(edge, face);
+        Assert.True(sampled > 1e-3, $"the construction's gap is {sampled}");
+        Assert.True(EdgeGaps.Band(edge, face) >= sampled - 1e-15, $"the band {EdgeGaps.Band(edge, face)} is less than the gap sampled, {sampled}");
+    }
+
+    [Theory]
+    [InlineData(5, 3e-4, 3e-4)]
+    [InlineData(5, 6e-4, 1e-4)]
+    [InlineData(5, 9e-4, 1e-5)]
+    public void A_vertex_inside_a_solid_by_less_than_a_near_edge_s_tolerance_is_covered(double x, double y, double z)
+    {
+        // The review of decision 11601's tightened margin, its sound side: a box whose edge along x (y = z = 0) has tolerance
+        // 1e-3, and a vertex inside it by less, near that edge, which the classifier takes for on the boundary: the truth is
+        // 0, and the allowance covers the value either way round
+        Shape box = new Kerf.Engine.Construction.Api.MakeBox(new Point3D(0, 0, 0), 10, 10, 10).InternalSolid();
+        Edge sloppy = box.Edges().First(e => Math.Abs(e.PositionAt(0).Y) < 1e-9 && Math.Abs(e.PositionAt(0).Z) < 1e-9
+                                             && Math.Abs(e.PositionAt(1).Y) < 1e-9 && Math.Abs(e.PositionAt(1).Z) < 1e-9);
+        new BrepBuilder().UpdateEdge(sloppy, 1e-3);
+        Shape point = Vertex.Make(new Point3D(x, y, z));
+        foreach ((Shape p, Shape q) in new[] { (box, point), (point, box) })
+        {
+            Result<DistanceResult> measured = MeasureOperations.Distance(p, q);
+            DistanceResult d = measured.Value;
+            Assert.True(d.IsInnerSolution || measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= 1e-12,
+                        $"{d.Value:E3} with an allowance of {d.Allowance:E3}, unwarned, where the truth is 0");
+        }
+    }
+
+    [Theory]
+    [InlineData(3e-7)]
+    [InlineData(1e-5)]
+    public void An_edge_whose_tolerance_understates_its_gap_is_taken_at_its_gap(double gap)
+    {
+        // The review of decision 11601: a Boolean's section edge can say 1e-7 and be 3.98e-6 off its pcurves. Here the
+        // plate's side at x = 1 is off its pcurve by the gap but says 1e-7, so its box isn't enlarged to hold the face's
+        // boundary either; the wall 0.002 beyond it. Counting an edge at the model's tolerance as nothing, the allowance was
+        // 1e-7 for a value 0.002 + gap
+        Face plate = Plate(gap, stated: 1e-7);
+        Shape wall = Face.MakeRect(0.5, 1, new Plane(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        foreach ((Shape x, Shape y) in new[] { ((Shape)plate, wall), (wall, (Shape)plate) })
+        {
+            Result<DistanceResult> measured = MeasureOperations.Distance(x, y);
+            DistanceResult d = measured.Value;
+            Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= 0.002 + 1e-12,
+                        $"{d.Value:E6} with an allowance of {d.Allowance:E3}, unwarned, where the truth is 0.002");
+        }
     }
 }

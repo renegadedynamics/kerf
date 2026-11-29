@@ -365,7 +365,7 @@ internal static class Helicoids
             double ulo = hull.Min(p => p.U), uhi = hull.Max(p => p.U), vlo = hull.Min(p => p.V), vhi = hull.Max(p => p.V);
             if (s is BSplineSurface && SheetOf(s, l, screw) is { } sheet)
             {
-                return EdgeGaps.Apart(edge, c) is var off && off <= MostApart ? sheet.Over(ulo, uhi, vlo, vhi, off) : null;
+                return EdgeGaps.Apart(edge, c, s, l, first, last) is var off && off <= MostApart ? sheet.Over(ulo, uhi, vlo, vhi, off) : null;
             }
 
             if (s is CylindricalSurface cs)
@@ -383,7 +383,7 @@ internal static class Helicoids
                     (lo, hi) = (Math.Min(lo, zeta), Math.Max(hi, zeta));
                 }
 
-                double off = EdgeGaps.Apart(edge, c);
+                double off = EdgeGaps.Apart(edge, c, s, l, first, last);
                 if (!(off <= MostApart))
                 {
                     return null;

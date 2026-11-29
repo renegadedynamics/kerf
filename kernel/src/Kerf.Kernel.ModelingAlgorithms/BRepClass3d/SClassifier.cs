@@ -1194,7 +1194,7 @@ internal class SClassifier
                 return double.NaN;
             }
             // Kerf (decision 11601): less what the face's own boundary may be nearer than its edges' curves
-            least = Math.Min(least, Math.Min(distance.Value() - distance.BoundaryGap, Math.Min(distance.ProvedFloor, distance.UnprovenBelow)));
+            least = Math.Min(least, Math.Min(distance.Value(), Math.Min(distance.ProvedFloor, distance.UnprovenBelow)) - distance.BoundaryGap);
         }
         return least;
     }

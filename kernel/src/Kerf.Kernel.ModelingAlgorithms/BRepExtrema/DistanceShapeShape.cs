@@ -1053,7 +1053,8 @@ internal sealed class DistanceShapeShape
     // curve and its pcurve's points are apart (within the edge's tolerance, which says so), the face's own boundary may be
     // nearer the other shape than the edge by as much, and a pair of such boundaries by both. Only an edge that could be
     // nearer than the value counts: one whose box (which its tolerance enlarges, and which holds the face's boundary along
-    // it) is within the value of a box of the other shape's
+    // it where its gap is within its tolerance) is within the value of a box of the other shape's. Every such edge's gap is
+    // proved where it can be, whatever its tolerance says
     private double BoundaryGapOf(IndexedSet<Shape> faces, IndexedSet<Shape> edges, NCollection_Array1<Box> edgeBoxes, int other)
     {
         (NCollection_Array1<Box> v, NCollection_Array1<Box> e, NCollection_Array1<Box> f, int nv, int ne, int nf) = other == 1
@@ -1063,6 +1064,14 @@ internal sealed class DistanceShapeShape
         Box all = Union(v, nv);
         all.Add(Union(e, ne));
         all.Add(Union(f, nf));
+        if (all.IsVoid)
+        {
+            return 0;
+        }
+
+        // The edges near enough first, then their gaps proved, in parallel where the distance is (each proof is the
+        // edge's own, kept in EdgeGaps' thread-safe cache, and reads the shapes only)
+        var near = new List<(Edge Edge, Face Face, Box Box)>();
         for (int i = 0; i < faces.Count; i++)
         {
             Face face = ShapeCasts.Face(faces[i]);
@@ -1070,23 +1079,40 @@ internal sealed class DistanceShapeShape
             {
                 Edge edge = ShapeCasts.Edge(ex.Current());
                 int index = edges.IndexOf(edge);
-                if (index < 0 || Tool.Tolerance(edge) <= global::Kerf.Engine.Foundation.Precision.Confusion())
+                if (index < 0 || Tool.Degenerated(edge))
                 {
                     continue;
                 }
 
+                // The box is enlarged by the edge's tolerance; where its gap, proved, is more (a Boolean's section edge can
+                // be further off than its tolerance says), the face's boundary may be out of it by the difference: so edges
+                // a little further are looked at too, and kept where their gap reaches
                 Box box = edgeBoxes[index + 1];
-                if (all.IsVoid || box.IsVoid || box.Distance(all) > reach || !Within(box, reach, v, nv) && !Within(box, reach, e, ne) && !Within(box, reach, f, nf))
+                if (!box.IsVoid && !(box.Distance(all) > reach + Beyond) && Near(box, reach + Beyond))
                 {
-                    continue;
+                    near.Add((edge, face, box));
                 }
+            }
+        }
 
-                most = Math.Max(most, EdgeGaps.Band(edge, face));
+        var bands = new double[near.Count];
+        OsdParallel.For(0, near.Count, i => bands[i] = EdgeGaps.Band(near[i].Edge, near[i].Face), !_isMultiThread);
+        for (int i = 0; i < near.Count; i++)
+        {
+            if (bands[i] > most && Near(near[i].Box, reach + Math.Max(0, bands[i] - Tool.Tolerance(near[i].Edge))))
+            {
+                most = bands[i];
             }
         }
 
         return most;
+
+        bool Near(in Box box, double distance) => Within(box, distance, v, nv) || Within(box, distance, e, ne) || Within(box, distance, f, nf);
     }
+
+    // How much further than its tolerance an edge's gap is looked for: Helicoids.MostApart, the most a section edge's has been
+    // found to be (4.6e-6 measured); an edge further off than its tolerance by more than this is taken at its box
+    private const double Beyond = Helicoids.MostApart;
 
     // Kerf (decisions 11402, 11601): a vertex of the other shape is on a solid's boundary where it is within an edge's or a
     // vertex's tolerance of it, so one inside by less reads as its distance to the boundary, no more than that tolerance,
