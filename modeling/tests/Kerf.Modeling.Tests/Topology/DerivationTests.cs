@@ -311,6 +311,25 @@ public class DerivationTests
         Part row = copies[0] + copies[1] + copies[2];
         Assert.Empty(row.FacesDerivedFrom([outer], box).Value);
         Assert.Equal(18, row.FacesMadeBy(box, MadeByIncluding.Copies).Value.Count);
+        // The joined copy keeps its face: nothing was derived from it
+        var second = copies[1].Faces().Single(f => Near(f.Center().X, copies[1].Faces().Max(g => g.Center().X)));
+        var fromSecond = row.FacesDerivedFrom([second], copies[1]);
+        Succeeds(fromSecond);
+        Assert.Empty(fromSecond.Value);
+        // Joined, each copy's sub-shapes are still told apart: each copy's front edge rounded, each round is its own copy's
+        // edge's, asked of that copy, and none of another's
+        Edge FrontOf(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        var xs = copies.Select(c => c.Edges().Average(e => e.Center().X)).ToList();
+        var rounded = Ops.Fillet(row, xs.Select(x => FrontOf(row, x)), 1).Value;
+        for (int i = 0; i < copies.Count; i++)
+        {
+            var round = rounded.Faces().Single(f => f.GeomType == GeomType.Cylinder && Near(f.Center().X, xs[i], 1));
+            Assert.True(round.AsShape().IsSame(Assert.Single(rounded.FacesDerivedFrom([FrontOf(copies[i], xs[i])], copies[i]).Value)));
+            for (int j = 0; j < copies.Count; j++)
+                if (j != i)
+                    Assert.Empty(rounded.ParentsOf(round, copies[j]).Value);
+        }
+        Assert.Equal(3, rounded.FacesDerivedFrom([FrontOf(box, 20)], box).Value.Count);
         // A move, the same
         var moved = new Pos(0, 50, 0) * box;
         Assert.Empty(moved.FacesDerivedFrom([outer], box).Value);
@@ -797,6 +816,57 @@ public class DerivationTests
         Assert.Empty(final.FacesDerivedFrom([box.Faces()[0]], box).Value);
         Assert.Equal(12, final.FacesMadeBy(box, MadeByIncluding.Copies).Value.Count);
         return ([new WeakReference(box.Lineage), new WeakReference(copies[0].Lineage), new WeakReference(copies[1].Lineage)], final);
+    }
+
+    [Fact]
+    public void ACopiedPartWithAHistoryKeepsNothingOfItOnceOnlyTheJoinIsHeld()
+    {
+        // The case the primitive above can't test: a source with a history of its own (a holed box, rounded), patterned,
+        // one copy mirrored by Ops.Mirror and moved, and joined. A copy keeps its source's keys and derivations, never its
+        // lineage or its geometry, so with only the join held, the source's lineage, the raw part's, the copies' and the
+        // mirror's go, and so does the geometry each held (decision 32718)
+        var (lineages, shapes, final) = APartWithAHistoryCopiedOnAThreadOfItsOwn();
+        for (int i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.All(lineages, l => Assert.False(l.Ref.IsAlive, $"{l.Name}'s lineage is still held"));
+        Assert.All(shapes, s => Assert.False(s.Ref.TryGetShape(out _), $"{s.Name}'s geometry is still held"));
+        Succeeds(final.FacesMadeBy(final));
+        Assert.NotEmpty(final.Faces());
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static ((string Name, WeakReference Ref)[] Lineages, (string Name, WeakShape Ref)[] Shapes, Part Final) APartWithAHistoryCopiedOnAThreadOfItsOwn()
+    {
+        ((string, WeakReference)[], (string, WeakShape)[], Part) made = default;
+        var thread = new Thread(() => made = APartWithAHistoryCopied());
+        thread.Start();
+        thread.Join();
+        return made;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static ((string, WeakReference)[], (string, WeakShape)[], Part) APartWithAHistoryCopied()
+    {
+        Part raw = new Box(10, 10, 10) - new Cylinder(1, 20);
+        Part source = Ops.Fillet(raw, [raw.Edges().Single(e => Near(e.Center().Y, -5) && Near(e.Center().Z, 5) && e.GeomType == GeomType.Line)], 1).Value;
+        var copies = new GridLocations(30, 1, 2, 1) * source;
+        var mirrored = Ops.Mirror(copies[1], Plane.XZ);
+        var moved = new Pos(0, 40, 0) * mirrored;
+        Part final = copies[0] + moved;
+        // Asked while all are held, so whatever is read when asked has been read
+        Succeeds(final.FacesDerivedFrom(source.Edges(), source));
+        Succeeds(final.FacesDerivedFrom(raw.Edges(), raw));
+        Succeeds(final.FacesMadeBy(source, MadeByIncluding.Copies | MadeByIncluding.Generated));
+        Succeeds(final.ParentsOf(final.Faces()[0], source));
+        return ([("raw", new WeakReference(raw.Lineage)), ("source", new WeakReference(source.Lineage)),
+                 ("first copy", new WeakReference(copies[0].Lineage)), ("second copy", new WeakReference(copies[1].Lineage)),
+                 ("mirror", new WeakReference(mirrored.Lineage))],
+                [("raw", new WeakShape(raw.Shape)), ("source", new WeakShape(source.Shape)), ("second copy", new WeakShape(copies[1].Shape)),
+                 ("mirror", new WeakShape(mirrored.Shape))],
+                final);
     }
 
     [Fact]
