@@ -73,6 +73,23 @@ internal static class Independent
     public static double IntegrateSqrtStart(Func<double, double> f, double a, double b, int panels = 64) =>
         Integrate(t => 2 * t * f(a + t * t), 0, Math.Sqrt(b - a), panels);
 
+    /// <summary>∫ f from a to b where f behaves as √(b − x) near b: substituting x = b − t².</summary>
+    public static double IntegrateSqrtEnd(Func<double, double> f, double a, double b, int panels = 64) =>
+        Integrate(t => 2 * t * f(b - t * t), 0, Math.Sqrt(b - a), panels);
+
+    /// <summary>The root of a continuous g in [a, b] where it changes sign, by bisection to the last bit.</summary>
+    public static double Root(Func<double, double> g, double a, double b)
+    {
+        double ga = g(a);
+        for (int i = 0; i < 200 && b - a > 1e-15 * Math.Max(1, Math.Abs(a)); i++)
+        {
+            double m = (a + b) / 2, gm = g(m);
+            if (Math.Sign(gm) == Math.Sign(ga)) (a, ga) = (m, gm);
+            else b = m;
+        }
+        return (a + b) / 2;
+    }
+
     /// <summary>Party Pack 01-01, the bearing bracket.</summary>
     public static double BearingBracket()
     {
@@ -392,17 +409,26 @@ internal static class Independent
         double rib = Integrate(d => (uHigh(d) - uLow(d)) * (3 + 2 * d * tan10), 0, deepest);
         // What of it the boss and its round already fill: at height z the material reaches out to R(z)
         double reach(double z) => z >= 28 ? 17.5 : 20.5 - Math.Sqrt(Math.Max(0, 9 - (28 - z) * (28 - z)));
-        double inside = Integrate(z =>
+        // At height z the overlap's half-width across the rib is min(w, √(r² − x²)): the rib's, w, growing with depth,
+        // or the material's. Each inner integral is split where the two are equal, and runs to x = r with t² from it
+        // where the material's circle bounds it; the outer one is split at z = 28 (the round's top) and where the
+        // rib's top crosses x = 17.5, and starts with t² from z = 25, where the round's profile is square to the hub
+        double across(double z)
         {
             double r = reach(z), top = Math.Min(r, x0 + z0 - z);
             if (top <= 16.5)
                 return 0;
-            return Integrate(xx =>
-            {
-                double d = ((x0 - xx) - (z - z0)) / s2, w = 1.5 + d * tan10;
-                return 2 * Math.Min(w, Math.Sqrt(Math.Max(0, r * r - xx * xx)));
-            }, 16.5, top, 16);
-        }, 25, x0 + z0 - 16.5, 200);
+            double w(double xx) => 1.5 + ((x0 - xx) - (z - z0)) / s2 * tan10;
+            double m(double xx) => Math.Sqrt(Math.Max(0, r * r - xx * xx));
+            Func<double, double> f = xx => 2 * Math.Min(w(xx), m(xx));
+            double kink = w(16.5) < m(16.5) && w(top) > m(top) ? Root(xx => w(xx) - m(xx), 16.5, top) : top;
+            double first = Integrate(f, 16.5, kink, 8);
+            if (kink >= top)
+                return first;
+            return first + (top == r ? IntegrateSqrtEnd(f, kink, top, 8) : Integrate(f, kink, top, 8));
+        }
+        double bend = x0 + z0 - 17.5, apex = x0 + z0 - 16.5;
+        double inside = IntegrateSqrtStart(across, 25, 28, 64) + Integrate(across, 28, bend, 64) + Integrate(across, bend, apex, 64);
         return turned + rounds - holes + 3 * (rib - inside);
     }
 
@@ -547,11 +573,13 @@ internal static class Independent
     /// x = 1.75 wholly and to 2.125 outside the round's circle, but for the R0.5 corner of the cutter at (2.125, 0.25);
     /// a rib along the floor; a counterbored hole through the end on the round's centre.
     /// </summary>
-    public static double BufferStand()
+    public static double BufferStand((double Radius, double Centre)? round = null, (double Radius, double Centre)? ribRound = null)
     {
         const double endRadius = 3.25, tanSide = 0.25;  // the end's arc is centred at x = -0.5
-        var (r, zc, zt) = FullRound(2.5, 0, 4, 84);
-        double cot84 = 1 / Math.Tan(84 * Pi / 180);
+        double cot84 = 1 / Math.Tan(84 * Pi / 180), cot82 = 1 / Math.Tan(82 * Pi / 180);
+        var exact = FullRound(2.5, 0, 4, 84);
+        var (r, zc) = round ?? (exact.Radius, exact.Centre);
+        double zt = round is null ? exact.Tangent : Crossing(1.25, 0, cot84, r, zc, exact.Tangent);
         double halfWidth(double z) => z <= zt ? 1.25 - z * cot84 : Math.Sqrt(Math.Max(0, r * r - (z - zc) * (z - zc)));
         double end(double y) => -0.5 + Math.Sqrt(endRadius * endRadius - y * y);
         // ∫ end(y) dy from −h to h
@@ -560,7 +588,8 @@ internal static class Independent
         double profile = Integrate(z => 2 * halfWidth(z), 0, zt) + IntegrateSqrtStart(t => 2 * halfWidth(4 - t), 0, 4 - zt);
         double aboveFloor = profile - Integrate(z => 2 * halfWidth(z), 0, 0.25);
         // The cutter's R0.5 corner leaves a spandrel of material in x from 1.625 to 2.125 and z from 0.25 to 0.75,
-        // across the profile's width there; t² is the distance in from x = 2.125, where the circle meets the floor
+        // across the profile's width there. The corner's circle, centred at (1.625, 0.75), meets the floor at
+        // x = 1.625 and the wall at x = 2.125, where it is square to the wall; t² is the distance in from the wall
         double spandrel(Func<double, double> width) => IntegrateSqrtStart(t =>
         {
             double x = 2.125 - t, high = 0.75 - Math.Sqrt(Math.Max(0, 0.25 - (x - 1.625) * (x - 1.625)));
@@ -569,15 +598,30 @@ internal static class Independent
         double inside = 1.75 * aboveFloor + 0.375 * (aboveFloor - Pi * r * r) - spandrel(z => 2 * halfWidth(z));
         // The rib: 0.5 wide on the floor, 1 high, sides at 82 degrees, a full round on top, 2.125 long, less where it
         // runs into the spandrel
-        var (r2, zc2, zt2) = FullRound(0.5, 0.25, 1.25, 82);
-        double cot82 = 1 / Math.Tan(82 * Pi / 180);
+        var exactRib = FullRound(0.5, 0.25, 1.25, 82);
+        var (r2, zc2) = ribRound ?? (exactRib.Radius, exactRib.Centre);
+        double zt2 = ribRound is null ? exactRib.Tangent : Crossing(tanSide, 0.25, cot82, r2, zc2, exactRib.Tangent);
         double ribHalf(double z) => z <= zt2 ? tanSide - (z - 0.25) * cot82 : Math.Sqrt(Math.Max(0, r2 * r2 - (z - zc2) * (z - zc2)));
         double ribArea = Integrate(z => 2 * ribHalf(z), 0.25, zt2) + IntegrateSqrtStart(t => 2 * ribHalf(1.25 - t), 0, 1.25 - zt2);
         double rib = ribArea * 2.125 - spandrel(z => 2 * ribHalf(z));
-        // The hole: ⌀0.625 from x = 1.75 to the end, with a ⌀1.25 counterbore 0.5 deep
+        // The hole: ⌀0.625 from x = 1.75 to the end, with a ⌀1.25 counterbore 0.5 deep; y = rh sin φ takes away the
+        // square-root ends of its chord
         const double rh = 0.3125, rc = 0.625;
-        double hole = Integrate(y => 2 * Math.Sqrt(Math.Max(0, rh * rh - y * y)) * (end(y) - 1.75), -rh, rh)
+        double hole = Integrate(phi => 2 * rh * rh * Math.Cos(phi) * Math.Cos(phi) * (end(rh * Math.Sin(phi)) - 1.75), -Pi / 2, Pi / 2)
                       + Pi * (rc * rc - rh * rh) * 0.5;
         return 2 * (body - inside + rib - hole);
+    }
+
+    /// <summary>
+    /// Where a circle (radius r, centre on the axis at height zc) crosses the side y = half − (z − z0)·cot: the crossing
+    /// nearest the touching circle's tangent height, for a circle near, not on, the one touching the side.
+    /// </summary>
+    public static double Crossing(double half, double z0, double cot, double r, double zc, double near)
+    {
+        // (half − (z − z0)·cot)² + (z − zc)² = r², a quadratic in z
+        double a = cot * cot + 1, b = -2 * cot * (half + z0 * cot) - 2 * zc, c = Math.Pow(half + z0 * cot, 2) + zc * zc - r * r;
+        double disc = Math.Sqrt(Math.Max(0, b * b - 4 * a * c));
+        double z1 = (-b - disc) / (2 * a), z2 = (-b + disc) / (2 * a);
+        return Math.Abs(z1 - near) < Math.Abs(z2 - near) ? z1 : z2;
     }
 }

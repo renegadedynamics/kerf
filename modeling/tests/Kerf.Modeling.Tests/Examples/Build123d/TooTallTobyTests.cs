@@ -31,7 +31,10 @@ public class TooTallTobyTests(ITestOutputHelper output)
         var foot = p.Edges().ParallelTo(Axis.Y).GroupBy(Axis.X);
         p = Fillet(p, foot[foot.Count - 2], 9).Value;
 
-        // The counterbored hole at the centre of the tab's upper arc, from its front face (y = -25) back through it
+        // The counterbored hole at the centre of the tab's upper arc, from its front face (y = -25) back through it. The
+        // location is placed by hand: build123d takes it from the tab's face and offsets it in that face's own frame,
+        // whose x direction OCCT leaves to how the face was made (as with PPP 01-07's rib); this is where the drawing
+        // and the script's mass put it
         var front = new Location(new Plane(new Point3D(-115.0 / 2 + 26, -25, 42), zDir: new Vector3D(0, -1, 0)));
         p = CutCounterBoreHole(p, [front], 24.0 / 2, 34.0 / 2, 4).Value;
         p += Mirror(p, Plane.XZ);
@@ -160,8 +163,9 @@ public class TooTallTobyTests(ITestOutputHelper output)
     // The drawing's R12 is in the 135-degree corners where the 45-degree sides meet the straight ones. build123d's
     // script asks for the outline's second group of vertices up Y: in build123d that is the pair at y = 15, where the
     // straight side runs smoothly into the boss's arc, which its 2D fillet leaves as it is, so its part has no R12
-    // (0.58 g lighter than the drawing). Kerf's outline has no vertex at the bottom, where the two halves of the boss's
-    // arc are one circle, so the same call finds the 135-degree corners and makes the drawing's R12; the test checks
+    // (0.58 g lighter than the drawing). Kerf's MakeFace joins the mirrored halves of the boss's arc into one edge,
+    // where build123d keeps a vertex at the bottom between them, so the groups up Y start one later and the same call
+    // finds the 135-degree corners and makes the drawing's R12; the test checks
     // which vertices it found.
     internal static ShapeList<Vertex> BearingJigCorners(Sketch body) => body.Vertices().GroupBy(Axis.Y)[1];
 
@@ -342,8 +346,8 @@ public class TooTallTobyTests(ITestOutputHelper output)
     }
 
     // A tutorial's mass is given to the gram, as the drawing's answer, within ±1 g. Kerf's volume is checked against the
-    // independent figure to 1e-9 of it (1e-8 where arcs' moments are integrated numerically), and its mass against the
-    // tutorial's answer within the tutorial's own tolerance.
+    // independent figure to 1e-9 of it, but where noted, and its mass against the tutorial's answer within the
+    // tutorial's own tolerance.
     private void Check(string name, Part p, double independent, double density, double target, int faces, int edges,
         (double, double, double) min, (double, double, double) max, double relative = 1e-9, double tolerance = 1)
     {
@@ -414,23 +418,37 @@ public class TooTallTobyTests(ITestOutputHelper output)
     public void PartyPack0109CornerTie() =>
         Check("ppp0109", CornerTie(), Independent.CornerTie(), Aluminium, 307.23, 24, 60, (-69, -37.5, -45), (45 + 6 / Math.Sqrt(2), 37.5, 60));
 
+    // The independent figure is exact to about 1e-15; Kerf's is 1.2e-9 of it (2.5e-4 mm³) small. The difference is in
+    // the R8 round where the domes' flat inside top meets their R32 sphere: Kerf makes that round a B-spline (two faces
+    // of 445 mm²), not the torus a ball rolling between a plane and a coaxial sphere sweeps, and the B-spline lies a
+    // little inside it. Within the modelling tolerance, so the check allows 1e-8
     [Fact]
     public void PartyPack0110LightCap() =>
         Check("ppp0110", LightCap(), Independent.LightCap(), Abs, 211.30, 21, 44, (-42, -142, 0), (42, 42, 46), relative: 1e-8);
 
     [Fact]
     public void CurvedSupport23T24() =>
-        Check("23-T-24", CurvedSupport(), Independent.CurvedSupport(), Steel, 1294, 18, 47, (-27.5, -27.5, 0), (27.5, 140, 60), relative: 1e-8);
+        Check("23-T-24", CurvedSupport(), Independent.CurvedSupport(), Steel, 1294, 18, 47, (-27.5, -27.5, 0), (27.5, 140, 60));
 
-    // In inches, scaled to millimetres; the answer is in pounds. Kerf's full rounds are near the touching circles, not
-    // on them (FullRound_touches_the_edges_it_rounds, a known failure), which makes the part 3.2e-6 of its volume too
-    // large; so the check allows 1e-5
+    // In inches, scaled to millimetres; the answer is in pounds. Kerf's full rounds are near the circles touching the
+    // trapezoids' edges, not on them (FullRound_touches_the_edges_it_rounds, a known failure), so the part is checked
+    // against the independent figure for the circles Kerf made, to 1e-7; the figure for the touching circles, 3.2e-6
+    // of it smaller, is what it will be when FullRound is fixed
     [Fact]
     public void BufferStand24SPO06()
     {
         const double inch3 = 25.4 * 25.4 * 25.4, pound = 453.59237;
-        Check("24-SPO-06", BufferStand(), Independent.BufferStand() * inch3, Steel / pound, 3.923, 28, 72,
-              (-69.85, -31.75, 0), (69.85, 31.75, 101.6), relative: 1e-5, tolerance: 0.001);
+        double withKerfsCircles = Independent.BufferStand(KerfsFullRound(2.5, 0, 4, 84), KerfsFullRound(0.5, 0.25, 1.25, 82));
+        Check("24-SPO-06", BufferStand(), withKerfsCircles * inch3, Steel / pound, 3.923, 28, 72,
+              (-69.85, -31.75, 0), (69.85, 31.75, 101.6), relative: 1e-7, tolerance: 0.001);
+        output.WriteLine($"24-SPO-06: with the touching circles {Independent.BufferStand() * inch3:R}");
+    }
+
+    private static (double Radius, double Centre) KerfsFullRound(double width, double bottom, double top, double angle)
+    {
+        Sketch trapezoid = new Pos(0, bottom) * new Trapezoid(width, top - bottom, angle, align: new Alignment(Align.Center, Align.Min));
+        Edge round = FullRound(trapezoid.Edges().OrderBy(ShapeKey.Length)[0], trapezoid).Value.Edges().Where(GeomType.Circle)[0];
+        return (round.Radius!.Value, round.ArcCenter!.Value.Y);
     }
 
     // Known failure (Kerf report in the lane's notes): FullRound finds its circle from a Voronoi diagram of points
@@ -438,7 +456,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
     // the buffer stand's trapezoid 8e-6 too large (9e-6 of it), on its rib 3e-6 (2.4e-5 of it). Its arc then meets the
     // sides at a slight angle and the solid is 3.2e-6 of its volume too large, with no warning. The circle touching
     // two lines and a third has a closed form (Independent.FullRound); when Kerf uses it, or says how far it may be,
-    // this passes, and the buffer stand's tolerance can come down to 1e-8.
+    // this passes, and the buffer stand can be checked against the touching circles' figure.
     [Theory]
     [InlineData(2.5, 0.0, 4.0, 84.0)]
     [InlineData(0.5, 0.25, 1.25, 82.0)]
