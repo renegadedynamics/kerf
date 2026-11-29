@@ -1,3 +1,4 @@
+// Derived from build123d (Apache-2.0), changed: see NOTICE.md in this folder.
 namespace Kerf.Modeling.Tests.Examples.Build123d;
 
 /// <summary>
