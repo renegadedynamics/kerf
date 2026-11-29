@@ -207,6 +207,13 @@ public class ShortPieceTests
             AssertTooShort(Edge.Arc(circle, a, b), $"k {k}, s {s}");
             AssertTooShort(Edge.FromCurve(new TrimmedCurve3D(new CircleCurve3D(circle), a, b)), $"k {k}, s {s}, trimmed");
         }
+        // Bringing a trim one unit in the last place short of 42 turns into the period took its 5.7e-14 below the
+        // trimmed curve's own precision and widened it to a whole turn: the trimmed curve keeps the span asked for, and
+        // the edge of it is refused
+        double turns = 42 * 2 * Math.PI, before = Math.BitDecrement(turns);
+        var sliver = new TrimmedCurve3D(new CircleCurve3D(circle), before, turns);
+        Assert.Equal(turns - before, sliver.LastParameter - sliver.FirstParameter, 1e-20);
+        AssertTooShort(Edge.FromCurve(sliver), "one unit in the last place short of 42 turns, trimmed");
         // Longer than the limit, the piece; the same parameter twice, the whole circle, as ever
         double far = 1e6 * 2 * Math.PI;
         Assert.InRange(SpanOf(Edge.Arc(circle, far, far + 5e-9).Value), 4e-9, 6e-9);

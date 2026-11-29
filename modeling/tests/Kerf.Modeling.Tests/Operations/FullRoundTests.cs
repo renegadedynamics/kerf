@@ -785,8 +785,12 @@ public class FullRoundTests(ITestOutputHelper output)
             output.WriteLine($"delta {delta}: {(rounded.IsSuccess ? "built" : rounded.Error!.Message)}");
             if (delta > -9e-4)
             {
+                // Tried and refused by the face made, not by the stub's parameter before it
                 if (rounded.IsFailure)
-                    Assert.Contains("too short for the kernel to keep", rounded.Error!.Message);
+                {
+                    Assert.StartsWith("The full round (radius 5) couldn't be built into a valid face", rounded.Error!.Message);
+                    Assert.Contains("too short for the kernel to keep", rounded.Error.Message);
+                }
                 continue;
             }
             Assert.True(rounded.IsSuccess, $"delta {delta}: {rounded.Error?.Message}");
