@@ -287,39 +287,41 @@ public class DerivationTests
     // ---- copies: a mirror and a pattern ----
 
     [Fact]
-    public void AMirrorsAndAPatternsCopiesAreDerivedFromWhatTheyCopy()
+    public void AMirrorsAndAPatternsCopiesAreWhatTheyCopyPlacedAgainAsAMovesAre()
     {
+        // The owner's image rule (28 November 2026): every kind of copy is what it copies placed again, never derived from
+        // it, so no face of a copy is derived from the source's faces, and none has a parent there. (Until then a mirror's
+        // and a pattern's copies were derived from what they copied, and a move's weren't.) The copies are still found by who
+        // made them, with MadeByIncluding.Copies
         Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
         var outer = box.Faces().Single(f => Near(f.Center().X, 25));
         var mirrored = Ops.Mirror(box, Plane.YZ);
-        var copy = mirrored.FacesDerivedFrom([outer], box);
-        Succeeds(copy);
-        Assert.Equal(-25, Assert.Single(copy.Value).Center().X, 6);
-        Assert.True(outer.AsShape().IsSame(Assert.Single(mirrored.ParentsOf(copy.Value[0], box, DerivationKind.OfItsKind).Value)));
+        var image = mirrored.Faces().Single(f => Near(f.Center().X, -25));
+        Succeeds(mirrored.FacesDerivedFrom([outer], box));
+        Assert.Empty(mirrored.FacesDerivedFrom([outer], box).Value);
+        Assert.Empty(mirrored.ParentsOf(image, box).Value);
+        Assert.Equal(6, mirrored.FacesMadeBy(box, MadeByIncluding.Copies).Value.Count);
 
         var copies = new GridLocations(30, 1, 3, 1) * box;
-        for (int i = 0; i < copies.Count; i++)
+        foreach (var copy in copies)
         {
-            var mine = copies[i].FacesDerivedFrom([outer], box);
-            Succeeds(mine);
-            Assert.Single(mine.Value);
+            Assert.Empty(copy.FacesDerivedFrom([outer], box).Value);
+            Assert.Equal(6, copy.FacesMadeBy(box, MadeByIncluding.Copies).Value.Count);
         }
-        // Joined, each copy's face is still told apart from the others': three faces, one from each copy
         Part row = copies[0] + copies[1] + copies[2];
-        Assert.Equal(3, row.FacesDerivedFrom([outer], box).Value.Count);
-        var fromSecond = row.FacesDerivedFrom([copies[1].Faces().Single(f => Near(f.Center().X, copies[1].Faces().Max(g => g.Center().X)))], copies[1]);
-        Succeeds(fromSecond);
-        Assert.Empty(fromSecond.Value);   // the joined copy keeps it; nothing was derived from it
-        // A move is no copy: the box moved is the same box, its faces the same faces
+        Assert.Empty(row.FacesDerivedFrom([outer], box).Value);
+        Assert.Equal(18, row.FacesMadeBy(box, MadeByIncluding.Copies).Value.Count);
+        // A move, the same
         var moved = new Pos(0, 50, 0) * box;
         Assert.Empty(moved.FacesDerivedFrom([outer], box).Value);
     }
 
     [Fact]
-    public void ParentsOfIsOneStepAndDerivedFromTheWholeChainSoOfACopysRoundTheyDisagree()
+    public void ParentsOfIsOneStepAndDerivedFromTheWholeChainSoOfACopysRoundTheyAgree()
     {
-        // The guide's sentence: a round on a mirror's or a pattern's copy, asked of the source, is derived from the source's
-        // edge through the copy, but its parent, one step back, is the copy's edge, which isn't the source's; by definition
+        // A round on a mirror's or a pattern's copy, asked of the source: derived from the source's edge, and its parent, one
+        // step back, is the copy's edge, which asked of the source stands for the source's edge, so they agree (under the rule
+        // before 28 November 2026 the copy's edge was a sub-shape derived from the source's, and ParentsOf found none)
         Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
         Edge Front(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var mirrored = Ops.Mirror(box, Plane.YZ);
@@ -328,9 +330,7 @@ public class DerivationTests
         var derived = rounded.FacesDerivedFrom([Front(box, 20)], box);
         Succeeds(derived);
         Assert.True(round.AsShape().IsSame(Assert.Single(derived.Value)));
-        var parents = rounded.ParentsOf(round, box);
-        Succeeds(parents);
-        Assert.Empty(parents.Value);
+        Assert.True(Front(box, 20).AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, box).Value)));
         // Asked of the mirror, its parent is the copy's edge
         Assert.True(Front(mirrored, -20).AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, mirrored).Value)));
 
@@ -341,8 +341,234 @@ public class DerivationTests
         var onCopy = Ops.Fillet(second, [Front(second, x)], 1).Value;
         var copyRound = onCopy.Faces().Single(f => f.GeomType == GeomType.Cylinder);
         Assert.True(copyRound.AsShape().IsSame(Assert.Single(onCopy.FacesDerivedFrom([Front(box, 20)], box).Value)));
-        Assert.Empty(onCopy.ParentsOf(copyRound, box).Value);
+        Assert.True(Front(box, 20).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(copyRound, box).Value)));
         Assert.True(Front(second, x).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(copyRound, second).Value)));
+        // The other copy's edge is another sub-shape: neither the round's parent nor what it was derived from
+        var first = copies[0];
+        double x0 = first.Edges().Max(e => e.Center().X) - 5;
+        Assert.Empty(onCopy.ParentsOf(copyRound, first).Value);
+        Assert.Empty(onCopy.FacesDerivedFrom([Front(first, x0)], first).Value);
+    }
+
+    // ---- the image rule, for every kind of copy (the owner, 28 November 2026) ----
+
+    // A 10 mm box centred at x = 20, and a copy of it of each kind: where the image of the box's front top edge, at
+    // (20, -5, 5), is in the copy
+    private static (Part Copy, double X, double Y) CopyOf(Part box, string kind) => kind switch
+    {
+        "move" => (new Pos(30, 0, 0) * box, 50, -5),
+        "transform" => (box.Mirror(Plane.YZ), -20, -5),
+        "rotate" => (box.Rotate(Axis.Z, 180, transform: true), -20, 5),
+        "mirror" => (Ops.Mirror(box, Plane.YZ), -20, -5),
+        _ => ((new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box)[1], 50, -5),
+    };
+
+    // The edge along a part's top at (x, y)
+    private static Edge TopEdge(Part p, double x, double y) =>
+        p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, y) && Near(e.Center().Z, 5));
+
+    // The edge along the front of a part's top, at x
+    private static Edge FrontTop(Part p, double x) => TopEdge(p, x, -5);
+
+    [Theory]
+    [InlineData("move")]
+    [InlineData("transform")]
+    [InlineData("rotate")]
+    [InlineData("mirror")]
+    [InlineData("pattern")]
+    public void EveryKindOfCopyAskedOfTheEarlierObjectStandsForItsOriginal(string kind)
+    {
+        // The first half of the rule: asked of the object copied, a round on the copy's edge is derived from the original's
+        // edge, through the copy, and its parent is the original's edge; the copy's own faces are the original's placed
+        // again, never derived from them, and are found by who made them
+        Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
+        var (copy, x, y) = CopyOf(box, kind);
+        var edge = FrontTop(box, 20);
+        var image = TopEdge(copy, x, y);
+        var rounded = Ops.Fillet(copy, [image], 1).Value;
+        var round = rounded.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        Assert.True(round.AsShape().IsSame(Assert.Single(rounded.FacesDerivedFrom([edge], box).Value)));
+        Assert.True(round.AsShape().IsSame(Assert.Single(rounded.FacesDerivedFrom([edge], box, directly: true).Value)));
+        Assert.True(edge.AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, box).Value)));
+        Assert.True(image.AsShape().IsSame(Assert.Single(rounded.ParentsOf(round, copy).Value)));
+        // Trace finds the image's original where the copy is still the box's step's (a move or a transformation); a pattern
+        // and Ops.Mirror made their copies, which are found by who made them instead
+        var traced = copy.Trace(image, box);
+        Succeeds(traced);
+        if (kind is "pattern" or "mirror")
+            Assert.Empty(traced.Value);
+        else
+            Assert.True(edge.AsShape().IsSame(Assert.Single(traced.Value)));
+        foreach (var face in box.Faces())
+            Assert.Empty(copy.FacesDerivedFrom([face], box).Value);
+        foreach (var face in copy.Faces())
+            Assert.Empty(copy.ParentsOf(face, box).Value);
+        Assert.Equal(6, copy.FacesMadeBy(box, MadeByIncluding.Copies).Value.Count);
+    }
+
+    [Theory]
+    [InlineData("move")]
+    [InlineData("transform")]
+    [InlineData("rotate")]
+    [InlineData("mirror")]
+    [InlineData("pattern")]
+    public void EveryKindOfCopyAskedOfAJoinWithItsOriginalIsItsOwn(string kind)
+    {
+        // The second half: asked of the join that holds the box and its copy, the copy's sub-shapes are its own, so a round
+        // on the copy's edge is the copy's edge's, not the box's; and asked of the box, made before the copy, it is still on
+        // the box's edge placed again. Each edge of the join rounded, both rounds are told apart
+        Part box = new Pos(20, 0, 0) * new Box(10, 10, 10);
+        var (copy, x, y) = CopyOf(box, kind);
+        Part joined = box + copy;
+        var onCopy = Ops.Fillet(joined, [TopEdge(joined, x, y)], 1).Value;
+        var round = onCopy.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        Assert.Empty(onCopy.FacesDerivedFrom([FrontTop(joined, 20)], joined).Value);
+        Assert.True(round.AsShape().IsSame(Assert.Single(onCopy.FacesDerivedFrom([TopEdge(joined, x, y)], joined).Value)));
+        Assert.True(TopEdge(joined, x, y).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(round, joined).Value)));
+        Assert.True(round.AsShape().IsSame(Assert.Single(onCopy.FacesDerivedFrom([FrontTop(box, 20)], box).Value)));
+        Assert.True(FrontTop(box, 20).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(round, box).Value)));
+        Assert.True(TopEdge(copy, x, y).AsShape().IsSame(Assert.Single(onCopy.ParentsOf(round, copy).Value)));
+        // The join's own edges are the box's and the copy's: none derived from the other
+        foreach (var e in joined.Edges())
+            Assert.Empty(joined.ParentsOf(e, joined).Value);
+
+        var both = Ops.Fillet(joined, [FrontTop(joined, 20), TopEdge(joined, x, y)], 1).Value;
+        var rounds = both.Faces().Where(f => f.GeomType == GeomType.Cylinder).ToList();
+        var mine = rounds.Single(f => Near(f.Center().X, 20, 1));
+        var theirs = rounds.Single(f => Near(f.Center().X, x, 1));
+        Assert.True(mine.AsShape().IsSame(Assert.Single(both.FacesDerivedFrom([FrontTop(joined, 20)], joined).Value)));
+        Assert.True(theirs.AsShape().IsSame(Assert.Single(both.FacesDerivedFrom([TopEdge(joined, x, y)], joined).Value)));
+        Assert.Equal(2, both.FacesDerivedFrom([FrontTop(box, 20)], box).Value.Count);
+        // Asked of the copy, only its own round. A move keeps its original's lineage, so which of the two the join was made
+        // through isn't kept, and asked of the moved copy, the box's own round is loud, never taken for the copy's or left
+        // out quietly (decision 32716); every other copy has a lineage of its own
+        var ofCopy = both.FacesDerivedFrom([TopEdge(copy, x, y)], copy);
+        if (kind == "move")
+            Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, ofCopy.Error!.Code);
+        else
+            Assert.True(theirs.AsShape().IsSame(Assert.Single(ofCopy.Value)));
+    }
+
+    [Fact]
+    public void APatternOfAPatternsCopiesIsAnImageThroughEach()
+    {
+        // A row of two boxes, joined, then that row patterned again and joined: a round on the copy of the copy is on the box's
+        // edge, asked of the box; on the row's second box's edge, asked of the row; and on its own edge, asked of the last
+        // join. Asked of the first copy of either pattern, it is another copy's, so none
+        Part box = new Box(10, 10, 10);
+        var row = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box;
+        Part joinedRow = row[0] + row[1];
+        var rows = new Locations(new Point3D(0, 0, 0), new Point3D(0, 30, 0)) * joinedRow;
+        Part grid = rows[0] + rows[1];
+        Edge FrontAt(Part p, double x, double y) =>
+            p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, y - 5) && Near(e.Center().Z, 5));
+        var f = Ops.Fillet(grid, [FrontAt(grid, 30, 30)], 1).Value;
+        var round = f.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        Assert.True(round.AsShape().IsSame(Assert.Single(f.FacesDerivedFrom([FrontAt(box, 0, 0)], box).Value)));
+        Assert.True(FrontAt(box, 0, 0).AsShape().IsSame(Assert.Single(f.ParentsOf(round, box).Value)));
+        Assert.True(FrontAt(row[1], 30, 0).AsShape().IsSame(Assert.Single(f.ParentsOf(round, row[1]).Value)));
+        Assert.Empty(f.ParentsOf(round, row[0]).Value);
+        Assert.True(FrontAt(joinedRow, 30, 0).AsShape().IsSame(Assert.Single(f.ParentsOf(round, joinedRow).Value)));
+        Assert.Empty(f.FacesDerivedFrom([FrontAt(joinedRow, 0, 0)], joinedRow).Value);
+        Assert.True(FrontAt(rows[1], 30, 30).AsShape().IsSame(Assert.Single(f.ParentsOf(round, rows[1]).Value)));
+        Assert.Empty(f.ParentsOf(round, rows[0]).Value);
+        Assert.True(FrontAt(grid, 30, 30).AsShape().IsSame(Assert.Single(f.ParentsOf(round, grid).Value)));
+        foreach (var (x, y) in new[] { (0.0, 0.0), (30.0, 0.0), (0.0, 30.0) })
+            Assert.Empty(f.FacesDerivedFrom([FrontAt(grid, x, y)], grid).Value);
+        // Every box of the grid is a copy of the box, found by who made it; none of its faces is derived from the box's
+        Assert.Equal(24, grid.FacesMadeBy(box, MadeByIncluding.Copies).Value.Count);
+        Assert.Empty(grid.FacesDerivedFrom(box.Faces(), box).Value);
+    }
+
+    [Fact]
+    public void AMirrorOfAPatternsCopyIsAnImageThroughBoth()
+    {
+        // A pattern's second copy mirrored by Ops.Mirror and rounded, then joined beside the pattern's copies: asked of the box,
+        // of the copy mirrored or of the mirror, the round is on that object's edge; asked of the other copy or of the join
+        // holding the copy beside its mirror, the round is the mirror's alone
+        Part box = new Box(10, 10, 10);
+        var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box;
+        var mirrored = Ops.Mirror(copies[1], Plane.YZ);
+        Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
+        Part all = copies[0] + copies[1] + mirrored;
+        var f = Ops.Fillet(all, [FrontAt(all, -30)], 1).Value;
+        var round = f.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        Assert.True(FrontAt(box, 0).AsShape().IsSame(Assert.Single(f.ParentsOf(round, box).Value)));
+        Assert.True(FrontAt(copies[1], 30).AsShape().IsSame(Assert.Single(f.ParentsOf(round, copies[1]).Value)));
+        Assert.True(FrontAt(mirrored, -30).AsShape().IsSame(Assert.Single(f.ParentsOf(round, mirrored).Value)));
+        Assert.Empty(f.ParentsOf(round, copies[0]).Value);
+        Assert.True(FrontAt(all, -30).AsShape().IsSame(Assert.Single(f.ParentsOf(round, all).Value)));
+        Assert.Empty(f.FacesDerivedFrom([FrontAt(all, 30)], all).Value);
+        Assert.Empty(f.FacesDerivedFrom([FrontAt(all, 0)], all).Value);
+        Assert.True(round.AsShape().IsSame(Assert.Single(f.FacesDerivedFrom([FrontAt(copies[1], 30)], copies[1]).Value)));
+        // And a pattern of the mirror: each copy of it an image of the box's, through the mirror and the first pattern
+        var again = new Locations(new Point3D(0, 0, 0), new Point3D(0, 30, 0)) * mirrored;
+        var g = Ops.Fillet(again[1], [again[1].Edges().Single(e => Near(e.Center().X, -30) && Near(e.Center().Y, 25) && Near(e.Center().Z, 5))], 1).Value;
+        var gRound = g.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        Assert.True(FrontAt(box, 0).AsShape().IsSame(Assert.Single(g.ParentsOf(gRound, box).Value)));
+        Assert.True(FrontAt(mirrored, -30).AsShape().IsSame(Assert.Single(g.ParentsOf(gRound, mirrored).Value)));
+        Assert.Empty(g.ParentsOf(gRound, again[0]).Value);
+    }
+
+    [Fact]
+    public void CopiesFusedSoOneSubShapeIsTheImageOfSeveralOriginalsNameThemAll()
+    {
+        // A box mirrored about its own middle and joined with its mirror: the two are the same solid, so every face and edge
+        // of the join is the box's and the image of the box's opposite one, fused. A round on the fused right top edge was
+        // made from the box's right edge and from the mirror's copy of its left edge: asked of the box, it is derived from
+        // both, and both are its parents, never one of them chosen. Asked of the mirror, only the mirror's edge there
+        Part box = new Box(10, 10, 10);
+        var mirrored = Ops.Mirror(box, Plane.YZ);
+        Part fused = box + mirrored;
+        Edge TopAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, 0) && Near(e.Center().Z, 5));
+        var f = Ops.Fillet(fused, [TopAt(fused, 5)], 1).Value;
+        var round = f.Faces().Single(face => face.GeomType == GeomType.Cylinder);
+        var parents = f.ParentsOf(round, box);
+        Succeeds(parents);
+        Assert.Equal(2, parents.Value.Count);
+        Assert.Contains(parents.Value, p => p.IsSame(TopAt(box, 5)));
+        Assert.Contains(parents.Value, p => p.IsSame(TopAt(box, -5)));
+        Assert.True(round.AsShape().IsSame(Assert.Single(f.FacesDerivedFrom([TopAt(box, 5)], box).Value)));
+        Assert.True(round.AsShape().IsSame(Assert.Single(f.FacesDerivedFrom([TopAt(box, -5)], box).Value)));
+        Assert.True(TopAt(mirrored, 5).AsShape().IsSame(Assert.Single(f.ParentsOf(round, mirrored).Value)));
+        Assert.Empty(f.FacesDerivedFrom([TopAt(mirrored, -5)], mirrored).Value);
+        Assert.True(TopAt(fused, 5).AsShape().IsSame(Assert.Single(f.ParentsOf(round, fused).Value)));
+    }
+
+    [Theory]
+    [InlineData("mirror")]
+    [InlineData("pattern")]
+    public void AnEdgeFusedFromACopyAndItsOriginalIsLoudAskedOfTheCopy(string how)
+    {
+        // A box's two top side edges rounded, then copied onto itself (mirrored about its middle, or a pattern's copy where it
+        // stands) and joined with the copy: each spring edge (where a round meets the top) is the rounded box's fused with the
+        // copy's. Its links say what each was derived from, but not which link came with which of the two placements fused, so
+        // asked of the copy about the copy's top, the answer is ambiguous, naming what it might be, never one chosen. Asked of
+        // the rounded box, or of the box, made before the copy, every parent is named
+        Part box = new Box(10, 10, 10);
+        Edge TopAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, 0) && Near(e.Center().Z, 5));
+        Face Top(Part p) => p.Faces().Single(f => f.GeomType == GeomType.Plane && Near(f.Center().Z, 5));
+        var rounded = Ops.Fillet(box, [TopAt(box, 5), TopAt(box, -5)], 1).Value;
+        Part copy = how == "mirror" ? Ops.Mirror(rounded, Plane.YZ) : (new Locations(new Point3D(0, 0, 0), new Point3D(0, 0, 0)) * rounded)[1];
+        Part fused = rounded + copy;
+        var springs = fused.Edges().Where(e => e.GeomType == GeomType.Line && Near(e.Center().Z, 5) && Near(Math.Abs(e.Center().X), 4)).ToList();
+        Assert.Equal(2, springs.Count);
+
+        var ofCopy = fused.EdgesDerivedFrom([Top(copy)], copy);
+        Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, ofCopy.Error!.Code);
+        Assert.All(springs, e => Assert.Contains(ofCopy.Error.Shapes, x => x.IsSame(e)));
+        foreach (var spring in springs)
+        {
+            Assert.Equal(ModelingDiagnostics.DerivationAmbiguous, fused.ParentsOf(spring, copy).Error!.Code);
+            Assert.True(Top(box).AsShape().IsSame(Assert.Single(fused.ParentsOf(spring, box).Value)));
+            // The rounded box's round beside it and its top; mirrored, the round on the other side too, as the mirror's copy
+            // of the other spring edge stands for that one
+            var parents = fused.ParentsOf(spring, rounded).Value;
+            Assert.Contains(parents, x => x.IsSame(Top(rounded)));
+            Assert.Equal(how == "mirror" ? 3 : 2, parents.Count);
+        }
+        Assert.Equal(2, fused.EdgesDerivedFrom([Top(rounded)], rounded).Value.Count);
+        Assert.Equal(2, fused.EdgesDerivedFrom([Top(box)], box).Value.Count);
     }
 
     // ---- through transformations of a step, and copies of derived sub-shapes ----
@@ -374,8 +600,11 @@ public class DerivationTests
     }
 
     [Fact]
-    public void APatternsCopiesOfAnExtrusionAreDerivedFromTheSketchThroughWhatTheyCopy()
+    public void APatternsCopiesOfAnExtrusionAreDerivedFromTheSketchAsTheExtrusionIs()
     {
+        // Each copy's side face is the extrusion's side placed again, so it is derived from the arc as the extrusion's is,
+        // in one generation; it isn't derived from the extrusion's side (until 28 November 2026 it was, and from the arc only
+        // two generations back)
         var sketch = Slot();
         var arc = ArcOf(sketch);
         Part part = Ops.Extrude(sketch, 5).Value;
@@ -383,14 +612,14 @@ public class DerivationTests
         Part both = copies[0] + copies[1];
         var direct = both.FacesDerivedFrom([arc], sketch, directly: true);
         Succeeds(direct);
-        Assert.Empty(direct.Value);   // the copies' faces are derived from the extrusion's, one generation on
-        var all = both.FacesDerivedFrom([arc], sketch);
-        Succeeds(all);
-        Assert.Equal(2, all.Value.Count);
-        Assert.All(all.Value, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
-        // The extrusion's own side face, in each copy, from the copies' parents
+        Assert.Equal(2, direct.Value.Count);
+        Assert.All(direct.Value, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+        Assert.Equal(2, both.FacesDerivedFrom([arc], sketch).Value.Count);
         var side = part.FacesDerivedFrom([arc], sketch).Value.Single();
-        Assert.Equal(2, both.FacesDerivedFrom([side], part, directly: true).Value.Count);
+        Assert.Empty(both.FacesDerivedFrom([side], part).Value);
+        // Each copy's side has the arc for its parent, asked of the sketch
+        foreach (var face in direct.Value)
+            Assert.True(arc.AsShape().IsSame(Assert.Single(both.ParentsOf(face, sketch).Value)));
     }
 
     [Fact]
@@ -533,8 +762,8 @@ public class DerivationTests
     [Fact]
     public void APatternKeepsNothingOfItsSourceOnceOnlyItsResultIsHeld()
     {
-        // The pattern's copies' derivations are read from plain keys kept when the copies are made, not from the source's
-        // lineage, so a part made from the copies, held alone, lets the source's lineage and the copies' go (decision 32718)
+        // A pattern's copies keep their source's keys and derivations as a move does, nothing of the source's lineage, so a
+        // part made from the copies, held alone, lets the source's lineage and the copies' go (decision 32718)
         // Made on a thread of its own, started and joined in a method of its own, so neither this one's stack nor the thread,
         // nor what flowed into it, can keep what it made
         var (lineages, final) = OnAThreadOfItsOwn();
@@ -564,8 +793,9 @@ public class DerivationTests
         Part box = new Box(10, 10, 10);
         var copies = new GridLocations(30, 1, 2, 1) * box;
         Part final = copies[0] + copies[1];
-        // Asked once while the source is held, so the copies' derivations have been read
-        Assert.Equal(2, final.FacesDerivedFrom([box.Faces()[0]], box).Value.Count);
+        // Asked once while the source is held, so whatever the copies read of it has been read
+        Assert.Empty(final.FacesDerivedFrom([box.Faces()[0]], box).Value);
+        Assert.Equal(12, final.FacesMadeBy(box, MadeByIncluding.Copies).Value.Count);
         return ([new WeakReference(box.Lineage), new WeakReference(copies[0].Lineage), new WeakReference(copies[1].Lineage)], final);
     }
 
@@ -744,34 +974,32 @@ public class DerivationTests
     [InlineData("box")]
     [InlineData("holed")]
     [InlineData("placed")]
-    public void APatternsCopyBesideItsSourceIsDerivedFromItWhateverTheSourceIs(string kind)
+    public void APatternsCopyBesideItsSourceIsTheCopysWhateverTheSourceIs(string kind)
     {
-        // The reviewer's R22: a pattern's copy is a new sub-shape, derived from what it copies (decision 32716), so the round
-        // on the copy's edge is derived from the source's edge through it, asked of the join holding both; the same for a
-        // primitive, whose placement is keyed by a move step of its own, as for a part with a history
+        // The reviewer's R22, under the image rule (28 November 2026): asked of the join holding the source and its copy, the
+        // copy's sub-shapes are its own, so the round on the copy's edge is the copy's edge's, not the source's, and the
+        // copy's edge has no parent in the source; asked of the source, made before the copy, the round is on its edge placed
+        // again. The same for a primitive, whose placement is keyed by a move step of its own, as for a part with a history.
+        // (Until then the copy's edge was derived from the source's, and so was the round, asked of the join.)
         Part a = kind switch
         {
             "box" => new Box(10, 10, 10),
             "holed" => new Box(10, 10, 10) - new Pos(0, 0, 0) * new Cylinder(1, 20),
             _ => new Pos(0, 0, 0) * new Box(10, 10, 10),
         };
-        var answer = PatternCopyBesideItsSource(a);
-        Assert.True(Near(Assert.Single(answer.Value).Center().X, 30, 1));
-        var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * a;
-        Part pj = a + copies[1];
-        Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
-        Assert.True(FrontAt(pj, 0).AsShape().IsSame(Assert.Single(pj.ParentsOf(FrontAt(pj, 30), pj).Value)));
-        Assert.True(FrontAt(a, 0).AsShape().IsSame(Assert.Single(pj.ParentsOf(FrontAt(pj, 30), a).Value)));
-    }
-
-    // A pattern's copy of a joined beside it, the copy's front top edge rounded: the faces derived from a's edge in the join
-    private static Result<ShapeList<Face>> PatternCopyBesideItsSource(Part a)
-    {
         var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * a;
         Part pj = a + copies[1];
         Edge FrontAt(Part p, double x) => p.Edges().Single(e => Near(e.Center().X, x) && Near(e.Center().Y, -5) && Near(e.Center().Z, 5));
         var pf = Ops.Fillet(pj, [FrontAt(pj, 30)], 1).Value;
-        return pf.FacesDerivedFrom([FrontAt(pj, 0)], pj);
+        // The round, not the hole's wall
+        var round = pf.Faces().Single(f => f.GeomType == GeomType.Cylinder && f.Center().Y < -3);
+        Assert.Empty(pf.FacesDerivedFrom([FrontAt(pj, 0)], pj).Value);
+        Assert.True(round.AsShape().IsSame(Assert.Single(pf.FacesDerivedFrom([FrontAt(pj, 30)], pj).Value)));
+        Assert.True(FrontAt(pj, 30).AsShape().IsSame(Assert.Single(pf.ParentsOf(round, pj).Value)));
+        Assert.Empty(pj.ParentsOf(FrontAt(pj, 30), pj).Value);
+        Assert.Empty(pj.ParentsOf(FrontAt(pj, 30), a).Value);
+        Assert.True(round.AsShape().IsSame(Assert.Single(pf.FacesDerivedFrom([FrontAt(a, 0)], a).Value)));
+        Assert.True(FrontAt(a, 0).AsShape().IsSame(Assert.Single(pf.ParentsOf(round, a).Value)));
     }
 
     [Fact]
