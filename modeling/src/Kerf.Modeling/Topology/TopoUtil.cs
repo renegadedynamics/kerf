@@ -2,6 +2,7 @@ using Kerf.Booleans;
 using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Offsets;
+using System.Runtime.InteropServices;
 
 namespace Kerf.Modeling;
 
@@ -234,17 +235,21 @@ internal static partial class TopoUtil
     /// <summary>The distinct sub-shapes of a type, in exploration order (OCCT reaches a shared sub-shape more than once).</summary>
     internal static List<Shape> Entities(Shape shape, ShapeType type)
     {
-        // Keyed by hash, as build123d is, so orientations of one sub-shape count once; the last one found is kept
-        var index = new Dictionary<ulong, int>();
+        // Once each by IsSame (the same TShape at the same location), so orientations of one sub-shape count once, in the
+        // place it was first reached and the orientation it was last reached in, as build123d keeps it. build123d keys
+        // them by hash alone, and Kerf did, but a TShape's hash is 31 random bits: two different sub-shapes share one
+        // about once in 2³¹ pairs, and one of them went missing from the list (decision 11501). The hash only finds the
+        // candidates here; IsSame decides.
+        var index = new Dictionary<Shape, int>(ShapeComparer.Same);
         var found = new List<Shape>();
         foreach (var item in Explore(shape, type))
         {
-            var hash = item.StdHash();
-            if (index.TryGetValue(hash, out var i))
+            ref int i = ref CollectionsMarshal.GetValueRefOrAddDefault(index, item, out bool exists);
+            if (exists)
                 found[i] = item;
             else
             {
-                index[hash] = found.Count;
+                i = found.Count;
                 found.Add(item);
             }
         }

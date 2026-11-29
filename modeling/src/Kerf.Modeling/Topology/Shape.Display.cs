@@ -90,7 +90,8 @@ public static partial class ShapeExtensions
             if (Array.IndexOf(ShapeExtensions.OrderedShapes, child.Type) <= Array.IndexOf(ShapeExtensions.OrderedShapes, limit))
                 children.Add(ShapeExtensions.BuildTree(child, limit, true, caption));
         }
-        return new DisplayNode(label, "", (long)(shape.StdHash() & 0xffffffffffff), position, children);
+        // In place of build123d's address: a hash, which only labels the line (two shapes can share one)
+        return new DisplayNode(label, "", unchecked((uint)shape.GetHashCode()), position, children);
     }
 
     /// <summary>The tree drawn as anytree's RenderTree does, its labels padded to a common width.</summary>
