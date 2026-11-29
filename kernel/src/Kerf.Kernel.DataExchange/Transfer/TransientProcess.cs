@@ -293,6 +293,23 @@ internal class TransientProcess : ProcessForTransient
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 12001): the edges of the file on a periodic curve spanning less of its parameter than the kernel
+    /// resolves, each once, in the order met. The edge builder refuses them; the reader makes them as the file gives
+    /// them, and the read says so.
+    /// </summary>
+    internal IReadOnlyList<Transient> ShortPieces => _shortPieces;
+
+    /// <summary>Kerf (decision 12001): records <paramref name="edge"/> as too short a piece of its curve, once.</summary>
+    internal void AddShortPiece(Transient edge)
+    {
+        if (!_shortPieces.Contains(edge))
+        {
+            _shortPieces.Add(edge);
+        }
+    }
+
+    private readonly List<Transient> _shortPieces = [];
     private readonly List<(Shape Face, Transient? Entity)> _invalidFaces = [];
     private readonly HashSet<Shape> _invalidFaceSet = new(ShapeHasher.Instance);
     private InterfaceModel? _themodel;

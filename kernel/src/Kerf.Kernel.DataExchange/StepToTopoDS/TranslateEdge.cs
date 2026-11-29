@@ -46,7 +46,6 @@ internal sealed class TranslateEdge : ImportRoot
     {
         _ = u1;
         _ = u2; // avoid compiler warning
-        _ = tobind;
         TransientProcess tp = aTool.TransientProcess();
 
         // OCCT_DEBUG output left out
@@ -89,6 +88,7 @@ internal sealed class TranslateEdge : ImportRoot
             case LibraryEdgeError.PieceTooShort:
                 // Kerf: refused where OCCT made the whole curve (decision 12001)
                 tp.AddFail(orig, " Piece of a periodic curve too short to resolve");
+                tp.AddShortPiece(tobind);
                 break;
         }
     }
