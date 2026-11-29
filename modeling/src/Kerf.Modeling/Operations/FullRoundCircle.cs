@@ -404,12 +404,12 @@ internal static class FullRoundCircle
             else
             {
                 ends[i - 1] = feet[i];
-                // Cut back by position along the edge; a piece spanning too little of its curve's parameter for the kernel
-                // (about 1e-9, OCCT's Precision::PConfusion, below which a piece of a circle is taken for the whole circle)
-                // is refused here, not dropped
+                // Cut back by position along the edge; a piece spanning less of its curve's parameter than the kernel
+                // resolves (Tolerances.Parametric, 1e-9, below which the edge builder refuses it, decision 12001) is
+                // refused here in the round's words, not dropped. Pieces just above the limit make valid rounds
                 double u = PositionAlong(sides[i], neighbour, feet[i], positions[i], frame);
                 double span = Math.Abs(neighbour.ParamAt(u) - neighbour.ParamAt(sharedAtStart ? 1.0 : 0.0));
-                if (span < 2e-9)
+                if (span < Tolerances.Parametric)
                     return (35, string.Create(inv, $"{circle} touches {names[i]} {feet[i].DistanceTo(far):G3} from its far end: the piece of it left beyond the round spans {span:G3} of its curve's parameter, too short for the kernel to keep in a face."), neighbour, null);
                 kept.Add((neighbour, sharedAtStart ? neighbour.Trim(u, 1.0) : neighbour.Trim(0.0, u)));
             }

@@ -694,4 +694,66 @@ public class FullRoundTests(ITestOutputHelper output)
             }, 5 * s, offsets);
         }
     }
+    // The limit on a piece left beyond the round is the kernel's own (decision 12001), not a margin of FullRound's: on
+    // circular sides of radius 1e3, 1e5 and 1e6 (the face 10 wide, upright where the circle touches them), pieces spanning
+    // just over 1e-9 of the sides' parameter, and up to the old limit of 2e-9, are built into the whole round, not only
+    // on their own; one spanning less is refused as too short. At 1e3 the stub of 1.1e-6 was refused, which could be built
+    [Fact]
+    public void Pieces_just_above_the_kernels_limit_are_kept_in_the_round()
+    {
+        foreach (double rho in new[] { 1e3, 1e5, 1e6 })
+            foreach (double span in new[] { 1.05e-9, 1.1e-9, 1.5e-9, 1.99e-9, 0.9e-9 })
+            {
+                double delta = -span * rho;
+                if (-delta <= Constants.Tolerance)
+                    continue;   // within the tolerance of the far end: the arc takes the vertex
+                double X(double y) => 5 - rho + Math.Sqrt(rho * rho - (y + 2.5) * (y + 2.5));
+                double yb = -2.5 + delta;
+                var right = Edge.MakeThreePointArc(P(X(yb), yb), P(X(0), 0), P(X(2.5), 2.5));
+                var left = Edge.MakeThreePointArc(P(-X(2.5), 2.5), P(-X(0), 0), P(-X(yb), yb));
+                var (rb, rt) = (right.PositionAt(0), right.PositionAt(1));
+                var (lt, lb) = (left.PositionAt(0), left.PositionAt(1));
+                var face = MakeFace([Edge.MakeLine(lb, rb), right, Edge.MakeLine(rt, lt), left]).Value;
+                var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
+                var rounded = FullRound(top, face);
+                string what = $"radius {rho}, piece spanning {span}";
+                if (span < Tolerances.Parametric)
+                {
+                    Assert.True(rounded.IsFailure, $"{what}: built");
+                    Assert.Contains("too short for the kernel to keep", rounded.Error!.Message);
+                    continue;
+                }
+                Assert.True(rounded.IsSuccess, $"{what}: {rounded.Error?.Message}");
+                var result = rounded.Value.SingleFace();
+                Assert.True(result.IsValid, what);
+                Assert.Equal(4, result.Edges().Count);
+                var stubs = result.Edges().Where(GeomType.Circle).Where(e => e.Radius!.Value > 10).ToList();
+                Assert.Equal(2, stubs.Count);
+                foreach (var stub in stubs)
+                    Assert.True(Math.Abs(stub.Length - span * rho) <= 1e-3 * span * rho, $"{what}: a stub {stub.Length} long");
+                output.WriteLine($"{what}: built, stubs {stubs[0].Length:G4} long");
+            }
+    }
+
+    // The tangency check at the arc's ends tells a cusp from a smooth join, which the size of the cross product (the sine
+    // of the angle) can't. No FullRound input found reaches a wrong-way arc, as the arc is made through the circle's touch
+    // on the edge rounded (or opposite it, hollowed), so the check is tested directly: a side from (0, 1) down to (0, −1),
+    // its corner with the edge rounded at the top, an arc of radius 1 touching it at the origin
+    [Fact]
+    public void The_check_at_the_arcs_ends_tells_a_cusp_from_a_smooth_join()
+    {
+        var side = Edge.MakeLine(P(0, 1), P(0, -1));
+        var corner = P(0, 1);
+        double c = 1 - Math.Sqrt(0.5);
+        var up = Edge.MakeThreePointArc(P(0, 0), P(c, Math.Sqrt(0.5)), P(1, 1));       // leaves the touch towards the corner
+        var down = Edge.MakeThreePointArc(P(0, 0), P(c, -Math.Sqrt(0.5)), P(1, -1));   // leaves it away, back along the side
+        Assert.True(TouchesAtEnd(up, side, corner, invert: false));
+        Assert.False(TouchesAtEnd(down, side, corner, invert: false));
+        Assert.True(TouchesAtEnd(down, side, corner, invert: true));
+        Assert.False(TouchesAtEnd(up, side, corner, invert: true));
+        // Either way the arc and the side run, and the side either way round
+        Assert.True(TouchesAtEnd(up.Reversed(reconstruct: false), side, corner, invert: false));
+        Assert.True(TouchesAtEnd(up, side.Reversed(reconstruct: false), corner, invert: false));
+        Assert.False(TouchesAtEnd(down.Reversed(reconstruct: false), side.Reversed(reconstruct: false), corner, invert: false));
+    }
 }
