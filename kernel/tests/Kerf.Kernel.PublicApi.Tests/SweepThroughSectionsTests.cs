@@ -110,4 +110,31 @@ public class SweepThroughSectionsTests
         double volume = swept.Value.Shape.IntegrateVolume();
         Assert.True(Math.Abs(volume - reference) <= 1e-5 * reference, $"{volume} against {reference} at weight {lambda}");
     }
+
+    [Theory]
+    [InlineData(true, 0.5)]
+    [InlineData(true, 2.0)]
+    [InlineData(false, 0.5)]
+    [InlineData(false, 2.0)]
+    public void A_guided_sweep_along_a_curve_reweighted_is_the_same_sweep(bool curvilinear, double lambda)
+    {
+        // Guided by the same Bézier moved by (4, −4, 0): 130.717 at λ = 1 and 138.896 at λ = 0.5 and 2 when a guide's sweep
+        // kept running by the parameter, with nothing said (decision 11801's third round)
+        Point3D[] guidePoles = [.. Poles.Select(p => p + new Vector3D(4, -4, 0))];
+        var guided = new SweepOptions
+        {
+            Frame = SweepFrame.Auxiliary,
+            AuxiliarySpine = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(guidePoles)).Value]).Value,
+            CurvilinearEquivalence = curvilinear,
+        };
+        Shape[] sections = [.. Sections()];
+        Result<Built<Shape>> reference = Sweeps.Sweep(sections, Spine(), guided);
+        Assert.True(reference.IsSuccess, reference.Error?.Message);
+        var reweighted = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(Poles, [1, lambda, lambda * lambda, lambda * lambda * lambda])).Value]).Value;
+        Result<Built<Shape>> swept = Sweeps.Sweep(sections, reweighted, guided);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+        double volume = swept.Value.Shape.IntegrateVolume(), expected = reference.Value.Shape.IntegrateVolume();
+        Assert.True(Math.Abs(volume - expected) <= 1e-5 * expected, $"{volume} against {expected} at weight {lambda}");
+    }
 }

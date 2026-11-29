@@ -32,6 +32,8 @@ internal abstract class LocationLaw : Transient
     protected double _tol;
     protected NCollection_HArray1<SurfaceLocationLaw>? _laws;
     protected NCollection_HArray1<double>? _length;
+    // Kerf: a sweep along this law runs through its section law by the path's parameter, not its length (decision 11801)
+    private bool _byParameter;
     protected NCollection_HArray1<Shape>? _edges;
     protected NCollection_HArray1<int>? _disc;
     // Set by TangentIsMain, NormalIsMain and BiNormalIsMain and never read, as in OCCT.
@@ -737,10 +739,16 @@ internal abstract class LocationLaw : Transient
 
     /// <summary>
     /// Whether a sweep along the law of rank <paramref name="index"/> runs through an evolving section law by the length
-    /// along the law's curve (decision 11801): every law with a curve but a guide's, whose own rotation is fixed to the
-    /// section law in proportion to its parameter.
+    /// along the law's curve (decision 11801): every law with a curve, guides too, unless <see cref="SweepByParameter"/>
+    /// was asked for.
     /// </summary>
-    public bool SweepsByLength(int index) => _laws!.Value(index) is not LocationGuide && _laws.Value(index).GetCurve() is not null;
+    public bool SweepsByLength(int index) => !_byParameter && _laws!.Value(index).GetCurve() is not null;
+
+    /// <summary>
+    /// Makes a sweep along this law run through its section law by the path's parameter, as OCCT's does (Kerf, decision
+    /// 11801): only for a guide with contact, whose rotation is fitted to the section law in proportion to the parameter.
+    /// </summary>
+    internal void SweepByParameter(bool byParameter) => _byParameter = byParameter;
 
     /// <summary>
     /// The parameter of an evolving section law that a sweep along this path pairs with <paramref name="param"/> on the law
@@ -753,8 +761,8 @@ internal abstract class LocationLaw : Transient
     /// ellipse) the sweep reached each section's place showing a blend of it and its neighbours: build123d's handle missed
     /// its sections by 2.2e-3, 22 times the sweep's tolerance, and nothing said so. Kerf's sweep runs through the stretch by
     /// length (<see cref="SweepsByLength"/>), so the sweep doesn't depend on how the path is parametrised, and this is the
-    /// section's arc length, taken by the same <see cref="PathLength"/> as the sweep's so that the two agree exactly; along
-    /// a guide it is in proportion to the parameter, as the sweep is there. Each edge's ends give its bounds exactly, so a
+    /// section's arc length, taken by the same <see cref="PathLength"/> as the sweep's so that the two agree exactly;
+    /// where the sweep runs by parameter it is in proportion to the parameter. Each edge's ends give its bounds exactly, so a
     /// section at either end of the path still compares equal to the path's first or last abscissa.
     /// </remarks>
     public double SweptAbscissa(int index, double param)

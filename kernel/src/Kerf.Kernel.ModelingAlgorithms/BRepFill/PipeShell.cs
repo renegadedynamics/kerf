@@ -1075,6 +1075,14 @@ internal sealed class PipeShell : Transient
         // Transformation of the law (Transition Management)
         PerformTransition(_transition, _location, _angmin);
 
+        // Kerf: the sweep runs through its sections by length along the path, so that its parametrisation doesn't change
+        // it, but with a guide kept in contact the rotation is fitted to the section law by the parameter, so there it
+        // stays by the parameter; through several sections that would make the solid depend on the parametrisation,
+        // unseen, so it is refused below (decision 11801). Decided by the mode, as the contact's rotation is turned on
+        // only after the sections are placed
+        bool contact = (_trihedron == Trihedron.IsGuidePlanWithContact) || (_trihedron == Trihedron.IsGuideACWithContact);
+        _location.SweepByParameter(contact);
+
         // Construction of the section law
         if (_seq.Length() == 1)
         {
@@ -1104,6 +1112,11 @@ internal sealed class PipeShell : Transient
         }
         else
         {
+            if (contact)
+            {
+                throw new ConstructionErrorException(
+                    "PipeShell : a sweep through several sections along a guide kept in contact isn't supported: it would space the sections by the path's parameter, not its length");
+            }
             NCollection_Sequence<double> Param = new();
             NCollection_Sequence<int> indSec = new();
             NCollection_Sequence<Transform3D> transformations = new();
