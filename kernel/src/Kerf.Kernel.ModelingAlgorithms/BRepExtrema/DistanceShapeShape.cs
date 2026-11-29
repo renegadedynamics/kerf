@@ -45,6 +45,8 @@ internal sealed class DistanceShapeShape
     private double _unprovenBelow = double.PositiveInfinity; // Kerf: see UnprovenBelow
     private bool _insideUndecided; // Kerf: see InsideUndecided
     private double _provedFloor = double.PositiveInfinity; // Kerf: see ProvedFloor
+    private double _boundaryGap; // Kerf: see BoundaryGap
+    private double _classifierMargin; // Kerf: see ClassifierMargin
     private readonly List<(Shape A, Shape B, double Lower)> _open = []; // Kerf: the pairs whose searches left a bound
     private readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)> _measured = []; // Kerf: the pairs measured
     private double _eps;
@@ -621,6 +623,22 @@ internal sealed class DistanceShapeShape
     /// </summary>
     public double ProvedFloor => _provedFloor;
 
+    /// <summary>
+    /// Kerf (decision 11601): how much nearer than <see cref="Value"/> the shapes' faces may be at their boundaries, which
+    /// are their pcurves' points on their surfaces while their edges' curves are measured in their place: each shape's
+    /// largest gap between the two (<see cref="EdgeGaps.Band"/>) over the edges of its faces whose boxes are within the
+    /// value of the other shape's, the two added; 0 where there are none, or a point was found inside a solid.
+    /// </summary>
+    public double BoundaryGap => _boundaryGap;
+
+    /// <summary>
+    /// Kerf (decision 11601, amending 11402): the largest tolerance of a solid's edges and vertices within which a vertex of
+    /// the other shape was classified as on it, where that could put the distance where 0 is right: those whose boxes
+    /// (each enlarged by its tolerance) hold a vertex of the other shape, and whose tolerance is at least half the value.
+    /// 0 where there is none, or neither shape is a solid.
+    /// </summary>
+    public double ClassifierMargin => _classifierMargin;
+
     //=================================================================================================
 
     /// <summary>An empty tool.</summary>
@@ -867,6 +885,8 @@ internal sealed class DistanceShapeShape
         _insideUndecided = false;
         _provedFloor = double.PositiveInfinity;
         _unprovenBelow = double.PositiveInfinity;
+        _boundaryGap = 0;
+        _classifierMargin = 0;
         _open.Clear();
         _measured.Clear();
         _solutionsShape1.Clear();
@@ -1005,6 +1025,9 @@ internal sealed class DistanceShapeShape
             }
 
             _unprovenBelow = Unsettled();
+            _boundaryGap = BoundaryGapOf(_mapF1, _mapE1, _be1, 2) + BoundaryGapOf(_mapF2, _mapE2, _be2, 1);
+            _classifierMargin = Math.Max(isSolid1 ? ClassifierMarginOf(_mapV1, _bv1, _mapE1, _be1, _bv2, _mapV2.Count) : 0,
+                                         isSolid2 ? ClassifierMarginOf(_mapV2, _bv2, _mapE2, _be2, _bv1, _mapV1.Count) : 0);
 
             //  Modified by Sergey KHROMOV - Tue Mar  6 11:55:03 2001 Begin
             // OCCT: the index isn't stepped back after a removal, so the solution after a removed one is not checked
@@ -1023,6 +1046,113 @@ internal sealed class DistanceShapeShape
         }
 
         return _isDone;
+    }
+
+    // Kerf (decision 11601): a face is the part of its surface its pcurves bound, but its boundary is measured as its edges'
+    // curves, and every search over a face sets aside what is nearest on that boundary as measured there. Where an edge's
+    // curve and its pcurve's points are apart (within the edge's tolerance, which says so), the face's own boundary may be
+    // nearer the other shape than the edge by as much, and a pair of such boundaries by both. Only an edge that could be
+    // nearer than the value counts: one whose box (which its tolerance enlarges, and which holds the face's boundary along
+    // it) is within the value of a box of the other shape's
+    private double BoundaryGapOf(IndexedSet<Shape> faces, IndexedSet<Shape> edges, NCollection_Array1<Box> edgeBoxes, int other)
+    {
+        (NCollection_Array1<Box> v, NCollection_Array1<Box> e, NCollection_Array1<Box> f, int nv, int ne, int nf) = other == 1
+            ? (_bv1, _be1, _bf1, _mapV1.Count, _mapE1.Count, _mapF1.Count)
+            : (_bv2, _be2, _bf2, _mapV2.Count, _mapE2.Count, _mapF2.Count);
+        double reach = _distRef + _eps, most = 0;
+        Box all = Union(v, nv);
+        all.Add(Union(e, ne));
+        all.Add(Union(f, nf));
+        for (int i = 0; i < faces.Count; i++)
+        {
+            Face face = ShapeCasts.Face(faces[i]);
+            for (var ex = new Explorer(face, ShapeType.Edge); ex.More(); ex.Next())
+            {
+                Edge edge = ShapeCasts.Edge(ex.Current());
+                int index = edges.IndexOf(edge);
+                if (index < 0 || Tool.Tolerance(edge) <= global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    continue;
+                }
+
+                Box box = edgeBoxes[index + 1];
+                if (all.IsVoid || box.IsVoid || box.Distance(all) > reach || !Within(box, reach, v, nv) && !Within(box, reach, e, ne) && !Within(box, reach, f, nf))
+                {
+                    continue;
+                }
+
+                most = Math.Max(most, EdgeGaps.Band(edge, face));
+            }
+        }
+
+        return most;
+    }
+
+    // Kerf (decisions 11402, 11601): a vertex of the other shape is on a solid's boundary where it is within an edge's or a
+    // vertex's tolerance of it, so one inside by less reads as its distance to the boundary, no more than that tolerance,
+    // where 0 is right. Only an edge or vertex whose box holds such a vertex (its box, enlarged by its tolerance, meets the
+    // vertex's) and whose tolerance is at least half the value can have done it (decision 11402's twice)
+    private double ClassifierMarginOf(IndexedSet<Shape> vertices, NCollection_Array1<Box> vertexBoxes, IndexedSet<Shape> edges,
+                                      NCollection_Array1<Box> edgeBoxes, NCollection_Array1<Box> others, int count)
+    {
+        double most = 0, confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        Box all = Union(others, count);
+        if (all.IsVoid)
+        {
+            return 0;
+        }
+
+        for (int i = 0; i < vertices.Count; i++)
+        {
+            double tolerance = Tool.Tolerance(ShapeCasts.Vertex(vertices[i]));
+            if (tolerance > Math.Max(most, confusion) && 2 * tolerance >= _distRef && !(vertexBoxes[i + 1].Distance(all) > confusion) && Within(vertexBoxes[i + 1], confusion, others, count))
+            {
+                most = tolerance;
+            }
+        }
+
+        for (int i = 0; i < edges.Count; i++)
+        {
+            double tolerance = Tool.Tolerance(ShapeCasts.Edge(edges[i]));
+            if (tolerance > Math.Max(most, confusion) && 2 * tolerance >= _distRef && !(edgeBoxes[i + 1].Distance(all) > confusion) && Within(edgeBoxes[i + 1], confusion, others, count))
+            {
+                most = tolerance;
+            }
+        }
+
+        return most;
+    }
+
+    // The boxes together, to set aside at once what is far from all of them
+    private static Box Union(NCollection_Array1<Box> boxes, int count)
+    {
+        var all = new Box();
+        for (int i = 1; i <= count; i++)
+        {
+            all.Add(boxes[i]);
+        }
+
+        return all;
+    }
+
+    // Whether the box is within the distance of one of the boxes
+    private static bool Within(in Box box, double distance, NCollection_Array1<Box> boxes, int count)
+    {
+        if (box.IsVoid)
+        {
+            return false;
+        }
+
+        for (int i = 1; i <= count; i++)
+        {
+            Box other = boxes[i];
+            if (!other.IsVoid && box.Distance(other) <= distance)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Kerf (decision 10711): the least bound left by a pair's search, of the pairs it can't be discharged from. A pair inside
