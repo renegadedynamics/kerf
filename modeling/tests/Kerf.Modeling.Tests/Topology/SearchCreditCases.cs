@@ -248,6 +248,13 @@ internal static class SearchCreditCases
             new Point3D(x0 + 4 * i / 3.0, y0 + 4 * j / 3.0, z + (down ? -1 : 1) * bulge * (i is 1 or 2 ? 1 : 0) * (j is 1 or 2 ? 1 : 0.3)
                         + 0.2 * Math.Sin(i + 2 * j))).ToArray())];
 
+    // z = x² − y² over [−1.2, 1.2]², exactly, as a biquadratic Bézier patch
+    private static Point3D[][] Saddle()
+    {
+        double[] at = [-1.2, 0, 1.2], square = [1.44, -1.44, 1.44];
+        return [.. Enumerable.Range(0, 3).Select(i => Enumerable.Range(0, 3).Select(j => new Point3D(at[i], at[j], square[i] - square[j])).ToArray())];
+    }
+
     private static readonly Vector3D Up = new(0, 0, 1), East = new(1, 0, 0), North = new(0, 1, 0);
 
     private static CreditCase Case(string name, (Func<Shape> Make, Reference Ref) a, (Func<Shape> Make, Reference Ref) b, double? closed = null) =>
@@ -292,6 +299,11 @@ internal static class SearchCreditCases
             // Bézier patches: facing, against a cylinder
             Case("bezier-bezier", Patch(Wavy(0, 0, 0, 0.5)), Patch(Wavy(0.3, 0.2, 1.4, 0.5, down: true))),
             Case("bezier-cylinder", Patch(Wavy(0, 0, 0, 0.5)), Cone(Frame.Of(new Point3D(-1, 2, 1.25), East, Up), 0.4, 0.4, 6)),
+            // A saddle (z = x² − y², a Bézier patch) under a cylinder lying along y, 1.2 above it: across the saddle's middle
+            // the distance has a local most (the patch curves up towards the axis faster than it can follow), so its two
+            // nearest pairs are off the middle, at x = ±√0.7, and a box over the middle isn't convex: the case a bound
+            // that left out the distance's second derivative gets wrong
+            Case("saddle-cylinder", Patch(Saddle()), Cone(Frame.Of(new Point3D(0, -2, 1.2), North, East), 0.5, 0.5, 4), Math.Sqrt(0.95) - 0.5),
             // Edges and vertices against them
             Case("bezier edge-bezier face", Bezier(new Point3D(0, 1, 1.6), new Point3D(1.5, 2, 0.3), new Point3D(3, 1.5, 1.4), new Point3D(4, 3, 1.2)), Patch(Wavy(0, 0, 0, 0.5))),
             Case("circle-torus", Circle(Frame.Of(new Point3D(0, 0, 0.47), Up, East), 1.5), Ring(flat, 1.5, 0.4), 0.07),
