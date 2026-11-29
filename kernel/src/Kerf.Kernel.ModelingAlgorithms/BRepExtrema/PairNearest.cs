@@ -48,16 +48,151 @@ internal static partial class PairNearest
     /// than it is left; where not, <see cref="Lower"/> is a bound below the distance of every pair left unsearched.
     /// <see cref="CoversA"/> (<see cref="CoversB"/>): the proof holds for every point of the first (second) shape, its
     /// boundary too, not only for those inside it, whose boundary's pairs are measured apart (decision 10711).
-    /// <see cref="ProvedTo"/>: how near a proven outcome is proved, no pair nearer than <see cref="Distance"/> less it; NaN
-    /// for a search's share (decision 10703), a figure for a closed form (decision 11305). <see cref="Searched"/>: for a
-    /// search, the least its boxes set aside by their bounds were proved no nearer than (NaN for a closed form), which the
-    /// screw's pairs read in place of the share (decision 11403). <see cref="Whole"/>: the proof holds over both faces' own
+    /// <see cref="Floor"/>: the least distance the outcome proves every pair inside both shapes that could be the nearest
+    /// no nearer than, its boundaries' pairs being measured apart (decision 11901): a search's least bound over the boxes it
+    /// set aside or left, a closed form's figure; NaN where it proves none, the search's share then standing (decision
+    /// 10703). It holds whatever the limit, and may be above <see cref="Distance"/>. <see cref="Whole"/>: the proof holds over both faces' own
     /// regions, bounded by their pcurves, without taking their boundaries to be their edges' curves (the screw's strips
     /// over the faces' parameters, and its round faces with their edges' gaps taken off), so their edges' gaps from their
     /// pcurves aren't added for this pair (decision 11601).
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
-                                            bool CoversB = false, double ProvedTo = double.NaN, double Searched = double.NaN, bool Whole = false);
+                                            bool CoversB = false, double Floor = double.NaN, bool Whole = false);
+
+    /// <summary>
+    /// The floor a proven outcome proves (decision 11901): its own, or, where it shows none, its distance less the search's
+    /// share (decision 10703).
+    /// </summary>
+    internal static double FloorOf(in Outcome outcome, double tolerance) =>
+        double.IsNaN(outcome.Floor) ? outcome.Distance - Math.Max(tolerance, Share * outcome.Distance) : outcome.Floor;
+
+    /// <summary>
+    /// Two edges' curves searched over both their parameters, without the closed forms first (decision 11902): for two
+    /// circles OCCT's extrema find by an iteration, whose result nothing bounds. Their derivatives' bounds are the circles'
+    /// closed forms. Null where a curve can't be bounded.
+    /// </summary>
+    public static Outcome? SearchCurves(in Edge a, in Edge b, double limit, double tolerance)
+    {
+        if (Element.Of(a) is not { } ea || Element.Of(b) is not { } eb)
+        {
+            return null;
+        }
+
+        var search = new State(ea, eb, limit, tolerance);
+        search.Run();
+        return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
+                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: search.Floor);
+    }
+
+    // The most boxes a point's search along an edge divides its run into
+    private const int PointBudget = 4000;
+
+    /// <summary>
+    /// A point's distance from an edge, searched along the edge's run (decision 11902): the nearest foot found nearer than
+    /// <paramref name="limit"/> by more than the tolerance (refined by Newton's method within the run), if any, and the least
+    /// bound of the run's boxes, which no point of the edge is nearer than. A box is no nearer than the root of its middle's
+    /// squared distance less its slope and its second derivative's bound allow, |C − p|² ≥ g − |g′| h − (S₁² + R S₂) h² with
+    /// S₁ and S₂ the bounds on the curve's first and second derivatives over the box and R the most |C − p| reaches on it,
+    /// nor than its middle's distance less S₁ h, nor than its cut poles' box (whose hull holds it). Null where no bound holds
+    /// for the curve (an offset curve's).
+    /// </summary>
+    public static (double Floor, double Distance, double T, Point3D At)? PointFloor(in Point3D p, in Edge edge, double limit, double tolerance)
+    {
+        if (Element.Of(edge) is not { } e || e.OwnCurve is not { } curve)
+        {
+            return null;
+        }
+
+        double best = limit, bestT = double.NaN, floor = double.PositiveInfinity;
+        Point3D bestAt = default;
+        var boxes = new PriorityQueue<(double T0, double T1), double>();
+        boxes.Enqueue((e.U0, e.U1), 0.0);
+        int count = 0;
+        while (boxes.TryDequeue(out var box, out double below))
+        {
+            if (below >= best - tolerance || ++count > PointBudget)
+            {
+                // Every box left is no nearer than this one
+                floor = Math.Min(floor, below);
+                break;
+            }
+
+            double c = 0.5 * (box.T0 + box.T1), h = 0.5 * (box.T1 - box.T0);
+            curve.D1(c, out Point3D q, out Vector3D d1);
+            var r = new Vector3D(p, q);
+            double g = r.SquareMagnitude, d = Math.Sqrt(g);
+            if (d < best - tolerance && Refined(curve, p, c, e.U0, e.U1) is var (t, at, dt) && dt < best - tolerance)
+            {
+                (best, bestT, bestAt) = (dt, t, at);
+            }
+
+            PoleBounds.Sizes sizes = e.Over(box.T0, box.T1, 0, 0, out Point3D[]? poles);
+            double reach = d + sizes.U * h;
+            double square = g - 2 * Math.Abs(r.Dot(d1)) * h - (sizes.U * sizes.U + reach * sizes.UU) * h * h;
+            double lower = Math.Max(d - sizes.U * h, Math.Sqrt(Math.Max(0, square)));
+            if (poles is { Length: > 0 })
+            {
+                var hull = new Kerf.Engine.Geometry.Bounds.Box();
+                foreach (Point3D x in poles)
+                {
+                    hull.Add(x);
+                }
+
+                hull.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+                double dx = Math.Max(0, Math.Max(x0 - p.X, p.X - x1)), dy = Math.Max(0, Math.Max(y0 - p.Y, p.Y - y1)), dz = Math.Max(0, Math.Max(z0 - p.Z, p.Z - z1));
+                lower = Math.Max(lower, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+            }
+
+            lower = Math.Max(below, lower);
+            if (!double.IsFinite(lower))
+            {
+                return (0, best, bestT, bestAt);
+            }
+
+            if (lower >= best - tolerance || h <= 1e-15 * (1 + Math.Abs(c)))
+            {
+                floor = Math.Min(floor, lower);
+                continue;
+            }
+
+            boxes.Enqueue((box.T0, c), lower);
+            boxes.Enqueue((c, box.T1), lower);
+        }
+
+        return (Math.Max(0, floor), best, bestT, bestAt);
+
+        // Newton's method on |C(t) − p|² within the run, each step kept only if nearer
+        static (double T, Point3D At, double Distance) Refined(CurveAdaptorBase curve, in Point3D p, double t, double t0, double t1)
+        {
+            Point3D at = curve.Value(t);
+            double d = at.DistanceTo(p);
+            for (int k = 0; k < 30; k++)
+            {
+                curve.D2(t, out Point3D x, out Vector3D d1, out Vector3D d2);
+                var r = new Vector3D(p, x);
+                double slope = r.Dot(d1), bend = d1.Dot(d1) + r.Dot(d2);
+                if (!(bend > 0))
+                {
+                    break;
+                }
+
+                double next = Math.Clamp(t - slope / bend, t0, t1);
+                Point3D q = curve.Value(next);
+                double dq = q.DistanceTo(p);
+                if (!(dq < d))
+                {
+                    break;
+                }
+
+                (t, at, d) = (next, q, dq);
+            }
+
+            return (t, at, d);
+        }
+    }
+
+    // The boxes a tightening may divide besides as many as the settling took (decision 11903)
+    private const int TightenBudget = 256;
 
     // The most boxes one search divides the pair into: more for two curves, whose boxes are cheap and whose distance is
     // the one most often reached all along them (two sweeps seen as curves)
@@ -134,7 +269,7 @@ internal static partial class PairNearest
             // A degenerate edge (a pole's) is a point, its vertex, measured already
             if ((a.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(a))) || (b.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(b))))
             {
-                return new Outcome(null, null, limit, true, limit, ProvedTo: tolerance);
+                return new Outcome(null, null, limit, true, limit, Floor: limit - tolerance);
             }
 
             if (Element.Of(a) is not { } ea || Element.Of(b) is not { } eb)
@@ -154,14 +289,12 @@ internal static partial class PairNearest
         }
     }
 
-    // The limit's contract, which every search here relies on: no greater than either shape's boundary's distance from the
-    // other. A box that slopes all across is set aside unbounded, as its pairs' nearest is on a boundary, measured apart
-    // and no nearer than the limit; so the least a search proved (Outcome.Searched, decision 11403) and its proof hold only
-    // where the contract does. The limit is the least distance found so far, which can be further than the boundary's
-    // true distance by that boundary pair's own proof; that proof is already in DistanceSS's proved floor, the least of
-    // every pair's, so a least credited past the true distance never raises the floor (decision 11403). Checked where it
-    // can be cheaply, in debug builds: the boundary's distance is no more than any two vertices' (DistanceShapeShape
-    // measures those first), within the tolerance a distance is kept to
+    // The limit's contract: no greater than either shape's boundary's distance from the other, which a proven outcome's
+    // claim, no pair nearer than its distance less the share, relies on, as a box that slopes all across is set aside
+    // unbounded, its pairs' nearest being on a boundary. An outcome's Floor doesn't rely on it: it bounds the pairs inside
+    // both, and the boundaries' pairs are measured apart, each with its own floor in DistanceSS's proved floor (decision
+    // 11901). Checked where it can be cheaply, in debug builds: the boundary's distance is no more than any two vertices'
+    // (DistanceShapeShape measures those first), within the tolerance a distance is kept to
     [System.Diagnostics.Conditional("DEBUG")]
     private static void AssertLimit(in Shape a, in Shape b, double limit, double tolerance)
     {
@@ -213,14 +346,14 @@ internal static partial class PairNearest
             search = new State(pa, pb, limit, tolerance, realise, planar: true, apart: apart);
             search.Run();
             return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                               Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Searched: search.Floor);
+                               Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: search.Floor);
         }
 
         search = new State(ea, eb, limit, tolerance);
 
         search.Run();
         return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Searched: search.Floor);
+                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: search.Floor);
     }
 
     // One of the pair: an edge's curve or a face's surface over its parameters, the bounds on its derivatives, and for an
@@ -697,28 +830,99 @@ internal static partial class PairNearest
         // both (sloping, apart, outside) need none, their pairs' nearest being a boundary's, measured apart
         private double _setAside = double.PositiveInfinity;
 
-        /// <summary>The least distance the search proved its pairs no nearer than: its boxes' bounds where it set them aside,
-        /// and what it left unsettled, no more than the nearest found.</summary>
-        public double Floor => Math.Max(0, Math.Min(Math.Min(_setAside, Unsettled), Best));
+        /// <summary>The least distance the search proved its pairs inside both shapes no nearer than (decision 11901): its
+        /// boxes' bounds where it set them aside by them, and what it left; the boxes set aside as holding no nearest pair
+        /// inside both need none. Infinity where every box was of those.</summary>
+        public double Floor => Math.Max(0, Math.Min(_setAside, Unsettled));
 
         public void Run()
         {
-            Span<double> m = stackalloc double[16];
-            Span<double> spread = stackalloc double[4];
             var boxes = new PriorityQueue<(Box A, Box B), double>();
             boxes.Enqueue((new Box(a.U0, a.U1, a.V0, a.V1, default, double.NaN), new Box(b.U0, b.U1, b.V0, b.V1, default, double.NaN)), 0.0);
-            while (boxes.TryDequeue(out var pair, out double below))
+            if (Divide(boxes, tightening: false, a.IsFace || b.IsFace ? Budget : CurvesBudget) && _shift == 0)
             {
-                if (below >= Best + _shift - Proof)
+                // Decision 11903: settled to the share, the boxes set aside within the tolerance of the nearest found are
+                // divided further, with those still queued, for what that proves, within a budget of as many boxes as
+                // the settling took (and some). Nothing nearer is looked for, so the distance found stands; where
+                // the budget runs out, the boxes left bound the floor as they are
+                foreach (var (pa, pb, lower) in _parked ?? [])
                 {
-                    _setAside = Math.Min(_setAside, below - _shift);
-                    return;
+                    if (lower < Best - tolerance)
+                    {
+                        boxes.Enqueue((pa, pb), lower);
+                    }
+                    else
+                    {
+                        _setAside = Math.Min(_setAside, lower);
+                    }
                 }
 
-                if (++_boxes > (a.IsFace || b.IsFace ? Budget : CurvesBudget))
+                _parked = null;
+                Divide(boxes, tightening: true, TightenBudget + _boxes);
+                return;
+            }
+
+            // The boxes left as they are: the queue's least bound holds for every box still in it
+            if (boxes.TryPeek(out _, out double least))
+            {
+                _setAside = Math.Min(_setAside, least - _shift);
+            }
+
+            foreach (var (_, _, lower) in _parked ?? [])
+            {
+                _setAside = Math.Min(_setAside, lower);
+            }
+
+            _parked = null;
+        }
+
+        // The boxes set aside by their bounds but within the tolerance of the nearest found, kept for the tightening
+        private List<(Box A, Box B, double Lower)>? _parked;
+
+
+        // Divides the queued box pairs until the least left is within the proof of the nearest found (true), or the budget
+        // runs out or a bound fails (false). Tightening, the proof is the tolerance, nothing nearer is looked for, and what
+        // isn't settled is left with its bound, not unsettled: the outcome's proof is the settling's (decision 11903)
+        private bool Divide(PriorityQueue<(Box A, Box B), double> boxes, bool tightening, int budget)
+        {
+            Span<double> m = stackalloc double[16];
+            Span<double> spread = stackalloc double[4];
+            double Within() => tightening ? tolerance : Proof;
+            int count = 0;
+            while (boxes.TryDequeue(out var pair, out double below))
+            {
+                if (below >= Best + _shift - Within())
                 {
-                    Unsettled = Math.Min(Unsettled, below - _shift);
-                    return;
+                    // Every box still queued is no nearer than this one: settling, it is queued again for the tightening
+                    if (tightening)
+                    {
+                        _setAside = Math.Min(_setAside, below - _shift);
+                    }
+                    else
+                    {
+                        boxes.Enqueue(pair, below);
+                    }
+
+                    return true;
+                }
+
+                if (++count > budget)
+                {
+                    if (tightening)
+                    {
+                        _setAside = Math.Min(_setAside, below);
+                    }
+                    else
+                    {
+                        Unsettled = Math.Min(Unsettled, below - _shift);
+                    }
+
+                    return false;
+                }
+
+                if (!tightening)
+                {
+                    _boxes++;
                 }
 
                 Box ba = Bounded(a, pair.A), bb = Bounded(b, pair.B);
@@ -789,12 +993,20 @@ internal static partial class PairNearest
                 lower = Math.Max(below, lower);
                 if (!double.IsFinite(lower))
                 {
-                    Unsettled = 0;
-                    return;
+                    if (tightening)
+                    {
+                        _setAside = 0;
+                    }
+                    else
+                    {
+                        Unsettled = 0;
+                    }
+
+                    return false;
                 }
 
                 double own = _shift == 0 ? d : a.Own(ba.CU, ba.CV).DistanceTo(b.Own(bb.CU, bb.CV));
-                if (own < Best - tolerance)
+                if (!tightening && own < Best - tolerance)
                 {
                     Candidate(ba, bb, own, _shift == 0 && far < Best);
                 }
@@ -803,7 +1015,7 @@ internal static partial class PairNearest
                 {
                     // A pair of the searched surfaces nearer than Best + the offsets: the offsets can't be settled this way
                     Unsettled = Math.Min(Unsettled, below - _shift);
-                    return;
+                    return false;
                 }
 
                 if (sloping)
@@ -811,9 +1023,17 @@ internal static partial class PairNearest
                     continue;
                 }
 
-                if (lower >= Best + _shift - Proof)
+                if (lower >= Best + _shift - Within())
                 {
-                    _setAside = Math.Min(_setAside, lower - _shift);
+                    if (!tightening && _shift == 0 && lower < Best - tolerance)
+                    {
+                        (_parked ??= []).Add((ba, bb, lower));
+                    }
+                    else
+                    {
+                        _setAside = Math.Min(_setAside, lower - _shift);
+                    }
+
                     continue;
                 }
 
@@ -861,7 +1081,15 @@ internal static partial class PairNearest
 
                 if (h[at] <= 1e-15 * (1 + Math.Abs(at switch { 0 => ba.CU, 1 => ba.CV, 2 => bb.CU, _ => bb.CV })))
                 {
-                    Unsettled = Math.Min(Unsettled, lower - _shift);
+                    if (tightening)
+                    {
+                        _setAside = Math.Min(_setAside, lower);
+                    }
+                    else
+                    {
+                        Unsettled = Math.Min(Unsettled, lower - _shift);
+                    }
+
                     continue;
                 }
 
@@ -886,6 +1114,8 @@ internal static partial class PairNearest
                         break;
                 }
             }
+
+            return true;
         }
 
         // Newton's method on g = |B − A|² over both shapes' parameters, damped where its Hessian isn't positive (Levenberg),
@@ -1428,9 +1658,13 @@ internal static partial class PairNearest
             double lower = near.Proven ? Math.Min(best, (near.Nearest?.Distance ?? double.PositiveInfinity) - r) : Math.Max(0, near.Lower - r);
             bool proven = lower >= best - tolerance;
             lower = Math.Max(0, Math.Min(lower, best));
+            // The point search proves no point inside the face nearer the centre than its nearest (or its limit) by more than
+            // the tolerance, and every point of the sphere is r from the centre: the pair is proved to the tolerance, not the
+            // share (decision 11902)
+            double floor = near.Proven ? Math.Max(0, (near.Nearest?.Distance ?? limit + r) - tolerance - r) : lower;
             // A whole sphere's every point is r from its centre: its seam and poles are covered as its inside is
-            return sphereFirst ? new Outcome(onSphere, onOther, best, proven, lower, CoversA: proven)
-                               : new Outcome(onOther, onSphere, best, proven, lower, CoversB: proven);
+            return sphereFirst ? new Outcome(onSphere, onOther, best, proven, lower, CoversA: proven, Floor: floor)
+                               : new Outcome(onOther, onSphere, best, proven, lower, CoversB: proven, Floor: floor);
         }
 
         // Whether every point of the edge is at least reach from p, by branch and bound along it: a box of its run is no
@@ -1623,10 +1857,10 @@ internal static partial class PairNearest
                 return null;
             }
 
-            // What the boxes were proved no nearer than (decision 11403)
-            double floor = Math.Max(0, Math.Min(Math.Min(setAside, unsettled), best));
-            return planeFirst ? new Outcome(onPlane, onOther, best, true, best, Searched: floor)
-                              : new Outcome(onOther, onPlane, best, true, best, Searched: floor);
+            // What the boxes were proved no nearer than (decision 11901)
+            double floor = Math.Max(0, Math.Min(setAside, unsettled));
+            return planeFirst ? new Outcome(onPlane, onOther, best, true, best, Floor: floor)
+                              : new Outcome(onOther, onPlane, best, true, best, Floor: floor);
         }
 
         // The point of the other shape where its height over the plane is least in size, by Newton's method from (u, v)

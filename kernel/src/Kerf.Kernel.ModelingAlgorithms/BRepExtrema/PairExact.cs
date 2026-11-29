@@ -267,7 +267,7 @@ internal static partial class PairNearest
 
         if (sphere is not { Proven: true } && IsWholeSphere(b) && IsAnalytic(a))
         {
-            sphere = Combine(sphere, Sphere(b, sa, a, limit, tolerance, sphereFirst: false));
+            sphere = Combine(sphere, Sphere(b, sa, a, limit, tolerance, sphereFirst: false), tolerance);
         }
 
         if (sphere is { Proven: true })
@@ -275,11 +275,11 @@ internal static partial class PairNearest
             return sphere;
         }
 
-        return Combine(sphere, Forms(a, b, sa, sb, limit, tolerance));
+        return Combine(sphere, Forms(a, b, sa, sb, limit, tolerance), tolerance);
     }
 
     // Two outcomes for one pair: the nearer pair found, proved if either proves it, else the higher of their bounds
-    private static Outcome? Combine(Outcome? x, Outcome? y)
+    private static Outcome? Combine(Outcome? x, Outcome? y, double tolerance)
     {
         if (x is not { } p || y is not { } q)
         {
@@ -293,11 +293,16 @@ internal static partial class PairNearest
         {
             Proven = proven, Lower = proven ? near.Distance : Math.Min(near.Distance, Math.Max(p.Lower, q.Lower)),
             CoversA = p.Proven && p.CoversA || q.Proven && q.CoversA, CoversB = p.Proven && p.CoversB || q.Proven && q.CoversB,
-            // As near as the proof of the pair kept where it proves it, else the other's, which is of a pair no nearer and so
-            // no tighter about this one (decision 11305)
-            ProvedTo = near.Proven ? near.ProvedTo : p.Proven ? p.ProvedTo : q.Proven ? q.ProvedTo : double.NaN,
+            // Each outcome's floor bounds every pair inside both whatever its limit, so the higher holds (decision 11901)
+            Floor = Higher(Of(p, tolerance), Of(q, tolerance)),
         };
     }
+
+    // An outcome's floor where it shows one: a proven one's at least its share's (decision 11901)
+    private static double Of(in Outcome o, double tolerance) => o.Proven ? FloorOf(o, tolerance) : o.Floor;
+
+    // The higher of two floors, either NaN where it shows none
+    private static double Higher(double x, double y) => double.IsNaN(x) ? y : double.IsNaN(y) ? x : Math.Max(x, y);
 
     private static Outcome? Forms(Element a, Element b, in Shape sa, in Shape sb, double limit, double tolerance)
     {
@@ -331,12 +336,12 @@ internal static partial class PairNearest
         // A plane against a cylinder or a cone has a nearest pair inside both only where their normals can be parallel
         if (ka == SurfaceKind.Plane && kb is SurfaceKind.Cylinder or SurfaceKind.Cone && !Facing(a, b))
         {
-            return new Outcome(null, null, limit, true, limit, ProvedTo: tolerance);
+            return new Outcome(null, null, limit, true, limit, Floor: limit - tolerance);
         }
 
         if (kb == SurfaceKind.Plane && ka is SurfaceKind.Cylinder or SurfaceKind.Cone && !Facing(b, a))
         {
-            return new Outcome(null, null, limit, true, limit, ProvedTo: tolerance);
+            return new Outcome(null, null, limit, true, limit, Floor: limit - tolerance);
         }
 
         // A plane along a cylinder's axis: as near only along the two lines of the cylinder square to the plane
@@ -361,7 +366,7 @@ internal static partial class PairNearest
 
         if (along is not { Proven: true } && Core.Of(b) is { } cb && (ka is not null || !a.IsFace))
         {
-            along = Combine(along, Along(cb, a, along?.Distance ?? limit, tolerance, sa, coreFirst: false));
+            along = Combine(along, Along(cb, a, along?.Distance ?? limit, tolerance, sa, coreFirst: false), tolerance);
         }
 
         if (along is { Proven: true })
@@ -373,12 +378,12 @@ internal static partial class PairNearest
         Outcome? result = along;
         if (IsTube(a) && b.IsFace)
         {
-            result = Combine(result, Tube(a, b, result?.Distance ?? limit, tolerance, sb, tubeFirst: true));
+            result = Combine(result, Tube(a, b, result?.Distance ?? limit, tolerance, sb, tubeFirst: true), tolerance);
         }
 
         if (result is not { Proven: true } && IsTube(b) && a.IsFace)
         {
-            result = Combine(result, Tube(b, a, result?.Distance ?? limit, tolerance, sa, tubeFirst: false));
+            result = Combine(result, Tube(b, a, result?.Distance ?? limit, tolerance, sa, tubeFirst: false), tolerance);
         }
 
         return result;
@@ -402,7 +407,7 @@ internal static partial class PairNearest
         edge.Over(edge.U0, edge.U1, 0, 0, out Point3D[]? whole);
         if (whole is not null && whole.All(p => Math.Abs(Height(p)) <= tolerance))
         {
-            return new Outcome(null, null, limit, true, limit, ProvedTo: tolerance);
+            return new Outcome(null, null, limit, true, limit, Floor: limit - tolerance);
         }
 
         var plane = new PlaneFace(face, faceShape);
@@ -494,10 +499,10 @@ internal static partial class PairNearest
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
         // The face's own distance, its boundary too, over the edge's whole run: the proof covers both (decision 10711)
-        // What its boxes were proved no nearer than (decision 11403)
-        double floor = Math.Max(0, Math.Min(Math.Min(setAside, unsettled), best));
-        return edgeFirst ? new Outcome(onEdge, onFace, best, proven, low, proven, proven, Searched: floor)
-                         : new Outcome(onFace, onEdge, best, proven, low, proven, proven, Searched: floor);
+        // What its boxes were proved no nearer than (decision 11901)
+        double floor = Math.Max(0, Math.Min(setAside, unsettled));
+        return edgeFirst ? new Outcome(onEdge, onFace, best, proven, low, proven, proven, Floor: floor)
+                         : new Outcome(onFace, onEdge, best, proven, low, proven, proven, Floor: floor);
     }
 
     // Points and circles whose hull holds a face's edges: a line's ends, a circle's whole, a B-spline's or Bézier's poles;
@@ -569,22 +574,46 @@ internal static partial class PairNearest
         }
 
         PlaneFace? plane = other.Analytic?.GetType() == SurfaceKind.Plane ? new PlaneFace(other, otherShape) : null;
-        double best = limit, unsettled = double.PositiveInfinity;
+        double best = limit, unsettled = double.PositiveInfinity, setAside = double.PositiveInfinity;
         Foot? onTube = null, onOther = null;
         var boxes = new PriorityQueue<(double U0, double U1, double V0, double V1), double>();
         boxes.Enqueue((tube.U0, tube.U1, tube.V0, tube.V1), 0.0);
-        int count = 0;
+        var parked = new List<((double U0, double U1, double V0, double V1) Box, double Lower)>();
+        bool tightening = false;
+        int count = 0, budget = 40000;
         while (boxes.TryDequeue(out var box, out double below))
         {
-            double proof = Math.Max(tolerance, Share * best);
+            double proof = tightening ? tolerance : Math.Max(tolerance, Share * best);
             if (below >= best - proof)
             {
-                break;
+                if (tightening)
+                {
+                    setAside = Math.Min(setAside, below);
+                    break;
+                }
+
+                // Settled to the share: divided on to the tolerance for what that proves (decision 11903)
+                (tightening, budget) = (true, count + TightenBudget + count);
+                boxes.Enqueue(box, below);
+                foreach (var (b0, parkedLower) in parked)
+                {
+                    boxes.Enqueue(b0, parkedLower);
+                }
+
+                continue;
             }
 
-            if (++count > 40000)
+            if (++count > budget)
             {
-                unsettled = Math.Min(unsettled, below);
+                if (tightening)
+                {
+                    setAside = Math.Min(setAside, below);
+                }
+                else
+                {
+                    unsettled = Math.Min(unsettled, below);
+                }
+
                 break;
             }
 
@@ -592,10 +621,16 @@ internal static partial class PairNearest
             s.D1(cu, cv, out Point3D q, out Vector3D du, out Vector3D dv);
             if (To(other, q, plane) is not var (d, foot, fu, fv, inside) || foot is not { } fp)
             {
+                if (tightening)
+                {
+                    setAside = Math.Min(setAside, below);
+                    continue;
+                }
+
                 return null;
             }
 
-            if (d < best - tolerance && inside && Inside(tube, cu, cv))
+            if (!tightening && d < best - tolerance && inside && Inside(tube, cu, cv))
             {
                 (best, onTube, onOther) = (d, new Foot(cu, cv, q), new Foot(fu, fv, fp));
             }
@@ -612,12 +647,29 @@ internal static partial class PairNearest
             lower = Math.Max(below, lower);
             if (lower >= best - proof)
             {
+                if (!tightening && lower < best - tolerance)
+                {
+                    parked.Add((box, lower));
+                }
+                else
+                {
+                    setAside = Math.Min(setAside, lower);
+                }
+
                 continue;
             }
 
             if (Math.Max(hu, hv) <= 1e-15 * (1 + Math.Abs(cu) + Math.Abs(cv)))
             {
-                unsettled = Math.Min(unsettled, lower);
+                if (tightening)
+                {
+                    setAside = Math.Min(setAside, lower);
+                }
+                else
+                {
+                    unsettled = Math.Min(unsettled, lower);
+                }
+
                 continue;
             }
 
@@ -633,10 +685,21 @@ internal static partial class PairNearest
             }
         }
 
+        if (!tightening)
+        {
+            foreach (var (_, lower) in parked)
+            {
+                setAside = Math.Min(setAside, lower);
+            }
+        }
+
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
-        // The other's whole (or own) distance over the tube's whole parameters: the proof covers both (decision 10711)
-        return tubeFirst ? new Outcome(onTube, onOther, best, proven, low, proven, proven) : new Outcome(onOther, onTube, best, proven, low, proven, proven);
+        // The other's whole (or own) distance over the tube's whole parameters: the proof covers both (decision 10711), and
+        // its boxes' least bound is its floor (decision 11902)
+        double floor = Math.Max(0, Math.Min(setAside, unsettled));
+        return tubeFirst ? new Outcome(onTube, onOther, best, proven, low, proven, proven, Floor: floor)
+                         : new Outcome(onOther, onTube, best, proven, low, proven, proven, Floor: floor);
     }
 
     // A natural cylinder face against a plane face along its axis. Their least is at a boundary (an edge's pair, measured
@@ -661,6 +724,8 @@ internal static partial class PairNearest
 
         global::Kerf.Engine.Geometry.ElSLib.Parameters(cy, cy.Axis.Location.Translated(across / across.Magnitude * cy.Radius), out double facing, out _);
         Outcome result = new(null, null, limit, true, limit);
+        // The pairs inside both are on the two lines: the lesser of their floors (decision 11902)
+        double least = double.PositiveInfinity;
         foreach (double turn in new[] { facing, facing + Math.PI })
         {
             double u = Period(turn, cylinder.U0);
@@ -680,13 +745,14 @@ internal static partial class PairNearest
                 return null;
             }
 
+            least = Math.Min(least, FloorOf(along, tolerance));
             if (along.OnA is { } on && along.OnB is { } foot)
             {
                 result = new Outcome(new Foot(u, on.U, on.Point), foot, along.Distance, true, along.Distance);
             }
         }
 
-        return cylinderFirst ? result : new Outcome(result.OnB, result.OnA, result.Distance, true, result.Distance);
+        return cylinderFirst ? result with { Floor = least } : new Outcome(result.OnB, result.OnA, result.Distance, true, result.Distance, Floor: least);
     }
 
     // Whether a plane's normal can be along a cylinder's or cone's normal somewhere
@@ -747,14 +813,14 @@ internal static partial class PairNearest
             double gap = Math.Abs(own.Distance - r);
             if (gap >= limit - tolerance || own.Distance <= 1e-300)
             {
-                return new Outcome(null, null, limit, true, limit, true, true, tolerance);
+                return new Outcome(null, null, limit, true, limit, true, true, Floor: limit - tolerance);
             }
 
             Point3D onBall = c.Translated(new Vector3D(c, own.Foot) / own.Distance * r);
             global::Kerf.Engine.Geometry.ElSLib.Parameters(ball, onBall, out double bu, out double bv);
             var fs = new Foot(Period(bu, sphere.U0), bv, onBall);
             var fo = new Foot(own.U, own.V, own.Foot);
-            return sphereFirst ? new Outcome(fs, fo, gap, true, gap, true, true, tolerance) : new Outcome(fo, fs, gap, true, gap, true, true, tolerance);
+            return sphereFirst ? new Outcome(fs, fo, gap, true, gap, true, true, Floor: gap - tolerance) : new Outcome(fo, fs, gap, true, gap, true, true, Floor: gap - tolerance);
         }
 
         // Where the extrema aren't worked out (a centre on a cone's, cylinder's or torus's axis, whose nearest points are a
@@ -795,8 +861,8 @@ internal static partial class PairNearest
         lower = Math.Max(0, Math.Min(best, lower));
         // A whole sphere's every point is r from its centre: its seam and poles are covered as its inside is
         // The centre's extrema are closed forms: proved to the tolerance (decision 11305)
-        return sphereFirst ? new Outcome(onSphere, onOther, best, proven, proven ? best : lower, CoversA: proven, ProvedTo: tolerance)
-                           : new Outcome(onOther, onSphere, best, proven, proven ? best : lower, CoversB: proven, ProvedTo: tolerance);
+        return sphereFirst ? new Outcome(onSphere, onOther, best, proven, proven ? best : lower, CoversA: proven, Floor: best - tolerance)
+                           : new Outcome(onOther, onSphere, best, proven, proven ? best : lower, CoversB: proven, Floor: best - tolerance);
     }
 
     // A curve the search runs along, and the radius of the tube about it: a cylinder's axis over its face's heights, a
@@ -1116,9 +1182,10 @@ internal static partial class PairNearest
     {
         // Against a plane face, the face's own distance (its trim): the plane's would be cut by a face that is only near
         PlaneFace? plane = other.Analytic?.GetType() == SurfaceKind.Plane ? new PlaneFace(other, otherShape) : null;
-        double best = limit, unsettled = double.PositiveInfinity;
+        double best = limit, unsettled = double.PositiveInfinity, setAside = double.PositiveInfinity;
         Foot? onCore = null, onOther = null;
 
+        bool tightening = false;
         bool Try(double t, out double f, out Point3D? footAt, bool whole = false)
         {
             f = double.NaN;
@@ -1133,7 +1200,7 @@ internal static partial class PairNearest
             footAt = fp;
             // The tube's point r towards the foot is on the tube only where the foot is square to the core (as at a least
             // inside the core's run, not at its end): elsewhere f bounds the pair below but isn't one
-            if (f < best - tolerance && inside && core.Surface(t, fp) is var (onTube, tubeInside) && tubeInside && f >= -tolerance
+            if (!tightening && f < best - tolerance && inside && core.Surface(t, fp) is var (onTube, tubeInside) && tubeInside && f >= -tolerance
                 && (core.Radius == 0 || Closest(core.Owner, onTube.Point) is { } back && back.Distance <= tolerance))
             {
                 (best, onCore, onOther) = (Math.Max(0, f), onTube, new Foot(u, v, fp));
@@ -1165,7 +1232,7 @@ internal static partial class PairNearest
             floor = Math.Max(0, f0);
             if (floor >= best - Math.Max(tolerance, Share * best))
             {
-                return Done(true, floor);
+                return Done(true, floor, floor);
             }
 
             // Not settled by the whole surface (a cap's plane passing through the other, whose face doesn't): searched
@@ -1174,29 +1241,55 @@ internal static partial class PairNearest
 
         var boxes = new PriorityQueue<(double T0, double T1), double>();
         boxes.Enqueue((core.T0, core.T1), 0.0);
-        int count = 0;
+        var parked = new List<(double T0, double T1, double Lower)>();
+        int count = 0, budget = 20000;
         while (boxes.TryDequeue(out var box, out double below))
         {
-            double proof = Math.Max(tolerance, Share * best);
+            double proof = tightening ? tolerance : Math.Max(tolerance, Share * best);
             if (below >= best - proof)
             {
-                break;
+                if (tightening)
+                {
+                    setAside = Math.Min(setAside, below);
+                    break;
+                }
+
+                // Settled to the share: the boxes within the tolerance of the nearest found are divided on, to the
+                // tolerance, for what that proves, nothing nearer looked for (decision 11903)
+                (tightening, budget) = (true, count + TightenBudget + count);
+                boxes.Enqueue(box, below);
+                foreach (var (t0, t1, low) in parked)
+                {
+                    boxes.Enqueue((t0, t1), low);
+                }
+
+                continue;
             }
 
-            if (++count > 20000)
+            if (++count > budget)
             {
-                unsettled = Math.Min(unsettled, below);
+                if (tightening)
+                {
+                    setAside = Math.Min(setAside, below);
+                }
+                else
+                {
+                    unsettled = Math.Min(unsettled, below);
+                }
+
                 break;
             }
 
             double c = 0.5 * (box.T0 + box.T1), h = 0.5 * (box.T1 - box.T0);
-            if (!Try(c, out double f, out Point3D? foot))
+            if (!Try(c, out double f, out Point3D? foot) || (f < -tolerance && core.Radius > 0))
             {
-                return null;
-            }
+                if (tightening)
+                {
+                    // Left as it was: its parent's bound holds for it
+                    setAside = Math.Min(setAside, below);
+                    continue;
+                }
 
-            if (f < -tolerance && core.Radius > 0)
-            {
                 // The other comes inside the tube: crossing it, or within it, which this form doesn't settle
                 return null;
             }
@@ -1218,12 +1311,29 @@ internal static partial class PairNearest
             lower = Math.Max(Math.Max(below, floor), lower);
             if (lower >= best - proof)
             {
+                if (!tightening && lower < best - tolerance)
+                {
+                    parked.Add((box.T0, box.T1, lower));
+                }
+                else
+                {
+                    setAside = Math.Min(setAside, lower);
+                }
+
                 continue;
             }
 
             if (h <= 1e-15 * (1 + Math.Abs(c)))
             {
-                unsettled = Math.Min(unsettled, lower);
+                if (tightening)
+                {
+                    setAside = Math.Min(setAside, lower);
+                }
+                else
+                {
+                    unsettled = Math.Min(unsettled, lower);
+                }
+
                 continue;
             }
 
@@ -1231,13 +1341,24 @@ internal static partial class PairNearest
             boxes.Enqueue((c, box.T1), lower);
         }
 
-        return Done(unsettled >= best - Math.Max(tolerance, Share * best), Math.Max(0, Math.Min(unsettled, best)));
+        // Boxes parked and never divided again (the settling stopped short): their bounds hold as they are
+        if (!tightening)
+        {
+            foreach (var (_, _, low) in parked)
+            {
+                setAside = Math.Min(setAside, low);
+            }
+        }
+
+        return Done(unsettled >= best - Math.Max(tolerance, Share * best), Math.Max(0, Math.Min(unsettled, best)),
+                    Math.Max(0, Math.Min(setAside, unsettled)));
 
         // Its bounds are the whole other's distance (or the face's own, its boundary too) from every point within r of
-        // the core's whole run: the proof covers both, boundaries and all (decision 10711)
-        Outcome Done(bool proven, double lowerBound) => coreFirst
-            ? new Outcome(onCore, onOther, best, proven, proven ? best : lowerBound, proven, proven)
-            : new Outcome(onOther, onCore, best, proven, proven ? best : lowerBound, proven, proven);
+        // the core's whole run: the proof covers both, boundaries and all (decision 10711); its boxes' least bound is its
+        // floor (decision 11902)
+        Outcome Done(bool proven, double lowerBound, double least) => coreFirst
+            ? new Outcome(onCore, onOther, best, proven, proven ? best : lowerBound, proven, proven, Floor: least)
+            : new Outcome(onOther, onCore, best, proven, proven ? best : lowerBound, proven, proven, Floor: least);
     }
 
     // Whether the other's distance from the core's points is the same all along the core
@@ -1363,7 +1484,7 @@ internal static partial class PairNearest
 
             bool proven = low >= best - Math.Max(tolerance, Share * best) || hi < lo;
             // Proved to how far the pair found is above the closed form's bound (decision 11305)
-            return new Outcome(fa, fb, best, proven, proven ? best : low, ProvedTo: hi < lo ? tolerance : Math.Max(tolerance, best - low));
+            return new Outcome(fa, fb, best, proven, proven ? best : low, Floor: hi < lo ? best - tolerance : Math.Min(best - tolerance, low));
         }
 
         // Skew: the common perpendicular of the axes, at parameters (ta, tb)
@@ -1387,7 +1508,7 @@ internal static partial class PairNearest
         // The sides' nearest pair inside both is on the common perpendicular; off it, a boundary's (the edges')
         bool settled = !within || fa is not null || Math.Max(0, lower) >= best - Math.Max(tolerance, Share * best);
         return new Outcome(fa, fb, best, settled, settled ? best : Math.Max(0, lower),
-                           ProvedTo: !within || fa is not null ? tolerance : Math.Max(tolerance, best - Math.Max(0, lower)));
+                           Floor: !within || fa is not null ? best - tolerance : Math.Min(best - tolerance, Math.Max(0, lower)));
     }
 
     // Two surfaces turned about one axis (cylinders and cones): their profiles in the meridian are segments, whose distance
@@ -1427,7 +1548,7 @@ internal static partial class PairNearest
 
             bool proven = d >= best - Math.Max(tolerance, Share * best);
             // The segments' distance is the pair's in closed form (decision 11305)
-            return new Outcome(fa, fb, best, proven, proven ? best : d, ProvedTo: Math.Max(tolerance, best - d));
+            return new Outcome(fa, fb, best, proven, proven ? best : d, Floor: Math.Min(best - tolerance, d));
         };
     }
 
