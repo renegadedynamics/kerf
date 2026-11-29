@@ -32,8 +32,9 @@ internal static partial class PairNearest
     private sealed record Piece(Strip Strip, Func<double, double, (double U, double V)>? Place, Round? Round = null);
 
     // A plane square to the axis (Plane, at height H on it) or a coaxial cone (radius R0 + v Sine at height H + v Rise along
-    // the axis, v in [V0, V1]), its face's element and its edges' strips
-    private sealed record Round(Element Element, List<Strip> Edges, Plane3D? Plane, Cone3D? Cone, double H, double R0, double Sine, double Rise,
+    // the axis, v in [V0, V1]), its face's element and its edges' strips, each with how far the face's own boundary along it
+    // may be from its curve (EdgeGaps.Band, decision 11601)
+    private sealed record Round(Element Element, List<(Strip Strip, double Band)> Edges, Plane3D? Plane, Cone3D? Cone, double H, double R0, double Sine, double Rise,
                                 double V0, double V1, double Misaligned);
 
     /// <summary>
@@ -69,7 +70,8 @@ internal static partial class PairNearest
                 floor = Math.Max(floor, apart);
                 if (apart >= limit - tolerance)
                 {
-                    return new Outcome(null, null, limit, true, limit, ProvedTo: Math.Max(tolerance, limit - Math.Min(apart, limit)));
+                    // The whole plane against strips holding the other's whole region: its faces' boundaries aren't read
+                    return new Outcome(null, null, limit, true, limit, ProvedTo: Math.Max(tolerance, limit - Math.Min(apart, limit)), Whole: true);
                 }
 
                 continue;
@@ -137,8 +139,11 @@ internal static partial class PairNearest
             return null;
         }
 
-        // The strips' least is the pair's to within the proof, and no pair is nearer than it
-        return new Outcome(fa, fb, best, true, best, ProvedTo: Math.Max(tolerance, best - floor));
+        // The strips' least is the pair's to within the proof, and no pair is nearer than it. Each strip holds its shape's
+        // whole region (a face's over its parameters' box, which holds its pcurves; an edge's within its curve's proved
+        // distance from it), and a round face's bound has its edges' gaps taken off: so the bound is the faces' own, not
+        // their edges' curves', and their gaps aren't added again (decision 11601)
+        return new Outcome(fa, fb, best, true, best, ProvedTo: Math.Max(tolerance, best - floor), Whole: true);
     }
 
     /// <summary>
@@ -368,7 +373,7 @@ internal static partial class PairNearest
                 return null;
             }
 
-            round.Edges.Add(strip);
+            round.Edges.Add((strip, EdgeGaps.Band(e, face)));
         }
 
         return round;
@@ -382,7 +387,7 @@ internal static partial class PairNearest
         Strip whole = strip.Whole();
         double lower = double.PositiveInfinity, apart = 1e-9 + 4 * round.Misaligned;
         bool meets = false;
-        foreach (Strip edge in round.Edges)
+        foreach (var (edge, band) in round.Edges)
         {
             // An edge within its own deviation, a hair and four times the face's misalignment of the whole strip may touch it,
             // as the arc is worked out on the coaxial face, not the face's own. Why four is enough (twice would do): where
@@ -397,12 +402,11 @@ internal static partial class PairNearest
             // is the same: the helix's signed distance from the coaxial cone is linear in its height, and from the face's
             // own within its misalignment of that, so between the two ends it is within twice it. An arc that enters
             // across an edge meets it, within the edge's deviation. Measured, the path's furthest from the helix is 1.87
-            // times the misalignment (200,000 random tilts, radii and rises). The edges' tolerances, between their curves
-            // and their pcurves on the face, aren't in this: a face is its edges' curves here, as the strips are. An arc
-            // that crosses the face's pcurves is within the edge's tolerance τ of its curve, so the edges are proved apart
-            // to τ + 2 'misaligned' at worst; decision 11402's floor covers that only for a solid's distance (twice the
-            // largest edge tolerance where the value is within it), not for faces measured alone. A tolerant face's
-            // boundary is a separate item, queued after the review of K-30.
+            // times the misalignment (200,000 random tilts, radii and rises). The face itself is bounded by its pcurves,
+            // which is where ArcEnters classifies, and an arc that enters across its boundary crosses the pcurves' points,
+            // which lie within the edge's band (its tolerance, or the gap proved less, decision 11601) of its curve: so the
+            // band is added too, both to what may touch and to what the edges bound (the review of K-30 found the arc
+            // crossing a sliver of a sector whose edges' curves were its pcurves turned by ε, the bound 5.3e-6 for 0).
             // A coaxial circle's band of heights is exact here: against a whole strip a point's distance depends only on
             // its height less rise
             if (Helicoids.Nearest(edge, whole, screw.C, limit + edge.Deviation + whole.Deviation) is not var (low, _, _, _, _))
@@ -410,8 +414,8 @@ internal static partial class PairNearest
                 return null;
             }
 
-            meets |= low <= edge.Deviation + apart;
-            double bound = low - edge.Deviation - whole.Deviation;
+            meets |= low <= edge.Deviation + apart + band;
+            double bound = low - edge.Deviation - whole.Deviation - band;
             lower = Math.Min(lower, bound);
         }
 

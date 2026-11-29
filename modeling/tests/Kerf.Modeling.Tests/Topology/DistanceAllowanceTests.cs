@@ -46,7 +46,9 @@ public class DistanceAllowanceTests
         var at = (double x, double y, double z) => new Location(new Point3D(x, y, z));
         DistanceResult result = Measured(Solid.MakeBox(10, 10, 10).Moved(at(-5, -5, -10)) - Solid.MakeSphere(3), Solid.MakeSphere(2.8));
         Assert.Equal(0.2, result.Value, 9);
-        Assert.InRange(result.Allowance, 1e-7, 0.2e-3 * (1 + 1e-9));
+        // The share, and the edges' proved gaps from their pcurves, which the pair's proof doesn't take in (decision 11601):
+        // 1e-8 here, their proofs' sampling
+        Assert.InRange(result.Allowance, 1e-7, 0.2e-3 * (1 + 1e-9) + 2e-7);
     }
 
     [Fact]
@@ -61,6 +63,7 @@ public class DistanceAllowanceTests
         Shape block = Solid.MakeBox(20, 20, 10).Moved(new Location(new Point3D(-5, -5, 0))) - hole;
         DistanceResult result = Measured(block, peg);
         Assert.Equal(0.2, result.Value, 6);
-        Assert.InRange(result.Allowance, 1e-5, 0.2e-3 * (1 + 1e-9));
+        // The share, and the edges' proved gaps from their pcurves (decision 11601): 1.3e-7 here, the offset's approximation
+        Assert.InRange(result.Allowance, 1e-5, 0.2e-3 * (1 + 1e-9) + 2e-7);
     }
 }

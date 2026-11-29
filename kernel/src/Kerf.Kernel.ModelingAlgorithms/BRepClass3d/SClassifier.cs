@@ -1180,7 +1180,7 @@ internal class SClassifier
         return state;
     }
 
-    // A proved lower bound on the point's distance from the solid's faces (decision 11305): each face's distance less
+    // A proved lower bound on the point's distance from the solid's faces (decisions 11305, 11601): each face's distance less
     // what its search left unproved; 0 where the point is on the boundary, NaN where a face's couldn't be found
     private static double ProvedDistance(in Shape solid, in Point3D p)
     {
@@ -1193,7 +1193,8 @@ internal class SClassifier
             {
                 return double.NaN;
             }
-            least = Math.Min(least, Math.Min(distance.Value(), Math.Min(distance.ProvedFloor, distance.UnprovenBelow)));
+            // Kerf (decision 11601): less what the face's own boundary may be nearer than its edges' curves
+            least = Math.Min(least, Math.Min(distance.Value(), Math.Min(distance.ProvedFloor, distance.UnprovenBelow)) - distance.BoundaryGap);
         }
         return least;
     }

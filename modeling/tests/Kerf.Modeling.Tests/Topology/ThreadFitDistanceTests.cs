@@ -234,4 +234,19 @@ public class ThreadFitDistanceTests
         Assert.True(found.Value.Best - found.Value.Lower <= 5e-9, $"{found.Value} against {best}");
         Assert.Equal(best, found.Value.Best, 9);
     }
+
+    [Fact]
+    public void A_lead_in_s_section_edges_are_counted_once()
+    {
+        // Kernel decision 11601: the screw's bound holds over the faces' own regions, so a fit the screw proves adds no edge
+        // gaps for its pairs; its round faces' bounds take off each edge's curve's distance from the flank and from the
+        // face's own pcurve, which for the chamfer's section edges are 4.0e-6 each, so the sound figure is the proof, about
+        // 8e-6. Adding the gaps again on top (decision 11601's review, round 2) gave 1.21e-5
+        var fit = new ThreadFit(8, 1.25, LeadIn: true, Chamfer: true);
+        Shape bolt = fit.Bolt().Shape.Solids().Single(), hole = fit.Hole().Shape.Solids().Single();
+        Result<DistanceResult> measured = MeasureOperations.Distance(bolt, hole, new DistanceOptions { Parallel = true });
+        Assert.Empty(measured.Diagnostics);
+        Assert.True(Math.Abs(measured.Value.Value - fit.Reference().Distance) <= 1e-6);
+        Assert.InRange(measured.Value.Allowance, 3.9e-6, 9e-6);
+    }
 }
