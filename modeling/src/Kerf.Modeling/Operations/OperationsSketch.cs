@@ -64,23 +64,25 @@ public static partial class Operations
     {
         // Phase 5: in builder mode the result is combined with mode (replacing the builder's sketch by default)
         // Note: full_round could be enhanced to handle the case of a face composed of two edges.
-        var connectedEdges = OneD.ConnectedEdges(edge, parent);
-        if (connectedEdges.Count != 2)
-            throw Failures.Expected(ModelingDiagnostics.NoSolution,
-                $"A full round replaces an edge between two neighbours, and this one has {connectedEdges.Count}: the face needs 3 or more edges.",
-                shapes: edge);
+        // The misuse check: an edge or parent that is empty throws
+        _ = OneD.ConnectedEdges(edge, parent);
 
-        // The three edges as the face holds them, as their direction there tells which side the face is on
-        Face? face = null;
-        Shape? own = null;
-        foreach (var f in parent.Faces())
-            if (TopoUtil.FindSame(edge, f.Edges().Select(e => (Shape)e)) is { } found)
-                (face, own) = (f, found);
-        if (face is null || own is null)
+        // The face holding the edge, and the three edges as the face holds them, as their direction there tells which
+        // side the face is on. The neighbours are the face's own: an edge of another face meeting at a corner isn't one
+        var holding = parent.Faces().Select(f => (Face: f, Own: TopoUtil.FindSame(edge, f.Edges().Select(e => (Shape)e))))
+            .Where(h => h.Own is not null).ToList();
+        if (holding.Count == 0)
             throw Failures.Expected(ModelingDiagnostics.NoSolution, "A full round is made in a face, and this edge isn't on one of the shape's faces.", shapes: edge);
-        var faceEdges = face.Value.Edges();
-        var middle = (Edge)own.Value;
-        var neighbours = connectedEdges.Select(c => faceEdges.First(e => e.IsSame(c) || e.IsPartner(c))).ToList();
+        if (holding.Count > 1)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A full round is made in one face, and this edge is shared by {holding.Count} of the shape's faces.", shapes: edge);
+        Face? face = holding[0].Face;
+        var middle = (Edge)holding[0].Own!.Value;
+        var neighbours = OneD.ConnectedEdges(middle, face.Value).ToList();
+        if (neighbours.Count != 2)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A full round replaces an edge between two neighbours in its face, and this one has {neighbours.Count}: the face needs 3 or more edges.",
+                shapes: edge);
 
         double radius = double.NaN;
         try
@@ -134,20 +136,16 @@ public static partial class Operations
         bool outer = own.IsSame(face.OuterWire());
         var holes = face.InnerWires().Where(w => !w.IsSame(own)).ToList();
 
-        Face pending;
-        if (outer)
-        {
-            // A hole the round (or the hollow) takes in would be cut away with it: refused, as the round can't keep it
-            var bounded = Face.Make(newWire);
-            foreach (var hole in holes)
-                if (!bounded.IsInside(hole.Edges()[0].PositionAt(0.5)))
-                    throw Failures.Expected(ModelingDiagnostics.NoSolution,
-                        $"The full round would cut away a hole of the face: the hole lies in the part {(invert ? "the hollow scoops out" : "the round cuts off")}.",
-                        shapes: hole);
-            pending = Face.Make(newWire, holes);
-        }
-        else
-            pending = Face.Make(face.OuterWire(), [.. holes, newWire]);
+        // A hole the round (or the hollow) takes in would be cut away with it: refused, as the round can't keep it. Rounding
+        // the outer wire, every other hole must stay inside it; rounding a hole's wire, every other hole must stay outside
+        // the hole it becomes
+        var bounded = Face.Make(newWire);
+        foreach (var hole in holes)
+            if (bounded.IsInside(hole.Edges()[0].PositionAt(0.5)) != outer)
+                throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                    $"The full round would cut away a hole of the face: the hole lies in the part {(invert ? "the hollow scoops out" : "the round cuts off")}.",
+                    shapes: hole);
+        var pending = outer ? Face.Make(newWire, holes) : Face.Make(face.OuterWire(), [.. holes, newWire]);
 
         // Flip the face to match the original
         if (!face.NormalAt().IsNear(pending.NormalAt()))

@@ -26,8 +26,25 @@ internal static class FullRoundCircle
     private const double ResidualCurve = 1e-10;
     // The one tolerance for where the circle touches: on an edge, at its far end (the arc then meets the vertex and the
     // neighbour is replaced whole), and tangent (the radius square to the curve). It is the modelling tolerance, the
-    // kernel's for points that coincide, so an edge cut back is never shorter than the kernel can tell from a point
+    // kernel's for points that coincide, so an edge cut back is never shorter than the kernel can tell from a point; on
+    // a curve whose parameter runs slowly against its length, more (TouchOn)
     private const double Touch = Constants.Tolerance;
+
+    // The kernel resolves a curve's parameter to about 1e-9 (OCCT's Precision::PConfusion); a piece of curve spanning
+    // less can't be made into a face's edge (a 3e-6 stub of a circle of radius 1e5 spans 3e-11 radians, and the face's
+    // fixing fails). Ten times as much, as a length along the curve
+    private const double ParameterResolution = 1e-8;
+
+    /// <summary>
+    /// The tolerance for where the circle touches an edge, as a length: the modelling tolerance, or the length the kernel
+    /// can resolve along the edge's curve (its length for <see cref="ParameterResolution"/> of its parameter), whichever
+    /// is larger. The same for lines (whose parameter is length) and curves, and the same for on the edge and its far end.
+    /// </summary>
+    private static double TouchOn(Edge edge)
+    {
+        double span = Math.Abs(edge.ParamAt(1) - edge.ParamAt(0));
+        return span > 0 ? Math.Max(Touch, ParameterResolution * edge.Length / span) : Touch;
+    }
 
     /// <summary>A frame in the face's plane: an origin, two directions in the plane, and the face's normal.</summary>
     private readonly record struct Frame(Point3D Origin, Vector3D X, Vector3D Y)
@@ -351,22 +368,26 @@ internal static class FullRoundCircle
         var feet = new Point3D[3];
         for (int i = 0; i < 3; i++)
         {
+            // The foot of the normal from the centre to the edge's curve, run on past the edge's ends if need be: for a line
+            // or circle by construction, for a general curve found along it (its nearest point on the edge may be an end
+            // the circle passes through at an angle). It touches where that foot is on the edge, as near as the tolerance
             var (fx, fy) = sides[i].Foot(cx, cy);
-            var foot = frame.World(fx, fy);
-            // A line's or circle's foot is the foot of the normal by construction, and may lie off the edge; a general
-            // curve's is the nearest point of the edge, which may be an end the circle passes through at an angle
-            double off = sides[i].Kind == Kind.Curve ? Math.Abs(edges[i].TangentAt(foot).Dot(centre - foot)) : edges[i].DistanceTo(foot);
-            if (off > Touch)
+            Point3D? foot = sides[i].Kind == Kind.Curve ? NormalFoot(edges[i], centre, size) : frame.World(fx, fy);
+            double off = foot is { } f ? edges[i].DistanceTo(f) : double.PositiveInfinity;
+            if (off > TouchOn(edges[i]))
             {
                 string why = i == 0
                     ? "it touches the edge's line or circle off the edge itself (a corner at the edge's end turning back, or an arc too short)"
                     : "the neighbour is too short for a full round, or the edges open away from each other";
-                return (20 + i, string.Create(inv, $"{circle} touches the curve of {names[i]} beyond its end, {off:G3} from it: {why}."), edges[i], null);
+                return (20 + i, double.IsFinite(off)
+                    ? string.Create(inv, $"{circle} touches the curve of {names[i]} beyond its end, {off:G3} from it: {why}.")
+                    : $"{circle} touches the curve of {names[i]} beyond its end, so far that the foot of its normal couldn't be followed there: {why}.", edges[i], null);
             }
+            // The kernel's own measure, to its precision at this size
             double distance = edges[i].DistanceTo(centre);
-            if (Math.Abs(distance - r) > Touch)
+            if (Math.Abs(distance - r) > Math.Max(Touch, 1e-11 * size))
                 return (20 + i, string.Create(inv, $"{circle} is {distance:G9} from {names[i]}, not its radius."), edges[i], null);
-            feet[i] = foot;
+            feet[i] = foot!.Value;
         }
 
         // Where the circle touches a neighbour within the tolerance of its far end, the arc ends at that vertex and the
@@ -381,9 +402,10 @@ internal static class FullRoundCircle
             Point3D first = neighbour.PositionAt(0), last = neighbour.PositionAt(1);
             bool sharedAtStart = first.DistanceTo(shared) <= last.DistanceTo(shared);
             var far = sharedAtStart ? last : first;
-            if (feet[i].DistanceTo(shared) <= Touch || feet[0].DistanceTo(shared) <= Touch)
+            double touch = TouchOn(neighbour);
+            if (feet[i].DistanceTo(shared) <= touch || feet[0].DistanceTo(shared) <= TouchOn(edges[0]))
                 return (30, $"{circle} touches the edge and {names[i]} at the corner between them: there is no room for an arc.", neighbour, null);
-            if (feet[i].DistanceTo(far) <= Touch)
+            if (feet[i].DistanceTo(far) <= touch)
             {
                 ends[i - 1] = far;
                 kept.Add((neighbour, null));
@@ -423,12 +445,39 @@ internal static class FullRoundCircle
         // where it touches the edge must be in the face, and so must a point beside the arc's middle on the side kept
         var inside = feet[0] + (centre - feet[0]) * 1e-3;
         var middle = arc.PositionAt(0.5);
-        var beside = middle + (centre - middle) * (invert ? -1e-3 : 1e-3);
+        // The tolerance off the arc, not a share of the radius, so a face that clears the arc by more than that passes
+        var beside = middle + (centre - middle).Normalized() * (invert ? -Touch : Touch);
         if (!face.IsInside(inside) || !face.IsInside(beside))
             return (50, invert
                 ? $"{circle}, hollowed, runs outside the face: the hollow would be deeper than the face."
                 : $"{circle} lies outside the face: the round would be on the wrong side of the edges.", null, null);
         return (60, null, null, new Found(centre, r, arc, kept));
+    }
+
+    /// <summary>
+    /// The foot of the normal from <paramref name="centre"/> to an edge's curve, run on past the edge's ends where the curve
+    /// allows: the point where the curve's tangent is square to the line to the centre, found by the secant method along
+    /// the curve from the edge's nearest point. Null where it doesn't settle.
+    /// </summary>
+    private static Point3D? NormalFoot(Edge edge, Point3D centre, double size)
+    {
+        double Along(double u) => (edge.PositionAt(u) - centre).Dot(edge.TangentAt(u));
+        double length = edge.Length;
+        double u0 = edge.ParamAtPoint(edge.DistanceToWithClosestPoints(centre).OnThis), u1 = u0 + 1e-6;
+        double g0 = Along(u0), g1 = Along(u1);
+        for (int i = 0; i < 60; i++)
+        {
+            if (Math.Abs(g1) <= 1e-14 * size)
+                return edge.PositionAt(u1);
+            if (g1 == g0)
+                break;
+            double u2 = u1 - g1 * (u1 - u0) / (g1 - g0);
+            (u0, g0, u1) = (u1, g1, u2);
+            g1 = Along(u1);
+            if (Math.Abs(u1 - u0) * length <= 1e-13 * size)
+                return edge.PositionAt(u1);
+        }
+        return Math.Abs(g1) <= 1e-12 * size ? edge.PositionAt(u1) : null;
     }
 
     /// <summary>
