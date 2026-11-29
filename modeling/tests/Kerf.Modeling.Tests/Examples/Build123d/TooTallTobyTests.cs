@@ -430,33 +430,24 @@ public class TooTallTobyTests(ITestOutputHelper output)
     public void CurvedSupport23T24() =>
         Check("23-T-24", CurvedSupport(), Independent.CurvedSupport(), Steel, 1294, 18, 47, (-27.5, -27.5, 0), (27.5, 140, 60));
 
-    // In inches, scaled to millimetres; the answer is in pounds. Kerf's full rounds are near the circles touching the
-    // trapezoids' edges, not on them (FullRound_touches_the_edges_it_rounds, a known failure), so the part is checked
-    // against the independent figure for the circles Kerf made, to 1e-7; the figure for the touching circles, 3.2e-6
-    // of it smaller, is what it will be when FullRound is fixed
+    // In inches, scaled to millimetres; the answer is in pounds. Its full rounds are the circles touching the trapezoids'
+    // sides and tops (decision 11701), so the part is checked against the independent figure for them. Kerf's volume is
+    // 1.0e-7 of it small, all of it where the end's R3.25 cylinder meets the profile's round, a cylinder across it: the
+    // kernel makes that intersection a B-spline (a quartic in truth), which lies a little inside it; the same body with a
+    // flat end in place of the cylinder is within 7e-11 of its figure. So the check allows 1.5e-7. With FullRound's arc
+    // touching the sides, the part has 26 faces and 64 edges, where the Voronoi circle's arc gave 28 and 72
     [Fact]
     public void BufferStand24SPO06()
     {
         const double inch3 = 25.4 * 25.4 * 25.4, pound = 453.59237;
-        double withKerfsCircles = Independent.BufferStand(KerfsFullRound(2.5, 0, 4, 84), KerfsFullRound(0.5, 0.25, 1.25, 82));
-        Check("24-SPO-06", BufferStand(), withKerfsCircles * inch3, Steel / pound, 3.923, 28, 72,
-              (-69.85, -31.75, 0), (69.85, 31.75, 101.6), relative: 1e-7, tolerance: 0.001);
-        output.WriteLine($"24-SPO-06: with the touching circles {Independent.BufferStand() * inch3:R}");
+        Check("24-SPO-06", BufferStand(), Independent.BufferStand() * inch3, Steel / pound, 3.923, 26, 64,
+              (-69.85, -31.75, 0), (69.85, 31.75, 101.6), relative: 1.5e-7, tolerance: 0.001);
     }
 
-    private static (double Radius, double Centre) KerfsFullRound(double width, double bottom, double top, double angle)
-    {
-        Sketch trapezoid = new Pos(0, bottom) * new Trapezoid(width, top - bottom, angle, align: new Alignment(Align.Center, Align.Min));
-        Edge round = FullRound(trapezoid.Edges().OrderBy(ShapeKey.Length)[0], trapezoid).Value.Edges().Where(GeomType.Circle)[0];
-        return (round.Radius!.Value, round.ArcCenter!.Value.Y);
-    }
-
-    // Known failure (Kerf report in the lane's notes): FullRound finds its circle from a Voronoi diagram of points
-    // sampled on the edges, as build123d's does, so the circle is near the one touching the three edges, not on it: on
-    // the buffer stand's trapezoid 8e-6 too large (9e-6 of it), on its rib 3e-6 (2.4e-5 of it). Its arc then meets the
-    // sides at a slight angle and the solid is 3.2e-6 of its volume too large, with no warning. The circle touching
-    // two lines and a third has a closed form (Independent.FullRound); when Kerf uses it, or says how far it may be,
-    // this passes, and the buffer stand can be checked against the touching circles' figure.
+    // FullRound's circle touches the edges it rounds (decision 11701). It used to be found from a Voronoi diagram of
+    // points sampled on the edges, as build123d finds it, and was near the touching circle, not on it: on the buffer
+    // stand's trapezoid 8e-6 too large (9e-6 of it), on its rib 3e-6 (2.4e-5 of it), its arc meeting the sides at a slight
+    // angle and the solid 3.2e-6 of its volume too large, with no warning
     [Theory]
     [InlineData(2.5, 0.0, 4.0, 84.0)]
     [InlineData(0.5, 0.25, 1.25, 82.0)]
