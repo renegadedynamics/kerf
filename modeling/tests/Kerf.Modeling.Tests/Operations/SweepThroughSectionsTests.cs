@@ -148,4 +148,25 @@ public class SweepThroughSectionsTests
         Assert.InRange(largest, 0.9e-3, 1.1e-3);
     }
 
+    [Fact]
+    public void The_measure_sees_a_section_that_strays_between_even_samples()
+    {
+        // A section of one edge, a degree-1 B-spline through 481 points of r = 1 + 0.01 sin 24θ, against a cylinder of
+        // radius 1: 1e-2 off at its knots, where the waves peak, but 25 points evenly along the edge all fall where the
+        // wave crosses the cylinder, and measured 1.2e-15. Each knot span is now sampled
+        Wire path = Wire.Make([Edge.MakeLine(P(0, 0, 0), P(0, 0, 10))]);
+        var cylinder = Solid.SweepMulti(new List<Wire> { Wire.MakeCircle(1), Wire.MakeCircle(1, Plane.XY.Offset(10)) }, path);
+        const int count = 480;
+        var points = Enumerable.Range(0, count + 1).Select(i =>
+        {
+            double angle = 2 * Math.PI * i / count, r = 1 + 0.01 * Math.Sin(24 * angle);
+            return new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 5);
+        }).ToArray();
+        double[] knots = [.. Enumerable.Range(0, count + 1).Select(i => (double)i)];
+        int[] multiplicities = [.. Enumerable.Range(0, count + 1).Select(i => i == 0 || i == count ? 2 : 1)];
+        Shape wave = global::Kerf.Construction.ShapeFactory.FromCurve(new global::Kerf.Geometry.BSplineCurve3D(points, knots, multiplicities, 1)).Value;
+        var (largest, section) = global::Kerf.Construction.SectionDeviation.Measure(cylinder, [wave]);
+        Assert.Equal(0, section);
+        Assert.InRange(largest, 0.99e-2, 1.01e-2);
+    }
 }

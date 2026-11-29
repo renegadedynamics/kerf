@@ -16,10 +16,13 @@ namespace Kerf.Construction;
 /// sampled and every sample measured to the swept shape.
 /// </summary>
 /// <remarks>
-/// Each edge of a section is sampled at <see cref="SamplesPerEdge"/> equal steps of its parameter, ends included, and a
+/// Each edge of a section is cut into <see cref="StepsPerEdge"/> equal steps of its parameter and sampled at their ends,
+/// or, on a B-spline, each knot span into equal steps, at least <see cref="StepsPerSpan"/> and enough for
+/// <see cref="StepsPerEdge"/> in all; a
 /// vertex section is its point. A sample's distance to a face is the least of: its distance to the nearest of a grid of
 /// <see cref="GridSize"/> by <see cref="GridSize"/> points over the face's parameter box that lies on the face, the
-/// foot of a Gauss-Newton search for the nearest point of the surface started from there, where it falls on the face, and its distance to the face's edges and vertices. Each is the distance to a point of the face, so the
+/// foot of a Gauss-Newton search for the nearest point of the surface started from there, where it falls on the face,
+/// and its distance to the face's edges and vertices. Each is the distance to a point of the face, so the
 /// least can only overstate the sample's true distance, never understate it, and it is exact wherever the local search
 /// finds the nearest point, which from the nearest grid point it does on a smooth face. Only the largest of the samples'
 /// distances is wanted, so a sample's search ends as soon as some face is no further than the largest so far, which can't
@@ -28,8 +31,14 @@ namespace Kerf.Construction;
 /// </remarks>
 internal static class SectionDeviation
 {
-    /// <summary>The steps each edge of a section is sampled at.</summary>
-    internal const int SamplesPerEdge = 24;
+    /// <summary>
+    /// The fewest steps each edge of a section is cut into: it is sampled at the ends of the steps, so at one more point
+    /// than this.
+    /// </summary>
+    internal const int StepsPerEdge = 24;
+
+    /// <summary>The fewest steps each knot span of a B-spline edge is cut into.</summary>
+    internal const int StepsPerSpan = 3;
 
     /// <summary>
     /// The largest distance from a sample of any of <paramref name="sections"/> to <paramref name="swept"/>, and the index of
@@ -80,9 +89,40 @@ internal static class SectionDeviation
                 }
                 continue;
             }
-            for (int k = 0; k <= SamplesPerEdge; k++)
+            foreach (double t in Steps(curve, first, last))
             {
-                yield return curve.Value(first + (last - first) * k / SamplesPerEdge);
+                yield return curve.Value(t);
+            }
+        }
+    }
+
+    // The parameters an edge is sampled at: StepsPerEdge equal steps, or, on a B-spline, each knot span within the edge
+    // cut into equal steps, at least StepsPerSpan and enough for StepsPerEdge in all, so a section of many spans isn't
+    // sampled only at a few of them (a wave of 24 periods on a 480-span B-spline, 1e-2 off, measured 1.2e-15 at 25 points)
+    private static IEnumerable<double> Steps(Curve3D curve, double first, double last)
+    {
+        var breaks = new List<double> { first };
+        Curve3D basis = curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
+        if (basis is BSplineCurve3D spline)
+        {
+            for (int i = 1; i <= spline.KnotCount; i++)
+            {
+                double knot = spline.Knot(i);
+                if (knot > breaks[^1] && knot < last)
+                {
+                    breaks.Add(knot);
+                }
+            }
+        }
+        breaks.Add(last);
+        int spans = breaks.Count - 1;
+        int perSpan = Math.Max(StepsPerSpan, (StepsPerEdge + spans - 1) / spans);
+        yield return first;
+        for (int i = 0; i < spans; i++)
+        {
+            for (int k = 1; k <= perSpan; k++)
+            {
+                yield return k == perSpan ? breaks[i + 1] : breaks[i] + (breaks[i + 1] - breaks[i]) * k / perSpan;
             }
         }
     }

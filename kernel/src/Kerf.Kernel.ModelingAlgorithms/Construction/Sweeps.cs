@@ -65,7 +65,8 @@ public static class Sweeps
     /// A sweep through several sections that passes further from one of them than its tolerance, a warning on the sweep it
     /// keeps: <c>construction.sweep-misses-section</c>, its values <c>largest</c> (the furthest a sample of a section is from
     /// the sweep), <c>tolerance</c> and <c>section</c> (that section's place among them, from 1). Each section is sampled
-    /// and measured after the sweep is built (decision 11801).
+    /// and measured after the sweep is built (decision 11801); a sweep that couldn't be measured says so with this code,
+    /// its <c>largest</c> infinite.
     /// </summary>
     public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
 
@@ -348,8 +349,22 @@ public static class Sweeps
     // The warning for a sweep that passes further from one of its sections than its tolerance, the furthest; null for none
     private static Diagnostic? MissedSection(MakePipeShell pipe, double tolerance)
     {
-        List<Shape> placed = pipe.PlacedSections();
-        (double largest, int section) = SectionDeviation.Measure(pipe.Shape(), placed);
+        List<Shape> placed;
+        double largest;
+        int section;
+        try
+        {
+            placed = pipe.PlacedSections();
+            (largest, section) = SectionDeviation.Measure(pipe.Shape(), placed);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The sweep is built; that it couldn't be measured is said, and it is kept, as an approximation that couldn't
+            // be proved is (decision 11303)
+            return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
+                    $"The sweep couldn't be measured against its sections, so it may not pass through them: {e.Message}"))
+                .WithValue("largest", double.PositiveInfinity).WithValue("tolerance", tolerance);
+        }
         if (section < 0 || largest <= tolerance)
         {
             return null;
@@ -359,7 +374,7 @@ public static class Sweeps
             .WithValue("largest", largest).WithValue("tolerance", tolerance).WithValue("section", section + 1);
     }
 
-    private const string LoftAdvice ="Its sections may be too few or too far apart for a smooth loft between them, or turned so that the loft has to "
+    private const string LoftAdvice = "Its sections may be too few or too far apart for a smooth loft between them, or turned so that the loft has to "
                                       + "twist through itself: more sections, a ruled loft, or sections turned alike may build it.";
 
     private const string SweepAdvice = "The profile may be too large for the path's bends, or the path may cross itself: a smaller profile or a gentler bend "
