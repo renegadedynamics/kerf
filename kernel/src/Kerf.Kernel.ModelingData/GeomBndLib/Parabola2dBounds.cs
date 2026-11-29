@@ -26,7 +26,6 @@ internal sealed class Parabola2dBounds : Curve2dBounds.ICurve2dEvaluator
 
     Curve2D? Curve2dBounds.ICurve2dEvaluator.CurveGeometry() => _geom;
 
-    /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     /// <summary>Kerf (decision 11906): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
     /// arc: always, its coordinates' extremes over the arc in closed form.</summary>
     public Box2d Box(double u1, double u2, double tol, out bool proved)
@@ -35,6 +34,7 @@ internal sealed class Parabola2dBounds : Curve2dBounds.ICurve2dEvaluator
         return Box(u1, u2, tol);
     }
 
+    /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box2d Box(double u1, double u2, double tol) => Box(_geom.Parabola, u1, u2, tol);
 
     /// <summary>Compute bounding box for full curve.</summary>

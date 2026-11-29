@@ -169,7 +169,6 @@ internal sealed class OtherCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// <summary>Compute bounding box for full curve.</summary>
     public Box2d Box(double tol) => Box(_curve.FirstParameter(), _curve.LastParameter(), tol);
 
-    /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     /// <summary>Kerf (decision 11906): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
     /// arc: never, as it is the samples' box widened by a guess at the deflection.</summary>
     public Box2d Box(double u1, double u2, double tol, out bool proved)
@@ -178,6 +177,7 @@ internal sealed class OtherCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
         return Box(u1, u2, tol);
     }
 
+    /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box2d Box(double u1, double u2, double theTol)
     {
         Box2d box = new();
