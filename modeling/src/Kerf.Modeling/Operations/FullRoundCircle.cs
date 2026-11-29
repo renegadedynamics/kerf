@@ -11,10 +11,11 @@ namespace Kerf.Modeling;
 internal static class FullRoundCircle
 {
     /// <summary>
-    /// The circle, where it touches the edge being replaced and its two neighbours, and the arc from the first neighbour to
-    /// the second through where it touches the edge (or, hollowed, through the point opposite).
+    /// The circle, the arc to put in place of the edge (from the first neighbour to the second, through where the circle
+    /// touches the edge or, hollowed, the point opposite), and each neighbour with what is kept of it: cut back to where
+    /// the circle touches it, or nothing where it touches at the far end, the arc then running on to the next edge.
     /// </summary>
-    internal readonly record struct Found(Point3D Centre, double Radius, Point3D OnEdge, Point3D OnFirst, Point3D OnSecond, Edge Arc);
+    internal readonly record struct Found(Point3D Centre, double Radius, Edge Arc, IReadOnlyList<(Edge Original, Edge? Trimmed)> Kept);
 
     private enum Kind { Line, Circle, Curve }
 
@@ -23,8 +24,10 @@ internal static class FullRoundCircle
     private const double ResidualAnalytic = 1e-12;
     // The kernel's projection onto a general curve converges to about 1e-12 of its size
     private const double ResidualCurve = 1e-10;
-    // How far (of the edges' size) a point may be from an edge and still count as on it
-    private const double OnEdge = 1e-9;
+    // The one tolerance for where the circle touches: on an edge, at its far end (the arc then meets the vertex and the
+    // neighbour is replaced whole), and tangent (the radius square to the curve). It is the modelling tolerance, the
+    // kernel's for points that coincide, so an edge cut back is never shorter than the kernel can tell from a point
+    private const double Touch = Constants.Tolerance;
 
     /// <summary>A frame in the face's plane: an origin, two directions in the plane, and the face's normal.</summary>
     private readonly record struct Frame(Point3D Origin, Vector3D X, Vector3D Y)
@@ -134,20 +137,20 @@ internal static class FullRoundCircle
             if (Newton(sides, c, size) is { } p)
                 polished.Add(p);
 
-        // The largest of the circles that pass every check is the round: "the largest empty circle" that touches the three
-        string? reason = null;
-        Edge? blame = null;
+        // The largest of the circles that pass every check is the round: "the largest empty circle" that touches the three.
+        // Where none does, the reason quoted is the one of the circle that came nearest, by how many checks it passed
+        (int Stage, string Why, Edge? Blame)? nearest = null;
         foreach (var (cx, cy, r, residual) in polished.OrderByDescending(p => p.R))
         {
-            var why = Check(face, sides, frame, edges, cx, cy, r, residual, size, analytic, invert, out var culprit, out var arc, out var feet);
-            if (why is null)
-                return new Found(frame.World(cx, cy), r, feet[0], feet[1], feet[2], arc!.Value);
-            if (reason is null)
-                (reason, blame) = (why, culprit);
+            var (stage, why, culprit, found) = Check(face, sides, frame, edges, cx, cy, r, residual, size, analytic, invert);
+            if (found is { } done)
+                return done;
+            if (nearest is null || stage > nearest.Value.Stage)
+                nearest = (stage, why!, culprit);
         }
         throw Failures.Expected(ModelingDiagnostics.NoSolution,
-            reason ?? "No circle touches this edge and both its neighbours from inside the face: there is no full round here.",
-            shapes: blame ?? edge);
+            nearest?.Why ?? "No circle touches this edge and both its neighbours from inside the face: there is no full round here.",
+            shapes: nearest?.Blame ?? edge);
     }
 
     private static Side SideOf(Edge edge, Frame frame)
@@ -242,7 +245,10 @@ internal static class FullRoundCircle
                     ts.Add(gamma / q);
             }
         }
-        return [.. ts.Select(t => (x0 + t * dx, y0 + t * dy, r0 + t * dr))];
+        // Squaring |c − o| = ρ + κr lets in roots where ρ + κr is negative: no circle touches there, so they go now,
+        // before Newton's method could carry one somewhere else
+        var roots = ts.Select(t => (X: x0 + t * dx, Y: y0 + t * dy, R: r0 + t * dr));
+        return [.. roots.Where(c => c.R > 0 && circles.All(k => k.Rho + k.Kappa * c.R >= -1e-12 * (k.Rho + Math.Abs(c.R))))];
     }
 
     /// <summary>The solution of three linear equations in (x, y, r), by elimination with partial pivoting; null if singular.</summary>
@@ -323,75 +329,106 @@ internal static class FullRoundCircle
     }
 
     /// <summary>
-    /// Why the circle isn't the round, or null where it is: it must be a circle, touch each edge's curve within the edge,
-    /// be as far from each edge as its radius by the kernel's own measure, its arc (convex, or hollowed with
-    /// <paramref name="invert"/>) must keep clear of the face's other edges, and it must lie on the face's side.
+    /// The round, or why the circle isn't it and how far it got (a stage, ten for each check passed, and one more for each
+    /// edge that passed the check that failed). The circle must be a
+    /// circle, near enough touching by its own equations; touch each edge's curve at a point of the edge where the radius
+    /// is square to the curve (a curve's end isn't a touching point unless it is); be its radius from each edge by the
+    /// kernel's measure; give an arc, its ends at the neighbours' far ends where it touches within <see cref="Touch"/> of
+    /// them, that keeps clear of the face's other edges; and lie on the face's side of the edges, the arc's middle too.
     /// </summary>
-    private static string? Check(Face face, Side[] sides, Frame frame, Edge[] edges, double cx, double cy, double r, double residual,
-                                 double size, bool analytic, bool invert, out Edge? culprit, out Edge? arc,
-                                 out Point3D[] feet)
+    private static (int Stage, string? Why, Edge? Culprit, Found? Found) Check(Face face, Side[] sides, Frame frame, Edge[] edges,
+        double cx, double cy, double r, double residual, double size, bool analytic, bool invert)
     {
-        culprit = null;
-        arc = null;
-        feet = [];
         var inv = CultureInfo.InvariantCulture;
         string[] names = ["this edge", "its first neighbour", "its second neighbour"];
         if (!(r > 0) || !double.IsFinite(cx + cy + r))
-            return "No circle touches this edge and both its neighbours from inside the face: there is no full round here.";
+            return (0, "No circle touches this edge and both its neighbours from inside the face: there is no full round here.", null, null);
         var centre = frame.World(cx, cy);
         string circle = string.Create(inv, $"The circle touching this edge and both its neighbours (radius {r:G9}, centre ({centre.X:G9}, {centre.Y:G9}, {centre.Z:G9}))");
         if (residual > (analytic ? ResidualAnalytic : ResidualCurve) * size)
-            return string.Create(inv, $"{circle} couldn't be found to touch them: it is {residual:G3} from touching after Newton's method.");
-        double onEdge = OnEdge * size;
+            return (1, string.Create(inv, $"{circle} couldn't be found to touch them: it is {residual:G3} from touching after Newton's method."), null, null);
+
+        var feet = new Point3D[3];
         for (int i = 0; i < 3; i++)
         {
             var (fx, fy) = sides[i].Foot(cx, cy);
             var foot = frame.World(fx, fy);
-            double off = edges[i].DistanceTo(foot);
-            if (off > onEdge)
+            // A line's or circle's foot is the foot of the normal by construction, and may lie off the edge; a general
+            // curve's is the nearest point of the edge, which may be an end the circle passes through at an angle
+            double off = sides[i].Kind == Kind.Curve ? Math.Abs(edges[i].TangentAt(foot).Dot(centre - foot)) : edges[i].DistanceTo(foot);
+            if (off > Touch)
             {
-                culprit = edges[i];
                 string why = i == 0
-                    ? "a corner at its end turns back into the face"
+                    ? "it touches the edge's line or circle off the edge itself (a corner at the edge's end turning back, or an arc too short)"
                     : "the neighbour is too short for a full round, or the edges open away from each other";
-                return string.Create(inv, $"{circle} touches the curve of {names[i]} beyond its end, {off:G3} from it: {why}.");
+                return (20 + i, string.Create(inv, $"{circle} touches the curve of {names[i]} beyond its end, {off:G3} from it: {why}."), edges[i], null);
             }
             double distance = edges[i].DistanceTo(centre);
-            if (Math.Abs(distance - r) > onEdge)
+            if (Math.Abs(distance - r) > Touch)
+                return (20 + i, string.Create(inv, $"{circle} is {distance:G9} from {names[i]}, not its radius."), edges[i], null);
+            feet[i] = foot;
+        }
+
+        // Where the circle touches a neighbour within the tolerance of its far end, the arc ends at that vertex and the
+        // neighbour goes; where it touches within the tolerance of the corner it shares with the edge, there is no round
+        var ends = new Point3D[2];
+        var kept = new List<(Edge Original, Edge? Trimmed)>();
+        var dropped = new List<Point3D>();
+        for (int i = 1; i < 3; i++)
+        {
+            var neighbour = edges[i];
+            var shared = VertexExtensions.CommonVertex(edges[0], neighbour).Point;
+            Point3D first = neighbour.PositionAt(0), last = neighbour.PositionAt(1);
+            bool sharedAtStart = first.DistanceTo(shared) <= last.DistanceTo(shared);
+            var far = sharedAtStart ? last : first;
+            if (feet[i].DistanceTo(shared) <= Touch || feet[0].DistanceTo(shared) <= Touch)
+                return (30, $"{circle} touches the edge and {names[i]} at the corner between them: there is no room for an arc.", neighbour, null);
+            if (feet[i].DistanceTo(far) <= Touch)
             {
-                culprit = edges[i];
-                return string.Create(inv, $"{circle} is {distance:G9} from {names[i]}, not its radius.");
+                ends[i - 1] = far;
+                kept.Add((neighbour, null));
+                dropped.Add(far);
+            }
+            else
+            {
+                ends[i - 1] = feet[i];
+                kept.Add((neighbour, sharedAtStart ? neighbour.Trim(feet[i], far) : neighbour.Trim(far, feet[i])));
             }
         }
-        // The arc that will be built, not the whole circle, must keep clear of the face's other edges: the circle may reach
-        // past the far end of a slender face where the arc, above its tangent points, doesn't
-        feet = [.. sides.Select(s => s.Foot(cx, cy)).Select(f => frame.World(f.X, f.Y))];
         var through = invert ? centre + (centre - feet[0]) : feet[0];
-        var made = Edge.MakeThreePointArc(feet[1], through, feet[2]);
-        // A neighbour touched at its far end is replaced by the arc whole, which there meets the next edge on
-        var farEnds = new List<Point3D>();
-        for (int i = 1; i < 3; i++)
-            foreach (var end in new[] { edges[i].PositionAt(0), edges[i].PositionAt(1) })
-                if (end.DistanceTo(feet[i]) <= onEdge && edges[0].DistanceTo(end) > onEdge)
-                    farEnds.Add(end);
+        var arc = Edge.MakeThreePointArc(ends[0], through, ends[1]);
+
+        // The arc, not the whole circle, must keep clear of the face's other edges: the circle may reach past the far end of
+        // a slender face where the arc doesn't. An edge from a vertex the arc ends at meets it there; it must meet it
+        // nowhere else, which the arc shortened at that end tells
         foreach (var other in face.Edges())
         {
             if (edges.Any(e => e.IsSame(other)))
                 continue;
-            var (gap, onArc, _) = made.DistanceToWithClosestPoints(other);
-            if (gap <= onEdge && !farEnds.Any(f => f.DistanceTo(onArc) <= onEdge))
+            var atVertex = dropped.Where(v => other.DistanceTo(v) <= Touch).ToList();
+            var probe = arc;
+            if (atVertex.Count > 0)
             {
-                culprit = other;
-                return $"{circle} crosses another edge of the face, {(invert ? "hollowed" : "rounded")}: there is no room for a full round.";
+                // Shortened by enough that a meeting at the vertex itself, square or slanting, is well clear of it; a
+                // crossing that near the vertex is left to the check of the face made
+                double cut = Math.Min(0.25, Math.Max(1e-3, 100 * Touch / arc.Length));
+                double from = atVertex.Any(v => v.DistanceTo(ends[0]) <= Touch) ? cut : 0, to = atVertex.Any(v => v.DistanceTo(ends[1]) <= Touch) ? 1 - cut : 1;
+                probe = arc.Trim(from, to);
             }
+            if (probe.DistanceTo(other) <= Touch)
+                return (40, $"{circle} crosses another edge of the face, {(invert ? "hollowed" : "rounded")}: there is no room for a full round.", other, null);
         }
-        // The face's side of each edge was taken from the edge's direction in the face; a point just inside the circle where
-        // it touches the edge must be in the face, or that was wrong
+
+        // The face's side of each edge was taken from the edge's direction in the face: a point just inside the circle
+        // where it touches the edge must be in the face, and so must a point beside the arc's middle on the side kept
         var inside = feet[0] + (centre - feet[0]) * 1e-3;
-        if (!face.IsInside(inside))
-            return $"{circle} lies outside the face: the round would be on the wrong side of the edges.";
-        arc = made;
-        return null;
+        var middle = arc.PositionAt(0.5);
+        var beside = middle + (centre - middle) * (invert ? -1e-3 : 1e-3);
+        if (!face.IsInside(inside) || !face.IsInside(beside))
+            return (50, invert
+                ? $"{circle}, hollowed, runs outside the face: the hollow would be deeper than the face."
+                : $"{circle} lies outside the face: the round would be on the wrong side of the edges.", null, null);
+        return (60, null, null, new Found(centre, r, arc, kept));
     }
 
     /// <summary>

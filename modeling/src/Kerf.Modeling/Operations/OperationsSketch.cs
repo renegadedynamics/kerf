@@ -34,8 +34,10 @@ public static partial class Operations
     /// The circle is exact (decision 11701): for lines and circular arcs it is found in closed form (for three lines, the
     /// incentre or an excentre of the triangle they make), for other curves by Newton's method, and it is checked against
     /// the edges before it is used. Each edge's inner side is the face's; where more than one circle touches all three
-    /// within their extents, the largest is taken. The neighbours are cut back to where the circle touches them, and a
-    /// neighbour the circle touches at its far end is replaced by the arc whole.
+    /// within their extents, the largest is taken. The neighbours are cut back to where the circle touches them; one it
+    /// touches within the modelling tolerance of its far end is replaced by the arc whole, the arc ending at that vertex.
+    /// The face made is checked before it is given: valid, within the original (and, hollowed, outside the circle), the arc
+    /// touching each cut-back neighbour. The parent's other faces are kept as they are.
     /// </summary>
     /// <param name="edge">The edge to replace, taken from a face or sketch.</param>
     /// <param name="parent">The shape the edge is an edge of, which is rebuilt.</param>
@@ -49,8 +51,10 @@ public static partial class Operations
     /// The face rounded, or a failure, <see cref="ModelingDiagnostics.NoSolution"/>, where the geometry takes no full round,
     /// saying why: the edge hasn't a neighbour at each end; the face isn't flat; no circle touches the three from inside
     /// the face; the circle touches an edge's curve beyond the edge's end (a neighbour too short, or the neighbours opening
-    /// away from each other, or a corner turning back); its arc crosses another edge of the face; it lies outside the
-    /// face; or it couldn't be found to touch them.
+    /// away from each other, or a corner turning back; a curve's end it passes through at an angle doesn't count as
+    /// touched); its arc crosses another edge of the face; it lies outside the face (or the hollow would be deeper than
+    /// the face); the round would cut away a hole; or the face made fails its check. Where several circles fail, the
+    /// reason given is the one of the circle that came nearest.
     /// </returns>
     /// <exception cref="ArgumentException">The edge wasn't taken from a shape.</exception>
     public static Result<Sketch> FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100) =>
@@ -78,38 +82,112 @@ public static partial class Operations
         var middle = (Edge)own.Value;
         var neighbours = connectedEdges.Select(c => faceEdges.First(e => e.IsSame(c) || e.IsPartner(c))).ToList();
 
-        var circle = FullRoundCircle.Find(face.Value, middle, neighbours[0], neighbours[1], invert, voronoiPointCount);
-
-        // Cut each neighbour back to where the circle touches it, keeping the end away from the edge replaced
-        var trimmedConnectedEdges = new List<Edge>();
-        Point3D[] touches = [circle.OnFirst, circle.OnSecond];
-        for (int i = 0; i < 2; i++)
+        double radius = double.NaN;
+        try
         {
-            var neighbour = neighbours[i];
-            var shared = VertexExtensions.CommonVertex(middle, neighbour).Point;
-            Point3D first = neighbour.PositionAt(0), last = neighbour.PositionAt(1);
-            bool sharedAtStart = first.DistanceTo(shared) <= last.DistanceTo(shared);
-            var far = sharedAtStart ? last : first;
-            // Touched at its far end: the arc replaces it whole and runs on to the next edge
-            if (far.DistanceTo(touches[i]) <= Constants.Tolerance)
-                continue;
-            trimmedConnectedEdges.Add(sharedAtStart ? neighbour.Trim(touches[i], far) : neighbour.Trim(far, touches[i]));
+            var circle = FullRoundCircle.Find(face.Value, middle, neighbours[0], neighbours[1], invert, voronoiPointCount);
+            radius = circle.Radius;
+            var rounded = RebuildRounded(face.Value, middle, neighbours, circle, invert);
+            Face[] others = [.. parent.Faces().Where(f => !f.IsSame(face.Value))];
+            return new Sketch([rounded, .. others]);
         }
+        catch (Exception e) when (e is not OperationCanceledException && !(e is ModelingException m && m.Diagnostics.Any(d => d.Code == ModelingDiagnostics.NoSolution)))
+        {
+            // The kernel's own words (a wire that doesn't close, a face its fixing couldn't make valid) say nothing a
+            // maker can act on: the round is refused in the operation's words, the kernel's failure kept as the cause
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                double.IsNaN(radius)
+                    ? "The full round's circle couldn't be worked out from these edges: there is no full round here."
+                    : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The full round (radius {radius:G9}) couldn't be built into a valid face from the cut-back edges and its arc."),
+                inner: e, shapes: edge);
+        }
+    }
 
-        var newArc = circle.Arc;
+    /// <summary>
+    /// The face with the edge replaced by the round's arc and its neighbours cut back, checked: a hole the round would cut
+    /// away, a face that isn't valid or that reaches outside the original (or, hollowed, into the circle) is refused.
+    /// </summary>
+    private static Face RebuildRounded(Face face, Edge middle, IReadOnlyList<Edge> neighbours, FullRoundCircle.Found circle, bool invert)
+    {
+        // The wire holding the edge, its edges in order with the edge and its neighbours replaced; a neighbour the arc
+        // reaches the far end of is replaced by it whole
+        var wires = face.Wires();
+        var own = wires.Single(w => w.Edges().Any(e => e.IsSame(middle)));
+        var replaced = new List<Edge>();
+        foreach (var e in own.Edges())
+        {
+            if (e.IsSame(middle))
+                replaced.Add(circle.Arc);
+            else if (circle.Kept.Select(k => (k.Original, k.Trimmed)).Where(k => k.Original.IsSame(e)).ToList() is [var kept])
+            {
+                if (kept.Trimmed is { } trimmed)
+                    replaced.Add(trimmed);
+            }
+            else
+                replaced.Add(e);
+        }
+        var combined = Wire.Combine(replaced);
+        if (combined.Count != 1)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, "The full round's arc and the cut-back edges don't join into one closed wire.", shapes: middle);
+        var newWire = combined[0];
+        bool outer = own.IsSame(face.OuterWire());
+        var holes = face.InnerWires().Where(w => !w.IsSame(own)).ToList();
 
-        // Recover other edges
-        var otherEdges = parent.Edges().Except(connectedEdges).Except([edge]);
+        Face pending;
+        if (outer)
+        {
+            // A hole the round (or the hollow) takes in would be cut away with it: refused, as the round can't keep it
+            var bounded = Face.Make(newWire);
+            foreach (var hole in holes)
+                if (!bounded.IsInside(hole.Edges()[0].PositionAt(0.5)))
+                    throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                        $"The full round would cut away a hole of the face: the hole lies in the part {(invert ? "the hollow scoops out" : "the round cuts off")}.",
+                        shapes: hole);
+            pending = Face.Make(newWire, holes);
+        }
+        else
+            pending = Face.Make(face.OuterWire(), [.. holes, newWire]);
 
-        // Rebuild the face. Note that the longest wire must be the perimeter and others holes
-        var faceWires = Wire.Combine([.. trimmedConnectedEdges, newArc, .. otherEdges]).OrderByDescending(ShapeKey.Length);
-        var pendingFace = Face.Make(faceWires[0], faceWires.Skip(1));
+        // Flip the face to match the original
+        if (!face.NormalAt().IsNear(pending.NormalAt()))
+            pending = (Face)(-pending);
+        CheckRounded(face, pending, circle, invert, middle);
+        return pending;
+    }
 
-        // Flip the face to match the original parent
-        if (!face.Value.NormalAt().IsNear(pendingFace.NormalAt()))
-            pendingFace = (Face)(-pendingFace);
+    /// <summary>
+    /// The result itself checked before it is given: valid, not empty, within the original face (and, hollowed, outside
+    /// the circle), and the arc meeting each cut-back neighbour with one tangent.
+    /// </summary>
+    // Whether the arc and a cut-back neighbour meet at an end of the arc with one tangent, within the modelling tolerance
+    private static bool TouchesAtEnd(Edge arc, Edge neighbour)
+    {
+        var end = new[] { arc.PositionAt(0), arc.PositionAt(1) }.MinBy(p => neighbour.DistanceTo(p));
+        if (neighbour.DistanceTo(end) > Constants.Tolerance)
+            return false;
+        return arc.TangentAt(end).Crossed(neighbour.TangentAt(end)).Magnitude <= Constants.Tolerance;
+    }
 
-        return new Sketch([pendingFace]);
+    private static void CheckRounded(Face original, Face rounded, FullRoundCircle.Found circle, bool invert, Edge middle)
+    {
+        string? why = null;
+        double slack = 10 * Constants.Tolerance * original.Edges().Sum(e => e.Length);
+        if (!rounded.IsValid)
+            why = "isn't valid";
+        else if (!(rounded.Area > slack))
+            why = "is empty";
+        else if (TopoUtil.Area(ShapeAlgebra.SubtractFromCompound(rounded, 2, [original])) > slack)
+            why = "reaches outside the original face";
+        else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [Face.Make(Wire.MakeCircle(circle.Radius, new Plane(circle.Centre, null, original.NormalAt())))])) > slack)
+            why = "reaches into the circle it is hollowed by";
+        else if (circle.Kept.Any(k => k.Trimmed is { } t && !TouchesAtEnd(circle.Arc, t)))
+            why = "has the arc meeting a neighbour at a corner, not touching it";
+        if (why is not null)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The full round (radius {circle.Radius:G9}) gives a face that {why}: there is no full round here."),
+                shapes: middle);
     }
 
     /// <summary>

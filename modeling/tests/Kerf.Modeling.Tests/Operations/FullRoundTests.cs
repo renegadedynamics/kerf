@@ -366,4 +366,146 @@ public class FullRoundTests(ITestOutputHelper output)
         Assert.Equal(ModelingDiagnostics.NoSolution, inner.Error!.Code);
         output.WriteLine(inner.Error.Message);
     }
+
+    // Hollowing the top of a rectangle twice as wide as it is high: the circle's diameter is the height, so its arc the
+    // other way runs below the bottom. It was given as a valid face wholly outside the rectangle; it is refused, and the
+    // round, a semicircle whose arc ends at the bottom corners, is made
+    [Fact]
+    public void A_hollow_that_would_leave_the_face_is_refused()
+    {
+        Sketch rect = new Rectangle(10, 5);
+        var top = rect.Edges().OrderBy(Axis.Y)[^1];
+        var hollowed = FullRound(top, rect, invert: true);
+        Assert.Equal(ModelingDiagnostics.NoSolution, hollowed.Error!.Code);
+        Assert.Contains("hollowed, runs outside the face", hollowed.Error.Message);
+        output.WriteLine(hollowed.Error.Message);
+        var rounded = FullRound(top, rect).Value;
+        AssertCircle(rounded, 0, -2.5, 5, 10);
+        Assert.Equal(2, rounded.Edges().Count);
+        Assert.Equal(Math.PI * 25 / 2, rounded.Area, 1e-9);
+    }
+
+    // The circle touching a neighbour near its far end, either side, by less and more than the modelling tolerance, at
+    // three scales: within it the arc ends at the vertex and the neighbour goes; beyond the end by more, the round is
+    // refused; short of it by more, the neighbour is cut back to a stub. Never a kernel exception, never a face outside
+    // the rectangle (hollowing is always refused here)
+    [Fact]
+    public void Near_a_neighbours_far_end_the_arc_takes_the_vertex_or_is_refused()
+    {
+        foreach (double s in new[] { 1e-3, 1, 1e4 })
+            foreach (double delta in new[] { 0, 5e-9, -5e-9, 5e-7, -5e-7, 9e-7, -9e-7, 2e-6, -2e-6, 1e-5, -1e-5, 1e-3, -1e-3 })
+            {
+                Sketch rect = new Rectangle(10 * s, 5 * s + delta);
+                var top = rect.Edges().OrderBy(Axis.Y)[^1];
+                var rounded = FullRound(top, rect);
+                string what = $"s {s}, delta {delta}";
+                if (delta < -Constants.Tolerance)
+                {
+                    Assert.True(rounded.IsFailure, what);
+                    Assert.Equal(ModelingDiagnostics.NoSolution, rounded.Error!.Code);
+                    Assert.Contains("beyond its end", rounded.Error.Message);
+                }
+                else
+                {
+                    Assert.True(rounded.IsSuccess, $"{what}: {rounded.Error?.Message}");
+                    var face = rounded.Value.SingleFace();
+                    Assert.True(face.IsValid, what);
+                    Assert.Equal(Math.Abs(delta) <= Constants.Tolerance ? 2 : 4, rounded.Value.Edges().Count);
+                    Assert.True(rounded.Value.Area <= rect.Area, what);
+                    Assert.Equal(5 * s, RoundOf(rounded.Value).Radius!.Value, 1e-12 * s + 1e-9);
+                }
+                var hollowed = FullRound(top, rect, invert: true);
+                Assert.True(hollowed.IsFailure, what);
+                Assert.Equal(ModelingDiagnostics.NoSolution, hollowed.Error!.Code);
+            }
+    }
+
+    // A neighbour reached at its far end where the hollow stays in the face: a block 2 wide and 1 high standing on a
+    // wider one, its top hollowed by the circle of radius 1 centred at its foot, the arc running from the block's bottom
+    // corners down into the wider part
+    [Fact]
+    public void A_far_end_touch_under_invert()
+    {
+        var face = MakeFace(Wire.MakePolygon([P(-1, 1), P(-3, 1), P(-3, -3), P(3, -3), P(3, 1), P(1, 1), P(1, 2), P(-1, 2)], close: true).Edges()).Value;
+        var top = face.Edges().OrderBy(Axis.Y)[^1];
+        var hollowed = FullRound(top, face, invert: true).Value;
+        AssertCircle(hollowed, 0, 1, 1, 6);
+        Assert.Equal(24 - Math.PI / 2, hollowed.Area, 1e-9);
+        var rounded = FullRound(top, face).Value;
+        Assert.Equal(24 + Math.PI / 2, rounded.Area, 1e-9);
+    }
+
+    // A spline neighbour whose end the circle passes through at an angle (the cosine of the radius and the spline's end
+    // tangent is −0.48): not a touch, so beyond the spline's end, as for a line; it was taken as one, the spline dropped
+    [Fact]
+    public void A_curve_passed_through_at_its_end_isnt_touched()
+    {
+        var spline = Edge.MakeSpline([P(4, 0), P(4, 1), P(4, 2), P(3, 3)]);
+        var face = MakeFace([Edge.MakeLine(P(0, 0), P(4, 0)), spline, Edge.MakeLine(P(3, 3), P(0, 3)), Edge.MakeLine(P(0, 3), P(0, 0))]).Value;
+        var bottom = face.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
+        var result = FullRound(bottom, face);
+        Assert.Equal(ModelingDiagnostics.NoSolution, result.Error!.Code);
+        Assert.Contains("beyond its end", result.Error.Message);
+        output.WriteLine(result.Error.Message);
+    }
+
+    // Holes: one in the corner the round cuts off, or in the scoop a hollow takes, would be cut away, and is refused
+    // saying so; one in what is kept stays; one the arc crosses is refused as crossing
+    [Fact]
+    public void Holes_the_round_would_cut_away_are_refused()
+    {
+        var outer = Wire.MakePolygon([P(-17, -5), P(17, -5), P(17, 5), P(-17, 5)], close: true);
+        Sketch With(Point3D centre, double radius) => new([Face.Make(outer, [Wire.MakeCircle(radius, new Plane(centre)).Reversed()])]);
+        Edge End(Sketch f) => f.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().X + 17) < 1e-9);
+
+        var corner = With(new Point3D(-16.5, 4.5, 0), 0.2);
+        var cut = FullRound(End(corner), corner);
+        Assert.Equal(ModelingDiagnostics.NoSolution, cut.Error!.Code);
+        Assert.Contains("cut away a hole", cut.Error.Message);
+
+        var middle = With(new Point3D(-12, 0, 0), 1);
+        var scooped = FullRound(End(middle), middle, invert: true);
+        Assert.Equal(ModelingDiagnostics.NoSolution, scooped.Error!.Code);
+        Assert.Contains("cut away a hole", scooped.Error.Message);
+        var kept = FullRound(End(middle), middle).Value;
+        Assert.Equal(2, kept.SingleFace().Wires().Count);
+        Assert.Equal(29 * 10 + Math.PI * 25 / 2 - Math.PI, kept.Area, 1e-9);
+
+        var crossing = With(new Point3D(-15, 3.5, 0), 0.5);
+        var crossed = FullRound(End(crossing), crossing);
+        Assert.Equal(ModelingDiagnostics.NoSolution, crossed.Error!.Code);
+        Assert.Contains("crosses another edge", crossed.Error.Message);
+    }
+
+    // Squaring the circle's equation lets in roots that are no circle (ρ + κr < 0); they are dropped, so the refusal says
+    // there is no circle, not how far Newton's method got from one. A semicircle neighbour bulging 1.5 out of a 2 × 3 box
+    [Fact]
+    public void A_false_root_is_no_circle()
+    {
+        const double sag = 1.5;
+        var arc = Edge.MakeThreePointArc(P(1, 3), P(1 + sag, 1.5), P(1, 0));
+        var face = MakeFace([Edge.MakeLine(P(-1, 0), P(1, 0)), arc, Edge.MakeLine(P(1, 3), P(-1, 3)), Edge.MakeLine(P(-1, 3), P(-1, 0))]).Value;
+        var bottom = face.Edges().Where(GeomType.Line).Single(e => Math.Abs(e.Center().Y) < 1e-12);
+        var result = FullRound(bottom, face);
+        output.WriteLine(result.IsFailure ? result.Error!.Message : $"rounded, radius {NewArc(result.Value, P(1 + sag - (sag * sag + 2.25) / (2 * sag), 1.5)).Radius}");
+        if (result.IsFailure)
+            Assert.DoesNotContain("Newton", result.Error!.Message);
+    }
+
+    // Where no circle passes, the reason given is the one of the circle that came nearest: a trapezoid at 70 degrees whose
+    // top bulges by 1, whose touching circle's foot is past the side's top
+    [Fact]
+    public void The_refusal_quotes_the_nearest_circle()
+    {
+        double h = 3, half = 2 - h / Math.Tan(70 * Math.PI / 180);
+        var top = Edge.MakeThreePointArc(P(half, h), P(0, h + 1), P(-half, h));
+        var face = MakeFace([Edge.MakeLine(P(-2, 0), P(2, 0)), Edge.MakeLine(P(2, 0), P(half, h)), top, Edge.MakeLine(P(-half, h), P(-2, 0))]).Value;
+        var result = FullRound(face.Edges().Where(GeomType.Circle).Single(), face);
+        Assert.Equal(ModelingDiagnostics.NoSolution, result.Error!.Code);
+        output.WriteLine(result.Error.Message);
+        // The circle of radius 0.777 touching the top at its crown, past the sides' tops; not the larger one, of radius
+        // 0.846, touching the top's circle below the face
+        Assert.Contains("radius 0.777082555", result.Error.Message);
+        Assert.Contains("its first neighbour beyond its end", result.Error.Message);
+    }
 }
