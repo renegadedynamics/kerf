@@ -29,20 +29,28 @@ public static partial class Operations
     // ---- full_round ----
 
     /// <summary>
-    /// The face an edge was taken from, with the edge replaced by the arc of the largest empty circle that fits in the
-    /// face between the edge and its two neighbours: the end of the face rounded off (or, with <paramref name="invert"/>,
-    /// hollowed out).
+    /// The face an edge was taken from, with the edge replaced by an arc of the circle that touches the edge and both its
+    /// neighbours from inside the face: the end of the face rounded off (or, with <paramref name="invert"/>, hollowed out).
+    /// The circle is exact (decision 11701): for lines and circular arcs it is found in closed form (for three lines, the
+    /// incentre or an excentre of the triangle they make), for other curves by Newton's method, and it is checked against
+    /// the edges before it is used. Each edge's inner side is the face's; where more than one circle touches all three
+    /// within their extents, the largest is taken. The neighbours are cut back to where the circle touches them, and a
+    /// neighbour the circle touches at its far end is replaced by the arc whole.
     /// </summary>
     /// <param name="edge">The edge to replace, taken from a face or sketch.</param>
     /// <param name="parent">The shape the edge is an edge of, which is rebuilt.</param>
-    /// <param name="invert">Make the arc concave instead of convex.</param>
+    /// <param name="invert">Make the arc concave instead of convex: the other way round the same circle.</param>
     /// <param name="voronoiPointCount">
-    /// The number of points along each edge used to find the Voronoi vertices, the candidates for the centre of the
-    /// largest empty circle.
+    /// The number of points along each edge used to find the Voronoi vertices, build123d's estimate of the circle, which
+    /// is used only as the start for Newton's method where an edge is neither a line nor a circular arc. The circle found
+    /// doesn't depend on it.
     /// </param>
     /// <returns>
-    /// The face rounded, or a failure, <see cref="ModelingDiagnostics.NoSolution"/>, where the geometry takes no full round:
-    /// the edge hasn't a neighbour at each end, or the arc's ends can't be found on them.
+    /// The face rounded, or a failure, <see cref="ModelingDiagnostics.NoSolution"/>, where the geometry takes no full round,
+    /// saying why: the edge hasn't a neighbour at each end; the face isn't flat; no circle touches the three from inside
+    /// the face; the circle touches an edge's curve beyond the edge's end (a neighbour too short, or the neighbours opening
+    /// away from each other, or a corner turning back); its arc crosses another edge of the face; it lies outside the
+    /// face; or it couldn't be found to touch them.
     /// </returns>
     /// <exception cref="ArgumentException">The edge wasn't taken from a shape.</exception>
     public static Result<Sketch> FullRound(Edge edge, Shape parent, bool invert = false, int voronoiPointCount = 100) =>
@@ -51,86 +59,54 @@ public static partial class Operations
     private static Sketch FullRoundOrThrow(Edge edge, Shape parent, bool invert, int voronoiPointCount)
     {
         // Phase 5: in builder mode the result is combined with mode (replacing the builder's sketch by default)
-
-        // Generate a set of evenly spaced points along the given edge and the edges connected to it and use them to
-        // generate the Voronoi vertices as possible locations for the center of the largest empty circle. Note:
-        // full_round could be enhanced to handle the case of a face composed of two edges.
+        // Note: full_round could be enhanced to handle the case of a face composed of two edges.
         var connectedEdges = OneD.ConnectedEdges(edge, parent);
         if (connectedEdges.Count != 2)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
                 $"A full round replaces an edge between two neighbours, and this one has {connectedEdges.Count}: the face needs 3 or more edges.",
                 shapes: edge);
 
-        List<Edge> edgeGroup = [edge, .. connectedEdges];
-        var fractions = Enumerable.Range(0, voronoiPointCount + 1).Select(i => i / (double)voronoiPointCount).ToList();
-        var voronoiEdgePoints = edgeGroup.SelectMany(e => e.Positions(fractions)).ToList();
-        var voronoiVertices = VoronoiVertices(voronoiEdgePoints.Select(p => (p.X, p.Y)).ToList())
-            .Select(v => new Point3D(v.X, v.Y, 0)).ToList();
+        // The three edges as the face holds them, as their direction there tells which side the face is on
+        Face? face = null;
+        Shape? own = null;
+        foreach (var f in parent.Faces())
+            if (TopoUtil.FindSame(edge, f.Edges().Select(e => (Shape)e)) is { } found)
+                (face, own) = (f, found);
+        if (face is null || own is null)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, "A full round is made in a face, and this edge isn't on one of the shape's faces.", shapes: edge);
+        var faceEdges = face.Value.Edges();
+        var middle = (Edge)own.Value;
+        var neighbours = connectedEdges.Select(c => faceEdges.First(e => e.IsSame(c) || e.IsPartner(c))).ToList();
 
-        // Refine the largest empty circle center estimate by averaging the best three candidates. The minimum distance
-        // between the edges and this center is the circle radius.
-        var bestThree = new List<(double Difference, int Index)>
-        {
-            (double.PositiveInfinity, 0), (double.PositiveInfinity, 0), (double.PositiveInfinity, 0),
-        };
-        for (int i = 0; i < voronoiVertices.Count; i++)
-        {
-            var distances = edgeGroup.Select(e => e.DistanceTo(voronoiVertices[i])).ToList();
-            var avgDistance = distances.Sum() / 3;
-            var difference = distances.Max(d => Math.Abs(d - avgDistance));
+        var circle = FullRoundCircle.Find(face.Value, middle, neighbours[0], neighbours[1], invert, voronoiPointCount);
 
-            // Prefer vertices with minimal difference
-            if (difference < bestThree[^1].Difference)
-            {
-                bestThree[^1] = (difference, i);
-                bestThree = [.. bestThree.OrderBy(b => b.Difference)];
-            }
-        }
-
-        // Refine by averaging the best three
-        var voronoiCircleCenter = (bestThree.Aggregate(Vector3D.Zero, (sum, b) => sum + voronoiVertices[b.Index].ToVector()) * (1.0 / 3)).ToPoint();
-
-        // Determine where the connected edges intersect with the largest empty circle
-        var connectedEdgesEndPoints = connectedEdges.Select(e => e.DistanceToWithClosestPoints(voronoiCircleCenter).OnThis).ToList();
-
-        // Determine where the target edge intersects with the largest empty circle
-        var middleEdgeArcPoint = edge.DistanceToWithClosestPoints(voronoiCircleCenter).OnThis;
-
-        // Trim the connected edges to allow room for the circular feature
-        var origin = (connectedEdgesEndPoints.Aggregate(Vector3D.Zero, (sum, p) => sum + p.ToVector()) / 2).ToPoint();
-        var xDir = (connectedEdgesEndPoints[1] - connectedEdgesEndPoints[0]).Normalized();
-        var toArcVec = origin - middleEdgeArcPoint;
-        // Project `to_arc_vec` onto the plane perpendicular to `x_dir`
-        var zDir = (toArcVec - xDir * toArcVec.Dot(xDir)).Normalized();
-
-        var splitPlane = new Plane(origin, xDir, zDir);
+        // Cut each neighbour back to where the circle touches it, keeping the end away from the edge replaced
         var trimmedConnectedEdges = new List<Edge>();
-        foreach (var connected in connectedEdges)
+        Point3D[] touches = [circle.OnFirst, circle.OnSecond];
+        for (int i = 0; i < 2; i++)
         {
-            var trimmed = connected.Split(splitPlane);
-            if (trimmed.Count == 0)
-                throw Failures.Expected(ModelingDiagnostics.NoSolution,
-                    "The full round's arc can't end on this neighbouring edge: the largest circle that fits doesn't reach it.",
-                    shapes: connected);
-            trimmedConnectedEdges.Add((Edge)trimmed[0]);
+            var neighbour = neighbours[i];
+            var shared = VertexExtensions.CommonVertex(middle, neighbour).Point;
+            Point3D first = neighbour.PositionAt(0), last = neighbour.PositionAt(1);
+            bool sharedAtStart = first.DistanceTo(shared) <= last.DistanceTo(shared);
+            var far = sharedAtStart ? last : first;
+            // Touched at its far end: the arc replaces it whole and runs on to the next edge
+            if (far.DistanceTo(touches[i]) <= Constants.Tolerance)
+                continue;
+            trimmedConnectedEdges.Add(sharedAtStart ? neighbour.Trim(touches[i], far) : neighbour.Trim(far, touches[i]));
         }
 
-        // Flip the middle point if the user wants the concave solution
-        if (invert)
-            middleEdgeArcPoint = (voronoiCircleCenter.ToVector() * 2 - middleEdgeArcPoint.ToVector()).ToPoint();
-
-        // Generate the new circular edge
-        var newArc = Edge.MakeThreePointArc(connectedEdgesEndPoints[0], middleEdgeArcPoint, connectedEdgesEndPoints[1]);
+        var newArc = circle.Arc;
 
         // Recover other edges
-        var otherEdges = parent.Edges().Except(OneD.ConnectedEdges(edge, parent)).Except([edge]);
+        var otherEdges = parent.Edges().Except(connectedEdges).Except([edge]);
 
         // Rebuild the face. Note that the longest wire must be the perimeter and others holes
         var faceWires = Wire.Combine([.. trimmedConnectedEdges, newArc, .. otherEdges]).OrderByDescending(ShapeKey.Length);
         var pendingFace = Face.Make(faceWires[0], faceWires.Skip(1));
 
         // Flip the face to match the original parent
-        if (!parent.Faces()[0].NormalAt().IsNear(pendingFace.NormalAt()))
+        if (!face.Value.NormalAt().IsNear(pendingFace.NormalAt()))
             pendingFace = (Face)(-pendingFace);
 
         return new Sketch([pendingFace]);
