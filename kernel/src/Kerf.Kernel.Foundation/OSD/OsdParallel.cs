@@ -169,6 +169,20 @@ internal static class OsdParallel
     }
 
     /// <summary>
+    /// For tests: runs a parallel loop of <paramref name="count"/> indices on up to <paramref name="degree"/> threads, as
+    /// <see cref="For"/> does, and returns it once it has finished, as a ticket no pool thread has taken would hold it.
+    /// </summary>
+    internal static object RunLoopForTests(int count, int degree, Action<int> body)
+    {
+        var loop = new Loop(0, count, body, degree);
+        loop.Run();
+        return loop;
+    }
+
+    /// <summary>For tests: whether a loop <see cref="RunLoopForTests"/> returned still holds its caller's execution context.</summary>
+    internal static bool LoopHoldsContext(object loop) => ((Loop)loop).HoldsContext;
+
+    /// <summary>
     /// One parallel loop: the indices are taken a chunk at a time by the calling thread and by helpers on the pool's
     /// threads, each helper asking for the next when it starts (so a short loop wakes few threads).
     /// </summary>
@@ -181,8 +195,10 @@ internal static class OsdParallel
         private readonly int _chunk;
         private readonly int _maxHelpers;
 
-        // the caller's, for the helpers: it carries the operation's context and the tests' scopes
-        private readonly ExecutionContext? _context;
+        // the caller's, for the helpers: it carries the operation's context and the tests' scopes. Null once the loop is
+        // over: a ticket no pool thread has taken yet keeps the loop, and the context holds every AsyncLocal of the flow
+        // that started it (a Boolean's history log, and through it its operands and their sources' lineages)
+        private ExecutionContext? _context;
 
         // null once the loop is over
         private Action<int>? _body;
@@ -212,6 +228,9 @@ internal static class OsdParallel
         /// <summary>True once <see cref="Run"/> has finished: a helper has nothing to do for it.</summary>
         internal bool IsOver => Volatile.Read(ref _body) is null;
 
+        /// <summary>For tests: whether the loop still holds its caller's execution context.</summary>
+        internal bool HoldsContext => Volatile.Read(ref _context) is not null;
+
         /// <summary>Runs the loop: returns when every index has been run, or throws what a body threw.</summary>
         internal void Run()
         {
@@ -235,8 +254,10 @@ internal static class OsdParallel
                 }
             }
 
-            // a helper that starts from now on finds nothing to take: it mustn't keep the body's data alive until then
+            // a helper that starts from now on finds nothing to take: it mustn't keep the body's data, or the caller's
+            // execution context, alive until then. The body first, so a helper that finds the context gone finds it gone too
             Volatile.Write(ref _body, null);
+            Volatile.Write(ref _context, null);
             _failure?.Throw();
         }
 
@@ -256,13 +277,14 @@ internal static class OsdParallel
                 return;
             }
 
-            if (_context is null)
+            // read once: Run may clear it meanwhile, and a helper that finds it gone finds the body gone and does nothing
+            if (Volatile.Read(ref _context) is not { } context)
             {
                 HelpInContext();
             }
             else
             {
-                ExecutionContext.Run(_context, static loop => ((Loop)loop!).HelpInContext(), this);
+                ExecutionContext.Run(context, static loop => ((Loop)loop!).HelpInContext(), this);
             }
         }
 
