@@ -341,7 +341,7 @@ public class GalleryTests(ITestOutputHelper output)
         }).ToList();
     }
 
-    // Exact figures are checked to 1e-9 of themselves; those integrated numerically to 1e-8
+    // Each figure is checked to 1e-9 of itself, but where noted
 
     [Fact]
     public void BoxesOnFaces_is_exact() =>
@@ -383,7 +383,7 @@ public class GalleryTests(ITestOutputHelper output)
 
     [Fact]
     public void PegboardHook_is_exact() =>
-        ModelCheck.Solid(output, "pegboard hook", PegboardHook(), solids: 1, volume: Independent.PegboardHook(), relative: 1e-8,
+        ModelCheck.Solid(output, "pegboard hook", PegboardHook(), solids: 1, volume: Independent.PegboardHook(),
                          faces: 31, edges: 80);
 
     // A circle swept square to a helix fills its area times the helix's length. Kerf's is 6e-6 of it short: the
@@ -413,16 +413,17 @@ public class GalleryTests(ITestOutputHelper output)
         Assert.Equal(count, tubes.Count);
         double fillets = 2 * (after - before), expected = Independent.HeatExchangerFillets(count);
         output.WriteLine($"heat exchanger: fillets {fillets:R}, independent {expected:R}");
-        Assert.InRange(fillets, expected * (1 - 1e-8), expected * (1 + 1e-8));
+        Assert.InRange(fillets, expected * (1 - 1e-9), expected * (1 + 1e-9));
         ModelCheck.Solid(output, "heat exchanger", hx, solids: 1, faces: 1190, edges: 2374, min: (-50, -50, -150), max: (50, 50, 150));
     }
 
     // The next have no closed form; build123d's figures come from OCCT. Each is checked for its structure, and Kerf's
-    // volume is written beside OCCT's: the vase (none published), the key cap (OCCT 644.8900473617498; Kerf 645.0537,
-    // 0.025% more), the multi-sketch loft (OCCT 1306.3405290344635; Kerf 1310.1829, 0.29% more: neither the loft
-    // through eleven circles nor its shell is unique, and a cubic spline through the radii, turned and shelled, gives
-    // about 1314), the handle (OCCT 94.77361455046953; Kerf 94.7809, 0.008% more: a multi-section sweep isn't unique
-    // either), the cast bearing unit and the toy truck (none published).
+    // volume is written beside OCCT's: the vase (none published); the key cap (OCCT 644.8900473617498; Kerf 645.0537,
+    // 0.025% more); the multi-sketch loft (OCCT 1306.3405290344635; Kerf 1310.1829, 0.29% more: Kerf's follows
+    // exactly from its own loft's profile and an exact 0.5 shell of it, while the same shell of a smooth profile
+    // through the circles comes to 1318.79 with its ends square to the surface and 1309.98 cut flat, so OCCT's figure
+    // is unexplained); the handle (OCCT 94.77361455046953; Kerf 94.7809, 0.008% more: a multi-section sweep isn't
+    // unique); the cast bearing unit and the toy truck (none published).
 
     [Fact]
     public void Vase_builds() =>
