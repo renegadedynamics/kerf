@@ -159,7 +159,7 @@ Members are PascalCase: `Align.MIN` → `Align.Min`, `Unit.MM` → `Unit.Millime
 | (none: build123d has no constraint solver; a Kerf addition) | `Kerf.Sketching`, a package of its own over Kerf.Modeling: `new ConstrainedSketch(plane)`, its points, lines, circles and arcs drawn roughly with ids, constraints and driving or driven dimensions, then `Solve()`, a `Result<SketchSolution>` whose `Edges()` `MakeFace` and `MakeRegions` take (the guide's section 10) |
 | `project(points, workplane)` | `ProjectPoints(points, workplane)`, returning the points |
 | `make_face(edges)` | `MakeFace(edges)`: one face from one closed loop; a curve given that isn't part of the face (a line across it, a tail, a second loop) throws `ModelingException` with `modeling.curves-left-out`, where build123d keeps the first wire and drops the rest silently (decision 2471). Faces from any set of curves: `MakeRegions` |
-| `full_round` (scipy's Voronoi) | `FullRound`, over a small Delaunay triangulation of its own |
+| `full_round` (scipy's Voronoi) | `FullRound`: the exact circle touching the edge and both neighbours (closed form for lines and arcs, Newton's method from the Voronoi estimate for other curves), where build123d's is the Voronoi estimate itself; refused with `modeling.no-solution` where no such circle fits (kernel decision 11701) |
 | `insert`, `add`, `make_brake_formed`, sheet-metal `thicken` | Not yet ported (builder mode; sheet metal in phase 7) |
 
 ## Import and export

@@ -123,22 +123,27 @@ public class OperationsSketchTests
         var positive = FullRound(trap.Edges().OrderBy(ShapeKey.Length)[0], trap).Value;
         var negative = FullRound(trap.Edges().OrderBy(ShapeKey.Length)[0], trap, invert: true).Value;
         Assert.True(negative.SingleFace().Area < positive.SingleFace().Area);
-        // build123d's (scipy's Voronoi) results
-        Check.AlmostEqual(0.35458548403442275, positive.Area, 5);
-        Check.AlmostEqual(0.3052168041379631, negative.Area, 5);
+        // The exact circle's (FullRoundTests.A_rounded_trapezoids_area_is_exact works them out, decision 11701), where
+        // build123d's, from scipy's Voronoi circle, are 0.35458548403442275 and 0.3052168041379631
+        Check.AlmostEqual(0.3545851493189132, positive.Area, 12);
+        Check.AlmostEqual(0.30477383181531514, negative.Area, 12);
 
         var rect = new Rectangle(34, 10);
         var convexRect = FullRound(rect.Edges().GroupBy(Axis.X).First()[0], rect).Value;
         var concaveRect = FullRound(rect.Edges().GroupBy(Axis.X).First()[0], rect, invert: true).Value;
         Assert.True(convexRect.Area < rect.Area);
         Assert.True(concaveRect.Area < convexRect.Area);
-        Check.AlmostEqual(329.2704811215115, convexRect.Area, 3);
-        Check.AlmostEqual(251.36350580659322, concaveRect.Area, 3);
+        // A semicircle of radius 5 added to or taken from the 29 × 10 left (build123d's 329.2704811215115 and
+        // 251.36350580659322, from its Voronoi circle)
+        Check.AlmostEqual(290 + 12.5 * Math.PI, convexRect.Area, 9);
+        Check.AlmostEqual(290 - 12.5 * Math.PI, concaveRect.Area, 9);
 
         var tri = new Triangle(sideA: 10, sideB: 10, sideC: 10);
         var triRound = FullRound(tri.Edges().OrderBy(Axis.X)[0], tri).Value;
         Assert.True(triRound.Area < tri.Area);
-        Check.AlmostEqual(31.887519392726578, triRound.Area, 3);
+        // The incircle (r² = 25/3) touching the sides at their middles: the triangle of the far corner and the two middles,
+        // and the circle's 240-degree segment beyond them (build123d's 31.887519392726578)
+        Check.AlmostEqual(25 * Math.Sqrt(3) / 4 + 25.0 / 6 * (4 * Math.PI / 3 + Math.Sqrt(3) / 2), triRound.Area, 10);
 
         // Flipping the face
         var flipped = (Face)(-Face.MakeRect(34, 10));
