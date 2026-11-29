@@ -485,7 +485,7 @@ step made it; tracing each of the edge's vertices tells which end is which, howe
 
 A new face, edge or vertex remembers the sub-shapes its operation made it from: a fillet's round the edge it rounded, an
 extrusion's side the profile's edge, a shell's inner wall the wall it was offset from, a Boolean's section edge the face
-of each operand that meet there, a copy what it copies. So a selection can be kept as "the face made from this arc", and
+of each operand that meet there. So a selection can be kept as "the face made from this arc", and
 still finds the face when the sketch is edited and the part rebuilt:
 
 ```csharp
@@ -500,24 +500,42 @@ var from = rounded.ParentsOf(side[0], slot).Value;                         // th
 
 `FacesDerivedFrom`, `EdgesDerivedFrom` and `VerticesDerivedFrom` follow the links through every later step (one
 generation with `directly: true`); `ParentsOf` gives a sub-shape's parents, as sub-shapes of the object named, and can
-be narrowed to one `DerivationKind`: `OfItsKind` (an offset, a far edge, a copy), `OfAnotherKind` (a round from an
+be narrowed to one `DerivationKind`: `OfItsKind` (an offset, a far edge, a far cap), `OfAnotherKind` (a round from an
 edge, a side from a profile edge), `Intersection` (where two operands meet) or `Between` (a fillet's or chamfer's new edge,
 between its new face and the face beside it). A sub-shape a later step keeps or trims
 is the same sub-shape, never one derived from itself. Nothing is guessed from the geometry: where an operation didn't
 say what it made something from (a fillet's new corners, the edge where two of its rounds meet, a shape joined on with no
 record), the answer
-is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list. A moved copy's
-sub-shapes, and the pieces of an edge a step splits, are sub-shapes of their own. Asked of an object that holds the copy
-(a box joined with its copy moved beside it), a round on the copy's edge is the copy's, not derived from the box's edge.
-Asked of an object made before the copy (the box itself), the copy's edge is the box's edge moved, so the round is found,
-and a sketch moved into place and extruded is asked about as the sketch. A pattern's copies, and `Ops.Mirror`'s, are new
-sub-shapes derived from what they copy, so their faces are found "derived from" the source's, and a round on a copy is
-the source edge's, even joined beside it; a move or `part.Mirror(plane)` makes no new sub-shapes, only the same ones
-placed again, so its faces aren't derived from the original's, and joined beside it a round on the copy isn't the
-original's. `ParentsOf` looks one step back, while "derived from" follows the whole chain, so for a round on an
-`Ops.Mirror` or pattern copy, asked of the source, they disagree by definition: `FacesDerivedFrom` finds the round,
-derived from the source's edge through the copy, but `ParentsOf` finds no parent in the source, as the round's parent
-is the copy's edge. Asked about a whole edge a cut later split, a round on either piece is found. An answer is given
+is the failure `modeling.derivation-unrecorded` carrying what might be derived, never a shorter list.
+
+Every kind of copy (a move, `part.Mirror(plane)`, a pattern's copies, `Ops.Mirror`'s) is what it copies placed again,
+never derived from it, and answers alike. **Asked of an object made before the copy** (the box itself), the copy stands
+for its original: the copy's edge is the box's edge placed again, so a round on it is derived from the box's edge, and
+its parent is the box's edge; a sketch moved into place and extruded is asked about as the sketch. **Asked of an object
+that holds the copy** (a box joined with its copy beside it), the copy's sub-shapes are its own: a round on the copy's
+edge is the copy's edge's, not the box's. So no face of a copy is derived from the original's; a copy is found by who
+made it, `FacesMadeBy(box, MadeByIncluding.Copies)`. `ParentsOf` looks one step back, while "derived from" follows the
+whole chain; for a round on a copy, asked of the original, both give the original's edge:
+
+```csharp
+Part box = new Box(10, 10, 10);
+var copies = new Locations(new Point3D(0, 0, 0), new Point3D(30, 0, 0)) * box;
+Part row = box + copies[1];
+// The edges along the front of a part's top, from left to right
+List<Edge> Fronts(Part p) => [.. p.Edges().Where(e => e.Center().Y < -4.9 && e.Center().Z > 4.9).OrderBy(e => e.Center().X)];
+Part rounded = Fillet(row, [Fronts(row)[1]], 1).Value;                   // the copy's
+var round = rounded.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+var ofBox = rounded.FacesDerivedFrom([Fronts(box)[0]], box).Value;      // the round: on the box's edge placed again
+var ofRow = rounded.FacesDerivedFrom([Fronts(row)[0]], row).Value;      // none: in the row, the copy's edge is its own
+var parent = rounded.ParentsOf(round, box).Value;                       // the box's front edge
+```
+
+Where copies are joined over each other, so that one sub-shape is the image of several originals (a box joined with its
+own mirror), every answer names them all, or is `modeling.derivation-ambiguous` where the history doesn't say which
+original came with which copy; never one chosen. A part moved as a whole keeps its original's record, so asked of the
+moved part about what was made from the original, which of the two it was made through isn't kept: ambiguous too.
+
+The pieces of an edge a step splits are sub-shapes of their own. Asked about a whole edge a cut later split, a round on either piece is found. An answer is given
 only where the history proves it: asked about one piece of a face split after something was made from the whole (a
 boss's section circle, a slot cut across the top later), where the same object is given twice, or asked of a part moved
 as a whole about what was made from it unmoved, the answer is `modeling.derivation-ambiguous`, never one chosen. A

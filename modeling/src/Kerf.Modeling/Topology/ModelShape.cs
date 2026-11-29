@@ -238,6 +238,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     private static Lineage LineageOf(ModelShape made, ModelHistory? record, CreditRule rule, HistoryStep step, IEnumerable<Shape>? madeFromGone = null)
     {
         var inputs = HistoryLog.Current?.Inputs ?? [];
+        // A copying step's copy (Ops.Mirror's) is what it copies placed again, as a move places it, so each input is read as
+        // a moved copy of itself, with a move's mark of its own: one rule for every kind of copy (the owner's image rule, 28
+        // November 2026; decision 32716). Its shape is the same, so the record still names its sub-shapes
+        if (rule == CreditRule.CopyAll)
+            inputs = [.. inputs.Select(i => i.AsMovedCopy())];
         var ancestors = ImmutableArray<HistoryStep>.Empty;
         var gaps = ImmutableArray<HistoryStep>.Empty;
         foreach (var input in inputs)
@@ -318,23 +323,23 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     }
 
     /// <summary>
-    /// This object's lineage, for the <paramref name="ordinal"/>th copy made by <paramref name="step"/> (a pattern's): a copy
-    /// of all of it.
+    /// This object, already moved into place as one of a pattern's copies (<see cref="AsMovedCopy"/>), as a copy made by
+    /// <paramref name="step"/>: its sub-shapes keyed and derived as the move keyed them, so it answers as a moved copy does
+    /// (the owner's image rule, 28 November 2026), and made by the pattern, remembering what it copies.
     /// </summary>
-    internal ModelShape CopiedBy(HistoryStep step, int ordinal, ModelShape source)
+    internal ModelShape CopiedBy(HistoryStep step)
     {
         var copy = (ModelShape)MemberwiseClone();
-        // The source's lineage, not this placed one's: a primitive placed is keyed by a move step of its own (AsMovedCopy),
-        // and the copy copies the source's sub-shapes, as it does any other object's, not the placement's
-        copy._lineage = source._lineage is { } lineage ? Lineage.CopyOf(step, lineage, ordinal, source._path) : null;
-        // A pattern's copy has keys of its own, so no refinement
+        copy._lineage = _lineage is { } lineage ? Lineage.CopyOf(step, lineage, _path) : null;
+        // The moves that placed it are the lineage's now (Lineage.CopyOf)
         copy._path = null;
         return copy;
     }
 
     /// <summary>
-    /// This object moved as the caller moves it (<c>Pos * a</c>, <c>Moved</c>, <c>Located</c>): its sub-shapes refined by a
-    /// move's mark of its own, so the copy, used beside the original, is told apart from it (decision 32716, round 4).
+    /// This object moved as the caller moves it (<c>Pos * a</c>, <c>Moved</c>, <c>Located</c>), or copied by a pattern or
+    /// <c>Ops.Mirror</c>: its sub-shapes refined by a move's mark of its own, so the copy, used beside the original, is told
+    /// apart from it, and asked of the original, is its image (decision 32716).
     /// </summary>
     internal ModelShape AsMovedCopy()
     {
@@ -637,8 +642,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// earlier object, this one made from it through any number of later steps (K-26). A face is derived from what its
     /// operation made it from, as that operation's record says: a fillet's round from the edge it rounded, an extrusion's
     /// side from the profile's edge and its caps from the profile's face, a shell's inner wall from the wall it was offset
-    /// from, a mirror's or pattern's copy from what it copies; and from what those were derived from, and so on, unless
-    /// <paramref name="directly"/> asks for one generation only.
+    /// from; and from what those were derived from, and so on, unless <paramref name="directly"/> asks for one generation
+    /// only.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -650,9 +655,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <para>
     /// Nothing is guessed from the geometry: where an operation didn't say what it made a face from (a sweep of curves, a
     /// fillet's new corners, a shape taken in with no record), that face is "derivation unrecorded", and the answer fails,
-    /// carrying it, wherever it might have been derived from the parents. A moved copy's sub-shapes are its own: asked of an
-    /// object holding the copy, they are the copy's; asked of one made before the copy, they are its sub-shapes moved. A
-    /// piece of a split sub-shape is part of the whole. A face is derived
+    /// carrying it, wherever it might have been derived from the parents. A copy (a move, <c>part.Mirror(plane)</c>, a
+    /// pattern's copy, <c>Ops.Mirror</c>'s) is what it copies placed again, never derived from it, and its sub-shapes are
+    /// its own: asked of an object holding the copy, they are the copy's; asked of one made before the copy, they are its
+    /// sub-shapes placed again, images of them, so what was made on the copy is found (the owner's image rule, 28 November
+    /// 2026). A piece of a split sub-shape is part of the whole. A face is derived
     /// from a parent only where that is proved: where a parent asked about might be the one it was made from but isn't
     /// proved to be (it was split after, and the face was made from the whole; or the same object was given twice), the
     /// answer is <see cref="ModelingDiagnostics.DerivationAmbiguous"/>, never one chosen (decision 32716).
@@ -717,7 +724,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
             return Result<ShapeList<Shape>>.Failure(Diagnostic.Error(ModelingDiagnostics.ForeignSelection,
                 $"The {sub.Type.ToString().ToLowerInvariant()} to find the parents of isn't one of this {GetType().Name}'s.").WithShapes(sub));
         var credit = KeysReader()(sub);
-        var derived = Derivations.Of(credit);
+        var derived = credit.Derived;
         if (derived is null)
             return Result<ShapeList<Shape>>.Success(new ShapeList<Shape>([]));
         if (!derived.IsRecorded)
@@ -916,7 +923,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         foreach (var shape in shapes)
         {
             var credit = read(shape.AsShape());
-            if (Derivations.Of(credit) is not { } derived)
+            if (credit.Derived is not { } derived)
                 continue;
             switch (Resolve(derived, [.. MovesSinceMade(credit)], directly))
             {
@@ -985,7 +992,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 // The parent's own parents were moved with it: by its moves when the link was made, then these
                 if (answer != Found.Derived && !oneGeneration)
                     foreach (var parent in derived.Parents)
-                        if (Derivations.Up(parent) is { } up && Resolve(up, [.. since.Select(m => CopyPath.Joined(MovesOf(parent.Key.Normal().Path), m)).Distinct()], oneGeneration) is var further && further != Found.No)
+                        if (parent.Up is { } up && Resolve(up, [.. since.Select(m => CopyPath.Joined(MovesOf(parent.Key.Normal().Path), m)).Distinct()], oneGeneration) is var further && further != Found.No)
                         {
                             answer = Better(answer, further);
                             if (answer == Found.Derived)
