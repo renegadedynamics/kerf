@@ -126,7 +126,13 @@ internal static class EdgeGaps
             // (R + r cos v)(cos u X + sin u Y) + r sin v Z: S_u and S_uu no longer than R + r, the rest than r
             ToroidalSurface to => (Math.Abs(to.MajorRadius) + to.MinorRadius, to.MinorRadius, Math.Abs(to.MajorRadius) + to.MinorRadius, to.MinorRadius, to.MinorRadius),
             // C(u) + v D: S_u and S_uu the basis curve's derivatives, anywhere along it; S_v the unit direction
-            ExtrusionSurface ex when Pieces(Untrimmed(ex.BasisCurve)) is var (_, along) && along.Length > 0
+            // (where the pcurve's u stays within the basis's pieces: past them they bound nothing; a periodic basis repeats
+            // its one period's pieces, whose largest bound every u. A pcurve's poles past the end by its rounding, 1e-12 of
+            // the parameter, as a Boolean's section edge's are, reach the last piece's polynomial so little further that its
+            // derivatives there differ from its bounds by far less than the samples' margin)
+            ExtrusionSurface ex when Pieces(Untrimmed(ex.BasisCurve)) is var (reach, along) && along.Length > 0
+                                     && (Untrimmed(ex.BasisCurve).IsPeriodic || URange(pc, first, last) is var (ulo, uhi)
+                                         && ulo >= reach[0] - 1e-12 * (1 + Math.Abs(reach[0])) && uhi <= reach[^1] + 1e-12 * (1 + Math.Abs(reach[^1])))
                 => (along.Max(x => x[1]), 1.0, along.Max(x => x[0]), 0.0, 0.0),
             // (R + v sin α)(cos u X + sin u Y) + v cos α Z: S_u and S_uu as long as the radius there, no more than at the
             // pcurve's furthest v; S_v of unit length, S_uv of |sin α|, S_vv nothing
@@ -361,6 +367,46 @@ internal static class EdgeGaps
         BSplineCurve2D b => b.Poles.Max(p => Math.Abs(p.Y)),
         _ => double.PositiveInfinity,
     };
+
+    // The range of u a pcurve keeps to: a line's between its ends, a circle's about its centre, a B-spline's within its poles
+    // (whose hull holds it); everything for another kind, which no piece holds
+    private static (double Lo, double Hi) URange(Curve2D pcurve, double first, double last) => pcurve switch
+    {
+        LineCurve2D line => (Math.Min(line.Value(first).X, line.Value(last).X), Math.Max(line.Value(first).X, line.Value(last).X)),
+        CircleCurve2D circle => (circle.Location.X - circle.Radius, circle.Location.X + circle.Radius),
+        BSplineCurve2D b => SpanHull(b, first, last),
+        _ => (double.NegativeInfinity, double.PositiveInfinity),
+    };
+
+    // A B-spline pcurve's u over [first, last], within the hull of the poles of the spans that range meets (each span is
+    // in its own poles' hull, which is tighter than the whole curve's at its ends: an edge's pcurve ending at its surface's
+    // end usually has its last span's poles there too)
+    private static (double Lo, double Hi) SpanHull(BSplineCurve2D b, double first, double last)
+    {
+        if (b.IsPeriodic)
+        {
+            return (b.Poles.Min(p => p.X), b.Poles.Max(p => p.X));
+        }
+
+        IReadOnlyList<double> flat = b.KnotSequence;
+        IReadOnlyList<Point2D> poles = b.Poles;
+        int p = b.Degree, n = poles.Count;
+        double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+        for (int k = p; k < n; k++)
+        {
+            if (!(flat[k + 1] > flat[k]) || flat[k + 1] <= first || flat[k] >= last)
+            {
+                continue;
+            }
+
+            for (int i = k - p; i <= k; i++)
+            {
+                (lo, hi) = (Math.Min(lo, poles[i].X), Math.Max(hi, poles[i].X));
+            }
+        }
+
+        return lo <= hi ? (lo, hi) : (double.NegativeInfinity, double.PositiveInfinity);
+    }
 
     // Bounds on a non-rational B-spline's first and second derivatives over its whole range: the largest of its derivatives'
     // control points (p (P[i+1] − P[i]) / (t[i+p+1] − t[i+1]), and again), whose hull holds them

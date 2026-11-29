@@ -476,4 +476,89 @@ public class TolerantBoundaryDistanceTests
         Assert.True(EdgeGaps.Keeps(side), "the edge's gap wasn't kept for the next measurement");
         return new WeakReference(side.TShape());
     }
+
+    // The unit square on z = 0 whose side at x = 1 is straight in 3D but bulges out in its pcurve, to x = 1 + bulge at its
+    // middle (a degree-2 B-spline), its tolerance saying 1e-7. A plane face without a mesh has its box from its edges'
+    // curves, so its own region stands out of its box by the bulge
+    private static Face Bulging(double bulge)
+    {
+        var builder = new BrepBuilder();
+        var plane = new PlaneSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)));
+        Vertex V(Point3D p)
+        {
+            var v = new Vertex();
+            builder.MakeVertex(ref v, p, 1e-7);
+            return v;
+        }
+
+        Vertex v00 = V(new Point3D(0, 0, 0)), v10 = V(new Point3D(1, 0, 0)), v11 = V(new Point3D(1, 1, 0)), v01 = V(new Point3D(0, 1, 0));
+        var face = new Face();
+        builder.MakeFace(ref face, plane, 1e-7);
+        Edge Make(Curve3D c3, Curve2D c2, double t0, double t1, Vertex va, Vertex vb)
+        {
+            var e = new Edge();
+            builder.MakeEdge(ref e, c3, 1e-7);
+            builder.Add(e, va.Oriented(Orientation.Forward));
+            builder.Add(e, vb.Oriented(Orientation.Reversed));
+            builder.Range(e, t0, t1);
+            builder.UpdateEdge(e, c2, face, 1e-7);
+            return e;
+        }
+
+        Edge Line(Point3D a, Point3D b, Vertex va, Vertex vb) =>
+            Make(new LineCurve3D(a, new Direction3D(b - a)), new LineCurve2D(new Point2D(a.X, a.Y), new Direction2D(b.X - a.X, b.Y - a.Y)), 0, a.DistanceTo(b), va, vb);
+        // x = 1 + 4 bulge t (1 − t) in the pcurve, y = t in both
+        Edge side = Make(new BSplineCurve3D(Array(new Point3D(1, 0, 0), new Point3D(1, 1, 0)), Array(0.0, 1.0), Array(2, 2), 1),
+                         new BSplineCurve2D(Array(new Point2D(1, 0), new Point2D(1 + 2 * bulge, 0.5), new Point2D(1, 1)), Array(0.0, 1.0), Array(3, 3), 2),
+                         0, 1, v10, v11);
+        var wire = new Wire();
+        builder.MakeWire(ref wire);
+        builder.Add(wire, Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0), v00, v10));
+        builder.Add(wire, side);
+        builder.Add(wire, Line(new Point3D(1, 1, 0), new Point3D(0, 1, 0), v11, v01));
+        builder.Add(wire, Line(new Point3D(0, 1, 0), new Point3D(0, 0, 0), v01, v00));
+        wire.Closed(true);
+        builder.Add(face, wire);
+        return face;
+    }
+
+    [Fact]
+    public void A_face_standing_out_of_its_box_is_measured_and_its_gap_counted()
+    {
+        // The re-review of decision 11601: the plate's region reaches x = 1 + 1e-5, its box only x = 1. The other shape is a
+        // wall at x = 1.002, which the region's tip is 0.002 − 1e-5 from, and a vertex 0.002 − 5e-6 above the plate's
+        // middle: nearer than the plate's box is to the wall, so without the faces' boxes' margin the plate and the wall
+        // were set aside by their boxes, their pair never measured and its gap never counted: the distance the vertex's,
+        // 0.001995 with 1e-7
+        const double bulge = 1e-5, apart = 0.002;
+        Face plate = Bulging(bulge);
+        Shape wall = Face.MakeRect(0.5, 1, new Plane(new Point3D(1 + apart, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape other = Compound.Make([wall, (Shape)Vertex.Make(new Point3D(0.5, 0.5, apart - bulge / 2))]);
+        double truth = apart - bulge;
+        foreach ((Shape x, Shape y) in new[] { ((Shape)plate, other), (other, (Shape)plate) })
+        {
+            Result<DistanceResult> measured = MeasureOperations.Distance(x, y);
+            DistanceResult d = measured.Value;
+            Assert.True(measured.Diagnostics.Length > 0 || d.Value - d.Allowance <= truth + 1e-12,
+                        $"{d.Value:E6} with an allowance of {d.Allowance:E3}, unwarned, where the truth is at most {truth}");
+        }
+    }
+
+    [Fact]
+    public void An_extrusion_s_edge_running_past_its_basis_curve_is_not_proved()
+    {
+        // The re-review of decision 11601: an extrusion's bounds are its basis curve's over the curve's own range, and a
+        // pcurve whose u runs past it reaches the surface extrapolated, where they hold nothing: no proof, the tolerance
+        var basis = new BSplineCurve3D(Array(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)), Array(0.0, 1.0), Array(3, 3), 2);
+        var surface = new ExtrusionSurface(basis, new Direction3D(0, 0, 1));
+        var builder = new BrepBuilder();
+        var face = new Face();
+        builder.MakeFace(ref face, surface, 1e-7);
+        Point2D from = new(0.5, 0), to = new(1.5, 1);
+        var edge = new Edge();
+        builder.MakeEdge(ref edge, new BSplineCurve3D(Array(surface.Value(from.X, from.Y), surface.Value(to.X, to.Y)), Array(0.0, 1.0), Array(2, 2), 1), 0.5);
+        builder.Range(edge, 0, 1);
+        builder.UpdateEdge(edge, new BSplineCurve2D(Array(from, to), Array(0.0, 1.0), Array(2, 2), 1), face, 0.5);
+        Assert.Equal(0.5, EdgeGaps.Band(edge, face));
+    }
 }

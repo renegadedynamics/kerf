@@ -93,6 +93,15 @@ internal sealed class DistanceShapeShape
         {
             var box = new Box();
             Bounds.Add(map[i - 1], ref box);
+            // Kerf (decision 11601): a face's box may be made from its edges' curves, enlarged by their tolerances, but its
+            // own region, bounded by its pcurves, can stand out of that by as much as an edge's gap is past its tolerance:
+            // so a face's box is enlarged by Beyond more, as the edges' gaps are looked for, or a pair whose only nearer
+            // points are in that margin would be set aside by its boxes, its gaps never counted
+            if (!box.IsVoid && map[i - 1].Type == ShapeType.Face)
+            {
+                box.Enlarge(box.GetGap() + Beyond);
+            }
+
             sBox[i] = box;
         }
     }
