@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Geometry;
 
@@ -10,11 +11,13 @@ namespace Kerf.Engine.Construction.Surfaces;
 /// through its sections by length rather than by the path's parameter (decision 11801).
 /// </summary>
 /// <remarks>
-/// The curve's range is cut at its C2 breaks, each piece into eight, and each piece's length taken by 10-point
-/// Gauss-Legendre quadrature of the speed |C′|; a length within a piece is the length to the piece's start and the same
-/// quadrature over the rest. On a smooth piece of a cubic a hundredth of its range long that is good to about 1e-15 of the
-/// length, so the length and its derivative, the speed, agree with each other far below any sweep's tolerance. Immutable
-/// once made; it reads the curve, whose evaluation must be safe to share as the sweep's is.
+/// The curve's range is cut at its C2 breaks and each piece into eight, and each piece's length taken by 10-point
+/// Gauss-Legendre quadrature of the speed |C′|; a piece whose two halves, so taken, don't agree with it to about 1e-13 is
+/// halved, and so on, so a speed crowded near one parameter (a rational with a large weight) is followed, while a piece of
+/// an ordinary curve is taken at once. A piece that hasn't agreed after <see cref="MaxDepth"/> halvings, or more than
+/// <see cref="MaxPieces"/> pieces, is refused, never used unconverged. A length within a piece is the length to the piece's
+/// start and the same quadrature over the rest, which is as good there as over the piece. Immutable once made; it reads
+/// the curve, whose evaluation must be safe to share as the sweep's is.
 /// </remarks>
 internal sealed class PathLength
 {
@@ -26,6 +29,15 @@ internal sealed class PathLength
         [0.2955242247147529, 0.2692667193099963, 0.2190863625159820, 0.1494513491505806, 0.0666713443086881];
 
     private const int PiecesPerSpan = 8;
+
+    /// <summary>The most times a piece is halved.</summary>
+    internal const int MaxDepth = 40;
+
+    /// <summary>The most pieces the curve is cut into.</summary>
+    internal const int MaxPieces = 100_000;
+
+    // The agreement asked between a piece and its halves, relative to the piece, and to the whole length beneath that
+    private const double Agreement = 1e-13;
 
     private readonly CurveAdaptorBase _curve;
     private readonly double[] _breaks;
@@ -47,21 +59,51 @@ internal sealed class PathLength
             }
         }
         spans.Add(last);
-        var breaks = new List<double>();
+        var coarse = new List<double>();
         for (int i = 0; i + 1 < spans.Count; i++)
         {
             for (int k = 0; k < PiecesPerSpan; k++)
             {
-                breaks.Add(spans[i] + (spans[i + 1] - spans[i]) * k / PiecesPerSpan);
+                coarse.Add(spans[i] + (spans[i + 1] - spans[i]) * k / PiecesPerSpan);
             }
         }
-        breaks.Add(last);
-        _breaks = [.. breaks];
-        _lengths = new double[_breaks.Length];
-        for (int i = 1; i < _breaks.Length; i++)
+        coarse.Add(last);
+        var wholes = new double[coarse.Count];
+        double estimate = 0;
+        for (int i = 1; i < coarse.Count; i++)
         {
-            _lengths[i] = _lengths[i - 1] + Integral(_breaks[i - 1], _breaks[i]);
+            wholes[i] = Integral(coarse[i - 1], coarse[i]);
+            estimate += wholes[i];
         }
+        var breaks = new List<double> { first };
+        var lengths = new List<double> { 0 };
+        for (int i = 1; i < coarse.Count; i++)
+        {
+            Refine(coarse[i - 1], coarse[i], wholes[i], 0, Agreement * estimate * 1e-2, breaks, lengths);
+        }
+        _breaks = [.. breaks];
+        _lengths = [.. lengths];
+    }
+
+    // The piece [a, b], whose quadrature is whole, as one piece where its halves agree with it, otherwise halved
+    private void Refine(double a, double b, double whole, int depth, double floor, List<double> breaks, List<double> lengths)
+    {
+        double middle = (a + b) / 2;
+        double left = Integral(a, middle), right = Integral(middle, b);
+        double halves = left + right;
+        if (Math.Abs(halves - whole) <= Agreement * Math.Abs(halves) + floor)
+        {
+            breaks.Add(b);
+            lengths.Add(lengths[^1] + halves);
+            return;
+        }
+        if (depth >= MaxDepth || breaks.Count >= MaxPieces || !(middle > a && middle < b))
+        {
+            throw new ConstructionErrorException(
+                "The path's length couldn't be measured to 1e-13: its speed varies too sharply along it to follow.");
+        }
+        Refine(a, middle, left, depth + 1, floor, breaks, lengths);
+        Refine(middle, b, right, depth + 1, floor, breaks, lengths);
     }
 
     /// <summary>The curve's parameter at the start.</summary>
