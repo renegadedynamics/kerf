@@ -88,7 +88,7 @@ public class SearchCreditTests(ITestOutputHelper output)
                 continue;
             }
 
-            foreach (double limit in new[] { truth * (1 + 1e-6) + 1e-9, truth * 1.5 + 0.01 })
+            foreach (double limit in new[] { truth * (1 + 1e-6) + 1e-9, truth * 1.5 + 0.01, truth + 0.5 })
             {
                 PairNearest.Outcome outcome = PairNearest.Search(a, b, limit, Tolerance, 0);
                 double floor = outcome.Proven ? PairNearest.FloorOf(outcome, Tolerance) : outcome.Lower;

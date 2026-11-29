@@ -202,14 +202,35 @@ internal static class SearchCreditCases
              return c.Translated(new Vector3D(r * Math.Cos(v) * Math.Cos(u), r * Math.Cos(v) * Math.Sin(u), r * Math.Sin(v)));
          }));
 
-    private static (Func<Shape>, Reference) Ring(Frame f, double big, double small) =>
-        (() => Solid.MakeTorus(big, small, f.Plane),
+    // A torus, turned through `turn` degrees about its axis and its tube from `from` to `to` degrees; only its torus patch
+    private static (Func<Shape>, Reference) Ring(Frame f, double big, double small, double turn = 360, double from = 0, double to = 360) =>
+        (() => Solid.MakeTorus(big, small, f.Plane, from, to, turn),
          Reference.Of((s, t) =>
          {
-             double u = 2 * Math.PI * s, v = 2 * Math.PI * t;
+             double u = turn * Math.PI / 180 * s, v = (from + (to - from) * t) * Math.PI / 180;
              double rho = big + small * Math.Cos(v);
              return f.At(rho * Math.Cos(u), rho * Math.Sin(u), small * Math.Sin(v));
          }));
+
+    // A shape's one face of a kind, with the shape's first patch (its side)
+    private static (Func<Shape>, Reference) FaceOf((Func<Shape> Make, Reference Ref) shape, GeomType kind) =>
+        (() => shape.Make().Faces().First(f => f.GeomType == kind), new Reference([shape.Ref.Patches[0]]));
+
+    // A cylinder's side, radius 1 about z from 0 to 3, with the window x ≥ 0.5, y ≥ 0.05, z in [1, 2] cut out by a box:
+    // angles from asin 0.05 to 60° are gone between those heights
+    private static (Func<Shape>, Reference) Windowed()
+    {
+        double t1 = Math.Asin(0.05), t2 = Math.PI / 3;
+        Point3D P(double a, double z) => new(Math.Cos(a), Math.Sin(a), z);
+        return (() => (Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, new Plane(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))
+                    .Faces().First(f => f.GeomType == GeomType.Cylinder),
+                Reference.Of((s, t) => P(t2 + (t1 + 2 * Math.PI - t2) * s, 3 * t), (s, t) => P(t1 + (t2 - t1) * s, t), (s, t) => P(t1 + (t2 - t1) * s, 2 + t)));
+    }
+
+    // A patch facing the cylinder's side at x ≈ 1.04, its nearest point by y = 0.04, short of the window's edge at 0.05
+    private static Point3D[][] Facing() =>
+        [.. Enumerable.Range(0, 3).Select(i => Enumerable.Range(0, 3).Select(j =>
+            new Point3D(i == 1 && j == 1 ? 1.0 : 1.08, -0.26 + 0.3 * i, 1.2 + 0.3 * j)).ToArray())];
 
     // A Bézier patch by its control grid, evaluated by de Casteljau's algorithm
     private static (Func<Shape>, Reference) Patch(Point3D[][] grid) =>
@@ -304,6 +325,19 @@ internal static class SearchCreditCases
             // nearest pairs are off the middle, at x = ±√0.7, and a box over the middle isn't convex: the case a bound
             // that left out the distance's second derivative gets wrong
             Case("saddle-cylinder", Patch(Saddle()), Cone(Frame.Of(new Point3D(0, -2, 1.2), North, East), 0.5, 0.5, 4), Math.Sqrt(0.95) - 0.5),
+            // The review of feature/search-credit: a whole sphere round a torus face (either way round, and part turned), and
+            // a small ball on the axis of a torus face cut in v. The sphere's closed form isn't proved there (the torus is
+            // inside the ball; the centre is on the axis, its extrema not worked out), and its unproved figure, the limit
+            // less the tolerance, was taken as a floor when combined with the core's search
+            Case("sphere round a torus", FaceOf(Ball(new Point3D(0.3, 0.2, 0.5), 2), GeomType.Sphere), FaceOf(Ring(flat, 1, 0.3), GeomType.Torus)),
+            Case("torus in a sphere", FaceOf(Ring(flat, 1, 0.3), GeomType.Torus), FaceOf(Ball(new Point3D(0.3, 0.2, 0.5), 2), GeomType.Sphere)),
+            Case("sphere round a part torus", FaceOf(Ball(new Point3D(0.3, 0.2, 0.5), 2), GeomType.Sphere),
+                 FaceOf(Ring(Frame.Of(Point3D.Origin, Up, new Vector3D(-1, -0.2, 0)), 1, 0.3, turn: 120), GeomType.Torus)),
+            Case("ball on a cut torus's axis", FaceOf(Ball(new Point3D(0, 0, 0.1), 0.2), GeomType.Sphere),
+                 FaceOf(Ring(flat, 1, 0.4, from: -120, to: 120), GeomType.Torus)),
+            // A cylinder's side with a window cut out of it (x ≥ 0.5, y ≥ 0.05, z from 1 to 2) and a patch facing it whose
+            // nearest pair is inside the side just short of the window's edge: boxes there straddle the trim
+            Case("patch by a cylinder's window", Windowed(), Patch(Facing())),
             // Edges and vertices against them
             Case("bezier edge-bezier face", Bezier(new Point3D(0, 1, 1.6), new Point3D(1.5, 2, 0.3), new Point3D(3, 1.5, 1.4), new Point3D(4, 3, 1.2)), Patch(Wavy(0, 0, 0, 0.5))),
             Case("circle-torus", Circle(Frame.Of(new Point3D(0, 0, 0.47), Up, East), 1.5), Ring(flat, 1.5, 0.4), 0.07),

@@ -114,8 +114,8 @@ public class HelicoidPairTests
         {
             PairNearest.Outcome outcome = PairNearest.Search(ruled, plate, limit, Tolerance, 0);
             Assert.True(outcome.Proven);
-            Assert.False(double.IsNaN(outcome.Floor));
-            Assert.True(outcome.Floor >= limit - PairNearest.Share * limit - Tolerance, $"limit {limit}: proved no nearer than {outcome.Floor}");
+            double floor = PairNearest.FloorOf(outcome, Tolerance);
+            Assert.True(floor >= limit - PairNearest.Share * limit - Tolerance, $"limit {limit}: proved no nearer than {floor}");
         }
     }
 

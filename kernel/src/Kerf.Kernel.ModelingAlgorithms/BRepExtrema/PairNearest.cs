@@ -57,14 +57,41 @@ internal static partial class PairNearest
     /// pcurves aren't added for this pair (decision 11601).
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
-                                            bool CoversB = false, double Floor = double.NaN, bool Whole = false);
+                                            bool CoversB = false, Bound Floor = default, bool Whole = false);
+
+    /// <summary>
+    /// What an outcome proves no pair inside both shapes nearer than (decision 11901, as its review amended): a bound, or
+    /// none. Its figure is read only through <see cref="Read"/>, which gives nothing for an outcome that isn't proven, so
+    /// no figure a search couldn't settle reaches the proved floor, alone or combined with another outcome's.
+    /// </summary>
+    internal readonly struct Bound
+    {
+        private readonly double _at;
+        private readonly bool _known;
+
+        private Bound(double at) => (_at, _known) = (Math.Max(0, at), true);
+
+        /// <summary>No bound: a proven outcome's share then stands.</summary>
+        public static Bound None => default;
+
+        /// <summary>A bound below the distance of every pair inside both shapes that could be the nearest; NaN is none.</summary>
+        public static Bound Of(double at) => double.IsNaN(at) ? default : new Bound(at);
+
+        /// <summary>
+        /// The floor a proven outcome proves: its bound, or where it shows none its distance less the search's share
+        /// (decision 10703); NaN for an outcome that isn't proven, whatever its bound says.
+        /// </summary>
+        public static double Read(in Outcome outcome, double tolerance) =>
+            !outcome.Proven ? double.NaN
+            : outcome.Floor._known ? outcome.Floor._at
+            : outcome.Distance - Math.Max(tolerance, Share * outcome.Distance);
+    }
 
     /// <summary>
     /// The floor a proven outcome proves (decision 11901): its own, or, where it shows none, its distance less the search's
     /// share (decision 10703).
     /// </summary>
-    internal static double FloorOf(in Outcome outcome, double tolerance) =>
-        double.IsNaN(outcome.Floor) ? outcome.Distance - Math.Max(tolerance, Share * outcome.Distance) : outcome.Floor;
+    internal static double FloorOf(in Outcome outcome, double tolerance) => Bound.Read(outcome, tolerance);
 
     /// <summary>
     /// Two edges' curves searched over both their parameters, without the closed forms first (decision 11902): for two
@@ -81,7 +108,7 @@ internal static partial class PairNearest
         var search = new State(ea, eb, limit, tolerance);
         search.Run();
         return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: search.Floor);
+                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor));
     }
 
     // The most boxes a point's search along an edge divides its run into
@@ -269,7 +296,7 @@ internal static partial class PairNearest
             // A degenerate edge (a pole's) is a point, its vertex, measured already
             if ((a.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(a))) || (b.Type == ShapeType.Edge && Tool.Degenerated(ShapeCasts.Edge(b))))
             {
-                return new Outcome(null, null, limit, true, limit, Floor: limit - tolerance);
+                return new Outcome(null, null, limit, true, limit, Floor: Bound.Of(limit - tolerance));
             }
 
             if (Element.Of(a) is not { } ea || Element.Of(b) is not { } eb)
@@ -346,14 +373,14 @@ internal static partial class PairNearest
             search = new State(pa, pb, limit, tolerance, realise, planar: true, apart: apart);
             search.Run();
             return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                               Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: search.Floor);
+                               Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor));
         }
 
         search = new State(ea, eb, limit, tolerance);
 
         search.Run();
         return new Outcome(search.FoundA, search.FoundB, search.Best, search.Unsettled >= search.Best - search.Proof,
-                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: search.Floor);
+                           Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor));
     }
 
     // One of the pair: an edge's curve or a face's surface over its parameters, the bounds on its derivatives, and for an
@@ -741,6 +768,68 @@ internal static partial class PairNearest
             return Classify(cu, cv);
         }
 
+        // Decision 11901, as its review amended: whether a box of the face's parameters is wholly outside it, known without
+        // the search's limit: no piece of any edge's pcurve meets the box (each piece's box from its curve's bounds, the
+        // poles' hull for a B-spline), so the box is wholly in or wholly out, and its centre says which. A face whose
+        // pcurves can't all be had isn't decided
+        public bool WhollyOut(double u0, double u1, double v0, double v1, double cu, double cv)
+        {
+            if (!IsFace || (_trims ??= Trims()) is not { } trims)
+            {
+                return false;
+            }
+
+            foreach (var (a0, a1, b0, b1) in trims)
+            {
+                if (a0 <= u1 && a1 >= u0 && b0 <= v1 && b1 >= v0)
+                {
+                    return false;
+                }
+            }
+
+            return Side(u0, u1, v0, v1, cu, cv) == Containment.Out;
+        }
+
+        private List<(double U0, double U1, double V0, double V1)>? _trims;
+        private bool _noTrims;
+
+        // The boxes of the face's pcurves, each edge's in sixteen pieces, enlarged by a little more than their rounding;
+        // null where an edge has no pcurve on the face
+        private List<(double U0, double U1, double V0, double V1)>? Trims()
+        {
+            if (_noTrims)
+            {
+                return null;
+            }
+
+            var trims = new List<(double, double, double, double)>();
+            foreach (Edge edge in Face.Explore<Edge>())
+            {
+                if (Tool.CurveOnSurface(edge, Face, out double first, out double last) is not { } curve)
+                {
+                    _noTrims = true;
+                    return null;
+                }
+
+                for (int i = 0; i < 16; i++)
+                {
+                    var box = new Kerf.Engine.Geometry.Bounds.Box2d();
+                    Kerf.Engine.Geometry.Bounds.Add2dCurve.Add(curve, first + (last - first) * i / 16, first + (last - first) * (i + 1) / 16, 0, ref box);
+                    if (box.IsVoid)
+                    {
+                        _noTrims = true;
+                        return null;
+                    }
+
+                    box.Get(out double a0, out double b0, out double a1, out double b1);
+                    double slack = 1e-9 * (1 + Math.Abs(a0) + Math.Abs(a1) + Math.Abs(b0) + Math.Abs(b1));
+                    trims.Add((a0 - slack, a1 + slack, b0 - slack, b1 + slack));
+                }
+            }
+
+            return trims;
+        }
+
         public bool KnownOut(double u0, double u1, double v0, double v1)
         {
             foreach (var (u, v, state) in _classified)
@@ -1047,9 +1136,11 @@ internal static partial class PairNearest
                     continue;
                 }
 
-                // All of the pair nearer than Best: neither box holds a boundary point, so each is wholly inside or outside
+                // A box wholly outside its face holds no point of it: known from the face's pcurves, not from the limit, so the
+                // floor needs nothing of the limit (decision 11901, as its review amended). It was the limit's contract that
+                // let any box whose pairs are all nearer than the nearest found be taken as wholly in or out
                 if (_shift == 0 && far < Best
-                    && (a.Side(ba.U0, ba.U1, ba.V0, ba.V1, ba.CU, ba.CV) == Containment.Out || b.Side(bb.U0, bb.U1, bb.V0, bb.V1, bb.CU, bb.CV) == Containment.Out))
+                    && (a.WhollyOut(ba.U0, ba.U1, ba.V0, ba.V1, ba.CU, ba.CV) || b.WhollyOut(bb.U0, bb.U1, bb.V0, bb.V1, bb.CU, bb.CV)))
                 {
                     continue;
                 }
@@ -1663,8 +1754,8 @@ internal static partial class PairNearest
             // share (decision 11902)
             double floor = near.Proven ? Math.Max(0, (near.Nearest?.Distance ?? limit + r) - tolerance - r) : lower;
             // A whole sphere's every point is r from its centre: its seam and poles are covered as its inside is
-            return sphereFirst ? new Outcome(onSphere, onOther, best, proven, lower, CoversA: proven, Floor: floor)
-                               : new Outcome(onOther, onSphere, best, proven, lower, CoversB: proven, Floor: floor);
+            return sphereFirst ? new Outcome(onSphere, onOther, best, proven, lower, CoversA: proven, Floor: proven ? Bound.Of(floor) : Bound.None)
+                               : new Outcome(onOther, onSphere, best, proven, lower, CoversB: proven, Floor: proven ? Bound.Of(floor) : Bound.None);
         }
 
         // Whether every point of the edge is at least reach from p, by branch and bound along it: a box of its run is no
@@ -1859,8 +1950,8 @@ internal static partial class PairNearest
 
             // What the boxes were proved no nearer than (decision 11901)
             double floor = Math.Max(0, Math.Min(setAside, unsettled));
-            return planeFirst ? new Outcome(onPlane, onOther, best, true, best, Floor: floor)
-                              : new Outcome(onOther, onPlane, best, true, best, Floor: floor);
+            return planeFirst ? new Outcome(onPlane, onOther, best, true, best, Floor: Bound.Of(floor))
+                              : new Outcome(onOther, onPlane, best, true, best, Floor: Bound.Of(floor));
         }
 
         // The point of the other shape where its height over the plane is least in size, by Newton's method from (u, v)
