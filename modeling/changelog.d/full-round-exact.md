@@ -12,3 +12,7 @@
   the area 290 + 12.5π, where it was 5.7e-4 more, and hollowed 290 − 12.5π, where it was 0.63 more; the buffer stand has
   26 faces and 64 edges, where it had 28 and 72. `voronoiPointCount` only seeds Newton's method for curves that aren't
   lines or arcs; the circle doesn't depend on it. The public API is unchanged.
+  A neighbour touched within the modelling tolerance of its far end is replaced by the arc whole; a curve's end the
+  circle passes through at an angle isn't touched; a hole the round would cut away is refused; the face made is checked
+  (valid, within the original, outside the circle when hollowed) and no kernel exception escapes the result; the
+  parent's other faces are kept.
