@@ -6,3 +6,7 @@
   (decision 11403); every other searched pair kept up to a thousandth of its distance. Values, solutions and warnings
   are unchanged; allowances only shrink. The share stays where a search shows no bound: where the other shape is a cone
   and the search runs along a core (its bound there is first order), the floor stays near the share.
+- A credited allowance comes only from a search that proved its pair (decision 11905): a whole sphere's closed form
+  that couldn't settle, combined with another search, no longer lends its unproved figure; and a search no longer
+  leans on the distance found so far to take a box as outside a trimmed face, which it now reads from the face's
+  pcurves. Values and warnings are unchanged.
