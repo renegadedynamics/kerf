@@ -292,6 +292,45 @@ public class OSD_ParallelAdditionsTest
         }
     }
 
+    private static readonly AsyncLocal<object?> Held = new();
+
+    // A finished loop keeps nothing of the flow that started it (decision 11406's round 3). A request for a helper that no
+    // pool thread took before the loop ended stays queued, holding the loop; the loop held the caller's execution context,
+    // and with it every AsyncLocal of that flow: an operation's history log, and through it its operands and their sources'
+    // lineages, kept alive by a ticket left in the pool's queue. Here the finished loop is held as such a ticket holds it,
+    // with nothing else left of the flow, so no timing decides the outcome
+    [Fact]
+    public void A_finished_loop_holds_no_execution_context_and_keeps_nothing_of_its_flow_alive()
+    {
+        var (loop, inputs) = RunInAFlowOfItsOwn();
+        Assert.False(OsdParallel.LoopHoldsContext(loop));
+        for (int i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(inputs.IsAlive, "the finished loop keeps its flow's AsyncLocal value alive");
+        Assert.Null(Held.Value);
+        GC.KeepAlive(loop);
+    }
+
+    // A loop of more indices than one thread takes, so it has helpers and captures the context, run in a flow of its own
+    // whose AsyncLocal holds an object nothing else refers to; the flow is gone when this returns
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (object Loop, WeakReference Inputs) RunInAFlowOfItsOwn()
+    {
+        var made = new System.Runtime.CompilerServices.StrongBox<(object? Loop, WeakReference? Inputs)>();
+        ExecutionContext.Run(ExecutionContext.Capture()!, static state =>
+        {
+            var box = (System.Runtime.CompilerServices.StrongBox<(object? Loop, WeakReference? Inputs)>)state!;
+            object held = new byte[1024];
+            Held.Value = held;
+            box.Value = (OsdParallel.RunLoopForTests(100_000, 4, static _ => { }), new WeakReference(held));
+        }, made);
+        return (made.Value.Loop!, made.Value.Inputs!);
+    }
+
     [Fact]
     public void A_failing_loop_leaves_what_it_has_not_taken_and_waits_for_what_is_running()
     {

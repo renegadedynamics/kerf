@@ -514,13 +514,16 @@ and a sketch moved into place and extruded is asked about as the sketch. A patte
 sub-shapes derived from what they copy, so their faces are found "derived from" the source's, and a round on a copy is
 the source edge's, even joined beside it; a move or `part.Mirror(plane)` makes no new sub-shapes, only the same ones
 placed again, so its faces aren't derived from the original's, and joined beside it a round on the copy isn't the
-original's. Asked about a
-whole edge a cut later split, a round on either piece is found. An answer is given only where the history proves it: asked
-about one piece of a face split after something was made from the whole (a boss's section circle, a slot cut across the
-top later), where the same object is given twice, or asked of a part moved as a whole about what was made from it
-unmoved, the answer is `modeling.derivation-ambiguous`, never one chosen. A sketch made by
-`MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived from this edge
-of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of each section.
+original's. `ParentsOf` looks one step back, while "derived from" follows the whole chain, so for a round on an
+`Ops.Mirror` or pattern copy, asked of the source, they disagree by definition: `FacesDerivedFrom` finds the round,
+derived from the source's edge through the copy, but `ParentsOf` finds no parent in the source, as the round's parent
+is the copy's edge. Asked about a whole edge a cut later split, a round on either piece is found. An answer is given
+only where the history proves it: asked about one piece of a face split after something was made from the whole (a
+boss's section circle, a slot cut across the top later), where the same object is given twice, or asked of a part moved
+as a whole about what was made from it unmoved, the answer is `modeling.derivation-ambiguous`, never one chosen. A
+sketch made by `MakeFace` or `MakeRegions` is a step of its own, all of it its own and derived from nothing, so "derived
+from this edge of the sketch" can be asked of whatever is made from it; a `Loft`'s sides are derived from one edge of
+each section.
 
 ### Selectors from a pick
 
