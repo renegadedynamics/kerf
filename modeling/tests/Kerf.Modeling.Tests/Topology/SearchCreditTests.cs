@@ -1,0 +1,150 @@
+// Kernel decisions 11901 to 11903: every distance search is credited with the bound it proves, not the share of decision
+// 10703. A credited allowance must still cover the truth: checked here against references worked out without the kernel
+// (SearchCreditCases), for the whole distance and, where a credit too generous could hide behind a value that is right
+// anyway, for each search's own floor.
+namespace Kerf.Modeling.Tests.Topology;
+
+using Kerf.Engine.Measurement.Distance;
+using Kerf.Measurement;
+using Kerf.Modeling;
+using Xunit.Abstractions;
+
+public class SearchCreditTests(ITestOutputHelper output)
+{
+    private const double Tolerance = 1e-7;
+
+    public static TheoryData<string> Names => [.. SearchCreditCases.All.Select(c => c.Name)];
+
+    // The reference's own rounding: its points are as exact as doubles at their coordinates
+    private static double Slack(CreditCase c) => 1e-12 + 1e-14 * (c.Name.EndsWith(" far", StringComparison.Ordinal) ? 2e4 : 0);
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void A_distance_s_allowance_covers_the_truth(string name)
+    {
+        CreditCase c = SearchCreditCases.All.Single(x => x.Name == name);
+        double truth = c.Truth();
+        Result<DistanceResult> measured = MeasureOperations.Distance(c.A(), c.B());
+        Assert.True(measured.IsSuccess);
+        DistanceResult d = measured.Value;
+        output.WriteLine($"{name}: value {d.Value:R}, truth {truth:R}, allowance {d.Allowance:G3}, warnings {measured.Diagnostics.Length}");
+        // The value is a pair of the shapes' points, so no nearer than the truth (the reference's refinement is as exact
+        // as its doubles); and the allowance is what was proved, so the truth is no nearer than the value less it
+        Assert.True(d.Value >= truth - 1e-9, $"{name}: the value {d.Value:R} is below the truth {truth:R}");
+        Assert.True(d.Value - d.Allowance <= truth + Slack(c), $"{name}: {d.Value:R} less {d.Allowance:G3} is above the truth {truth:R}");
+        foreach (Diagnostic warning in measured.Diagnostics)
+        {
+            output.WriteLine($"  {warning.Code}: {warning.Message}");
+        }
+    }
+
+    // A pair of single faces, edges or vertices taken from a case's shapes, with their references' patches: a solid of one
+    // face is its face; a cylinder's or cone's its side (the first patch of its reference)
+    private static IEnumerable<(Shape A, Shape B, Reference RefA, Reference RefB, string Name)> Pairs()
+    {
+        foreach (CreditCase c in SearchCreditCases.All)
+        {
+            if (One(c.A(), c.RefA) is { } a && One(c.B(), c.RefB) is { } b)
+            {
+                yield return (a.Shape, b.Shape, a.Ref, b.Ref, c.Name);
+            }
+        }
+
+        static (Shape Shape, Reference Ref)? One(Shape s, Reference r)
+        {
+            if (s.Type == ShapeType.Solid)
+            {
+                var faces = s.Faces();
+                var sides = faces.Count == 1 ? faces : [.. faces.Where(f => f.GeomType is GeomType.Cylinder or GeomType.Cone)];
+                return sides.Count == 1 ? ((Shape)sides[0], new Reference([r.Patches[0]])) : null;
+            }
+
+            return s.Type is ShapeType.Face or ShapeType.Edge ? (s, r) : null;
+        }
+    }
+
+    // Whether the reference's nearest pair is inside both patches (a curve's parameter or a patch's two), away from where a
+    // boundary pair, measured apart, would hold it
+    private static bool Inside(double[] at, Shape a, Shape b)
+    {
+        static bool In(double x) => x > 1e-4 && x < 1 - 1e-4;
+        bool insideA = a.Type == ShapeType.Edge ? In(at[0]) : In(at[0]) && In(at[1]);
+        bool insideB = b.Type == ShapeType.Edge ? In(at[2]) : In(at[2]) && In(at[3]);
+        return insideA && insideB;
+    }
+
+    [Fact]
+    public void A_search_s_floor_is_no_further_than_the_pair_it_bounds()
+    {
+        // Decision 11901: a search's floor bounds every pair inside both shapes, whatever its limit. Where the pair's
+        // nearest is inside both, the floor must be no further than it: the check a credit too generous fails, which the
+        // distance's own value, right anyway, wouldn't show
+        int checkedPairs = 0;
+        foreach (var (a, b, refA, refB, name) in Pairs())
+        {
+            var (truth, at) = Reference.Nearest(refA, refB);
+            if (!Inside(at, a, b) || truth < 1e-6)
+            {
+                continue;
+            }
+
+            foreach (double limit in new[] { truth * (1 + 1e-6) + 1e-9, truth * 1.5 + 0.01 })
+            {
+                PairNearest.Outcome outcome = PairNearest.Search(a, b, limit, Tolerance, 0);
+                double floor = outcome.Proven ? PairNearest.FloorOf(outcome, Tolerance) : outcome.Lower;
+                output.WriteLine($"{name} (limit {limit:G6}): truth {truth:R}, floor {floor:R}, below by {truth - floor:G3}, proven {outcome.Proven}");
+                Assert.True(floor <= truth + 1e-12, $"{name}: the search's floor {floor:R} is above the pair's distance {truth:R}");
+            }
+
+            checkedPairs++;
+        }
+
+        Assert.True(checkedPairs >= 8, $"only {checkedPairs} pairs had their nearest inside both");
+    }
+
+    [Theory]
+    [InlineData(0.4, 0.1, 0.6)]
+    [InlineData(0.5, 0.3, 0.2)]
+    [InlineData(1.0, 0.05, 0.4)]
+    public void A_point_s_search_along_a_curve_proves_no_further_than_the_curve_is(double x, double y, double z)
+    {
+        // Decision 11902: a vertex against an edge that is no line or circle, OCCT's sampled extrema refined, is searched
+        // along the edge; its floor is no further than the curve's nearest point, and within the tolerance of it
+        Point3D[] poles = [new(-1, 0, 0), new(0, 0.4, 0.3), new(1, -0.2, 0.1), new(2, 0.5, 0)];
+        Edge edge = Edge.MakeBezier(poles);
+        var point = new Point3D(x, y, z);
+        double truth = Reference.Distance(Reference.Of((_, _) => point), Reference.Of((s, _) => Casteljau(poles, s)));
+        var found = PairNearest.PointFloor(point, edge, truth + 1e-3, Tolerance);
+        Assert.NotNull(found);
+        output.WriteLine($"({x}, {y}, {z}): truth {truth:R}, floor {found.Value.Floor:R}, found {found.Value.Distance:R}");
+        Assert.True(found.Value.Floor <= truth + 1e-12, $"the floor {found.Value.Floor:R} is above the truth {truth:R}");
+        Assert.True(truth - found.Value.Floor <= 2 * Tolerance, $"the floor {found.Value.Floor:R} is more than the tolerance below {truth:R}");
+        Assert.Equal(truth, found.Value.Distance, 10);
+    }
+
+    [Fact]
+    public void A_distance_proved_to_its_tolerance_says_so()
+    {
+        // Two Bézier patches facing each other, their nearest pair inside both: proved to within a few times the tolerance,
+        // where the share gave a thousandth of the distance (decision 11903's tightening)
+        CreditCase c = SearchCreditCases.All.Single(x => x.Name == "bezier-bezier");
+        DistanceResult d = MeasureOperations.Distance(c.A(), c.B()).Value;
+        Assert.InRange(d.Allowance, 0, 1e-6);
+        Assert.True(d.Allowance < 1e-3 * d.Value / 10, $"the allowance {d.Allowance:G3} is the share's of {d.Value:G6}");
+    }
+
+    private static Point3D Casteljau(Point3D[] poles, double t)
+    {
+        var work = (Point3D[])poles.Clone();
+        for (int k = work.Length - 1; k > 0; k--)
+        {
+            for (int i = 0; i < k; i++)
+            {
+                work[i] = new Point3D(work[i].X + (work[i + 1].X - work[i].X) * t, work[i].Y + (work[i + 1].Y - work[i].Y) * t,
+                                      work[i].Z + (work[i + 1].Z - work[i].Z) * t);
+            }
+        }
+
+        return work[0];
+    }
+}
