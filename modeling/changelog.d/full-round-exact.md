@@ -16,3 +16,8 @@
   circle passes through at an angle isn't touched; a hole the round would cut away is refused; the face made is checked
   (valid, within the original, outside the circle when hollowed) and no kernel exception escapes the result; the
   parent's other faces are kept.
+  A hollow that clears the face's far side by more than the tolerance is made at any size; a curved neighbour's touch is
+  found as the foot of the normal on its curve and measured off the edge as a line's is; near a neighbour's far end the
+  tolerance is the modelling tolerance or the length the kernel resolves along that curve, whichever is larger; a round
+  on a hole's wire refuses a hole it would cut away; an edge at a corner another face shares is rounded, and one two
+  faces share is refused.
