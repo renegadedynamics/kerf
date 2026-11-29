@@ -701,27 +701,12 @@ internal abstract class LocationLaw : Transient
     internal void InternalD0(double abcissa, ref Shape w)
     {
         double u = 0;
-        Matrix3x3 m = new();
-        Vector3D v = new();
 
         Parameter(abcissa, out int ind, ref u);
         if (ind != 0)
         {
             // Positionement
-            _laws!.Value(ind).D0(u, ref m, ref v);
-            Transform3D fila = new();
-            fila = fila.WithValues(m[1, 1],
-                           m[1, 2],
-                           m[1, 3],
-                           v.X,
-                           m[2, 1],
-                           m[2, 2],
-                           m[2, 3],
-                           v.Y,
-                           m[3, 1],
-                           m[3, 2],
-                           m[3, 3],
-                           v.Z);
+            Transform3D fila = Frame(ind, u);
             // TopLoc_Location Loc(fila);
             // W.Location(Loc.Multiplied(W.Location()));
             w = new Transform(w, fila, true).InternalShape(); // copy
@@ -737,6 +722,46 @@ internal abstract class LocationLaw : Transient
     // function : Abscissa
     // purpose  : Calculate the abscissa of a point
     //=======================================================================
+
+    /// <summary>The law's frame at <paramref name="param"/> on the law of rank <paramref name="index"/>, as a transformation
+    /// from the frame to the path's space.</summary>
+    public Transform3D Frame(int index, double param)
+    {
+        Matrix3x3 m = new();
+        Vector3D v = new();
+        _laws!.Value(index).D0(param, ref m, ref v);
+        return new Transform3D().WithValues(m[1, 1], m[1, 2], m[1, 3], v.X,
+                                            m[2, 1], m[2, 2], m[2, 3], v.Y,
+                                            m[3, 1], m[3, 2], m[3, 3], v.Z);
+    }
+
+    /// <summary>
+    /// The parameter of an evolving section law that a sweep along this path pairs with <paramref name="param"/> on the law
+    /// of rank <paramref name="index"/> (decision 11801).
+    /// </summary>
+    /// <remarks>
+    /// BRepFill_Sweep gives each edge of the path the stretch of the section law between the edge's curvilinear bounds,
+    /// and runs through that stretch in proportion to the edge's own parameter, not its length. OCCT places the sections
+    /// at their true abscissa, so along a path whose parameter isn't proportional to its length (a spline, an ellipse) the
+    /// sweep reached each section's place showing a blend of it and its neighbours, and missed the sections between the
+    /// ends: by 2.2e-3 in build123d's handle, 22 times the sweep's tolerance, and nothing said so. A section placed at this
+    /// parameter is the one the sweep shows where it is placed. Each edge's ends give its bounds exactly, so a section at
+    /// either end of the path still compares equal to the path's first or last abscissa.
+    /// </remarks>
+    public double SweptAbscissa(int index, double param)
+    {
+        CurvilinearBounds(index, out double first, out double last);
+        _laws!.Value(index).GetDomain(out double f, out double l);
+        if (param <= f)
+        {
+            return first;
+        }
+        if (param >= l)
+        {
+            return last;
+        }
+        return first + (param - f) * (last - first) / (l - f);
+    }
 
     /// <summary>The curvilinear abscissa of the point at <paramref name="param"/> on the law of rank <paramref name="index"/>.</summary>
     public double Abscissa(int index, double param)

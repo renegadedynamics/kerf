@@ -1281,7 +1281,9 @@ internal sealed class PipeShell : Transient
         // Transform the copy
         w = ShapeCasts.Wire(new Transform(tmpWire, aTrsf, true).InternalShape());
         ////////////////////////////////////
-        param = place.AbscissaOnPath();
+        // Kerf: where the sweep evaluates the section law at the placement, not the placement's arc length, which OCCT
+        // takes and which differs along a path whose parameter isn't proportional to its length (decision 11801)
+        param = place.ParameterOnSweep();
     }
 
     //=======================================================================
