@@ -227,6 +227,41 @@ internal static class SearchCreditCases
                 Reference.Of((s, t) => P(t2 + (t1 + 2 * Math.PI - t2) * s, 3 * t), (s, t) => P(t1 + (t2 - t1) * s, t), (s, t) => P(t1 + (t2 - t1) * s, 2 + t)));
     }
 
+    // A cylinder's side, radius 1 about z from 0 to 3, drilled along x by a hole of radius 0.3 at z 1.5; its reference the
+    // whole side, seamed at angle π away from the hole (the nearest pairs these cases make are outside the hole)
+    private static (Func<Shape>, Reference) Drilled() =>
+        (() => (Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, new Plane(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))))
+                .Faces().Where(f => f.GeomType == GeomType.Cylinder).OrderByDescending(f => f.Area).First(),
+         Reference.Of((s, t) => new Point3D(Math.Cos(2 * Math.PI * s - Math.PI), Math.Sin(2 * Math.PI * s - Math.PI), 3 * t)));
+
+    // A patch facing the side at x ≈ 1.04, its nearest point at height 1.5 + dz on y = 0, just above the hole's rim at 1.8
+    private static Point3D[][] Over(double dz) =>
+        [.. Enumerable.Range(0, 3).Select(i => Enumerable.Range(0, 3).Select(j =>
+            new Point3D(i == 1 && j == 1 ? 1.0 : 1.08, -0.3 + 0.3 * i, 1.5 + dz - 0.3 + 0.3 * j)).ToArray())];
+
+    // A unit sphere with everything at x > 0.2 bitten away by a box; its reference the whole sphere, seamed away from the
+    // bite (the nearest pairs these cases make are outside it)
+    private static (Func<Shape>, Reference) Bitten() =>
+        (() => (Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, new Plane(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))))
+                .Faces().First(f => f.GeomType == GeomType.Sphere),
+         Reference.Of((s, t) =>
+         {
+             double u = 2 * Math.PI * s - Math.PI, v = Math.PI * (t - 0.5);
+             return new Point3D(Math.Cos(v) * Math.Cos(u), Math.Cos(v) * Math.Sin(u), Math.Sin(v));
+         }));
+
+    // A patch 0.05 below the sphere along its normal at angle asin 0.2 less `gap` from −z towards +x, bulging towards it
+    private static Point3D[][] Under(double gap)
+    {
+        double a = Math.Asin(0.2) - gap;
+        var n = new Vector3D(Math.Sin(a), 0, -Math.Cos(a));
+        Point3D below = Point3D.Origin.Translated(n * 1.05);
+        var u = new Vector3D(Math.Cos(a), 0, Math.Sin(a));
+        var v = new Vector3D(0, 1, 0);
+        return [.. Enumerable.Range(0, 3).Select(i => Enumerable.Range(0, 3).Select(j =>
+            below.Translated(u * (0.15 * (i - 1)) + v * (0.15 * (j - 1)) - n * (i == 1 && j == 1 ? 0.02 : -0.02))).ToArray())];
+    }
+
     // A patch facing the cylinder's side at x ≈ 1.04, its nearest point by y = 0.04, short of the window's edge at 0.05
     private static Point3D[][] Facing() =>
         [.. Enumerable.Range(0, 3).Select(i => Enumerable.Range(0, 3).Select(j =>
@@ -338,6 +373,12 @@ internal static class SearchCreditCases
             // A cylinder's side with a window cut out of it (x ≥ 0.5, y ≥ 0.05, z from 1 to 2) and a patch facing it whose
             // nearest pair is inside the side just short of the window's edge: boxes there straddle the trim
             Case("patch by a cylinder's window", Windowed(), Patch(Facing())),
+            // The re-review's: a cylinder's side drilled across by a hole of radius 0.3 at z 1.5 (its rim a B-spline pcurve,
+            // curved in the side's parameters) and a patch whose nearest point is just above the rim, inside the side; and a
+            // patch below a sphere with a box bitten out of it, its nearest point just short of the bite
+            Case("patch over a drilled cylinder's rim", Patch(Over(0.3005)), Drilled()),
+            Case("patch nearer a drilled cylinder's rim", Patch(Over(0.302)), Drilled()),
+            Case("patch under a bitten sphere", Patch(Under(0.01)), Bitten()),
             // Edges and vertices against them
             Case("bezier edge-bezier face", Bezier(new Point3D(0, 1, 1.6), new Point3D(1.5, 2, 0.3), new Point3D(3, 1.5, 1.4), new Point3D(4, 3, 1.2)), Patch(Wavy(0, 0, 0, 0.5))),
             Case("circle-torus", Circle(Frame.Of(new Point3D(0, 0, 0.47), Up, East), 1.5), Ring(flat, 1.5, 0.4), 0.07),

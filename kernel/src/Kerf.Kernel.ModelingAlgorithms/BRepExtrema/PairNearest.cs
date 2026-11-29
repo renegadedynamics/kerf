@@ -111,6 +111,13 @@ internal static partial class PairNearest
                            Math.Max(0.0, Math.Min(search.Unsettled, search.Best)), Floor: Bound.Of(search.Floor));
     }
 
+    /// <summary>
+    /// The boxes of a face's pcurves that the outside test reads (decision 11905), or null where it doesn't decide the face:
+    /// for the tests, which check every point of every pcurve is in one.
+    /// </summary>
+    internal static IReadOnlyList<(double U0, double U1, double V0, double V1)>? TrimBoxes(in Shape face) =>
+        Element.Of(face) is { IsFace: true } e ? e.TrimBoxes : null;
+
     // The most boxes a point's search along an edge divides its run into
     private const int PointBudget = 4000;
 
@@ -793,8 +800,11 @@ internal static partial class PairNearest
         private List<(double U0, double U1, double V0, double V1)>? _trims;
         private bool _noTrims;
 
+        /// <summary>The boxes the outside test reads (null where it doesn't decide the face), for the tests.</summary>
+        internal IReadOnlyList<(double U0, double U1, double V0, double V1)>? TrimBoxes => _trims ??= Trims();
+
         // The boxes of the face's pcurves, each edge's in sixteen pieces, enlarged by a little more than their rounding;
-        // null where an edge has no pcurve on the face
+        // null where an edge has no pcurve on the face, or one whose box isn't proved (decision 11905, round 3)
         private List<(double U0, double U1, double V0, double V1)>? Trims()
         {
             if (_noTrims)
@@ -805,7 +815,7 @@ internal static partial class PairNearest
             var trims = new List<(double, double, double, double)>();
             foreach (Edge edge in Face.Explore<Edge>())
             {
-                if (Tool.CurveOnSurface(edge, Face, out double first, out double last) is not { } curve)
+                if (Tool.CurveOnSurface(edge, Face, out double first, out double last) is not { } curve || !Boxed(curve))
                 {
                     _noTrims = true;
                     return null;
@@ -828,6 +838,31 @@ internal static partial class PairNearest
             }
 
             return trims;
+        }
+
+        // Whether a pcurve's arc boxes are proved to hold it: a line's, a conic's (their coordinates' extrema in closed form),
+        // a Bézier's or a B-spline's (its poles cut to the arc, whose hull holds it), and an offset of a line or a circle (a
+        // line or a circle), through any trimming. Another kind's box is from samples, widened by a guess of the deflection,
+        // which isn't a proof
+        private static bool Boxed(Curve2D curve)
+        {
+            while (curve is TrimmedCurve2D trimmed)
+            {
+                curve = trimmed.BasisCurve;
+            }
+
+            if (curve is OffsetCurve2D offset)
+            {
+                Curve2D basis = offset.BasisCurve;
+                while (basis is TrimmedCurve2D trimmed)
+                {
+                    basis = trimmed.BasisCurve;
+                }
+
+                return basis is LineCurve2D or CircleCurve2D;
+            }
+
+            return curve is LineCurve2D or CircleCurve2D or EllipseCurve2D or HyperbolaCurve2D or ParabolaCurve2D or BezierCurve2D or BSplineCurve2D;
         }
 
         public bool KnownOut(double u0, double u1, double v0, double v1)

@@ -133,6 +133,52 @@ public class SearchCreditTests(ITestOutputHelper output)
         Assert.True(d.Allowance < 1e-3 * d.Value / 10, $"the allowance {d.Allowance:G3} is the share's of {d.Value:G6}");
     }
 
+    [Fact]
+    public void Every_point_of_a_trimmed_faces_pcurves_is_in_the_boxes_its_outside_test_reads()
+    {
+        // Decision 11905: a box of a face's parameters is taken as outside it only where none of these boxes meets it, so
+        // they must hold every point of every pcurve, an arc's bulge between its ends included (a box from the ends alone,
+        // the review's M3, misses it). Faces with curved trims: a plate's top with a round hole (twice, the second turned), the
+        // hole's own side, a cylinder's side drilled
+        // across (B-spline pcurves), a cylinder's side with a window, a sphere with a bite
+        Shape plate = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, new Plane(new Point3D(2, 2, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        // The hole's circle started 0.3 rad off the plate's axes, so its pieces' ends miss its extremes and an arc between
+        // them bulges past its ends' box
+        Shape turned = Solid.MakeBox(4, 4, 1) - Solid.MakeCylinder(0.5, 1, new Plane(new Point3D(2, 2, 0), new Vector3D(Math.Cos(0.3), Math.Sin(0.3), 0), new Vector3D(0, 0, 1)));
+        Shape drilled = Solid.MakeCylinder(1, 3) - Solid.MakeCylinder(0.3, 3, new Plane(new Point3D(-1.5, 0, 1.5), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Shape windowed = Solid.MakeCylinder(1, 3) - Solid.MakeBox(1.5, 1.95, 1, new Plane(new Point3D(0.5, 0.05, 1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Shape bitten = Solid.MakeSphere(1) - Solid.MakeBox(2, 3, 3, new Plane(new Point3D(0.2, -1.5, -1.5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        Face[] faces =
+        [
+            plate.Faces().Where(f => f.GeomType == GeomType.Plane).OrderByDescending(f => f.Center().Z).First(),
+            turned.Faces().Where(f => f.GeomType == GeomType.Plane).OrderByDescending(f => f.Center().Z).First(),
+            turned.Faces().First(f => f.GeomType == GeomType.Cylinder),
+            drilled.Faces().Where(f => f.GeomType == GeomType.Cylinder).OrderByDescending(f => f.Area).First(),
+            windowed.Faces().First(f => f.GeomType == GeomType.Cylinder),
+            bitten.Faces().First(f => f.GeomType == GeomType.Sphere),
+        ];
+        int samples = 0;
+        foreach (Face face in faces)
+        {
+            var boxes = PairNearest.TrimBoxes(face);
+            Assert.NotNull(boxes);
+            foreach (Edge edge in face.Edges())
+            {
+                var curve = Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, face, out double first, out double last);
+                Assert.NotNull(curve);
+                for (int k = 0; k <= 4000; k++)
+                {
+                    var p = curve.Evaluate(first + (last - first) * k / 4000);
+                    Assert.True(boxes.Any(b => p.X >= b.U0 && p.X <= b.U1 && p.Y >= b.V0 && p.Y <= b.V1),
+                                $"{face.GeomType}: the pcurve's point ({p.X:R}, {p.Y:R}) is in none of its boxes");
+                    samples++;
+                }
+            }
+        }
+
+        output.WriteLine($"{samples} points of pcurves, each in a box");
+    }
+
     private static Point3D Casteljau(Point3D[] poles, double t)
     {
         var work = (Point3D[])poles.Clone();
