@@ -447,4 +447,33 @@ public class TolerantBoundaryDistanceTests
                         $"{d.Value:E6} with an allowance of {d.Allowance:E3}, unwarned, where the truth is 0.002");
         }
     }
+
+    [Fact]
+    public void An_edge_s_proved_gap_is_kept_while_its_shape_lives_and_goes_with_it()
+    {
+        // Decision 11601: an edge's gap is proved once and kept for every later measurement of the same shapes (Swarf
+        // measures the same parts at every change), but the cache mustn't keep a shape alive. Measured, then let go: the
+        // edge's geometry is collected, so nothing the cache holds reaches it
+        WeakReference held = MeasuredAndLetGo();
+        for (int i = 0; i < 3 && held.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(held.IsAlive, "the edge's geometry is still reachable after its shape was let go");
+    }
+
+    // Kept out of line, so that nothing of the shapes stays on the test's own stack
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference MeasuredAndLetGo()
+    {
+        Face plate = Plate(1e-5);
+        Shape wall = Face.MakeRect(0.5, 1, new Plane(new Point3D(1.002, 0.5, 0), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        Edge side = ((Shape)plate).Edges().Single(e => Math.Abs(e.PositionAt(0.5).X - (1 - 1e-5)) < 1e-9);
+        Assert.False(EdgeGaps.Keeps(side));
+        Assert.True(MeasureOperations.Distance((Shape)plate, wall).IsSuccess);
+        Assert.True(EdgeGaps.Keeps(side), "the edge's gap wasn't kept for the next measurement");
+        return new WeakReference(side.TShape());
+    }
 }

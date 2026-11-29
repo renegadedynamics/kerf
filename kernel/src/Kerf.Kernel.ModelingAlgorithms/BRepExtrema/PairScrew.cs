@@ -70,7 +70,8 @@ internal static partial class PairNearest
                 floor = Math.Max(floor, apart);
                 if (apart >= limit - tolerance)
                 {
-                    return new Outcome(null, null, limit, true, limit, ProvedTo: Math.Max(tolerance, limit - Math.Min(apart, limit)));
+                    // The whole plane against strips holding the other's whole region: its faces' boundaries aren't read
+                    return new Outcome(null, null, limit, true, limit, ProvedTo: Math.Max(tolerance, limit - Math.Min(apart, limit)), Whole: true);
                 }
 
                 continue;
@@ -138,8 +139,11 @@ internal static partial class PairNearest
             return null;
         }
 
-        // The strips' least is the pair's to within the proof, and no pair is nearer than it
-        return new Outcome(fa, fb, best, true, best, ProvedTo: Math.Max(tolerance, best - floor));
+        // The strips' least is the pair's to within the proof, and no pair is nearer than it. Each strip holds its shape's
+        // whole region (a face's over its parameters' box, which holds its pcurves; an edge's within its curve's proved
+        // distance from it), and a round face's bound has its edges' gaps taken off: so the bound is the faces' own, not
+        // their edges' curves', and their gaps aren't added again (decision 11601)
+        return new Outcome(fa, fb, best, true, best, ProvedTo: Math.Max(tolerance, best - floor), Whole: true);
     }
 
     /// <summary>

@@ -50,7 +50,10 @@ internal static class EdgeGaps
     }
 
     // Each edge's proved distances from its surfaces, by pcurve and surface, worked out once for the edge (its TShape: a
-    // placement moves its curve and surfaces together) and shared by every pair it is in; safe to share between threads
+    // placement moves its curve and surfaces together) and shared by every pair it is in, and every later measurement of
+    // the same shapes (Swarf measures the same parts at every change); safe to share between threads. The table holds its
+    // keys weakly and its values (the edge's own pcurves and surfaces, and figures) keep nothing else alive, so an entry
+    // lives exactly as long as its edge's geometry is reachable from somewhere else
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, System.Collections.Concurrent.ConcurrentDictionary<(Curve2D, Surface), double>> ApartCache = new();
 
     /// <summary>
@@ -72,6 +75,9 @@ internal static class EdgeGaps
         var known = ApartCache.GetValue(edge.TShape()!, _ => new(ReferencePair.Instance));
         return known.GetOrAdd((pcurve, surface), key => Measure(e, key.Item1, first, last, key.Item2, l));
     }
+
+    /// <summary>Whether an edge's proved gaps are kept (for the test that they go with the edge).</summary>
+    internal static bool Keeps(in Edge edge) => ApartCache.TryGetValue(edge.TShape()!, out _);
 
     // Two references, compared as references
     private sealed class ReferencePair : IEqualityComparer<(Curve2D, Surface)>

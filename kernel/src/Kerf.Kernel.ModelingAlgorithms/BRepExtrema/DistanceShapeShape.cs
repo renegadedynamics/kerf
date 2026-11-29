@@ -49,6 +49,7 @@ internal sealed class DistanceShapeShape
     private double _classifierMargin; // Kerf: see ClassifierMargin
     private readonly List<(Shape A, Shape B, double Lower)> _open = []; // Kerf: the pairs whose searches left a bound
     private readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)> _measured = []; // Kerf: the pairs measured
+    private readonly List<(Shape A, Shape B)> _relying = []; // Kerf: the pairs with a face proved by its edges' curves (BoundaryGap)
     private double _eps;
     private Shape _shape1;
     private Shape _shape2;
@@ -111,18 +112,21 @@ internal sealed class DistanceShapeShape
         public readonly NCollection_Array1<double> Dist;
         public readonly List<(Shape A, Shape B, double Lower)>[] Open; // Kerf: each task's pairs left a bound (DistanceSS.UnprovenBelow)
         public readonly List<(Shape A, Shape B, bool CoversA, bool CoversB)>[] Measured; // Kerf: each task's pairs measured
+        public readonly List<(Shape A, Shape B)>[] Relying; // Kerf: each task's pairs whose faces' boundaries were their edges' curves
         public readonly double[] ProvedFloor; // Kerf: each task's least proved floor (DistanceSS.ProvedFloor)
 
         public ThreadSolution(int taskNum)
         {
             Open = new List<(Shape, Shape, double)>[taskNum];
             Measured = new List<(Shape, Shape, bool, bool)>[taskNum];
+            Relying = new List<(Shape, Shape)>[taskNum];
             ProvedFloor = new double[taskNum];
             Array.Fill(ProvedFloor, double.PositiveInfinity);
             for (int i = 0; i < taskNum; i++)
             {
                 Open[i] = [];
                 Measured[i] = [];
+                Relying[i] = [];
             }
 
             Shape1 = new NCollection_Array1<NCollection_Sequence<SolutionElem>>(0, taskNum - 1);
@@ -338,6 +342,11 @@ internal sealed class DistanceShapeShape
                 }
 
                 Solution.Measured[index].Add((shape1, shape2, distTool.CoversFirst, distTool.CoversSecond));
+                if (!distTool.Whole && (shape1.Type == ShapeType.Face || shape2.Type == ShapeType.Face))
+                {
+                    Solution.Relying[index].Add((shape1, shape2));
+                }
+
                 Solution.ProvedFloor[index] = Math.Min(Solution.ProvedFloor[index], distTool.ProvedFloor);
 
                 double dist = distTool.DistValue();
@@ -581,6 +590,7 @@ internal sealed class DistanceShapeShape
             _open.AddRange(functor.Solution.Open[i]);
             _provedFloor = Math.Min(_provedFloor, functor.Solution.ProvedFloor[i]);
             _measured.AddRange(functor.Solution.Measured[i]);
+            _relying.AddRange(functor.Solution.Relying[i]);
             double dist = functor.Solution.Dist[i];
             if (dist <= _distRef - _eps) // Kerf (decision 10715): as above
             {
@@ -626,8 +636,9 @@ internal sealed class DistanceShapeShape
     /// <summary>
     /// Kerf (decision 11601): how much nearer than <see cref="Value"/> the shapes' faces may be at their boundaries, which
     /// are their pcurves' points on their surfaces while their edges' curves are measured in their place: each shape's
-    /// largest gap between the two (<see cref="EdgeGaps.Band"/>) over the edges of its faces whose boxes are within the
-    /// value of the other shape's, the two added; 0 where there are none, or a point was found inside a solid.
+    /// largest gap between the two (<see cref="EdgeGaps.Band"/>) over the edges of its faces, in the pairs whose proof read
+    /// those boundaries as the edges' curves, whose boxes are within the value of the pair's other shape's, the two added;
+    /// 0 where there are none, or a point was found inside a solid.
     /// </summary>
     public double BoundaryGap => _boundaryGap;
 
@@ -889,6 +900,7 @@ internal sealed class DistanceShapeShape
         _classifierMargin = 0;
         _open.Clear();
         _measured.Clear();
+        _relying.Clear();
         _solutionsShape1.Clear();
         _solutionsShape2.Clear();
 
@@ -1025,7 +1037,7 @@ internal sealed class DistanceShapeShape
             }
 
             _unprovenBelow = Unsettled();
-            _boundaryGap = BoundaryGapOf(_mapF1, _mapE1, _be1, 2) + BoundaryGapOf(_mapF2, _mapE2, _be2, 1);
+            _boundaryGap = BoundaryGapOf(first: true) + BoundaryGapOf(first: false);
             _classifierMargin = Math.Max(isSolid1 ? ClassifierMarginOf(_mapV1, _bv1, _mapE1, _be1, _bv2, _mapV2.Count) : 0,
                                          isSolid2 ? ClassifierMarginOf(_mapV2, _bv2, _mapE2, _be2, _bv1, _mapV1.Count) : 0);
 
@@ -1049,65 +1061,78 @@ internal sealed class DistanceShapeShape
     }
 
     // Kerf (decision 11601): a face is the part of its surface its pcurves bound, but its boundary is measured as its edges'
-    // curves, and every search over a face sets aside what is nearest on that boundary as measured there. Where an edge's
-    // curve and its pcurve's points are apart (within the edge's tolerance, which says so), the face's own boundary may be
-    // nearer the other shape than the edge by as much, and a pair of such boundaries by both. Only an edge that could be
-    // nearer than the value counts: one whose box (which its tolerance enlarges, and which holds the face's boundary along
-    // it where its gap is within its tolerance) is within the value of a box of the other shape's. Every such edge's gap is
-    // proved where it can be, whatever its tolerance says
-    private double BoundaryGapOf(IndexedSet<Shape> faces, IndexedSet<Shape> edges, NCollection_Array1<Box> edgeBoxes, int other)
+    // curves, and every search over a face but the screw's sets aside what is nearest on that boundary as measured there.
+    // Where an edge's curve and its pcurve's points are apart (by its proved gap, or its tolerance where that can't be
+    // proved), the face's own boundary may be nearer the other shape than the edge by as much, and a pair of such
+    // boundaries by both. So for each pair measured whose proof read a face's boundary as its edges' curves (not Whole),
+    // the face's edges near the pair's other shape count: those whose box (enlarged by the edge's tolerance, holding the
+    // face's boundary along it where its gap is within its tolerance) is within the value of the other's box. The screw's
+    // pairs hold over the faces' own regions and add nothing
+    private double BoundaryGapOf(bool first)
     {
-        (NCollection_Array1<Box> v, NCollection_Array1<Box> e, NCollection_Array1<Box> f, int nv, int ne, int nf) = other == 1
-            ? (_bv1, _be1, _bf1, _mapV1.Count, _mapE1.Count, _mapF1.Count)
-            : (_bv2, _be2, _bf2, _mapV2.Count, _mapE2.Count, _mapF2.Count);
         double reach = _distRef + _eps, most = 0;
-        Box all = Union(v, nv);
-        all.Add(Union(e, ne));
-        all.Add(Union(f, nf));
-        if (all.IsVoid)
+        var near = new Dictionary<(Shape, Shape), (Edge Edge, Face Face, double Apart)>(PairHasher.Instance);
+        foreach (var (s1, s2) in _relying)
         {
-            return 0;
-        }
+            Shape side = first ? s1 : s2, other = first ? s2 : s1;
+            if (side.Type != ShapeType.Face || BoxOf(other, !first) is not { } otherBox || otherBox.IsVoid)
+            {
+                continue;
+            }
 
-        // The edges near enough first, then their gaps proved, in parallel where the distance is (each proof is the
-        // edge's own, kept in EdgeGaps' thread-safe cache, and reads the shapes only)
-        var near = new List<(Edge Edge, Face Face, Box Box)>();
-        for (int i = 0; i < faces.Count; i++)
-        {
-            Face face = ShapeCasts.Face(faces[i]);
+            Face face = ShapeCasts.Face(side);
+            IndexedSet<Shape> edges = first ? _mapE1 : _mapE2;
+            NCollection_Array1<Box> edgeBoxes = first ? _be1 : _be2;
             for (var ex = new Explorer(face, ShapeType.Edge); ex.More(); ex.Next())
             {
                 Edge edge = ShapeCasts.Edge(ex.Current());
                 int index = edges.IndexOf(edge);
-                if (index < 0 || Tool.Degenerated(edge))
+                if (index < 0 || Tool.Degenerated(edge) || edgeBoxes[index + 1].IsVoid)
                 {
                     continue;
                 }
 
                 // The box is enlarged by the edge's tolerance; where its gap, proved, is more (a Boolean's section edge can
                 // be further off than its tolerance says), the face's boundary may be out of it by the difference: so edges
-                // a little further are looked at too, and kept where their gap reaches
-                Box box = edgeBoxes[index + 1];
-                if (!box.IsVoid && !(box.Distance(all) > reach + Beyond) && Near(box, reach + Beyond))
+                // a little further are looked at too, and kept below where their gap reaches
+                double apart = edgeBoxes[index + 1].Distance(otherBox);
+                if (apart > reach + Beyond)
                 {
-                    near.Add((edge, face, box));
+                    continue;
                 }
+
+                var key = (edge.Oriented(Orientation.Forward), side);
+                near[key] = near.TryGetValue(key, out var known) ? known with { Apart = Math.Min(known.Apart, apart) } : (edge, face, apart);
             }
         }
 
-        var bands = new double[near.Count];
-        OsdParallel.For(0, near.Count, i => bands[i] = EdgeGaps.Band(near[i].Edge, near[i].Face), !_isMultiThread);
-        for (int i = 0; i < near.Count; i++)
+        // Their gaps proved in parallel where the distance is (each proof is the edge's own, kept in EdgeGaps' thread-safe
+        // cache, and reads the shapes only)
+        var candidates = near.Values.ToList();
+        var bands = new double[candidates.Count];
+        OsdParallel.For(0, candidates.Count, i => bands[i] = EdgeGaps.Band(candidates[i].Edge, candidates[i].Face), !_isMultiThread);
+        for (int i = 0; i < candidates.Count; i++)
         {
-            if (bands[i] > most && Near(near[i].Box, reach + Math.Max(0, bands[i] - Tool.Tolerance(near[i].Edge))))
+            if (bands[i] > most && candidates[i].Apart <= reach + Math.Max(0, bands[i] - Tool.Tolerance(candidates[i].Edge)))
             {
                 most = bands[i];
             }
         }
 
         return most;
+    }
 
-        bool Near(in Box box, double distance) => Within(box, distance, v, nv) || Within(box, distance, e, ne) || Within(box, distance, f, nf);
+    // A sub-shape's box, from the first shape's maps or the second's
+    private Box? BoxOf(in Shape s, bool first)
+    {
+        (IndexedSet<Shape> map, NCollection_Array1<Box> boxes) = s.Type switch
+        {
+            ShapeType.Vertex => first ? (_mapV1, _bv1) : (_mapV2, _bv2),
+            ShapeType.Edge => first ? (_mapE1, _be1) : (_mapE2, _be2),
+            _ => first ? (_mapF1, _bf1) : (_mapF2, _bf2),
+        };
+        int index = map.IndexOf(s);
+        return index < 0 ? null : boxes[index + 1];
     }
 
     // How much further than its tolerance an edge's gap is looked for: Helicoids.MostApart, the most a section edge's has been
