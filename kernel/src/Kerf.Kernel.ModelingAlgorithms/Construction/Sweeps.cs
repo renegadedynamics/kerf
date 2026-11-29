@@ -66,7 +66,7 @@ public static class Sweeps
     /// keeps: <c>construction.sweep-misses-section</c>, its values <c>largest</c> (the furthest a sample of a section is from
     /// the sweep), <c>tolerance</c> and <c>section</c> (that section's place among them, from 1). Each section is sampled
     /// and measured after the sweep is built (decision 11801); a sweep that couldn't be measured says so with this code,
-    /// its <c>largest</c> infinite.
+    /// without <c>largest</c>.
     /// </summary>
     public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
 
@@ -355,15 +355,17 @@ public static class Sweeps
         try
         {
             placed = pipe.PlacedSections();
-            (largest, section) = SectionDeviation.Measure(pipe.Shape(), placed);
+            Shape swept = pipe.Shape();
+            // Below a hundredth of the tolerance the figure isn't reported, so a sample's search may stop there
+            (largest, section) = SectionDeviation.Measure(swept, placed, tolerance / 100, Caps(pipe, swept));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // The sweep is built; that it couldn't be measured is said, and it is kept, as an approximation that couldn't
-            // be proved is (decision 11303)
+            // be proved is (decision 11303). No figure: a diagnostic's values are finite
             return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
                     $"The sweep couldn't be measured against its sections, so it may not pass through them: {e.Message}"))
-                .WithValue("largest", double.PositiveInfinity).WithValue("tolerance", tolerance);
+                .WithValue("tolerance", tolerance);
         }
         if (section < 0 || largest <= tolerance)
         {
@@ -372,6 +374,38 @@ public static class Sweeps
         return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
                 $"The sweep passes up to {largest:G3} from section {section + 1} of {placed.Count}, further than its tolerance of {tolerance:G3}, so it doesn't pass through that section."))
             .WithValue("largest", largest).WithValue("tolerance", tolerance).WithValue("section", section + 1);
+    }
+
+    // The solid's caps, the faces bounded by the sweep's first and last sections alone: a section at an end lies in its cap,
+    // so measured against it the sweep's own end would never be seen to stray (decision 11801)
+    private static HashSet<Shape> Caps(MakePipeShell pipe, in Shape swept)
+    {
+        var ends = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach (Shape end in (ReadOnlySpan<Shape>)[pipe.FirstShape(), pipe.LastShape()])
+        {
+            if (end.IsNull)
+            {
+                continue;
+            }
+            for (var edges = new Explorer(end, ShapeType.Edge); edges.More(); edges.Next())
+            {
+                ends.Add(edges.Current());
+            }
+        }
+        var caps = new HashSet<Shape>(ShapeHasher.Instance);
+        for (var faces = new Explorer(swept, ShapeType.Face); faces.More(); faces.Next())
+        {
+            bool cap = true;
+            for (var edges = new Explorer(faces.Current(), ShapeType.Edge); edges.More() && cap; edges.Next())
+            {
+                cap = ends.Contains(edges.Current());
+            }
+            if (cap)
+            {
+                caps.Add(faces.Current());
+            }
+        }
+        return caps;
     }
 
     private const string LoftAdvice = "Its sections may be too few or too far apart for a smooth loft between them, or turned so that the loft has to "

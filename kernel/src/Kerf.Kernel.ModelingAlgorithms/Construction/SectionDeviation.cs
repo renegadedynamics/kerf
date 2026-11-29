@@ -26,7 +26,8 @@ namespace Kerf.Construction;
 /// least can only overstate the sample's true distance, never understate it, and it is exact wherever the local search
 /// finds the nearest point, which from the nearest grid point it does on a smooth face. Only the largest of the samples'
 /// distances is wanted, so a sample's search ends as soon as some face is no further than the largest so far, which can't
-/// then change, and the face the last sample was nearest is tried first, as the next sample is most often on it.
+/// then change; the face the last sample was nearest is tried first, as the next sample is most often on it, and on each
+/// face the search first starts from where the last one ended, the grid only where that isn't near enough.
 /// Evidence, not proof, between the samples: a section that strays only between them isn't seen.
 /// </remarks>
 internal static class SectionDeviation
@@ -44,13 +45,37 @@ internal static class SectionDeviation
     /// The largest distance from a sample of any of <paramref name="sections"/> to <paramref name="swept"/>, and the index of
     /// the section it is on: (0, -1) for no samples.
     /// </summary>
-    internal static (double Largest, int Section) Measure(in Shape swept, IReadOnlyList<Shape> sections)
+    /// <param name="swept">The swept shape.</param>
+    /// <param name="sections">The sections it ought to pass through.</param>
+    /// <param name="floor">A distance below which the figure needn't be exact: a sample's search may stop at the first face
+    /// that near, so a largest below it may be overstated up to it, and one above it is exact. Without it every sample of
+    /// a section that lies exactly on the sweep, as an end section does, searched every face.</param>
+    /// <param name="leaveOut">Faces not measured against, the solid's caps; all are measured if that would leave none.</param>
+    internal static (double Largest, int Section) Measure(in Shape swept, IReadOnlyList<Shape> sections, double floor = 0,
+                                                          IReadOnlySet<Shape>? leaveOut = null)
     {
+        if (Fault.Value is { } fault)
+        {
+            throw fault;
+        }
         var context = new IntersectionContext();
         var faces = new List<Patch>();
+        var all = new List<Face>();
         for (var explorer = new Explorer(swept, ShapeType.Face); explorer.More(); explorer.Next())
         {
-            faces.Add(new Patch((Face)explorer.Current(), context));
+            all.Add((Face)explorer.Current());
+        }
+        bool leave = leaveOut is not null && !all.All(face => leaveOut.Contains(face));
+        foreach (Face face in all)
+        {
+            if (!leave || !leaveOut!.Contains(face))
+            {
+                faces.Add(new Patch(face, context));
+            }
+        }
+        if (faces.Count == 0)
+        {
+            return (0, -1);
         }
 
         double largest = 0;
@@ -59,7 +84,7 @@ internal static class SectionDeviation
         {
             foreach (Point3D sample in Samples(sections[i]))
             {
-                double distance = DistanceTo(sample, faces, context, worst < 0 ? -1 : largest, ref hint);
+                double distance = DistanceTo(sample, faces, context, worst < 0 ? -1 : Math.Max(largest, floor), ref hint);
                 if (worst < 0 || distance > largest)
                 {
                     largest = distance;
@@ -68,6 +93,22 @@ internal static class SectionDeviation
             }
         }
         return (largest, worst);
+    }
+
+    // A test's seam: the exception the measure throws while it is set, in this flow of execution only (an AsyncLocal, so
+    // tests running beside it aren't touched); never set outside the tests
+    private static readonly AsyncLocal<Exception?> Fault = new();
+
+    /// <summary>For tests: makes <see cref="Measure"/> throw <paramref name="fault"/> until the result is disposed.</summary>
+    internal static IDisposable FailWith(Exception fault)
+    {
+        Fault.Value = fault;
+        return new Restore();
+    }
+
+    private sealed class Restore : IDisposable
+    {
+        public void Dispose() => Fault.Value = null;
     }
 
     private static IEnumerable<Point3D> Samples(Shape section)
@@ -96,13 +137,21 @@ internal static class SectionDeviation
         }
     }
 
-    // The parameters an edge is sampled at: StepsPerEdge equal steps, or, on a B-spline, each knot span within the edge
-    // cut into equal steps, at least StepsPerSpan and enough for StepsPerEdge in all, so a section of many spans isn't
-    // sampled only at a few of them (a wave of 24 periods on a 480-span B-spline, 1e-2 off, measured 1.2e-15 at 25 points)
+    // The parameters an edge is sampled at: StepsPerEdge equal steps (twice its degree on a Bézier, if more), or, on a
+    // B-spline, each knot span within the edge cut into equal steps, at least StepsPerSpan and enough for StepsPerEdge in
+    // all, so a section of many spans isn't sampled only at a few of them (a wave of 24 periods on a 480-span B-spline,
+    // 1e-2 off, measured 1.2e-15 at 25 points); a trimmed or offset curve by its basis curve's spans
     private static IEnumerable<double> Steps(Curve3D curve, double first, double last)
     {
         var breaks = new List<double> { first };
-        Curve3D basis = curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
+        Curve3D basis = curve;
+        // A trimmed or offset curve's spans are its basis curve's
+        while (basis is TrimmedCurve3D or OffsetCurve3D)
+        {
+            basis = basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : ((OffsetCurve3D)basis).BasisCurve;
+        }
+        // A Bézier is one span, but one of high degree can wave as many times as its degree, so twice its degree in steps
+        int fewest = basis is BezierCurve3D bezier ? Math.Max(StepsPerEdge, 2 * bezier.Degree) : StepsPerEdge;
         if (basis is BSplineCurve3D spline)
         {
             for (int i = 1; i <= spline.KnotCount; i++)
@@ -116,7 +165,7 @@ internal static class SectionDeviation
         }
         breaks.Add(last);
         int spans = breaks.Count - 1;
-        int perSpan = Math.Max(StepsPerSpan, (StepsPerEdge + spans - 1) / spans);
+        int perSpan = Math.Max(StepsPerSpan, (fewest + spans - 1) / spans);
         yield return first;
         for (int i = 0; i < spans; i++)
         {
@@ -161,6 +210,8 @@ internal static class SectionDeviation
         private readonly double[] _u, _v;
         private readonly FaceSurfaceAdaptor _surface;
         private readonly double _u0, _u1, _v0, _v1;
+        // Where the last sample's search on this face ended, which the next sample, most often near it, starts from
+        private double _lastU = double.NaN, _lastV;
 
         public Patch(Face face, IntersectionContext context)
         {
@@ -184,7 +235,42 @@ internal static class SectionDeviation
                     _points[i * GridSize + j] = surface.Value(_u[i], _v[j]);
                 }
             }
+            _natural = IsNatural(face, u0, u1, v0, v1);
         }
+
+        // Whether the face is the whole of its parameter box, its edges' curves on the surface all along the box's sides:
+        // a sweep's sides are. Then a point in the box is on the face, and the classifier, slow on a face bounded by a curve
+        // of hundreds of spans (it took most of a star's sweep), isn't asked
+        private readonly bool _natural;
+
+        private static bool IsNatural(in Face face, double u0, double u1, double v0, double v1)
+        {
+            double near = 1e-9 * Math.Max(1, Math.Max(u1 - u0, v1 - v0));
+            for (var edges = new Explorer(face, ShapeType.Edge); edges.More(); edges.Next())
+            {
+                Curve2D? pcurve = Tool.CurveOnSurface((Edge)edges.Current(), face, out double first, out double last);
+                if (pcurve is null)
+                {
+                    return false;
+                }
+                // Each edge's curve on one side of the box, all along it
+                int sides = 0b1111;
+                for (int k = 0; k <= 8; k++)
+                {
+                    Point2D q = pcurve.Value(first + (last - first) * k / 8);
+                    sides &= (Math.Abs(q.X - u0) <= near ? 1 : 0) | (Math.Abs(q.X - u1) <= near ? 2 : 0)
+                             | (Math.Abs(q.Y - v0) <= near ? 4 : 0) | (Math.Abs(q.Y - v1) <= near ? 8 : 0);
+                }
+                if (sides == 0)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private bool OnFace(IntersectionContext context, double u, double v) =>
+            _natural || context.IsPointInOnFace(_face, new Point2D(u, v));
 
         // The distance from the sample to the surface's point at the end of a Gauss-Newton search for the nearest from (u, v),
         // kept within the parameter box: a point of the surface whether or not the search finds the nearest, and computed
@@ -218,6 +304,17 @@ internal static class SectionDeviation
         // The sample's distance to the face; its boundary is measured only where the surface's points are further than below
         public double DistanceTo(in Point3D p, IntersectionContext context, double below)
         {
+            // The cheap way first: on from the last sample's foot, enough where it is near enough and on the face
+            if (!double.IsNaN(_lastU))
+            {
+                double su = _lastU, sv = _lastV;
+                double near = Foot(p, ref su, ref sv);
+                if (near <= below && OnFace(context, su, sv))
+                {
+                    (_lastU, _lastV) = (su, sv);
+                    return near;
+                }
+            }
             int best = 0;
             double bestSquare = double.PositiveInfinity;
             for (int k = 0; k < _points.Length; k++)
@@ -231,14 +328,15 @@ internal static class SectionDeviation
             }
             double u = _u[best / GridSize], v = _v[best % GridSize];
             double nearest = double.PositiveInfinity;
-            if (context.IsPointInOnFace(_face, new Point2D(u, v)))
+            if (OnFace(context, u, v))
             {
                 nearest = Math.Sqrt(bestSquare);
             }
             double foot = Foot(p, ref u, ref v);
-            if (foot < nearest && context.IsPointInOnFace(_face, new Point2D(u, v)))
+            if (foot < nearest && OnFace(context, u, v))
             {
                 nearest = foot;
+                (_lastU, _lastV) = (u, v);
             }
             if (nearest <= below)
             {
