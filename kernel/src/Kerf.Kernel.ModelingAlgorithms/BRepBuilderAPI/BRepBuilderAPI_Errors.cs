@@ -32,6 +32,10 @@ internal enum EdgeError
 
     /// <summary>A line through two identical points.</summary>
     LineThroughIdenticPoints,
+
+    /// <summary>Kerf: a piece of a periodic curve shorter than its parameters resolve, which OCCT took for the whole curve
+    /// (decision 12001).</summary>
+    PieceTooShort,
 }
 
 /// <summary>The construction status of <see cref="MakeFace"/>.</summary>
@@ -51,6 +55,10 @@ internal enum FaceError
 
     /// <summary>The parameters are outside the surface's bounds.</summary>
     ParametersOutOfRange,
+
+    /// <summary>Kerf: bounds on a periodic surface closer than its parameters resolve, which OCCT took for the whole period
+    /// (decision 12001).</summary>
+    ParametersTooClose,
 }
 
 /// <summary>The construction status of <see cref="MakeShell"/>.</summary>

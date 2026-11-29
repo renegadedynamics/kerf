@@ -35,6 +35,7 @@ internal static class StatusDiagnostics
         EdgeError.PointWithInfiniteParameter => Error("construction.point-with-infinite-parameter", "An end point was given at an infinite parameter."),
         EdgeError.DifferentsPointAndParameter => Error("construction.point-and-parameter-differ", "An end point isn't at the curve's point for its parameter."),
         EdgeError.LineThroughIdenticPoints => Error("construction.line-through-identical-points", "A line can't pass through two identical points."),
+        EdgeError.PieceTooShort => Error(global::Kerf.Construction.ShapeFactory.PieceTooShort.Value, "The piece of the curve asked for spans less of its parameter than the kernel resolves: a piece that short of a periodic curve can't be told from the whole curve."),
         _ => Unknown(status),
     };
 
@@ -46,6 +47,7 @@ internal static class StatusDiagnostics
         FaceError.NotPlanar => Error("construction.not-planar", "The wire isn't planar, so no plane holds it."),
         FaceError.CurveProjectionFailed => Error("construction.curve-projection-failed", "An edge's curve couldn't be projected onto the surface."),
         FaceError.ParametersOutOfRange => Error("construction.parameters-out-of-range", "The parameters are outside the surface's range."),
+        FaceError.ParametersTooClose => Error(global::Kerf.Construction.ShapeFactory.PieceTooShort.Value, "The piece of the surface asked for spans less of a periodic parameter than the kernel resolves: a piece that narrow can't be told from the whole period."),
         _ => Unknown(status),
     };
 

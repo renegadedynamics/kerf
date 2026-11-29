@@ -115,6 +115,37 @@ internal static class ElCLib
         }
     }
 
+    /// <summary>
+    /// Kerf: whether the piece from U1 to U2 of a periodic range [UFirst, ULast], taken forward round the period as
+    /// <see cref="AdjustPeriodic"/> takes it, is one the parameters resolve. AdjustPeriodic widens a piece shorter than
+    /// Preci to the whole period, which is right for a range that is empty or a whole number of periods within rounding
+    /// (U2 = U1, or U1 and U1 + period, which mean the whole curve), and quietly wrong for a short piece that was meant:
+    /// a span of 5e-10 of a circle came back as the whole circle. False for such a piece, longer than rounding and
+    /// shorter than Preci, which the edge and face builders refuse (decision 12001).
+    /// </summary>
+    public static bool IsResolvedPeriodicPiece(double uFirst, double uLast, double preci, double u1, double u2)
+    {
+        if (global::Kerf.Engine.Foundation.Precision.IsInfinite(uFirst) || global::Kerf.Engine.Foundation.Precision.IsInfinite(uLast)
+            || !double.IsFinite(u1) || !double.IsFinite(u2))
+        {
+            return true;
+        }
+        double period = uLast - uFirst;
+        if (period < Epsilon(uLast))
+        {
+            return true;
+        }
+        double span = u2 - u1;
+        span -= Math.Floor(span / period) * period;
+        // Rounding: a few units in the last place of the largest parameter in play. Within it of nothing or of a whole
+        // period the request is the same parameter twice, or a whole number of periods, and means the whole curve, as
+        // OCCT takes it
+        double largest = Max(Max(Math.Abs(u1), Math.Abs(u2)), Max(Math.Abs(uFirst), Math.Abs(uLast)));
+        double rounding = 8 * (Math.BitIncrement(largest) - largest);
+        bool nothing = span <= rounding || period - span <= rounding;
+        return nothing || span >= preci;
+    }
+
     // ElCLib.lxx: the gp curve overloads
 
     /// <summary>The point of parameter U on a line or conic.</summary>
