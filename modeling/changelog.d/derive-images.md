@@ -1,7 +1,8 @@
 - **A behaviour change: every kind of copy answers "derived from" alike, as what it copies placed again** (the owner's
   image rule, 28 November 2026; decision 32716). A move or transformation (`Pos * a`, `Moved`, `Located`,
-  `part.Mirror(plane)`, `Scale`, `Rotate(…, transform: true)`), `Ops.Mirror` and a pattern (`locations * part`) now
-  follow one rule. Asked of an earlier object, a copy stands for its original: a round on a copy's edge is derived from
+  `part.Mirror(plane)`, `part.Scale`, `Rotate(…, transform: true)`), `Ops.Mirror` and a pattern (`locations * part`)
+  now follow one rule. `Ops.Scale` doesn't: it keeps no record, so every answer about what it made is loud
+  (`modeling.made-by-unknown`, `modeling.derivation-unrecorded`), as before. Asked of an earlier object, a copy stands for its original: a round on a copy's edge is derived from
   the original's edge, in one generation, and `ParentsOf` gives the original's edge. Asked of an object that holds the
   copy (a join of a box and its copy), the copy's sub-shapes are its own: a round on the copy's edge is the copy's edge's,
   not the original's. What changes for a pattern's and `Ops.Mirror`'s copies, which were derived from what they copy:
