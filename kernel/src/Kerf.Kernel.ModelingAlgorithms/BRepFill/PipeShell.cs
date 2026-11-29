@@ -1286,6 +1286,24 @@ internal sealed class PipeShell : Transient
         param = place.ParameterOnSweep();
     }
 
+    /// <summary>
+    /// Each section added, in order, where the sweep ought to pass through it: placed in the law's frame as the sweep
+    /// places it, then taken back by the law's frame there (Kerf, decision 11801). That is where it was given, unless it
+    /// was moved into contact with the path or turned square to it.
+    /// </summary>
+    internal List<Shape> PlacedSections()
+    {
+        var placed = new List<Shape>();
+        for (int i = 1; i <= _seq.Length(); i++)
+        {
+            FillingSection sec = _seq[i];
+            SectionPlacement place = new(_location!, sec.InternalWire(), sec.Vertex(), sec.WithContact(), sec.WithCorrection());
+            Shape local = new Transform(sec.InternalWire(), place.Transformation(), true).InternalShape();
+            placed.Add(new Transform(local, place.Placed(), true).InternalShape());
+        }
+        return placed;
+    }
+
     //=======================================================================
     // function : ResetLoc
     // purpose  : Remove references to the sections in the laws of location

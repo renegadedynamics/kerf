@@ -61,6 +61,14 @@ public static class Sweeps
     /// </summary>
     public static DiagnosticCode SweepFolds { get; } = new("construction.sweep-folds");
 
+    /// <summary>
+    /// A sweep through several sections that passes further from one of them than its tolerance, a warning on the sweep it
+    /// keeps: <c>construction.sweep-misses-section</c>, its values <c>largest</c> (the furthest a sample of a section is from
+    /// the sweep), <c>tolerance</c> and <c>section</c> (that section's place among them, from 1). Each section is sampled
+    /// and measured after the sweep is built (decision 11801).
+    /// </summary>
+    public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(SweepFailed, "The sweep couldn't be built.");
 
     /// <summary>
@@ -325,15 +333,33 @@ public static class Sweeps
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
+            // A sweep through several sections is measured against each, as nothing in OCCT's algorithm makes sure it passes
+            // through them (decision 11801); a single section is where the sweep starts, so it does
+            Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 10207)
-            EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs));
+            EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs),
+                                        Warnings: misses is null ? default : [misses]);
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
            made => SurfaceFolds.Problem(made, SweepFolds, "sweep", SweepAdvice) ?? Validity.Problem(made, "The sweep's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", SweepFolds) : null));
     }
 
-    private const string LoftAdvice = "Its sections may be too few or too far apart for a smooth loft between them, or turned so that the loft has to "
+    // The warning for a sweep that passes further from one of its sections than its tolerance, the furthest; null for none
+    private static Diagnostic? MissedSection(MakePipeShell pipe, double tolerance)
+    {
+        List<Shape> placed = pipe.PlacedSections();
+        (double largest, int section) = SectionDeviation.Measure(pipe.Shape(), placed);
+        if (section < 0 || largest <= tolerance)
+        {
+            return null;
+        }
+        return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
+                $"The sweep passes up to {largest:G3} from section {section + 1} of {placed.Count}, further than its tolerance of {tolerance:G3}, so it doesn't pass through that section."))
+            .WithValue("largest", largest).WithValue("tolerance", tolerance).WithValue("section", section + 1);
+    }
+
+    private const string LoftAdvice ="Its sections may be too few or too far apart for a smooth loft between them, or turned so that the loft has to "
                                       + "twist through itself: more sections, a ruled loft, or sections turned alike may build it.";
 
     private const string SweepAdvice = "The profile may be too large for the path's bends, or the path may cross itself: a smaller profile or a gentler bend "

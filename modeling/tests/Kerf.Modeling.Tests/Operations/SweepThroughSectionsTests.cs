@@ -1,0 +1,149 @@
+// A sweep through several sections passes through each of them (kernel decision 11801). OCCT places each section at its
+// arc length along the path, but the sweep runs through the sections in proportion to the path's parameter, so along a
+// spline it reached each section's place showing a blend of it and its neighbours: build123d's handle missed its
+// rounded rectangles by up to 2.2e-3, 22 times the sweep's tolerance of 1e-4, and nothing said so. Each sweep through
+// sections is now also measured against them after it is built, and warns where one is further than its tolerance.
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests;
+
+using Kerf.Modeling;
+
+public class SweepThroughSectionsTests
+{
+    private static Point3D P(double x, double y, double z = 0) => new(x, y, z);
+
+    // The sweep's tolerance, Kerf's and OCCT's default
+    private const double Tolerance = 1e-4;
+
+    private static Spline HandleLine() =>
+        new([P(-10, 0, 0), P(0, 0, 5), P(10, 0, 0)], tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)], tangentScalars: [1.5, 1.5]);
+
+    private static Sketch Rounded(Location at)
+    {
+        Sketch section = at * new Rectangle(1.25, 3);
+        return (Sketch)Fillet(section, section.Vertices(), 0.2).Value;
+    }
+
+    // The handle of build123d's gallery: circles at the ends and the middle, rounded rectangles between
+    private static List<Shape> HandleSections(Spline line) =>
+        [.. Enumerable.Range(0, 7).Select(i => (Shape)(i % 6 == 0 ? line.LocationAt(i / 6.0) * new Circle(1) : Rounded(line.LocationAt(i / 6.0))).Faces()[0])];
+
+    private static bool Misses(Diagnostic d) => d.Values.Any(v => v.Name == "section");
+
+    [Fact]
+    public void The_handle_passes_through_every_section()
+    {
+        var line = HandleLine();
+        var sections = HandleSections(line);
+        var result = Sweep(sections, line, new SweepOptions { Multisection = true });
+        var handle = (Part)result.Value;
+        Assert.DoesNotContain(result.Diagnostics, Misses);
+        // Measured as the reviewer did, apart from the sweep's own measure: each section's edges at eleven points, each
+        // point's distance to the nearest face. It was 2.2e-3 at sections 1 and 5 and 8.3e-4 at 2 and 4.
+        var faces = handle.Faces().ToList();
+        for (int i = 0; i < sections.Count; i++)
+        {
+            double worst = sections[i].Edges().SelectMany(e => Enumerable.Range(0, 11).Select(k => e.PositionAt(k / 10.0)))
+                                      .Max(q => faces.Min(f => f.DistanceTo(q)));
+            Assert.True(worst <= Tolerance, $"section {i} is {worst:G3} from the sweep");
+            Assert.True(global::Kerf.Construction.SectionDeviation.Measure(handle, [sections[i]]).Largest <= Tolerance);
+        }
+        // 94.7809 before, with the sections missed; build123d's (OCCT's) figure is within 0.01% of either
+        Assert.Equal(94.78, handle.Volume, 1);
+    }
+
+    public static TheoryData<string, int> Sweeps()
+    {
+        var data = new TheoryData<string, int>();
+        foreach (string path in new[] { "line", "arc", "spline" })
+            for (int n = 2; n <= 8; n++)
+                data.Add(path, n);
+        return data;
+    }
+
+    private static Curve PathOf(string name) => name switch
+    {
+        "line" => new Line(P(0, 0, 0), P(0, 0, 10)),
+        "arc" => new CenterArc(P(0, 0, 0), 10, 0, 120),
+        _ => new Spline([P(0, 0, 0), P(3, 2, 4), P(1, 5, 9), P(4, 4, 14)]),
+    };
+
+    [Theory]
+    [MemberData(nameof(Sweeps))]
+    public void A_sweep_of_mixed_sections_passes_through_each(string pathName, int count)
+    {
+        Curve path = PathOf(pathName);
+        var sections = Enumerable.Range(0, count).Select(i =>
+        {
+            Location at = path.LocationAt(i / (double)(count - 1));
+            Sketch section = (i % 4) switch
+            {
+                0 => at * new Circle(1),
+                1 => at * new Ellipse(1.4, 0.7),
+                2 => at * new Rectangle(1.6, 1.2),
+                _ => at * new RectangleRounded(1.8, 1.1, 0.3),
+            };
+            return (Shape)section.Faces()[0];
+        }).ToList();
+        var result = Sweep(sections, path, new SweepOptions { Multisection = true });
+        if (!result.IsSuccess)
+        {
+            // Seven or eight of these along the line or the arc can't be made to match edge for edge
+            // (BRepFill_CompatibleWires), before decision 11801 as after: a refusal, which is loud, not wrong
+            Assert.True(pathName != "spline" && count >= 7, result.Error!.Message);
+            Assert.Contains("uncompatible wires", result.Error!.Message, StringComparison.Ordinal);
+            return;
+        }
+        var swept = (Part)result.Value;
+        Assert.DoesNotContain(result.Diagnostics, Misses);
+        for (int i = 0; i < count; i++)
+        {
+            double off = global::Kerf.Construction.SectionDeviation.Measure(swept, [sections[i]]).Largest;
+            Assert.True(off <= Tolerance, $"section {i} of {count} along the {pathName} is {off:G3} from the sweep");
+        }
+    }
+
+    [Fact]
+    public void A_single_section_sweep_is_as_it_was()
+    {
+        // Figures from before decision 11801, which changes only sweeps through several sections
+        var line = HandleLine();
+        Assert.Equal(SingleCircleVolume, Sweep(line.LocationAt(0) * new Circle(1), line).Value.Volume, 12);
+        var wavy = PathOf("spline");
+        Assert.Equal(SingleRoundedVolume, Sweep(wavy.LocationAt(0) * new RectangleRounded(1.8, 1.1, 0.3), wavy).Value.Volume, 12);
+    }
+
+    private const double SingleCircleVolume = 81.45778651125124;
+    private const double SingleRoundedVolume = 35.55690672777819;
+
+    [Fact]
+    public void A_sweep_further_from_a_section_than_its_tolerance_says_so()
+    {
+        // At a tolerance of 1e-8 the swept surface's own approximation is further than that from the circles (5.6e-8), which
+        // the kernel's sweep says with its figures
+        var line = HandleLine();
+        var wires = Enumerable.Range(0, 5).Select(i => (Shape)(i % 2 == 0 ? line.LocationAt(i / 4.0) * new Circle(1) : Rounded(line.LocationAt(i / 4.0))).Faces()[0].OuterWire()).ToList();
+        var swept = global::Kerf.Construction.Sweeps.Sweep(wires, Wire.Make(line.Edges()), new global::Kerf.Construction.SweepOptions { Tolerance = 1e-8 });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var misses = Assert.Single(swept.Diagnostics, d => d.Code == global::Kerf.Construction.Sweeps.SweepMissesSection);
+        Assert.False(misses.IsError);
+        Assert.InRange(misses.Values.Single(v => v.Name == "largest").Value, 1e-8, 1e-4);
+        Assert.Equal(1e-8, misses.Values.Single(v => v.Name == "tolerance").Value);
+        Assert.InRange(misses.Values.Single(v => v.Name == "section").Value, 1, 5);
+    }
+
+    [Fact]
+    public void The_measure_finds_a_section_the_sweep_misses()
+    {
+        var line = HandleLine();
+        var sections = HandleSections(line);
+        var handle = (Part)Sweep(sections, line, new SweepOptions { Multisection = true }).Value;
+        // Section 2 moved 1e-3 sideways, square to the path's plane: the sides of it facing that way are that far from the
+        // sweep, near enough (moved along the path, it would stay on the sweep's sides)
+        var moved = new Pos(0, 1e-3, 0) * sections[2];
+        var (largest, section) = global::Kerf.Construction.SectionDeviation.Measure(handle, [sections[0], moved, sections[4]]);
+        Assert.Equal(1, section);
+        Assert.InRange(largest, 0.9e-3, 1.1e-3);
+    }
+}
