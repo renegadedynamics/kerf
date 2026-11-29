@@ -488,8 +488,9 @@ internal sealed class Lineage
     private readonly Entries? _entries;
     // What every sub-shape keeps beside its credit, where they all keep the same (an extrusion of a shape with no record)
     // Where each carried sub-shape was first, kept with the entries (Entries.Born, bit-packed by BornBits): its first step's
-    // place among the ancestors and its index there, as one number; BornHere where its identity starts here, BornElse where
-    // its keys are kept apart (Entries.BornElse: one merged from several, or whose first step isn't among the ancestors)
+    // place among the ancestors and its index there, as one number; BornHere where its identity starts here, BornElse less k
+    // where its keys are the kth set kept apart (Entries.BornElse: one merged from several, or whose first step isn't among
+    // the ancestors)
     private const int BornHere = -1, BornElse = -2;
     // A carried key as one number: the place of its step among the ancestors, and its index
     private const int IndexBits = 20, IndexMask = (1 << IndexBits) - 1, OrdinalMax = (1 << (31 - IndexBits)) - 1;
@@ -590,7 +591,7 @@ internal sealed class Lineage
         public int Start(int kind) => kind switch { 0 => 0, 1 => _starts.Edges, 2 => _starts.Faces, 3 => _starts.Solids, _ => Length };
 
         // The paths the packed keys name (KeyPacker), null where none is refined
-        public CopyPath?[]? Paths { get; private init; }
+        public CopyPath[]? Paths { get; private init; }
 
         // Where each carried sub-shape was first (see BornOf), and those kept apart
         // Empty (Any false) where every one starts here
@@ -598,8 +599,8 @@ internal sealed class Lineage
 
         public KeysApart? BornElse { get; }
 
-        public static Entries Of(Entry[] entries, BornBits born, Dictionary<int, ImmutableArray<SubKey>>? bornElse, (int Edges, int Faces, int Solids) starts,
-                                 CopyPath?[]? paths)
+        public static Entries Of(Entry[] entries, BornBits born, KeysApart? bornElse, (int Edges, int Faces, int Solids) starts,
+                                 CopyPath[]? paths)
         {
             var table = new List<CreditSet>();
             var places = new Dictionary<CreditSet, int>(16, ReferenceEqualityComparer.Instance);
@@ -640,7 +641,7 @@ internal sealed class Lineage
                 for (int i = 0; i < entries.Length; i++)
                     tails[i] = entries[i].Tail;
             }
-            return new Entries([.. table], small, large, tails, entries.Length, born, KeysApart.Of(bornElse)) { _starts = starts, Paths = paths };
+            return new Entries([.. table], small, large, tails, entries.Length, born, bornElse) { _starts = starts, Paths = paths };
         }
 
         public Entry this[int at]
@@ -664,8 +665,8 @@ internal sealed class Lineage
 
     private Lineage(HistoryStep step, ImmutableArray<HistoryStep> ancestors, bool uniform, Lineage? copied, Shape result, Entry[]? entries,
                     Credit? unrecorded, ImmutableArray<HistoryStep> gaps, (int Edges, int Faces, int Solids) starts = default,
-                    object? everyTail = null, int[]? born = null, Dictionary<int, ImmutableArray<SubKey>>? bornElse = null,
-                    HistoryStep? bornAs = null, CopyPath?[]? paths = null, CopyPath? copiedAt = null)
+                    object? everyTail = null, int[]? born = null, KeysApart? bornElse = null,
+                    HistoryStep? bornAs = null, CopyPath[]? paths = null, CopyPath? copiedAt = null)
     {
         Step = step;
         ancestors = ancestors.IsDefault ? [] : ancestors;
@@ -808,11 +809,11 @@ internal sealed class Lineage
     // Where the sub-shape at a place among the result's tracked sub-shapes was first
     private ImmutableArray<SubKey> BornOf(int at, CreditSet? set)
     {
-        int v = _entries is { Born.Any: true } e ? e.Born.At(at) : BornHere;
+        int v = _entries is { Born.Any: true } e ? e.Born.At(at, e.BornElse?.Count ?? 0) : BornHere;
         return v switch
         {
             BornHere => [new SubKey(BornAsHere, at)],
-            BornElse => _entries!.BornElse![at],
+            <= BornElse => _entries!.BornElse!.At(BornElse - v, Ancestors, _entries.Paths),
             _ => [KeyPacker.Unpack(v, Ancestors, _entries!.Paths)],
         };
     }
@@ -969,7 +970,7 @@ internal sealed class Lineage
         // beside that. Equal sets made for different sub-shapes are kept once
         var entries = new Entry[resultSubs.Length];
         int[]? born = null;
-        Dictionary<int, ImmutableArray<SubKey>>? bornElse = null;
+        List<ImmutableArray<SubKey>>? bornElse = null;
         var sets = new Dictionary<CreditSet, CreditSet>();
         bool held = false;
         // One for all of the step's sub-shapes it names nowhere, where it was given something
@@ -1120,7 +1121,11 @@ internal sealed class Lineage
             {
                 born ??= NewBorn(resultSubs.Length);
                 if ((born[i] = keys.Length == 1 ? bornPacker.Pack(keys[0]) : BornElse) == BornElse)
-                    (bornElse ??= [])[i] = keys;
+                {
+                    // The next set kept apart, named by its place among them
+                    born[i] = BornElse - (bornElse ??= []).Count;
+                    bornElse.Add(keys);
+                }
             }
         }
         var starts = (StartOf(1), StartOf(2), StartOf(3));
@@ -1129,8 +1134,10 @@ internal sealed class Lineage
         if (held && born is null && entries.All(e => e.Set is null) && entries.Select(e => e.Tail).Distinct().Count() == 1)
             return new Lineage(step, ancestors, uniform: consumeAll, null, result, null, null, consumeAll ? [] : Gapped(), starts,
                                everyTail: entries[0].Tail, bornAs: bornAs);
+        // The keys kept apart are packed first, as their paths go into the table the packed keys share
+        var apart = KeysApart.Of(bornElse, bornPacker);
         return new Lineage(step, ancestors, uniform: consumeAll, null, result, held ? entries : null, null, consumeAll ? [] : Gapped(), starts,
-                           born: born, bornElse: bornElse, bornAs: bornAs, paths: bornPacker.Paths);
+                           born: born, bornElse: apart, bornAs: bornAs, paths: bornPacker.Paths);
 
         ImmutableArray<HistoryStep> Gapped() => tookUnknown ? CreditSet.Union(gaps, [step]) : gaps;
 
@@ -1335,30 +1342,71 @@ internal sealed class Lineage
             return combined > OrdinalMax ? BornElse : (int)combined << IndexBits | key.Index;
         }
 
-        // The paths the packed keys name, by place; null where none was refined
-        public CopyPath?[]? Paths => _paths.Count == 1 ? null : [.. _paths];
+        // The paths the packed keys name, by place less one (place 0 is no path, so isn't kept); null where none was refined
+        public CopyPath[]? Paths => _paths.Count == 1 ? null : [.. _paths.Skip(1).Select(p => p!)];
 
-        public static SubKey Unpack(int v, ImmutableArray<HistoryStep> ancestors, CopyPath?[]? paths)
+        public static SubKey Unpack(int v, ImmutableArray<HistoryStep> ancestors, CopyPath[]? paths)
         {
             int combined = v >> IndexBits;
-            return new SubKey(ancestors[combined % ancestors.Length], v & IndexMask, paths?[combined / ancestors.Length]);
+            int path = combined / ancestors.Length;
+            return new SubKey(ancestors[combined % ancestors.Length], v & IndexMask, path == 0 ? null : paths![path - 1]);
         }
     }
 
-    // The keys of the few sub-shapes whose keys can't be packed (merged from several, or first had by a step not among the
-    // ancestors), by place: two sorted arrays, as a dictionary's buckets cost more than the keys (decision 32718)
-    private sealed class KeysApart(int[] places, ImmutableArray<SubKey>[] keys)
+    // The keys of the few sub-shapes whose keys can't be kept as one number (merged from several, or first had by a step not
+    // among the ancestors), each set named by its place among them, which the sub-shape's born bits hold (decision 32718).
+    // Each key is packed as a lone one is wherever it can be, a number each, in one array with where each set starts, and a
+    // set is kept whole only where one of its keys can't be packed: a merged sub-shape's keys are carried into every copy of
+    // it (the image rule), so whole keys, three words each and an array a set, cost more than the copies' keys had
+    private sealed class KeysApart(int[] data, ImmutableArray<SubKey>[]? whole)
     {
-        public static KeysApart? Of(Dictionary<int, ImmutableArray<SubKey>>? apart)
+        // data: the number of sets, where each set's codes start (one more than the sets), then the codes
+        public static KeysApart? Of(List<ImmutableArray<SubKey>>? apart, KeyPacker packer)
         {
             if (apart is null)
                 return null;
-            var places = apart.Keys.Order().ToArray();
-            return new KeysApart(places, [.. places.Select(p => apart[p])]);
+            int count = apart.Count;
+            var data = new List<int>(2 + count * 3) { count };
+            var codes = new List<int>();
+            ImmutableArray<SubKey>[]? whole = null;
+            for (int k = 0; k < count; k++)
+            {
+                data.Add(codes.Count);
+                int had = codes.Count;
+                foreach (var key in apart[k])
+                {
+                    int code = packer.Pack(key);
+                    if (code == BornElse)
+                    {
+                        codes.RemoveRange(had, codes.Count - had);
+                        (whole ??= new ImmutableArray<SubKey>[count])[k] = apart[k];
+                        break;
+                    }
+                    codes.Add(code);
+                }
+            }
+            data.Add(codes.Count);
+            data.AddRange(codes);
+            return new KeysApart([.. data], whole);
         }
 
-        public ImmutableArray<SubKey> this[int place] =>
-            Array.BinarySearch(places, place) is var at and >= 0 ? keys[at] : throw new KeyNotFoundException("A sub-shape's keys kept apart are missing.");
+        // How many sets are kept
+        public int Count => data[0];
+
+        // The kth set, unpacked against the lineage's ancestors and the paths its keys name
+        public ImmutableArray<SubKey> At(int k, ImmutableArray<HistoryStep> ancestors, CopyPath[]? paths)
+        {
+            int count = data[0];
+            if (k < 0 || k >= count)
+                throw new KeyNotFoundException("A sub-shape's keys kept apart are missing.");
+            if (whole?[k] is { IsDefault: false } keys)
+                return keys;
+            int from = data[1 + k], to = data[2 + k], codes = 2 + count;
+            var unpacked = ImmutableArray.CreateBuilder<SubKey>(to - from);
+            for (int j = from; j < to; j++)
+                unpacked.Add(KeyPacker.Unpack(data[codes + j], ancestors, paths));
+            return unpacked.MoveToImmutable();
+        }
     }
 
     private readonly struct BornBits
@@ -1379,21 +1427,24 @@ internal sealed class Lineage
 
         public static BornBits Of(int[] born)
         {
-            int maxIndex = 0, maxOrdinal = 0;
+            int maxIndex = 0, maxOrdinal = 0, apart = 0;
             foreach (var v in born)
                 if (v >= 0)
                 {
                     maxIndex = Math.Max(maxIndex, v & IndexMask);
                     maxOrdinal = Math.Max(maxOrdinal, v >> IndexBits);
                 }
+                else if (v <= BornElse)
+                    apart = Math.Max(apart, BornElse - v + 1);
             int stride = maxIndex + 1;
-            long largest = 2 + (long)maxOrdinal * stride + maxIndex;
+            long largest = 1 + apart + (long)maxOrdinal * stride + maxIndex;
             int width = Math.Max(1, 64 - System.Numerics.BitOperations.LeadingZeroCount((ulong)largest));
             var bits = new ulong[(born.Length * (long)width + 63) / 64];
             for (int i = 0; i < born.Length; i++)
             {
                 int v = born[i];
-                ulong code = v == BornHere ? 0UL : v == BornElse ? 1UL : 2UL + (ulong)(v >> IndexBits) * (ulong)stride + (ulong)(v & IndexMask);
+                ulong code = v == BornHere ? 0UL : v <= BornElse ? (ulong)(1 + BornElse - v)
+                    : 1UL + (ulong)apart + (ulong)(v >> IndexBits) * (ulong)stride + (ulong)(v & IndexMask);
                 long at = (long)i * width;
                 int word = (int)(at >> 6), shift = (int)(at & 63);
                 bits[word] |= code << shift;
@@ -1403,7 +1454,9 @@ internal sealed class Lineage
             return new BornBits(bits, width, stride);
         }
 
-        public int At(int at)
+        // The code at a place: codes 1 to apart (how many sets of keys are kept apart, which the lineage's KeysApart holds, so
+        // it isn't kept twice) name those sets, and a packed key's code is after them
+        public int At(int at, int apart)
         {
             long bit = (long)at * _width;
             int word = (int)(bit >> 6), shift = (int)(bit & 63);
@@ -1413,9 +1466,9 @@ internal sealed class Lineage
             code &= _width == 64 ? ulong.MaxValue : (1UL << _width) - 1;
             if (code == 0)
                 return BornHere;
-            if (code == 1)
-                return BornElse;
-            long packed = (long)code - 2;
+            if (code <= (ulong)apart)
+                return BornElse - (int)(code - 1);
+            long packed = (long)code - 1 - apart;
             return (int)(packed / _stride) << IndexBits | (int)(packed % _stride);
         }
     }
