@@ -2,6 +2,7 @@
 
 using Kerf.Construction;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.PublicApi.Tests;
@@ -65,5 +66,48 @@ public class SweepThroughSectionsTests
         Result<Built<Shape>> swept = Sweeps.Sweep(Circle(0), Spine(), new SweepOptions { Tolerance = 1e-12 });
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+    }
+
+    private static Wire Ring(Point3D centre, Vector3D tangent, double radius) =>
+        Wire.FromEdges([Edge.Circle(new Circle3D(new Frame3D(centre, new Direction3D(tangent.X, tangent.Y, tangent.Z)), radius)).Value]).Value;
+
+    [Fact]
+    public void A_cone_swept_along_a_line_is_the_same_whatever_the_lines_parametrisation()
+    {
+        // Circles of radius 1, 1.5 and 2 at heights 0, 6 and 12 blend into a cone, 28π, if the sweep blends them by length.
+        // Along a straight Bézier whose parameter runs unevenly it was 86.8499 (−1.27%) when the sweep blended by the
+        // parameter, and 112.0 when, as in OCCT, the sections were also placed at their length (decision 11801)
+        Vector3D up = new(0, 0, 1);
+        Shape[] rings = [Ring(new Point3D(0, 0, 0), up, 1), Ring(new Point3D(0, 0, 6), up, 1.5), Ring(new Point3D(0, 0, 12), up, 2)];
+        Wire line = Wire.FromEdges([Edge.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 12)).Value]).Value;
+        Wire uneven = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D([new(0, 0, 0), new(0, 0, 0.5), new(0, 0, 1.5), new(0, 0, 12)])).Value]).Value;
+        double exact = 28 * Math.PI;
+        var volumes = new List<double>();
+        foreach (Wire path in new[] { line, uneven })
+        {
+            Result<Built<Shape>> swept = Sweeps.Sweep(rings, path);
+            Assert.True(swept.IsSuccess, swept.Error?.Message);
+            Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+            volumes.Add(swept.Value.Shape.IntegrateVolume());
+        }
+        Assert.All(volumes, v => Assert.True(Math.Abs(v - exact) <= 1e-6 * exact, $"{v} is not the cone's {exact}"));
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(2.0)]
+    public void A_sweep_along_a_curve_reweighted_is_the_same_sweep(double lambda)
+    {
+        // The Bézier with weights 1, λ, λ², λ³ is the same curve run through at another pace: circles and squares at the
+        // same points of space made 130.7170 at λ = 1 and 138.896 at λ = 0.5 and 2 when the sweep blended them by the
+        // parameter, 6.3% apart with every section met (decision 11801)
+        Shape[] sections = [.. Sections()];
+        double reference = Sweeps.Sweep(sections, Spine()).Value.Shape.IntegrateVolume();
+        var reweighted = Wire.FromEdges([Edge.FromCurve(new BezierCurve3D(Poles, [1, lambda, lambda * lambda, lambda * lambda * lambda])).Value]).Value;
+        Result<Built<Shape>> swept = Sweeps.Sweep(sections, reweighted);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == Sweeps.SweepMissesSection);
+        double volume = swept.Value.Shape.IntegrateVolume();
+        Assert.True(Math.Abs(volume - reference) <= 1e-5 * reference, $"{volume} against {reference} at weight {lambda}");
     }
 }

@@ -49,8 +49,9 @@ public class SweepThroughSectionsTests
             Assert.True(worst <= Tolerance, $"section {i} is {worst:G3} from the sweep");
             Assert.True(global::Kerf.Construction.SectionDeviation.Measure(handle, [sections[i]]).Largest <= Tolerance);
         }
-        // 94.7809 before, with the sections missed; build123d's (OCCT's) figure is within 0.01% of either
-        Assert.Equal(94.78, handle.Volume, 1);
+        // 94.7809 before decision 11801, with the sections missed, and so build123d's (OCCT's), within 0.01% of it; the
+        // sweep now blends between the sections by length along the path
+        Assert.Equal(94.9431, handle.Volume, 4);
     }
 
     public static TheoryData<string, int> Sweeps()
@@ -146,4 +147,5 @@ public class SweepThroughSectionsTests
         Assert.Equal(1, section);
         Assert.InRange(largest, 0.9e-3, 1.1e-3);
     }
+
 }

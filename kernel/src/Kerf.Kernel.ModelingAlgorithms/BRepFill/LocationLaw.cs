@@ -736,17 +736,26 @@ internal abstract class LocationLaw : Transient
     }
 
     /// <summary>
+    /// Whether a sweep along the law of rank <paramref name="index"/> runs through an evolving section law by the length
+    /// along the law's curve (decision 11801): every law with a curve but a guide's, whose own rotation is fixed to the
+    /// section law in proportion to its parameter.
+    /// </summary>
+    public bool SweepsByLength(int index) => _laws!.Value(index) is not LocationGuide && _laws.Value(index).GetCurve() is not null;
+
+    /// <summary>
     /// The parameter of an evolving section law that a sweep along this path pairs with <paramref name="param"/> on the law
     /// of rank <paramref name="index"/> (decision 11801).
     /// </summary>
     /// <remarks>
-    /// BRepFill_Sweep gives each edge of the path the stretch of the section law between the edge's curvilinear bounds,
-    /// and runs through that stretch in proportion to the edge's own parameter, not its length. OCCT places the sections
-    /// at their true abscissa, so along a path whose parameter isn't proportional to its length (a spline, an ellipse) the
-    /// sweep reached each section's place showing a blend of it and its neighbours, and missed the sections between the
-    /// ends: by 2.2e-3 in build123d's handle, 22 times the sweep's tolerance, and nothing said so. A section placed at this
-    /// parameter is the one the sweep shows where it is placed. Each edge's ends give its bounds exactly, so a section at
-    /// either end of the path still compares equal to the path's first or last abscissa.
+    /// BRepFill_Sweep gives each edge of the path the stretch of the section law between the edge's curvilinear bounds;
+    /// OCCT's GeomFill_SweepFunction runs through that stretch in proportion to the edge's parameter, while OCCT places the
+    /// sections at their true abscissa, so along a path whose parameter isn't proportional to its length (a spline, an
+    /// ellipse) the sweep reached each section's place showing a blend of it and its neighbours: build123d's handle missed
+    /// its sections by 2.2e-3, 22 times the sweep's tolerance, and nothing said so. Kerf's sweep runs through the stretch by
+    /// length (<see cref="SweepsByLength"/>), so the sweep doesn't depend on how the path is parametrised, and this is the
+    /// section's arc length, taken by the same <see cref="PathLength"/> as the sweep's so that the two agree exactly; along
+    /// a guide it is in proportion to the parameter, as the sweep is there. Each edge's ends give its bounds exactly, so a
+    /// section at either end of the path still compares equal to the path's first or last abscissa.
     /// </remarks>
     public double SweptAbscissa(int index, double param)
     {
@@ -759,6 +768,11 @@ internal abstract class LocationLaw : Transient
         if (param >= l)
         {
             return last;
+        }
+        if (SweepsByLength(index))
+        {
+            var length = new PathLength(_laws.Value(index).GetCurve()!, f, l);
+            return first + length.At(param) / length.Total * (last - first);
         }
         return first + (param - f) * (last - first) / (l - f);
     }
