@@ -539,44 +539,6 @@ public class FullRoundTests(ITestOutputHelper output)
         Assert.True(deep.Value.SingleFace().IsValid);
     }
 
-    // Elliptical sides touched at their flattest points, near the ends, at 1 and 1e4 times the size: an ellipse centred
-    // at (0, −2.5s), 5s across and 7s up, the top at 2.5s, the bottom at −2.5s + δ; the circle of radius 5s centred at
-    // (0, −2.5s) touches the ellipse at (±5s, −2.5s). Within the tolerance of the ends the arc takes the vertices; with the
-    // touch inside the edge by more, the sides are cut back; beyond the ends by more, refused, saying how far. At 1e4 the
-    // touch inside the edge was refused, the tangent test being absolute on a figure that grows with the radius. The
-    // tolerance is 1e-6, or at 1e4 the length the kernel resolves along the ellipse, 1e-8 of its parameter (5e-4 to 7e-4)
-    [Fact]
-    public void Elliptical_sides_touched_near_their_ends()
-    {
-        foreach (double s in new[] { 1.0, 1e4 })
-            foreach (double delta in new[] { 0, 5e-7, -5e-7, 3e-6, -3e-6, 1e-3 * s, -1e-3 * s })
-            {
-                double a = 5 * s, b = 7 * s, yc = -2.5 * s, yt = 2.5 * s, yb = yc + delta;
-                var plane = new Plane(new Point3D(0, yc, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
-                double tt = Math.Asin((yt - yc) / b) * 180 / Math.PI, tb = Math.Asin((yb - yc) / b) * 180 / Math.PI;
-                var right = Edge.MakeEllipse(a, b, plane, tb, tt);
-                var left = Edge.MakeEllipse(a, b, plane, 180 - tt, 180 - tb);
-                var face = MakeFace([Edge.MakeLine(left.PositionAt(1), right.PositionAt(0)), right, Edge.MakeLine(right.PositionAt(1), left.PositionAt(0)), left]).Value;
-                var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
-                var rounded = FullRound(top, face);
-                string what = $"s {s}, delta {delta}";
-                double tolerance = s == 1 ? Constants.Tolerance : 5e-4;
-                if (delta > tolerance)
-                {
-                    Assert.True(rounded.IsFailure, what);
-                    Assert.Contains("beyond its end", rounded.Error!.Message);
-                    output.WriteLine($"{what}: {rounded.Error.Message}");
-                    continue;
-                }
-                Assert.True(rounded.IsSuccess, $"{what}: {rounded.Error?.Message}");
-                Assert.True(rounded.Value.SingleFace().IsValid, what);
-                var arc = rounded.Value.Edges().Where(GeomType.Circle).Single();
-                Assert.Equal(5 * s, arc.Radius!.Value, 1e-9 * s);
-                Assert.Equal(Math.Abs(delta) <= tolerance ? 2 : 4, rounded.Value.Edges().Count);
-                Assert.Equal(ModelingDiagnostics.NoSolution, FullRound(top, face, invert: true).Error!.Code);
-            }
-    }
-
     // A peninsula of the face running into a hole, its tip rounded: the round on a hole's wire; with a second hole in the
     // corner the round cuts off, refused as cutting the hole away
     [Fact]
@@ -609,36 +571,127 @@ public class FullRoundTests(ITestOutputHelper output)
         Assert.Equal(50 + 25 * Math.PI / 2 + 100, rounded.Area, 1e-9);
     }
 
-    // Circular sides touched near their far ends: circles of radius 10s centred at (∓5s, −2.5s), the top at 2.5s, the
-    // bottom at −2.5s + δ, the round's circle of radius 5s centred at (0, −2.5s). At 1e4 times the size a touch 1.1e-6 or
-    // 3e-6 inside the sides was refused, as the stub left (3e-11 radians of a circle of radius 1e5) couldn't be made into
-    // a face; within the length the kernel resolves along the circle (1e-8 of a radian, 1e-3) the arc takes the vertex
+    // The rule near a neighbour's far end, one distance in space for every kind of side (decision 11701, rounds 2 to 4):
+    // the top of a face rounded, its sides touched at or near their far (bottom) ends, the bottom δ past the touch
+    // (δ < 0) or short of it (δ > 0). Within 1e-6 the arc takes the vertices (2 edges); short of the touch by more,
+    // refused as beyond the end; past it by more, the sides cut back to stubs (4 edges), or, where the kernel can't make a
+    // face with stubs that short, refused saying so. Never the stubs dropped and the arc bent to the vertex: wherever it
+    // is given, the arc touches what it meets
+    private void AssertNearFarEnds(string name, Func<double, (Edge Right, Edge Left)> sides, double radius, double[] deltas)
+    {
+        int vertex = 0, cut = 0, stubRefused = 0, beyond = 0;
+        foreach (double delta in deltas)
+        {
+            var (right, left) = sides(delta);
+            var (rb, rt) = (right.PositionAt(0), right.PositionAt(1));
+            var (lt, lb) = (left.PositionAt(0), left.PositionAt(1));
+            var face = MakeFace([Edge.MakeLine(lb, rb), right, Edge.MakeLine(rt, lt), left]).Value;
+            var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
+            var rounded = FullRound(top, face);
+            string what = $"{name}, delta {delta}";
+            if (delta > Constants.Tolerance)
+            {
+                Assert.True(rounded.IsFailure, $"{what}: a round past the sides' ends was made");
+                Assert.Contains("beyond its end", rounded.Error!.Message);
+                beyond++;
+                continue;
+            }
+            if (rounded.IsFailure)
+            {
+                Assert.True(delta < -Constants.Tolerance, $"{what}: {rounded.Error!.Message}");
+                Assert.True(rounded.Error!.Message.Contains("too short for the kernel to keep"), $"{what}: {rounded.Error.Message}");
+                output.WriteLine($"{what}: {rounded.Error.Message}");
+                stubRefused++;
+                continue;
+            }
+            var result = rounded.Value;
+            Assert.True(result.SingleFace().IsValid, what);
+            Assert.Equal(Math.Abs(delta) <= Constants.Tolerance ? 2 : 4, result.Edges().Count);
+            var arc = result.Edges().Where(GeomType.Circle).Single(e => Math.Abs(e.Radius!.Value - radius) < 0.5 * radius);
+            Assert.Equal(radius, arc.Radius!.Value, Constants.Tolerance);
+            // The arc leaves each end along the side it touches there
+            foreach (var end in new[] { arc.PositionAt(0), arc.PositionAt(1) })
+            {
+                var side = right.DistanceTo(end) < left.DistanceTo(end) ? right : left;
+                double angle = arc.TangentAt(end).Crossed(side.TangentAt(end)).Magnitude;
+                Assert.True(angle <= 2 * Constants.Tolerance / radius + 1e-12, $"{what}: the arc meets a side {angle:G3} radians off its tangent");
+            }
+            if (Math.Abs(delta) <= Constants.Tolerance) vertex++; else cut++;
+        }
+        output.WriteLine($"{name}: {vertex} at the vertex, {cut} cut back, {stubRefused} refused as too short a stub, {beyond} refused as beyond the end");
+    }
+
+    private static readonly double[] NearEndOffsets = [0, 9e-7, -9e-7, 1.1e-6, -1.1e-6, 1e-5, -1e-5, 1e-4, -1e-4, 5e-4, -5e-4, 9e-4, -9e-4, 2e-3, -2e-3, 4e-3, -4e-3, 1e-2, -1e-2];
+
+    // Circular sides of radius 1e3, 1e5 and 1e6 on a face 10 wide, the round of radius 5 touching them at (±5, −2.5),
+    // where they are upright. The per-parameter tolerance of round 3 swallowed stubs and overruns up to 2e-3 at 1e6, the
+    // arc meeting a side 89.9 degrees off at δ = −0.01
     [Fact]
-    public void Circular_sides_touched_near_their_ends()
+    public void Large_circular_sides_touched_near_their_ends()
+    {
+        foreach (double rho in new[] { 10.0, 1e3, 1e5, 1e6 })
+            AssertNearFarEnds($"circular sides of radius {rho}", delta =>
+            {
+                double X(double y) => 5 - rho + Math.Sqrt(rho * rho - (y + 2.5) * (y + 2.5));
+                double yb = -2.5 + delta;
+                return (Edge.MakeThreePointArc(P(X(yb), yb), P(X(0), 0), P(X(2.5), 2.5)),
+                        Edge.MakeThreePointArc(P(-X(2.5), 2.5), P(-X(0), 0), P(-X(yb), yb)));
+            }, 5, NearEndOffsets);
+    }
+
+    // Straight sides made as degree-1 B-splines whose parameter runs over a span of 1, 1e-3 or 1e-5: the same lines, so the
+    // same outcomes whatever the span. With the span 1e-5 every offset to ±4e-3 gave a round that bent its arc to the vertex
+    [Fact]
+    public void Straight_spline_sides_touched_near_their_ends()
+    {
+        foreach (double span in new[] { 1.0, 1e-3, 1e-5 })
+            AssertNearFarEnds($"degree-1 spline sides, knot span {span}", delta =>
+            {
+                double yb = -2.5 + delta;
+                return (Edge.MakeBSpline([P(5, yb), P(5, 2.5)], [0, 0, span, span], 1),
+                        Edge.MakeBSpline([P(-5, 2.5), P(-5, yb)], [0, 0, span, span], 1));
+            }, 5, NearEndOffsets);
+    }
+
+    // A slot 0.1 wide whose sides are arcs of radius 1e5, upright at y = 0, the top (y = 0.05) rounded by the circle of
+    // radius 0.05 centred at (0, 0). At δ = −9e-4 the stubs were swallowed, the arc of radius 0.050008 meeting the sides
+    // 1.02 degrees off; at δ = +1e-4, which takes no round, it was made 0.115 degrees off
+    [Fact]
+    public void A_narrow_slot_with_large_arc_sides()
+    {
+        const double half = 0.05, rho = 1e5;
+        AssertNearFarEnds("slot 0.1 wide, sides of radius 1e5", delta =>
+        {
+            double X(double y) => half - rho + Math.Sqrt(rho * rho - y * y);
+            double yb = delta, yt = half;
+            return (Edge.MakeThreePointArc(P(X(yb), yb), P(X((yb + yt) / 2), (yb + yt) / 2), P(X(yt), yt)),
+                    Edge.MakeThreePointArc(P(-X(yt), yt), P(-X((yb + yt) / 2), (yb + yt) / 2), P(-X(yb), yb)));
+        }, half, [0, 9e-7, -9e-7, 1e-5, -1e-5, 1e-4, -1e-4, 5e-4, -5e-4, 9e-4, -9e-4, 2e-3]);
+    }
+
+    // The elliptical and circular sides of round 3, at 1 and 1e4 times the size: an ellipse centred at (0, −2.5s), 5s
+    // across and 7s up, or circles of radius 10s centred at (∓5s, −2.5s), the round of radius 5s touching them at
+    // (±5s, −2.5s)
+    [Fact]
+    public void Elliptical_and_circular_sides_at_two_sizes()
     {
         foreach (double s in new[] { 1.0, 1e4 })
-            foreach (double delta in new[] { 0, 5e-7, -5e-7, 1.1e-6, -1.1e-6, 3e-6, -3e-6, -2e-3, 2e-3, 1e-4 * s, -1e-4 * s })
+        {
+            double[] offsets = [0, 5e-7, -5e-7, 1.1e-6, -1.1e-6, 3e-6, -3e-6, -2e-3, 2e-3, 1e-3 * s, -1e-3 * s];
+            AssertNearFarEnds($"elliptical sides at {s}", delta =>
+            {
+                double a = 5 * s, b = 7 * s, yc = -2.5 * s, yt = 2.5 * s, yb = yc + delta;
+                var plane = new Plane(new Point3D(0, yc, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+                double tt = Math.Asin((yt - yc) / b) * 180 / Math.PI, tb = Math.Asin((yb - yc) / b) * 180 / Math.PI;
+                return (Edge.MakeEllipse(a, b, plane, tb, tt), Edge.MakeEllipse(a, b, plane, 180 - tt, 180 - tb));
+            }, 5 * s, offsets);
+            AssertNearFarEnds($"circular sides at {s}", delta =>
             {
                 double rho = 10 * s, yb = -2.5 * s + delta, yt = 2.5 * s;
                 double X(double y) => -5 * s + Math.Sqrt(rho * rho - (y + 2.5 * s) * (y + 2.5 * s));
-                double xt = X(yt), xb = X(yb);
-                var right = Edge.MakeThreePointArc(P(xb, yb), P(X((yb + yt) / 2), (yb + yt) / 2), P(xt, yt));
-                var left = Edge.MakeThreePointArc(P(-xt, yt), P(-X((yb + yt) / 2), (yb + yt) / 2), P(-xb, yb));
-                var face = MakeFace([Edge.MakeLine(P(-xb, yb), P(xb, yb)), right, Edge.MakeLine(P(xt, yt), P(-xt, yt)), left]).Value;
-                var top = face.Edges().Where(GeomType.Line).OrderBy(Axis.Y)[^1];
-                var rounded = FullRound(top, face);
-                string what = $"s {s}, delta {delta}";
-                double tolerance = Math.Max(Constants.Tolerance, 1e-8 * rho);
-                if (delta > tolerance)
-                {
-                    Assert.True(rounded.IsFailure, what);
-                    Assert.Contains("beyond its end", rounded.Error!.Message);
-                    continue;
-                }
-                Assert.True(rounded.IsSuccess, $"{what}: {rounded.Error?.Message}");
-                Assert.True(rounded.Value.SingleFace().IsValid, what);
-                Assert.Equal(Math.Abs(delta) <= tolerance ? 2 : 4, rounded.Value.Edges().Count);
-                Assert.Equal(5 * s, NewArc(rounded.Value, P(-5 * s, -2.5 * s), P(5 * s, -2.5 * s)).Radius!.Value, 1e-9 * s);
-            }
+                return (Edge.MakeThreePointArc(P(X(yb), yb), P(X((yb + yt) / 2), (yb + yt) / 2), P(X(yt), yt)),
+                        Edge.MakeThreePointArc(P(-X(yt), yt), P(-X((yb + yt) / 2), (yb + yt) / 2), P(-X(yb), yb)));
+            }, 5 * s, offsets);
+        }
     }
 }

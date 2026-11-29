@@ -84,11 +84,11 @@ public static partial class Operations
                 $"A full round replaces an edge between two neighbours in its face, and this one has {neighbours.Count}: the face needs 3 or more edges.",
                 shapes: edge);
 
-        double radius = double.NaN;
+        FullRoundCircle.Found? found = null;
         try
         {
             var circle = FullRoundCircle.Find(face.Value, middle, neighbours[0], neighbours[1], invert, voronoiPointCount);
-            radius = circle.Radius;
+            found = circle;
             var rounded = RebuildRounded(face.Value, middle, neighbours, circle, invert);
             Face[] others = [.. parent.Faces().Where(f => !f.IsSame(face.Value))];
             return new Sketch([rounded, .. others]);
@@ -98,10 +98,10 @@ public static partial class Operations
             // The kernel's own words (a wire that doesn't close, a face its fixing couldn't make valid) say nothing a
             // maker can act on: the round is refused in the operation's words, the kernel's failure kept as the cause
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
-                double.IsNaN(radius)
+                found is not { } built
                     ? "The full round's circle couldn't be worked out from these edges: there is no full round here."
                     : string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                        $"The full round (radius {radius:G9}) couldn't be built into a valid face from the cut-back edges and its arc."),
+                        $"The full round (radius {built.Radius:G9}) couldn't be built into a valid face from the cut-back edges and its arc{ShortPiece(built)}."),
                 inner: e, shapes: edge);
         }
     }
@@ -158,13 +158,28 @@ public static partial class Operations
     /// The result itself checked before it is given: valid, not empty, within the original face (and, hollowed, outside
     /// the circle), and the arc meeting each cut-back neighbour with one tangent.
     /// </summary>
-    // Whether the arc and a cut-back neighbour meet at an end of the arc with one tangent, within the modelling tolerance
+    // Whether the arc and a neighbour (cut back, or whole where the arc ends at its far vertex) meet at an end of the
+    // arc with one tangent: the angle within the modelling tolerance over the arc's radius, what moving the arc's end by
+    // the tolerance turns it by
     private static bool TouchesAtEnd(Edge arc, Edge neighbour)
     {
         var end = new[] { arc.PositionAt(0), arc.PositionAt(1) }.MinBy(p => neighbour.DistanceTo(p));
         if (neighbour.DistanceTo(end) > Constants.Tolerance)
             return false;
-        return arc.TangentAt(end).Crossed(neighbour.TangentAt(end)).Magnitude <= Constants.Tolerance;
+        double angle = arc.TangentAt(end).Crossed(neighbour.TangentAt(end)).Magnitude;
+        return angle <= 2 * Constants.Tolerance / arc.Radius!.Value + 1e-12;
+    }
+
+    // Where a neighbour's piece left beyond the round is short, the likely reason a face couldn't be made with it, as words
+    // for the refusal: the kernel resolves a parameter to about 1e-9, and a piece spanning little more may still defeat
+    // the face's fixing
+    private static string ShortPiece(FullRoundCircle.Found circle)
+    {
+        var shortest = circle.Kept.Where(k => k.Trimmed is not null)
+            .Select(k => (k.Trimmed!.Value.Length, Span: Math.Abs(k.Trimmed!.Value.ParamAt(1) - k.Trimmed!.Value.ParamAt(0))))
+            .Where(k => k.Span < 1e-7).OrderBy(k => k.Span).ToList();
+        return shortest.Count == 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $": the piece of a neighbour left beyond the round, {shortest[0].Length:G3} long (spanning {shortest[0].Span:G3} of its curve's parameter), is too short for the kernel to keep in a face");
     }
 
     private static void CheckRounded(Face original, Face rounded, FullRoundCircle.Found circle, bool invert, Edge middle)
@@ -179,12 +194,16 @@ public static partial class Operations
             why = "reaches outside the original face";
         else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [Face.Make(Wire.MakeCircle(circle.Radius, new Plane(circle.Centre, null, original.NormalAt())))])) > slack)
             why = "reaches into the circle it is hollowed by";
-        else if (circle.Kept.Any(k => k.Trimmed is { } t && !TouchesAtEnd(circle.Arc, t)))
+        else if (Math.Abs(circle.Arc.Radius!.Value - circle.Radius) > Constants.Tolerance)
+            why = "has an arc of another radius than the circle's";
+        else if (circle.Kept.Any(k => !TouchesAtEnd(circle.Arc, k.Original)))
+            // Every neighbour, cut back or replaced whole (the arc then at its far vertex), must leave the arc's end along
+            // the arc's own direction: the arc is never bent to a vertex it doesn't touch
             why = "has the arc meeting a neighbour at a corner, not touching it";
         if (why is not null)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The full round (radius {circle.Radius:G9}) gives a face that {why}: there is no full round here."),
+                    $"The full round (radius {circle.Radius:G9}) gives a face that {why}{(why == "isn't valid" ? ShortPiece(circle) : "")}: there is no full round here."),
                 shapes: middle);
     }
 

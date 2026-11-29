@@ -24,27 +24,12 @@ internal static class FullRoundCircle
     private const double ResidualAnalytic = 1e-12;
     // The kernel's projection onto a general curve converges to about 1e-12 of its size
     private const double ResidualCurve = 1e-10;
-    // The one tolerance for where the circle touches: on an edge, at its far end (the arc then meets the vertex and the
-    // neighbour is replaced whole), and tangent (the radius square to the curve). It is the modelling tolerance, the
-    // kernel's for points that coincide, so an edge cut back is never shorter than the kernel can tell from a point; on
-    // a curve whose parameter runs slowly against its length, more (TouchOn)
+    // The one tolerance for where the circle touches, as a distance in space, for lines and curves alike: on an edge, at
+    // its far end (the arc then meets the vertex and the neighbour is replaced whole) and at a corner. It is the modelling
+    // tolerance, the kernel's for points that coincide. A neighbour touched further from its far end than this is cut
+    // back, however short the piece left; where the kernel can't make a face with a piece that short, the round is refused
+    // saying so, never given with the piece dropped and the arc bent to the vertex
     private const double Touch = Constants.Tolerance;
-
-    // The kernel resolves a curve's parameter to about 1e-9 (OCCT's Precision::PConfusion); a piece of curve spanning
-    // less can't be made into a face's edge (a 3e-6 stub of a circle of radius 1e5 spans 3e-11 radians, and the face's
-    // fixing fails). Ten times as much, as a length along the curve
-    private const double ParameterResolution = 1e-8;
-
-    /// <summary>
-    /// The tolerance for where the circle touches an edge, as a length: the modelling tolerance, or the length the kernel
-    /// can resolve along the edge's curve (its length for <see cref="ParameterResolution"/> of its parameter), whichever
-    /// is larger. The same for lines (whose parameter is length) and curves, and the same for on the edge and its far end.
-    /// </summary>
-    private static double TouchOn(Edge edge)
-    {
-        double span = Math.Abs(edge.ParamAt(1) - edge.ParamAt(0));
-        return span > 0 ? Math.Max(Touch, ParameterResolution * edge.Length / span) : Touch;
-    }
 
     /// <summary>A frame in the face's plane: an origin, two directions in the plane, and the face's normal.</summary>
     private readonly record struct Frame(Point3D Origin, Vector3D X, Vector3D Y)
@@ -141,6 +126,9 @@ internal static class FullRoundCircle
         Edge[] edges = [edge, first, second];
         var sides = edges.Select(e => SideOf(e, frame)).ToArray();
         double size = edges.Sum(e => e.Length);
+        // The size the arithmetic's rounding is measured against: a neighbour's circle may be far larger than the edges
+        // (a side of radius 1e5 on a slot 0.1 wide), and its distances carry that circle's rounding
+        double scale = Math.Max(size, sides.Where(s => s.Kind == Kind.Circle).Select(s => s.Rho).DefaultIfEmpty(0).Max());
 
         bool analytic = sides.All(s => s.Kind != Kind.Curve);
         // Where the algebra can't separate the solutions (two concentric arcs, say), Newton's method is started from
@@ -151,7 +139,7 @@ internal static class FullRoundCircle
         // the curves
         var polished = new List<(double X, double Y, double R, double Residual)>();
         foreach (var c in candidates)
-            if (Newton(sides, c, size) is { } p)
+            if (Newton(sides, c, scale) is { } p)
                 polished.Add(p);
 
         // The largest of the circles that pass every check is the round: "the largest empty circle" that touches the three.
@@ -159,7 +147,7 @@ internal static class FullRoundCircle
         (int Stage, string Why, Edge? Blame)? nearest = null;
         foreach (var (cx, cy, r, residual) in polished.OrderByDescending(p => p.R))
         {
-            var (stage, why, culprit, found) = Check(face, sides, frame, edges, cx, cy, r, residual, size, analytic, invert);
+            var (stage, why, culprit, found) = Check(face, sides, frame, edges, cx, cy, r, residual, scale, analytic, invert);
             if (found is { } done)
                 return done;
             if (nearest is null || stage > nearest.Value.Stage)
@@ -366,15 +354,18 @@ internal static class FullRoundCircle
             return (1, string.Create(inv, $"{circle} couldn't be found to touch them: it is {residual:G3} from touching after Newton's method."), null, null);
 
         var feet = new Point3D[3];
+        var positions = new double[3];
         for (int i = 0; i < 3; i++)
         {
             // The foot of the normal from the centre to the edge's curve, run on past the edge's ends if need be: for a line
             // or circle by construction, for a general curve found along it (its nearest point on the edge may be an end
             // the circle passes through at an angle). It touches where that foot is on the edge, as near as the tolerance
             var (fx, fy) = sides[i].Foot(cx, cy);
-            Point3D? foot = sides[i].Kind == Kind.Curve ? NormalFoot(edges[i], centre, size) : frame.World(fx, fy);
+            var normal = sides[i].Kind == Kind.Curve ? NormalFoot(edges[i], centre, size) : null;
+            Point3D? foot = sides[i].Kind == Kind.Curve ? normal?.Point : frame.World(fx, fy);
+            positions[i] = normal?.Position ?? double.NaN;
             double off = foot is { } f ? edges[i].DistanceTo(f) : double.PositiveInfinity;
-            if (off > TouchOn(edges[i]))
+            if (off > Touch)
             {
                 string why = i == 0
                     ? "it touches the edge's line or circle off the edge itself (a corner at the edge's end turning back, or an arc too short)"
@@ -402,10 +393,9 @@ internal static class FullRoundCircle
             Point3D first = neighbour.PositionAt(0), last = neighbour.PositionAt(1);
             bool sharedAtStart = first.DistanceTo(shared) <= last.DistanceTo(shared);
             var far = sharedAtStart ? last : first;
-            double touch = TouchOn(neighbour);
-            if (feet[i].DistanceTo(shared) <= touch || feet[0].DistanceTo(shared) <= TouchOn(edges[0]))
+            if (feet[i].DistanceTo(shared) <= Touch || feet[0].DistanceTo(shared) <= Touch)
                 return (30, $"{circle} touches the edge and {names[i]} at the corner between them: there is no room for an arc.", neighbour, null);
-            if (feet[i].DistanceTo(far) <= touch)
+            if (feet[i].DistanceTo(far) <= Touch)
             {
                 ends[i - 1] = far;
                 kept.Add((neighbour, null));
@@ -414,7 +404,14 @@ internal static class FullRoundCircle
             else
             {
                 ends[i - 1] = feet[i];
-                kept.Add((neighbour, sharedAtStart ? neighbour.Trim(feet[i], far) : neighbour.Trim(far, feet[i])));
+                // Cut back by position along the edge; a piece spanning too little of its curve's parameter for the kernel
+                // (about 1e-9, OCCT's Precision::PConfusion, below which a piece of a circle is taken for the whole circle)
+                // is refused here, not dropped
+                double u = PositionAlong(sides[i], neighbour, feet[i], positions[i], frame);
+                double span = Math.Abs(neighbour.ParamAt(u) - neighbour.ParamAt(sharedAtStart ? 1.0 : 0.0));
+                if (span < 2e-9)
+                    return (35, string.Create(inv, $"{circle} touches {names[i]} {feet[i].DistanceTo(far):G3} from its far end: the piece of it left beyond the round spans {span:G3} of its curve's parameter, too short for the kernel to keep in a face."), neighbour, null);
+                kept.Add((neighbour, sharedAtStart ? neighbour.Trim(u, 1.0) : neighbour.Trim(0.0, u)));
             }
         }
         var through = invert ? centre + (centre - feet[0]) : feet[0];
@@ -455,11 +452,49 @@ internal static class FullRoundCircle
     }
 
     /// <summary>
+    /// Where the circle touches a neighbour, as a position along it (0 at its start, 1 at its end), worked out from the
+    /// geometry: for a line the distance from its start, for a circle the angle from its start times the radius, for
+    /// another curve the position the foot was found at. Positions, not the point, cut the piece kept: <c>Edge.Trim</c>
+    /// given the point projects it, which on a circle near its seam gives a whole turn too many.
+    /// </summary>
+    private static double PositionAlong(Side side, Edge neighbour, Point3D touch, double position, Frame frame)
+    {
+        double length = neighbour.Length;
+        var start = neighbour.PositionAt(0);
+        double u;
+        switch (side.Kind)
+        {
+            case Kind.Line:
+                u = (touch - start).Dot(neighbour.TangentAt(0)) / length;
+                break;
+            case Kind.Circle:
+            {
+                var (sx, sy) = frame.Local(start);
+                var (tx, ty) = frame.Local(touch);
+                double ax = sx - side.Ox, ay = sy - side.Oy, bx = tx - side.Ox, by = ty - side.Oy;
+                // The angle from the start to the touch, the way the edge runs (its tangent at the start says which way)
+                var (dx, dy) = frame.Local(neighbour.TangentAt(0));
+                double turn = Math.Sign(ax * dy - ay * dx);
+                double angle = Math.Atan2(turn * (ax * by - ay * bx), ax * bx + ay * by);
+                if (angle < 0)
+                    angle += 2 * Math.PI;
+                u = side.Rho * angle / length;
+                break;
+            }
+            default:
+                u = position;
+                break;
+        }
+        return Math.Clamp(u, 0, 1);
+    }
+
+    /// <summary>
     /// The foot of the normal from <paramref name="centre"/> to an edge's curve, run on past the edge's ends where the curve
     /// allows: the point where the curve's tangent is square to the line to the centre, found by the secant method along
-    /// the curve from the edge's nearest point. Null where it doesn't settle.
+    /// the curve from the edge's nearest point, with its position along the edge (0 to 1, beyond where run on). Null where
+    /// it doesn't settle.
     /// </summary>
-    private static Point3D? NormalFoot(Edge edge, Point3D centre, double size)
+    private static (Point3D Point, double Position)? NormalFoot(Edge edge, Point3D centre, double size)
     {
         double Along(double u) => (edge.PositionAt(u) - centre).Dot(edge.TangentAt(u));
         double length = edge.Length;
@@ -468,16 +503,16 @@ internal static class FullRoundCircle
         for (int i = 0; i < 60; i++)
         {
             if (Math.Abs(g1) <= 1e-14 * size)
-                return edge.PositionAt(u1);
+                return (edge.PositionAt(u1), u1);
             if (g1 == g0)
                 break;
             double u2 = u1 - g1 * (u1 - u0) / (g1 - g0);
             (u0, g0, u1) = (u1, g1, u2);
             g1 = Along(u1);
             if (Math.Abs(u1 - u0) * length <= 1e-13 * size)
-                return edge.PositionAt(u1);
+                return (edge.PositionAt(u1), u1);
         }
-        return Math.Abs(g1) <= 1e-12 * size ? edge.PositionAt(u1) : null;
+        return Math.Abs(g1) <= 1e-12 * size ? (edge.PositionAt(u1), u1) : null;
     }
 
     /// <summary>
