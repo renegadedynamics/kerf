@@ -61,6 +61,15 @@ public static class Sweeps
     /// </summary>
     public static DiagnosticCode SweepFolds { get; } = new("construction.sweep-folds");
 
+    /// <summary>
+    /// A sweep through several sections that passes further from one of them than its tolerance, a warning on the sweep it
+    /// keeps: <c>construction.sweep-misses-section</c>, its values <c>largest</c> (the furthest a sample of a section is from
+    /// the sweep), <c>tolerance</c> and <c>section</c> (that section's place among them, from 1). Each section is sampled
+    /// and measured after the sweep is built (decision 11801); a sweep that couldn't be measured says so with this code,
+    /// without <c>largest</c>.
+    /// </summary>
+    public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(SweepFailed, "The sweep couldn't be built.");
 
     /// <summary>
@@ -325,12 +334,78 @@ public static class Sweeps
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
+            // A sweep through several sections is measured against each, as nothing in OCCT's algorithm makes sure it passes
+            // through them (decision 11801); a single section is where the sweep starts, so it does
+            Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 10207)
-            EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs));
+            EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs),
+                                        Warnings: misses is null ? default : [misses]);
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
            made => SurfaceFolds.Problem(made, SweepFolds, "sweep", SweepAdvice) ?? Validity.Problem(made, "The sweep's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", SweepFolds) : null));
+    }
+
+    // The warning for a sweep that passes further from one of its sections than its tolerance, the furthest; null for none
+    private static Diagnostic? MissedSection(MakePipeShell pipe, double tolerance)
+    {
+        List<Shape> placed;
+        double largest;
+        int section;
+        try
+        {
+            placed = pipe.PlacedSections();
+            Shape swept = pipe.Shape();
+            // Below a hundredth of the tolerance the figure isn't reported, so a sample's search may stop there
+            (largest, section) = SectionDeviation.Measure(swept, placed, tolerance / 100, Caps(pipe, swept));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The sweep is built; that it couldn't be measured is said, and it is kept, as an approximation that couldn't
+            // be proved is (decision 11303). No figure: a diagnostic's values are finite
+            return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
+                    $"The sweep couldn't be measured against its sections, so it may not pass through them: {e.Message}"))
+                .WithValue("tolerance", tolerance);
+        }
+        if (section < 0 || largest <= tolerance)
+        {
+            return null;
+        }
+        return Diagnostic.Warning(SweepMissesSection, FormattableString.Invariant(
+                $"The sweep passes up to {largest:G3} from section {section + 1} of {placed.Count}, further than its tolerance of {tolerance:G3}, so it doesn't pass through that section."))
+            .WithValue("largest", largest).WithValue("tolerance", tolerance).WithValue("section", section + 1);
+    }
+
+    // The solid's caps, the faces bounded by the sweep's first and last sections alone: a section at an end lies in its cap,
+    // so measured against it the sweep's own end would never be seen to stray (decision 11801)
+    private static HashSet<Shape> Caps(MakePipeShell pipe, in Shape swept)
+    {
+        var ends = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach (Shape end in (ReadOnlySpan<Shape>)[pipe.FirstShape(), pipe.LastShape()])
+        {
+            if (end.IsNull)
+            {
+                continue;
+            }
+            for (var edges = new Explorer(end, ShapeType.Edge); edges.More(); edges.Next())
+            {
+                ends.Add(edges.Current());
+            }
+        }
+        var caps = new HashSet<Shape>(ShapeHasher.Instance);
+        for (var faces = new Explorer(swept, ShapeType.Face); faces.More(); faces.Next())
+        {
+            bool cap = true;
+            for (var edges = new Explorer(faces.Current(), ShapeType.Edge); edges.More() && cap; edges.Next())
+            {
+                cap = ends.Contains(edges.Current());
+            }
+            if (cap)
+            {
+                caps.Add(faces.Current());
+            }
+        }
+        return caps;
     }
 
     private const string LoftAdvice = "Its sections may be too few or too far apart for a smooth loft between them, or turned so that the loft has to "
