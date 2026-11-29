@@ -195,6 +195,14 @@ public static partial class Operations
             $": the piece of a neighbour left beyond the round, {shortest[0].Length:G3} long (spanning {shortest[0].Span:G3} of its curve's parameter), is too short for the kernel to keep in a face");
     }
 
+    // Whether the rounded face lies within the original: its boundary does, each edge at 65 points within ten times the
+    // tolerance of the original face (the holes are the original's, and those the round would cut away are refused before).
+    // A boolean subtraction of the two, which this was, is noise at large radii: with sides of radius 1e6 and pieces
+    // spanning 1.01e-9 and 1.02e-9 of them, and of radius 1e5 and 1.3e-9, it gave the whole face as outside (decision
+    // 11701, round 6)
+    private static bool BoundaryWithin(Face rounded, Face original) =>
+        rounded.Edges().All(e => Enumerable.Range(0, 65).All(i => original.IsInside(e.PositionAt(i / 64.0), 10 * Constants.Tolerance)));
+
     private static void CheckRounded(Face original, Face rounded, FullRoundCircle.Found circle, bool invert, Edge middle)
     {
         string? why = null;
@@ -203,7 +211,7 @@ public static partial class Operations
             why = "isn't valid";
         else if (!(rounded.Area > slack))
             why = "is empty";
-        else if (TopoUtil.Area(ShapeAlgebra.SubtractFromCompound(rounded, 2, [original])) > slack)
+        else if (!BoundaryWithin(rounded, original))
             why = "reaches outside the original face";
         else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [Face.Make(Wire.MakeCircle(circle.Radius, new Plane(circle.Centre, null, original.NormalAt())))])) > slack)
             why = "reaches into the circle it is hollowed by";
