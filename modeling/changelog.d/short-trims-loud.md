@@ -10,4 +10,6 @@
   a neighbour's piece beyond the round spanning less than 2e-9 of its curve's parameter, and now refuses only one spanning
   less than 1e-9, the edge builder's limit, so a stub 1.1e-6 long on sides of radius 1e3 is kept, where it was refused.
   Its check that the arc meets each neighbour with one tangent now also checks the way the arc leaves it, which a cusp
-  passed.
+  passed. Its check that the round stays within the face is made on the face's boundary, not by a boolean, which at
+  sides of radius 1e5 and 1e6 took a sound round for one reaching outside; and the limit applies to periodic neighbours
+  only, as the kernel's does.
