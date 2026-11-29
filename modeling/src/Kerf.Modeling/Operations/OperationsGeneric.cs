@@ -463,7 +463,9 @@ public static partial class Operations
     /// <exception cref="ArgumentException">No objects are given.</exception>
     /// <remarks>
     /// The mirror is a copy: what <see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/> calls made by it, each
-    /// face remembering the face it copies (<see cref="MadeByIncluding.Copies"/>).
+    /// face remembering the face it copies (<see cref="MadeByIncluding.Copies"/>). Each face is what it copies placed again,
+    /// as <c>part.Mirror(plane)</c> places it, so it isn't derived from it, and what is made on it is found asked of the
+    /// object mirrored (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
     /// </remarks>
     public static ModelShape Mirror(IEnumerable<Shape> objects, Plane? about = null) => MirrorCore(objects, [], about);
 

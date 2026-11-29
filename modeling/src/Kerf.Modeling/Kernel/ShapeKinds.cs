@@ -3,16 +3,11 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// What the native binding's wrapper classes gave a shape, for Kerf's shape structs: its kind (the wrappers were
-/// subclasses, TopoDS_Edge for an edge) and OCCT's <c>std::hash</c>.
+/// subclasses, TopoDS_Edge for an edge). OCCT's <c>std::hash</c>, which build123d listed sub-shapes by, is gone: a hash
+/// can be shared by two different shapes, so it never says two are the same (decision 11501).
 /// </summary>
 internal static class ShapeKinds
 {
-    /// <summary>
-    /// <c>std::hash&lt;TopoDS_Shape&gt;</c>: equal for shapes that are <c>IsSame</c> (the same TShape at the same
-    /// Location), whatever their orientation.
-    /// </summary>
-    public static ulong StdHash(this Shape shape) => unchecked((uint)shape.GetHashCode());
-
     /// <summary>Whether the shape isn't null and is of <paramref name="type"/>.</summary>
     public static bool Is(this Shape shape, ShapeType type) => !shape.IsNull && shape.Type == type;
 

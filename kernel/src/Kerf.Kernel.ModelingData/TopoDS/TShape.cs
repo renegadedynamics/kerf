@@ -64,7 +64,20 @@ internal abstract class TShape : Transient
     /// <see cref="System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(object)"/>, which took 2 to 5% of the
     /// Booleans' time. The maps iterate in insertion order whatever the hash, so no result depends on its value.
     /// </summary>
-    internal readonly int _hash = Random.Shared.Next();
+    /// <remarks>
+    /// Two different TShapes draw the same hash about once in 2³¹ pairs, so a hash only narrows a search: whether two
+    /// shapes are the same is decided by <see cref="Shape.IsSame"/>, and no order follows a hash (decision 11501).
+    /// </remarks>
+    internal readonly int _hash = DrawHash();
+
+    /// <summary>
+    /// How hashes are drawn in place of <see cref="Random.Shared"/>, for tests alone: one that draws few values, or the
+    /// same value for every TShape, shows that nothing takes two shapes with one hash for one, and one that draws in
+    /// another order shows that no result follows the hash (decision 11501). Null, the default, draws at random.
+    /// </summary>
+    internal static Func<int>? s_drawHashForTests;
+
+    private static int DrawHash() => Volatile.Read(ref s_drawHashForTests) is { } draw ? draw() : Random.Shared.Next();
 
     /// <summary>A TShape of the given type: Free, Modified and Orientable.</summary>
     protected TShape(ShapeType type)

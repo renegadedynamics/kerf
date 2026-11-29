@@ -285,7 +285,10 @@ public enum MadeByIncluding
     Shared = 1,
     /// <summary>Also what a later step generated from what the step made: a fillet's faces, from the edges it rounded.</summary>
     Generated = 2,
-    /// <summary>Also the copies a mirror or a pattern made of what the step made.</summary>
+    /// <summary>
+    /// Also the copies a mirror or a pattern made of what the step made. This is how copies are found by who made them:
+    /// a copy is what it copies placed again, never derived from it, so "derived from" doesn't find a copy's own faces.
+    /// </summary>
     Copies = 4,
 }
 
