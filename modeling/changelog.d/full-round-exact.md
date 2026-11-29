@@ -17,7 +17,10 @@
   (valid, within the original, outside the circle when hollowed) and no kernel exception escapes the result; the
   parent's other faces are kept.
   A hollow that clears the face's far side by more than the tolerance is made at any size; a curved neighbour's touch is
-  found as the foot of the normal on its curve and measured off the edge as a line's is; near a neighbour's far end the
-  tolerance is the modelling tolerance or the length the kernel resolves along that curve, whichever is larger; a round
+  found as the foot of the normal on its curve and measured off the edge as a line's is; a round
   on a hole's wire refuses a hole it would cut away; an edge at a corner another face shares is rounded, and one two
   faces share is refused.
+  Where the circle touches a neighbour is decided by the one modelling tolerance as a distance, for lines and curves
+  alike: further than that from the far end, the neighbour is cut back, or, where the piece left spans less of its
+  curve's parameter than the kernel resolves, the round is refused saying the piece is too short; the face made is
+  checked for the arc touching every neighbour it meets, dropped ones included.
