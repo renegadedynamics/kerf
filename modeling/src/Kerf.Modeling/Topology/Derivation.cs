@@ -10,8 +10,8 @@ public enum DerivationKind
 {
     /// <summary>
     /// From a sub-shape of its own kind: a face offset from a face (a shell's inner wall from its outer wall, a solid's
-    /// offset), a sweep's or taper's far edge from its profile edge, an extrusion's far cap from its profile face, a copy in
-    /// a mirror or a pattern.
+    /// offset), a sweep's or taper's far edge from its profile edge, an extrusion's far cap from its profile face. Not a
+    /// copy: a move's, a mirror's or a pattern's copy is what it copies placed again, never derived from it.
     /// </summary>
     OfItsKind,
 
@@ -36,12 +36,13 @@ public enum DerivationKind
 }
 
 /// <summary>
-/// One refinement of a sub-shape's identity (decision 32716): a move or transformation of an object that may be used beside
-/// the original (<c>Pos * a</c>, <c>part.Mirror(plane)</c>), whose sub-shapes are then copies of the original's, or a split of
-/// a sub-shape into pieces by a step (an edge a slot cut in two). A value: a move's token is its own, one for every sub-shape
-/// the move made, and says what the object moved was made through; a piece's is the step that split it, with the piece's
-/// place in its result. A move's number and a piece's place are held in one: a piece's below zero (its place's complement),
-/// so a mark is two words.
+/// One refinement of a sub-shape's identity (decision 32716): a copy of an object that may be used beside the original,
+/// whose sub-shapes are then images of the original's (a move or transformation, <c>Pos * a</c>, <c>part.Mirror(plane)</c>;
+/// a copy by <c>Ops.Mirror</c>; each copy of a pattern), or a split of a sub-shape into pieces by a step (an edge a slot cut
+/// in two). Every kind of copy is marked alike, as a move (the owner's image rule, 28 November 2026). A value: a move's
+/// token is its own, one for every sub-shape the move made, and says what the object moved was made through; a piece's is
+/// the step that split it, with the piece's place in its result. A move's number and a piece's place are held in one: a
+/// piece's below zero (its place's complement), so a mark is two words.
 /// </summary>
 internal readonly record struct Mark(object Token, long Code)
 {
@@ -356,46 +357,5 @@ internal abstract class Derivation
     private sealed class UnsaidGiven(HistoryStep at, ImmutableArray<HistoryStep> ancestors) : Unsaid(at, ancestors)
     {
         public override bool UnknownInput => true;
-    }
-}
-
-internal abstract class CopySource
-{
-    /// <summary>Where what the copy keyed by <paramref name="index"/> copies was first, and how that was derived; null where it copies nothing.</summary>
-    public abstract (ImmutableArray<SubKey> Born, Derivation? Derived)? Of(int index);
-}
-
-/// <summary>How a sub-shape was derived, read from its credit or its key: a copy's is worked out from what it copies.</summary>
-internal static class Derivations
-{
-    /// <summary>The derivation of a sub-shape credited so: the one kept, else, for a copy, from what it copies.</summary>
-    public static Derivation? Of(Credit credit) => credit.Derived ?? (credit.Born.IsDefaultOrEmpty ? null : FromKeys(credit.Born));
-
-    /// <summary>The parent's own derivation: the one linked, else, for a copy, from what it copies.</summary>
-    public static Derivation? Up(ParentLink parent) => parent.Up ?? Copy(parent.Key);
-
-    /// <summary>
-    /// The derivation of a sub-shape carried from several, or merged from several: kept as it was where there is one, so a
-    /// copy's stays worked out when read, and else each worked out and merged.
-    /// </summary>
-    public static Derivation? Merged(IReadOnlyList<Credit> credits) =>
-        credits.Count == 1 ? credits[0].Derived : Derivation.Merged(credits.Select(Of));
-
-    private static Derivation? FromKeys(ImmutableArray<SubKey> born)
-    {
-        if (born.Length == 1)
-            return Copy(born[0]);
-        return Derivation.Merged(born.Select(Copy));
-    }
-
-    // A copy's derivation: from each key of what it copies, of its own kind, linked to how that was derived
-    private static Derivation? Copy(SubKey key)
-    {
-        if (key.Step.Copies?.Of(key.Index) is not { } source || source.Born.IsDefaultOrEmpty)
-            return null;
-        var links = new List<ParentLink>(source.Born.Length);
-        foreach (var from in source.Born)
-            links.Add(new ParentLink(from, DerivationKind.OfItsKind, source.Derived));
-        return Derivation.From(links);
     }
 }

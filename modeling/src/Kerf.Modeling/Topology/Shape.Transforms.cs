@@ -325,7 +325,8 @@ public static class ModelShapeOperations
         /// A copy mirrored about <paramref name="mirrorPlane"/> (default <see cref="Plane.XY"/>), without the original. A
         /// transformation, as a move is: the same step, which still made every face of it
         /// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>). <see cref="Operations.Mirror(Part, Plane?)"/> is a
-        /// copying step, whose faces are its own.
+        /// copying step, whose faces are its own. For what was derived from what, both are copies alike: what they copy placed
+        /// again (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
         /// </summary>
         public T Mirror(Plane? mirrorPlane = null) => shape.Applied(ShapeTransforms.Mirror(mirrorPlane));
 
@@ -414,19 +415,20 @@ public static class ModelShapeOperations
         /// A copy of the object moved by each location: a pattern, one step that made every copy, each remembering what it
         /// copies (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/> with <see cref="MadeByIncluding.Copies"/>).
         /// A list of one location is a pattern of one copy, credited to the pattern; one location alone moves the object
-        /// (<c>location * part</c>), which stays what its step made.
+        /// (<c>location * part</c>), which stays what its step made. Each copy is the object moved, as a move makes it, so it
+        /// answers "derived from" as a moved copy does (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
         /// </summary>
         public static IReadOnlyList<T> operator *(IEnumerable<Location> locations, T s)
         {
             var step = new HistoryStep("Pattern");
-            return [.. locations.Select((l, i) => (T)s.Moved(l).CopiedBy(step, i, s))];
+            return [.. locations.Select(l => (T)s.Moved(l).CopiedBy(step))];
         }
 
         /// <summary>A copy of the object moved onto each plane: a pattern, as for locations.</summary>
         public static IReadOnlyList<T> operator *(IEnumerable<Plane> planes, T s)
         {
             var step = new HistoryStep("Pattern");
-            return [.. planes.Select((p, i) => (T)s.Moved(p).CopiedBy(step, i, s))];
+            return [.. planes.Select(p => (T)s.Moved(p).CopiedBy(step))];
         }
     }
 }
