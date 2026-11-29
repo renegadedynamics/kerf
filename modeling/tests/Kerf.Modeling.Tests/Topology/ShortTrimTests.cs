@@ -148,4 +148,11 @@ public class ShortTrimTests
         var e = Assert.Throws<ModelingException>(() => arcs.Trim(0, (1 + 5e-10 * 1e5) / total));
         Assert.Contains(e.Diagnostics, d => d.Code == ShapeFactory.PieceTooShort);
     }
+    // Round 2: a whole circle from large angles, a turn apart by rounding, is the whole circle; it threw
+    [Fact]
+    public void A_whole_circle_from_large_angles_is_the_whole_circle()
+    {
+        var circle = Edge.MakeCircle(2, startAngle: 3600033.3, endAngle: 3600393.3);
+        Assert.Equal(4 * Math.PI, circle.Length, 1e-6);
+    }
 }

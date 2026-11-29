@@ -147,4 +147,69 @@ public class ShortPieceTests
             Assert.Equal(r * 2e-9, Kerf.Measurement.MeasureOperations.IntegrateArea(narrow.Value), r * 2e-9 * 1e-6);
         }
     }
+    // Round 2. A whole turn a little over, by rounding, is the whole circle: the span asked for is judged before it is
+    // reduced into the period, where 2π + 1e-12 became 1e-12 and was refused (as were the kernel's own whole turns, 4
+    // units in the last place over)
+    [Fact]
+    public void A_whole_turn_over_or_under_by_rounding_is_the_whole_circle_or_the_piece()
+    {
+        foreach (double r in new[] { 1e-3, 1, 1e6 })
+        {
+            var circle = new Circle3D(Frame3D.World, r);
+            foreach (double a in new[] { 0, 0.3, -1, 2 * Math.PI })
+                foreach (double d in new[] { 1e-15, 4e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 9e-10 })
+                {
+                    var over = Edge.Arc(circle, a, a + 2 * Math.PI + d);
+                    Assert.True(over.IsSuccess, $"R {r}, a {a}, a whole turn and {d}: {over.Error?.Message}");
+                    double span = SpanOf(over.Value);
+                    Assert.True(span >= 2 * Math.PI - 1e-14 && span <= 2 * Math.PI + 1e-9, $"R {r}, a {a}, a whole turn and {d}: spans {span}");
+                    var under = Edge.Arc(circle, a, a + 2 * Math.PI - d);
+                    Assert.True(under.IsSuccess, $"R {r}, a {a}, a whole turn less {d}: {under.Error?.Message}");
+                    // The piece asked for, within rounding (a + 2π − 1e-15 may round to a + 2π)
+                    double left = SpanOf(under.Value);
+                    Assert.True(left <= 2 * Math.PI + 1e-14 && left >= 2 * Math.PI - d - 1e-14, $"R {r}, a {a}, a whole turn less {d}: spans {left}");
+                }
+        }
+        var cylinder = new CylindricalSurface(CoordinateSystem.World, 1);
+        foreach (var (a, b) in new[] { (0.0, 2 * Math.PI + 1e-12), (0.3, 0.3 + 2 * Math.PI + 1e-13) })
+        {
+            var face = Face.FromSurface(cylinder, (new Interval(a, b), new Interval(0, 1)));
+            Assert.True(face.IsSuccess, face.Error?.Message);
+            Assert.Equal(2 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateArea(face.Value), 1e-6);
+        }
+    }
+
+    // A trimmed curve brings its parameters into the period, which kept the noise of a whole turn at 100000.1 but lost
+    // its size; it keeps the span asked for now, so the edge of it is the whole circle
+    [Fact]
+    public void A_trimmed_whole_turn_from_large_angles_is_the_whole_circle()
+    {
+        var circle = new CircleCurve3D(new Circle3D(Frame3D.World, 2));
+        foreach (double a in new[] { 0.1, 1000.1, 1e5 + 0.1, 1e6 + 0.1 })
+        {
+            var edge = Edge.FromCurve(new TrimmedCurve3D(circle, a, a + 2 * Math.PI));
+            Assert.True(edge.IsSuccess, $"from {a}: {edge.Error?.Message}");
+            Assert.Equal(4 * Math.PI, Kerf.Measurement.MeasureOperations.IntegrateLength(edge.Value), 1e-6);
+            Assert.True(Edge.FromCurve(circle, new Interval(a, a + 2 * Math.PI)).IsSuccess, $"from {a}");
+        }
+    }
+
+    // At large parameters a short piece is a few units in the last place: judged against nothing at the period's scale,
+    // not the parameters', it is refused, where it was the whole circle. Through a trimmed curve, which keeps the span
+    [Fact]
+    public void A_short_piece_at_large_parameters_is_refused()
+    {
+        var circle = new Circle3D(Frame3D.World, 1);
+        foreach (var (k, s) in new[] { (1e5, 3e-10), (1e5, 5e-10), (1e6, 5e-10), (1e6, 1e-9) })
+        {
+            double a = k * 2 * Math.PI, b = a + s;
+            Assert.True(b > a && b - a < 1e-9, $"k {k}, s {s}: {b - a}");
+            AssertTooShort(Edge.Arc(circle, a, b), $"k {k}, s {s}");
+            AssertTooShort(Edge.FromCurve(new TrimmedCurve3D(new CircleCurve3D(circle), a, b)), $"k {k}, s {s}, trimmed");
+        }
+        // Longer than the limit, the piece; the same parameter twice, the whole circle, as ever
+        double far = 1e6 * 2 * Math.PI;
+        Assert.InRange(SpanOf(Edge.Arc(circle, far, far + 5e-9).Value), 4e-9, 6e-9);
+        Assert.Equal(2 * Math.PI, SpanOf(Edge.Arc(circle, far, far).Value), 1e-9);
+    }
 }

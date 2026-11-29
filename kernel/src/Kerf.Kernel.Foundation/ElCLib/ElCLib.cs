@@ -116,12 +116,17 @@ internal static class ElCLib
     }
 
     /// <summary>
-    /// Kerf: whether the piece from U1 to U2 of a periodic range [UFirst, ULast], taken forward round the period as
-    /// <see cref="AdjustPeriodic"/> takes it, is one the parameters resolve. AdjustPeriodic widens a piece shorter than
-    /// Preci to the whole period, which is right for a range that is empty or a whole number of periods within rounding
-    /// (U2 = U1, or U1 and U1 + period, which mean the whole curve), and quietly wrong for a short piece that was meant:
-    /// a span of 5e-10 of a circle came back as the whole circle. False for such a piece, longer than rounding and
-    /// shorter than Preci, which the edge and face builders refuse (decision 12001).
+    /// Kerf: whether the piece from U1 to U2 of a periodic range [UFirst, ULast] is one the parameters resolve, judged
+    /// on the span asked for, U2 − U1, before any reduction into the period (decision 12001). <see cref="AdjustPeriodic"/>
+    /// widens a piece shorter than Preci to the whole period. That is right for the same parameter twice (a span of
+    /// nothing, within two units in the last place of the period: U2 = U1 means the whole curve, as OCCT's callers give a
+    /// closed edge's vertex twice) and for a turn or more, even one a little short or over by rounding (U1 and U1 + 2π
+    /// computed apart). It is quietly wrong for a short piece that was meant: 5e-10 of a circle came back as the whole
+    /// circle. False for that, a span longer than nothing and shorter than Preci, which the edge and face builders
+    /// refuse. A span reduced into the period first loses its size (3 units in the last place of 1e5·2π, 3.5e-10, is
+    /// nothing there, as is a whole turn plus 1e-11), so the span is never reduced here, and trimmed curves and surfaces
+    /// keep the span they were asked for (<see cref="AdjustPeriodicKeepingSpan"/>). A negative span runs forward round
+    /// the period, as AdjustPeriodic takes it, nearly a whole turn, and is built.
     /// </summary>
     public static bool IsResolvedPeriodicPiece(double uFirst, double uLast, double preci, double u1, double u2)
     {
@@ -136,14 +141,25 @@ internal static class ElCLib
             return true;
         }
         double span = u2 - u1;
-        span -= Math.Floor(span / period) * period;
-        // Rounding: a few units in the last place of the largest parameter in play. Within it of nothing or of a whole
-        // period the request is the same parameter twice, or a whole number of periods, and means the whole curve, as
-        // OCCT takes it
-        double largest = Max(Max(Math.Abs(u1), Math.Abs(u2)), Max(Math.Abs(uFirst), Math.Abs(uLast)));
-        double rounding = 8 * (Math.BitIncrement(largest) - largest);
-        bool nothing = span <= rounding || period - span <= rounding;
-        return nothing || span >= preci;
+        double nothing = 2 * (Math.BitIncrement(period) - period);
+        return span <= nothing || span >= preci;
+    }
+
+    /// <summary>
+    /// Kerf: <see cref="AdjustPeriodic"/> for a trimmed curve or surface, keeping the span asked for where it is shorter
+    /// than the period. Reducing large parameters into the period costs their rounding, which can take a short span
+    /// below Preci, where AdjustPeriodic widens it to the whole period: a piece of 3.5e-10 at 1e5·2π became the whole
+    /// circle with nothing said. The span kept, the edge builder judges it (decision 12001).
+    /// </summary>
+    public static void AdjustPeriodicKeepingSpan(double uFirst, double uLast, double preci, ref double u1, ref double u2)
+    {
+        double span = u2 - u1;
+        AdjustPeriodic(uFirst, uLast, preci, ref u1, ref u2);
+        double period = uLast - uFirst;
+        if (span > 0 && span < period && Math.Abs(u2 - u1 - span) > period / 2)
+        {
+            u2 = u1 + span;
+        }
     }
 
     // ElCLib.lxx: the gp curve overloads
