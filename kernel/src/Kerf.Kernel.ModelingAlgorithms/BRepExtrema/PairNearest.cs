@@ -51,10 +51,13 @@ internal static partial class PairNearest
     /// <see cref="ProvedTo"/>: how near a proven outcome is proved, no pair nearer than <see cref="Distance"/> less it; NaN
     /// for a search's share (decision 10703), a figure for a closed form (decision 11305). <see cref="Searched"/>: for a
     /// search, the least its boxes set aside by their bounds were proved no nearer than (NaN for a closed form), which the
-    /// screw's pairs read in place of the share (decision 11403).
+    /// screw's pairs read in place of the share (decision 11403). <see cref="Whole"/>: the proof holds over both faces' own
+    /// regions, bounded by their pcurves, without taking their boundaries to be their edges' curves (the screw's strips
+    /// over the faces' parameters, and its round faces with their edges' gaps taken off), so their edges' gaps from their
+    /// pcurves aren't added for this pair (decision 11601).
     /// </summary>
     internal readonly record struct Outcome(Foot? OnA, Foot? OnB, double Distance, bool Proven, double Lower, bool CoversA = false,
-                                            bool CoversB = false, double ProvedTo = double.NaN, double Searched = double.NaN);
+                                            bool CoversB = false, double ProvedTo = double.NaN, double Searched = double.NaN, bool Whole = false);
 
     // The most boxes one search divides the pair into: more for two curves, whose boxes are cheap and whose distance is
     // the one most often reached all along them (two sweeps seen as curves)

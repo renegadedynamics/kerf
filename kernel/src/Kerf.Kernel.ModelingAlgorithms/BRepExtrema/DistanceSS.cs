@@ -43,6 +43,7 @@ internal sealed class DistanceSS
     private double _unproven = double.PositiveInfinity; // Kerf: see UnprovenBelow
     private double _provedFloor = double.PositiveInfinity; // Kerf: see ProvedFloor
     private bool _coversFirst, _coversSecond; // Kerf: see CoversFirst
+    private bool _whole; // Kerf: see Whole
 
     /// <summary>
     /// Computes the distance between two shapes (face, edge or vertex), starting from the distance
@@ -93,6 +94,12 @@ internal sealed class DistanceSS
 
     /// <summary>As <see cref="CoversFirst"/>, for the second shape.</summary>
     public bool CoversSecond => _coversSecond;
+
+    /// <summary>
+    /// Kerf (decision 11601): the pair was proved over its faces' own regions, bounded by their pcurves, not their edges'
+    /// curves (PairNearest.Outcome.Whole), so their edges' gaps from their pcurves needn't be added for it.
+    /// </summary>
+    public bool Whole => _whole;
 
     /// <summary>The solutions on the first shape (a copy).</summary>
     public IReadOnlyList<SolutionElem> Seq1Value() => ImmutableArrays.Own([.. _seqSolShape1]);
@@ -1077,6 +1084,7 @@ internal sealed class DistanceSS
             bool firstIsS1 = ReferenceEquals(seqSolShape1, _seqSolShape1);
             _coversFirst |= firstIsS1 ? outcome.CoversA : outcome.CoversB;
             _coversSecond |= firstIsS1 ? outcome.CoversB : outcome.CoversA;
+            _whole |= outcome.Whole;
         }
 
         if (!outcome.Proven)

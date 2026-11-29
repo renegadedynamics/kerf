@@ -479,16 +479,23 @@ public static class MeasureOperations
         double share = Math.Max(tolerance, AllowanceShare * calc.Value());
         double floor = Math.Min(calc.ProvedFloor, calc.UnprovenBelow);
         double allowance = double.IsFinite(floor) ? Math.Min(share, Math.Max(tolerance, calc.Value() - floor)) : tolerance;
+        // Kerf (decision 11601): a face's own boundary, its pcurves' points, may be nearer than its edges' curves, which are
+        // measured in its place, by as much as they are apart, for any shapes with faces. The pair of edges found is proved
+        // only to its own proof, so the value may be above the truth by that proof and both shapes' gaps: they are added,
+        // past the share's cap, which is the proof's alone
+        if (!calc.InnerSolution())
+        {
+            allowance += calc.BoundaryGap;
+        }
+
         // Kerf (decision 11305, the review's nit): a vertex inside a solid by no more than the classifier's margin (the
         // model's tolerance, or an edge's or vertex's own, within which the point is on it) reads as its distance to the
         // boundary, up to about that margin, where 0 is right: the allowance covers it, twice over, wherever a solid was
-        // classified against and no point was found inside
-        // Kerf (decision 11402): such a vertex reads as no more than the margin, so a value further than twice the margin
-        // can't be one, and the solids' own margin is taken only within it; twice the model's tolerance always
+        // classified against and no point was found inside. Twice the model's tolerance always; an edge's or vertex's own
+        // only where it could have done it (decisions 11402 and 11601: near such a vertex, and at least half the value)
         if (!calc.InnerSolution() && (IsSolid(a) || IsSolid(b)))
         {
-            double margin = Math.Max(Tolerances.Confusion, Math.Max(SolidMargin(a), SolidMargin(b)));
-            allowance = Math.Max(allowance, 2 * (calc.Value() <= 2 * margin ? margin : Tolerances.Confusion));
+            allowance = Math.Max(allowance, 2 * Math.Max(Tolerances.Confusion, calc.ClassifierMargin));
         }
         var result = new DistanceResult
         {
@@ -519,11 +526,6 @@ public static class MeasureOperations
     }
 
     private static bool IsSolid(in Shape s) => s.Type is ShapeType.Solid or ShapeType.CompSolid;
-
-    // The largest tolerance of a solid's vertices and edges, the classifier's margin for a point on them; 0 for another shape
-    private static double SolidMargin(in Shape s) => IsSolid(s)
-        ? Math.Max(global::Kerf.Engine.Topology.Brep.Tool.MaxTolerance(s, ShapeType.Vertex), global::Kerf.Engine.Topology.Brep.Tool.MaxTolerance(s, ShapeType.Edge))
-        : 0;
 
     private static SupportKind Kind(SupportType type) => type switch
     {
