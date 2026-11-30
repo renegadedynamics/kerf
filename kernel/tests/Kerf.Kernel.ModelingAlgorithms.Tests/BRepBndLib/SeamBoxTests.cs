@@ -57,6 +57,73 @@ public class SeamBoxTests(ITestOutputHelper output)
         }
     }
 
+    // A periodic range far enough out that moving it by whole periods rounds by more than the parametric tolerance is refused
+    // loudly, not wrapped; one a few million periods out is still bounded by its poles
+    [Fact]
+    public void A_range_too_many_periods_out_is_refused()
+    {
+        BSplineSurface surface = Probe(1);
+        var bounds = new SurfaceBounds(surface);
+        Box near = bounds.Box(8e5 + 7.5, 8e5 + 8.5, 0, 1, 0);
+        Box here = bounds.Box(7.5, 8.5, 0, 1, 0);
+        Assert.Equal(here.CornerMin().X, near.CornerMin().X, 12);
+        Assert.Equal(here.CornerMax().Y, near.CornerMax().Y, 12);
+        KernelAssert.Throws<ArgumentException>(() => bounds.Box(8e9 + 7.5, 8e9 + 8.5, 0, 1, 0));
+    }
+
+    // A Bézier part reaching a hair (within the parametric tolerance) past [0, 1] is cut out as it is, its hull holding the
+    // surface that hair further on, not clamped back to 1
+    [Fact]
+    public void A_bezier_part_a_hair_past_its_surface_is_extended()
+    {
+        var poles = new Point3D[] { new(0, 0, 0), new(0, 1, 0), new(1, 0, 0), new(1, 1, 0), new(2, 0, 0), new(2, 1, 0) };
+        var bezier = new BezierSurface(new Grid<Point3D>(poles, 3, 2));
+        double hair = 5e-10;
+        Box box = new SurfaceBounds(bezier).Box(0.5, 1 + hair, 0, 1, 0);
+        Assert.True(box.CornerMax().X >= bezier.Evaluate(1 + hair, 0).X, $"{box.CornerMax().X} < {bezier.Evaluate(1 + hair, 0).X}");
+        Assert.Equal(1.0, box.CornerMin().X, 12);
+    }
+
+    // Decision 12405: an offset of a ruled surface isn't bounded by its edges. The offset by 0.3 of a periodic cubic surface
+    // ruled across (degree 1 over one span in V), weights 0.01 to 100, over u from −0.6 to 0.6: bounded by its edges alone,
+    // as its basis may be, its optimal box was 0.167 short in y. Its loose box holds it; its optimal box is now the surface's
+    // over its parameters, which holds it, cut back by AdjustFaceBox to its edges, which here falls 0.167 short again:
+    // decision 12403's known gap, left to K-40b. So the test asserts the path: the box AdjustFaceBox cut, not a box of the
+    // edges alone, and the surface's own optimal box holding the face
+    [Fact]
+    public void An_offset_of_a_ruled_surface_is_not_bounded_by_its_edges_alone()
+    {
+        var rng = new Random(9);
+        var points = new Point3D[16];
+        var weights = new double[16];
+        for (int i = 0; i < 8; i++)
+        {
+            for (int j = 0; j < 2; j++)
+            {
+                double a = 2 * Math.PI * i / 8, r = 2 + 11 * rng.NextDouble();
+                points[i * 2 + j] = new Point3D(r * Math.Cos(a), r * Math.Sin(a), j);
+                weights[i * 2 + j] = 0.01 + (100 - 0.01) * rng.NextDouble();
+            }
+        }
+        var ruled = new BSplineSurface(new Grid<Point3D>(points, 8, 2), [0, 0.4, 2, 2.1, 3.5, 5, 6.9, 7.2, 8], [0, 1], [.. Enumerable.Repeat(1, 9)], [2, 2],
+                                       3, 1, uPeriodic: true, weights: new Grid<double>(weights, 8, 2));
+        var offset = new OffsetSurface(ruled, 0.3);
+        Face face = Face.FromSurface(offset, (new Interval(-0.6, 0.6), new Interval(0, 1))).Value;
+        var (u, v) = face.UVBounds;
+        BoundingBox sampled = FacePoints(offset, u, v, 1200, 40);
+        double slack = 1e-10 * Math.Max(1, sampled.Min.DistanceTo(sampled.Max));
+        BoundingBox loose = face.BoundingBox();
+        Assert.True(Short(loose, sampled, slack) <= 0, $"the loose box {loose.Min} .. {loose.Max} misses points {sampled.Min} .. {sampled.Max}");
+        int cutsBefore = Kerf.Engine.Measurement.Bounds.s_adjustFaceBoxCuts;
+        BoundingBox optimal = face.BoundingBox(optimal: true);
+        bool cut = Kerf.Engine.Measurement.Bounds.s_adjustFaceBoxCuts != cutsBefore;
+        Box whole = new SurfaceBounds(offset).BoxOptimal(u.Min, u.Max, v.Min, v.Max, 0);
+        output.WriteLine($"optimal {optimal.Min} .. {optimal.Max} (cut by AdjustFaceBox: {cut}); surface's {whole.CornerMin()} .. {whole.CornerMax()}; points {sampled.Min} .. {sampled.Max}");
+        Assert.True(Short(new BoundingBox(whole.CornerMin(), whole.CornerMax()), sampled, slack) <= 0, "the surface's own optimal box misses the face");
+        Assert.True(Short(optimal, sampled, slack) <= 0 || cut,
+                    $"the optimal box {optimal.Min} .. {optimal.Max} misses points {sampled.Min} .. {sampled.Max}, and AdjustFaceBox didn't cut it: a box of the edges alone (decision 12405)");
+    }
+
     // The sweep: every box of every face and edge below holds a dense sample of it (to rounding). Splines periodic in U, in V
     // or both, of degree 2, 3 and 5, each knot of every multiplicity from 1 to the degree, rational or not, knots even or
     // not, over a range inside the period, across the seam, the whole period and a whole period across the seam; the same
@@ -64,10 +131,12 @@ public class SeamBoxTests(ITestOutputHelper output)
     // curves whole and in part; periodic curves alike. Each face's loose box (BRepBndLib::Add) and optimal box (AddOptimal,
     // AddCurvedFaceOptimal), each edge's, and the geometric bounds of the raw range and the raw range a period on. All the
     // cases take about a minute, so by default every fourth is run (the same ones on every machine); KERF_BOX_SWEEP=1 runs
-    // them all. Before K-40's fixes 1400 of the 4880 boxes fell short: 1256 loose ones, every one over a range past the
-    // stored period and every Bézier part's, by up to 1.5, and 144 faces' optimal boxes, by up to 10.4. Faces' optimal boxes
-    // that AdjustFaceBox cuts back to their edges still fall short: that is a known gap, decision 12403, left to K-40b, and
-    // is held apart (asserted to be there) from any other shortfall of an optimal box, which fails
+    // them all. Rational weights run from 0.01 to 100, their logarithms even. Before K-40's fixes (at weights 0.3 to 4) 1400 of
+    // the 4880 boxes fell short: 1256 loose ones, every one over a range past the stored period and every Bézier part's, by
+    // up to 1.5, and 144 faces' optimal boxes, by up to 10.4. Now no loose, geometric or edge box falls short; two gaps of
+    // the optimal boxes are left to K-40b and pinned case by case (SeamBoxKnownGaps): faces' boxes cut back by
+    // AdjustFaceBox (decision 12403), told by the path that made them, and optimal searches short at extreme weights
+    // (decision 12406). Any other short box fails, and so does a gap closed or a new case in it
     [Fact]
     public void Every_spline_box_holds_its_points()
     {
@@ -75,6 +144,11 @@ public class SeamBoxTests(ITestOutputHelper output)
         bool Take() => cases++ % stride == 0;
         var failures = new List<string>();
         int checks = 0;
+        // Two known gaps of the optimal boxes, left to K-40b and pinned case by case (SeamBoxKnownGaps): a face's box cut back
+        // by AdjustFaceBox (decision 12403), and the numerical search of a surface's or curve's own optimal box falling short
+        // at extreme weights (decision 12406). Every other short box, loose, geometric, edge or optimal, is a failure
+        var cutGap = new List<string>();
+        var searchGap = new List<string>();
         void Check(string what, Box box, BoundingBox points)
         {
             checks++;
@@ -82,24 +156,48 @@ public class SeamBoxTests(ITestOutputHelper output)
             double shortBy = Short(new BoundingBox(box.CornerMin(), box.CornerMax()), points, 1e-10 * Math.Max(1, size));
             if (shortBy > 0)
             {
-                failures.Add(FormattableString.Invariant($"{what}: short by {shortBy:G3}"));
+                // A surface's, curve's or edge's optimal box is the search itself
+                if (what.EndsWith("optimal box", StringComparison.Ordinal))
+                {
+                    searchGap.Add(what);
+                }
+                else
+                {
+                    failures.Add(FormattableString.Invariant($"{what}: short by {shortBy:G3}"));
+                }
             }
         }
         void CheckBox(string what, BoundingBox box, BoundingBox points)
             => Check(what, new Box(box.Min, box.Max), points);
-        // A face's optimal box: short only as the known gap (AdjustFaceBox's cut, K-40b) or it is a failure like any other
-        var knownGap = new List<string>();
-        void CheckOptimal(string what, Face face, Surface surface, BoundingBox box, BoundingBox points)
+        // A face's optimal box: the search's gap where the surface's own optimal box over the face's parameters falls short
+        // too; AdjustFaceBox's where that holds the face and AdjustFaceBox cut this box (the path that made it, not its shape:
+        // a box of the edges alone, decision 12405's mistake, looks the same); a failure otherwise
+        void CheckOptimal(string what, Face face, Surface surface, BoundingBox points)
         {
             checks++;
+            int cutsBefore = Kerf.Engine.Measurement.Bounds.s_adjustFaceBoxCuts;
+            BoundingBox box = face.BoundingBox(optimal: true);
+            bool cut = Kerf.Engine.Measurement.Bounds.s_adjustFaceBoxCuts != cutsBefore;
             double size = points.Min.DistanceTo(points.Max), slack = 1e-10 * Math.Max(1, size);
             double shortBy = Short(box, points, slack);
             if (shortBy <= 0)
             {
                 return;
             }
-            string line = FormattableString.Invariant($"{what}: short by {shortBy:G3}");
-            (IsCutToEdges(face, surface, box, points, size) ? knownGap : failures).Add(line);
+            var (u, v) = face.UVBounds;
+            Box whole = new SurfaceBounds(surface).BoxOptimal(u.Min, u.Max, v.Min, v.Max, 0);
+            if (Short(new BoundingBox(whole.CornerMin(), whole.CornerMax()), points, slack) > 0)
+            {
+                searchGap.Add(what);
+            }
+            else if (cut)
+            {
+                cutGap.Add(what);
+            }
+            else
+            {
+                failures.Add(FormattableString.Invariant($"{what}: short by {shortBy:G3}"));
+            }
         }
 
         (double, double)[] periodicRanges = [(1.3, 3.7), (-0.5, 0.5), (0, 8), (-3.3, 4.7)];
@@ -184,8 +282,8 @@ public class SeamBoxTests(ITestOutputHelper output)
                 }
             }
         }
-        output.WriteLine($"{checks} boxes checked of {cases} cases (every {stride}), {failures.Count} short, "
-                         + $"{knownGap.Count} faces' optimal boxes cut back to their edges (the known gap, K-40b)");
+        output.WriteLine($"{checks} boxes checked of {cases} cases (every {stride}), {failures.Count} short; known gaps: "
+                         + $"{cutGap.Count} faces' optimal boxes cut back by AdjustFaceBox, {searchGap.Count} optimal searches short");
         // Grouped by kind of box and of shape, the degree, multiplicity and Bézier ranges left out
         foreach (var group in failures.GroupBy(f => System.Text.RegularExpressions.Regex.Replace(f[..f.LastIndexOf(':')], @" d\d m\d| \[[^\]]*\]| \d+x\d+", "")).OrderBy(g => g.Key))
         {
@@ -196,20 +294,27 @@ public class SeamBoxTests(ITestOutputHelper output)
             output.WriteLine(failure);
         }
         Assert.True(failures.Count == 0, $"{failures.Count} of {checks} boxes miss what they bound; the first: {string.Join("; ", failures.Take(5))}");
-        // The known gap (decision 12403): AdjustFaceBox cuts a trimmed face's optimal box back to its edges where its search
-        // finds no extremum near a side, or the nearest outside the face, though the face reaches past its edges inside it.
-        // K-40b closes it; this then fails, as a reminder to take the gap out of this test and of decision 12403
-        Assert.True(knownGap.Count > 0, "no face's optimal box is cut short by AdjustFaceBox any more: K-40b's gap is closed; update this test and decision 12403");
-        foreach (string gap in knownGap.Take(20))
+        foreach (string gap in cutGap)
         {
-            output.WriteLine($"known gap: {gap}");
+            output.WriteLine($"cut gap: \"{gap}\",");
         }
+        foreach (string gap in searchGap)
+        {
+            output.WriteLine($"search gap: \"{gap}\",");
+        }
+        // The known gaps, exactly: each case listed, and as many as the run takes of them. One closed or one more fails, to be
+        // looked at (K-40b closes them; then take them out of this test and of decisions 12403 and 12406)
+        bool full = stride == 1;
+        Assert.True(cutGap.All(SeamBoxKnownGaps.AdjustFaceBoxCuts.Contains), $"a face's optimal box newly cut short by AdjustFaceBox: {string.Join("; ", cutGap.Where(g => !SeamBoxKnownGaps.AdjustFaceBoxCuts.Contains(g)).Take(5))}");
+        Assert.True(searchGap.All(SeamBoxKnownGaps.OptimalSearches.Contains), $"an optimal search newly short: {string.Join("; ", searchGap.Where(g => !SeamBoxKnownGaps.OptimalSearches.Contains(g)).Take(5))}");
+        Assert.Equal(full ? SeamBoxKnownGaps.AdjustFaceBoxCuts.Count : SeamBoxKnownGaps.AdjustFaceBoxCutsSampled, cutGap.Count);
+        Assert.Equal(full ? SeamBoxKnownGaps.OptimalSearches.Count : SeamBoxKnownGaps.OptimalSearchesSampled, searchGap.Count);
     }
 
     private enum Periodicity { U, V, Both }
 
     private void SweepSurface(string name, Surface surface, Interval u, Interval v, Action<string, Box, BoundingBox> check, Action<string, BoundingBox, BoundingBox> checkBox,
-                              Action<string, Face, Surface, BoundingBox, BoundingBox> checkOptimal)
+                              Action<string, Face, Surface, BoundingBox> checkOptimal)
     {
         // The geometric bounds over the raw range, and over it a period on where the surface is periodic
         BoundingBox raw = FacePoints(surface, u, v, 120, 120);
@@ -225,36 +330,12 @@ public class SeamBoxTests(ITestOutputHelper output)
     }
 
     private static void SweepFace(string name, Surface surface, Face face, Action<string, BoundingBox, BoundingBox> checkBox,
-                                  Action<string, Face, Surface, BoundingBox, BoundingBox> checkOptimal)
+                                  Action<string, Face, Surface, BoundingBox> checkOptimal)
     {
         var (fu, fv) = face.UVBounds;
         BoundingBox points = FacePoints(surface, fu, fv, 120, 120);
         checkBox($"{name}: face box", face.BoundingBox(), points);
-        checkOptimal($"{name}: face optimal box", face, surface, face.BoundingBox(optimal: true), points);
-    }
-
-    // Whether a face's optimal box falls short only by AdjustFaceBox's cut: the surface's own optimal box over the face's
-    // parameters holds the points, and every side that misses them is the box of the face's edges there
-    private static bool IsCutToEdges(Face face, Surface surface, BoundingBox box, BoundingBox points, double size)
-    {
-        var (u, v) = face.UVBounds;
-        Box whole = new SurfaceBounds(surface).BoxOptimal(u.Min, u.Max, v.Min, v.Max, 0);
-        double slack = 1e-10 * Math.Max(1, size), same = 1e-6 * Math.Max(1, size);
-        if (Short(new BoundingBox(whole.CornerMin(), whole.CornerMax()), points, slack) > 0)
-        {
-            return false;
-        }
-        var edges = BoundingBox.Empty;
-        foreach (Edge edge in face.AllEdges())
-        {
-            edges = edges.Union(edge.BoundingBox(optimal: true));
-        }
-        (double Box, double Points, double Edges)[] sides =
-        [
-            (-box.Min.X, -points.Min.X, -edges.Min.X), (-box.Min.Y, -points.Min.Y, -edges.Min.Y), (-box.Min.Z, -points.Min.Z, -edges.Min.Z),
-            (box.Max.X, points.Max.X, edges.Max.X), (box.Max.Y, points.Max.Y, edges.Max.Y), (box.Max.Z, points.Max.Z, edges.Max.Z),
-        ];
-        return sides.All(side => side.Points - side.Box <= slack || Math.Abs(side.Box - side.Edges) <= same);
+        checkOptimal($"{name}: face optimal box", face, surface, points);
     }
 
     private static void SweepCurve(string name, Curve3D curve, double a, double b, Action<string, Box, BoundingBox> check, Action<string, BoundingBox, BoundingBox> checkBox)
@@ -271,6 +352,9 @@ public class SeamBoxTests(ITestOutputHelper output)
         checkBox($"{name}: edge box", edge.BoundingBox(), points);
         checkBox($"{name}: edge optimal box", edge.BoundingBox(optimal: true), points);
     }
+
+    // A weight from 0.01 to 100, its logarithm even
+    private static double Weight(Random rng) => Math.Pow(10, 4 * rng.NextDouble() - 2);
 
     // 8 spans over [0, 8], even or of random lengths
     private static double[] Knots(Random rng, bool uniform)
@@ -313,7 +397,7 @@ public class SeamBoxTests(ITestOutputHelper output)
                     double a = 2 * Math.PI * k / around;
                     points[i * nv + j] = new Point3D(r * Math.Cos(a), r * Math.Sin(a), h + rng.NextDouble() - 0.5);
                 }
-                weights[i * nv + j] = rational ? 0.3 + 3.7 * rng.NextDouble() : 1;
+                weights[i * nv + j] = rational ? Weight(rng) : 1;
             }
         }
         double[] periodicKnots = Knots(rng, uniform);
@@ -336,7 +420,7 @@ public class SeamBoxTests(ITestOutputHelper output)
         var weights = new double[count * 2];
         for (int i = 0; i < count; i++)
         {
-            double angle = 2 * Math.PI * i / count, r = 2 + 11 * rng.NextDouble(), w = 0.3 + 3.7 * rng.NextDouble();
+            double angle = 2 * Math.PI * i / count, r = 2 + 11 * rng.NextDouble(), w = Weight(rng);
             points[i * 2] = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 0);
             points[i * 2 + 1] = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 1);
             weights[i * 2] = weights[i * 2 + 1] = rational ? w : 1;
@@ -355,7 +439,7 @@ public class SeamBoxTests(ITestOutputHelper output)
         {
             double a = 2 * Math.PI * i / count, r = 2 + 11 * rng.NextDouble();
             poles[i] = new Point3D(r * Math.Cos(a), r * Math.Sin(a), 2 * rng.NextDouble() - 1);
-            weights[i] = 0.3 + 3.7 * rng.NextDouble();
+            weights[i] = Weight(rng);
         }
         return new BSplineCurve3D(poles, Knots(rng, uniform), [.. Enumerable.Repeat(m, 9)], degree, periodic: true, rational ? weights : default);
     }
@@ -370,7 +454,7 @@ public class SeamBoxTests(ITestOutputHelper output)
             for (int j = 0; j <= dv; j++)
             {
                 points[i * (dv + 1) + j] = new Point3D(i * 3 + 4 * rng.NextDouble(), j * 3 + 4 * rng.NextDouble(), 10 * rng.NextDouble() - 5);
-                weights[i * (dv + 1) + j] = 0.3 + 3.7 * rng.NextDouble();
+                weights[i * (dv + 1) + j] = Weight(rng);
             }
         }
         return new BezierSurface(new Grid<Point3D>(points, du + 1, dv + 1), rational ? new Grid<double>(weights, du + 1, dv + 1) : default);
@@ -380,7 +464,7 @@ public class SeamBoxTests(ITestOutputHelper output)
     {
         var rng = new Random(seed + 1);
         var poles = Enumerable.Range(0, degree + 1).Select(i => new Point3D(i * 3 + 4 * rng.NextDouble(), 10 * rng.NextDouble() - 5, 10 * rng.NextDouble() - 5)).ToArray();
-        var weights = Enumerable.Range(0, degree + 1).Select(_ => 0.3 + 3.7 * rng.NextDouble()).ToArray();
+        var weights = Enumerable.Range(0, degree + 1).Select(_ => Weight(rng)).ToArray();
         return new BezierCurve3D(poles, rational ? weights : default);
     }
 

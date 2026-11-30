@@ -762,6 +762,13 @@ internal static partial class Bounds
         return false;
     }
 
+    /// <summary>
+    /// How many faces' optimal boxes AdjustFaceBox has cut back on this thread: for tests, which hold its known gap (decision
+    /// 12403, left to K-40b) apart from other shortfalls by the path that made the box, not by the box's shape.
+    /// </summary>
+    [ThreadStatic]
+    internal static int s_adjustFaceBoxCuts;
+
     private static void AdjustFaceBox(FaceSurfaceAdaptor bs,
                                       double umin,
                                       double umax,
@@ -885,6 +892,7 @@ internal static partial class Bounds
         //
         if (isModified)
         {
+            s_adjustFaceBoxCuts++;
             faceBox.SetVoid();
             faceBox.Update(fxmin, fymin, fzmin, fxmax, fymax, fzmax);
         }
