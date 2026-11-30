@@ -269,4 +269,14 @@ internal sealed class SectionPlacement
 
     /// <summary>The curvilinear abscissa on the path of the section's placement.</summary>
     public double AbscissaOnPath() => _law.Abscissa(_index, _param);
+
+    /// <summary>
+    /// Where the placement falls in the section law of a sweep along the law: the parameter the sweep evaluates the section
+    /// law at when it reaches the placement (decision 11801), its arc length as the sweep measures it.
+    /// </summary>
+    public double ParameterOnSweep() => _law.SweptAbscissa(_index, _param);
+
+    /// <summary>The transformation taking the section back from the law's frame where it is placed: where the sweep
+    /// shows it, which is where it was given unless it was moved into contact with the path or turned square to it.</summary>
+    public Transform3D Placed() => _law.Frame(_index, _param);
 }

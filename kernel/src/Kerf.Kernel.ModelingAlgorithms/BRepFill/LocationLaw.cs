@@ -32,6 +32,8 @@ internal abstract class LocationLaw : Transient
     protected double _tol;
     protected NCollection_HArray1<SurfaceLocationLaw>? _laws;
     protected NCollection_HArray1<double>? _length;
+    // Kerf: a sweep along this law runs through its section law by the path's parameter, not its length (decision 11801)
+    private bool _byParameter;
     protected NCollection_HArray1<Shape>? _edges;
     protected NCollection_HArray1<int>? _disc;
     // Set by TangentIsMain, NormalIsMain and BiNormalIsMain and never read, as in OCCT.
@@ -701,27 +703,12 @@ internal abstract class LocationLaw : Transient
     internal void InternalD0(double abcissa, ref Shape w)
     {
         double u = 0;
-        Matrix3x3 m = new();
-        Vector3D v = new();
 
         Parameter(abcissa, out int ind, ref u);
         if (ind != 0)
         {
             // Positionement
-            _laws!.Value(ind).D0(u, ref m, ref v);
-            Transform3D fila = new();
-            fila = fila.WithValues(m[1, 1],
-                           m[1, 2],
-                           m[1, 3],
-                           v.X,
-                           m[2, 1],
-                           m[2, 2],
-                           m[2, 3],
-                           v.Y,
-                           m[3, 1],
-                           m[3, 2],
-                           m[3, 3],
-                           v.Z);
+            Transform3D fila = Frame(ind, u);
             // TopLoc_Location Loc(fila);
             // W.Location(Loc.Multiplied(W.Location()));
             w = new Transform(w, fila, true).InternalShape(); // copy
@@ -737,6 +724,66 @@ internal abstract class LocationLaw : Transient
     // function : Abscissa
     // purpose  : Calculate the abscissa of a point
     //=======================================================================
+
+    /// <summary>The law's frame at <paramref name="param"/> on the law of rank <paramref name="index"/>, as a transformation
+    /// from the frame to the path's space.</summary>
+    public Transform3D Frame(int index, double param)
+    {
+        Matrix3x3 m = new();
+        Vector3D v = new();
+        _laws!.Value(index).D0(param, ref m, ref v);
+        return new Transform3D().WithValues(m[1, 1], m[1, 2], m[1, 3], v.X,
+                                            m[2, 1], m[2, 2], m[2, 3], v.Y,
+                                            m[3, 1], m[3, 2], m[3, 3], v.Z);
+    }
+
+    /// <summary>
+    /// Whether a sweep along the law of rank <paramref name="index"/> runs through an evolving section law by the length
+    /// along the law's curve (decision 11801): every law with a curve, guides too, unless <see cref="SweepByParameter"/>
+    /// was asked for.
+    /// </summary>
+    public bool SweepsByLength(int index) => !_byParameter && _laws!.Value(index).GetCurve() is not null;
+
+    /// <summary>
+    /// Makes a sweep along this law run through its section law by the path's parameter, as OCCT's does (Kerf, decision
+    /// 11801): only for a guide with contact, whose rotation is fitted to the section law in proportion to the parameter.
+    /// </summary>
+    internal void SweepByParameter(bool byParameter) => _byParameter = byParameter;
+
+    /// <summary>
+    /// The parameter of an evolving section law that a sweep along this path pairs with <paramref name="param"/> on the law
+    /// of rank <paramref name="index"/> (decision 11801).
+    /// </summary>
+    /// <remarks>
+    /// BRepFill_Sweep gives each edge of the path the stretch of the section law between the edge's curvilinear bounds;
+    /// OCCT's GeomFill_SweepFunction runs through that stretch in proportion to the edge's parameter, while OCCT places the
+    /// sections at their true abscissa, so along a path whose parameter isn't proportional to its length (a spline, an
+    /// ellipse) the sweep reached each section's place showing a blend of it and its neighbours: build123d's handle missed
+    /// its sections by 2.2e-3, 22 times the sweep's tolerance, and nothing said so. Kerf's sweep runs through the stretch by
+    /// length (<see cref="SweepsByLength"/>), so the sweep doesn't depend on how the path is parametrised, and this is the
+    /// section's arc length, taken by the same <see cref="PathLength"/> as the sweep's so that the two agree exactly;
+    /// where the sweep runs by parameter it is in proportion to the parameter. Each edge's ends give its bounds exactly, so a
+    /// section at either end of the path still compares equal to the path's first or last abscissa.
+    /// </remarks>
+    public double SweptAbscissa(int index, double param)
+    {
+        CurvilinearBounds(index, out double first, out double last);
+        _laws!.Value(index).GetDomain(out double f, out double l);
+        if (param <= f)
+        {
+            return first;
+        }
+        if (param >= l)
+        {
+            return last;
+        }
+        if (SweepsByLength(index))
+        {
+            var length = new PathLength(_laws.Value(index).GetCurve()!, f, l);
+            return first + length.At(param) / length.Total * (last - first);
+        }
+        return first + (param - f) * (last - first) / (l - f);
+    }
 
     /// <summary>The curvilinear abscissa of the point at <paramref name="param"/> on the law of rank <paramref name="index"/>.</summary>
     public double Abscissa(int index, double param)

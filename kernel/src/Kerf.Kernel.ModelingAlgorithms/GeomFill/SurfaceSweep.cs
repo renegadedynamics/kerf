@@ -53,6 +53,7 @@ internal sealed class SurfaceSweep
     private double _last;
     private double _sFirst;
     private double _sLast;
+    private bool _byLength;
     private double _tol3d;
     private double _boundTol;
     private double _tol2d;
@@ -96,6 +97,18 @@ internal sealed class SurfaceSweep
         _last = locLast;
         _sFirst = sectionFirst;
         _sLast = sectionLast;
+    }
+
+    /// <summary>
+    /// As <see cref="SetDomain(double, double, double, double)"/>, with w running from SectionFirst to SectionLast in
+    /// proportion to the length along the location law's curve rather than to v, where <paramref name="byLength"/> (Kerf,
+    /// decision 11801). A law with no curve, and a special case built in closed form (a line, along which the two agree),
+    /// keep the proportion to v.
+    /// </summary>
+    public void SetDomain(double locFirst, double locLast, double sectionFirst, double sectionLast, bool byLength)
+    {
+        SetDomain(locFirst, locLast, sectionFirst, sectionLast);
+        _byLength = byLength;
     }
 
     /// <summary>
@@ -200,8 +213,16 @@ internal sealed class SurfaceSweep
     {
         bool ok = false;
 
-        SurfaceSweepFunction func = new SurfaceSweepFunction(_sec!, _loc, _first, _sFirst,
-                                                                 (_sLast - _sFirst) / (_last - _first));
+        SurfaceSweepFunction func;
+        if (_byLength && _loc.GetCurve() is { } curve)
+        {
+            var length = new PathLength(curve, _first, _last);
+            func = new SurfaceSweepFunction(_sec!, _loc, _first, _sFirst, (_sLast - _sFirst) / length.Total, length);
+        }
+        else
+        {
+            func = new SurfaceSweepFunction(_sec!, _loc, _first, _sFirst, (_sLast - _sFirst) / (_last - _first));
+        }
         SweepApproximation approx = new SweepApproximation(func);
 
         approx.Perform(_first, _last, _tol3d, _boundTol, _tol2d, _tolAngular, continuity, degmax, segmax);

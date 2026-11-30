@@ -810,7 +810,9 @@ public class OperationsGenericTests
             sections.Add(plane * section);
         }
         var handle = Sweep(sections, handlePath, new SweepOptions { Multisection = true }).Value;
-        Check.AlmostEqual(54.116, handle.Volume, 2);   // 54.11 by native OCCT's default integration
+        // 54.116 before kernel decision 11801, and 54.11 by native OCCT, both missing the sections between the ends: the
+        // sweep now passes through them, blending between them by length along the path
+        Check.AlmostEqual(53.786, handle.Volume, 2);
     }
 
     [Fact]

@@ -442,8 +442,14 @@ public class GalleryTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Handle_builds() =>
-        ModelCheck.Solid(output, "handle", Handle(), solids: 1, faces: 11, edges: 27);
+    public void Handle_builds()
+    {
+        Part handle = Handle();
+        ModelCheck.Solid(output, "handle", handle, solids: 1, faces: 11, edges: 27);
+        // Through every section, blended by length along the path (kernel decision 11801): 94.7809 before, as OCCT's
+        // missed the sections between the ends
+        Assert.Equal(94.9431, handle.Volume, 4);
+    }
 
     [Fact]
     public void CastBearingUnit_builds() =>

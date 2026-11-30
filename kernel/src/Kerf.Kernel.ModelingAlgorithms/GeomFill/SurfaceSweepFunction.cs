@@ -25,6 +25,8 @@ internal class SurfaceSweepFunction : SweepFunction
     private readonly double _myf;
     private readonly double _myfOnS;
     private readonly double _ratio;
+    // Kerf: the path's length from FirstParameter, when the section law is run through by length (decision 11801)
+    private readonly PathLength? _length;
     private Matrix3x3 _m = new Matrix3x3();
     private Matrix3x3 _dm = new Matrix3x3();
     private Matrix3x3 _d2M = new Matrix3x3();
@@ -49,6 +51,43 @@ internal class SurfaceSweepFunction : SweepFunction
         _ratio = ratioParameterOnS;
     }
 
+    /// <summary>
+    /// Kerf: the sweep of Section along Location with the section law run through by the path's length, not its parameter
+    /// (decision 11801): evaluated at FirstParameterOnS + length(v) * RatioParameterOnS, the length measured along the
+    /// location law's curve from FirstParameter. So a path's parametrisation doesn't change the sweep, and a section placed
+    /// at its arc length, as OCCT places them, is the one shown there.
+    /// </summary>
+    public SurfaceSweepFunction(SurfaceSectionLaw section,
+                                  SurfaceLocationLaw location,
+                                  double firstParameter,
+                                  double firstParameterOnS,
+                                  double ratioParameterOnS,
+                                  PathLength length)
+        : this(section, location, firstParameter, firstParameterOnS, ratioParameterOnS)
+    {
+        _length = length;
+    }
+
+    // The section law's parameter at the path's parameter
+    private double SectionParameter(double param) =>
+        _length is null ? _myfOnS + (param - _myf) * _ratio : _myfOnS + _length.At(param) * _ratio;
+
+    // The path's parameter at the section law's parameter
+    private double PathParameter(double t) =>
+        _length is null ? (t - _myfOnS) / _ratio + _myf : _length.Inverse((t - _myfOnS) / _ratio);
+
+    // The section law's parameter's first and second derivatives by the path's: the ratio and nothing, or the speed and
+    // its derivative along the path, scaled
+    private (double First, double Second) Rates(double param)
+    {
+        if (_length is null)
+        {
+            return (_ratio, 0);
+        }
+        var (speed, acceleration) = _length.Rates(param);
+        return (speed * _ratio, acceleration * _ratio);
+    }
+
     public override bool D0(double param,
                             double first,
                             double last,
@@ -58,7 +97,7 @@ internal class SurfaceSweepFunction : SweepFunction
     {
         int ii, l;
         bool ok;
-        double t = _myfOnS + (param - _myf) * _ratio;
+        double t = SectionParameter(param);
         l = poles.Length();
 
         ok = _loc.D0(param, ref _m, ref _v, poles2d);
@@ -94,7 +133,8 @@ internal class SurfaceSweepFunction : SweepFunction
     {
         int ii, l;
         bool ok;
-        double t = _myfOnS + (param - _myf) * _ratio;
+        double t = SectionParameter(param);
+        double rate = Rates(param).First;
         Xyz pPrim;
         l = poles.Length();
 
@@ -113,8 +153,8 @@ internal class SurfaceSweepFunction : SweepFunction
         {
             pPrim = dPoles[ii].XYZ();
             Xyz p = poles[ii].XYZ();
-            pPrim *= _ratio;
-            dWeigths[ii] *= _ratio;
+            pPrim *= rate;
+            dWeigths[ii] *= rate;
             pPrim *= _m;
             pPrim += _dm * p;
             pPrim += _dv.XYZ();
@@ -142,8 +182,9 @@ internal class SurfaceSweepFunction : SweepFunction
     {
         int ii, l;
         bool ok;
-        double t = _myfOnS + (param - _myf) * _ratio;
-        double squareratio = _ratio * _ratio;
+        double t = SectionParameter(param);
+        var (rate, rateRate) = Rates(param);
+        double squareratio = rate * rate;
         l = poles.Length();
 
         ok = _loc.D2(param, ref _m, ref _v, ref _dm, ref _dv, ref _d2M, ref _d2V, poles2d, dPoles2d, d2Poles2d);
@@ -161,10 +202,12 @@ internal class SurfaceSweepFunction : SweepFunction
         {
             Xyz pSecn = d2Poles[ii].XYZ();
             Xyz pPrim = dPoles[ii].XYZ();
-            pPrim *= _ratio;
-            dWeigths[ii] *= _ratio;
+            // The chain rule: by length the section parameter's second derivative isn't nothing (Kerf, decision 11801)
             pSecn *= squareratio;
-            d2Weigths[ii] *= squareratio;
+            pSecn += rateRate * pPrim;
+            d2Weigths[ii] = d2Weigths[ii] * squareratio + dWeigths[ii] * rateRate;
+            pPrim *= rate;
+            dWeigths[ii] *= rate;
             Xyz p = poles[ii].XYZ();
 
             pSecn *= _m;
@@ -227,7 +270,7 @@ internal class SurfaceSweepFunction : SweepFunction
         _sec.Intervals(intS, s);
         for (ii = 1; ii <= Nb_Sec + 1; ii++)
         {
-            t = (intS[ii] - _myfOnS) / _ratio + _myf;
+            t = PathParameter(intS[ii]);
             intS[ii] = t;
         }
         _loc.Intervals(intL, s);
@@ -253,7 +296,7 @@ internal class SurfaceSweepFunction : SweepFunction
             _sec.Intervals(T, s);
             for (ii = 1; ii <= Nb_Sec + 1; ii++)
             {
-                tt = (T[ii] - _myfOnS) / _ratio + _myf;
+                tt = PathParameter(T[ii]);
                 T[ii] = tt;
             }
             return;
@@ -267,7 +310,7 @@ internal class SurfaceSweepFunction : SweepFunction
         _sec.Intervals(intS, s);
         for (ii = 1; ii <= Nb_Sec + 1; ii++)
         {
-            t = (intS[ii] - _myfOnS) / _ratio + _myf;
+            t = PathParameter(intS[ii]);
             intS[ii] = t;
         }
         _loc.Intervals(intL, s);
@@ -283,8 +326,10 @@ internal class SurfaceSweepFunction : SweepFunction
     {
         double uf, ul;
         _loc.SetInterval(first, last);
-        uf = _myf + (first - _myf) * _ratio;
-        ul = _myf + (last - _myf) * _ratio;
+        // OCCT measures from FirstParameter where it means FirstParameterOnS; kept, but by length the section law's own
+        // parameters are given (Kerf, decision 11801)
+        uf = _length is null ? _myf + (first - _myf) * _ratio : SectionParameter(first);
+        ul = _length is null ? _myf + (last - _myf) * _ratio : SectionParameter(last);
         _sec.SetInterval(uf, ul);
     }
 

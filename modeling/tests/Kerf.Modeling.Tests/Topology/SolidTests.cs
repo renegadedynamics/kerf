@@ -327,11 +327,13 @@ public class SolidTests
         var path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(0, 0, -1));
         var binormal = Edge.MakeLine(new Point3D(0, 1, 0), new Point3D(10, 1, 0));
         var swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, binormal: binormal);
-        Check.AlmostEqual(23.782, swept.Volume, 2);
+        // 23.782 before kernel decision 11801's third round, when a guided sweep blended its sections by the parameter
+        Check.AlmostEqual(23.862, swept.Volume, 2);
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
         swept = Solid.SweepMulti([f0, f1], path, isFrenet: true, binormal: new Vector3D(5, 0, 1));
-        Check.AlmostEqual(20.75, swept.Volume, 2);
+        // 20.75 before kernel decision 11801, which blends the sections by length along the path, not by its parameter
+        Check.AlmostEqual(19.830, swept.Volume, 2);
     }
 
     [Fact]

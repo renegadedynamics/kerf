@@ -1773,6 +1773,7 @@ public static class Kerf.Construction.Sweeps
   public static DiagnosticCode NotSolid { get; }
   public static DiagnosticCode SweepFailed { get; }
   public static DiagnosticCode SweepFolds { get; }
+  public static DiagnosticCode SweepMissesSection { get; }
   public static DiagnosticCode SweptWithDiscrete { get; }
   public static DiagnosticCode SweptWithFrenet { get; }
   public static Result<Built<Face>> Ruled(Edge first, Edge second)
