@@ -1,7 +1,7 @@
 // Kernel decision 11305: a distance's Allowance is what the method that settled it proves. It was flat, the deflection or a
 // thousandth of the value, so a Ø5.6 pin in a Ø6 hole, exactly 0.2 by construction, read as 0.2 give or take 0.0002, and
 // Swarf, treating a gap within the allowance of its threshold as undecided, called it borderline. Closed forms give the
-// model's tolerance; a search proved only to its share keeps it.
+// model's tolerance; a search, what its bounds proved (decisions 11901 to 11903).
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Measurement;
@@ -39,22 +39,24 @@ public class DistanceAllowanceTests
     }
 
     [Fact]
-    public void A_ball_in_a_cup_keeps_the_share_its_skew_circles_give_it()
+    public void A_ball_in_a_cup_is_proved_by_searching_its_skew_circles()
     {
         // The ball's seam (half a meridian circle) against the cup's rim circle are two skew circles, whose extrema OCCT
-        // iterates to: right here, but not proved, so the pair keeps the share (decision 11305, as amended)
+        // iterates to: right here, but not proved, so they are searched over both circles, which proves them to the
+        // tolerance (decision 11902; it was the share, decision 11305 as amended)
         var at = (double x, double y, double z) => new Location(new Point3D(x, y, z));
         DistanceResult result = Measured(Solid.MakeBox(10, 10, 10).Moved(at(-5, -5, -10)) - Solid.MakeSphere(3), Solid.MakeSphere(2.8));
         Assert.Equal(0.2, result.Value, 9);
-        // The share, and the edges' proved gaps from their pcurves, which the pair's proof doesn't take in (decision 11601):
-        // 1e-8 here, their proofs' sampling
-        Assert.InRange(result.Allowance, 1e-7, 0.2e-3 * (1 + 1e-9) + 2e-7);
+        // The tolerance, and the edges' proved gaps from their pcurves, which the pair's proof doesn't take in (decision
+        // 11601): 1e-8 here, their proofs' sampling
+        Assert.InRange(result.Allowance, 1e-7, 1e-6);
     }
 
     [Fact]
-    public void A_distance_a_search_proves_only_to_its_share_keeps_it()
+    public void A_distance_reached_all_along_a_curve_keeps_what_its_search_could_prove()
     {
-        // A spline peg in its offset hole: reached all along the curve, proved to a thousandth of the gap (decision 10703)
+        // A spline peg in its offset hole: reached all along the curve, settled to a thousandth of the gap (decision 10703)
+        // and tightened only as far as its budget goes (decision 11903): about a third of the share
         Edge profile = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(6, -1, 0), new Point3D(9, 4, 0), new Point3D(4, 8, 0), new Point3D(-1, 5, 0)], periodic: true);
         Wire wire = Wire.Make([profile]);
         var outer = (Wire)wire.Offset2D(0.2).AsShape();
@@ -63,7 +65,8 @@ public class DistanceAllowanceTests
         Shape block = Solid.MakeBox(20, 20, 10).Moved(new Location(new Point3D(-5, -5, 0))) - hole;
         DistanceResult result = Measured(block, peg);
         Assert.Equal(0.2, result.Value, 6);
-        // The share, and the edges' proved gaps from their pcurves (decision 11601): 1.3e-7 here, the offset's approximation
+        // What was proved, and the edges' proved gaps from their pcurves (decision 11601): 1.3e-7 here, the offset's
+        // approximation
         Assert.InRange(result.Allowance, 1e-5, 0.2e-3 * (1 + 1e-9) + 2e-7);
     }
 }

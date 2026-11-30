@@ -25,6 +25,14 @@ internal sealed class Line2dBounds : Curve2dBounds.ICurve2dEvaluator
 
     Curve2D? Curve2dBounds.ICurve2dEvaluator.CurveGeometry() => _geom;
 
+    /// <summary>Kerf (decision 11906): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
+    /// arc: always, its coordinates' extremes over the arc in closed form.</summary>
+    public Box2d Box(double u1, double u2, double tol, out bool proved)
+    {
+        proved = true;
+        return Box(u1, u2, tol);
+    }
+
     /// <summary>Compute bounding box for line segment [theU1, theU2].</summary>
     public Box2d Box(double u1, double u2, double tol) => Box(_geom.Line, u1, u2, tol);
 

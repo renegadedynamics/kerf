@@ -113,10 +113,17 @@ internal sealed class OffsetCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
     }
 
     /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
-    public Box2d Box(double u1, double u2, double tol)
+    public Box2d Box(double u1, double u2, double tol) => Box(u1, u2, tol, out _);
+
+    /// <summary>
+    /// Kerf (decision 11906): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the arc:
+    /// only where it is an offset line's or circle's in closed form, not where it falls back to samples (an inward offset
+    /// past the radius, a degenerate tangent, a basis that is itself trimmed, any other basis).
+    /// </summary>
+    public Box2d Box(double u1, double u2, double tol, out bool proved)
     {
         Curve2D basis = _geom.BasisCurve;
-
+        proved = true;
         Box2d box = TryOffsetLine2d(basis, _geom, u1, u2, tol);
         if (!box.IsVoid)
         {
@@ -128,6 +135,8 @@ internal sealed class OffsetCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
         {
             return box;
         }
+
+        proved = false;
 
         // Generic fallback: sample the actual offset curve for a tight bounding box.
         // This avoids the large over-inflation of basis_box + Enlarge(|offset|).

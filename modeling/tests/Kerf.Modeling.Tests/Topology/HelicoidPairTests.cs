@@ -1,7 +1,7 @@
 // Kernel decision 11401 as the review of it amended: a plane square to a thread's axis was measured by its edges alone, on
 // the argument that a whole helicoid's distance has no least inside it; where the helicoid crosses the plane inside it
 // without meeting its edges, the edges gave a positive bound that was false. And decision 11403's credit to a search beside
-// a thread, and Outcome.Searched, which it reads, checked against known distances.
+// a thread, and Outcome.Floor, which it reads, checked against known distances.
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Engine.Measurement.Distance;
@@ -26,7 +26,7 @@ public class HelicoidPairTests
 
     // What the outcome proves no pair nearer than
     private static double Floor(PairNearest.Outcome o) =>
-        o.Proven ? o.Distance - (double.IsNaN(o.ProvedTo) ? Math.Max(Tolerance, PairNearest.Share * o.Distance) : o.ProvedTo) : o.Lower;
+        o.Proven ? PairNearest.FloorOf(o, Tolerance) : o.Lower;
 
     // A search's limit is no further than either shape's boundary is from the other (its contract: a pair whose nearest is
     // on a boundary is measured there). So the review's pairs are tried as edges, whose boundary is their two ends
@@ -102,9 +102,10 @@ public class HelicoidPairTests
     [Fact]
     public void A_search_says_what_its_bounds_proved()
     {
-        // Outcome.Searched: a face no screw carries, ruled between curves at z 0 and 1, and a plane at z 5, 4 from it at its
-        // upper curve (a boundary). Searched up to limits within that, what its bounds proved is no further than the limit
-        // and at least the limit less the share (it found nothing nearer)
+        // Outcome.Floor: a face no screw carries, ruled between curves at z 0 and 1, and a plane at z 5, 4 from it at its
+        // upper curve (a boundary). Searched up to limits within that, what its bounds proved is at least the limit less the
+        // share (it found nothing nearer). It bounds the pairs inside both that could be the nearest, whatever the limit
+        // (decision 11901), so here, where the nearest is on the boundary, it may be further than 4
         Edge a = Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, -1, 0)]);
         Edge b = Edge.MakeSpline([new Point3D(0, 0, 1), new Point3D(2, -1, 1), new Point3D(4, 1, 1)]);
         Shape ruled = Face.MakeSurfaceFromCurves(a, b);
@@ -113,8 +114,8 @@ public class HelicoidPairTests
         {
             PairNearest.Outcome outcome = PairNearest.Search(ruled, plate, limit, Tolerance, 0);
             Assert.True(outcome.Proven);
-            Assert.False(double.IsNaN(outcome.Searched));
-            Assert.InRange(outcome.Searched, limit - PairNearest.Share * limit - Tolerance, limit + 1e-12);
+            double floor = PairNearest.FloorOf(outcome, Tolerance);
+            Assert.True(floor >= limit - PairNearest.Share * limit - Tolerance, $"limit {limit}: proved no nearer than {floor}");
         }
     }
 
