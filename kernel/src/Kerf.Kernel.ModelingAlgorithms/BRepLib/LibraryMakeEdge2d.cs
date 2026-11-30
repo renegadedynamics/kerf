@@ -263,6 +263,13 @@ internal class LibraryMakeEdge2d : LibraryMakeShape
         Vertex v1, v2;
         if (periodic)
         {
+            // Kerf: a piece shorter than the parameters resolve is refused, where OCCT widens it to the whole curve
+            // (decision 12001)
+            if (!global::Kerf.Engine.Geometry.ElCLib.IsResolvedPeriodicPiece(cf, cl, epsilon, p1, p2))
+            {
+                _error = LibraryEdgeError.PieceTooShort;
+                return;
+            }
             // adjust in period
             global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodic(cf, cl, epsilon, ref p1, ref p2);
             v1 = vv1;

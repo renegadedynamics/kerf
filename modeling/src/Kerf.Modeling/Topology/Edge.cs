@@ -211,7 +211,14 @@ public static partial class EdgeExtensions
             {
                 self.TryGetCurve(out var curve, out _);
                 var range = new Interval(Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
-                trimmed = Failures.Get(Edge.FromCurve(curve!, range), () => "trim");
+                // A piece of a periodic curve spanning less of its parameter than the kernel resolves, the same
+                // position twice included, would be the whole curve: refused, saying how short (decision 12001). The
+                // kernel refuses the short ones too, but takes an empty range for the whole curve, as OCCT does
+                if (curve!.IsPeriodic && range.Max - range.Min < Tolerances.Parametric)
+                    throw Failures.Expected(ShapeFactory.PieceTooShort, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The piece of the edge to trim to spans {range.Max - range.Min:G3} of its curve's parameter, less than the {Tolerances.Parametric:G3} the kernel resolves: it can't be told from the whole curve."),
+                        shapes: self);
+                trimmed = Failures.Get(Edge.FromCurve(curve, range), () => "trim");
             }
             // Reverse it if necessary
             bool sameStart = (trimmed.PositionAt(0) - startPoint).Magnitude < Constants.Tolerance;

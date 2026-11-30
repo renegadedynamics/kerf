@@ -18,6 +18,8 @@ internal enum LibraryEdgeError
     PointWithInfiniteParameter,
     DifferentsPointAndParameter,
     LineThroughIdenticPoints,
+    // Kerf: a piece of a periodic curve shorter than its parameters resolve, which OCCT took for the whole curve
+    PieceTooShort,
 }
 
 /// <summary>Errors of <see cref="LibraryMakeFace"/>.</summary>
@@ -28,6 +30,8 @@ internal enum LibraryFaceError
     NotPlanar,
     CurveProjectionFailed,
     ParametersOutOfRange,
+    // Kerf: bounds on a periodic surface closer than its parameters resolve, which OCCT took for the whole period
+    ParametersTooClose,
 }
 
 /// <summary>Errors of <see cref="LibraryMakeShell"/>.</summary>

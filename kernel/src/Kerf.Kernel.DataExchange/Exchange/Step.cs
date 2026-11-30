@@ -347,6 +347,36 @@ public static class Step
         : null;
 
     /// <summary>
+    /// The warning for edges on a periodic curve too short for the kernel to resolve (decision 12001): how many, and the
+    /// STEP identifiers of the first eight. Null where there are none.
+    /// </summary>
+    private static Diagnostic? ShortPieces(CafReader reader)
+    {
+        if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
+            || process.ShortPieces.Count == 0)
+        {
+            return null;
+        }
+        var ids = new SortedSet<int>();
+        if (session.Model() is StepModel model)
+        {
+            foreach (var entity in process.ShortPieces)
+            {
+                if (model.IdentLabel(entity) is > 0 and var id)
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+        int count = process.ShortPieces.Count;
+        string which = ids.Count == 0
+            ? ""
+            : FormattableString.Invariant($" (#{string.Join(", #", ids.Take(8))}") + (ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "") + ")";
+        return Diagnostic.Warning(global::Kerf.Construction.ShapeFactory.PieceTooShort,
+            FormattableString.Invariant($"{(count == 1 ? "1 edge" : $"{count} edges")} of the STEP data{which} {(count == 1 ? "spans" : "span")} less of {(count == 1 ? "its" : "their")} periodic curve's parameter than the kernel resolves (1e-9), which the edge builder refuses: the model holds {(count == 1 ? "it" : "them")} as the file gives {(count == 1 ? "it" : "them")}, and an operation on {(count == 1 ? "it" : "them")} may take {(count == 1 ? "it" : "each")} for the whole curve or fail."));
+    }
+
+    /// <summary>
     /// The warning for faces the read's check found invalid after healing (decision 2314): how many, and the STEP
     /// identifiers of the faces they were read from, the first eight. Null where there are none.
     /// </summary>
@@ -448,7 +478,7 @@ public static class Step
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             model = model with { FileUnits = units };
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
         }

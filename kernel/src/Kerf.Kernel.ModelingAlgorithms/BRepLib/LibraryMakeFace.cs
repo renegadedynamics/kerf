@@ -448,6 +448,13 @@ internal class LibraryMakeFace : LibraryMakeShape
         // outside it are accepted.
         if (s.IsUPeriodic)
         {
+            // Kerf: bounds closer than the parameters resolve are refused, where OCCT widens them to the whole period
+            // (decision 12001)
+            if (!global::Kerf.Engine.Geometry.ElCLib.IsResolvedPeriodicPiece(umin, umax, epsilon, uMin, uMax))
+            {
+                _error = LibraryFaceError.ParametersTooClose;
+                return;
+            }
             global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodic(umin, umax, epsilon, ref uMin, ref uMax);
         }
         else if (uMin > uMax)
@@ -464,6 +471,13 @@ internal class LibraryMakeFace : LibraryMakeShape
 
         if (s.IsVPeriodic)
         {
+            // Kerf: bounds closer than the parameters resolve are refused, where OCCT widens them to the whole period
+            // (decision 12001)
+            if (!global::Kerf.Engine.Geometry.ElCLib.IsResolvedPeriodicPiece(vmin, vmax, epsilon, vMin, vMax))
+            {
+                _error = LibraryFaceError.ParametersTooClose;
+                return;
+            }
             global::Kerf.Engine.Geometry.ElCLib.AdjustPeriodic(vmin, vmax, epsilon, ref vMin, ref vMax);
         }
         else if (vMin > vMax)

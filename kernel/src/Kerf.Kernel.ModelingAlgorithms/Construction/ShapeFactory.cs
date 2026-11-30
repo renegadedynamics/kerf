@@ -295,6 +295,12 @@ public static class ShapeFactory
     /// <c>construction.curves-apart</c>, with the distance found as its value <c>largest</c>.</summary>
     public static DiagnosticCode CurvesApart { get; } = new("construction.curves-apart");
 
+    /// <summary>A piece of a periodic curve or surface spanning less of its parameter than the kernel resolves
+    /// (<see cref="Tolerances.Parametric"/>, 1e-9, for curves and surfaces in space): <c>construction.piece-too-short</c>.
+    /// OCCT takes a piece that short for the whole curve (a whole circle for 5e-10 of one); the kernel refuses it
+    /// (decision 12001). A range that is empty, or a whole number of periods, within rounding is still the whole curve.</summary>
+    public static DiagnosticCode PieceTooShort { get; } = new("construction.piece-too-short");
+
     /// <summary>Some edges' 3D curves couldn't be computed from their curves on faces: <c>construction.curves-3d-incomplete</c>.</summary>
     public static DiagnosticCode Curves3DIncomplete { get; } = new("construction.curves-3d-incomplete");
 

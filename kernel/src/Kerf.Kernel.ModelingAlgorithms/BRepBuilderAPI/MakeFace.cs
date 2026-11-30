@@ -227,6 +227,8 @@ internal class MakeFace : MakeShape
                 return FaceError.CurveProjectionFailed;
             case LibraryFaceError.ParametersOutOfRange:
                 return FaceError.ParametersOutOfRange;
+            case LibraryFaceError.ParametersTooClose:
+                return FaceError.ParametersTooClose;
         }
 
         // Portage WNT
