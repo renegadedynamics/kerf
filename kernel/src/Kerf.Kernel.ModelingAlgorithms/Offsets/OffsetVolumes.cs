@@ -173,16 +173,31 @@ public static class OffsetVolumes
             return Wrong(what, "made outwards it fills the solid it was made around");
         }
 
-        double reach = LooseBox * inputBox.Min.DistanceTo(inputBox.Max)
-               + Math.Abs(distance) * (distance < 0 ? 1 : join == JoinKind.Arc ? GrowthOfArc : GrowthOfMitre);
-        if (resultBox.Min.X < inputBox.Min.X - reach || resultBox.Min.Y < inputBox.Min.Y - reach || resultBox.Min.Z < inputBox.Min.Z - reach
-            || resultBox.Max.X > inputBox.Max.X + reach || resultBox.Max.Y > inputBox.Max.Y + reach || resultBox.Max.Z > inputBox.Max.Z + reach)
+        double growth = Math.Abs(distance) * (distance < 0 ? 1 : join == JoinKind.Arc ? GrowthOfArc : GrowthOfMitre);
+        double reach = LooseBox * inputBox.Min.DistanceTo(inputBox.Max) + growth;
+        if (Past(inputBox, resultBox, reach))
         {
-            return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches {reach:G4} past its input's box and more"));
+            // A loose box bounds a face by its surface's poles, which for a turned free-form face made a B-spline (its circles
+            // three rational arcs, their poles a triangle about the circle) reach twice its radius out on one side: the tea
+            // cup's bowl shelled 3 inwards, right, was refused so (decision 12101). Only the tight boxes, each within its
+            // shape's tolerances, can say that a result reaches too far
+            BoundingBox tightIn = input.BoundingBox(optimal: true), tightOut = result.BoundingBox(optimal: true);
+            double tight = TightBox * tightIn.Min.DistanceTo(tightIn.Max) + growth;
+            if (tightIn.IsEmpty || tightOut.IsEmpty || Past(tightIn, tightOut, tight))
+            {
+                return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches {tight:G4} past its input's box and more"));
+            }
         }
 
         return null;
     }
+
+    // A tight box lies within its shape's tolerances of it, so this much of its diagonal is allowance enough
+    private const double TightBox = 0.01;
+
+    private static bool Past(in BoundingBox input, in BoundingBox result, double reach) =>
+        result.Min.X < input.Min.X - reach || result.Min.Y < input.Min.Y - reach || result.Min.Z < input.Min.Z - reach
+        || result.Max.X > input.Max.X + reach || result.Max.Y > input.Max.Y + reach || result.Max.Z > input.Max.Z + reach;
 
     // The input's centre of mass, if it's inside the input by more than half the distance, inside the wall too: a proof the wall is
     // wrong. A centre that isn't well inside (a ring's) proves nothing.
