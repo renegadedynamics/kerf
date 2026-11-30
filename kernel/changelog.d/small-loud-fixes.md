@@ -22,3 +22,9 @@
   `fillet.computation-error` saying the radius was too large; it now fails with `fillet.connexion-error`, saying the
   vertex is a closed edge's seam. `fillet.computation-error`'s message no longer says as a fact that the size is too
   large, only that it may be, and a chamfer's says what a chamfer couldn't do.
+- **`Fillet2D` and `Chamfer2D` say when a size all but uses an edge up** (decision 12304, round 4): a fillet of 0.99999999
+  at both ends of a 10 by 2 rectangle's short side, or of 9.99999995 at a 10 square's corner, failed with
+  `result.invalid`, "Unorientable shape (and 1 more kind of fault)". It now fails with `fillet.leaves-sliver` (new),
+  naming the edge and how much would be left, the invalid face still carried; a cut-back edge under the tolerance is
+  refused the same way. A size is called too small only where a larger one was shown to build; `engine.fault` is never
+  taken as one.

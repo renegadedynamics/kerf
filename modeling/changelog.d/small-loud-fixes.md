@@ -20,3 +20,8 @@
   built. The message of a fillet that would leave a closed wire open no longer says a smaller radius may build: at every
   corner of a 10 square 4.9999999 and 5.0000001 both give it, and 5 builds; it now names a larger radius shown to build
   there where one is found.
+- **A 2D fillet that all but uses an edge up says so** (kernel decision 12304, round 4): 9.9999995 at a 10 square's corner
+  built a wire with two edges 5e-7 long, under the tolerance; a 10 by 2 rectangle's right corners at 0.9999999 were
+  said to be "so small". Each edge the fillet trims is now measured, and a radius that would leave a piece shorter than
+  the tolerance, or bring an end of its arc within it of another vertex, fails with `modeling.fillet-failed` naming the
+  edge; a radius is called too small only where a larger one was shown to build.
