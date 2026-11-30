@@ -504,6 +504,8 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         }
         else if (aST == SurfaceKind.OffsetSurface)
         {
+            // OCCT's choice, mirrored to check the pieces against native; Bounds.CanUseEdges leaves out offsets of
+            // B-splines and Béziers, which aren't bounded by their edges (decision 12405)
             return CanUseEdges(BS.BasisSurface());
         }
         else if (aST == SurfaceKind.BSplineSurface)

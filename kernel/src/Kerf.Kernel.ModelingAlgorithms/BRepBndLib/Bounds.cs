@@ -476,8 +476,13 @@ internal static partial class Bounds
         }
         else if (st == SurfaceKind.OffsetSurface)
         {
+            // Kerf (K-40, decision 12405): only where the offset is a surface of the same kind, bounded by its edges as
+            // its basis is (a plane, cylinder, cone, extrusion or turned line moved along its normal). OCCT asks the basis
+            // whatever it is, but the offset of a ruled B-spline or Bézier isn't ruled: its normal turns along the rulings,
+            // so it bulges past its edges (a face across a periodic one's seam by 0.17)
             SurfaceAdaptorBase s = bs.BasisSurface();
-            return CanUseEdges(s);
+            SurfaceKind basis = s.GetType();
+            return basis != SurfaceKind.BSplineSurface && basis != SurfaceKind.BezierSurface && CanUseEdges(s);
         }
         else if (st == SurfaceKind.BSplineSurface)
         {
