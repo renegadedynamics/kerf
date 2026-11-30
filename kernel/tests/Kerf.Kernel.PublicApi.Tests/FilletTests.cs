@@ -263,14 +263,17 @@ public class FilletTests
     [Fact]
     public void A_2D_fillet_or_chamfer_that_all_but_uses_an_edge_up_says_so_and_names_the_edge()
     {
-        // OCCT's check called each of these an unorientable face; none is a size too small (decision 12304, round 4)
+        // OCCT's check called each of these an unorientable face; none is a size too small (decision 12304, round 4). At one
+        // corner of the square the radius all but uses up both its edges
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
         Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
         const string Code = "fillet.leaves-sliver";
         SaysWhy(square.Fillet2D([corner], 9.99999995), Code, "A fillet of radius 9.99999995 would leave only 5E-08 of the edge from (0, 0, 0) to (10, 0, 0), "
-                + "less than the kernel's tolerance of 1E-07, as the fillet all but uses that edge up. A size that uses the edge up exactly, or leaves more of it, may build.");
+                + "less than the kernel's tolerance of 1E-07, as the fillet all but uses that edge up. A size that uses the edge up exactly, or leaves more of it, may build. "
+                + "It would do the same to 1 more edge.");
         SaysWhy(square.Chamfer2D([corner], 9.99999995), Code, "A chamfer of 9.99999995 would leave only 5E-08 of the edge from (0, 0, 0) to (10, 0, 0), "
-                + "less than the kernel's tolerance of 1E-07, as the chamfer all but uses that edge up. A size that uses the edge up exactly, or leaves more of it, may build.");
+                + "less than the kernel's tolerance of 1E-07, as the chamfer all but uses that edge up. A smaller chamfer, leaving more of the edge, may build. "
+                + "It would do the same to 1 more edge.");
         Result<Built<Face>> all = square.Fillet2D(square.AllVertices(), 4.99999999);
         Assert.Equal(new DiagnosticCode(Code), all.Error!.Code);
         Assert.StartsWith("A fillet of radius 4.99999999 would leave only 2E-08 of the edge from", all.Error.Message, StringComparison.Ordinal);
@@ -284,8 +287,12 @@ public class FilletTests
                 + "leave only 2E-08 of the edge from (10, 0, 0) to (10, 2, 0), less than the kernel's tolerance of 1E-07, as the fillets at its two ends all but "
                 + "meet. A size that uses the edge up exactly, or leaves more of it, may build.");
 
-        // and using the edge up exactly builds, as the message says may
+        // and a fillet using the edge up exactly builds, as the message says may; a chamfer doing so is refused, saying why
         Assert.True(square.Fillet2D([corner], 10).IsSuccess);
         Assert.True(square.Fillet2D(square.AllVertices(), 5).IsSuccess);
+        Result<Built<Face>> exact = square.Chamfer2D([corner], 10);
+        Assert.Equal(new DiagnosticCode(Code), exact.Error!.Code);
+        Assert.StartsWith("A chamfer of 10 would use up the edge from (0, 0, 0) to (10, 0, 0) exactly, which a 2D chamfer can't: the face it makes is left "
+                          + "open there, two of its vertices at one point unjoined. A smaller chamfer, leaving more of the edge, may build.", exact.Error.Message, StringComparison.Ordinal);
     }
 }

@@ -1045,10 +1045,18 @@ public static class FilletOperations
     {
         Point3D a = edge.AllVertices()[0].Point, b = edge.AllVertices()[^1].Point;
         string what = size.Fillet ? "fillet" : "chamfer";
-        string message = string.Create(CultureInfo.InvariantCulture,
-            $"{Capital(size.Text)} would leave only {left:G3} of the edge from {Where(a)} to {Where(b)}, less than the kernel's tolerance of "
-            + $"{Precision.Confusion():G3}, as {(bothEnds ? $"the {what}s at its two ends all but meet" : $"the {what} all but uses that edge up")}. "
-            + $"A size that uses the edge up exactly, or leaves more of it, may build.");
+        // OCCT's 2D fillet drops an edge it uses up exactly, and builds; its chamfer drops the edge too but leaves the face
+        // open there, two of its vertices at one point unjoined (a 10 square's corner chamfered 10: three edges, not valid),
+        // so only a smaller chamfer is offered
+        string instead = size.Fillet ? "A size that uses the edge up exactly, or leaves more of it, may build."
+                                     : "A smaller chamfer, leaving more of the edge, may build.";
+        string message = left < Precision.Confusion() * 1e-3 && !size.Fillet
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"{Capital(size.Text)} would use up the edge from {Where(a)} to {Where(b)} exactly, which a 2D chamfer can't: the face it makes is "
+                + $"left open there, two of its vertices at one point unjoined. {instead}")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"{Capital(size.Text)} would leave only {left:G3} of the edge from {Where(a)} to {Where(b)}, less than the kernel's tolerance of "
+                + $"{Precision.Confusion():G3}, as {(bothEnds ? $"the {what}s at its two ends all but meet" : $"the {what} all but uses that edge up")}. {instead}");
         return Diagnostic.Error(LeavesSliver, message).WithShapes([edge]);
     }
 
