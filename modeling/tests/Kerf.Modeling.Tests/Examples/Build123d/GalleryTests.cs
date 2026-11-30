@@ -466,19 +466,45 @@ public class GalleryTests(ITestOutputHelper output)
         ModelCheck.Solid(output, "truck cab", cab, solids: 1, faces: 43, edges: 111);
     }
 
-    // Known failure: Kerf can't shell the tea cup's bowl (a revolved spline, open at its planar top and bottom), which
-    // OCCT does; it refuses loudly, saying the thick solid would reach far outside its input. When Kerf builds it, this
-    // test fails, and should become the whole cup's check (TeaCup, above, is the full port).
+    // The tea cup's bowl (a revolved spline, open at its planar top and bottom) shelled 3 inwards. Kerf refused it until
+    // kernel decision 12101: the offset's size check read the inner wall's loose box, whose poles (the turned spline made a
+    // B-spline, its circles three rational arcs) reach twice its radius out on one side, as the shell reaching far outside
+    // its input; it now refines such a box by the control hull, which encloses the face. Its volume is checked against Pappus on the wall's section (Independent.TeaCupBowlShell: the spline, its
+    // offset by 3, the arc join's arc about the corner where the spline meets the cone, the cone moved in); build123d
+    // publishes none. Its offset walls are exact, 3 from the bowl to 2.4e-14 by Kerf's proved distances and from the spline by
+    // the independent measure; the arc join's torus about the corner where the spline meets the cone is a B-spline pipe the
+    // kernel fits, 2e-6 off (within its tolerance of 1e-4), so the wall is checked to 1e-5. That fit leaves the volume,
+    // integrated to 1e-10 (Volume's default of 1e-6 reads 3.7e-8 over), 2.4e-8 over the reference, checked to 5e-8
     [Fact]
-    public void TeaCup_bowl_shell_is_refused()
+    public void TeaCup_bowl_shell_is_exact()
     {
         var s = new Spline([P(30, 10), P(69, 105)], tangents: [new Vector3D(1, 0.5, 0), new Vector3D(0.7, 1, 0)], tangentScalars: [1.75, 1]);
+        // The spline is the reference's: one cubic span through the two points, a third of the chord along each tangent
+        var reference = Independent.TeaCupSpline();
+        Assert.True(s.Edge.TryGetCurve(out var curve, out _));
+        var spline = Assert.IsType<BSplineCurve3D>(curve);
+        Assert.Equal(3, spline.Degree);
+        Assert.Equal(4, spline.Poles.Count);
+        for (int i = 0; i < 4; i++)
+            Assert.True(spline.Poles[i].DistanceTo(P(reference.Poles[i].X, reference.Poles[i].Y)) < 1e-12,
+                        $"pole {i} is {spline.Poles[i]}, not the reference's {reference.Poles[i]}");
         Point3D s0 = s.PositionAt(0), s1 = s.PositionAt(1);
         Curve outline = new Curve().Add([s, new Polyline(s0, s0 + new Vector3D(10, -10, 0), P(0, 0), P(0, s1.Y), s1)]).Value;
         Part bowl = Revolve(Plane.XZ * MakeFace(outline).Value, Axis.Z).Value;
-        var shell = Offset(bowl, -3, new OffsetOptions { Openings = [.. bowl.Faces().Where(GeomType.Plane)] });
-        output.WriteLine($"tea cup bowl: {bowl.Volume:R}; shell: {(shell.IsSuccess ? shell.Value.Volume.ToString("R") : shell.Error!.ToString())}");
-        Assert.True(shell.IsFailure);
-        Assert.Equal(DiagnosticCode.InvalidResult, shell.Error!.Code);
+        List<Face> openings = [.. bowl.Faces().Where(GeomType.Plane)];
+        var shell = Offset(bowl, -3, new OffsetOptions { Openings = [.. openings] });
+        Assert.True(shell.IsSuccess, shell.Error?.Message);
+        ModelCheck.Solid(output, "tea cup bowl shell", shell.Value, solids: 1, faces: 7, edges: 12, min: (-69, -69, 0), max: (69, 69, 105));
+        RevolvedShellTests.WallThickness(output, bowl, shell.Value, openings, reference, 3, 1e-5);
+        double volume = RevolvedShellTests.Measured(shell.Value), expected = Independent.TeaCupBowlShell(3);
+        output.WriteLine($"tea cup bowl shell: integrated to 1e-10 {volume:R}, independent {expected:R}, relative {(volume - expected) / expected:E3}");
+        Assert.InRange(volume, expected * (1 - 5e-8), expected * (1 + 5e-8));
     }
+
+    // The whole cup: the shell, a base, every edge rounded and the handle swept on. No figure is published and the fillets and
+    // the swept handle have no closed form, so it is checked for its structure
+    [Fact]
+    public void TeaCup_builds() =>
+        ModelCheck.Solid(output, "tea cup", TeaCup(), solids: 1, faces: 28, edges: 68, min: (-67.776, -67.776, 0), max: (101.614, 67.776, 105),
+                         boxTolerance: 1e-3);
 }

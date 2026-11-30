@@ -607,4 +607,143 @@ internal static class Independent
                       + Pi * (rc * rc - rh * rh) * 0.5;
         return 2 * (body - inside + rib - hole);
     }
+    /// <summary>
+    /// A cubic Bézier meridian of a turned solid, in (r, z), r from the axis: its point, first and second derivatives, and
+    /// the point <paramref name="t"/> to its left (into the solid, the profile running anticlockwise) along its unit normal,
+    /// with that point's derivative. The inner wall of a shell of a solid turned from it lies on the offset curve, as a
+    /// surface of revolution's normal lies in its meridian plane.
+    /// </summary>
+    public sealed class Meridian(Point2 b0, Point2 b1, Point2 b2, Point2 b3)
+    {
+        public IReadOnlyList<Point2> Poles => [b0, b1, b2, b3];
+
+        public Point2 At(double u)
+        {
+            double a = (1 - u) * (1 - u) * (1 - u), b = 3 * u * (1 - u) * (1 - u), c = 3 * u * u * (1 - u), d = u * u * u;
+            return new(a * b0.X + b * b1.X + c * b2.X + d * b3.X, a * b0.Y + b * b1.Y + c * b2.Y + d * b3.Y);
+        }
+
+        public Point2 D1(double u)
+        {
+            double a = 3 * (1 - u) * (1 - u), b = 6 * u * (1 - u), c = 3 * u * u;
+            return new(a * (b1.X - b0.X) + b * (b2.X - b1.X) + c * (b3.X - b2.X), a * (b1.Y - b0.Y) + b * (b2.Y - b1.Y) + c * (b3.Y - b2.Y));
+        }
+
+        public Point2 D2(double u) =>
+            new(6 * (1 - u) * (b2.X - 2 * b1.X + b0.X) + 6 * u * (b3.X - 2 * b2.X + b1.X),
+                6 * (1 - u) * (b2.Y - 2 * b1.Y + b0.Y) + 6 * u * (b3.Y - 2 * b2.Y + b1.Y));
+
+        /// <summary>The unit normal to the left of the direction of travel.</summary>
+        public Point2 Normal(double u)
+        {
+            var d = D1(u);
+            double m = Math.Sqrt(d.X * d.X + d.Y * d.Y);
+            return new(-d.Y / m, d.X / m);
+        }
+
+        /// <summary>The signed curvature, positive turning left (towards the solid).</summary>
+        public double Curvature(double u)
+        {
+            var (d, e) = (D1(u), D2(u));
+            return (d.X * e.Y - d.Y * e.X) / Math.Pow(d.X * d.X + d.Y * d.Y, 1.5);
+        }
+
+        public Point2 Offset(double u, double t)
+        {
+            var (p, n) = (At(u), Normal(u));
+            return new(p.X + t * n.X, p.Y + t * n.Y);
+        }
+
+        // d/du of P + t·N, N = J·P'/|P'|: N' = J·P''/|P'| − N (P'·P'')/|P'|²
+        public Point2 OffsetD1(double u, double t)
+        {
+            var (d, e, n) = (D1(u), D2(u), Normal(u));
+            double m2 = d.X * d.X + d.Y * d.Y, m = Math.Sqrt(m2), dot = d.X * e.X + d.Y * e.Y;
+            return new(d.X + t * (-e.Y / m - n.X * dot / m2), d.Y + t * (e.X / m - n.Y * dot / m2));
+        }
+
+        /// <summary>∫ r² dz along the curve offset by t from u0 to u1 (t = 0: the curve itself).</summary>
+        public double R2dZ(double t, double u0, double u1) =>
+            Integrate(u => { var (q, dq) = (Offset(u, t), OffsetD1(u, t)); return q.X * q.X * dq.Y; }, u0, u1, 256);
+
+        /// <summary>Where the offset curve's z is <paramref name="z"/>, between u0 and u1.</summary>
+        public double WhereZ(double t, double z, double u0 = 0, double u1 = 1) => Root(u => Offset(u, t).Y - z, u0, u1);
+
+        /// <summary>The least radius of curvature turning towards the solid, over 4001 points: an offset by less stays clear of itself.</summary>
+        public double TightestBend()
+        {
+            double most = Enumerable.Range(0, 4001).Select(i => Curvature(i / 4000.0)).Max();
+            return most > 0 ? 1 / most : double.PositiveInfinity;
+        }
+
+        /// <summary>The distance from a point to the curve, its foot found by Newton's method from the nearest of 2001 samples.</summary>
+        public double DistanceTo(Point2 p)
+        {
+            double best = Enumerable.Range(0, 2001).Select(i => i / 2000.0).MinBy(u => Sq(At(u), p));
+            for (int i = 0; i < 50; i++)
+            {
+                var (c, d, e) = (At(best), D1(best), D2(best));
+                double g = (c.X - p.X) * d.X + (c.Y - p.Y) * d.Y, h = d.X * d.X + d.Y * d.Y + (c.X - p.X) * e.X + (c.Y - p.Y) * e.Y;
+                best = Math.Clamp(best - g / h, 0, 1);
+            }
+            return Math.Sqrt(Sq(At(best), p));
+        }
+
+        private static double Sq(Point2 a, Point2 b) => (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y);
+
+        /// <summary>
+        /// The Bézier form of OCCT's (and Kerf's) interpolation through two points with end tangents and no scaling: a cubic
+        /// on a parameter running the chord's length, so its poles are a third of the chord along each tangent.
+        /// </summary>
+        public static Meridian Hermite(Point2 a, Point2 b, Point2 ta, Point2 tb)
+        {
+            double chord = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)) / 3;
+            return new(a, new(a.X + chord * ta.X, a.Y + chord * ta.Y), new(b.X - chord * tb.X, b.Y - chord * tb.Y), b);
+        }
+    }
+
+    /// <summary>The tea cup's spline (tea_cup_algebra.py): from (30, 10) to (69, 105), tangents (1, 0.5) by 1.75 and (0.7, 1) by 1.</summary>
+    public static Meridian TeaCupSpline()
+    {
+        double m0 = 1.75 / Math.Sqrt(1.25), m1 = 1 / Math.Sqrt(1.49);
+        return Meridian.Hermite(new(30, 10), new(69, 105), new(m0, 0.5 * m0), new(0.7 * m1, m1));
+    }
+
+    /// <summary>
+    /// The tea cup's bowl shelled <paramref name="t"/> inwards, open at its top (z = 105) and bottom (z = 0), by Pappus: π∮r² dz
+    /// round the wall's section, anticlockwise. Its outside: the cone from (40, 0) to (30, 10) and the spline. Its inside,
+    /// running down: the spline offset by t, from where it crosses the top to its start; the arc of radius t about (30, 10),
+    /// where the spline and the cone meet at a corner concave for the solid (the arc join rounds it, a torus); the cone offset
+    /// by t, to the bottom. The rims are level, adding nothing.
+    /// </summary>
+    public static double TeaCupBowlShell(double t)
+    {
+        var s = TeaCupSpline();
+        if (!(s.TightestBend() > t))
+            throw new InvalidOperationException("The spline bends tighter than the thickness: its offset would cross itself.");
+        double cone = Integrate(u => (40 - 10 * u) * (40 - 10 * u) * 10, 0, 1);
+        double outside = cone + s.R2dZ(0, 0, 1);
+        double top = s.WhereZ(t, 105);
+        double inner = -s.R2dZ(t, 0, top);
+        var n0 = s.Normal(0);
+        double from = Math.Atan2(n0.Y, n0.X), to = 1.25 * Pi;
+        double arc = Integrate(a => (30 + t * Math.Cos(a)) * (30 + t * Math.Cos(a)) * t * Math.Cos(a), from, to);
+        // The cone moved in by t along (−1, −1)/√2, from beside the arc's end down to z = 0
+        double h = t / Math.Sqrt(2), down = (10 - h) / 10;
+        double offsetCone = Integrate(u => (30 - h + 10 * u) * (30 - h + 10 * u) * -10, 0, down);
+        return Pi * (outside + inner + arc + offsetCone);
+    }
+
+    /// <summary>
+    /// A bowl turned from a floor along z = 0 to (r0, 0), a Bézier side up to its rim at height H, and a level top, shelled t
+    /// inwards with its top open, and its bottom too if <paramref name="bottomOpen"/>. Inside, the side offset by t runs from
+    /// the floor moved up by t (the corner is convex, so the two meet) or, open, from z = 0, up to the rim; by Pappus.
+    /// </summary>
+    public static double TurnedBowlShell(Meridian side, double height, double t, bool bottomOpen)
+    {
+        if (!(side.TightestBend() > t))
+            throw new InvalidOperationException("The side bends tighter than the thickness: its offset would cross itself.");
+        double low = side.WhereZ(t, bottomOpen ? 0 : t), high = side.WhereZ(t, height);
+        return Pi * (side.R2dZ(0, 0, 1) - side.R2dZ(t, low, high));
+    }
 }
