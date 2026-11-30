@@ -13,6 +13,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Measurement;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -492,7 +493,14 @@ internal sealed class PipeShell : Transient
         DeleteProfile(profile); // No duplication
         if (_isAutomaticLaw)
         {
-            _seq.Clear();
+            // Kerf: a guide kept in contact on its border sizes its one section to the guide, and OCCT dropped the sections
+            // given before the last without a word, building a sweep of that one, wherever it was along the path; so a
+            // second is refused (decision 12201)
+            if (_seq.Length() > 0)
+            {
+                throw new ConstructionErrorException(
+                    "PipeShell : a sweep along a guide kept in contact on its border takes one section, which it sizes to the guide: a second can't be added");
+            }
             FillingSection s = new(profile, location, withContact, withCorrection);
             s.Set(true);
             _seq.Append(s);
@@ -500,7 +508,15 @@ internal sealed class PipeShell : Transient
             ResetLoc();
 
             LocationGuide loc = (LocationGuide)_location!.Law(1);
-            loc.ComputeAutomaticLaw(out NCollection_HArray1<Point2D> parAndRad);
+            // Kerf: OCCT ignores the status, and sizes the section from the points the law left unset, nought, which then
+            // failed somewhere else with nothing to say why (decision 12201)
+            SurfacePipeError sized = loc.ComputeAutomaticLaw(out NCollection_HArray1<Point2D> parAndRad);
+            if (sized != SurfacePipeError.PipeOk)
+            {
+                throw new ConstructionErrorException(sized == SurfacePipeError.PlaneNotIntersectGuide
+                    ? "PipeShell : the section can't be sized to the guide kept in contact on its border: a plane normal to the path doesn't meet the guide"
+                    : "PipeShell : the section can't be sized to the guide kept in contact on its border: the guide's frame couldn't be found along the path");
+            }
 
             // Compuite initial width of section (this will be 1.)
             Properties globalProps = new();
@@ -520,6 +536,13 @@ internal sealed class PipeShell : Transient
             for (i = 0; i < 2; i++)
             {
                 intersector.Perform(hCurve[i], gaHplane);
+                // Kerf: a path or guide that doesn't cross the section's plane left its point at the origin (decision 12201)
+                if (intersector.PointCount == 0)
+                {
+                    throw new ConstructionErrorException(i == 0
+                        ? "PipeShell : the path doesn't cross the plane of the section kept in contact on its border"
+                        : "PipeShell : the guide doesn't cross the plane of the section kept in contact on its border");
+                }
                 double minDist = RealLast();
                 for (j = 1; j <= intersector.PointCount; j++)
                 {
@@ -531,6 +554,19 @@ internal sealed class PipeShell : Transient
                         pointsOnSpines[i] = pint;
                     }
                 }
+            }
+
+            // Kerf: the section is sized by the guide's distance from the path relative to this one, so it starts as given
+            // and keeps contact only if it touches the guide there; OCCT built one that didn't, its border off the guide
+            // all along, or failed with the contact said to be impossible and nothing of why (decision 12201)
+            Vertex onGuide = new();
+            new BrepBuilder().MakeVertex(ref onGuide, pointsOnSpines[1], global::Kerf.Engine.Foundation.Precision.Confusion());
+            DistanceShapeShape touch = new(onGuide, profile);
+            double off = touch.IsDone ? touch.Value() : double.PositiveInfinity;
+            if (!(off <= _tol3d))
+            {
+                throw new ConstructionErrorException(FormattableString.Invariant(
+                    $"PipeShell : a section kept in contact on its border must touch the guide where it is placed, but it is {off:G3} from it, further than the tolerance of {_tol3d:G3}"));
             }
 
             // Correct <ParAndRad> according to <InitialWidth>

@@ -328,4 +328,68 @@ public class SweepThroughSectionsTests
         }
         Assert.Equal(0, global::Kerf.Construction.SectionDeviation.Measure(swept, sections).Section);
     }
+
+    // A path up the z axis from (5, 5, 0), away from the origin, a circle of radius 1 round its start, and a guide from
+    // (6, 5, 0) leaving it at a slope of 1 in 10
+    private static (global::Kerf.Engine.Construction.Api.MakePipeShell Pipe, Wire Circle) ContactOnBorder(bool curvilinear, Wire? guide = null)
+    {
+        var pipe = new global::Kerf.Engine.Construction.Api.MakePipeShell(Wire.Make([Edge.MakeLine(P(5, 5, 0), P(5, 5, 10))]));
+        pipe.SetMode(guide ?? Wire.Make([Edge.MakeLine(P(6, 5, 0), P(7, 5, 10))]), curvilinear,
+                     global::Kerf.Engine.Construction.Filling.TypeOfContact.ContactOnBorder);
+        return (pipe, Wire.MakeCircle(1, new Plane(P(5, 5, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_section_kept_on_its_border_is_sized_by_the_guide(bool curvilinear)
+    {
+        // The guide is 1 + z/10 from the path, so the circle grows to it: a cone frustum of radii 1 and 2, 10 high,
+        // π·10·(1 + 2 + 4)/3. By the plane normal to the path, the section was sized by its distance from the origin, as
+        // OCCT's trihedron never kept its point on the guide (decision 12201)
+        var (pipe, circle) = ContactOnBorder(curvilinear);
+        pipe.Add(circle);
+        pipe.Build();
+        Assert.True(pipe.IsDone, pipe.GetStatus().ToString());
+        Assert.True(pipe.MakeSolid());
+        Shape cone = pipe.Shape();
+        Assert.Equal(70 * Math.PI / 3, cone.Volume, 3);
+    }
+
+    [Fact]
+    public void A_guide_kept_in_contact_on_its_border_takes_one_section()
+    {
+        // OCCT kept only the last section added, so a second given wasn't swept through, and nothing said so
+        var (pipe, circle) = ContactOnBorder(true);
+        pipe.Add(circle);
+        var refused = Assert.ThrowsAny<Exception>(() => pipe.Add(Wire.MakeCircle(1.5, new Plane(P(5, 5, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)))));
+        Assert.Contains("takes one section", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("engine.construction-error", global::Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(refused).Code.Value);
+    }
+
+    [Fact]
+    public void A_guide_that_misses_the_sections_plane_is_refused_with_its_reason()
+    {
+        // A guide in the plane z = -1, which the section's plane, z = 0, doesn't meet: OCCT took the guide's point there as
+        // the origin, then failed the build with a plane said not to meet the guide (decision 12201)
+        var (pipe, circle) = ContactOnBorder(false, Wire.Make([Edge.MakeLine(P(0, 0, -1), P(10, 0, -1))]));
+        var refused = Assert.ThrowsAny<Exception>(() => pipe.Add(circle));
+        Assert.Contains("guide doesn't cross the plane", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, 3.0)]
+    [InlineData(true, 0.5)]
+    [InlineData(false, 3.0)]
+    [InlineData(false, 0.5)]
+    public void A_section_kept_on_its_border_must_touch_its_guide(bool curvilinear, double from)
+    {
+        // A circle of radius 1 and a guide parallel to the path, 3 or 0.5 from it: the section is sized by the guide's
+        // distance relative to where it starts, so it stays the circle given, its border 2 or 0.5 off the guide all along.
+        // OCCT failed the first, IsDone false and the contact said to be impossible, and built the second (decision 12201)
+        var (pipe, circle) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(5 + from, 5, 0), P(5 + from, 5, 10))]));
+        var refused = Assert.ThrowsAny<Exception>(() => pipe.Add(circle));
+        Assert.Contains("must touch the guide where it is placed, but it is " + (from - 1 > 0 ? "2" : "0.5") + " from it", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("engine.construction-error", global::Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(refused).Code.Value);
+    }
 }

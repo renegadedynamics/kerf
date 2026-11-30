@@ -183,6 +183,9 @@ internal class GuideTrihedronPlan : TrihedronWithGuide
         {
             double res = result.Root();
             pprime = _trimG!.Value(res); // pt sur courbe guide
+            // Kerf: kept, as GeomFill_GuideTrihedronAC keeps it; OCCT's plane trihedron never set it, so a section kept in
+            // contact on its border was sized by its distance from the origin, not from the guide (decision 12201)
+            _curPointOnGuide = pprime;
             Vector3D n = new Vector3D(p, pprime); // vecteur definissant la normale du triedre
 
             normal = n.Normalized();
@@ -219,6 +222,7 @@ internal class GuideTrihedronPlan : TrihedronWithGuide
         {
             double res = result.Root();
             _trimG!.D1(res, out Point3D pg, out Vector3D tg);
+            _curPointOnGuide = pg;
             Vector3D n = new Vector3D(p, pg), dn = new Vector3D(); // vecteur definissant la normale du triedre
             double norm = n.Magnitude;
             if (norm < 1.0e-12)
