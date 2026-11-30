@@ -156,7 +156,7 @@ public class FilletTests
         Assert.True(made.IsFailure);
         Assert.Equal(new DiagnosticCode(code), made.Error!.Code);
         Assert.Equal(message, made.Error.Message);
-        foreach (string occt in (string[])["VERTEX", "REVERSED", "FORWARD", "Error", "NotAuthorized", "NotPlanar", "Connexion"])
+        foreach (string occt in (string[])["VERTEX", "REVERSED", "FORWARD", "Error", "NotAuthorized", "NotPlanar", "Connexion", "Unorientable"])
         {
             Assert.DoesNotContain(occt, made.Error.Message, StringComparison.Ordinal);
         }
@@ -258,5 +258,34 @@ public class FilletTests
         Face disc = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is PlaneSurface && f.AllVertices()[0].Point.Z > 5);
         SaysWhy(disc.Chamfer2D([disc.AllVertices()[0]], 1), "fillet.connexion-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
                 + "where the edge meets itself, not a corner between two of its edges, so a chamfer of 1 can't be made there.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_or_chamfer_that_all_but_uses_an_edge_up_says_so_and_names_the_edge()
+    {
+        // OCCT's check called each of these an unorientable face; none is a size too small (decision 12304, round 4)
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        const string Code = "fillet.leaves-sliver";
+        SaysWhy(square.Fillet2D([corner], 9.99999995), Code, "A fillet of radius 9.99999995 would leave only 5E-08 of the edge from (0, 0, 0) to (10, 0, 0), "
+                + "less than the kernel's tolerance of 1E-07, as the fillet all but uses that edge up. A size that uses the edge up exactly, or leaves more of it, may build.");
+        SaysWhy(square.Chamfer2D([corner], 9.99999995), Code, "A chamfer of 9.99999995 would leave only 5E-08 of the edge from (0, 0, 0) to (10, 0, 0), "
+                + "less than the kernel's tolerance of 1E-07, as the chamfer all but uses that edge up. A size that uses the edge up exactly, or leaves more of it, may build.");
+        Result<Built<Face>> all = square.Fillet2D(square.AllVertices(), 4.99999999);
+        Assert.Equal(new DiagnosticCode(Code), all.Error!.Code);
+        Assert.StartsWith("A fillet of radius 4.99999999 would leave only 2E-08 of the edge from", all.Error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("as the fillets at its two ends all but meet. A size that uses the edge up exactly, or leaves more of it, may build. It would do the same to 3 more edges.",
+                        all.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(4, all.Error.Shapes.Length);
+        Assert.True(all.TryGetInvalid(out _));
+        Assert.Equal(new DiagnosticCode(Code), square.Chamfer2D(square.AllVertices(), 4.99999999).Error!.Code);
+        Face rectangle = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 2, 0), new(0, 2, 0)], closed: true).Value).Value;
+        SaysWhy(rectangle.Fillet2D([.. rectangle.AllVertices().Where(static v => v.Point.X > 5)], 0.99999999), Code, "A fillet of radius 0.99999999 would "
+                + "leave only 2E-08 of the edge from (10, 0, 0) to (10, 2, 0), less than the kernel's tolerance of 1E-07, as the fillets at its two ends all but "
+                + "meet. A size that uses the edge up exactly, or leaves more of it, may build.");
+
+        // and using the edge up exactly builds, as the message says may
+        Assert.True(square.Fillet2D([corner], 10).IsSuccess);
+        Assert.True(square.Fillet2D(square.AllVertices(), 5).IsSuccess);
     }
 }

@@ -200,4 +200,84 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
         Assert.Empty(wrong);
         Assert.Empty(unmade);
     }
+
+    [Fact]
+    public void A_size_that_all_but_uses_an_edge_up_builds_right_or_says_so_in_plain_words()
+    {
+        // Round 4: sizes a hundred-millionth, a ten-millionth and a millionth short of using an edge up, at one corner and at
+        // all, on a 10 square and a 10 by 2 rectangle (whose short sides take 1 from each end). Each builds with every
+        // edge at least the tolerance and a valid face, or fails in plain words, never OCCT's ("Unorientable"), and never
+        // calling the size too small unless it names a larger one that then builds
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Face rectangle = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 2, 0), new(0, 2, 0)], closed: true).Value).Value;
+        Vertex Near(Face f, Point3D p) => f.AllVertices().First(v => v.Point.DistanceTo(p) < 1e-9);
+        var cases = new (string Name, Face Face, Vertex[] Corners, double Uses)[]
+        {
+            ("square, one corner", square, [Near(square, new Point3D(10, 0, 0))], 10),
+            ("square, all corners", square, [.. square.AllVertices()], 5),
+            ("rectangle, a short side's corners", rectangle, [Near(rectangle, new Point3D(10, 0, 0)), Near(rectangle, new Point3D(10, 2, 0))], 1),
+            ("rectangle, all corners", rectangle, [.. rectangle.AllVertices()], 1),
+            ("rectangle, one corner, its short side", rectangle, [Near(rectangle, new Point3D(10, 0, 0))], 2),
+        };
+        var wrong = new List<string>();
+        var table = new StringBuilder("| case | operation | 1 − 1e-8 | 1 − 1e-7 | 1 − 1e-6 | exactly |\n|---|---|---|---|---|---|\n");
+        foreach ((string name, Face face, Vertex[] corners, double uses) in cases)
+        {
+            foreach ((string op, Func<double, Result<Built<Face>>> make) in new (string, Func<double, Result<Built<Face>>>)[]
+                     {
+                         ("fillet", s => face.Fillet2D(corners, s)),
+                         ("chamfer", s => face.Chamfer2D(corners, s)),
+                     })
+            {
+                var row = new List<string>();
+                foreach (double size in (double[])[uses * (1 - 1e-8), uses * (1 - 1e-7), uses * (1 - 1e-6), uses])
+                {
+                    string at = string.Create(CultureInfo.InvariantCulture, $"{name} {op} {size:R}");
+                    Result<Built<Face>> made = make(size);
+                    if (made.IsSuccess)
+                    {
+                        if (Wrong(made.Value.Shape) is { } why)
+                        {
+                            wrong.Add($"{at}: built with {why}");
+                        }
+                        row.Add("builds");
+                        continue;
+                    }
+                    string message = made.Error!.Message;
+                    row.Add(made.Error.Code.Value);
+                    if (message.Contains("Unorientable", StringComparison.Ordinal) || message.Contains("not done", StringComparison.Ordinal))
+                    {
+                        wrong.Add($"{at}: OCCT's words: {message}");
+                    }
+                    if (message.Contains("too small", StringComparison.Ordinal))
+                    {
+                        if (Named.Match(message) is not { Success: true } m)
+                        {
+                            wrong.Add($"{at}: too small with no size shown to build: {message}");
+                        }
+                        else
+                        {
+                            double first = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                            if (!make(first).IsSuccess)
+                            {
+                                wrong.Add($"{at}: named {first}, which fails");
+                            }
+                        }
+                    }
+                }
+                table.Append(CultureInfo.InvariantCulture, $"| {name} | {op} | {string.Join(" | ", row)} |\n");
+            }
+        }
+
+        output.WriteLine(table.ToString());
+        foreach (string w in wrong)
+        {
+            output.WriteLine(w);
+        }
+        if (Environment.GetEnvironmentVariable("KERF_SWEEP_TABLE") is { Length: > 0 } path)
+        {
+            File.WriteAllText(path + ".near.md", table + "\n" + string.Join("\n", wrong));
+        }
+        Assert.Empty(wrong);
+    }
 }

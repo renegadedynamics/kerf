@@ -932,7 +932,17 @@ public static class FilletOperations
     private static Result<Built<Face>> Planar(Face face, Corner2D[] corners, Size2D size, bool checkResult)
     {
         Result<Built<Face>> done = Build(face, corners, size, checkResult);
-        if (done.IsSuccess || !Small(done.Error!))
+        if (done.IsSuccess)
+        {
+            return done;
+        }
+        // A size that all but uses up an edge leaves a sliver of it, or none and a gap, which OCCT's check calls an
+        // unorientable face: said as that, naming the edge, never as too small (decision 12304, round 4)
+        if (done.TryGetInvalid(out Built<Face>? bad) && Gap(face, corners, size, bad) is { } gap)
+        {
+            return Result<Built<Face>>.Invalid(bad, gap);
+        }
+        if (!Small(done.Error!))
         {
             return done;
         }
@@ -986,15 +996,22 @@ public static class FilletOperations
         {
             return done; // nothing larger built either: not shown to be too small, so OCCT's failure stands
         }
+        if (builds is null)
+        {
+            // An edge under the tolerance, and no larger size tried built: said as it is, not as too small
+            return Result<Built<Face>>.Failure(Diagnostic.Error(Failed, string.Create(CultureInfo.InvariantCulture,
+                $"{Capital(size.Text)} can't be built at the corner at {Where(corner.Vertex.Point)}: {cause.Message}, and no larger "
+                + $"{(size.Fillet ? "radius" : "chamfer")} tried, up to {lastFactor:G3} times as large, built there.")).WithShapes([corner.Vertex]));
+        }
 
         string why = shortEdge ? cause.Message
             : cause.Code == ResultInvalid ? "the face it makes isn't valid"
             : cause.Code == ComputationError ? (size.Fillet ? "no arc of that radius was found touching both of its edges so near the corner"
                                                             : "its ends couldn't both be placed on the edges so near the corner")
             : "the kernel couldn't build its edges so near the corner";
-        string shown = builds is { } b
-            ? (size.Fillet ? string.Create(CultureInfo.InvariantCulture, $" A radius of {b.Size:R} was shown to build there.") : $" {Capital(b.Text)} was shown to build there.")
-            : string.Create(CultureInfo.InvariantCulture, $" No larger {(size.Fillet ? "radius" : "chamfer")} tried, up to {lastFactor:G3} times as large, built there.");
+        Size2D b = builds.Value;
+        string shown = size.Fillet ? string.Create(CultureInfo.InvariantCulture, $" A radius of {b.Size:R} was shown to build there.")
+                                   : $" {Capital(b.Text)} was shown to build there.";
         string message = $"{Capital(size.Text)} is too small to build at the corner at {Where(corner.Vertex.Point)}: {why}.{shown}";
         return Result<Built<Face>>.Failure(Diagnostic.Error(TooSmall, message).WithShapes([corner.Vertex]));
     }
@@ -1006,9 +1023,95 @@ public static class FilletOperations
     // The failures a size too small may cause: an edge under the tolerance (Build's own), OCCT's builder failing in the
     // middle of a corner, a face that isn't valid, or ChFi2d finding no arc between two arcs so near their corner (a
     // radius of 1e-8 where two arcs meet at 2 degrees)
-    private static bool Small(Diagnostic failure) =>
-        failure.Code == TooSmall || failure.Code == ResultInvalid || failure.Code == ComputationError
-        || failure.Code.Value.StartsWith("engine.", StringComparison.Ordinal);
+    internal static bool Small(Diagnostic failure) =>
+        failure.Code == TooSmall || failure.Code == ResultInvalid || failure.Code == ComputationError || BuildFailures.Contains(failure.Code.Value);
+
+    // OCCT's builder failing to make what it was asked (StdFail_NotDone, Standard_ConstructionError, Standard_DomainError).
+    // Not engine.fault, an exception that isn't OCCT's, which is a bug in the port: a larger size happening to build
+    // would hide it behind "a radius of … was shown to build there" (round 4)
+    private static readonly HashSet<string> BuildFailures = new(StringComparer.Ordinal)
+    {
+        "engine.not-done", "engine.construction-error", "engine.domain-error",
+    };
+
+    /// <summary>
+    /// A 2D fillet or chamfer that would leave a sliver of an edge shorter than the tolerance, or two of its ends nearer than
+    /// it, as where fillets at an edge's two ends all but meet: <c>fillet.leaves-sliver</c>, with the edge (decision 12304).
+    /// </summary>
+    internal static DiagnosticCode LeavesSliver { get; } = new("fillet.leaves-sliver");
+
+    // What a sliver's message says: what was asked, how much of which edge it would leave, and why
+    private static Diagnostic Sliver(Size2D size, double left, Edge edge, bool bothEnds)
+    {
+        Point3D a = edge.AllVertices()[0].Point, b = edge.AllVertices()[^1].Point;
+        string what = size.Fillet ? "fillet" : "chamfer";
+        string message = string.Create(CultureInfo.InvariantCulture,
+            $"{Capital(size.Text)} would leave only {left:G3} of the edge from {Where(a)} to {Where(b)}, less than the kernel's tolerance of "
+            + $"{Precision.Confusion():G3}, as {(bothEnds ? $"the {what}s at its two ends all but meet" : $"the {what} all but uses that edge up")}. "
+            + $"A size that uses the edge up exactly, or leaves more of it, may build.");
+        return Diagnostic.Error(LeavesSliver, message).WithShapes([edge]);
+    }
+
+    // Two vertices of the face made nearer than the tolerance, which OCCT's builder leaves where the edge between them was
+    // all but used up (a 10 by 2 rectangle's short side between fillets of 0.99999999 at its ends, 2e-8 apart), traced back
+    // to the edge of the face they were on: each is a corner's new edge's end or one of the face's vertices left as it was
+    private static Diagnostic? Gap(Face face, Corner2D[] corners, Size2D size, Built<Face> bad)
+    {
+        double tolerance = Precision.Confusion();
+        ImmutableArray<Vertex> made = bad.Shape.AllVertices();
+        var found = new List<(double Apart, Edge Edge, bool BothEnds)>();
+        for (int i = 0; i < made.Length; i++)
+        {
+            for (int j = i + 1; j < made.Length; j++)
+            {
+                double apart = made[i].Point.DistanceTo(made[j].Point);
+                if (made[i].IsSame(made[j]) || apart >= tolerance)
+                {
+                    continue;
+                }
+                Vertex? u = Origin(face, corners, bad, made[i]), w = Origin(face, corners, bad, made[j]);
+                if (u is not { } from || w is not { } to || from.IsSame(to)
+                    || face.AllEdges().FirstOrDefault(e => e.AllVertices().Any(v => v.IsSame(from)) && e.AllVertices().Any(v => v.IsSame(to))) is not { IsNull: false } edge)
+                {
+                    continue;
+                }
+                bool bothEnds = corners.Any(c => c.Vertex.IsSame(from)) && corners.Any(c => c.Vertex.IsSame(to));
+                if (!found.Any(f => f.Edge.IsSame(edge)))
+                {
+                    found.Add((apart, edge, bothEnds));
+                }
+            }
+        }
+        if (found.Count == 0)
+        {
+            return null;
+        }
+        Diagnostic first = Sliver(size, found[0].Apart, found[0].Edge, found[0].BothEnds);
+        return found.Count == 1 ? first
+            : Diagnostic.Error(LeavesSliver, first.Message + string.Create(CultureInfo.InvariantCulture,
+                  $" It would do the same to {found.Count - 1} more edge{(found.Count == 2 ? "" : "s")}.")).WithShapes(found.Select(static f => (Shape)f.Edge));
+    }
+
+    // The vertex of the face a vertex of the result comes from: the corner whose new edge ends there, or the face's own
+    // vertex at that point
+    private static Vertex? Origin(Face face, Corner2D[] corners, Built<Face> bad, Vertex v)
+    {
+        foreach (Corner2D c in corners)
+        {
+            if (bad.History.Generated(c.Vertex).Any(g => g.Type == ShapeType.Edge && g.As<Edge>().AllVertices().Any(x => x.IsSame(v))))
+            {
+                return c.Vertex;
+            }
+        }
+        foreach (Vertex own in face.AllVertices())
+        {
+            if (own.Point.DistanceTo(v.Point) < Precision.Confusion())
+            {
+                return own;
+            }
+        }
+        return null;
+    }
 
     private static Result<Built<Face>> Build(Face face, Corner2D[] corners, Size2D size, bool checkResult) =>
         EngineOperation.Run<Face>(range =>
@@ -1065,10 +1168,12 @@ public static class FilletOperations
                 {
                     Edge cut = maker.DescendantEdge(e);
                     history.AddModified(e, cut);
-                    Vertex at = made.Select(m => m.Corner).FirstOrDefault(v => e.AllVertices().Any(w => w.IsSame(v)));
-                    if (Short(cut, tolerance, at, "the edge it cuts back") is { } tooShort)
+                    double left = Measurement.MeasureOperations.IntegrateLength(cut);
+                    if (left < tolerance)
                     {
-                        return new EngineOutcome(false, static () => default, Failure: tooShort);
+                        // What's left of an edge, not the fillet, is under the tolerance: the size all but uses the edge up
+                        bool bothEnds = e.AllVertices().All(v => made.Any(m => m.Corner.IsSame(v)));
+                        return new EngineOutcome(false, static () => default, Failure: Sliver(size, left, e, bothEnds));
                     }
                 }
             }
