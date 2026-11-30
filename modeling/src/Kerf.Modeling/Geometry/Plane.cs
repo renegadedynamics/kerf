@@ -317,7 +317,7 @@ public sealed class Plane : IEquatable<Plane>, IFormattable, IGeometry
     {
         var point = vertex.Point;
         if (!Contains(point))
-            throw new ArgumentException($"{vertex} is not located within plane", nameof(vertex));
+            throw new ArgumentException($"The vertex at {Formatting.Point(point)} isn't in the plane, so the plane's origin can't be moved to it.", nameof(vertex));
         return Create(point, XDir, ZDir);
     }
 

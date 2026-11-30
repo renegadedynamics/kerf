@@ -56,7 +56,8 @@ public class Fillet2DTests
     public void FilletNonPlanar()
     {
         var wire = Wire.Make([Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 0, 0)), Edge.MakeLine(new Point3D(1, 0, 0), new Point3D(1, 1, 0)), Edge.MakeLine(new Point3D(1, 1, 0), new Point3D(0, 0, 1))]);
-        Assert.Throws<ArgumentException>(() => wire.Fillet2D(0.1, [wire.Vertices()[1]]));
+        var e = Assert.Throws<ArgumentException>(() => wire.Fillet2D(0.1, [wire.Vertices()[1]]));
+        Assert.Equal("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.", e.Message);
     }
 
     [Fact]
@@ -83,14 +84,14 @@ public class Fillet2DTests
     {
         var wire = Wire.MakeRect(10, 10);
         var e = Assert.Throws<ArgumentException>(() => wire.Fillet2D(1, [Vertex.Make(100, 100, 0)]));
-        Assert.Contains("Could not find fillet vertex", e.Message);
+        Assert.Equal("There is no vertex of the wire at (100, 100, 0), so there's no corner there to fillet.", e.Message);
     }
 
     [Fact]
     public void AnalyzeWireFilletCornerMissingVertex()
     {
         var e = Assert.Throws<ArgumentException>(() => WireFillet.Analyze(Wire.MakeRect(1, 1), Vertex.Make(10, 10, 0)));
-        Assert.Contains("Could not find shared vertex on wire", e.Message);
+        Assert.Equal("The vertex at (10, 10, 0) isn't one of the wire's, so there's no corner there to fillet.", e.Message);
     }
 
     [Fact]
@@ -345,5 +346,49 @@ public class Fillet2DTests
         var corner = WireFillet.FilletCorner(w, vertex, 0.7).History!;
         Assert.Equal(3, corner.Generated(vertex).Length);
         Assert.True(corner.IsRemoved(vertex));
+    }
+
+    // ---- Kerf: a failure says what was asked, why it can't be done, and where (K-39) ----
+
+    // The words of a shape's own text and OCCT's statuses, which reached the messages ("The corner at VERTEX REVERSED")
+    private static void InPlainWords(string message)
+    {
+        foreach (var occt in new[] { "VERTEX", "WIRE", "REVERSED", "FORWARD" })
+            Assert.DoesNotContain(occt, message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACornerTooTightSaysWhereItIsInTheWiresOwnPlace()
+    {
+        // A square standing in y = 3: the wire is filleted moved onto the XY plane, and the corner is named where it is
+        var wire = new Polyline([new Point3D(0, 3, 0), new Point3D(10, 3, 0), new Point3D(10, 3, 10), new Point3D(0, 3, 10)], close: true).SingleWire();
+        var corner = wire.Vertices().OrderByDistanceTo(new Point3D(10, 3, 0))[0];
+        var e = Assert.Throws<ModelingException>(() => wire.Fillet2D(50, [corner]));
+        Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+        Assert.Equal("The corner at (10, 3, 0) can't be filleted with a radius of 50: no arc of that radius touches both of its edges within their "
+                     + "lengths, so the radius is too large for them (a fillet already made at an edge's other end leaves less of it).", e.Error.Message);
+    }
+
+    [Fact]
+    public void FilletingASketchsCornersTooLargeFailsInPlainWords()
+    {
+        // Swarf's report: 6 on each corner of a 10 square needs 12 of each side, and the message named the corner
+        // "VERTEX REVERSED"
+        var sketch = new Sketch() + new Rectangle(10, 10);
+        var filleted = Operations.Fillet(sketch, sketch.Vertices(), 6);
+        Assert.True(filleted.IsFailure);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, filleted.Error!.Code);
+        Assert.Matches(@"^The corner at \(-?5, -?5, 0\) can't be filleted with a radius of 6: no arc of that radius touches both of its edges", filleted.Error.Message);
+        Assert.All(filleted.Diagnostics, d => InPlainWords(d.Message));
+    }
+
+    [Fact]
+    public void AnOpenWiresEndIsNoCornerToFillet()
+    {
+        var wire = new Polyline(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)).SingleWire();
+        var end = wire.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
+        var e = Assert.Throws<ModelingException>(() => wire.Fillet2D(0.1, [end]));
+        Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+        Assert.Equal("The vertex at (0, 0, 0) is an end of the open wire, not a corner between two of its edges, so it can't be filleted.", e.Error.Message);
     }
 }

@@ -11,12 +11,17 @@ public static partial class WireExtensions
         /// that are already tangent-continuous are left as they are.
         /// </summary>
         /// <exception cref="InvalidOperationException">The wire is empty.</exception>
-        /// <exception cref="ArgumentException">The wire isn't planar, a vertex isn't on it, or a corner can't be filleted.</exception>
+        /// <exception cref="ArgumentException">The wire isn't planar, or a vertex isn't on it.</exception>
+        /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.FilletFailed"/>: a corner can't be filleted with the
+        /// radius, or the vertex isn't a corner between two edges.</exception>
         public Wire Fillet2D(double radius, IEnumerable<Vertex> vertices)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't fillet an empty wire");
-            var plane = self.CommonPlane() ?? throw new ArgumentException($"Wire is not planar {self}");
+            // The messages name a corner by where it is: a shape's own text ("VERTEX REVERSED") is OCCT's, and says nothing
+            // a user can find in the model
+            var plane = self.CommonPlane()
+                        ?? throw new ArgumentException("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.");
 
             // Fillet on Plane.XY
             var filleted = plane.ToLocalCoords(self);
@@ -26,9 +31,9 @@ public static partial class WireExtensions
                 var local = plane.ToLocalCoords(vertex);
                 var current = filleted.Vertices().OrderByDistanceTo(local)[0];
                 if ((current.Point - local.Point).Magnitude > Constants.Tolerance)
-                    throw new ArgumentException($"Could not find fillet vertex on wire: {vertex}");
+                    throw new ArgumentException($"There is no vertex of the wire at {Formatting.Point(vertex.Point)}, so there's no corner there to fillet.");
                 var beforeCorner = filleted;
-                filleted = WireFillet.FilletCorner(filleted, current, radius);
+                filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point);
                 if (!filleted.IsEqual(beforeCorner))
                     record = record.Merge(filleted.History);
             }
@@ -68,28 +73,44 @@ internal static class WireFillet
 
     internal sealed record Solution(List<Edge?> TrimmedEdges, Edge FilletEdge);
 
-    internal static Wire FilletCorner(Wire wire, Vertex vertex, double radius)
+    /// <summary>
+    /// The wire with its corner at <paramref name="vertex"/> filleted; <paramref name="at"/> is where the corner is in the
+    /// caller's coordinates, which the wire, moved onto the XY plane to be filleted, no longer has (the vertex's own
+    /// point by default).
+    /// </summary>
+    internal static Wire FilletCorner(Wire wire, Vertex vertex, double radius, Point3D? at = null)
     {
-        var corner = Analyze(wire, vertex);
+        var where = Formatting.Point(at ?? vertex.Point);
+        var corner = Analyze(wire, vertex, at);
         if (IsTangentContinuous(corner))
             return wire;
         var solution = Solve(corner, radius)
                        ?? throw Failures.Expected(ModelingDiagnostics.FilletFailed,
-                                                  $"The corner at {vertex} can't be filleted with a radius of {Formatting.Number(radius)}.");
+                                                  $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: "
+                                                  + "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
+                                                  + "(a fillet already made at an edge's other end leaves less of it).");
         var result = Splice(corner, solution);
         if (!wire.IsClosed || result.IsClosed)
             return result;
-        throw Failures.Expected(ModelingDiagnostics.FilletFailed, "The filleted wire isn't closed.");
+        throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                                $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: the wire was closed, "
+                                + "and with the fillet it no longer would be. A smaller radius may build.");
     }
 
-    internal static Corner Analyze(Wire wire, Vertex vertex)
+    /// <summary>The corner at <paramref name="vertex"/>; <paramref name="at"/>, where it is in the caller's coordinates
+    /// (the vertex's own point by default), names it in the messages.</summary>
+    internal static Corner Analyze(Wire wire, Vertex vertex, Point3D? at = null)
     {
         var all = wire.Edges();
         var connected = all.Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
+        var where = Formatting.Point(at ?? vertex.Point);
         if (connected.Count == 0)
-            throw new ArgumentException($"Could not find shared vertex on wire: {vertex}");
+            throw new ArgumentException($"The vertex at {where} isn't one of the wire's, so there's no corner there to fillet.");
+        // A wire's vertex joins one edge at an open end and two elsewhere, unless the wire runs through it more than once
         if (connected.Count != 2)
-            throw new ArgumentException($"Vertex must connect exactly two edges: {vertex}");
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed, connected.Count == 1
+                ? $"The vertex at {where} is an end of the open wire, not a corner between two of its edges, so it can't be filleted."
+                : $"The vertex at {where} joins {connected.Count} of the wire's edges, not two, so it isn't a corner that can be filleted.");
         var indices = connected.Select(e => all.ToList().FindIndex(a => a.IsSame(e))).ToList();
         return new Corner(wire, vertex, all, connected, indices);
     }

@@ -50,7 +50,7 @@ public readonly struct Axis : IEquatable<Axis>, IFormattable, IGeometry
     public Axis(Edge edge)
     {
         if (!edge.TryGetCurve(out var curve, out _))
-            throw new ArgumentException($"Invalid edge argument: {edge}");
+            throw new ArgumentException("The edge has no curve in space (it is degenerate, a point), so it gives no axis.");
         var start = curve.Derivatives(edge.Range.Min, 1);
         this = new Axis(start.Point, start.D1);
     }

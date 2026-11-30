@@ -18,4 +18,9 @@ internal static class Formatting
         double shown = Math.Abs(value) > Constants.Tolerance ? value : 0.0;
         return shown.ToString(string.IsNullOrEmpty(format) ? "G6" : format, CultureInfo.InvariantCulture);
     }
+
+    /// <summary>A point for a message, "(10, 0, 0)", its components as <see cref="Component"/> gives them: a shape's own
+    /// text ("VERTEX FORWARD") says nothing a user can find in the model.</summary>
+    public static string Point(Point3D point) =>
+        $"({Component(point.X, null)}, {Component(point.Y, null)}, {Component(point.Z, null)})";
 }
