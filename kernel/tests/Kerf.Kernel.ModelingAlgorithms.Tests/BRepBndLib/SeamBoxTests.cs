@@ -219,16 +219,21 @@ public class SeamBoxTests(ITestOutputHelper output)
         // Two known gaps of the optimal boxes, left to K-40b and pinned case by case (SeamBoxKnownGaps): a face's box cut back
         // by AdjustFaceBox (decision 12403), and the numerical search of a surface's or curve's own optimal box falling short
         // at extreme weights (decision 12406). Every other short box, loose, geometric, edge or optimal, is a failure
-        // A gap's case is counted only where it is short by more than a millionth of its size: one shorter is at the level of
-        // rounding, which differs by an ulp between machines (Math.Pow, Sin, Cos), so it neither counts nor fails
+        // A gap's case is counted only where it is short by more than 1e-7 of its size: one shorter is at the level of rounding
+        // (those seen were at most 6e-9 of their size; the least real gap is 4e-5), which differs by an ulp between machines
+        // (Math.Pow, Sin, Cos), so it is tallied apart and reported, neither counted nor failed
         var cutGap = new List<(string Name, double Short)>();
         var searchGap = new List<(string Name, double Short)>();
+        var rounding = new List<string>();
         void Gap(List<(string, double)> gap, string what, BoundingBox box, BoundingBox points, double size)
         {
-            double beyond = Short(box, points, 1e-6 * Math.Max(1, size));
-            if (beyond > 0)
+            if (Short(box, points, 1e-7 * Math.Max(1, size)) > 0)
             {
                 gap.Add((what, Short(box, points, 0)));
+            }
+            else
+            {
+                rounding.Add(what);
             }
         }
         void Check(string what, Box box, BoundingBox points)
@@ -377,6 +382,7 @@ public class SeamBoxTests(ITestOutputHelper output)
             output.WriteLine(failure);
         }
         Assert.True(failures.Count == 0, $"{failures.Count} of {checks} boxes miss what they bound; the first: {string.Join("; ", failures.Take(5))}");
+        output.WriteLine($"{rounding.Count} optimal boxes short at rounding's level, neither counted nor failed: {string.Join("; ", rounding)}");
         foreach (var (name, by) in cutGap)
         {
             output.WriteLine(FormattableString.Invariant($"cut gap: [\"{name}\"] = {by:R},"));
@@ -385,7 +391,7 @@ public class SeamBoxTests(ITestOutputHelper output)
         {
             output.WriteLine(FormattableString.Invariant($"search gap: [\"{name}\"] = {by:R},"));
         }
-        // The known gaps, exactly: each case listed with a bound on its shortfall (about twice its own), and as many as the
+        // The known gaps, exactly: each case listed with a bound on its shortfall (a quarter more than its own), and as many as the
         // run takes of them. One closed, one more, or one falling further short fails, to be looked at (K-40b closes them;
         // then take them out of this test and of decisions 12403 and 12406)
         bool full = stride == 1;
