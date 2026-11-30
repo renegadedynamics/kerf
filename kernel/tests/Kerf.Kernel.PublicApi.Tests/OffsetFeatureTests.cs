@@ -94,7 +94,7 @@ public class OffsetFeatureTests
         Assert.Equal(FeatureOperations.DraftFaceFailed, tooFar.Error!.Code);
         Assert.Equal("The draft couldn't be built: where a drafted face meets a face beside it, the new edge between them couldn't be computed. This "
                      + "happens most often when the angle tilts a face so far that it would reach a face of the shape across from it; a smaller angle, or "
-                     + "a neutral plane nearer the middle of the faces, may build.", tooFar.Error.Message);
+                     + "a neutral plane about which the faces are drafted less far, may build.", tooFar.Error.Message);
         Assert.DoesNotContain("Recomputation", tooFar.Error.Message, StringComparison.Ordinal);
     }
 

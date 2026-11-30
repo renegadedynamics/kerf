@@ -9,3 +9,11 @@
   it is an end and not a corner, where it threw `ArgumentException` ("Vertex must connect exactly two edges"); so does a
   vertex the wire runs through more than once. `Operations.Fillet` skips an open wire's ends, as before.
   **What a caller does:** catch `ModelingException`, not `ArgumentException`, if it fillets an open wire's ends itself.
+- **Fixed: a 2D fillet given a closed edge's seam failed** (kernel decision 12304). A circle's, a whole ellipse's or a
+  closed spline's one vertex was refused (an `ArgumentException`, "Vertex must connect exactly two edges"), so `Operations.Fillet` of a sketch with a round hole, given all its vertices, failed as a
+  whole. A seam the edge runs smoothly through is no corner and is left as it is; the sketch has its corners rounded and
+  the hole unchanged. A closed edge that turns a corner at its seam fails with `modeling.fillet-failed`, saying the
+  fillet needs two edges there.
+- **A 2D fillet's radius too small to build says what builds** (kernel decision 12304): it failed with
+  `construction.disconnected-wire`, blaming the wire. It now fails with `modeling.fillet-failed`, naming the least radius
+  found to build at that corner ("A radius of 2E-06 builds there.").

@@ -79,7 +79,7 @@ public static class FeatureOperations
         DraftErrorStatus.FaceRecomputation => "The draft couldn't be built: a drafted face's new surface couldn't be computed.",
         DraftErrorStatus.EdgeRecomputation => "The draft couldn't be built: where a drafted face meets a face beside it, the new edge between them couldn't be "
                                               + "computed. This happens most often when the angle tilts a face so far that it would reach a face of the shape across from it; "
-                                              + "a smaller angle, or a neutral plane nearer the middle of the faces, may build.",
+                                              + "a smaller angle, or a neutral plane about which the faces are drafted less far, may build.",
         DraftErrorStatus.VertexRecomputation => "The draft couldn't be built: where drafted faces meet at a corner, the new vertex couldn't be computed, as their new edges "
                                                 + "don't meet there.",
         _ => "The draft couldn't be built.",
