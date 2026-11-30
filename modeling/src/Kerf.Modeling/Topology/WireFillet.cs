@@ -107,12 +107,24 @@ internal static class WireFillet
             var (from, to) = (Formatting.Point(Caller(sliver.Edge.FirstVertex.Point)), Formatting.Point(Caller(sliver.Edge.LastVertex.Point)));
             throw Failures.Expected(ModelingDiagnostics.FilletFailed,
                 $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: it would leave only "
-                + $"{sliver.Left.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} of the edge from {from} to {to}, shorter than the "
+                + $"{sliver.Left.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} of the edge from {from} to {to}, shorter than the "
                 + $"tolerance of {tolerance}, as the radius all but uses that edge up. A radius that uses the edge up exactly, or leaves more of it, may build.");
         }
-        // Pieces that don't join, or a closed wire left open, where an end of the arc falls within the tolerance of another
-        // vertex of the wire: the radius all but uses up the edge to that vertex (a 10 square's corner at 9.99999999, or
-        // all four at 4.9999999, where 5 builds), said as that, naming the edge, never as too small
+        // Pieces that don't join, or a closed wire left open, where the arc runs past an edge's far end: the radius overruns
+        // that edge (a 10 square's corner at 10.0000001, or all four at 5.0000005), said as that, never as too small
+        if (built.ShortArc is null && Overrun(corner, solution) is { } overrun)
+        {
+            var within = overrun.Excess < Constants.Tolerance ? "within" : "past";
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: its arc would end "
+                + $"{overrun.Excess.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} past the far end of the edge from "
+                + $"{Formatting.Point(Caller(overrun.Edge.FirstVertex.Point))} to {Formatting.Point(Caller(overrun.Edge.LastVertex.Point))}, {within} the "
+                + $"tolerance of {tolerance}, so its pieces don't join{(built.Unclosed ? " and the closed wire would be left open" : "")}. A radius that uses "
+                + "the edge up exactly, or leaves more of it, may build.");
+        }
+        // Pieces that don't join, or a closed wire left open, where an end of the arc falls short of another vertex of the
+        // wire by less than the tolerance: the radius all but uses up the edge to that vertex (a 10 square's corner at
+        // 9.99999999, or all four at 4.9999999, where 5 builds), said as that, naming the edge, never as too small
         if (built.ShortArc is null && NearEnd(corner, solution) is { } near)
         {
             var edge = near.Edge is { } e
@@ -120,7 +132,7 @@ internal static class WireFillet
                 : "the edge between them";
             throw Failures.Expected(ModelingDiagnostics.FilletFailed,
                 $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: an end of its arc falls "
-                + $"{near.End.DistanceTo(near.Vertex).ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} from the vertex at "
+                + $"{near.End.DistanceTo(near.Vertex).ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} short of the vertex at "
                 + $"{Formatting.Point(Caller(near.Vertex))}, within the tolerance of {tolerance}, so {edge} is all but used up and the pieces don't join. "
                 + "A radius that uses the edge up exactly, or leaves more of it, may build.");
         }
@@ -150,6 +162,26 @@ internal static class WireFillet
         if (Splice(corner, solution) is not { } result)
             return (null, null, null, false);
         return !wire.IsClosed || result.IsClosed ? (result, null, null, false) : (null, null, null, true);
+    }
+
+    /// <summary>
+    /// The edge at the corner whose far end the fillet's arc runs past, and by how much: from the corner to the arc's end
+    /// nearer that far end, against the corner to the far end, straight, which along a line is along it. Null where the arc
+    /// ends short of both.
+    /// </summary>
+    private static (Edge Edge, double Excess)? Overrun(Corner corner, Solution solution)
+    {
+        var at = corner.Vertex.Point;
+        foreach (var edge in corner.ConnectedEdges)
+        {
+            if (edge.Vertices().FirstOrDefault(v => !v.IsSame(corner.Vertex)) is not { IsEmpty: false } far)
+                continue;
+            var end = solution.FilletEdge.Vertices().OrderByDistanceTo(far.Point)[0].Point;
+            var excess = at.DistanceTo(end) - at.DistanceTo(far.Point);
+            if (excess > Constants.Tolerance * 1e-3)
+                return (edge, excess);
+        }
+        return null;
     }
 
     /// <summary>

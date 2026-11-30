@@ -489,20 +489,21 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
 
         var rectangle = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 2, 0), new Point3D(0, 2, 0)], close: true).SingleWire();
         e = Assert.Throws<ModelingException>(() => rectangle.Fillet2D(0.9999999, rectangle.Vertices().Where(v => v.X > 5)));
-        Assert.Equal("The corner at (10, 2, 0) can't be filleted with a radius of 0.9999999: an end of its arc falls 2E-07 from the vertex at (10, 1, 0), "
+        Assert.Equal("The corner at (10, 2, 0) can't be filleted with a radius of 0.9999999: an end of its arc falls 2E-07 short of the vertex at (10, 1, 0), "
                      + "within the tolerance of 1E-06, so the edge from (10, 1, 0) to (10, 2, 0) is all but used up and the pieces don't join. A radius that "
                      + "uses the edge up exactly, or leaves more of it, may build.", e.Error.Message);
 
         // At every corner of a 10 square, 5 meets the next fillet at each side's middle and builds; a ten-millionth either side doesn't
         var centred = Wire.MakeRect(10, 10);
         Assert.Equal(4, centred.Fillet2D(5, centred.Vertices()).Edges().Count);
-        foreach (var radius in new[] { 4.9999999, 5.0000001 })
-        {
-            e = Assert.Throws<ModelingException>(() => centred.Fillet2D(radius, centred.Vertices()));
-            Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
-            Assert.Contains("is all but used up and the pieces don't join", e.Error.Message);
-            Assert.DoesNotContain("too small", e.Error.Message);
-        }
+        e = Assert.Throws<ModelingException>(() => centred.Fillet2D(4.9999999, centred.Vertices()));
+        Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+        Assert.Contains("is all but used up and the pieces don't join", e.Error.Message);
+        Assert.DoesNotContain("too small", e.Error.Message);
+        // and past it, said as past it (round 5)
+        e = Assert.Throws<ModelingException>(() => centred.Fillet2D(5.0000001, centred.Vertices()));
+        Assert.Contains("past the far end of the edge from", e.Error.Message);
+        Assert.DoesNotContain("all but", e.Error.Message);
     }
 
     [Fact]
@@ -568,6 +569,25 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void ARadiusPastAnEdgesEndSaysItOverrunsTheEdge()
+    {
+        // Round 5: 10.0000001 at a 10 square's corner was said to fall "1E-07 from the vertex … all but used up"; all four
+        // corners at 5.0000005 reach the message of a closed wire left open, which round 4 thought unreached
+        var square = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
+        var corner = square.Vertices().OrderByDistanceTo(new Point3D(10, 0, 0))[0];
+        var e = Assert.Throws<ModelingException>(() => square.Fillet2D(10.0000001, [corner]));
+        Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+        Assert.Contains("its arc would end 1", e.Error.Message);
+        Assert.Contains("past the far end of the edge from", e.Error.Message);
+        Assert.DoesNotContain("all but", e.Error.Message);
+
+        var all = Assert.Throws<ModelingException>(() => square.Fillet2D(5.0000005, square.Vertices()));
+        Assert.Contains("past the far end of the edge from", all.Error.Message);
+        Assert.Contains("and the closed wire would be left open", all.Error.Message);
+        Assert.DoesNotContain("too small", all.Error.Message);
+    }
+
+    [Fact]
     public void ARadiusThatAllButUsesAnEdgeUpBuildsRightOrSaysSoInPlainWords()
     {
         // Round 4: radii a hundred-millionth, a ten-millionth and a millionth short of using an edge up, and exactly, at one
@@ -589,11 +609,11 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         };
         var named = new System.Text.RegularExpressions.Regex(@"a radius of ([0-9.E+-]+) was shown to build there\.$");
         var wrong = new List<string>();
-        var table = new System.Text.StringBuilder("| case | 1 − 1e-8 | 1 − 1e-7 | 1 − 1e-6 | exactly |\n|---|---|---|---|---|\n");
+        var table = new System.Text.StringBuilder("| case | 1 − 1e-8 | 1 − 1e-7 | 1 − 1e-6 | exactly | 1 + 1e-8 | 1 + 1e-7 |\n|---|---|---|---|---|---|---|\n");
         foreach (var (name, wire, corners, uses) in cases)
         {
             var row = new List<string>();
-            foreach (var radius in new[] { uses * (1 - 1e-8), uses * (1 - 1e-7), uses * (1 - 1e-6), uses })
+            foreach (var radius in new[] { uses * (1 - 1e-8), uses * (1 - 1e-7), uses * (1 - 1e-6), uses, uses * (1 + 1e-8), uses * (1 + 1e-7) })
             {
                 try
                 {
@@ -606,7 +626,8 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
                 {
                     var message = e.Error.Message;
                     row.Add(message.Contains("all but use", StringComparison.Ordinal) ? "all but used up"
-                            : message.Contains("too small", StringComparison.Ordinal) ? "too small" : "other");
+                            : message.Contains("too small", StringComparison.Ordinal) ? "too small"
+                            : message.Contains("too large", StringComparison.Ordinal) ? "too large" : "other");
                     if (message.Contains("too small", StringComparison.Ordinal))
                     {
                         if (named.Match(message) is not { Success: true } m)
@@ -615,6 +636,10 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
                             try { wire.Fillet2D(double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), corners); }
                             catch (ModelingException again) { wrong.Add($"{name} {radius}: named {m.Groups[1].Value}, which fails: {again.Error.Message}"); }
                     }
+                    if (radius > uses && message.Contains("all but", StringComparison.Ordinal))
+                        wrong.Add($"{name} {radius}: past the edge, said to all but use it up: {message}");
+                    if (message.Contains("past the far end", StringComparison.Ordinal))
+                        row[^1] = "overruns";
                     if (row[^1] == "other")
                         output.WriteLine($"{name} {radius}: {message}");
                 }
