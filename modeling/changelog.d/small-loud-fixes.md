@@ -25,3 +25,6 @@
   said to be "so small". Each edge the fillet trims is now measured, and a radius that would leave a piece shorter than
   the tolerance, or bring an end of its arc within it of another vertex, fails with `modeling.fillet-failed` naming the
   edge; a radius is called too small only where a larger one was shown to build.
+- **A 2D fillet past an edge's end says it overruns it** (kernel decision 12304, round 5): 10.0000001 at a 10 square's
+  corner was said to fall "1E-07 from the vertex … all but used up"; it now says its arc would end past the edge's far
+  end, by how much. The amounts in these messages are printed to six figures.

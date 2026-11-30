@@ -28,3 +28,6 @@
   naming the edge and how much would be left, the invalid face still carried; a cut-back edge under the tolerance is
   refused the same way. A size is called too small only where a larger one was shown to build; `engine.fault` is never
   taken as one.
+- **A 2D chamfer past its edge by less than the tolerance says it overruns it** (decision 12304, round 5): it was said to
+  "leave only" some of the edge. `FilletOperations.LeavesSliver` (`fillet.leaves-sliver`) is public, and its amounts are
+  printed to six figures.
