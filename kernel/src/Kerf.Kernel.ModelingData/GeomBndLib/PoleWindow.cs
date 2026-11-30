@@ -80,17 +80,25 @@ internal readonly struct PoleWindow
             // Within the stored period (to rounding): read there, as OCCT does
             (from, to) = (Math.Max(from, first), Math.Min(to, last));
         }
-        // The start moved into [first, last) and the end into (first, last], each by a whole number of periods
+        // The start moved into [first, last) and the end into (first, last], each by a whole number of periods. A range so far
+        // out that moving it rounds by more than the parametric tolerance can't be reduced faithfully: refused, not wrapped
+        double reach = Math.Max(Math.Abs(from), Math.Abs(to));
+        if (!double.IsFinite(reach) || Math.BitIncrement(reach) - reach > pTol)
+        {
+            throw new KernelArgumentException(
+                $"the range [{from}, {to}] lies too many periods from the surface's [{first}, {last}] to be bounded by its poles");
+        }
         double fromPeriods = Math.Floor((from - first) / period), toPeriods = Math.Ceiling((to - first) / period) - 1;
-        int startAt = PoleIndex(degree, Span(knots, from - fromPeriods * period), true, mults) + 1 + (int)fromPeriods * poleCount;
-        int endAt = PoleIndex(degree, Span(knots, to - toPeriods * period), true, mults) + degree + 1 + (int)toPeriods * poleCount;
+        // The end's poles are numbered from the start's period: the run is shorter than a period, so the end lies at most one
+        // period on, and the arithmetic stays small however far out the range is
+        int periodsOn = (int)(toPeriods - fromPeriods);
+        int startAt = PoleIndex(degree, Span(knots, from - fromPeriods * period), true, mults) + 1;
+        int endAt = PoleIndex(degree, Span(knots, to - toPeriods * period), true, mults) + degree + 1 + periodsOn * poleCount;
         if (endAt - startAt + 1 >= poleCount)
         {
             return All(poleCount);
         }
-        // A periodic run kept within the first period's numbering where it can be, so a range inside it reads as OCCT's
-        int shift = (int)Math.Floor((startAt - 1.0) / poleCount) * poleCount;
-        return new PoleWindow(startAt - shift, endAt - shift, poleCount);
+        return new PoleWindow(startAt, endAt, poleCount);
     }
 
     // The span of the knots that holds x, by BSplCLib::Hunt (a knot belongs to the span before it), within the knots' spans
