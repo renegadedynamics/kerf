@@ -173,16 +173,39 @@ public static class OffsetVolumes
             return Wrong(what, "made outwards it fills the solid it was made around");
         }
 
-        double reach = LooseBox * inputBox.Min.DistanceTo(inputBox.Max)
-               + Math.Abs(distance) * (distance < 0 ? 1 : join == JoinKind.Arc ? GrowthOfArc : GrowthOfMitre);
-        if (resultBox.Min.X < inputBox.Min.X - reach || resultBox.Min.Y < inputBox.Min.Y - reach || resultBox.Min.Z < inputBox.Min.Z - reach
-            || resultBox.Max.X > inputBox.Max.X + reach || resultBox.Max.Y > inputBox.Max.Y + reach || resultBox.Max.Z > inputBox.Max.Z + reach)
+        double growth = Math.Abs(distance) * (distance < 0 ? 1 : join == JoinKind.Arc ? GrowthOfArc : GrowthOfMitre);
+        double reach = LooseBox * inputBox.Min.DistanceTo(inputBox.Max) + growth;
+        if (Past(inputBox, resultBox, reach))
         {
-            return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches {reach:G4} past its input's box and more"));
+            // A loose box bounds a face by its surface's poles, which for a turned free-form face made a B-spline (its circles
+            // three rational arcs, their poles a triangle about the circle) reach twice its radius out on one side: the tea
+            // cup's bowl shelled 3 inwards, right, was refused so (decision 12101). The result's box is refined where that is
+            // proved, each such face by its control hull split until it lies within the limit (ProvedBoxes), so it still
+            // encloses the result; the input's tight box is sampled, so may fall short of the input, which can only refuse a
+            // result that is right, loudly, never pass one that is wrong. With no tight box of the input, the loose refusal
+            // stands
+            BoundingBox tightIn = input.BoundingBox(optimal: true);
+            if (tightIn.IsEmpty)
+            {
+                return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches past its input's box grown by {reach:G4}"));
+            }
+            double allowed = TightBox * tightIn.Min.DistanceTo(tightIn.Max) + growth;
+            BoundingBox limit = tightIn.Enlarged(allowed);
+            if (!ProvedBoxes.Within(ProvedBoxes.Enclosing(result, limit), limit))
+            {
+                return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches past its input's box grown by {allowed:G4}"));
+            }
         }
 
         return null;
     }
+
+    // Past the input's tight box, this much of its diagonal is allowed, as a tight box is near its shape
+    private const double TightBox = 0.01;
+
+    private static bool Past(in BoundingBox input, in BoundingBox result, double reach) =>
+        result.Min.X < input.Min.X - reach || result.Min.Y < input.Min.Y - reach || result.Min.Z < input.Min.Z - reach
+        || result.Max.X > input.Max.X + reach || result.Max.Y > input.Max.Y + reach || result.Max.Z > input.Max.Z + reach;
 
     // The input's centre of mass, if it's inside the input by more than half the distance, inside the wall too: a proof the wall is
     // wrong. A centre that isn't well inside (a ring's) proves nothing.

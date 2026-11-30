@@ -1,0 +1,249 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Diagnostics;
+using Kerf.Construction;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Offsets;
+using Kerf.Topology;
+using Xunit.Abstractions;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests;
+
+/// <summary>
+/// The size check's enclosure (<c>ProvedBoxes</c>, decision 12101): it holds every point of the shape, comes within its
+/// limit where the shape does, and costs little on dense faces, right or wrong.
+/// </summary>
+public class ProvedBoxesTests(ITestOutputHelper output)
+{
+    private static readonly Point3D Origin = new(0, 0, 0);
+
+    // The tea cup's bowl shelled 3 inwards, open at both ends (as OffsetSizeTests builds it)
+    private static (Solid Bowl, Shape Shell) TeaCup()
+    {
+        double chord = Math.Sqrt(39 * 39 + 95 * 95), third = chord / 3, m0 = 1.75 / Math.Sqrt(1.25), m1 = 1 / Math.Sqrt(1.49);
+        Point3D[] poles = [new(30, 0, 10), new(30 + third * m0, 0, 10 + third * 0.5 * m0), new(69 - third * 0.7 * m1, 0, 105 - third * m1), new(69, 0, 105)];
+        Edge[] edges =
+        [
+            Edge.FromCurve(new BSplineCurve3D(poles, [0, chord], [4, 4], 3)).Value,
+            Edge.Line(new Point3D(69, 0, 105), new Point3D(0, 0, 105)).Value,
+            Edge.Line(new Point3D(0, 0, 105), Origin).Value,
+            Edge.Line(Origin, new Point3D(40, 0, 0)).Value,
+            Edge.Line(new Point3D(40, 0, 0), new Point3D(30, 0, 10)).Value,
+        ];
+        Solid bowl = Face.FromWire(Wire.FromEdges(edges).Value).Value.Revolve(Axis3D.ZAxis).Value.Shape.AllSolids()[0];
+        Face[] planes = [.. bowl.AllFaces().Where(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface)];
+        return (bowl, bowl.ThickSolid(planes, -3).Value.Shape);
+    }
+
+    // The shell's box is exactly ±69 across and 0 to 105 along Z: the enclosure holds it, and within the size check's own
+    // limit (1% of the diagonal and the thickness past it) comes inside that, though the inner wall's loose box reaches to
+    // −170. The inner wall is an offset surface, bounded by its basis (the outer wall) grown by 3 every way, so its bound
+    // reaches 3 past the shell across and above; below, where planes bound it, it is the shell's own
+    [Fact]
+    public void The_enclosure_of_the_tea_cups_shell_holds_it_and_comes_within_its_limit()
+    {
+        var (_, shell) = TeaCup();
+        var exact = new BoundingBox(new Point3D(-69, -69, 0), new Point3D(69, 69, 105));
+        var limit = exact.Enlarged(0.01 * exact.Min.DistanceTo(exact.Max) + 3);
+        Assert.False(ProvedBoxes.Within(shell.BoundingBox(), limit));
+        BoundingBox box = ProvedBoxes.Enclosing(shell, limit);
+        output.WriteLine($"enclosure {box.Min} .. {box.Max}");
+        var inside = new BoundingBox(new Point3D(-69 + 1e-6, -69 + 1e-6, 1e-6), new Point3D(69 - 1e-6, 69 - 1e-6, 105 - 1e-6));
+        Assert.True(ProvedBoxes.Within(inside, box), $"the enclosure {box.Min} .. {box.Max} misses part of the shell");
+        Assert.True(ProvedBoxes.Within(box, limit));
+        Assert.InRange(box.Min.Z, -1e-5, 0);
+        // A limit inside the shell's own box can't be met by anything that holds it
+        var smaller = new BoundingBox(new Point3D(-68.5, -68.5, 0.5), new Point3D(68.5, 68.5, 104.5));
+        Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(shell, smaller), smaller));
+    }
+
+    // Face by face, with the refusal on sampled points first and without it, the enclosure holds the points the face's tight
+    // box found (sampled points of it, a hair grown): the tea cup's shell (its inner wall an offset surface, its rims planes
+    // bounded by fitted circles, its outer wall turned), the dense wave's prism (its top and foot B-spline faces), periodic
+    // faces covering their whole period, and a single patch
+    [Fact]
+    public void Each_faces_enclosure_holds_its_points()
+    {
+        var (_, shell) = TeaCup();
+        Shape[] shapes = [shell, Wave(12), Periodic(3, 2), Periodic(3, 1), Periodic(5, 2), OnePatch()];
+        foreach (var (sampledFirst, k, face) in from first in new[] { true, false }
+                                                 from k in Enumerable.Range(0, shapes.Length)
+                                                 from face in shapes[k].AllFaces()
+                                                 select (first, k, face))
+        {
+            {
+                BoundingBox sampled = face.BoundingBox(optimal: true);
+                var size = sampled.Min.DistanceTo(sampled.Max);
+                // Room for an offset face's bound, its basis's grown by 3 every way, so none stops past the limit
+                var limit = sampled.Enlarged(0.05 * size + 6);
+                BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst);
+                double hair = 1e-6 * Math.Max(1, size);
+                // Drawn in by a hair where it has room (a planar face's box is flat one way)
+                static (double, double) In(double lo, double hi, double by) => hi - lo > 2 * by ? (lo + by, hi - by) : ((lo + hi) / 2, (lo + hi) / 2);
+                var (x0, x1) = In(sampled.Min.X, sampled.Max.X, hair);
+                var (y0, y1) = In(sampled.Min.Y, sampled.Max.Y, hair);
+                var (z0, z1) = In(sampled.Min.Z, sampled.Max.Z, hair);
+                var points = BoundingBox.Of(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
+                face.TryGetSurface(out Surface? surface);
+                Assert.True(ProvedBoxes.Within(points, box), $"a {surface?.GetType().Name} face's enclosure {box.Min} .. {box.Max} misses its points {sampled.Min} .. {sampled.Max}");
+                // The shell and the wave come within it; the rest are held to holding their points (the theory above)
+                Assert.True(k > 1 || ProvedBoxes.Within(box, limit));
+            }
+        }
+    }
+
+    // A face on a B-spline surface periodic in U, covering its whole period: 8 spans each knot of multiplicity m, degree d in U
+    // and 1 in V, its 8m poles round Z at radii from 2 to 13 (a fixed scatter), at z = 0 and 1. Before the review of e7bf4b290
+    // such a direction, kept whole, had its patches read from the wrong poles: at d = 3, m = 2 the "enclosure" was a sliver
+    // by (10, 0, 0) of a face spanning −7.9 to 8.4
+    private static Face Periodic(int degree, int multiplicity)
+    {
+        int count = 8 * multiplicity;
+        var rng = new Random(degree * 10 + multiplicity);
+        var points = new Point3D[count * 2];
+        for (int i = 0; i < count; i++)
+        {
+            double angle = 2 * Math.PI * i / count, r = 2 + 11 * rng.NextDouble();
+            points[i * 2] = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 0);
+            points[i * 2 + 1] = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 1);
+        }
+        double[] uKnots = [.. Enumerable.Range(0, 9).Select(k => (double)k)];
+        int[] uMults = [.. Enumerable.Repeat(multiplicity, 9)];
+        var surface = new BSplineSurface(new Grid<Point3D>(points, count, 2), uKnots, [0, 1], uMults, [2, 2], degree, 1, uPeriodic: true);
+        return Face.FromSurface(surface).Value;
+    }
+
+    // One bicubic patch, its last pole (the corner at u = v = 1, a point of the surface, at 5) its highest point, its four
+    // inner poles at 8 lifting its loose box past it: refined, a hull that lost a pole would miss part of it
+    private static Face OnePatch()
+    {
+        var points = new Point3D[16];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                points[i * 4 + j] = new Point3D(i, j, i == 3 && j == 3 ? 5 : i is 1 or 2 && j is 1 or 2 ? 8 : 0);
+            }
+        }
+        var surface = new BSplineSurface(new Grid<Point3D>(points, 4, 4), [0, 1], [0, 1], [4, 4], [4, 4], 3, 3);
+        return Face.FromSurface(surface).Value;
+    }
+
+    // The refinement alone (no refusal on sampled points first) holds each face's points, at a limit a hundredth past them
+    // where it can't get within (then its bound reaches past and the result is refused) and at the size check's own, and says
+    // how many pieces it took
+    [Theory]
+    [InlineData(3, 2)]
+    [InlineData(3, 1)]
+    [InlineData(5, 2)]
+    [InlineData(3, 3)]
+    [InlineData(0, 0)]
+    public void The_refinement_alone_holds_periodic_and_single_patch_faces(int degree, int multiplicity)
+    {
+        Face face = degree == 0 ? OnePatch() : Periodic(degree, multiplicity);
+        BoundingBox sampled = face.BoundingBox(optimal: true);
+        double size = sampled.Min.DistanceTo(sampled.Max);
+        foreach (double past in new[] { 0.01, 0.01 * size + 1 })
+        {
+            BoundingBox limit = sampled.Enlarged(past);
+            BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst: false);
+            bool within = ProvedBoxes.Within(box, limit);
+            output.WriteLine($"degree {degree}, multiplicity {multiplicity}, limit {past:G4} past: {(within ? "within" : "past")}, "
+                             + $"{ProvedBoxes.s_lastPieces} pieces, enclosure {box.Min} .. {box.Max}, points {sampled.Min} .. {sampled.Max}");
+            Assert.True(ProvedBoxes.Within(Drawn(sampled, 1e-6 * Math.Max(1, size)), box),
+                        $"the enclosure {box.Min} .. {box.Max} misses the face's points {sampled.Min} .. {sampled.Max}");
+        }
+    }
+
+    // A box drawn in by a hair where it has room (a planar face's box is flat one way)
+    private static BoundingBox Drawn(BoundingBox box, double hair)
+    {
+        static (double, double) In(double lo, double hi, double by) => hi - lo > 2 * by ? (lo + by, hi - by) : ((lo + hi) / 2, (lo + hi) / 2);
+        var (x0, x1) = In(box.Min.X, box.Max.X, hair);
+        var (y0, y1) = In(box.Min.Y, box.Max.Y, hair);
+        var (z0, z1) = In(box.Min.Z, box.Max.Z, hair);
+        return BoundingBox.Of(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
+    }
+
+    // A periodic curve's range past its period, [0.8, 1.3] of [0, 1], is taken whole: the segments' hulls hold every point
+    // of it, those past 1 among them (the range clamped to [0.8, 1] missed them)
+    [Fact]
+    public void A_periodic_curves_range_past_its_period_is_bounded_whole()
+    {
+        Point3D[] poles = [new(10, 0, 0), new(0, 10, 0), new(-10, 0, 0), new(0, -10, 0)];
+        var curve = new BSplineCurve3D(poles, [0, 0.25, 0.5, 0.75, 1], [1, 1, 1, 1, 1], 3, periodic: true);
+        var segments = ProvedBoxes.Segments(curve, 0.8, 1.3);
+        Assert.NotNull(segments);
+        var box = segments.Aggregate(BoundingBox.Empty, (b, s) => b.Union(ProvedBoxes.PolygonBox(s)));
+        for (int i = 0; i <= 50; i++)
+        {
+            Point3D p = curve.Evaluate(0.8 + 0.5 * i / 50);
+            Assert.True(ProvedBoxes.Within(new BoundingBox(p, p), box.Enlarged(1e-9)), $"{p} at {0.8 + 0.5 * i / 50} is outside {box.Min} .. {box.Max}");
+        }
+    }
+
+    // A prism on a bicubic B-spline face of n × n spans over 10 × 10: a wave of amplitude 5, n / 2 half-waves each way, level
+    // along the face's edges, so its sides are lines' extrusions; its poles reach a quarter or so past its points
+    private static Shape Wave(int n)
+    {
+        int count = n + 3;
+        var points = new Point3D[count * count];
+        for (int i = 0; i < count; i++)
+        {
+            for (int j = 0; j < count; j++)
+            {
+                double x = 10.0 * i / (count - 1), y = 10.0 * j / (count - 1);
+                bool edge = i == 0 || j == 0 || i == count - 1 || j == count - 1;
+                points[i * count + j] = new Point3D(x, y, edge ? 0 : 5 * Math.Sin(n / 2 * Math.PI * x / 10) * Math.Sin(n / 2 * Math.PI * y / 10));
+            }
+        }
+        var knots = Enumerable.Range(0, n + 1).Select(k => (double)k).ToArray();
+        var mults = Enumerable.Range(0, n + 1).Select(k => k == 0 || k == n ? 4 : 1).ToArray();
+        var surface = new BSplineSurface(new Grid<Point3D>(points, count, count), knots, knots, mults, mults, 3, 3);
+        Face face = Face.FromSurface(surface).Value;
+        return face.Extrude(new Vector3D(0, 0, 20)).Value.Shape;
+    }
+
+    private (Diagnostic? Wrong, double Seconds, long Bytes) Timed(Shape input, double distance, Shape result)
+    {
+        long before = GC.GetTotalAllocatedBytes(precise: true);
+        var clock = Stopwatch.StartNew();
+        Diagnostic? wrong = OffsetVolumes.Check(input, distance, JoinKind.Arc, result, "probe");
+        clock.Stop();
+        return (wrong, clock.Elapsed.TotalSeconds, GC.GetTotalAllocatedBytes(precise: true) - before);
+    }
+
+    // Wrong: the dense prism against a box 100 away is refused at once, its faces' own points past the limit
+    [Theory]
+    [InlineData(10)]
+    [InlineData(30)]
+    public void A_dense_wrong_result_is_refused_quickly(int spans)
+    {
+        Shape prism = Wave(spans);
+        Shape input = Solid.Box(12, 12, 32).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(100, -1, -6))));
+        var (wrong, seconds, bytes) = Timed(input, -1, prism);
+        output.WriteLine($"{spans} × {spans} spans, wrong: {seconds:F3} s, {bytes / 1e6:F1} MB, {wrong?.Message}");
+        Assert.NotNull(wrong);
+        Assert.Contains("reaches past its input's box", wrong.Message, StringComparison.Ordinal);
+        Assert.True(seconds < 3, $"refusing took {seconds:F2} s");
+    }
+
+    // Right: the dense prism against a box of its own sampled extent, shelled a thousandth in, whose loose box (its poles)
+    // reaches past that by more than the allowance: refined patch by patch, it passes
+    [Theory]
+    [InlineData(10)]
+    [InlineData(30)]
+    public void A_dense_right_result_passes_quickly(int spans)
+    {
+        Shape prism = Wave(spans);
+        BoundingBox extent = prism.BoundingBox(optimal: true);
+        var size = extent.Max - extent.Min;
+        Shape input = Solid.Box(size.X, size.Y, size.Z).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(extent.Min - Origin)));
+        Assert.False(ProvedBoxes.Within(prism.BoundingBox(), input.BoundingBox(optimal: true).Enlarged(0.01 * extent.Min.DistanceTo(extent.Max) + 1e-3)));
+        var (wrong, seconds, bytes) = Timed(input, -1e-3, prism);
+        output.WriteLine($"{spans} × {spans} spans, right: {seconds:F3} s, {bytes / 1e6:F1} MB, {wrong?.Message ?? "passed"}");
+        Assert.Null(wrong);
+        Assert.True(seconds < 3, $"passing took {seconds:F2} s");
+    }
+}
