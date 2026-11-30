@@ -779,7 +779,7 @@ public static class FilletOperations
             MakerOutcome.Positive(radius, nameof(radius));
             Vertex[] corners = Corners(face, vertices);
             Face f = face;
-            return Planar(f, corners, (maker, v) => maker.AddFillet(v, radius), checkResult);
+            return Planar(f, corners, (maker, v) => maker.AddFillet(v, radius), checkResult, Asked("fillet", radius, null));
         }
 
         /// <summary>The planar face with its corners at <paramref name="vertices"/> chamfered by <paramref name="distance"/>
@@ -802,7 +802,7 @@ public static class FilletOperations
             {
                 (Edge e1, Edge e2) = pairs[next++];
                 return maker.AddChamfer(e1, e2, distance, second);
-            }, checkResult);
+            }, checkResult, Asked("chamfer", distance, second));
         }
 
         /// <summary>
@@ -830,7 +830,7 @@ public static class FilletOperations
             {
                 (Edge e1, Edge e2) = pairs[next++];
                 return maker.AddChamfer(e1, e2, distance, second);
-            }, checkResult);
+            }, checkResult, Asked("chamfer", distance, second));
         }
     }
 
@@ -874,13 +874,25 @@ public static class FilletOperations
         return null;
     }
 
-    private static Result<Built<Face>> Planar(Face face, Vertex[] corners, Func<MakeFillet2D, Vertex, Edge> add, bool checkResult) =>
+    // What was asked, for the messages: "a fillet of radius 2", "a chamfer of 1", "a chamfer of 1 and 2"
+    private static string Asked(string what, double size, double? second)
+    {
+        if (what == "fillet")
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"a fillet of radius {size:G6}");
+        }
+        double other = second ?? size;
+        return other == size ? string.Create(CultureInfo.InvariantCulture, $"a chamfer of {size:G6}")
+                             : string.Create(CultureInfo.InvariantCulture, $"a chamfer of {size:G6} and {other:G6}");
+    }
+
+    private static Result<Built<Face>> Planar(Face face, Vertex[] corners, Func<MakeFillet2D, Vertex, Edge> add, bool checkResult, string asked) =>
         EngineOperation.Run<Face>(range =>
         {
             var maker = new MakeFillet2D(face);
             if (maker.Status() != ConstructionError.Ready)
             {
-                return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), []));
+                return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), null, asked));
             }
             var made = new List<(Vertex Corner, Edge Edge)>(corners.Length);
             foreach (Vertex v in corners)
@@ -888,14 +900,14 @@ public static class FilletOperations
                 Edge edge = add(maker, v);
                 if (maker.Status() != ConstructionError.IsDone)
                 {
-                    return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), [v]));
+                    return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), v, asked));
                 }
                 made.Add((v, edge));
             }
             maker.Build(range);
             if (!maker.IsDone)
             {
-                return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), []));
+                return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), null, asked));
             }
 
             // The history by hand: OCCT's Modified takes only edges (BRepFilletAPI_MakeFillet2d casts), so the
@@ -917,21 +929,42 @@ public static class FilletOperations
             return new EngineOutcome(true, maker.Shape, history);
         }, Failure, checkedAs: checkResult ? "The 2D fillet or chamfer's result" : null);
 
-    // ChFi2d_ConstructionError as a diagnostic, with the corner concerned
-    private static Diagnostic Planar(ConstructionError status, ReadOnlySpan<Shape> corner)
+    // ChFi2d_ConstructionError as a diagnostic, with the corner concerned. Each status a caller can meet has its own code
+    // and says, in plain words, what was asked and why it can't be done, naming the corner by where it is: the status's
+    // own name ("NotAuthorized") and a shape's text ("VERTEX REVERSED") are OCCT's, and mean nothing to a user. The rest
+    // can't be met through Fillet2D or Chamfer2D (a null face, a size not more than zero and a corner the builder
+    // couldn't find are refused as arguments first, a degenerated edge is a success, and the two-face form isn't used),
+    // so they share fillet.failed, still a failure, still without OCCT's words
+    private static Diagnostic Planar(ConstructionError status, Vertex? corner, string asked)
     {
+        string at = corner is { } v ? " at " + Where(v.Point) : "";
         string message = status switch
         {
-            ConstructionError.NotPlanar => "The face isn't planar.",
-            ConstructionError.NoFace => "There is no face.",
-            ConstructionError.ComputationError => "The corner couldn't be computed: the size may be too large for its edges.",
-            ConstructionError.ConnexionError => "The vertex isn't a corner of the face.",
-            ConstructionError.TangencyError => "The edges at the corner are tangent.",
-            ConstructionError.NotAuthorized => "An edge at the corner is already a fillet or chamfer, or isn't a line or a circle.",
-            _ => $"The corner couldn't be built ({status}).",
+            ConstructionError.NotPlanar => $"The face isn't planar, and a 2D fillet or chamfer rounds or cuts corners only within a plane, so {asked} can't be made on it. A solid's edges are filleted or chamfered in 3D.",
+            ConstructionError.NoFace => $"There is no face to make {asked} on.",
+            ConstructionError.ComputationError => $"{Capital(asked)} doesn't fit the corner{at}: nothing of that size touches both of its edges within their lengths, so the size is too large for them (a fillet or chamfer already made at an edge's other end leaves less of it).",
+            ConstructionError.ConnexionError => $"The vertex{at} isn't a corner of the face between two of its edges, so {asked} can't be made there. A corner given twice is refused this way: the first {(asked.StartsWith("a fillet", StringComparison.Ordinal) ? "fillet" : "chamfer")} has already replaced it.",
+            ConstructionError.TangencyError => $"The edges at the corner{at} meet smoothly, tangent to each other, so there is no corner there for {asked} to take off.",
+            ConstructionError.NotAuthorized => $"{Capital(asked)} can't be made at the corner{at}: a 2D fillet or chamfer joins only straight lines and circular arcs, and not one it has made itself, but an edge there is another kind of curve, or a fillet or chamfer already.",
+            _ => $"{Capital(asked)} couldn't be built at the corner{at}.",
         };
-        return Diagnostic.Error(new DiagnosticCode("fillet." + FailureDiagnostics.Kebab(status.ToString())), message).WithShapes(corner);
+        DiagnosticCode code = status switch
+        {
+            ConstructionError.NotPlanar or ConstructionError.NoFace or ConstructionError.ComputationError or ConstructionError.ConnexionError
+                or ConstructionError.TangencyError or ConstructionError.NotAuthorized => new("fillet." + FailureDiagnostics.Kebab(status.ToString())),
+            _ => Failed,
+        };
+        Diagnostic failure = Diagnostic.Error(code, message);
+        return corner is { } shape ? failure.WithShapes([shape]) : failure;
     }
+
+    private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
+
+    private static string Where(Point3D p) =>
+        string.Create(CultureInfo.InvariantCulture, $"({Shown(p.X):G6}, {Shown(p.Y):G6}, {Shown(p.Z):G6})");
+
+    // A coordinate as a person reads it: rounded to a millionth, and never "-0"
+    private static double Shown(double value) => Math.Round(value, 6) + 0.0;
 
     // ChFi3d's result, which failed only for two of its edges meeting, where each meeting is a face narrowing to a point between
     // them: the same result with a vertex there and the face in its two parts, if it then passes every check (unit 15Q). Null

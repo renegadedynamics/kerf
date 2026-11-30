@@ -334,7 +334,13 @@ own. Those a program is likely to test for are static properties of the operatio
 | `construction.projection-empty` | `ShapeProjections` | The projection doesn't meet the shape |
 | `boolean.empty-result` | `BooleanOperations` (warning) | The result is empty |
 | `fillet.too-large` | `FilletOperations` (3D fillets and chamfers) | The size doesn't fit: more than the width of a face beside the edges, or than the tightest convex arc in one, or just that where it can't be built yet. It names the edges that don't fit (at the limit, those at it) and, where the message gives the most that fits, carries it as `limit`: tested built a thousandth under it and refused a thousandth over, at three sizes of part, against a face's width (one length or two), a convex face's inset and a convex arc (`FilletOperations.TooLarge`; Swarf's request 14) |
-| `fillet.<status>` | `Fillet2D`, `Chamfer2D` | `ChFi2d_ConstructionError` in kebab case (`fillet.computation-error`), with the corner |
+| `fillet.not-planar` | `Fillet2D`, `Chamfer2D` | The face isn't planar: a 2D fillet or chamfer works only within a plane (`ChFi2d_NotPlanar`) |
+| `fillet.computation-error` | `Fillet2D`, `Chamfer2D` | The size doesn't fit the corner: nothing of it touches both edges within their lengths. The message names the corner by its point and says what was asked; the corner is its shape (`ChFi2d_ComputationError`) |
+| `fillet.connexion-error` | `Fillet2D`, `Chamfer2D` | The vertex isn't a corner of the face between two of its edges, as a corner given twice isn't once the first has replaced it; the vertex is its shape (`ChFi2d_ConnexionError`) |
+| `fillet.tangency-error` | `Fillet2D`, `Chamfer2D` | The edges at the corner are tangent, so there's no corner to take off; the corner is its shape (`ChFi2d_TangencyError`) |
+| `fillet.not-authorized` | `Fillet2D`, `Chamfer2D` | An edge at the corner isn't a line or a circular arc, or is a fillet or chamfer already; the corner is its shape (`ChFi2d_NotAuthorized`) |
+| `fillet.no-face` | `Fillet2D`, `Chamfer2D` | There's no face (`ChFi2d_NoFace`); a null face is refused as an argument first, so it isn't expected |
+| `fillet.failed` | `Fillet2D`, `Chamfer2D` | The corner couldn't be built for a reason the builder didn't give: its other statuses, which these operations aren't expected to meet (decision 12301). No message of these codes holds OCCT's status names or a shape's own text ("VERTEX REVERSED"): each names the corner by its point |
 | `offset.not-planar` | `Offset2D` | The planar offset couldn't be built |
 | `offset.not-at-distance` | `Offset2D` | The planar offset was made but isn't at its distance from the wire everywhere, so it's refused (decisions 2279, 2281) |
 | `offset.crosses-itself` | `Offset2D` | The planar offset was made but crosses itself, or one of its loops crosses another, so it's refused; the message says where (decision 2422) |
@@ -372,7 +378,7 @@ them following:
 
 | Code | Where |
 |---|---|
-| `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner. A 3D fillet that failed names the edges at fault the kernel named: the faulty contours' its errors after it name. Where they name none ("there are no suitable edges"), it names none: not known which (Swarf's request 14) |
+| `modeling.fillet-failed` | A 3D fillet that fails or is invalid (the message names the edges and why); a 2D fillet's corner that the radius doesn't fit, or a vertex that isn't a corner between two edges (an open wire's end), named by its point, never by the vertex's own text (decision 12301). A 3D fillet that failed names the edges at fault the kernel named: the faulty contours' its errors after it name. Where they name none ("there are no suitable edges"), it names none: not known which (Swarf's request 14) |
 | `modeling.chamfer-failed` | A chamfer that fails or is invalid |
 | `modeling.offset-failed` | A 2D offset, or a face's, shell's or solid's offset (a solid's since unit 10M3) |
 | `modeling.loft-failed` | A loft that is invalid and can't be recovered (unit 10M3: it was an `InvalidOperationException`) |

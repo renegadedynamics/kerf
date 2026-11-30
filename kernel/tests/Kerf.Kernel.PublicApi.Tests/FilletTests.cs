@@ -148,4 +148,72 @@ public class FilletTests
         Assert.True(twice.IsFailure);
         Assert.Equal(new DiagnosticCode("fillet.connexion-error"), twice.Error!.Code);
     }
+
+    // K-39: each failure of a 2D fillet or chamfer a caller can meet has its own code, says what was asked and why it
+    // can't be done, and names the corner by where it is: never OCCT's status name or a shape's text ("VERTEX REVERSED")
+    private static void SaysWhy(Result<Built<Face>> made, string code, string message)
+    {
+        Assert.True(made.IsFailure);
+        Assert.Equal(new DiagnosticCode(code), made.Error!.Code);
+        Assert.Equal(message, made.Error.Message);
+        foreach (string occt in (string[])["VERTEX", "REVERSED", "FORWARD", "Error", "NotAuthorized", "NotPlanar", "Connexion"])
+        {
+            Assert.DoesNotContain(occt, made.Error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_2D_fillet_too_large_for_its_corner_says_so_and_where()
+    {
+        Face square = Face.FromWire(ConstructionTests.Square(10, z: 3)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 3), 1e-9));
+        Result<Built<Face>> made = square.Fillet2D([corner], 50);
+        SaysWhy(made, "fillet.computation-error", "A fillet of radius 50 doesn't fit the corner at (10, 0, 3): nothing of that size touches both of its "
+                + "edges within their lengths, so the size is too large for them (a fillet or chamfer already made at an edge's other end leaves less of it).");
+        Assert.True(made.Error!.Shapes[0].IsSame(corner));
+    }
+
+    [Fact]
+    public void A_2D_fillet_of_a_corner_given_twice_says_the_first_replaced_it()
+    {
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 10, 0), 1e-9));
+        SaysWhy(square.Fillet2D([corner, corner], 1), "fillet.connexion-error", "The vertex at (10, 10, 0) isn't a corner of the face between two of its "
+                + "edges, so a fillet of radius 1 can't be made there. A corner given twice is refused this way: the first fillet has already replaced it.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_where_the_edges_are_tangent_says_there_is_no_corner()
+    {
+        // A slot's end: the line along y = 0 runs on into the half circle about (10, 5) with the same tangent
+        Wire slot = Wire.FromEdges([
+            Edge.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value,
+            Edge.Arc(new Circle3D(new Frame3D(new Point3D(10, 5, 0), Direction3D.UnitZ), 5), -Math.PI / 2, Math.PI / 2).Value,
+            Edge.Line(new Point3D(10, 10, 0), new Point3D(0, 10, 0)).Value,
+            Edge.Line(new Point3D(0, 10, 0), new Point3D(0, 0, 0)).Value]).Value;
+        Face face = Face.FromWire(slot).Value;
+        Vertex smooth = face.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        SaysWhy(face.Fillet2D([smooth], 1), "fillet.tangency-error",
+                "The edges at the corner at (10, 0, 0) meet smoothly, tangent to each other, so there is no corner there for a fillet of radius 1 to take off.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_beside_an_ellipse_says_only_lines_and_arcs_are_joined()
+    {
+        // Half an ellipse closed by its major axis: the corner at (10, 0, 0) is a right angle, but one of its edges is elliptic
+        Edge half = Edge.FromCurve(new EllipseCurve3D(Frame3D.World, 10, 5), new Interval(0, Math.PI)).Value;
+        Face face = Face.FromWire(Wire.FromEdges([half, Edge.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value]).Value).Value;
+        Vertex corner = face.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        SaysWhy(face.Chamfer2D([corner], 1), "fillet.not-authorized", "A chamfer of 1 can't be made at the corner at (10, 0, 0): a 2D fillet or chamfer "
+                + "joins only straight lines and circular arcs, and not one it has made itself, but an edge there is another kind of curve, or a fillet or chamfer already.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_of_a_curved_face_says_it_needs_a_plane()
+    {
+        Solid cylinder = Solid.Cylinder(5, 10).Value;
+        Face side = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is CylindricalSurface);
+        SaysWhy(side.Fillet2D([side.AllVertices()[0]], 1), "fillet.not-planar", "The face isn't planar, and a 2D fillet or chamfer rounds or cuts corners "
+                + "only within a plane, so a fillet of radius 1 can't be made on it. A solid's edges are filleted or chamfered in 3D.");
+    }
 }
