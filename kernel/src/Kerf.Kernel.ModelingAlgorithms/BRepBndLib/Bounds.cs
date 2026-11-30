@@ -22,7 +22,7 @@ namespace Kerf.Engine.Measurement;
 
 /// <summary>
 /// The bounding boxes of shapes: axis-aligned (<see cref="Add"/>, <see cref="AddClose"/>,
-/// <see cref="AddOptimal"/>) and oriented (<see cref="AddOBB"/>).
+/// <see cref="AddOptimal(in Shape, ref Box, bool, bool)"/>) and oriented (<see cref="AddOBB"/>).
 /// </summary>
 /// <remarks>
 /// The <c>Add</c> methods enlarge a caller's box passed by <c>ref</c>, as BndLib's do (decision 263); the
@@ -223,7 +223,16 @@ internal static partial class Bounds
                                   ref Box b,
                                   bool useTriangulation = true,
                                   bool useShapeTolerance = false)
+        => AddOptimal(s, ref b, useTriangulation, useShapeTolerance, out _);
+
+    /// <summary>
+    /// As <see cref="AddOptimal(in Shape, ref Box, bool, bool)"/>, saying how many faces' boxes AdjustFaceBox cut back to
+    /// their edges: for tests, which hold its known gap (decision 12403, left to K-40b) apart from other shortfalls by the
+    /// path that made a box, not by the box's shape.
+    /// </summary>
+    internal static void AddOptimal(in Shape s, ref Box b, bool useTriangulation, bool useShapeTolerance, out int cuts)
     {
+        cuts = 0;
         var ex = new Explorer();
 
         // Add the faces
@@ -304,12 +313,12 @@ internal static partial class Bounds
 
         foreach (Face f in analytic ?? [])
         {
-            AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance);
+            cuts += AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance) ? 1 : 0;
         }
 
         foreach (Face f in searched ?? [])
         {
-            AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance);
+            cuts += AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance) ? 1 : 0;
         }
 
         // Add the edges not in faces
@@ -396,8 +405,9 @@ internal static partial class Bounds
     /// edges' box on any side where the surface's extreme lies outside the face. Skipped as soon as it can't enlarge
     /// <paramref name="b"/>: the surface's box contains the face's, and a B-spline's poles contain the surface.
     /// </summary>
-    private static void AddCurvedFaceOptimal(Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, ref Box b, bool useShapeTolerance)
+    private static bool AddCurvedFaceOptimal(Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, ref Box b, bool useShapeTolerance)
     {
+        bool cut = false;
         bs.Initialize(f, false);
         double tol = useShapeTolerance ? Tool.Tolerance(f) : 0.0;
         FindExactUVBounds(f, out double umin, out double umax, out double vmin, out double vmax, tol, out bool isNaturalRestriction);
@@ -408,7 +418,7 @@ internal static partial class Bounds
             AddSurface.Add(bs, umin, umax, vmin, vmax, 2.0 * Max(tol, global::Kerf.Engine.Foundation.Precision.Confusion()), ref hull);
             if (Holds(b, hull))
             {
-                return;
+                return false;
             }
         }
 
@@ -416,7 +426,7 @@ internal static partial class Bounds
         AddSurface.AddOptimal(bs, umin, umax, vmin, vmax, tol, ref locBox);
         if (Holds(b, locBox))
         {
-            return;
+            return false;
         }
 
         if (!isNaturalRestriction)
@@ -437,7 +447,7 @@ internal static partial class Bounds
                 eBoxes.Add(eBox);
             }
 
-            AdjustFaceBox(bs, umin, umax, vmin, vmax, ref locBox, eBoxes, tol, b);
+            cut = AdjustFaceBox(bs, umin, umax, vmin, vmax, ref locBox, eBoxes, tol, b);
         }
 
         if (!locBox.IsVoid)
@@ -445,6 +455,8 @@ internal static partial class Bounds
             locBox.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
             b.Update(xmin, ymin, zmin, xmax, ymax, zmax);
         }
+
+        return cut;
     }
 
     // Whether the box already holds all of the other, which isn't empty. A box with a gap is enlarged only when read, so it can't say
@@ -476,8 +488,13 @@ internal static partial class Bounds
         }
         else if (st == SurfaceKind.OffsetSurface)
         {
+            // Kerf (K-40, decision 12405): only where the offset is a surface of the same kind, bounded by its edges as
+            // its basis is (a plane, cylinder, cone, extrusion or turned line moved along its normal). OCCT asks the basis
+            // whatever it is, but the offset of a ruled B-spline or Bézier isn't ruled: its normal turns along the rulings,
+            // so it bulges past its edges (a face across a periodic one's seam by 0.17)
             SurfaceAdaptorBase s = bs.BasisSurface();
-            return CanUseEdges(s);
+            SurfaceKind basis = s.GetType();
+            return basis != SurfaceKind.BSplineSurface && basis != SurfaceKind.BezierSurface && CanUseEdges(s);
         }
         else if (st == SurfaceKind.BSplineSurface)
         {
@@ -757,7 +774,8 @@ internal static partial class Bounds
         return false;
     }
 
-    private static void AdjustFaceBox(FaceSurfaceAdaptor bs,
+    // Whether the face's box was cut back towards its edges' box (or taken from it)
+    private static bool AdjustFaceBox(FaceSurfaceAdaptor bs,
                                       double umin,
                                       double umax,
                                       double vmin,
@@ -769,13 +787,13 @@ internal static partial class Bounds
     {
         if (edgeBox.IsVoid)
         {
-            return;
+            return false;
         }
 
         if (faceBox.IsVoid)
         {
             faceBox = edgeBox;
-            return;
+            return true;
         }
 
         faceBox.Get(out double fxmin, out double fymin, out double fzmin, out double fxmax, out double fymax, out double fzmax);
@@ -794,7 +812,7 @@ internal static partial class Bounds
               || (eymin > fymin && fymin < symin) || (eymax < fymax && fymax > symax)
               || (ezmin > fzmin && fzmin < szmin) || (ezmax < fzmax && fzmax > szmax)))
         {
-            return;
+            return false;
         }
 
         //
@@ -883,6 +901,8 @@ internal static partial class Bounds
             faceBox.SetVoid();
             faceBox.Update(fxmin, fymin, fzmin, fxmax, fymax, fzmax);
         }
+
+        return isModified;
     }
 
     // Functional forms (not in OCCT)
@@ -903,7 +923,7 @@ internal static partial class Bounds
         return box;
     }
 
-    /// <summary>The optimal box of the shape: a new box given to <see cref="AddOptimal"/>.</summary>
+    /// <summary>The optimal box of the shape: a new box given to <see cref="AddOptimal(in Shape, ref Box, bool, bool)"/>.</summary>
     public static Box BoxOptimal(in Shape s, bool useTriangulation = true, bool useShapeTolerance = false)
     {
         Box box = new();

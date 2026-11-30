@@ -344,8 +344,19 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         _ => false,
     };
 
+    // The same level for a face on part of a Bézier surface, or of a trimmed or offset one (occt-issues.md, unit 4B's
+    // GeomBndLib_BezierSurface row; Kerf K-40, decision 12402): its box is the hull of the part's own poles, which holds it,
+    // where OCCT's samples a grid the surface bulges past, so it contains native's box and may be larger
+    private static bool IsBezierPart(Surface theSurface, (double U1, double U2, double V1, double V2) theUV) => theSurface switch
+    {
+        BezierSurface => !(Math.Abs(theUV.U1) <= 1e-9 && Math.Abs(theUV.U2 - 1) <= 1e-9 && Math.Abs(theUV.V1) <= 1e-9 && Math.Abs(theUV.V2 - 1) <= 1e-9),
+        TrimmedSurface aTrimmed => IsBezierPart(aTrimmed.BasisSurface, theUV),
+        OffsetSurface anOffset => IsBezierPart(anOffset.BasisSurface, theUV),
+        _ => false,
+    };
+
     private static void SameBox(Oracle theO, N.Bnd_Box theN, in Box theP, string theWhat, double theTol = Oracle.Tolerance,
-                                bool theIsParabolic = false)
+                                bool theHoldsNative = false)
     {
         theO.Same(theN.IsVoid(), theP.IsVoid, theWhat + " IsVoid");
         if (theN.IsVoid())
@@ -358,7 +369,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         theO.Same(theN.IsOpenYmax(), theP.IsOpenYmax, theWhat + " IsOpenYmax");
         theO.Same(theN.IsOpenZmin(), theP.IsOpenZmin, theWhat + " IsOpenZmin");
         theO.Same(theN.IsOpenZmax(), theP.IsOpenZmax, theWhat + " IsOpenZmax");
-        if (theIsParabolic)
+        if (theHoldsNative)
         {
             Below(theN.GetXMin(), theP.GetXMin(), theWhat + " Xmin");
             Below(-theN.GetXMax(), -theP.GetXMax(), theWhat + " Xmax");
@@ -383,7 +394,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         => Assert.True(thePort <= theNative + 1e-12 * Math.Max(1.0, Math.Abs(theNative)), $"{theWhat}: native {theNative}, port {thePort}");
 
     private static void SameOBB(Oracle theO, N.Bnd_OBB theN, in Obb theP, string theWhat, double theTol,
-                                bool theIsParabolic = false)
+                                bool theHoldsNative = false)
     {
         theO.Same(theN.IsVoid(), theP.IsVoid, theWhat + " IsVoid");
         if (theN.IsVoid())
@@ -409,9 +420,9 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
             z = new global::Kerf.Engine.Geometry.Xyz(aZ.X(), aZ.Y(), aZ.Z());
         }
         double hx = theN.XHSize(), hy = theN.YHSize(), hz = theN.ZHSize();
-        if (theIsParabolic)
+        if (theHoldsNative)
         {
-            // the port's oriented box of a parabolic arc contains native's corners
+            // the port's oriented box of a parabolic arc or a Bézier part contains native's corners
             double aTol = theTol * Math.Max(1.0, c.Modulus() + hx + hy + hz);
             foreach (int i in new[] { -1, 1 })
             {
@@ -493,6 +504,8 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
         }
         else if (aST == SurfaceKind.OffsetSurface)
         {
+            // OCCT's choice, mirrored to check the pieces against native; Bounds.CanUseEdges leaves out offsets of
+            // B-splines and Béziers, which aren't bounded by their edges (decision 12405)
             return CanUseEdges(BS.BasisSurface());
         }
         else if (aST == SurfaceKind.BSplineSurface)
@@ -774,12 +787,12 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
                 N.BRepBndLib.Add(aNE, aNB, false);
                 Box aPB = new();
                 PortAdd(null, default, 0, [anE], new Transform3D(), ref aPB);
-                SameBox(anOracle, aNB, aPB, aW, theIsParabolic: IsParabolic(aPC));
+                SameBox(anOracle, aNB, aPB, aW, theHoldsNative: IsParabolic(aPC));
 
                 // useTriangulation = true: the edge has no polygon, so the same path
                 using var aNB2 = new N.Bnd_Box();
                 N.BRepBndLib.Add(aNE, aNB2, true);
-                SameBox(anOracle, aNB2, aPB, aW + " (useTriangulation)", theIsParabolic: IsParabolic(aPC));
+                SameBox(anOracle, aNB2, aPB, aW + " (useTriangulation)", theHoldsNative: IsParabolic(aPC));
                 aCases++;
             }
         }
@@ -817,7 +830,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
                         aLocBox.Get(out double x, out double y, out double z, out double X, out double Y, out double Z);
                         aPB.Update(x, y, z, X, Y, Z);
                     }
-                    SameBox(anOracle, aNB, aPB, $"{aW} useShapeTolerance={aUseTol}", theIsParabolic: IsParabolic(aPC));
+                    SameBox(anOracle, aNB, aPB, $"{aW} useShapeTolerance={aUseTol}", theHoldsNative: IsParabolic(aPC));
                 }
                 aCases++;
             }
@@ -860,7 +873,7 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
                 N.BRepBndLib.Add(aNF, aNB, false);
                 Box aPB = new();
                 PortAdd(aSurf, anUV, aTolF, anEdges, new Transform3D(), ref aPB);
-                SameBox(anOracle, aNB, aPB, aW);
+                SameBox(anOracle, aNB, aPB, aW, theHoldsNative: IsBezierPart(aSurf, anUV));
                 aCases++;
                 aPerKind[aKind]++;
             }
@@ -992,8 +1005,10 @@ public class BndLibOracleTests(ITestOutputHelper output) : IDisposable
                 }
                 using var aNOBB = new N.Bnd_OBB();
                 N.BRepBndLib.AddOBB(aNF, aNOBB);
-                Obb aPOBB = PortOBB(aNF, aSurf, UVBounds(aNF), N.BRep_Tool.Tolerance(aNF), anEdgeList, true);
-                SameOBB(anOracle, aNOBB, aPOBB, aW, ObbTolerance);
+                // One native call for the bounds, as recorded
+                var anUV = UVBounds(aNF);
+                Obb aPOBB = PortOBB(aNF, aSurf, anUV, N.BRep_Tool.Tolerance(aNF), anEdgeList, true);
+                SameOBB(anOracle, aNOBB, aPOBB, aW, ObbTolerance, IsBezierPart(aSurf, anUV));
                 aFaces++;
             }
         }
