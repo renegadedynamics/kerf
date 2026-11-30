@@ -6,3 +6,7 @@
   `fillet.connexion-error`, `fillet.tangency-error`, `fillet.not-authorized`) and now listed one by one in
   diagnostics.md; the statuses these operations aren't expected to meet fail with `fillet.failed`, where each had a code
   of its own. **What a caller does:** nothing, unless it matched on the messages' words, or on a code it can't meet.
+- **`FeatureOperations.Draft` fails in plain words** (decision 12303): "The draft failed (EdgeRecomputation).", OCCT's
+  status name, met when a face is drafted so far that it reaches the face across from it, now says that the edge where a
+  drafted face meets its neighbour couldn't be computed, what most often causes it, and that a smaller angle or a neutral
+  plane nearer the faces' middle may build. The code, `draft.face-failed`, is unchanged.

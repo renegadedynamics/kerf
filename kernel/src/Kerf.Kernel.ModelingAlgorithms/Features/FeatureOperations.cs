@@ -71,6 +71,20 @@ public static class FeatureOperations
 
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The feature couldn't be built.");
 
+    // BRepOffsetAPI_DraftAngle's status in plain words: it was written as OCCT's name ("The draft failed
+    // (EdgeRecomputation).", decision 12303). A side of a 10 box drafted 60 degrees about its foot fails at the edge, as
+    // its top would cross the opposite side 10 away, 17.3 in
+    private static string DraftFailure(DraftErrorStatus status) => status switch
+    {
+        DraftErrorStatus.FaceRecomputation => "The draft couldn't be built: a drafted face's new surface couldn't be computed.",
+        DraftErrorStatus.EdgeRecomputation => "The draft couldn't be built: where a drafted face meets a face beside it, the new edge between them couldn't be "
+                                              + "computed. This happens most often when the angle tilts a face so far that it would reach a face of the shape across from it; "
+                                              + "a smaller angle, or a neutral plane nearer the middle of the faces, may build.",
+        DraftErrorStatus.VertexRecomputation => "The draft couldn't be built: where drafted faces meet at a corner, the new vertex couldn't be computed, as their new edges "
+                                                + "don't meet there.",
+        _ => "The draft couldn't be built.",
+    };
+
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The shape with <paramref name="faces"/> tilted by <paramref name="angle"/> (radians) from
@@ -109,7 +123,7 @@ public static class FeatureOperations
                 }
                 return MakerOutcome.Of(draft, range, [s], () => draft.Status() == DraftErrorStatus.NoError
                     ? null
-                    : Diagnostic.Error(DraftFaceFailed, $"The draft failed ({draft.Status()}).").WithShapes(draft.ProblematicShape()));
+                    : Diagnostic.Error(DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
             }, Failure, checkedAs: "The draft's result");
         }
 

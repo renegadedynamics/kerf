@@ -83,6 +83,22 @@ public class OffsetFeatureTests
     }
 
     [Fact]
+    public void A_draft_tilted_past_the_far_side_fails_in_plain_words()
+    {
+        // 60 degrees about the foot of a side of a 10 box takes its top 17.3 in, past the opposite side: the failure was
+        // OCCT's status name, "The draft failed (EdgeRecomputation)." (decision 12303)
+        Solid box = Solid.Box(10, 10, 10).Value;
+        Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
+        var tooFar = box.Draft([side], Direction3D.UnitZ, 60 * Math.PI / 180, new Plane3D(Point3D.Origin, Direction3D.UnitZ));
+        Assert.True(tooFar.IsFailure);
+        Assert.Equal(FeatureOperations.DraftFaceFailed, tooFar.Error!.Code);
+        Assert.Equal("The draft couldn't be built: where a drafted face meets a face beside it, the new edge between them couldn't be computed. This "
+                     + "happens most often when the angle tilts a face so far that it would reach a face of the shape across from it; a smaller angle, or "
+                     + "a neutral plane nearer the middle of the faces, may build.", tooFar.Error.Message);
+        Assert.DoesNotContain("Recomputation", tooFar.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_boss_extruded_up_to_a_height_and_a_split_face()
     {
         Solid box = Solid.Box(10, 10, 10).Value;
