@@ -220,7 +220,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
             ("rectangle, one corner, its short side", rectangle, [Near(rectangle, new Point3D(10, 0, 0))], 2),
         };
         var wrong = new List<string>();
-        var table = new StringBuilder("| case | operation | 1 − 1e-8 | 1 − 1e-7 | 1 − 1e-6 | exactly |\n|---|---|---|---|---|---|\n");
+        var table = new StringBuilder("| case | operation | 1 − 1e-8 | 1 − 1e-7 | 1 − 1e-6 | exactly | 1 + 1e-8 | 1 + 1e-7 |\n|---|---|---|---|---|---|---|---|\n");
         foreach ((string name, Face face, Vertex[] corners, double uses) in cases)
         {
             foreach ((string op, Func<double, Result<Built<Face>>> make) in new (string, Func<double, Result<Built<Face>>>)[]
@@ -230,7 +230,7 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
                      })
             {
                 var row = new List<string>();
-                foreach (double size in (double[])[uses * (1 - 1e-8), uses * (1 - 1e-7), uses * (1 - 1e-6), uses])
+                foreach (double size in (double[])[uses * (1 - 1e-8), uses * (1 - 1e-7), uses * (1 - 1e-6), uses, uses * (1 + 1e-8), uses * (1 + 1e-7)])
                 {
                     string at = string.Create(CultureInfo.InvariantCulture, $"{name} {op} {size:R}");
                     Result<Built<Face>> made = make(size);
@@ -248,6 +248,10 @@ public class Fillet2DSmallSizeSweepTests(ITestOutputHelper output)
                     if (message.Contains("Unorientable", StringComparison.Ordinal) || message.Contains("not done", StringComparison.Ordinal))
                     {
                         wrong.Add($"{at}: OCCT's words: {message}");
+                    }
+                    if (size > uses && (message.Contains("leave only", StringComparison.Ordinal) || message.Contains("all but", StringComparison.Ordinal)))
+                    {
+                        wrong.Add($"{at}: past the edge, said to leave some of it: {message}");
                     }
                     if (message.Contains("too small", StringComparison.Ordinal))
                     {

@@ -2085,6 +2085,7 @@ public readonly record struct Kerf.Fillets.ChamferSpec : IEquatable<ChamferSpec>
   public double? Distance2 { get; init; }
 public static class Kerf.Fillets.FilletOperations
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode LeavesSliver { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode TangentEnd { get; }
   public static DiagnosticCode TimeLimit { get; }

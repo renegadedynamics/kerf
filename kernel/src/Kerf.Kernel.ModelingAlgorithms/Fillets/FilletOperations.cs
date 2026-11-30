@@ -1035,34 +1035,73 @@ public static class FilletOperations
     };
 
     /// <summary>
-    /// A 2D fillet or chamfer that would leave a sliver of an edge shorter than the tolerance, or two of its ends nearer than
-    /// it, as where fillets at an edge's two ends all but meet: <c>fillet.leaves-sliver</c>, with the edge (decision 12304).
+    /// A 2D fillet's or chamfer's size within <see cref="Tolerances.Confusion"/> (1e-7) of using an edge up, short of it or
+    /// past it: it would leave a piece of the edge shorter than the tolerance, or end, or overlap the fillet or chamfer at
+    /// the edge's other end, by less than it: <c>fillet.leaves-sliver</c>, with the edge or edges. The message names the
+    /// edge by its ends and says which, and by how much (decision 12304).
     /// </summary>
-    internal static DiagnosticCode LeavesSliver { get; } = new("fillet.leaves-sliver");
+    public static DiagnosticCode LeavesSliver { get; } = new("fillet.leaves-sliver");
 
     // What a sliver's message says: what was asked, how much of which edge it would leave, and why
-    private static Diagnostic Sliver(Size2D size, double left, Edge edge, bool bothEnds)
+    private static Diagnostic Sliver(Size2D size, double excess, Edge edge, bool bothEnds)
     {
         Point3D a = edge.AllVertices()[0].Point, b = edge.AllVertices()[^1].Point;
+        double tolerance = Precision.Confusion();
         string what = size.Fillet ? "fillet" : "chamfer";
+        string from = $"the edge from {Where(a)} to {Where(b)}";
         // OCCT's 2D fillet drops an edge it uses up exactly, and builds; its chamfer drops the edge too but leaves the face
         // open there, two of its vertices at one point unjoined (a 10 square's corner chamfered 10: three edges, not valid),
         // so only a smaller chamfer is offered
         string instead = size.Fillet ? "A size that uses the edge up exactly, or leaves more of it, may build."
                                      : "A smaller chamfer, leaving more of the edge, may build.";
-        string message = left < Precision.Confusion() * 1e-3 && !size.Fillet
-            ? string.Create(CultureInfo.InvariantCulture,
-                $"{Capital(size.Text)} would use up the edge from {Where(a)} to {Where(b)} exactly, which a 2D chamfer can't: the face it makes is "
-                + $"left open there, two of its vertices at one point unjoined. {instead}")
-            : string.Create(CultureInfo.InvariantCulture,
-                $"{Capital(size.Text)} would leave only {left:G3} of the edge from {Where(a)} to {Where(b)}, less than the kernel's tolerance of "
-                + $"{Precision.Confusion():G3}, as {(bothEnds ? $"the {what}s at its two ends all but meet" : $"the {what} all but uses that edge up")}. {instead}");
+        // The amounts in six figures: three rounded one just under the tolerance up to it ("leave only 1E-07 …, less than
+        // the tolerance of 1E-07")
+        string message = Math.Abs(excess) < tolerance * 1e-3 && !size.Fillet
+            ? $"{Capital(size.Text)} would use up {from} exactly, which a 2D chamfer can't: the face it makes is left open there, two of its "
+              + $"vertices at one point unjoined. {instead}"
+            : excess > 0
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"{Capital(size.Text)} would {(bothEnds ? $"overlap the {what} at the other end of {from} by {excess:G6}" : $"end {excess:G6} past the far end of {from}")}, "
+                    + $"within the kernel's tolerance of {tolerance:G3}, so it can't be told whether {(bothEnds ? "they meet" : "it uses the edge up")}. {instead}")
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"{Capital(size.Text)} would leave only {-excess:G6} of {from}, less than the kernel's tolerance of {tolerance:G3}, as "
+                    + $"{(bothEnds ? $"the {what}s at its two ends all but meet" : $"the {what} all but uses that edge up")}. {instead}");
         return Diagnostic.Error(LeavesSliver, message).WithShapes([edge]);
+    }
+
+    // How far the fillets or chamfers at an edge's ends reach past its length (less than nought: how much of it they
+    // leave): from each corner at an end, to the end of its new edge nearer the edge's other end, by the straight line,
+    // which along a line is the length taken and along an arc is near enough at the sizes this judges, against the edge's
+    // own length. Null where neither end's new edge is known
+    private static double? Excess(Edge edge, Func<Vertex, Edge?> newEdgeAt)
+    {
+        Vertex[] ends = [.. edge.AllVertices()];
+        if (ends.Length < 2)
+        {
+            return null;
+        }
+        double reach = 0;
+        bool any = false;
+        for (int k = 0; k < 2; k++)
+        {
+            Vertex corner = ends[k], other = ends[1 - k];
+            if (newEdgeAt(corner) is not { IsNull: false } made)
+            {
+                continue;
+            }
+            any = true;
+            Point3D end = made.AllVertices().MinBy(v => v.Point.DistanceTo(other.Point)).Point;
+            reach += corner.Point.DistanceTo(end);
+        }
+        return any ? reach - Measurement.MeasureOperations.IntegrateLength(edge) : null;
     }
 
     // Two vertices of the face made nearer than the tolerance, which OCCT's builder leaves where the edge between them was
     // all but used up (a 10 by 2 rectangle's short side between fillets of 0.99999999 at its ends, 2e-8 apart), traced back
-    // to the edge of the face they were on: each is a corner's new edge's end or one of the face's vertices left as it was
+    // to the edge of the face they were on: each is a corner's new edge's end or one of the face's vertices left as it was.
+    // It reads only a face OCCT's check refused; were the face given already to have two vertices that near (a sliver of
+    // its own), a later failure for another reason would be put down to the size, which a face that near-degenerate
+    // invites anyway
     private static Diagnostic? Gap(Face face, Corner2D[] corners, Size2D size, Built<Face> bad)
     {
         double tolerance = Precision.Confusion();
@@ -1094,7 +1133,10 @@ public static class FilletOperations
         {
             return null;
         }
-        Diagnostic first = Sliver(size, found[0].Apart, found[0].Edge, found[0].BothEnds);
+        Edge? NewEdgeAt(Vertex v) =>
+            corners.Any(c => c.Vertex.IsSame(v)) && bad.History.Generated(v).FirstOrDefault(g => g.Type == ShapeType.Edge) is { IsNull: false } g
+                ? g.As<Edge>() : null;
+        Diagnostic first = Sliver(size, Excess(found[0].Edge, NewEdgeAt) ?? -found[0].Apart, found[0].Edge, found[0].BothEnds);
         return found.Count == 1 ? first
             : Diagnostic.Error(LeavesSliver, first.Message + string.Create(CultureInfo.InvariantCulture,
                   $" It would do the same to {found.Count - 1} more edge{(found.Count == 2 ? "" : "s")}.")).WithShapes(found.Select(static f => (Shape)f.Edge));
@@ -1181,7 +1223,9 @@ public static class FilletOperations
                     {
                         // What's left of an edge, not the fillet, is under the tolerance: the size all but uses the edge up
                         bool bothEnds = e.AllVertices().All(v => made.Any(m => m.Corner.IsSame(v)));
-                        return new EngineOutcome(false, static () => default, Failure: Sliver(size, left, e, bothEnds));
+                        Edge? NewEdgeAt(Vertex v) => made.FirstOrDefault(m => m.Corner.IsSame(v)) is { Corner.IsNull: false } m ? m.Edge : null;
+                        double excess = Excess(e, NewEdgeAt) ?? -left;
+                        return new EngineOutcome(false, static () => default, Failure: Sliver(size, excess, e, bothEnds));
                     }
                 }
             }

@@ -295,4 +295,44 @@ public class FilletTests
         Assert.StartsWith("A chamfer of 10 would use up the edge from (0, 0, 0) to (10, 0, 0) exactly, which a 2D chamfer can't: the face it makes is left "
                           + "open there, two of its vertices at one point unjoined. A smaller chamfer, leaving more of the edge, may build.", exact.Error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_2D_chamfer_past_an_edge_by_less_than_the_tolerance_says_it_overruns()
+    {
+        // Round 5: a size past the edge's length by less than the tolerance gets past the refusal of a chamfer too long, and
+        // was said to "leave only" some of the edge
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        foreach (double size in (double[])[10.00000001, 10.0000001])
+        {
+            Result<Built<Face>> past = square.Chamfer2D([corner], size);
+            Assert.Equal(FilletOperations.LeavesSliver, past.Error!.Code);
+            Assert.Contains("past the far end of the edge from", past.Error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("leave only", past.Error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("Unorientable", past.Error.Message, StringComparison.Ordinal);
+        }
+        Assert.Equal("A chamfer of 10.00000001 would end 1E-08 past the far end of the edge from (0, 0, 0) to (10, 0, 0), within the kernel's tolerance "
+                     + "of 1E-07, so it can't be told whether it uses the edge up. A smaller chamfer, leaving more of the edge, may build. It would do the same to "
+                     + "1 more edge.", square.Chamfer2D([corner], 10.00000001).Error!.Message);
+
+        Face rectangle = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 2, 0), new(0, 2, 0)], closed: true).Value).Value;
+        Face l = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 5, 0), new(5, 5, 0), new(5, 10, 0), new(0, 10, 0)], closed: true).Value).Value;
+        foreach ((Face face, Vertex[] corners, double size) in new (Face, Vertex[], double)[]
+                 {
+                     (square, [.. square.AllVertices()], 5.00000005),
+                     (rectangle, [.. rectangle.AllVertices().Where(static v => v.Point.X > 5)], 1.00000001),
+                     (l, [.. l.AllVertices()], 2.500000025),
+                 })
+        {
+            Result<Built<Face>> overlap = face.Chamfer2D(corners, size);
+            Assert.Equal(FilletOperations.LeavesSliver, overlap.Error!.Code);
+            Assert.Contains("would overlap the chamfer at the other end of the edge from", overlap.Error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("leave only", overlap.Error.Message, StringComparison.Ordinal);
+        }
+
+        // An amount just under the tolerance is printed as under it, not rounded up to it
+        Result<Built<Face>> under = square.Fillet2D([corner], 10 - 9.99e-8);
+        Assert.Equal(FilletOperations.LeavesSliver, under.Error!.Code);
+        Assert.Contains("would leave only 9.99", under.Error.Message, StringComparison.Ordinal);
+    }
 }
