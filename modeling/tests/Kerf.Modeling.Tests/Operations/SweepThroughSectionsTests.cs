@@ -442,17 +442,19 @@ public class SweepThroughSectionsTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_circle_kept_on_a_parallel_guide_is_refused_where_it_strays(bool curvilinear)
+    [InlineData(true, 1.0, "passes up to")]
+    [InlineData(false, 1.0, "passes up to")]
+    [InlineData(true, 3.0, "couldn't be built: an edge along it")]
+    public void A_circle_kept_on_a_parallel_guide_is_refused_where_it_strays(bool curvilinear, double radius, string why)
     {
-        // A guide parallel to the path, 1 from it, and a circle of radius 1: the sweep ought to be the cylinder, but the
-        // contact's turn about the path is free for a circle and comes out uneven, and the fitted surface strays from the
-        // guide by up to 0.38 between its spans, built with nothing said before (decision 12201, round 2)
-        var (pipe, circle) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(6, 5, 0), P(6, 5, 10))]));
-        pipe.Add(circle);
+        // A guide parallel to the path, as far from it as the circle's radius: the sweep ought to be the cylinder, but the
+        // contact's turn about the path is free for a circle and comes out uneven. Of radius 1, the fitted surface strayed
+        // from the guide by up to 0.38 between its spans and was built with nothing said; of radius 3, by curvilinear
+        // equivalence, an edge couldn't be made, and only the member's name was given (decision 12201, round 2)
+        var (pipe, _) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(5 + radius, 5, 0), P(5 + radius, 5, 10))]));
+        pipe.Add(Wire.MakeCircle(radius, new Plane(P(5, 5, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))));
         var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
-        Assert.Contains("passes up to", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(why, refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
