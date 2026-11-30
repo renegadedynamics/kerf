@@ -15,5 +15,8 @@
   the hole unchanged. A closed edge that turns a corner at its seam fails with `modeling.fillet-failed`, saying the
   fillet needs two edges there.
 - **A 2D fillet's radius too small to build says what builds** (kernel decision 12304): it failed with
-  `construction.disconnected-wire`, blaming the wire. It now fails with `modeling.fillet-failed`, naming the least radius
-  found to build at that corner ("A radius of 2E-06 builds there.").
+  `construction.disconnected-wire`, blaming the wire. It now fails with `modeling.fillet-failed`, saying why and naming a
+  radius shown to build at that corner ("A radius of 2E-06 was shown to build there."), or that no larger radius tried
+  built. The message of a fillet that would leave a closed wire open no longer says a smaller radius may build: at every
+  corner of a 10 square 4.9999999 and 5.0000001 both give it, and 5 builds; it now names a larger radius shown to build
+  there where one is found.

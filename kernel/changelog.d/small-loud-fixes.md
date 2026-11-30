@@ -11,10 +11,13 @@
   drafted face meets its neighbour couldn't be computed, what most often causes it, and that a smaller angle or a neutral
   plane about which the faces are drafted less far may build. The code, `draft.face-failed`, is unchanged.
 - **`Fillet2D` and `Chamfer2D` refuse a size too small to build** (decision 12304), with `fillet.too-small`
-  (`FilletOperations.TooSmall`, new) naming the corner and the least it takes, 1e-7·tan(θ/2) for a fillet at a corner whose
-  edges leave it θ apart, 1e-7 for a chamfer. A fillet below it failed with `engine.not-done` ("command not done") or,
-  far below, was built with an edge shorter than the tolerance (a radius of 1e-12); a chamfer of 1e-10 made an invalid
-  face.
+  (`FilletOperations.TooSmall`, new), naming the corner by its point and, where one was built, a size shown to build
+  there. The result is built and checked: an edge it makes or cuts back shorter than the tolerance (1e-7) is too small,
+  as is OCCT's builder failing at the corner, or an invalid face, where a larger size then builds there. A fillet of
+  1e-9 on a square's corner failed with `engine.not-done` ("command not done"); one of 1e-12 was built with an arc
+  shorter than the tolerance; a chamfer of 1e-10 made an invalid face, and at sharp corners a chamfer whose distances
+  were above the tolerance was built with its own edge below it. `Chamfer2D` at a closed edge's seam now fails with
+  `fillet.connexion-error`, as `Fillet2D` does, where it threw `ArgumentException`.
 - **`Fillet2D` at a closed edge's seam says it isn't a corner** (decision 12304): a disc's vertex failed with
   `fillet.computation-error` saying the radius was too large; it now fails with `fillet.connexion-error`, saying the
   vertex is a closed edge's seam. `fillet.computation-error`'s message no longer says as a fact that the size is too
