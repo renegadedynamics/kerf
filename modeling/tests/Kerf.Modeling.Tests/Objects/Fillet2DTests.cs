@@ -15,7 +15,7 @@ namespace Kerf.Modeling.Tests.Objects;
 
 using Kerf.Modeling;
 
-public class Fillet2DTests
+public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     /// <summary>
     /// build123d's fillet(vertices, radius) in a BuildSketch: each face filleted at those of the vertices on it, and the
@@ -434,27 +434,116 @@ public class Fillet2DTests
     }
 
     [Fact]
-    public void ARadiusTooSmallSaysWhatBuilds()
+    public void ARadiusTooSmallSaysWhatWasShownToBuild()
     {
         // It failed with construction.disconnected-wire, "wire failed: An edge isn't connected to the rest of the wire",
         // blaming the wire. On a square's corner 1e-6 doesn't build and 2e-6 does
         var square = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
         var corner = square.Vertices().OrderByDistanceTo(new Point3D(10, 0, 0))[0];
-        foreach (var radius in new[] { 1e-12, 1e-9, 1e-6 })
-        {
-            var e = Assert.Throws<ModelingException>(() => square.Fillet2D(radius, [corner]));
-            Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
-            Assert.Equal($"The corner at (10, 0, 0) can't be filleted with a radius of {Formatting.Number(radius)}: so small a fillet's ends lie too near "
-                         + "the corner for its pieces to be joined, within the tolerance of 1E-06. A radius of 2E-06 builds there.", e.Error.Message);
-        }
+        // (at 1e-12 the arc nearest the corner the solver picks is the three-quarter one, 3π/2·r long; refused all the same)
+        var e = Assert.Throws<ModelingException>(() => square.Fillet2D(1e-12, [corner]));
+        Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1E-12: its arc would be 4.71E-12 long, shorter than the tolerance of "
+                     + "1E-06. A radius of 2E-06 was shown to build there.", e.Error.Message);
+        e = Assert.Throws<ModelingException>(() => square.Fillet2D(1e-6, [corner]));
+        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: so small a fillet's ends lie too near the corner for its pieces "
+                     + "to be joined, within the tolerance of 1E-06. A radius of 2E-06 was shown to build there.", e.Error.Message);
         Assert.Equal(5, square.Fillet2D(2e-6, [corner]).Edges().Count);
+
+        // Where the first radius tried, the tolerance itself, builds, it is named as it is (round 2 printed it as 0)
+        var right = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
+        var tip = right.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
+        foreach (var radius in new[] { 1e-9, 3e-7 })
+        {
+            var small = Assert.Throws<ModelingException>(() => right.Fillet2D(radius, [tip]));
+            Assert.EndsWith("A radius of 1E-06 was shown to build there.", small.Error.Message);
+        }
+        Assert.Equal(4, right.Fillet2D(1e-6, [tip]).Edges().Count);
 
         // At 15 degrees it takes more: 5e-6 doesn't build, 1e-5 does
         var t = 15 * Math.PI / 180;
         var wedge = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t), 0)], close: true).SingleWire();
-        var tip = wedge.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
-        var narrow = Assert.Throws<ModelingException>(() => wedge.Fillet2D(5e-6, [tip]));
-        Assert.EndsWith("A radius of 1E-05 builds there.", narrow.Error.Message);
-        Assert.Equal(4, wedge.Fillet2D(1e-5, [tip]).Edges().Count);
+        var sharp = wedge.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
+        var narrow = Assert.Throws<ModelingException>(() => wedge.Fillet2D(5e-6, [sharp]));
+        Assert.EndsWith("A radius of 1E-05 was shown to build there.", narrow.Error.Message);
+        Assert.Equal(4, wedge.Fillet2D(1e-5, [sharp]).Edges().Count);
+    }
+
+    [Fact]
+    public void AFilletThatLeavesAClosedWireOpenSaysSo()
+    {
+        // At every corner of a 10 square, 5 meets the next fillet at each side's middle and builds; a ten-millionth either
+        // side leaves a piece of the side too short to join
+        var square = Wire.MakeRect(10, 10);
+        Assert.Equal(4, square.Fillet2D(5, square.Vertices()).Edges().Count);
+        foreach (var radius in new[] { 4.9999999, 5.0000001 })
+        {
+            var e = Assert.Throws<ModelingException>(() => square.Fillet2D(radius, square.Vertices()));
+            Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+            Assert.Contains("the wire was closed, and with the fillet it no longer would be, its pieces not joining all round within the tolerance of 1E-06",
+                            e.Error.Message);
+        }
+    }
+
+    [Fact]
+    public void EverySmallRadiusBuildsOrNamesOneThatDoes()
+    {
+        // Kernel decision 12304, round 3: from 1e-12 to 1e-4 at corners from 2 to 178 degrees and a reflex one, a wire fillet
+        // either builds, its arc at least the tolerance long, or fails naming a radius that then builds, or saying that
+        // no larger radius tried built
+        var wrong = new List<string>();
+        var table = new System.Text.StringBuilder("| angle | built from | refused, naming a radius | refused, naming none |\n|---|---|---|---|\n");
+        var corners = new List<(string Angle, Wire Wire)>();
+        foreach (var deg in new[] { 2.0, 5, 15, 30, 45, 60, 90, 135, 170, 178 })
+        {
+            var t = deg * Math.PI / 180;
+            corners.Add((deg.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                         new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t), 0)], close: true).SingleWire()));
+        }
+        corners.Add(("233 (reflex)", new Polyline([new Point3D(0, 0, 0), new Point3D(10, -5, 0), new Point3D(10, 10, 0), new Point3D(-10, 10, 0), new Point3D(-10, -5, 0)], close: true).SingleWire()));
+        var named = new System.Text.RegularExpressions.Regex(@"A radius of ([0-9.E+-]+) was shown to build there\.$");
+        foreach (var (angle, wire) in corners)
+        {
+            var tip = wire.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
+            double? builtFrom = null;
+            int naming = 0, none = 0;
+            foreach (var radius in new[] { 1e-12, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 3e-7, 1e-6, 3e-6, 1e-5, 3e-5, 1e-4 })
+            {
+                try
+                {
+                    var made = wire.Fillet2D(radius, [tip]);
+                    if (!made.IsValid || made.Edges().Any(e => e.Length < Constants.Tolerance))
+                        wrong.Add($"{angle} {radius}: built wrong");
+                    builtFrom ??= radius;
+                }
+                catch (ModelingException e)
+                {
+                    if (named.Match(e.Error.Message) is { Success: true } m)
+                    {
+                        naming++;
+                        var shown = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                        try
+                        {
+                            wire.Fillet2D(shown, [tip]);
+                        }
+                        catch (ModelingException again)
+                        {
+                            wrong.Add($"{angle} {radius}: named {shown}, which fails: {again.Error.Message}");
+                        }
+                    }
+                    else if (e.Error.Message.EndsWith("no larger radius tried built there.", StringComparison.Ordinal))
+                        none++;
+                    else
+                        wrong.Add($"{angle} {radius}: {e.Error.Message}");
+                }
+            }
+            table.Append(System.Globalization.CultureInfo.InvariantCulture, $"| {angle} | {builtFrom?.ToString("G3", System.Globalization.CultureInfo.InvariantCulture) ?? "none"} | {naming} | {none} |\n");
+        }
+        output.WriteLine(table.ToString());
+        foreach (var w in wrong)
+            output.WriteLine(w);
+        if (Environment.GetEnvironmentVariable("KERF_SWEEP_TABLE") is { Length: > 0 } path)
+            File.WriteAllText(path + ".modeling.md", table + "\n" + string.Join("\n", wrong));
+        Assert.Empty(wrong);
     }
 }
