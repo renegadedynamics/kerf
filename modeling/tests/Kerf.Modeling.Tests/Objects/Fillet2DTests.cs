@@ -444,10 +444,10 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var e = Assert.Throws<ModelingException>(() => square.Fillet2D(1e-12, [corner]));
         Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
         Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1E-12: its arc would be 4.71E-12 long, shorter than the tolerance of "
-                     + "1E-06. A radius of 2E-06 was shown to build there.", e.Error.Message);
+                     + "1E-06. The radius is too small for this corner: a radius of 2E-06 was shown to build there.", e.Error.Message);
         e = Assert.Throws<ModelingException>(() => square.Fillet2D(1e-6, [corner]));
-        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: so small a fillet's ends lie too near the corner for its pieces "
-                     + "to be joined, within the tolerance of 1E-06. A radius of 2E-06 was shown to build there.", e.Error.Message);
+        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: its ends fall within the tolerance of 1E-06 of another vertex, "
+                     + "so its pieces don't join. The radius is too small for this corner: a radius of 2E-06 was shown to build there.", e.Error.Message);
         Assert.Equal(5, square.Fillet2D(2e-6, [corner]).Edges().Count);
 
         // Where the first radius tried, the tolerance itself, builds, it is named as it is (round 2 printed it as 0)
@@ -456,7 +456,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         foreach (var radius in new[] { 1e-9, 3e-7 })
         {
             var small = Assert.Throws<ModelingException>(() => right.Fillet2D(radius, [tip]));
-            Assert.EndsWith("A radius of 1E-06 was shown to build there.", small.Error.Message);
+            Assert.EndsWith("The radius is too small for this corner: a radius of 1E-06 was shown to build there.", small.Error.Message);
         }
         Assert.Equal(4, right.Fillet2D(1e-6, [tip]).Edges().Count);
 
@@ -465,23 +465,43 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         var wedge = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t), 0)], close: true).SingleWire();
         var sharp = wedge.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
         var narrow = Assert.Throws<ModelingException>(() => wedge.Fillet2D(5e-6, [sharp]));
-        Assert.EndsWith("A radius of 1E-05 was shown to build there.", narrow.Error.Message);
+        Assert.EndsWith("The radius is too small for this corner: a radius of 1E-05 was shown to build there.", narrow.Error.Message);
         Assert.Equal(4, wedge.Fillet2D(1e-5, [sharp]).Edges().Count);
     }
 
     [Fact]
-    public void AFilletThatLeavesAClosedWireOpenSaysSo()
+    public void AFilletThatAllButUsesAnEdgeUpSaysSoAndNamesTheEdge()
     {
-        // At every corner of a 10 square, 5 meets the next fillet at each side's middle and builds; a ten-millionth either
-        // side leaves a piece of the side too short to join
-        var square = Wire.MakeRect(10, 10);
-        Assert.Equal(4, square.Fillet2D(5, square.Vertices()).Edges().Count);
+        // Round 4: none of these is a radius too small. 9.9999995 at a 10 square's corner built, leaving two edges 5e-7 long
+        // under the layer's 1e-6; the others said "so small", or that the closed wire would be left open
+        var square = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
+        var corner = square.Vertices().OrderByDistanceTo(new Point3D(10, 0, 0))[0];
+        var e = Assert.Throws<ModelingException>(() => square.Fillet2D(9.9999995, [corner]));
+        Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 9.9999995: it would leave only 5E-07 of the edge from (0, 0, 0) to (10, 0, 0), "
+                     + "shorter than the tolerance of 1E-06, as the radius all but uses that edge up. A radius that uses the edge up exactly, or leaves more of it, "
+                     + "may build.", e.Error.Message);
+        Assert.Equal(3, square.Fillet2D(10, [corner]).Edges().Count);
+
+        var open = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0)]).SingleWire();
+        e = Assert.Throws<ModelingException>(() => open.Fillet2D(9.9999995, [open.Vertices().OrderByDistanceTo(new Point3D(10, 0, 0))[0]]));
+        Assert.Contains("it would leave only 5E-07 of the edge from (0, 0, 0) to (10, 0, 0)", e.Error.Message);
+
+        var rectangle = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 2, 0), new Point3D(0, 2, 0)], close: true).SingleWire();
+        e = Assert.Throws<ModelingException>(() => rectangle.Fillet2D(0.9999999, rectangle.Vertices().Where(v => v.X > 5)));
+        Assert.Equal("The corner at (10, 2, 0) can't be filleted with a radius of 0.9999999: an end of its arc falls 2E-07 from the vertex at (10, 1, 0), "
+                     + "within the tolerance of 1E-06, so the edge from (10, 1, 0) to (10, 2, 0) is all but used up and the pieces don't join. A radius that "
+                     + "uses the edge up exactly, or leaves more of it, may build.", e.Error.Message);
+
+        // At every corner of a 10 square, 5 meets the next fillet at each side's middle and builds; a ten-millionth either side doesn't
+        var centred = Wire.MakeRect(10, 10);
+        Assert.Equal(4, centred.Fillet2D(5, centred.Vertices()).Edges().Count);
         foreach (var radius in new[] { 4.9999999, 5.0000001 })
         {
-            var e = Assert.Throws<ModelingException>(() => square.Fillet2D(radius, square.Vertices()));
+            e = Assert.Throws<ModelingException>(() => centred.Fillet2D(radius, centred.Vertices()));
             Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
-            Assert.Contains("the wire was closed, and with the fillet it no longer would be, its pieces not joining all round within the tolerance of 1E-06",
-                            e.Error.Message);
+            Assert.Contains("is all but used up and the pieces don't join", e.Error.Message);
+            Assert.DoesNotContain("too small", e.Error.Message);
         }
     }
 
@@ -501,7 +521,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
                          new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t), 0)], close: true).SingleWire()));
         }
         corners.Add(("233 (reflex)", new Polyline([new Point3D(0, 0, 0), new Point3D(10, -5, 0), new Point3D(10, 10, 0), new Point3D(-10, 10, 0), new Point3D(-10, -5, 0)], close: true).SingleWire()));
-        var named = new System.Text.RegularExpressions.Regex(@"A radius of ([0-9.E+-]+) was shown to build there\.$");
+        var named = new System.Text.RegularExpressions.Regex(@"The radius is too small for this corner: a radius of ([0-9.E+-]+) was shown to build there\.$");
         foreach (var (angle, wire) in corners)
         {
             var tip = wire.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
@@ -544,6 +564,68 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
             output.WriteLine(w);
         if (Environment.GetEnvironmentVariable("KERF_SWEEP_TABLE") is { Length: > 0 } path)
             File.WriteAllText(path + ".modeling.md", table + "\n" + string.Join("\n", wrong));
+        Assert.Empty(wrong);
+    }
+
+    [Fact]
+    public void ARadiusThatAllButUsesAnEdgeUpBuildsRightOrSaysSoInPlainWords()
+    {
+        // Round 4: radii a hundred-millionth, a ten-millionth and a millionth short of using an edge up, and exactly, at one
+        // corner and at all, of closed and open wires and a rectangle with a short side: each builds with every edge at least
+        // the tolerance and a valid wire, or fails never calling the radius too small unless it names one that builds
+        var square = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
+        var open = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)]).SingleWire();
+        var rectangle = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 2, 0), new Point3D(0, 2, 0)], close: true).SingleWire();
+        Vertex At(Wire w, double x, double y) => w.Vertices().OrderByDistanceTo(new Point3D(x, y, 0))[0];
+        var cases = new (string Name, Wire Wire, Vertex[] Corners, double Uses)[]
+        {
+            ("closed square, one corner", square, [At(square, 10, 0)], 10),
+            ("closed square, all corners", square, [.. square.Vertices()], 5),
+            ("open square, one corner", open, [At(open, 10, 0)], 10),
+            ("open square, both corners", open, [At(open, 10, 0), At(open, 10, 10)], 5),
+            ("rectangle, a short side's corners", rectangle, [At(rectangle, 10, 0), At(rectangle, 10, 2)], 1),
+            ("rectangle, all corners", rectangle, [.. rectangle.Vertices()], 1),
+            ("rectangle, one corner, its short side", rectangle, [At(rectangle, 10, 0)], 2),
+        };
+        var named = new System.Text.RegularExpressions.Regex(@"a radius of ([0-9.E+-]+) was shown to build there\.$");
+        var wrong = new List<string>();
+        var table = new System.Text.StringBuilder("| case | 1 − 1e-8 | 1 − 1e-7 | 1 − 1e-6 | exactly |\n|---|---|---|---|---|\n");
+        foreach (var (name, wire, corners, uses) in cases)
+        {
+            var row = new List<string>();
+            foreach (var radius in new[] { uses * (1 - 1e-8), uses * (1 - 1e-7), uses * (1 - 1e-6), uses })
+            {
+                try
+                {
+                    var made = wire.Fillet2D(radius, corners);
+                    if (!made.IsValid || made.Edges().Any(e => e.Length < Constants.Tolerance))
+                        wrong.Add($"{name} {radius}: built wrong");
+                    row.Add("builds");
+                }
+                catch (ModelingException e)
+                {
+                    var message = e.Error.Message;
+                    row.Add(message.Contains("all but use", StringComparison.Ordinal) ? "all but used up"
+                            : message.Contains("too small", StringComparison.Ordinal) ? "too small" : "other");
+                    if (message.Contains("too small", StringComparison.Ordinal))
+                    {
+                        if (named.Match(message) is not { Success: true } m)
+                            wrong.Add($"{name} {radius}: too small, naming nothing: {message}");
+                        else
+                            try { wire.Fillet2D(double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), corners); }
+                            catch (ModelingException again) { wrong.Add($"{name} {radius}: named {m.Groups[1].Value}, which fails: {again.Error.Message}"); }
+                    }
+                    if (row[^1] == "other")
+                        output.WriteLine($"{name} {radius}: {message}");
+                }
+            }
+            table.Append($"| {name} | {string.Join(" | ", row)} |\n");
+        }
+        output.WriteLine(table.ToString());
+        foreach (var w in wrong)
+            output.WriteLine(w);
+        if (Environment.GetEnvironmentVariable("KERF_SWEEP_TABLE") is { Length: > 0 } path)
+            File.WriteAllText(path + ".modeling-near.md", table + "\n" + string.Join("\n", wrong));
         Assert.Empty(wrong);
     }
 }

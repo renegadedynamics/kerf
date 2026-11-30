@@ -33,7 +33,7 @@ public static partial class WireExtensions
                 if ((current.Point - local.Point).Magnitude > Constants.Tolerance)
                     throw new ArgumentException($"There is no vertex of the wire at {Formatting.Point(vertex.Point)}, so there's no corner there to fillet.");
                 var beforeCorner = filleted;
-                filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point);
+                filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point, plane.FromLocalCoords);
                 if (!filleted.IsEqual(beforeCorner))
                     record = record.Merge(filleted.History);
             }
@@ -76,9 +76,9 @@ internal static class WireFillet
     /// <summary>
     /// The wire with its corner at <paramref name="vertex"/> filleted; <paramref name="at"/> is where the corner is in the
     /// caller's coordinates, which the wire, moved onto the XY plane to be filleted, no longer has (the vertex's own
-    /// point by default).
+    /// point by default), and <paramref name="toCaller"/> takes the wire's points there, for the messages.
     /// </summary>
-    internal static Wire FilletCorner(Wire wire, Vertex vertex, double radius, Point3D? at = null)
+    internal static Wire FilletCorner(Wire wire, Vertex vertex, double radius, Point3D? at = null, Func<Point3D, Point3D>? toCaller = null)
     {
         var where = Formatting.Point(at ?? vertex.Point);
         // A closed edge (a circle, a whole ellipse, a closed spline) meets only itself at its seam: where it runs on
@@ -94,36 +94,78 @@ internal static class WireFillet
                                                   $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: "
                                                   + "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
                                                   + "(a fillet already made at an edge's other end leaves less of it).");
-        // Too small is judged on what was built, not predicted (kernel decision 12304, round 3): an arc shorter than the
-        // tolerance, or pieces so near the corner that their ends fall within the tolerance of the wrong neighbours and
-        // don't join, is a radius too small only where a larger one is then shown to build
+        // What was built is judged as the kernel's 2D fillet judges it (kernel decision 12304, rounds 3 and 4): every edge it
+        // makes or trims at least the tolerance long, its pieces joined, a closed wire still closed. A piece of an edge left
+        // shorter than the tolerance is the radius all but using that edge up, said as that; the rest name a larger radius
+        // where one is shown to build, and only then call the radius too small
         var built = Built(wire, corner, solution);
         if (built.Result is { } result)
             return result;
-        // A closed wire left open is said as it is, not why: it is met where fillets at an edge's two ends nearly meet
-        // (a 10 square's corners at 4.9999999), and at a radius too small (a right angle's at 1e-6); a larger radius shown
-        // to build is named either way
         var tolerance = Formatting.Number(Constants.Tolerance);
+        if (built.Sliver is { } sliver)
+        {
+            var (from, to) = (Formatting.Point(Caller(sliver.Edge.FirstVertex.Point)), Formatting.Point(Caller(sliver.Edge.LastVertex.Point)));
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: it would leave only "
+                + $"{sliver.Left.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} of the edge from {from} to {to}, shorter than the "
+                + $"tolerance of {tolerance}, as the radius all but uses that edge up. A radius that uses the edge up exactly, or leaves more of it, may build.");
+        }
+        // Pieces that don't join, or a closed wire left open, where an end of the arc falls within the tolerance of another
+        // vertex of the wire: the radius all but uses up the edge to that vertex (a 10 square's corner at 9.99999999, or
+        // all four at 4.9999999, where 5 builds), said as that, naming the edge, never as too small
+        if (built.ShortArc is null && NearEnd(corner, solution) is { } near)
+        {
+            var edge = near.Edge is { } e
+                ? $"the edge from {Formatting.Point(Caller(e.FirstVertex.Point))} to {Formatting.Point(Caller(e.LastVertex.Point))}"
+                : "the edge between them";
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: an end of its arc falls "
+                + $"{near.End.DistanceTo(near.Vertex).ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} from the vertex at "
+                + $"{Formatting.Point(Caller(near.Vertex))}, within the tolerance of {tolerance}, so {edge} is all but used up and the pieces don't join. "
+                + "A radius that uses the edge up exactly, or leaves more of it, may build.");
+        }
         var why = built.ShortArc is { } length
             ? $"its arc would be {length.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} long, shorter than the tolerance of {tolerance}"
             : built.Unclosed
                 ? $"the wire was closed, and with the fillet it no longer would be, its pieces not joining all round within the tolerance of {tolerance}"
-                : $"so small a fillet's ends lie too near the corner for its pieces to be joined, within the tolerance of {tolerance}";
-        throw TooSmall(wire, corner, radius, where, why);
+                : $"its ends fall within the tolerance of {tolerance} of another vertex, so its pieces don't join";
+        throw Unbuilt(wire, corner, radius, where, why);
+
+        Point3D Caller(Point3D local) => toCaller is null ? local : toCaller(local);
     }
 
     /// <summary>
     /// The wire with the fillet of <paramref name="solution"/>, or why not: its arc shorter than the tolerance
-    /// (<c>ShortArc</c>, its length), its pieces not joining (no result), or a closed wire left open (<c>Unclosed</c>).
+    /// (<c>ShortArc</c>, its length), a trimmed edge shorter than it (<c>Sliver</c>, the edge as it was and what's left),
+    /// its pieces not joining (none of these), or a closed wire left open (<c>Unclosed</c>).
     /// </summary>
-    private static (Wire? Result, double? ShortArc, bool Unclosed) Built(Wire wire, Corner corner, Solution solution)
+    private static (Wire? Result, double? ShortArc, (Edge Edge, double Left)? Sliver, bool Unclosed) Built(Wire wire, Corner corner, Solution solution)
     {
         var arc = solution.FilletEdge.Length;
         if (arc < Constants.Tolerance)
-            return (null, arc, false);
+            return (null, arc, null, false);
+        for (var i = 0; i < solution.TrimmedEdges.Count; i++)
+            if (solution.TrimmedEdges[i] is { } trimmed && trimmed.Length < Constants.Tolerance)
+                return (null, null, (corner.ConnectedEdges[i], trimmed.Length), false);
         if (Splice(corner, solution) is not { } result)
-            return (null, null, false);
-        return !wire.IsClosed || result.IsClosed ? (result, null, false) : (null, null, true);
+            return (null, null, null, false);
+        return !wire.IsClosed || result.IsClosed ? (result, null, null, false) : (null, null, null, true);
+    }
+
+    /// <summary>
+    /// An end of the fillet's arc within the tolerance of a vertex of the wire other than the corner, the vertex, and the
+    /// edge at the corner running to it if there is one; null where there is none.
+    /// </summary>
+    private static (Point3D End, Point3D Vertex, Edge? Edge)? NearEnd(Corner corner, Solution solution)
+    {
+        foreach (var end in solution.FilletEdge.Vertices())
+            foreach (var v in corner.Wire.Vertices())
+                if (!v.IsSame(corner.Vertex) && end.Point.DistanceTo(v.Point) < Constants.Tolerance)
+                {
+                    Edge? edge = corner.ConnectedEdges.FirstOrDefault(e => e.Vertices().Any(w => w.IsSame(v)));
+                    return (end.Point, v.Point, edge is { IsNull: false } found ? found : null);
+                }
+        return null;
     }
 
     /// <summary>The corner at <paramref name="vertex"/>; <paramref name="at"/>, where it is in the caller's coordinates
@@ -151,13 +193,14 @@ internal static class WireFillet
     private static readonly DiagnosticCode DisconnectedWire = new("construction.disconnected-wire");
 
     /// <summary>
-    /// The failure of a radius the fillet couldn't be built with: the reason (its arc shorter than the tolerance, its pieces
-    /// not joining, or a closed wire left open), and a radius shown to build there, tried from twice the radius (from the tolerance, for one far below it)
-    /// up by doubling, sixteen times at most and no further than a radius too large for the corner. How small a radius the
-    /// wire fillet can make depends on the corner (on a square's 1.1e-6 built and 1e-6 didn't; at 15 degrees 1e-5 built and
-    /// 5e-6 didn't), so the radius named is one that was built, not a rule, and not said to be the least.
+    /// The failure of a radius the fillet couldn't be built with, saying why (its arc shorter than the tolerance, its pieces
+    /// not joining, or a closed wire left open), and, where a larger radius is shown to build there, that the radius is
+    /// too small, naming it. Larger radii are tried from twice the radius (from the tolerance, for one far below it) up by
+    /// doubling, sixteen times at most and no further than a radius too large for the corner. How small a radius builds
+    /// depends on the corner (on a square's 1.1e-6 built and 1e-6 didn't; at 15 degrees 1e-5 built and 5e-6 didn't), so
+    /// the radius named is one that was built, not a rule, and not said to be the least.
     /// </summary>
-    private static ModelingException TooSmall(Wire wire, Corner corner, double radius, string where, string why)
+    private static ModelingException Unbuilt(Wire wire, Corner corner, double radius, string where, string why)
     {
         var tried = Math.Max(2 * radius, Constants.Tolerance);
         for (var tries = 0; tries < 16; tries++, tried *= 2)
@@ -166,8 +209,8 @@ internal static class WireFillet
                 break;
             if (Built(wire, corner, solution).Result is not null)
                 return Failures.Expected(ModelingDiagnostics.FilletFailed,
-                    $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: {why}. "
-                    + $"A radius of {Formatting.Number(tried)} was shown to build there.");
+                    $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: {why}. The radius is too small for this "
+                    + $"corner: a radius of {Formatting.Number(tried)} was shown to build there.");
         }
         return Failures.Expected(ModelingDiagnostics.FilletFailed,
             $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: {why}, and no larger radius tried built there.");
