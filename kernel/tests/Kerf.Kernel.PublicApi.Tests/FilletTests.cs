@@ -168,8 +168,8 @@ public class FilletTests
         Face square = Face.FromWire(ConstructionTests.Square(10, z: 3)).Value;
         Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 3), 1e-9));
         Result<Built<Face>> made = square.Fillet2D([corner], 50);
-        SaysWhy(made, "fillet.computation-error", "A fillet of radius 50 doesn't fit the corner at (10, 0, 3): nothing of that size touches both of its "
-                + "edges within their lengths, so the size is too large for them (a fillet or chamfer already made at an edge's other end leaves less of it).");
+        SaysWhy(made, "fillet.computation-error", "A fillet of radius 50 doesn't fit the corner at (10, 0, 3): no arc of that radius was found touching "
+                + "both of its edges within their lengths, so the radius may be too large for them (a fillet or chamfer already made at an edge's other end leaves less of it).");
         Assert.True(made.Error!.Shapes[0].IsSame(corner));
     }
 
@@ -215,5 +215,43 @@ public class FilletTests
         Face side = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is CylindricalSurface);
         SaysWhy(side.Fillet2D([side.AllVertices()[0]], 1), "fillet.not-planar", "The face isn't planar, and a 2D fillet or chamfer rounds or cuts corners "
                 + "only within a plane, so a fillet of radius 1 can't be made on it. A solid's edges are filleted or chamfered in 3D.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_at_a_discs_seam_says_there_is_no_corner()
+    {
+        // A cylinder's end has one edge, its circle, closed at one vertex: ChFi2d found no arc there, and the message said
+        // the radius was too large (K-39, round 2)
+        Solid cylinder = Solid.Cylinder(5, 10).Value;
+        Face disc = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is PlaneSurface && f.AllVertices()[0].Point.Z > 5);
+        SaysWhy(disc.Fillet2D([disc.AllVertices()[0]], 1), "fillet.connexion-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
+                + "where the edge meets itself, not a corner between two of its edges, so a fillet of radius 1 can't be made there.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_or_chamfer_too_small_to_build_says_the_least_the_corner_takes()
+    {
+        // On a square's corner a radius of 1e-9 failed with "command not done", and one of 1e-12 was built with an arc shorter
+        // than the tolerance; a chamfer of 1e-10 made an invalid face (decision 12304)
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        Result<Built<Face>> tiny = square.Fillet2D([corner], 1e-9);
+        SaysWhy(tiny, "fillet.too-small", "A fillet of radius 1E-09 is too small for the corner at (10, 0, 0): its ends would lie 1E-09 from the corner, "
+                + "nearer than the kernel's tolerance of 1E-07 can tell apart from it. The smallest radius this corner takes is 1E-07.");
+        Assert.Equal(FilletOperations.TooSmall, square.Fillet2D([corner], 1e-12).Error!.Code);
+        Assert.True(square.Fillet2D([corner], 1e-7).IsSuccess);
+        SaysWhy(square.Chamfer2D([corner], 1e-10), "fillet.too-small", "A chamfer of 1E-10 is too small: its end would lie nearer the corner than the "
+                + "kernel's tolerance of 1E-07 can tell apart from it. The smallest distance a chamfer takes is 1E-07.");
+        Assert.True(square.Chamfer2D([corner], 1e-7).IsSuccess);
+
+        // A corner of 168.7 degrees: the arc touches its edges a tenth of the radius from it, so it takes ten times as much,
+        // and a radius of 5e-7 failed with "command not done"
+        Face obtuse = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(-5, 1, 0)], closed: true).Value).Value;
+        Vertex wide = obtuse.AllVertices().First(static v => v.Point.DistanceTo(Point3D.Origin) < 1e-9);
+        double least = 1e-7 / Math.Tan(Math.Atan(0.2) / 2);
+        Result<Built<Face>> under = obtuse.Fillet2D([wide], 5e-7);
+        Assert.Equal(FilletOperations.TooSmall, under.Error!.Code);
+        Assert.EndsWith("The smallest radius this corner takes is 1.01E-06.", under.Error.Message, StringComparison.Ordinal);
+        Assert.True(obtuse.Fillet2D([wide], least * 1.0001).IsSuccess);
     }
 }

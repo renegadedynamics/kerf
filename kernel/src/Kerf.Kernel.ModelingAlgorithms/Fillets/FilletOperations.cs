@@ -146,6 +146,14 @@ public static class FilletOperations
     public static DiagnosticCode TooLarge { get; } = new("fillet.too-large");
 
     /// <summary>
+    /// A 2D fillet's radius or chamfer's distance is too small for the kernel to build: the fillet's or chamfer's ends would
+    /// lie nearer the corner than <see cref="Tolerances.Confusion"/> (1e-7) can tell apart from it, where OCCT failed
+    /// with "command not done", or built a face whose new edge is shorter than the tolerance, or an invalid one:
+    /// <c>fillet.too-small</c>, with the corner. The message gives the smallest size that corner takes (decision 12304).
+    /// </summary>
+    public static DiagnosticCode TooSmall { get; } = new("fillet.too-small");
+
+    /// <summary>
     /// The result passes the validity check with two of its edges crossing, so the fillet or chamfer's surfaces run through
     /// each other (OCCT #1570; decision 2123): <c>fillet.self-intersecting</c>. The failure carries the result and names the
     /// edges; the message says where they cross.
@@ -779,6 +787,14 @@ public static class FilletOperations
             MakerOutcome.Positive(radius, nameof(radius));
             Vertex[] corners = Corners(face, vertices);
             Face f = face;
+            if (Seam(f, corners, Asked("fillet", radius, null)) is { } seam)
+            {
+                return Result<Built<Face>>.Failure(seam);
+            }
+            if (FilletTooSmall(f, corners, radius) is { } tooSmall)
+            {
+                return Result<Built<Face>>.Failure(tooSmall);
+            }
             return Planar(f, corners, (maker, v) => maker.AddFillet(v, radius), checkResult, Asked("fillet", radius, null));
         }
 
@@ -792,6 +808,10 @@ public static class FilletOperations
             MakerOutcome.Positive(second, nameof(distance2));
             Vertex[] corners = Corners(face, vertices);
             Face f = face;
+            if (ChamferTooSmall(distance, second, corners[0]) is { } tooSmall)
+            {
+                return Result<Built<Face>>.Failure(tooSmall);
+            }
             (Edge, Edge)[] pairs = [.. corners.Select(v => EdgesAt(f, v))];
             if (ChamfersTooLong(pairs, distance, second) is { } tooLong)
             {
@@ -820,6 +840,10 @@ public static class FilletOperations
             MakerOutcome.NotNull(face, nameof(face));
             (Edge, Edge)[] pairs = [.. corners];
             Vertex[] vertices = [.. pairs.Select(static p => CommonVertex(p.Item1, p.Item2))];
+            if (vertices.Length > 0 && ChamferTooSmall(distance, second, vertices[0]) is { } tooSmall)
+            {
+                return Result<Built<Face>>.Failure(tooSmall);
+            }
             if (ChamfersTooLong(pairs, distance, second) is { } tooLong)
             {
                 return Result<Built<Face>>.Failure(tooLong);
@@ -872,6 +896,89 @@ public static class FilletOperations
         }
 
         return null;
+    }
+
+    // A vertex on one edge of the face only is the seam of a closed edge (a disc's circle), not a corner: ChFi2d found no
+    // arc there and said ComputationError, which read as a radius too large. Refused as the vertex that isn't a corner it
+    // is, under ChFi2d's own code for that; the 2D operations fail rather than skip a vertex, as their history maps each
+    // vertex given to its new edge (decision 12304)
+    private static Diagnostic? Seam(Face face, Vertex[] corners, string asked)
+    {
+        foreach (Vertex v in corners)
+        {
+            Edge[] at = [.. face.AllEdges().Where(e => e.AllVertices().Any(w => w.IsSame(v)))];
+            if (at.Length == 1)
+            {
+                return Diagnostic.Error(new DiagnosticCode("fillet.connexion-error"),
+                    $"The vertex at {Where(v.Point)} is the seam of a closed edge of the face, where the edge meets itself, not a corner between "
+                    + $"two of its edges, so {asked} can't be made there.").WithShapes([v]);
+            }
+        }
+        return null;
+    }
+
+    // Below the tolerance the kernel can't make a fillet's edges: OCCT's builder failed ("command not done") with the
+    // arc's ends nearer the corner than Confusion, and with them far nearer it made a face whose new edge is shorter than
+    // the tolerance (a radius of 1e-12 on a square's corner, five edges, and passed). Where the two edges leave the corner
+    // at an angle θ, an arc of radius r touches them r / tan(θ/2) from it, exactly for lines and to first order for arcs, so
+    // a corner takes no radius below Confusion·tan(θ/2): on a square's corner 1e-7, which builds, and on one of 168.7
+    // degrees about 1e-6, which builds where 5e-7 failed (decision 12304)
+    private static Diagnostic? FilletTooSmall(Face face, Vertex[] corners, double radius)
+    {
+        double tolerance = Precision.Confusion();
+        foreach (Vertex v in corners)
+        {
+            Edge[] at = [.. face.AllEdges().Where(e => e.AllVertices().Any(w => w.IsSame(v)))];
+            if (at.Length != 2 || Away(at[0], v) is not { } a || Away(at[1], v) is not { } b)
+            {
+                continue;
+            }
+            double angle = a.AngleTo(b);
+            // Tangent edges have no corner, and ChFi2d says so; anything nearer straight than this has no small limit to give
+            if (angle >= Math.PI - 1e-9)
+            {
+                continue;
+            }
+            double reach = radius / Math.Tan(angle / 2);
+            if (reach < tolerance)
+            {
+                double least = tolerance * Math.Tan(angle / 2);
+                string message = string.Create(CultureInfo.InvariantCulture,
+                    $"A fillet of radius {radius:G6} is too small for the corner at {Where(v.Point)}: its ends would lie {reach:G3} from the corner, nearer "
+                    + $"than the kernel's tolerance of {tolerance:G3} can tell apart from it. The smallest radius this corner takes is {least:G3}.");
+                return Diagnostic.Error(TooSmall, message).WithShapes([v]);
+            }
+        }
+        return null;
+    }
+
+    // An edge's direction leaving the vertex, from its curve's end there; null where it has no curve or is degenerate
+    private static Vector3D? Away(Edge edge, Vertex vertex)
+    {
+        if (!edge.TryGetCurve(out Curve3D? curve, out Interval range))
+        {
+            return null;
+        }
+        CurveDerivatives start = curve.Derivatives(range.Min, 1), end = curve.Derivatives(range.Max, 1);
+        Point3D p = vertex.Point;
+        Vector3D away = start.Point.DistanceTo(p) <= end.Point.DistanceTo(p) ? start.D1 : -end.D1;
+        return away.Magnitude > Precision.Confusion() ? away : null;
+    }
+
+    // A chamfer's distances are along its edges: one below the tolerance can't be told apart from the corner (a chamfer
+    // of 1e-10 on a square's corner made an invalid face, one of 1e-12 a face with a new edge shorter than the tolerance)
+    private static Diagnostic? ChamferTooSmall(double distance, double second, Vertex corner)
+    {
+        double tolerance = Precision.Confusion();
+        double least = Math.Min(distance, second);
+        if (least >= tolerance)
+        {
+            return null;
+        }
+        string message = string.Create(CultureInfo.InvariantCulture,
+            $"A chamfer of {least:G6} is too small: its end would lie nearer the corner than the kernel's tolerance of {tolerance:G3} can tell apart from it. "
+            + $"The smallest distance a chamfer takes is {tolerance:G3}.");
+        return Diagnostic.Error(TooSmall, message).WithShapes([corner]);
     }
 
     // What was asked, for the messages: "a fillet of radius 2", "a chamfer of 1", "a chamfer of 1 and 2"
@@ -938,12 +1045,15 @@ public static class FilletOperations
     private static Diagnostic Planar(ConstructionError status, Vertex? corner, string asked)
     {
         string at = corner is { } v ? " at " + Where(v.Point) : "";
+        bool fillet = asked.StartsWith("a fillet", StringComparison.Ordinal);
         string message = status switch
         {
             ConstructionError.NotPlanar => $"The face isn't planar, and a 2D fillet or chamfer rounds or cuts corners only within a plane, so {asked} can't be made on it. A solid's edges are filleted or chamfered in 3D.",
             ConstructionError.NoFace => $"There is no face to make {asked} on.",
-            ConstructionError.ComputationError => $"{Capital(asked)} doesn't fit the corner{at}: nothing of that size touches both of its edges within their lengths, so the size is too large for them (a fillet or chamfer already made at an edge's other end leaves less of it).",
-            ConstructionError.ConnexionError => $"The vertex{at} isn't a corner of the face between two of its edges, so {asked} can't be made there. A corner given twice is refused this way: the first {(asked.StartsWith("a fillet", StringComparison.Ordinal) ? "fillet" : "chamfer")} has already replaced it.",
+            ConstructionError.ComputationError => fillet
+                ? $"{Capital(asked)} doesn't fit the corner{at}: no arc of that radius was found touching both of its edges within their lengths, so the radius may be too large for them (a fillet or chamfer already made at an edge's other end leaves less of it)."
+                : $"{Capital(asked)} couldn't be built at the corner{at}: its ends couldn't both be placed on the edges there, so the distance may be too long for them (a fillet or chamfer already made at an edge's other end leaves less of it).",
+            ConstructionError.ConnexionError => $"The vertex{at} isn't a corner of the face between two of its edges, so {asked} can't be made there. A corner given twice is refused this way: the first {(fillet ? "fillet" : "chamfer")} has already replaced it.",
             ConstructionError.TangencyError => $"The edges at the corner{at} meet smoothly, tangent to each other, so there is no corner there for {asked} to take off.",
             ConstructionError.NotAuthorized => $"{Capital(asked)} can't be made at the corner{at}: a 2D fillet or chamfer joins only straight lines and circular arcs, and not one it has made itself, but an edge there is another kind of curve, or a fillet or chamfer already.",
             _ => $"{Capital(asked)} couldn't be built at the corner{at}.",

@@ -2089,6 +2089,7 @@ public static class Kerf.Fillets.FilletOperations
   public static DiagnosticCode TangentEnd { get; }
   public static DiagnosticCode TimeLimit { get; }
   public static DiagnosticCode TooLarge { get; }
+  public static DiagnosticCode TooSmall { get; }
   public static Result<Built<Face>> Chamfer2D(this Face face, IEnumerable<(Edge First, Edge Second)> corners, double distance, double? distance2 = default, bool checkResult = true)
   public static Result<Built<Face>> Chamfer2D(this Face face, IEnumerable<Vertex> vertices, double distance, double? distance2 = default, bool checkResult = true)
   public static Result<Built<Face>> Fillet2D(this Face face, IEnumerable<Vertex> vertices, double radius, bool checkResult = true)
