@@ -273,4 +273,59 @@ public class SweepThroughSectionsTests
         // 50 steps don't land on the waves' peaks, but see them well past any tolerance
         Assert.InRange(largest, 0.5e-3, 1.01e-3);
     }
+
+    [Fact]
+    public void A_face_is_taken_as_its_parameter_box_only_where_that_is_proved()
+    {
+        // A unit square in the plane z = 0 whose left side is a zigzag, x = 0 at every eighth of its parameter and 0.05 at
+        // each sixteenth between: nine samples of each edge's curve on the surface, which decided whether a face was the
+        // whole of its parameter box, saw it only at x = 0 and took the face as the box, so a point in a tooth of the zigzag,
+        // off the face, was measured nought from it (decision 12201)
+        const double h = 0.05;
+        Point3D[] teeth = [.. Enumerable.Range(0, 17).Select(i => P(i % 2 == 1 ? h : 0, 1 - i / 16.0))];
+        double[] knots = [.. Enumerable.Range(0, 17).Select(i => i / 16.0)];
+        int[] multiplicities = [.. Enumerable.Range(0, 17).Select(i => i == 0 || i == 16 ? 2 : 1)];
+        var zigzag = new global::Kerf.Geometry.BSplineCurve3D(teeth, knots, multiplicities, 1);
+        Shape square = global::Kerf.Construction.ShapeFactory.FromPlane(new global::Kerf.Geometry.Plane3D(),
+            global::Kerf.Construction.ShapeFactory.FromEdges([
+                global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(1, 0)).Value,
+                global::Kerf.Construction.ShapeFactory.Line(P(1, 0), P(1, 1)).Value,
+                global::Kerf.Construction.ShapeFactory.Line(P(1, 1), P(0, 1)).Value,
+                global::Kerf.Construction.ShapeFactory.FromCurve(zigzag).Value]).Value).Value;
+        Assert.False(global::Kerf.Construction.SectionDeviation.CoversItsBox(square.Faces()[0]));
+        // Halfway into the second tooth, level with its tip: nearest the tooth's sides, (h/32)/√(h² + 1/256) from each
+        Point3D inTooth = P(h / 2, 1 - 1 / 16.0);
+        double expected = h / 32 / Math.Sqrt(h * h + 1 / 256.0);
+        var (largest, section) = global::Kerf.Construction.SectionDeviation.Measure(square, [global::Kerf.Construction.ShapeFactory.At(inTooth)]);
+        Assert.Equal(0, section);
+        Assert.True(Math.Abs(largest - expected) <= 1e-9, $"measured {largest:G6}, {expected:G6} from the face");
+    }
+
+    [Fact]
+    public void A_sweeps_sides_are_taken_as_their_parameter_boxes()
+    {
+        // The proof that a face is its whole box must still find a sweep's sides, or the measure asks the classifier of each
+        // and costs many times what it did (decision 11801's star sweep); the caps aren't
+        var line = HandleLine();
+        var handle = (Part)Sweep(HandleSections(line), line, new SweepOptions { Multisection = true }).Value;
+        var faces = handle.Faces().ToList();
+        int whole = faces.Count(f => global::Kerf.Construction.SectionDeviation.CoversItsBox(f));
+        Assert.Equal(faces.Count - 2, whole);
+    }
+
+    [Fact]
+    public void A_fault_set_inside_another_puts_the_outer_one_back()
+    {
+        // The test seam restores what was set before it, not nothing, so a use inside another leaves the outer in force
+        var line = HandleLine();
+        Shape swept = Sweep(line.LocationAt(0) * new Circle(1), line).Value;
+        Shape[] sections = [line.LocationAt(0) * new Circle(1)];
+        using (global::Kerf.Construction.SectionDeviation.FailWith(new InvalidOperationException("outer")))
+        {
+            using (global::Kerf.Construction.SectionDeviation.FailWith(new InvalidOperationException("inner")))
+                Assert.Equal("inner", Assert.Throws<InvalidOperationException>(() => global::Kerf.Construction.SectionDeviation.Measure(swept, sections)).Message);
+            Assert.Equal("outer", Assert.Throws<InvalidOperationException>(() => global::Kerf.Construction.SectionDeviation.Measure(swept, sections)).Message);
+        }
+        Assert.Equal(0, global::Kerf.Construction.SectionDeviation.Measure(swept, sections).Section);
+    }
 }
