@@ -186,6 +186,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `construction.point-with-infinite-parameter` | `BRepBuilderAPI_EdgeError::BRepBuilderAPI_PointWithInfiniteParameter` | An end point was given at an infinite parameter. |
 | `construction.point-and-parameter-differ` | `BRepBuilderAPI_EdgeError::BRepBuilderAPI_DifferentsPointAndParameter` | An end point isn't at the curve's point for its parameter. |
 | `construction.line-through-identical-points` | `BRepBuilderAPI_EdgeError::BRepBuilderAPI_LineThroughIdenticPoints` | A line can't pass through two identical points. |
+| `construction.piece-too-short` | none (Kerf's; decision 12001) | The piece of the curve asked for spans less of its parameter than the kernel resolves: a piece that short of a periodic curve can't be told from the whole curve. |
 | `construction.empty-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_EmptyWire` | The wire has no edges. |
 | `construction.disconnected-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_DisconnectedWire` | An edge isn't connected to the rest of the wire. |
 | `construction.non-manifold-wire` | `BRepBuilderAPI_WireError::BRepBuilderAPI_NonManifoldWire` | The edges branch: more than two meet at a vertex. |
@@ -193,6 +194,7 @@ A status that says the work was done gives no diagnostic; each other value is an
 | `construction.not-planar` | `BRepBuilderAPI_FaceError::BRepBuilderAPI_NotPlanar` | The wire isn't planar, so no plane holds it. |
 | `construction.curve-projection-failed` | `BRepBuilderAPI_FaceError::BRepBuilderAPI_CurveProjectionFailed` | An edge's curve couldn't be projected onto the surface. |
 | `construction.parameters-out-of-range` | `BRepBuilderAPI_FaceError::BRepBuilderAPI_ParametersOutOfRange` | The parameters are outside the surface's range. |
+| `construction.piece-too-short` | none (Kerf's; decision 12001) | The piece of the surface asked for spans less of a periodic parameter than the kernel resolves: a piece that narrow can't be told from the whole period. |
 | `construction.empty-shell` | `BRepBuilderAPI_ShellError::BRepBuilderAPI_EmptyShell` | The shell has no faces. |
 | `construction.disconnected-shell` | `BRepBuilderAPI_ShellError::BRepBuilderAPI_DisconnectedShell` | A face isn't connected to the rest of the shell. |
 | `construction.shell-parameters-out-of-range` | `BRepBuilderAPI_ShellError::BRepBuilderAPI_ShellParametersOutOfRange` | The parameters are outside the surface's range. |
@@ -323,6 +325,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `geometry.intersection-failed` | `Intersect` | The intersection couldn't be computed |
 | `geometry.curve-in-surface`, `geometry.curves-overlap` | `Intersect` (warnings) | A stretch in common, which isn't a point |
 | `construction.failed` | `Primitives`, `ShapeFactory` | A primitive or shape the engine couldn't build, with no status |
+| `construction.piece-too-short` | `Step.Read` (warning) | An edge of the file spans less of its periodic curve's parameter than the kernel resolves; the model holds it as the file gives it (decision 12001) |
 | `construction.curves-apart` | `Edge.FromCurves` | A curve on a surface strays from the edge's curve past its tolerance; value `largest` |
 | `construction.degenerate-polygon` | `Wire.Polygon` | The points coincide |
 | `construction.sweep-failed` | `Sweeps` | A sweep failed with no status |

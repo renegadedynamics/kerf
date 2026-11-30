@@ -160,14 +160,27 @@ public static partial class Operations
     /// </summary>
     // Whether the arc and a neighbour (cut back, or whole where the arc ends at its far vertex) meet at an end of the
     // arc with one tangent: the angle within the modelling tolerance over the arc's radius, what moving the arc's end by
-    // the tolerance turns it by
-    private static bool TouchesAtEnd(Edge arc, Edge neighbour)
+    // the tolerance turns it by. The size of the cross product is the sine of the angle, which is as small for tangents
+    // pointing opposite ways, so the way the arc leaves its end is checked too: along the neighbour towards the corner it
+    // shares with the edge rounded, where the round takes the corner's place, and away from it hollowed, where the arc
+    // turns back along the neighbour at a cusp. The other way round it would double back on the neighbour, or bulge
+    // where it should hollow, with every tangent line right
+    internal static bool TouchesAtEnd(Edge arc, Edge neighbour, Point3D corner, bool invert)
     {
         var end = new[] { arc.PositionAt(0), arc.PositionAt(1) }.MinBy(p => neighbour.DistanceTo(p));
         if (neighbour.DistanceTo(end) > Constants.Tolerance)
             return false;
-        double angle = arc.TangentAt(end).Crossed(neighbour.TangentAt(end)).Magnitude;
-        return angle <= 2 * Constants.Tolerance / arc.Radius!.Value + 1e-12;
+        var along = neighbour.TangentAt(end);
+        double angle = arc.TangentAt(end).Crossed(along).Magnitude;
+        if (angle > 2 * Constants.Tolerance / arc.Radius!.Value + 1e-12)
+            return false;
+        bool atStart = arc.PositionAt(0).DistanceTo(end) <= arc.PositionAt(1).DistanceTo(end);
+        var leaving = atStart ? arc.TangentAt(0) : -arc.TangentAt(1);
+        // The neighbour's tangent runs from its start to its end: towards the corner where the corner is its start
+        bool cornerAtStart = neighbour.PositionAt(0).DistanceTo(corner) <= neighbour.PositionAt(1).DistanceTo(corner);
+        var towardsCorner = cornerAtStart ? -along : along;
+        double dot = leaving.Dot(towardsCorner);
+        return invert ? dot < 0 : dot > 0;
     }
 
     // Where a neighbour's piece left beyond the round is short, the likely reason a face couldn't be made with it, as words
@@ -182,6 +195,16 @@ public static partial class Operations
             $": the piece of a neighbour left beyond the round, {shortest[0].Length:G3} long (spanning {shortest[0].Span:G3} of its curve's parameter), is too short for the kernel to keep in a face");
     }
 
+    // Whether the rounded face lies within the original: its boundary does, each edge at 65 points within ten times the
+    // tolerance of the original face (the holes are the original's, and those the round would cut away are refused before).
+    // A backstop behind the exact checks before it, the arc clear of the face's other edges and the holes kept: on its own
+    // it would miss a crossing less than ten times the tolerance deep, or one between its points.
+    // A boolean subtraction of the two, which this was, is noise at large radii: with sides of radius 1e6 and pieces
+    // spanning 1.01e-9 and 1.02e-9 of them, and of radius 1e5 and 1.3e-9, it gave the whole face as outside (decision
+    // 11701, round 6)
+    private static bool BoundaryWithin(Face rounded, Face original) =>
+        rounded.Edges().All(e => Enumerable.Range(0, 65).All(i => original.IsInside(e.PositionAt(i / 64.0), 10 * Constants.Tolerance)));
+
     private static void CheckRounded(Face original, Face rounded, FullRoundCircle.Found circle, bool invert, Edge middle)
     {
         string? why = null;
@@ -190,15 +213,15 @@ public static partial class Operations
             why = "isn't valid";
         else if (!(rounded.Area > slack))
             why = "is empty";
-        else if (TopoUtil.Area(ShapeAlgebra.SubtractFromCompound(rounded, 2, [original])) > slack)
+        else if (!BoundaryWithin(rounded, original))
             why = "reaches outside the original face";
         else if (invert && TopoUtil.Area(ShapeAlgebra.CommonOfCompound(rounded, [Face.Make(Wire.MakeCircle(circle.Radius, new Plane(circle.Centre, null, original.NormalAt())))])) > slack)
             why = "reaches into the circle it is hollowed by";
         else if (Math.Abs(circle.Arc.Radius!.Value - circle.Radius) > Constants.Tolerance)
             why = "has an arc of another radius than the circle's";
-        else if (circle.Kept.Any(k => !TouchesAtEnd(circle.Arc, k.Original)))
+        else if (circle.Kept.Any(k => !TouchesAtEnd(circle.Arc, k.Original, VertexExtensions.CommonVertex(middle, k.Original).Point, invert)))
             // Every neighbour, cut back or replaced whole (the arc then at its far vertex), must leave the arc's end along
-            // the arc's own direction: the arc is never bent to a vertex it doesn't touch
+            // the arc's own direction: the arc is never bent to a vertex it doesn't touch, nor leaves it the wrong way
             why = "has the arc meeting a neighbour at a corner, not touching it";
         if (why is not null)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,

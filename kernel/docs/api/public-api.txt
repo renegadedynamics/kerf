@@ -1698,6 +1698,7 @@ public static class Kerf.Construction.Primitives
 public static class Kerf.Construction.ShapeFactory
   public static DiagnosticCode Curves3DIncomplete { get; }
   public static DiagnosticCode CurvesApart { get; }
+  public static DiagnosticCode PieceTooShort { get; }
   public static Result<Built<Shape>> WithCurves3D<TShape>(this TShape shape, double tolerance = 1E-05, Continuity continuity = Continuity.C1, int maxDegree = 14, int maxSegments = 0) where TShape : struct, IShape<TShape>
   public static Result<Edge> Arc(in Circle3D circle, double startAngle, double endAngle)
   public static Result<Edge> Circle(in Circle3D circle)
