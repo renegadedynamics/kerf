@@ -13,6 +13,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Measurement;
+using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -63,6 +64,9 @@ internal sealed class PipeShell : Transient
     private bool _forceApproxC1;
     private LawsFunction? _law;
     private bool _isAutomaticLaw;
+    // Kerf: how far the section kept in contact on its border is from the guide where it is placed, checked again when
+    // built, as the tolerance may have changed since it was added (decision 12201, round 2)
+    private double _contactOff;
     private LocationLaw? _location;
     private SectionLaw? _section;
     private Trihedron _trihedron;
@@ -489,18 +493,34 @@ internal sealed class PipeShell : Transient
     /// </summary>
     public void Add(in Shape profile, in Vertex location, bool withContact = false, bool withCorrection = false)
     {
-        DeleteProfile(profile); // No duplication
         if (_isAutomaticLaw)
         {
-            _seq.Clear();
-            FillingSection s = new(profile, location, withContact, withCorrection);
-            s.Set(true);
-            _seq.Append(s);
-            _section = null;
-            ResetLoc();
+            // Kerf: everything that can refuse the section is checked before anything is changed, so a refused section
+            // leaves the builder as it was, not holding the section without its law (decision 12201, round 2)
 
+            // Kerf: a guide kept in contact on its border sizes its one section to the guide, and OCCT dropped the sections
+            // given before the last without a word, building a sweep of that one, wherever it was along the path; so a
+            // second is refused (decision 12201)
+            bool another = false;
+            for (int k = 1; k <= _seq.Length(); k++)
+            {
+                another |= !profile.IsSame(_seq.Value(k).OriginalShape());
+            }
+            if (another)
+            {
+                throw new ConstructionErrorException(
+                    "PipeShell : a sweep along a guide kept in contact on its border takes one section, which it sizes to the guide: a second can't be added");
+            }
             LocationGuide loc = (LocationGuide)_location!.Law(1);
-            loc.ComputeAutomaticLaw(out NCollection_HArray1<Point2D> parAndRad);
+            // Kerf: OCCT ignores the status, and sizes the section from the points the law left unset, nought, which then
+            // failed somewhere else with nothing to say why (decision 12201)
+            SurfacePipeError sized = loc.ComputeAutomaticLaw(out NCollection_HArray1<Point2D> parAndRad);
+            if (sized != SurfacePipeError.PipeOk)
+            {
+                throw new ConstructionErrorException(sized == SurfacePipeError.PlaneNotIntersectGuide
+                    ? "PipeShell : the section can't be sized to the guide kept in contact on its border: a plane normal to the path doesn't meet the guide"
+                    : "PipeShell : the section can't be sized to the guide kept in contact on its border: the guide's frame couldn't be found along the path");
+            }
 
             // Compuite initial width of section (this will be 1.)
             Properties globalProps = new();
@@ -520,6 +540,13 @@ internal sealed class PipeShell : Transient
             for (i = 0; i < 2; i++)
             {
                 intersector.Perform(hCurve[i], gaHplane);
+                // Kerf: a path or guide that doesn't cross the section's plane left its point at the origin (decision 12201)
+                if (intersector.PointCount == 0)
+                {
+                    throw new ConstructionErrorException(i == 0
+                        ? "PipeShell : the path doesn't cross the plane of the section kept in contact on its border"
+                        : "PipeShell : the guide doesn't cross the plane of the section kept in contact on its border");
+                }
                 double minDist = RealLast();
                 for (j = 1; j <= intersector.PointCount; j++)
                 {
@@ -533,6 +560,19 @@ internal sealed class PipeShell : Transient
                 }
             }
 
+            // Kerf: the section is sized by the guide's distance from the path relative to this one, so it starts as given
+            // and keeps contact only if it touches the guide there; OCCT built one that didn't, its border off the guide
+            // all along, or failed with the contact said to be impossible and nothing of why (decision 12201)
+            Vertex onGuide = new();
+            new BrepBuilder().MakeVertex(ref onGuide, pointsOnSpines[1], global::Kerf.Engine.Foundation.Precision.Confusion());
+            DistanceShapeShape touch = new(onGuide, profile);
+            double off = touch.IsDone ? touch.Value() : double.PositiveInfinity;
+            if (!(off <= _tol3d))
+            {
+                throw new ConstructionErrorException(FormattableString.Invariant(
+                    $"PipeShell : a section kept in contact on its border must touch the guide where it is placed, but it is {off:G3} from it, further than the tolerance of {_tol3d:G3}"));
+            }
+
             // Correct <ParAndRad> according to <InitialWidth>
             double initialWidth = pointsOnSpines[0].DistanceTo(pointsOnSpines[1]);
             int nbParRad = parAndRad.Upper();
@@ -543,14 +583,25 @@ internal sealed class PipeShell : Transient
                 parAndRad.SetValue(i, parRad);
             }
 
-            _law = new Interpol();
+            Interpol law = new();
 
             bool isPeriodic = (Math.Abs(parAndRad.Value(1).Y - parAndRad.Value(nbParRad).Y) < global::Kerf.Engine.Foundation.Precision.Confusion());
 
-            ((Interpol)_law).Set(parAndRad.Array1(), isPeriodic);
+            law.Set(parAndRad.Array1(), isPeriodic);
+
+            // Only now, with nothing left to refuse, is the builder changed
+            DeleteProfile(profile); // No duplication
+            FillingSection s = new(profile, location, withContact, withCorrection);
+            s.Set(true);
+            _seq.Append(s);
+            _section = null;
+            ResetLoc();
+            _law = law;
+            _contactOff = off;
         }
         else
         {
+            DeleteProfile(profile); // No duplication
             FillingSection s = new(profile, location, withContact, withCorrection);
             _seq.Append(s);
             _section = null;
@@ -720,6 +771,13 @@ internal sealed class PipeShell : Transient
     public bool Build()
     {
         bool ok;
+        // Kerf: the section kept in contact on its border is checked against the tolerance it is built to, which may have
+        // changed since it was added (decision 12201, round 2)
+        if (_isAutomaticLaw && _seq.Length() > 0 && !(_contactOff <= _tol3d))
+        {
+            throw new ConstructionErrorException(FormattableString.Invariant(
+                $"PipeShell : a section kept in contact on its border must touch the guide where it is placed, but it is {_contactOff:G3} from it, further than the tolerance of {_tol3d:G3}"));
+        }
         // 1) Preparation
         Prepare();
 
@@ -781,7 +839,20 @@ internal sealed class PipeShell : Transient
         HashSet<Shape> dummy = new(ShapeHasher.Instance);
         Dictionary<Shape, NCollection_HArray2<Shape>> dummy2 = new(ShapeHasher.Instance);
         Dictionary<Shape, NCollection_HArray2<Shape>> dummy3 = new(ShapeHasher.Instance);
-        mkSw.Build(dummy, dummy2, dummy3, _transition, theContinuity, ApproxStyle.Location, _maxDegree, _maxSegments);
+        try
+        {
+            mkSw.Build(dummy, dummy2, dummy3, _transition, theContinuity, ApproxStyle.Location, _maxDegree, _maxSegments);
+        }
+        // Keyed on the message, as BRepFill_Sweep::BuildEdge throws the plain construction error, with its own name as
+        // its message and nothing else to tell it by; a type of its own would change the failure's code
+        catch (ConstructionErrorException e) when (e.Message == "BRepFill_Sweep::BuildEdge"
+                                                   && (_trihedron == Trihedron.IsGuidePlanWithContact || _trihedron == Trihedron.IsGuideACWithContact))
+        {
+            // Kerf: said in words, as it was met only in contact, on sweeps whose surface strays from the guide (decision
+            // 12201, round 2)
+            throw new ConstructionErrorException(
+                "PipeShell : the sweep kept in contact with its guide couldn't be built: an edge along it couldn't be made from its swept surface, which may not keep to the guide");
+        }
 
         _status = _location.GetStatus();
         ok = (mkSw.IsDone && (_status == SurfacePipeError.PipeOk));
@@ -790,6 +861,23 @@ internal sealed class PipeShell : Transient
         {
             _shape = mkSw.Shape();
             _errorOnSurf = mkSw.ErrorOnSurface();
+            if ((_trihedron == Trihedron.IsGuidePlanWithContact) || (_trihedron == Trihedron.IsGuideACWithContact))
+            {
+                try
+                {
+                    MeasureContact();
+                }
+                catch
+                {
+                    // Refused: the builder keeps no shape it won't stand by
+                    BrepBuilder empty = new();
+                    Shell nothing = new();
+                    empty.MakeShell(ref nothing);
+                    _shape = nothing;
+                    _status = SurfacePipeError.PipeNotOk;
+                    throw;
+                }
+            }
 
             Shape bottomWire = _first;
             Shape topWire = _last;
@@ -840,6 +928,62 @@ internal sealed class PipeShell : Transient
             }
         }
         return ok;
+    }
+
+    /// <summary>The steps of each edge of the path at whose ends a sweep kept in contact is measured against its guide.</summary>
+    internal const int ContactSteps = 32;
+
+    // Kerf: nothing in the algorithm checks that a sweep kept in contact with its guide touches it. On its border the
+    // section's size is fitted to samples of the guide's distance from the path, which smooths a corner of the guide
+    // away (a guide bent through 22° missed by up to 0.24), and in contact the rotation is searched for, which may not
+    // find one. So the guide's points the frame is found from, which the sweep ought to pass through, are measured
+    // against it, as a sweep's sections are (decision 11801), and one further than the tolerance is refused (decision
+    // 12201, round 2). Each figure is at least the point's true distance, so a sweep within the tolerance at the samples
+    // is proved within it there; between them it is evidence, not proof
+    private void MeasureContact()
+    {
+        var points = new List<Point3D>();
+        for (int i = 1; i <= _location!.LawCount; i++)
+        {
+            if (_location.Law(i) is not LocationGuide loc || !loc.PointsOnGuide(ContactSteps + 1, points))
+            {
+                throw new ConstructionErrorException(
+                    "PipeShell : the sweep kept in contact with its guide couldn't be measured against it: the guide's frame couldn't be found along the path");
+            }
+        }
+        var samples = new List<Shape>(points.Count);
+        BrepBuilder builder = new();
+        foreach (Point3D point in points)
+        {
+            Vertex vertex = new();
+            builder.MakeVertex(ref vertex, point, global::Kerf.Engine.Foundation.Precision.Confusion());
+            samples.Add(vertex);
+        }
+        (double largest, _) = global::Kerf.Construction.SectionDeviation.Measure(_shape, samples, _tol3d / 100);
+        if (!(largest > _tol3d))
+        {
+            return;
+        }
+        // The quick measure only overstates, so a figure past the tolerance may be the search's, not the sweep's (a helix
+        // guide's cylinder, 9.2e-6 from it, read 9.8e-5): before refusing, the samples are measured exactly, each its
+        // distance to the shell, and only a sweep that is past the tolerance by that is refused, with that figure (decision
+        // 12201, round 3)
+        double exact = 0;
+        foreach (Shape sample in samples)
+        {
+            DistanceShapeShape distance = new(sample, _shape);
+            if (!distance.IsDone)
+            {
+                throw new ConstructionErrorException(FormattableString.Invariant(
+                    $"PipeShell : the sweep kept in contact with its guide may pass up to {largest:G3} from it, further than the tolerance of {_tol3d:G3}, and couldn't be measured exactly"));
+            }
+            exact = Math.Max(exact, distance.Value());
+        }
+        if (exact > _tol3d)
+        {
+            throw new ConstructionErrorException(FormattableString.Invariant(
+                $"PipeShell : the sweep kept in contact with its guide passes up to {exact:G3} from it, further than the tolerance of {_tol3d:G3}: a guide with a corner, or one the section can't follow, isn't kept to"));
+        }
     }
 
     //=================================================================================================
