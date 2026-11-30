@@ -146,10 +146,11 @@ public static class FilletOperations
     public static DiagnosticCode TooLarge { get; } = new("fillet.too-large");
 
     /// <summary>
-    /// A 2D fillet's radius or chamfer's distance is too small for the kernel to build: the fillet's or chamfer's ends would
-    /// lie nearer the corner than <see cref="Tolerances.Confusion"/> (1e-7) can tell apart from it, where OCCT failed
-    /// with "command not done", or built a face whose new edge is shorter than the tolerance, or an invalid one:
-    /// <c>fillet.too-small</c>, with the corner. The message gives the smallest size that corner takes (decision 12304).
+    /// A 2D fillet's radius or chamfer's distance is too small to build at a corner: <c>fillet.too-small</c>, with the
+    /// corner. Judged on what was built: an edge it makes or cuts back shorter than <see cref="Tolerances.Confusion"/>
+    /// (1e-7), or OCCT's builder failing at the corner or the face not valid where a larger size is then shown to build
+    /// there. The message names the corner by its point and, where one was built, a size shown to build there (decision
+    /// 12304).
     /// </summary>
     public static DiagnosticCode TooSmall { get; } = new("fillet.too-small");
 
@@ -787,15 +788,11 @@ public static class FilletOperations
             MakerOutcome.Positive(radius, nameof(radius));
             Vertex[] corners = Corners(face, vertices);
             Face f = face;
-            if (Seam(f, corners, Asked("fillet", radius, null)) is { } seam)
+            if (Seam(f, corners, Asked(true, radius, radius)) is { } seam)
             {
                 return Result<Built<Face>>.Failure(seam);
             }
-            if (FilletTooSmall(f, corners, radius) is { } tooSmall)
-            {
-                return Result<Built<Face>>.Failure(tooSmall);
-            }
-            return Planar(f, corners, (maker, v) => maker.AddFillet(v, radius), checkResult, Asked("fillet", radius, null));
+            return Planar(f, [.. corners.Select(static v => new Corner2D(v, default, default))], new Size2D(true, radius, radius), checkResult);
         }
 
         /// <summary>The planar face with its corners at <paramref name="vertices"/> chamfered by <paramref name="distance"/>
@@ -808,21 +805,17 @@ public static class FilletOperations
             MakerOutcome.Positive(second, nameof(distance2));
             Vertex[] corners = Corners(face, vertices);
             Face f = face;
-            if (ChamferTooSmall(distance, second, corners[0]) is { } tooSmall)
+            // A closed edge's seam fails here as it does for Fillet2D, before the corner's two edges are looked for
+            if (Seam(f, corners, Asked(false, distance, second)) is { } seam)
             {
-                return Result<Built<Face>>.Failure(tooSmall);
+                return Result<Built<Face>>.Failure(seam);
             }
             (Edge, Edge)[] pairs = [.. corners.Select(v => EdgesAt(f, v))];
             if (ChamfersTooLong(pairs, distance, second) is { } tooLong)
             {
                 return Result<Built<Face>>.Failure(tooLong);
             }
-            int next = 0;
-            return Planar(f, corners, (maker, v) =>
-            {
-                (Edge e1, Edge e2) = pairs[next++];
-                return maker.AddChamfer(e1, e2, distance, second);
-            }, checkResult, Asked("chamfer", distance, second));
+            return Planar(f, [.. corners.Select((v, i) => new Corner2D(v, pairs[i].Item1, pairs[i].Item2))], new Size2D(false, distance, second), checkResult);
         }
 
         /// <summary>
@@ -840,21 +833,11 @@ public static class FilletOperations
             MakerOutcome.NotNull(face, nameof(face));
             (Edge, Edge)[] pairs = [.. corners];
             Vertex[] vertices = [.. pairs.Select(static p => CommonVertex(p.Item1, p.Item2))];
-            if (vertices.Length > 0 && ChamferTooSmall(distance, second, vertices[0]) is { } tooSmall)
-            {
-                return Result<Built<Face>>.Failure(tooSmall);
-            }
             if (ChamfersTooLong(pairs, distance, second) is { } tooLong)
             {
                 return Result<Built<Face>>.Failure(tooLong);
             }
-            Face f = face;
-            int next = 0;
-            return Planar(f, vertices, (maker, v) =>
-            {
-                (Edge e1, Edge e2) = pairs[next++];
-                return maker.AddChamfer(e1, e2, distance, second);
-            }, checkResult, Asked("chamfer", distance, second));
+            return Planar(face, [.. vertices.Select((v, i) => new Corner2D(v, pairs[i].Item1, pairs[i].Item2))], new Size2D(false, distance, second), checkResult);
         }
     }
 
@@ -917,124 +900,193 @@ public static class FilletOperations
         return null;
     }
 
-    // Below the tolerance the kernel can't make a fillet's edges: OCCT's builder failed ("command not done") with the
-    // arc's ends nearer the corner than Confusion, and with them far nearer it made a face whose new edge is shorter than
-    // the tolerance (a radius of 1e-12 on a square's corner, five edges, and passed). Where the two edges leave the corner
-    // at an angle θ, an arc of radius r touches them r / tan(θ/2) from it, exactly for lines and to first order for arcs, so
-    // a corner takes no radius below Confusion·tan(θ/2): on a square's corner 1e-7, which builds, and on one of 168.7
-    // degrees about 1e-6, which builds where 5e-7 failed (decision 12304)
-    private static Diagnostic? FilletTooSmall(Face face, Vertex[] corners, double radius)
+    // A corner of a 2D fillet or chamfer: its vertex, and for a chamfer the two edges it joins (OCCT's AddChamfer takes them)
+    private readonly record struct Corner2D(Vertex Vertex, Edge First, Edge Second);
+
+    // What was asked: a fillet's radius (Size, twice), or a chamfer's distances along its first and second edges
+    private readonly record struct Size2D(bool Fillet, double Size, double Second)
     {
-        double tolerance = Precision.Confusion();
-        foreach (Vertex v in corners)
+        // Scaled, each size then rounded to six figures, so that a size named in a message is the very one built
+        public Size2D Scaled(double factor) => new(Fillet, Round(Size * factor), Round(Second * factor));
+
+        private static double Round(double size) =>
+            double.Parse(size.ToString("G6", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
+        public string Text => Asked(Fillet, Size, Second);
+    }
+
+    // What was asked, for the messages: "a fillet of radius 2", "a chamfer of 1", "a chamfer of 1 and 2", each size as
+    // the shortest text that reads back as it
+    private static string Asked(bool fillet, double size, double second) =>
+        fillet ? string.Create(CultureInfo.InvariantCulture, $"a fillet of radius {size:R}")
+        : second == size ? string.Create(CultureInfo.InvariantCulture, $"a chamfer of {size:R}")
+        : string.Create(CultureInfo.InvariantCulture, $"a chamfer of {size:R} and {second:R}");
+
+    // Too small is judged on what was built, not predicted (decision 12304, round 3). Round 2's formula for the least size
+    // a corner takes (r / tan(θ/2) against the tolerance) let through radii that OCCT's builder then failed at corners
+    // under 45 degrees, and named sizes that didn't build; a chamfer's distances along its edges said nothing of the
+    // chamfer's own edge, 2d·sin(θ/2), which went under the tolerance at sharp corners. So the result is built and each
+    // edge it made or cut back is measured: one shorter than Confusion is a size too small. OCCT's builder failing at a
+    // corner ("command not done"), or a face that isn't valid, is the same only where a larger size is then shown to
+    // build at that corner alone; otherwise its failure stands. A size is named only once it has been built there
+    private static Result<Built<Face>> Planar(Face face, Corner2D[] corners, Size2D size, bool checkResult)
+    {
+        Result<Built<Face>> done = Build(face, corners, size, checkResult);
+        if (done.IsSuccess || !Small(done.Error!))
         {
-            Edge[] at = [.. face.AllEdges().Where(e => e.AllVertices().Any(w => w.IsSame(v)))];
-            if (at.Length != 2 || Away(at[0], v) is not { } a || Away(at[1], v) is not { } b)
+            return done;
+        }
+
+        // The corner at fault: named by the failure where it knows, else the first that fails alone
+        Diagnostic cause = done.Error!;
+        Corner2D? culprit = null;
+        if (cause.Shapes.Length > 0 && corners.FirstOrDefault(c => c.Vertex.IsSame(cause.Shapes[0])) is { Vertex.IsNull: false } named)
+        {
+            culprit = named;
+        }
+        else
+        {
+            foreach (Corner2D c in corners)
             {
-                continue;
+                Result<Built<Face>> alone = Build(face, [c], size, true);
+                if (alone.IsFailure && Small(alone.Error!))
+                {
+                    (culprit, cause) = (c, alone.Error!);
+                    break;
+                }
             }
-            double angle = a.AngleTo(b);
-            // Tangent edges have no corner, and ChFi2d says so; anything nearer straight than this has no small limit to give
-            if (angle >= Math.PI - 1e-9)
+        }
+        if (culprit is not { } corner)
+        {
+            return done;
+        }
+        // ChFi2d finding no arc is a size too large as often as one too small: only that corner's own failure, not one a
+        // neighbouring fillet's left too little edge for, is taken further
+        if (cause.Code == ComputationError && Build(face, [corner], size, true).IsSuccess)
+        {
+            return done;
+        }
+
+        // A few doublings from twice the size (from the tolerance, for a size far below it), at that corner alone, each
+        // judged as the size asked was: built, its edges measured and the face checked
+        double factor = Math.Max(2, Precision.Confusion() / Math.Min(size.Size, size.Second));
+        double lastFactor = factor;
+        Size2D? builds = null;
+        for (int tries = 0; tries < 16 && builds is null; tries++, factor *= 2)
+        {
+            lastFactor = factor;
+            Size2D tried = size.Scaled(factor);
+            if (Build(face, [corner], tried, true).IsSuccess)
             {
-                continue;
-            }
-            double reach = radius / Math.Tan(angle / 2);
-            if (reach < tolerance)
-            {
-                double least = tolerance * Math.Tan(angle / 2);
-                string message = string.Create(CultureInfo.InvariantCulture,
-                    $"A fillet of radius {radius:G6} is too small for the corner at {Where(v.Point)}: its ends would lie {reach:G3} from the corner, nearer "
-                    + $"than the kernel's tolerance of {tolerance:G3} can tell apart from it. The smallest radius this corner takes is {least:G3}.");
-                return Diagnostic.Error(TooSmall, message).WithShapes([v]);
+                builds = tried;
             }
         }
-        return null;
-    }
-
-    // An edge's direction leaving the vertex, from its curve's end there; null where it has no curve or is degenerate
-    private static Vector3D? Away(Edge edge, Vertex vertex)
-    {
-        if (!edge.TryGetCurve(out Curve3D? curve, out Interval range))
+        bool shortEdge = cause.Code == TooSmall;
+        if (builds is null && !shortEdge)
         {
-            return null;
+            return done; // nothing larger built either: not shown to be too small, so OCCT's failure stands
         }
-        CurveDerivatives start = curve.Derivatives(range.Min, 1), end = curve.Derivatives(range.Max, 1);
-        Point3D p = vertex.Point;
-        Vector3D away = start.Point.DistanceTo(p) <= end.Point.DistanceTo(p) ? start.D1 : -end.D1;
-        return away.Magnitude > Precision.Confusion() ? away : null;
+
+        string why = shortEdge ? cause.Message
+            : cause.Code == ResultInvalid ? "the face it makes isn't valid"
+            : cause.Code == ComputationError ? (size.Fillet ? "no arc of that radius was found touching both of its edges so near the corner"
+                                                            : "its ends couldn't both be placed on the edges so near the corner")
+            : "the kernel couldn't build its edges so near the corner";
+        string shown = builds is { } b
+            ? (size.Fillet ? string.Create(CultureInfo.InvariantCulture, $" A radius of {b.Size:R} was shown to build there.") : $" {Capital(b.Text)} was shown to build there.")
+            : string.Create(CultureInfo.InvariantCulture, $" No larger {(size.Fillet ? "radius" : "chamfer")} tried, up to {lastFactor:G3} times as large, built there.");
+        string message = $"{Capital(size.Text)} is too small to build at the corner at {Where(corner.Vertex.Point)}: {why}.{shown}";
+        return Result<Built<Face>>.Failure(Diagnostic.Error(TooSmall, message).WithShapes([corner.Vertex]));
     }
 
-    // A chamfer's distances are along its edges: one below the tolerance can't be told apart from the corner (a chamfer
-    // of 1e-10 on a square's corner made an invalid face, one of 1e-12 a face with a new edge shorter than the tolerance)
-    private static Diagnostic? ChamferTooSmall(double distance, double second, Vertex corner)
-    {
-        double tolerance = Precision.Confusion();
-        double least = Math.Min(distance, second);
-        if (least >= tolerance)
-        {
-            return null;
-        }
-        string message = string.Create(CultureInfo.InvariantCulture,
-            $"A chamfer of {least:G6} is too small: its end would lie nearer the corner than the kernel's tolerance of {tolerance:G3} can tell apart from it. "
-            + $"The smallest distance a chamfer takes is {tolerance:G3}.");
-        return Diagnostic.Error(TooSmall, message).WithShapes([corner]);
-    }
+    private static readonly DiagnosticCode ResultInvalid = new("result.invalid");
 
-    // What was asked, for the messages: "a fillet of radius 2", "a chamfer of 1", "a chamfer of 1 and 2"
-    private static string Asked(string what, double size, double? second)
-    {
-        if (what == "fillet")
-        {
-            return string.Create(CultureInfo.InvariantCulture, $"a fillet of radius {size:G6}");
-        }
-        double other = second ?? size;
-        return other == size ? string.Create(CultureInfo.InvariantCulture, $"a chamfer of {size:G6}")
-                             : string.Create(CultureInfo.InvariantCulture, $"a chamfer of {size:G6} and {other:G6}");
-    }
+    private static readonly DiagnosticCode ComputationError = new("fillet.computation-error");
 
-    private static Result<Built<Face>> Planar(Face face, Vertex[] corners, Func<MakeFillet2D, Vertex, Edge> add, bool checkResult, string asked) =>
+    // The failures a size too small may cause: an edge under the tolerance (Build's own), OCCT's builder failing in the
+    // middle of a corner, a face that isn't valid, or ChFi2d finding no arc between two arcs so near their corner (a
+    // radius of 1e-8 where two arcs meet at 2 degrees)
+    private static bool Small(Diagnostic failure) =>
+        failure.Code == TooSmall || failure.Code == ResultInvalid || failure.Code == ComputationError
+        || failure.Code.Value.StartsWith("engine.", StringComparison.Ordinal);
+
+    private static Result<Built<Face>> Build(Face face, Corner2D[] corners, Size2D size, bool checkResult) =>
         EngineOperation.Run<Face>(range =>
         {
             var maker = new MakeFillet2D(face);
             if (maker.Status() != ConstructionError.Ready)
             {
-                return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), null, asked));
+                return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), null, size.Text));
             }
             var made = new List<(Vertex Corner, Edge Edge)>(corners.Length);
-            foreach (Vertex v in corners)
+            foreach (Corner2D c in corners)
             {
-                Edge edge = add(maker, v);
+                Edge edge;
+                try
+                {
+                    edge = size.Fillet ? maker.AddFillet(c.Vertex, size.Size) : maker.AddChamfer(c.First, c.Second, size.Size, size.Second);
+                }
+                catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+                {
+                    // Which corner OCCT's builder failed at, for the judgement of too small
+                    ImmutableArray<Diagnostic> failed = OperationDiagnostics.FromException(e);
+                    return new EngineOutcome(false, static () => default, Failure: failed[0].WithShapes([c.Vertex]), MoreFailures: failed[1..]);
+                }
                 if (maker.Status() != ConstructionError.IsDone)
                 {
-                    return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), v, asked));
+                    return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), c.Vertex, size.Text));
                 }
-                made.Add((v, edge));
+                made.Add((c.Vertex, edge));
             }
             maker.Build(range);
             if (!maker.IsDone)
             {
-                return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), null, asked));
+                return new EngineOutcome(false, static () => default, Failure: Planar(maker.Status(), null, size.Text));
             }
 
             // The history by hand: OCCT's Modified takes only edges (BRepFilletAPI_MakeFillet2d casts), so the
             // generic history of the face's vertices would throw. Each corner generated its new edge; each edge cut
-            // back is modified into its descendant.
+            // back is modified into its descendant. Each is measured as it goes: one shorter than the tolerance is a size
+            // too small for its corner
+            double tolerance = Precision.Confusion();
             var history = new History();
             foreach ((Vertex corner, Edge edge) in made)
             {
                 history.AddGenerated(corner, edge);
                 history.Remove(corner);
+                if (Short(edge, tolerance, corner, size.Fillet ? "the arc it makes" : "the edge it makes") is { } tooShort)
+                {
+                    return new EngineOutcome(false, static () => default, Failure: tooShort);
+                }
             }
             foreach (Edge e in face.AllEdges())
             {
                 if (maker.IsModified(e))
                 {
-                    history.AddModified(e, maker.DescendantEdge(e));
+                    Edge cut = maker.DescendantEdge(e);
+                    history.AddModified(e, cut);
+                    Vertex at = made.Select(m => m.Corner).FirstOrDefault(v => e.AllVertices().Any(w => w.IsSame(v)));
+                    if (Short(cut, tolerance, at, "the edge it cuts back") is { } tooShort)
+                    {
+                        return new EngineOutcome(false, static () => default, Failure: tooShort);
+                    }
                 }
             }
             return new EngineOutcome(true, maker.Shape, history);
         }, Failure, checkedAs: checkResult ? "The 2D fillet or chamfer's result" : null);
+
+    // An edge shorter than the tolerance, said as the reason a size is too small; null where it isn't
+    private static Diagnostic? Short(Edge edge, double tolerance, Vertex corner, string which)
+    {
+        double length = Measurement.MeasureOperations.IntegrateLength(edge);
+        if (length >= tolerance)
+        {
+            return null;
+        }
+        Diagnostic tooShort = Diagnostic.Error(TooSmall, string.Create(CultureInfo.InvariantCulture,
+            $"{which} would be {length:G3} long, shorter than the kernel's tolerance of {tolerance:G3}"));
+        return corner.IsNull ? tooShort : tooShort.WithShapes([corner]);
+    }
 
     // ChFi2d_ConstructionError as a diagnostic, with the corner concerned. Each status a caller can meet has its own code
     // and says, in plain words, what was asked and why it can't be done, naming the corner by where it is: the status's

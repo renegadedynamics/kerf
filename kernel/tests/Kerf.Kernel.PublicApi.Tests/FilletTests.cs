@@ -229,29 +229,34 @@ public class FilletTests
     }
 
     [Fact]
-    public void A_2D_fillet_or_chamfer_too_small_to_build_says_the_least_the_corner_takes()
+    public void A_2D_fillet_or_chamfer_too_small_to_build_names_a_size_shown_to_build()
     {
-        // On a square's corner a radius of 1e-9 failed with "command not done", and one of 1e-12 was built with an arc shorter
-        // than the tolerance; a chamfer of 1e-10 made an invalid face (decision 12304)
+        // On a square's corner a radius of 1e-9 failed with "command not done", and one of 1e-12 was built with an arc
+        // shorter than the tolerance; a chamfer of 1e-10 made an invalid face (decision 12304)
         Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
         Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
-        Result<Built<Face>> tiny = square.Fillet2D([corner], 1e-9);
-        SaysWhy(tiny, "fillet.too-small", "A fillet of radius 1E-09 is too small for the corner at (10, 0, 0): its ends would lie 1E-09 from the corner, "
-                + "nearer than the kernel's tolerance of 1E-07 can tell apart from it. The smallest radius this corner takes is 1E-07.");
-        Assert.Equal(FilletOperations.TooSmall, square.Fillet2D([corner], 1e-12).Error!.Code);
+        SaysWhy(square.Fillet2D([corner], 1e-9), "fillet.too-small", "A fillet of radius 1E-09 is too small to build at the corner at (10, 0, 0): the "
+                + "kernel couldn't build its edges so near the corner. A radius of 1E-07 was shown to build there.");
+        SaysWhy(square.Fillet2D([corner], 1e-12), "fillet.too-small", "A fillet of radius 1E-12 is too small to build at the corner at (10, 0, 0): the "
+                + "arc it makes would be 1.57E-12 long, shorter than the kernel's tolerance of 1E-07. A radius of 1E-07 was shown to build there.");
         Assert.True(square.Fillet2D([corner], 1e-7).IsSuccess);
-        SaysWhy(square.Chamfer2D([corner], 1e-10), "fillet.too-small", "A chamfer of 1E-10 is too small: its end would lie nearer the corner than the "
-                + "kernel's tolerance of 1E-07 can tell apart from it. The smallest distance a chamfer takes is 1E-07.");
+        SaysWhy(square.Chamfer2D([corner], 1e-10), "fillet.too-small", "A chamfer of 1E-10 is too small to build at the corner at (10, 0, 0): the "
+                + "edge it makes would be 1.41E-10 long, shorter than the kernel's tolerance of 1E-07. A chamfer of 1E-07 was shown to build there.");
         Assert.True(square.Chamfer2D([corner], 1e-7).IsSuccess);
 
-        // A corner of 168.7 degrees: the arc touches its edges a tenth of the radius from it, so it takes ten times as much,
-        // and a radius of 5e-7 failed with "command not done"
-        Face obtuse = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(-5, 1, 0)], closed: true).Value).Value;
-        Vertex wide = obtuse.AllVertices().First(static v => v.Point.DistanceTo(Point3D.Origin) < 1e-9);
-        double least = 1e-7 / Math.Tan(Math.Atan(0.2) / 2);
-        Result<Built<Face>> under = obtuse.Fillet2D([wide], 5e-7);
-        Assert.Equal(FilletOperations.TooSmall, under.Error!.Code);
-        Assert.EndsWith("The smallest radius this corner takes is 1.01E-06.", under.Error.Message, StringComparison.Ordinal);
-        Assert.True(obtuse.Fillet2D([wide], least * 1.0001).IsSuccess);
+        // The corner named is the one too small, not the first given
+        Vertex other = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(0, 0, 0), 1e-9));
+        Result<Built<Face>> two = square.Fillet2D([other, corner], 1e-12);
+        Assert.Equal(FilletOperations.TooSmall, two.Error!.Code);
+        Assert.True(two.Error.Shapes[0].IsSame(other));
+    }
+
+    [Fact]
+    public void A_2D_chamfer_at_a_discs_seam_fails_as_the_fillet_does()
+    {
+        Solid cylinder = Solid.Cylinder(5, 10).Value;
+        Face disc = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is PlaneSurface && f.AllVertices()[0].Point.Z > 5);
+        SaysWhy(disc.Chamfer2D([disc.AllVertices()[0]], 1), "fillet.connexion-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
+                + "where the edge meets itself, not a corner between two of its edges, so a chamfer of 1 can't be made there.");
     }
 }
