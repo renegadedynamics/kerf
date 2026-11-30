@@ -1,8 +1,9 @@
-// A solid of revolution with a free-form meridian shelled inwards exactly (decision 12101): the shell's inside is the solid's
-// section offset in its plane by the thickness and turned. Each volume is checked against Pappus on the wall's section,
-// worked out apart from Kerf (Independent.TurnedBowlShell: the Bézier side and its offset curve integrated by Gauss–Legendre,
-// where the offset crosses the floor moved up or the opening's plane found by bisection), and the wall's thickness by Kerf's
-// distances from the inside's faces to the solid's surface, and by the independent distance to the meridian.
+// Solids turned from a spline shelled inwards by the kernel's offset, which its size check refused until decision 12101 (it
+// read the inner wall's loose box, which reaches twice the radius out). Each volume is checked against Pappus on the wall's
+// section, worked out apart from Kerf (Independent.TurnedBowlShell: the Bézier side and its offset curve integrated by
+// Gauss–Legendre, where the offset crosses the floor moved up or the opening's plane found by bisection), and the wall's
+// thickness by Kerf's distances from the inside's faces to the solid's surface, and by the independent distance to the
+// meridian.
 using Kerf.Modeling.Tests.Examples.Build123d;
 using Xunit.Abstractions;
 using static Kerf.Modeling.Operations;
@@ -129,17 +130,20 @@ public class RevolvedShellTests(ITestOutputHelper output)
         Assert.InRange(Measured(hollow.Value), expected * (1 - 1e-8), expected * (1 + 1e-8));
     }
 
-    // Too thick: inside the bowl open at the top no point is 40 from its walls; the waisted one's walls 25 in meet across its
-    // waist, closing the inside off from its foot. Each is refused as too large, saying why
+    // Too thick: inside the bowl open at the top no point is 40 from its walls, and the kernel's check of its offset finds a
+    // face's offset left out; the waisted one's walls 25 in meet across its waist, and the shell's referee finds a point of
+    // the inside nearer the walls than the thickness. Each is refused, saying why
     [Theory]
-    [InlineData(false, 40)]
-    [InlineData(true, 25)]
-    public void A_shell_too_thick_for_the_bowl_is_refused(bool bothEnds, double t)
+    [InlineData(false, 40, "offset.face-left-out", "nearer than its thickness of 40, so that face's offset was left out")]
+    [InlineData(true, 25, "modeling.offset-failed", "nearer to the solid's surface than the thickness")]
+    public void A_shell_too_thick_for_the_bowl_is_refused(bool bothEnds, double t, string code, string why)
     {
         var bowl = Bowl(bothEnds ? Waisted : Leaning);
         var shell = Offset(bowl, -t, new OffsetOptions { Openings = [.. Ends(bowl, bothEnds)] });
         output.WriteLine(shell.IsSuccess ? $"built: {shell.Value.Volume}" : shell.Error!.ToString());
         Assert.True(shell.IsFailure);
+        Assert.Equal(code, shell.Error!.Code.Value);
+        Assert.Contains(why, shell.Error.Message, StringComparison.Ordinal);
     }
 
     // Its record: the walls the shell keeps are the bowl's, so Select.New names the inside's faces alone

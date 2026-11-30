@@ -469,9 +469,9 @@ public class GalleryTests(ITestOutputHelper output)
     // The tea cup's bowl (a revolved spline, open at its planar top and bottom) shelled 3 inwards. Kerf refused it until
     // kernel decision 12101: the offset's size check read the inner wall's loose box, whose poles (the turned spline made a
     // B-spline, its circles three rational arcs) reach twice its radius out on one side, as the shell reaching far outside
-    // its input. Its volume is checked against Pappus on the wall's section (Independent.TeaCupBowlShell: the spline, its
+    // its input; it now refines such a box by the control hull, which encloses the face. Its volume is checked against Pappus on the wall's section (Independent.TeaCupBowlShell: the spline, its
     // offset by 3, the arc join's arc about the corner where the spline meets the cone, the cone moved in); build123d
-    // publishes none. Its offset walls are exact, 3 from the bowl to 1e-13 by Kerf's proved distances and from the spline by
+    // publishes none. Its offset walls are exact, 3 from the bowl to 2.4e-14 by Kerf's proved distances and from the spline by
     // the independent measure; the arc join's torus about the corner where the spline meets the cone is a B-spline pipe the
     // kernel fits, 2e-6 off (within its tolerance of 1e-4), so the wall is checked to 1e-5. That fit leaves the volume,
     // integrated to 1e-10 (Volume's default of 1e-6 reads 3.7e-8 over), 2.4e-8 over the reference, checked to 5e-8
