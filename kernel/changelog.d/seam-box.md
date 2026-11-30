@@ -12,6 +12,9 @@
   two parts of its range either side of the seam, where it kept the loose box and could refuse a right result.
 - **The optimal box of a face on an offset of a ruled B-spline or Bézier surface is no longer the box of its edges**
   (decision 12405): the offset bulges past them (by 0.17 in one case). It is bounded as other curved faces are.
-- **Known gap:** a trimmed curved face's optimal box (`BoundingBox(optimal: true)`) can still fall short of the face
-  where it is cut back to the box of the face's edges (decision 12403); this is OCCT's behaviour, kept until unit
-  K-40b makes the optimal box enclosing and tight.
+- **Known gaps:** a trimmed curved face's optimal box (`BoundingBox(optimal: true)`) can still fall short of the face
+  where it is cut back to the box of the face's edges (decision 12403), and an optimal box's numerical search can fall
+  short at extreme weights (decision 12406). Both are OCCT's behaviour, kept until unit K-40b makes the optimal box
+  enclosing and tight.
+- **A periodic B-spline's box over a range millions of periods from its stored one is refused with an argument
+  exception** (decision 12401), where it could round its way to the wrong poles.
