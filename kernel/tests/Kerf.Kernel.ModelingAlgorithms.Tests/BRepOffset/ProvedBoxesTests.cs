@@ -61,12 +61,12 @@ public class ProvedBoxesTests(ITestOutputHelper output)
     // Face by face, with the refusal on sampled points first and without it, the enclosure holds the points the face's tight
     // box found (sampled points of it, a hair grown): the tea cup's shell (its inner wall an offset surface, its rims planes
     // bounded by fitted circles, its outer wall turned), the dense wave's prism (its top and foot B-spline faces), periodic
-    // faces covering their whole period, and a single patch
+    // faces covering their whole period, a single patch, and periodic faces across their seam (K-40)
     [Fact]
     public void Each_faces_enclosure_holds_its_points()
     {
         var (_, shell) = TeaCup();
-        Shape[] shapes = [shell, Wave(12), Periodic(3, 2), Periodic(3, 1), Periodic(5, 2), OnePatch()];
+        Shape[] shapes = [shell, Wave(12), Periodic(3, 2), Periodic(3, 1), Periodic(5, 2), OnePatch(), AcrossSeam(false), AcrossSeam(true)];
         foreach (var (sampledFirst, k, face) in from first in new[] { true, false }
                                                  from k in Enumerable.Range(0, shapes.Length)
                                                  from face in shapes[k].AllFaces()
@@ -112,6 +112,58 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         int[] uMults = [.. Enumerable.Repeat(multiplicity, 9)];
         var surface = new BSplineSurface(new Grid<Point3D>(points, count, 2), uKnots, [0, 1], uMults, [2, 2], degree, 1, uPeriodic: true);
         return Face.FromSurface(surface).Value;
+    }
+
+    // K-40: a face from u = −0.5 to 0.5 on a surface periodic in U over [0, 8], kept as [7.5, 8.5]: 8 spans of degree 3, each knot
+    // of multiplicity 2, uneven, rational (weights 0.3 to 4) or not, degree 1 in V, its poles round Z at radii 2 to 13, at z = 0
+    // and 1. Its range crosses the seam: the refinement took none of it and kept the loose box, which was sampled and fell
+    // short of the face
+    private static Face AcrossSeam(bool rational)
+    {
+        const int count = 16;
+        var rng = new Random(rational ? 7 : 8);
+        var points = new Point3D[count * 2];
+        var weights = new double[count * 2];
+        for (int i = 0; i < count; i++)
+        {
+            double angle = 2 * Math.PI * i / count, r = 2 + 11 * rng.NextDouble();
+            points[i * 2] = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 0);
+            points[i * 2 + 1] = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 1);
+            weights[i * 2] = weights[i * 2 + 1] = rational ? 0.3 + 3.7 * rng.NextDouble() : 1;
+        }
+        var lengths = Enumerable.Range(0, 8).Select(_ => 0.3 + rng.NextDouble()).ToArray();
+        var knots = new double[9];
+        for (int k = 1; k <= 8; k++)
+        {
+            knots[k] = k == 8 ? 8 : knots[k - 1] + 8 * lengths[k - 1] / lengths.Sum();
+        }
+        var surface = new BSplineSurface(new Grid<Point3D>(points, count, 2), knots, [0, 1], [.. Enumerable.Repeat(2, 9)], [2, 2], 3, 1,
+                                         uPeriodic: true, weights: rational ? new Grid<double>(weights, count, 2) : default);
+        return Face.FromSurface(surface, (new Interval(-0.5, 0.5), new Interval(0, 1))).Value;
+    }
+
+    // The face across the seam is refined, from the two parts of its range either side of the seam, the refusal on sampled
+    // points first or not: its enclosure holds its points and comes within a limit a hundredth of its size past them, which
+    // its loose box (its poles' hull) reaches past
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_face_across_its_seam_is_refined(bool rational, bool sampledFirst)
+    {
+        Face face = AcrossSeam(rational);
+        Assert.True(face.UVBounds.U.Max > 8, $"the face's range {face.UVBounds.U} doesn't cross the seam");
+        BoundingBox sampled = face.BoundingBox(optimal: true);
+        double size = sampled.Min.DistanceTo(sampled.Max);
+        BoundingBox limit = sampled.Enlarged(0.01 * size);
+        Assert.False(ProvedBoxes.Within(face.BoundingBox(), limit));
+        BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst);
+        output.WriteLine($"rational {rational}: {ProvedBoxes.s_lastPieces} pieces, enclosure {box.Min} .. {box.Max}, points {sampled.Min} .. {sampled.Max}");
+        Assert.True(ProvedBoxes.s_lastPieces > 0);
+        Assert.True(ProvedBoxes.Within(Drawn(sampled, 1e-6 * Math.Max(1, size)), box),
+                    $"the enclosure {box.Min} .. {box.Max} misses the face's points {sampled.Min} .. {sampled.Max}");
+        Assert.True(ProvedBoxes.Within(box, limit), $"the enclosure {box.Min} .. {box.Max} reaches past {limit.Min} .. {limit.Max}");
     }
 
     // One bicubic patch, its last pole (the corner at u = v = 1, a point of the surface, at 5) its highest point, its four

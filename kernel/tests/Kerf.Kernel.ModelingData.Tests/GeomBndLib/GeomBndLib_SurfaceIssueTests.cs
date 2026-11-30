@@ -45,10 +45,12 @@ public class GeomBndLib_SurfaceIssueTest
     }
 
     [Fact]
-    public void BezierSurface_TrimmedPatch_SampledWithoutDeflection()
+    public void BezierSurface_TrimmedPatch_IsBoundedByItsOwnPoles()
     {
-        // z(u, v) = 20 u (1 - u): maximum 5 at u = 0.5. The trimmed-patch path samples 6 U values on
-        // [0.1, 0.65], none at 0.5, and does not enlarge the box by a deflection estimate.
+        // z(u, v) = 20 u (1 - u): maximum 5 at u = 0.5. OCCT samples 6 U values on [0.1, 0.65], none at 0.5, and doesn't
+        // enlarge the box by a deflection estimate, so its box stops below 4.98. Kerf (K-40, decision 12402) bounds the
+        // patch by its own poles, cut out by de Casteljau's construction: in z 1.8 and 4.55 at its ends and the blossom
+        // 10 (a + b) − 20 a b = 6.2 between, so its box reaches 6.2 and holds the maximum.
         NCollection_Array2<Point3D> aPoles = new(1, 3, 1, 2);
         aPoles[1, 1] = new Point3D(0.0, 0.0, 0.0);
         aPoles[2, 1] = new Point3D(5.0, 0.0, 10.0);
@@ -58,9 +60,13 @@ public class GeomBndLib_SurfaceIssueTest
         aPoles[3, 2] = new Point3D(10.0, 10.0, 0.0);
         BezierSurface aBezier = new(aPoles);
 
-        Box aBox = new SurfaceBounds(aBezier).Box(0.1, 0.65, 0.0, 1.0, global::Kerf.Engine.Foundation.Precision.Confusion());
+        Box aBox = new SurfaceBounds(aBezier).Box(0.1, 0.65, 0.0, 1.0, 0.0);
 
         Assert.Equal(5.0, aBezier.Value(0.5, 0.5).Z, 1e-12);
-        Assert.True(aBox.GetZMax() < 4.98, $"Zmax {aBox.GetZMax()}");
+        Assert.Equal(6.2, aBox.GetZMax(), 1e-12);
+        Assert.Equal(1.8, aBox.GetZMin(), 1e-12);
+        // x = 10 u: the patch's own range, not the surface's
+        Assert.Equal(1.0, aBox.GetXMin(), 1e-12);
+        Assert.Equal(6.5, aBox.GetXMax(), 1e-12);
     }
 }

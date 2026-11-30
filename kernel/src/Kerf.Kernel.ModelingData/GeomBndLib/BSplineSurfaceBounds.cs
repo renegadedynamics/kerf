@@ -26,38 +26,6 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
 
     public BSplineSurface Geometry() => _geom;
 
-    /// <summary>
-    /// Compute start and finish pole indexes for a given parameter range using knot-based index selection via
-    /// BSplCLib::Hunt and BSplCLib::PoleIndex.
-    /// </summary>
-    private static void ComputePolesIndexes(NCollection_Array1<double> knots,
-                                            NCollection_Array1<int> mults,
-                                            int degree,
-                                            double min,
-                                            double max,
-                                            int maxPoleIdx,
-                                            bool isPeriodic,
-                                            ref int outMinIdx,
-                                            ref int outMaxIdx)
-    {
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Hunt(knots, min, out outMinIdx);
-        outMinIdx = Math.Clamp(outMinIdx, knots.Lower(), knots.Upper());
-
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Hunt(knots, max, out outMaxIdx);
-        outMaxIdx++;
-        outMaxIdx = Math.Clamp(outMaxIdx, knots.Lower(), knots.Upper());
-        int multiplier = mults[outMaxIdx];
-
-        outMinIdx = global::Kerf.Engine.Geometry.Splines.BSplCLib.PoleIndex(degree, outMinIdx, isPeriodic, mults) + 1;
-        outMinIdx = Max(outMinIdx, 1);
-        outMaxIdx = global::Kerf.Engine.Geometry.Splines.BSplCLib.PoleIndex(degree, outMaxIdx, isPeriodic, mults) + 1;
-        outMaxIdx += degree - multiplier;
-        if (!isPeriodic)
-        {
-            outMaxIdx = Min(outMaxIdx, maxPoleIdx);
-        }
-    }
-
     /// <summary>Compute bounding box for full surface.</summary>
     public Box Box(double tol)
     {
@@ -71,70 +39,23 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         Box box = new();
         double pTol = global::Kerf.Engine.Foundation.Precision.Parametric(global::Kerf.Engine.Foundation.Precision.Confusion());
 
-        // Get geometry bounds.
-        _geom.ParameterBounds(out double uMinParam, out double uMaxParam, out double vMinParam, out double vMaxParam);
-
-        // Check if parameters lie inside geometry bounds for convex hull applicability.
-        bool isOutOfBounds = ((uMin - uMinParam) < -pTol || (vMin - vMinParam) < -pTol
-                              || (uMax - uMaxParam) > pTol || (vMax - vMaxParam) > pTol);
-
-        if (!isOutOfBounds)
+        // The hull of the poles acting over the patch. Kerf (K-40, decision 12401): a periodic direction's range is taken
+        // wherever it lies, across the seam or past the stored period, by whole periods (PoleWindow); OCCT samples a grid for
+        // any range past the stored bounds, and the surface bulges past the samples. Only a non-periodic direction extended
+        // past its knots is sampled, as OCCT does, its poles no longer holding it.
+        PoleWindow? uPoles = PoleWindow.Of(_geom.InternalUKnots(), _geom.InternalUMultiplicities(), _geom.UDegree, _geom.UPoleCount,
+                                           _geom.IsUPeriodic, uMin, uMax, pTol);
+        PoleWindow? vPoles = PoleWindow.Of(_geom.InternalVKnots(), _geom.InternalVMultiplicities(), _geom.VDegree, _geom.VPoleCount,
+                                           _geom.IsVPeriodic, vMin, vMax, pTol);
+        if (uPoles is { } us && vPoles is { } vs)
         {
-            // Use convex hull algorithm with poles.
-            int nbUPoles = _geom.UPoleCount;
-            int nbVPoles = _geom.VPoleCount;
             NCollection_Array2<Point3D> poles = _geom.InternalPoles();
-
-            int uMinIdx = 1, uMaxIdx = nbUPoles;
-            int vMinIdx = 1, vMaxIdx = nbVPoles;
-            bool isUPeriodic = _geom.IsUPeriodic;
-            bool isVPeriodic = _geom.IsVPeriodic;
-
-            if (uMin > uMinParam || uMax < uMaxParam)
+            for (int i = us.First; i <= us.Last; i++)
             {
-                NCollection_Array1<int> mults = _geom.InternalUMultiplicities();
-                NCollection_Array1<double> knots = _geom.InternalUKnots();
-                ComputePolesIndexes(knots,
-                                    mults,
-                                    _geom.UDegree,
-                                    uMin,
-                                    uMax,
-                                    nbUPoles,
-                                    isUPeriodic,
-                                    ref uMinIdx,
-                                    ref uMaxIdx);
-            }
-            if (vMin > vMinParam || vMax < vMaxParam)
-            {
-                NCollection_Array1<int> mults = _geom.InternalVMultiplicities();
-                NCollection_Array1<double> knots = _geom.InternalVKnots();
-                ComputePolesIndexes(knots,
-                                    mults,
-                                    _geom.VDegree,
-                                    vMin,
-                                    vMax,
-                                    nbVPoles,
-                                    isVPeriodic,
-                                    ref vMinIdx,
-                                    ref vMaxIdx);
-            }
-
-            // Iterate over selected pole range.
-            for (int i = uMinIdx; i <= uMaxIdx; i++)
-            {
-                int ip = i;
-                if (isUPeriodic && ip > nbUPoles)
+                int ip = us.Pole(i);
+                for (int j = vs.First; j <= vs.Last; j++)
                 {
-                    ip = ip - nbUPoles;
-                }
-                for (int j = vMinIdx; j <= vMaxIdx; j++)
-                {
-                    int jp = j;
-                    if (isVPeriodic && jp > nbVPoles)
-                    {
-                        jp = jp - nbVPoles;
-                    }
-                    box.Add(poles[ip, jp]);
+                    box.Add(poles[ip, vs.Pole(j)]);
                 }
             }
             box.Enlarge(tol);
