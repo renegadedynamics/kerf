@@ -66,8 +66,10 @@ public static class Sweeps
     /// keeps: <c>construction.sweep-misses-section</c>, its values <c>largest</c> (the furthest a sample of a section is from
     /// the sweep), <c>tolerance</c> and <c>section</c> (that section's place among them, from 1). Each section is sampled
     /// and measured after the sweep is built (decision 11801); a sweep that couldn't be measured says so with this code,
-    /// without <c>largest</c>. The samples are evidence, not proof: a sweep that strays from a section only between them
-    /// isn't seen, so no warning doesn't prove the sweep passes through every section (decision 12201).
+    /// without <c>largest</c>. Each sample's figure is at least its true distance, so a sample within the tolerance is proved
+    /// within it, and <c>largest</c> may overstate; but the samples are evidence, not proof, between them: a sweep that
+    /// strays from a section only there isn't seen, so no warning doesn't prove the sweep passes through every section
+    /// (decision 12202).
     /// </summary>
     public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
 

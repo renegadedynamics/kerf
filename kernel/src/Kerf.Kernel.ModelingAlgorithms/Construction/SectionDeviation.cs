@@ -30,10 +30,12 @@ namespace Kerf.Construction;
 /// distances is wanted, so a sample's search ends as soon as some face is no further than the largest so far, which can't
 /// then change; the face the last sample was nearest is tried first, as the next sample is most often on it, and on each
 /// face the search first starts from where the last one ended, the grid only where that isn't near enough.
-/// Evidence, not proof, between the samples: a section that strays only between them isn't seen, so a largest within
-/// the tolerance doesn't prove the sweep passes through the sections (decision 12201). What is proved is the other way:
-/// each figure is a distance to a point of the face (a point taken as on a face with no classifier only where the face
-/// is proved to be its whole parameter box, to within 1e-9 of the box), so a sample found far from the sweep is.
+/// Each sample's figure is a distance to a point of the face (a point taken as on a face without the classifier only
+/// where the face is proved to be its whole parameter box, to within 1e-9 of the box), so it is at least the sample's
+/// true distance: a sample measured within the tolerance is proved within it, and one measured beyond it may be
+/// overstated, where the grid and the search miss the nearest point. Between the samples it is evidence, not proof: a
+/// section that strays only between them isn't seen, so a largest within the tolerance doesn't prove the sweep passes
+/// through the sections everywhere (decision 12202).
 /// </remarks>
 internal static class SectionDeviation
 {
@@ -214,9 +216,13 @@ internal static class SectionDeviation
     /// </summary>
     internal static bool CoversItsBox(in Face face)
     {
-        new IntersectionContext().UVBounds(face, out double u0, out double u1, out double v0, out double v1);
-        return Patch.IsNatural(face, u0, u1, v0, v1);
+        var context = new IntersectionContext();
+        context.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        return Patch.IsNatural(face, context, u0, u1, v0, v1);
     }
+
+    /// <summary>The number of the grid's points nearest a sample its search on a face may start from.</summary>
+    internal const int Starts = 4;
 
     /// <summary>The number of grid points along each side of a face's parameter box.</summary>
     internal const int GridSize = 32;
@@ -254,7 +260,7 @@ internal static class SectionDeviation
                     _points[i * GridSize + j] = surface.Value(_u[i], _v[j]);
                 }
             }
-            _natural = IsNatural(face, u0, u1, v0, v1);
+            _natural = IsNatural(face, context, u0, u1, v0, v1);
         }
 
         // Whether the face is the whole of its parameter box: a sweep's sides are. Then a point in the box is on the face,
@@ -265,11 +271,12 @@ internal static class SectionDeviation
         // Proved, not sampled (decision 12201): each edge's curve on the surface lies along one side of the box, shown by
         // a box of the curve that holds it (its poles' hull, a line's ends), and the edges along each side reach from one
         // end of it to the other, shown by their ends, as a curve along a line passes every point between its ends. The
-        // boundary is then the box's rim, all of it, so a valid face, whose wires don't run back over themselves, is the
-        // whole box. Where a curve's box can't be proved (one bounded from samples), or anything else is missing, the face
-        // isn't taken as its box, and the classifier decides each point, as for any other face: slower, never wrong. Nine
-        // samples of each curve decided this before, which a curve leaving the side between them got past
-        internal static bool IsNatural(in Face face, double u0, double u1, double v0, double v1)
+        // boundary is then the box's rim, all of it, so a face whose wires don't run back over themselves is the whole box
+        // or all but it, and the box's centre, classified once, says which. Where a curve's box can't be proved (one
+        // bounded from samples), or anything else is missing, the face isn't taken as its box, and the classifier decides
+        // each point, as for any other face: slower, never wrong. Nine samples of each curve decided this before, which a
+        // curve leaving the side between them got past
+        internal static bool IsNatural(in Face face, IntersectionContext context, double u0, double u1, double v0, double v1)
         {
             double near = 1e-9 * Math.Max(1, Math.Max(u1 - u0, v1 - v0));
             // The stretches of each side the edges along it run between: u = u0, u = u1 (in v), v = v0, v = v1 (in u)
@@ -296,7 +303,11 @@ internal static class SectionDeviation
                 (double s, double e) = side < 2 ? (start.Y, end.Y) : (start.X, end.X);
                 along[side].Add((Math.Min(s, e), Math.Max(s, e)));
             }
-            return Covers(along[0], v0, v1) && Covers(along[1], v0, v1) && Covers(along[2], u0, u1) && Covers(along[3], u0, u1);
+            // The rim bounds either the box or all of the surface but the box (a wire the other way round), which only the
+            // side the face lies on tells apart: so the box's centre is classified once, and the proof stands without
+            // taking the face to be valid that way round (decision 12201, round 2)
+            return Covers(along[0], v0, v1) && Covers(along[1], v0, v1) && Covers(along[2], u0, u1) && Covers(along[3], u0, u1)
+                   && context.IsPointInOnFace(face, new Point2D((u0 + u1) / 2, (v0 + v1) / 2));
 
             // Whether a box's run [lo, hi] of one coordinate is at the side's value, within rounding
             bool Within(double lo, double hi, double at) => lo >= at - near && hi <= at + near;
@@ -364,32 +375,47 @@ internal static class SectionDeviation
                     return near;
                 }
             }
-            int best = 0;
-            double bestSquare = double.PositiveInfinity;
+            // The nearest few of the grid's points, nearest first: a search from the nearest alone can run off to the wrong
+            // side of a seam or a fold and stop far from the nearest point, which only overstates, but would refuse or warn
+            // of a sweep that is right (decision 12201, round 2)
+            Span<int> starts = stackalloc int[Starts];
+            Span<double> squares = stackalloc double[Starts];
+            squares.Fill(double.PositiveInfinity);
+            starts.Fill(-1);
             for (int k = 0; k < _points.Length; k++)
             {
                 double square = p.SquareDistanceTo(_points[k]);
-                if (square < bestSquare)
+                if (square < squares[Starts - 1])
                 {
-                    bestSquare = square;
-                    best = k;
+                    int at = Starts - 1;
+                    while (at > 0 && squares[at - 1] > square)
+                    {
+                        squares[at] = squares[at - 1];
+                        starts[at] = starts[at - 1];
+                        at--;
+                    }
+                    squares[at] = square;
+                    starts[at] = k;
                 }
             }
-            double u = _u[best / GridSize], v = _v[best % GridSize];
             double nearest = double.PositiveInfinity;
-            if (OnFace(context, u, v))
+            for (int k = 0; k < Starts && starts[k] >= 0; k++)
             {
-                nearest = Math.Sqrt(bestSquare);
-            }
-            double foot = Foot(p, ref u, ref v);
-            if (foot < nearest && OnFace(context, u, v))
-            {
-                nearest = foot;
-                (_lastU, _lastV) = (u, v);
-            }
-            if (nearest <= below)
-            {
-                return nearest;
+                double u = _u[starts[k] / GridSize], v = _v[starts[k] % GridSize];
+                if (squares[k] < nearest * nearest && OnFace(context, u, v))
+                {
+                    nearest = Math.Sqrt(squares[k]);
+                }
+                double foot = Foot(p, ref u, ref v);
+                if (foot < nearest && OnFace(context, u, v))
+                {
+                    nearest = foot;
+                    (_lastU, _lastV) = (u, v);
+                }
+                if (nearest <= below)
+                {
+                    return nearest;
+                }
             }
             // The face's nearest point may be on its boundary, which a search on its surface doesn't find
             for (var edges = new Explorer(_face, ShapeType.Edge); edges.More(); edges.Next())
