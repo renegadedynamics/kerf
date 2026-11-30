@@ -179,20 +179,28 @@ public static class OffsetVolumes
         {
             // A loose box bounds a face by its surface's poles, which for a turned free-form face made a B-spline (its circles
             // three rational arcs, their poles a triangle about the circle) reach twice its radius out on one side: the tea
-            // cup's bowl shelled 3 inwards, right, was refused so (decision 12101). Only the tight boxes, each within its
-            // shape's tolerances, can say that a result reaches too far
-            BoundingBox tightIn = input.BoundingBox(optimal: true), tightOut = result.BoundingBox(optimal: true);
-            double tight = TightBox * tightIn.Min.DistanceTo(tightIn.Max) + growth;
-            if (tightIn.IsEmpty || tightOut.IsEmpty || Past(tightIn, tightOut, tight))
+            // cup's bowl shelled 3 inwards, right, was refused so (decision 12101). The result's box is refined where that is
+            // proved, each such face by its control hull split until it lies within the limit (ProvedBoxes), so it still
+            // encloses the result; the input's tight box is sampled, so may fall short of the input, which can only refuse a
+            // result that is right, loudly, never pass one that is wrong. With no tight box of the input, the loose refusal
+            // stands
+            BoundingBox tightIn = input.BoundingBox(optimal: true);
+            if (tightIn.IsEmpty)
             {
-                return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches {tight:G4} past its input's box and more"));
+                return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches past its input's box grown by {reach:G4}"));
+            }
+            double allowed = TightBox * tightIn.Min.DistanceTo(tightIn.Max) + growth;
+            BoundingBox limit = tightIn.Enlarged(allowed);
+            if (!ProvedBoxes.Within(ProvedBoxes.Enclosing(result, limit), limit))
+            {
+                return Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it reaches past its input's box grown by {allowed:G4}"));
             }
         }
 
         return null;
     }
 
-    // A tight box lies within its shape's tolerances of it, so this much of its diagonal is allowance enough
+    // Past the input's tight box, this much of its diagonal is allowed, as a tight box is near its shape
     private const double TightBox = 0.01;
 
     private static bool Past(in BoundingBox input, in BoundingBox result, double reach) =>
