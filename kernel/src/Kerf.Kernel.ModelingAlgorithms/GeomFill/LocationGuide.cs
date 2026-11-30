@@ -838,6 +838,28 @@ internal class LocationGuide : SurfaceLocationLaw
     }
 
     /// <summary>The distance from the path to the guide (the current point on it) at myNbPts parameters.</summary>
+    /// <summary>
+    /// Kerf (decision 12201, round 2): the points of the guide the frame is found from at <paramref name="count"/> equal
+    /// steps of the path's parameter, ends included, where the sweep kept in contact ought to touch the guide; false if the
+    /// frame can't be found at one of them.
+    /// </summary>
+    public bool PointsOnGuide(int count, List<Point3D> into)
+    {
+        Vector3D T = new Vector3D(), n = new Vector3D(), b = new Vector3D();
+        double f = _curve!.FirstParameter();
+        double l = _curve.LastParameter();
+        for (int ii = 0; ii < count; ii++)
+        {
+            double t = f + (l - f) * ii / (count - 1);
+            if (!_law.D0(t, ref T, ref n, ref b))
+            {
+                return false;
+            }
+            into.Add(_law.CurrentPointOnGuide());
+        }
+        return true;
+    }
+
     public SurfacePipeError ComputeAutomaticLaw(out NCollection_HArray1<Point2D> parAndRad)
     {
         Vector3D T = new Vector3D(), n = new Vector3D(), b = new Vector3D();

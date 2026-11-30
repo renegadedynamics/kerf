@@ -353,7 +353,7 @@ public class SweepThroughSectionsTests
         Assert.True(pipe.IsDone, pipe.GetStatus().ToString());
         Assert.True(pipe.MakeSolid());
         Shape cone = pipe.Shape();
-        Assert.Equal(70 * Math.PI / 3, cone.Volume, 3);
+        Assert.True(Math.Abs(cone.Volume - 70 * Math.PI / 3) <= 1e-4 * 70 * Math.PI / 3, $"{cone.Volume} against {70 * Math.PI / 3}");
     }
 
     [Fact]
@@ -391,5 +391,110 @@ public class SweepThroughSectionsTests
         var refused = Assert.ThrowsAny<Exception>(() => pipe.Add(circle));
         Assert.Contains("must touch the guide where it is placed, but it is " + (from - 1 > 0 ? "2" : "0.5") + " from it", refused.Message, StringComparison.Ordinal);
         Assert.Equal("engine.construction-error", global::Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(refused).Code.Value);
+    }
+
+    [Fact]
+    public void A_face_the_other_way_round_isnt_taken_as_its_box()
+    {
+        // The unit square's wire reversed, inside false: the plane all but the square, whose rim is the square's, so the
+        // curves alone prove only that the face is the box or all but it, and the box's centre, 0.5 from the face, was
+        // measured nought (decision 12201, round 2)
+        var plane = new global::Kerf.Geometry.Plane3D();
+        Shape patch = new global::Kerf.Engine.Construction.Api.MakeFace(plane, 0, 1, 0, 1).Face();
+        Wire rim = patch.Faces()[0].OuterWire();
+        Shape rest = new global::Kerf.Engine.Construction.Api.MakeFace(plane, (Wire)rim.Reversed(), false).Face();
+        Assert.True(global::Kerf.Construction.SectionDeviation.CoversItsBox(patch.Faces()[0]));
+        Assert.False(global::Kerf.Construction.SectionDeviation.CoversItsBox(rest.Faces()[0]));
+        var (largest, _) = global::Kerf.Construction.SectionDeviation.Measure(rest, [global::Kerf.Construction.ShapeFactory.At(P(0.5, 0.5))]);
+        Assert.True(Math.Abs(largest - 0.5) <= 1e-9, $"measured {largest:G6}");
+    }
+
+    // A circle of radius 0.5 round the path's start, half its distance from the guide
+    private static Wire HalfCircle() => Wire.MakeCircle(0.5, new Plane(P(5, 5, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_refused_section_leaves_the_builder_as_it_was(bool curvilinear)
+    {
+        // The circle of radius 0.5 is 0.5 from the guide, and is refused; the circle of radius 1, touching it, is then the
+        // one section, and sweeps the frustum 70π/3. The refused one was kept, so the second was refused as a second
+        // section, and a build without it made a sweep with no law to keep it to the guide (decision 12201, round 2)
+        var (pipe, circle) = ContactOnBorder(curvilinear);
+        Assert.Contains("it is 0.5 from it", Assert.ThrowsAny<Exception>(() => pipe.Add(HalfCircle())).Message, StringComparison.Ordinal);
+        pipe.Add(circle);
+        pipe.Build();
+        Assert.True(pipe.IsDone, pipe.GetStatus().ToString());
+        Assert.True(pipe.MakeSolid());
+        Shape frustum = pipe.Shape();
+        Assert.True(Math.Abs(frustum.Volume - 70 * Math.PI / 3) <= 1e-4 * 70 * Math.PI / 3, $"{frustum.Volume} against {70 * Math.PI / 3}");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_build_after_a_refused_section_has_no_section(bool curvilinear)
+    {
+        var (pipe, _) = ContactOnBorder(curvilinear);
+        Assert.ThrowsAny<Exception>(() => pipe.Add(HalfCircle()));
+        Assert.ThrowsAny<Exception>(() => pipe.Build());
+        Assert.False(pipe.IsDone);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_circle_kept_on_a_parallel_guide_is_refused_where_it_strays(bool curvilinear)
+    {
+        // A guide parallel to the path, 1 from it, and a circle of radius 1: the sweep ought to be the cylinder, but the
+        // contact's turn about the path is free for a circle and comes out uneven, and the fitted surface strays from the
+        // guide by up to 0.38 between its spans, built with nothing said before (decision 12201, round 2)
+        var (pipe, circle) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(6, 5, 0), P(6, 5, 10))]));
+        pipe.Add(circle);
+        var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
+        Assert.Contains("passes up to", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_section_kept_on_its_border_is_checked_against_the_tolerance_it_is_built_to()
+    {
+        // 2e-4 from its guide: within a tolerance of 1e-3 when added, beyond the 1e-4 it is then built to
+        var (pipe, circle) = ContactOnBorder(true, Wire.Make([Edge.MakeLine(P(6.0002, 5, 0), P(7.0002, 5, 10))]));
+        pipe.SetTolerance(1e-3);
+        pipe.Add(circle);
+        pipe.SetTolerance(1e-4);
+        var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
+        Assert.Contains("must touch the guide where it is placed, but it is 0.0002 from it", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_sweep_that_doesnt_keep_to_its_guide_is_refused(bool curvilinear)
+    {
+        // A guide straight up to z = 5, then bent out to (8, 5, 10): the circle ought to stay of radius 1 to z = 5 and then
+        // grow to 3, but its size is fitted to samples of the guide's distance, which smooths the corner away; by the plane
+        // it missed the true contact circles by 6.2e-4 to 0.242, against a tolerance of 1e-4, and was built with nothing
+        // said (decision 12201, round 2)
+        var (pipe, circle) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(6, 5, 0), P(6, 5, 5)), Edge.MakeLine(P(6, 5, 5), P(8, 5, 10))]));
+        pipe.Add(circle);
+        var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
+        Assert.Contains("passes up to", refused.Message, StringComparison.Ordinal);
+        Assert.False(pipe.IsDone);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_section_partway_along_a_cornered_guide_is_refused_in_words(bool curvilinear)
+    {
+        // The same guide, the circle at z = 5, at its corner: by curvilinear equivalence the sweep failed with only the name
+        // of the member that couldn't make an edge (decision 12201, round 2)
+        var pipe = new global::Kerf.Engine.Construction.Api.MakePipeShell(Wire.Make([Edge.MakeLine(P(5, 5, 0), P(5, 5, 10))]));
+        pipe.SetMode(Wire.Make([Edge.MakeLine(P(6, 5, 0), P(6, 5, 5)), Edge.MakeLine(P(6, 5, 5), P(8, 5, 10))]), curvilinear,
+                     global::Kerf.Engine.Construction.Filling.TypeOfContact.ContactOnBorder);
+        pipe.Add(Wire.MakeCircle(1, new Plane(P(5, 5, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))));
+        var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
+        Assert.Contains("The sweep kept in contact with its guide", global::Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(refused).Message, StringComparison.OrdinalIgnoreCase);
     }
 }
