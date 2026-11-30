@@ -499,4 +499,46 @@ public class SweepThroughSectionsTests
         var refused = Assert.ThrowsAny<Exception>(() => pipe.Build());
         Assert.Contains("The sweep kept in contact with its guide", global::Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(refused).Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    // A helix of radius 1 round the path, two turns over its 10
+    private static Wire HelixGuide() => Wire.Make([Edge.MakeHelix(5, 10, 1, P(5, 5, 0))]);
+
+    [Fact]
+    public void A_circle_kept_on_a_helix_by_its_length_is_built()
+    {
+        // The circle of radius 1 on a helix of radius 1 sweeps the cylinder, 10π, within 9.2e-6 of the guide; the quick
+        // measure read 9.8e-5 against the tolerance of 1e-4, so a less lucky grid would have refused it: a figure past the
+        // tolerance is measured exactly before the sweep is refused (decision 12201, round 3)
+        var (pipe, circle) = ContactOnBorder(true, HelixGuide());
+        // A tolerance of 5e-5, which the quick measure's 9.8e-5 is past and the exact one's 9.2e-6 within
+        pipe.SetTolerance(5e-5);
+        pipe.Add(circle);
+        pipe.Build();
+        Assert.True(pipe.IsDone, pipe.GetStatus().ToString());
+        Assert.True(pipe.MakeSolid());
+        Shape cylinder = pipe.Shape();
+        Assert.True(Math.Abs(cylinder.Volume - 10 * Math.PI) <= 1e-4 * 10 * Math.PI, $"{cylinder.Volume} against {10 * Math.PI}");
+    }
+
+    [Fact]
+    public void A_circle_kept_on_a_helix_by_the_plane_is_refused()
+    {
+        // By the plane normal to the path the same circle strays, as along a parallel guide (decision 12201, round 3)
+        var (pipe, circle) = ContactOnBorder(false, HelixGuide());
+        pipe.Add(circle);
+        Assert.Contains("passes up to", Assert.ThrowsAny<Exception>(() => pipe.Build()).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_narrow_bump_on_the_guide_is_refused(bool curvilinear)
+    {
+        // A bump 0.3 out between z = 6.42 and 6.48, between the size law's 21 samples and the measure's 33: the sweep smooths
+        // it away, and is still refused when the samples past the tolerance are measured exactly (decision 12201, round 3)
+        var (pipe, circle) = ContactOnBorder(curvilinear, Wire.Make([Edge.MakeLine(P(6, 5, 0), P(6, 5, 6.42)), Edge.MakeLine(P(6, 5, 6.42), P(6.3, 5, 6.45)),
+                                                                    Edge.MakeLine(P(6.3, 5, 6.45), P(6, 5, 6.48)), Edge.MakeLine(P(6, 5, 6.48), P(6, 5, 10))]));
+        pipe.Add(circle);
+        Assert.Contains("passes up to", Assert.ThrowsAny<Exception>(() => pipe.Build()).Message, StringComparison.Ordinal);
+    }
 }

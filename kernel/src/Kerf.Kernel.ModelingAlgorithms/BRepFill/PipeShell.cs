@@ -843,6 +843,8 @@ internal sealed class PipeShell : Transient
         {
             mkSw.Build(dummy, dummy2, dummy3, _transition, theContinuity, ApproxStyle.Location, _maxDegree, _maxSegments);
         }
+        // Keyed on the message, as BRepFill_Sweep::BuildEdge throws the plain construction error, with its own name as
+        // its message and nothing else to tell it by; a type of its own would change the failure's code
         catch (ConstructionErrorException e) when (e.Message == "BRepFill_Sweep::BuildEdge"
                                                    && (_trihedron == Trihedron.IsGuidePlanWithContact || _trihedron == Trihedron.IsGuideACWithContact))
         {
@@ -958,10 +960,29 @@ internal sealed class PipeShell : Transient
             samples.Add(vertex);
         }
         (double largest, _) = global::Kerf.Construction.SectionDeviation.Measure(_shape, samples, _tol3d / 100);
-        if (largest > _tol3d)
+        if (!(largest > _tol3d))
+        {
+            return;
+        }
+        // The quick measure only overstates, so a figure past the tolerance may be the search's, not the sweep's (a helix
+        // guide's cylinder, 9.2e-6 from it, read 9.8e-5): before refusing, the samples are measured exactly, each its
+        // distance to the shell, and only a sweep that is past the tolerance by that is refused, with that figure (decision
+        // 12201, round 3)
+        double exact = 0;
+        foreach (Shape sample in samples)
+        {
+            DistanceShapeShape distance = new(sample, _shape);
+            if (!distance.IsDone)
+            {
+                throw new ConstructionErrorException(FormattableString.Invariant(
+                    $"PipeShell : the sweep kept in contact with its guide may pass up to {largest:G3} from it, further than the tolerance of {_tol3d:G3}, and couldn't be measured exactly"));
+            }
+            exact = Math.Max(exact, distance.Value());
+        }
+        if (exact > _tol3d)
         {
             throw new ConstructionErrorException(FormattableString.Invariant(
-                $"PipeShell : the sweep kept in contact with its guide passes up to {largest:G3} from it, further than the tolerance of {_tol3d:G3}: a guide with a corner, or one the section can't follow, isn't kept to"));
+                $"PipeShell : the sweep kept in contact with its guide passes up to {exact:G3} from it, further than the tolerance of {_tol3d:G3}: a guide with a corner, or one the section can't follow, isn't kept to"));
         }
     }
 

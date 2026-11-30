@@ -855,6 +855,14 @@ internal class LocationGuide : SurfaceLocationLaw
             {
                 return false;
             }
+            // The plane's search may find the guide's line past its ends, which aren't the guide: measured at its end
+            double w = _law.CurrentParameterOnGuide();
+            CurveAdaptorBase guide = _law.Guide();
+            if (!double.IsNaN(w) && (w < guide.FirstParameter() || w > guide.LastParameter()))
+            {
+                into.Add(guide.Value(Math.Clamp(w, guide.FirstParameter(), guide.LastParameter())));
+                continue;
+            }
             into.Add(_law.CurrentPointOnGuide());
         }
         return true;
