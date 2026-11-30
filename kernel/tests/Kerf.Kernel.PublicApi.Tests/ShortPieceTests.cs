@@ -219,4 +219,35 @@ public class ShortPieceTests
         Assert.InRange(SpanOf(Edge.Arc(circle, far, far + 5e-9).Value), 4e-9, 6e-9);
         Assert.Equal(2 * Math.PI, SpanOf(Edge.Arc(circle, far, far).Value), 1e-9);
     }
+    // Round 3: with a period far from 2π the band of nothing was the period's, 2 units in its last place, wider than the
+    // limit above about 4.2e6: on a periodic spline of period 1e7, spans of 5e-10 and 9e-10 at 0 were the whole curve.
+    // Now the same parameter twice means equal parameters: a span the parameters can hold, under the limit, is refused;
+    // one they round to nothing (the ends the same double) is the whole curve, as nothing can tell it apart
+    [Fact]
+    public void Short_pieces_of_curves_with_large_periods_are_refused()
+    {
+        Point3D[] poles = [new(2, 0, 0), new(1, 2, 0), new(-1, 2, 0), new(-2, 0, 0), new(-1, -2, 0), new(1, -2, 0)];
+        foreach (double period in new[] { 1e7, 1e8 })
+        {
+            double[] knots = [.. Enumerable.Range(0, 7).Select(k => k * period / 6)];
+            var spline = new BSplineCurve3D(poles, knots, [1, 1, 1, 1, 1, 1, 1], 3, periodic: true);
+            Assert.Equal(period, spline.LastParameter - spline.FirstParameter, period * 1e-15);
+            foreach (double at in new[] { 0, 0.5 * period, 0.9 * period })
+                foreach (double s in new[] { 5e-10, 9e-10, 2e-9 })
+                {
+                    double b = at + s, held = b - at;
+                    var edge = Edge.FromCurve(spline, new Interval(at, b));
+                    string what = FormattableString.Invariant($"period {period}, at {at}, span {s} (held as {held})");
+                    if (held == 0)
+                        Assert.Equal(period, SpanOf(edge.Value), period * 1e-15);   // the same parameter twice
+                    else if (held < Tolerances.Parametric)
+                        AssertTooShort(edge, what);
+                    else
+                        Assert.Equal(held, SpanOf(edge.Value), 1e-15 * period);
+                }
+            // The reviewer's repros, at 0 where the parameters hold them
+            AssertTooShort(Edge.FromCurve(spline, new Interval(0, 5e-10)), $"period {period}, 5e-10 at 0");
+            AssertTooShort(Edge.FromCurve(spline, new Interval(0, 9e-10)), $"period {period}, 9e-10 at 0");
+        }
+    }
 }

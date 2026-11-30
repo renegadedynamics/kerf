@@ -118,9 +118,10 @@ internal static class ElCLib
     /// <summary>
     /// Kerf: whether the piece from U1 to U2 of a periodic range [UFirst, ULast] is one the parameters resolve, judged
     /// on the span asked for, U2 − U1, before any reduction into the period (decision 12001). <see cref="AdjustPeriodic"/>
-    /// widens a piece shorter than Preci to the whole period. That is right for the same parameter twice (a span of
-    /// nothing, within two units in the last place of the period: U2 = U1 means the whole curve, as OCCT's callers give a
-    /// closed edge's vertex twice) and for a turn or more, even one a little short or over by rounding (U1 and U1 + 2π
+    /// widens a piece shorter than Preci to the whole period. That is right for the same parameter twice (U2 = U1
+    /// exactly: the whole curve, as OCCT's callers give a closed edge's vertex twice; two different parameters, even
+    /// one unit in the last place apart, are a piece, as a band of nothing taken from the period, 2 units in its last
+    /// place, is wider than Preci for a period above about 4.2e6) and for a turn or more, even one a little short or over by rounding (U1 and U1 + 2π
     /// computed apart). It is quietly wrong for a short piece that was meant: 5e-10 of a circle came back as the whole
     /// circle. False for that, a span longer than nothing and shorter than Preci, which the edge and face builders
     /// refuse. A span reduced into the period first loses its size (3 units in the last place of 1e5·2π, 3.5e-10, is
@@ -141,8 +142,9 @@ internal static class ElCLib
             return true;
         }
         double span = u2 - u1;
-        double nothing = 2 * (Math.BitIncrement(period) - period);
-        return span <= nothing || span >= preci;
+        // The kernel's own callers, logged over its tests, give no positive span under 1e-6 but their tests' short
+        // pieces: none relies on two parameters a little apart meaning the whole curve (decision 12001, round 3)
+        return span <= 0 || span >= preci;
     }
 
     /// <summary>

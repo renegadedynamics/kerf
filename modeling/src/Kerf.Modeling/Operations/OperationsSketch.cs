@@ -197,6 +197,8 @@ public static partial class Operations
 
     // Whether the rounded face lies within the original: its boundary does, each edge at 65 points within ten times the
     // tolerance of the original face (the holes are the original's, and those the round would cut away are refused before).
+    // A backstop behind the exact checks before it, the arc clear of the face's other edges and the holes kept: on its own
+    // it would miss a crossing less than ten times the tolerance deep, or one between its points.
     // A boolean subtraction of the two, which this was, is noise at large radii: with sides of radius 1e6 and pieces
     // spanning 1.01e-9 and 1.02e-9 of them, and of radius 1e5 and 1.3e-9, it gave the whole face as outside (decision
     // 11701, round 6)
