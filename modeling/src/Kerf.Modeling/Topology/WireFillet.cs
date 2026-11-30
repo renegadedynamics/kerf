@@ -81,15 +81,25 @@ internal static class WireFillet
     internal static Wire FilletCorner(Wire wire, Vertex vertex, double radius, Point3D? at = null)
     {
         var where = Formatting.Point(at ?? vertex.Point);
+        // A closed edge (a circle, a whole ellipse, a closed spline) meets only itself at its seam: where it runs on
+        // smoothly there is no corner, and it is left as it is, as a smooth joint between two edges is (a sketch with a
+        // round hole has its vertices filleted, the hole's seam among them)
+        if (ClosedEdgeAt(wire, vertex) is { } closed && SeamIsSmooth(closed))
+            return wire;
         var corner = Analyze(wire, vertex, at);
         if (IsTangentContinuous(corner))
             return wire;
+        // Below the tolerance a fillet's pieces can't be told apart from the corner
+        if (radius < Constants.Tolerance)
+            throw TooSmall(corner, radius, Constants.Tolerance, where);
         var solution = Solve(corner, radius)
                        ?? throw Failures.Expected(ModelingDiagnostics.FilletFailed,
                                                   $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: "
                                                   + "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
                                                   + "(a fillet already made at an edge's other end leaves less of it).");
-        var result = Splice(corner, solution);
+        // The trimmed edges and the arc not joining is a fillet so near the corner that their ends fall within the
+        // tolerance of the wrong neighbours: said to be too small only where a larger radius is shown to build
+        var result = Splice(corner, solution) ?? throw TooSmall(corner, radius, 2 * radius, where);
         if (!wire.IsClosed || result.IsClosed)
             return result;
         throw Failures.Expected(ModelingDiagnostics.FilletFailed,
@@ -107,12 +117,63 @@ internal static class WireFillet
         if (connected.Count == 0)
             throw new ArgumentException($"The vertex at {where} isn't one of the wire's, so there's no corner there to fillet.");
         // A wire's vertex joins one edge at an open end and two elsewhere, unless the wire runs through it more than once
+        // (or a closed edge's seam, which joins the edge to itself)
         if (connected.Count != 2)
-            throw Failures.Expected(ModelingDiagnostics.FilletFailed, connected.Count == 1
-                ? $"The vertex at {where} is an end of the open wire, not a corner between two of its edges, so it can't be filleted."
-                : $"The vertex at {where} joins {connected.Count} of the wire's edges, not two, so it isn't a corner that can be filleted.");
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed, connected.Count > 2
+                ? $"The vertex at {where} joins {connected.Count} of the wire's edges, not two, so it isn't a corner that can be filleted."
+                : IsClosedEdge(connected[0])
+                    ? $"The vertex at {where} is the seam of a closed edge, which meets itself there at a corner; a 2D fillet rounds a corner "
+                      + "between two edges, and this one has only the one. Make the outline of two edges or more, meeting there, to round it."
+                    : $"The vertex at {where} is an end of the open wire, not a corner between two of its edges, so it can't be filleted.");
         var indices = connected.Select(e => all.ToList().FindIndex(a => a.IsSame(e))).ToList();
         return new Corner(wire, vertex, all, connected, indices);
+    }
+
+    private static readonly DiagnosticCode DisconnectedWire = new("construction.disconnected-wire");
+
+    /// <summary>
+    /// The failure of a radius too small for the corner, naming the least radius from <paramref name="from"/> up, doubling,
+    /// that is shown to build there; or, where none up to a thousand times it builds, that its pieces don't join.
+    /// How small a radius the wire fillet can make depends on the corner (on a square's 1.1e-6 built and 1e-6 didn't; at
+    /// 15 degrees 1e-5 built and 5e-6 didn't), so the radius named is one that was built, not a rule.
+    /// </summary>
+    private static ModelingException TooSmall(Corner corner, double radius, double from, string where)
+    {
+        for (var tried = from; tried <= 1000 * from; tried *= 2)
+        {
+            if (Solve(corner, tried) is not { } solution)
+                break;
+            if (Splice(corner, solution) is not null)
+                return Failures.Expected(ModelingDiagnostics.FilletFailed,
+                    $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: so small a fillet's ends lie too near the corner "
+                    + $"for its pieces to be joined, within the tolerance of {Formatting.Number(Constants.Tolerance)}. A radius of {Formatting.Component(tried, "G3")} builds there.");
+        }
+        return Failures.Expected(ModelingDiagnostics.FilletFailed,
+            $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: the edges trimmed and the fillet's arc don't join into a wire, "
+            + "and no radius up to a thousand times as large was found that does.");
+    }
+
+    private static bool IsClosedEdge(Edge edge) => edge.FirstVertex.IsSame(edge.LastVertex);
+
+    /// <summary>The closed edge of the wire whose seam is <paramref name="vertex"/>, if the vertex is on that edge alone.</summary>
+    private static Edge? ClosedEdgeAt(Wire wire, Vertex vertex)
+    {
+        var at = wire.Edges().Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
+        return at.Count == 1 && IsClosedEdge(at[0]) ? at[0] : null;
+    }
+
+    /// <summary>Whether a closed edge leaves its seam the way it arrives, by its curve's tangents at the two ends, to the
+    /// same tolerance as two edges' tangents at a smooth joint.</summary>
+    private static bool SeamIsSmooth(Edge edge)
+    {
+        if (!edge.TryGetCurve(out var curve, out var range))
+            return false;
+        var arriving = curve.Derivatives(range.Max, 1).D1;
+        var leaving = curve.Derivatives(range.Min, 1).D1;
+        if (arriving.Magnitude <= Constants.Tolerance || leaving.Magnitude <= Constants.Tolerance)
+            return false;
+        var (a, l) = (arriving / arriving.Magnitude, leaving / leaving.Magnitude);
+        return a.CrossMagnitude(l) <= Constants.Tolerance && a.Dot(l) > 0;
     }
 
     private static bool EdgeContainsVertex(Edge edge, Vertex vertex)
@@ -188,9 +249,9 @@ internal static class WireFillet
     /// <summary>
     /// The wire with the two edges at the corner trimmed and the fillet between them, carrying the record of the corner: the
     /// vertex removed, the edges beside it trimmed, the arc generated from the vertex, and every other edge modified into
-    /// the copy <c>BRepBuilderAPI_MakeWire</c> makes of it.
+    /// the copy <c>BRepBuilderAPI_MakeWire</c> makes of it; null where the pieces don't join into a wire of them all.
     /// </summary>
-    private static Wire Splice(Corner corner, Solution solution)
+    private static Wire? Splice(Corner corner, Solution solution)
     {
         var edges = corner.AllEdges.Select(e => (Edge?)e).ToList();
         // Which original edge each entry came from, for the record
@@ -229,10 +290,17 @@ internal static class WireFillet
         // MakeWire copies each edge so neighbours share vertices: record each as the finished wire places it
         var cornerVertex = corner.Vertex;
         // BRepBuilderAPI_MakeWire, the edges added one by one
-        var made = Failures.Get(Wire.FromEdges(edges.Select(e => e!.Value)), () => "wire");
+        var joined = Wire.FromEdges(edges.Select(e => e!.Value));
+        // Pieces that don't join, or that MakeWire merges into fewer edges, are a fillet too near the corner for the
+        // tolerance: null, for the caller to say so
+        if (joined.IsFailure && joined.Diagnostics.Any(d => d.Code == DisconnectedWire))
+            return null;
+        var made = Failures.Get(joined, () => "wire");
         // The edges as the finished wire holds them, in the order added: a later merge may have moved or enlarged an
         // earlier edge's vertex, which native OCCT does in place and Kerf in a copy of the wire built so far
         var placedEdges = made.Children.ToList();
+        if (placedEdges.Count != edges.Count)
+            return null;
         for (int i = 0; i < edges.Count; i++)
         {
             var placed = placedEdges[i];

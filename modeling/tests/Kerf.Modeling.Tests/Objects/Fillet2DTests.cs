@@ -391,4 +391,70 @@ public class Fillet2DTests
         Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
         Assert.Equal("The vertex at (0, 0, 0) is an end of the open wire, not a corner between two of its edges, so it can't be filleted.", e.Error.Message);
     }
+
+    // ---- Kerf: a closed edge's seam is no corner, and a radius too small says what builds (K-39, round 2) ----
+
+    [Fact]
+    public void ACircleIsLeftAsItIsAtItsSeam()
+    {
+        // A closed edge meets only itself at its seam: it was refused as "an end of the open wire"
+        var circle = Wire.MakeCircle(5);
+        var filleted = circle.Fillet2D(1, [circle.Vertices()[0]]);
+        Assert.Single(filleted.Edges());
+        Check.AlmostEqual(circle.Length, filleted.Length, 9);
+
+        var disc = (new Sketch() + new Circle(5)).Faces()[0];
+        Check.AlmostEqual(disc.Area, disc.Fillet2D(1, disc.Vertices()).Area, 9);
+    }
+
+    [Fact]
+    public void ASketchWithARoundHoleHasItsCornersFilleted()
+    {
+        // Swarf's "round corners" gives every vertex of the sketch, the hole's seam among them: the whole operation failed
+        var sketch = new Sketch() + new Rectangle(20, 20) - new Circle(3);
+        var filleted = Operations.Fillet(sketch, sketch.Vertices(), 1);
+        Assert.True(filleted.IsSuccess, filleted.IsSuccess ? "" : filleted.Error!.Message);
+        var face = Assert.Single(filleted.Value.Faces());
+        var arcs = face.Edges().Where(GeomType.Circle).ToList();
+        Assert.Equal(4, arcs.Count(e => Math.Abs(e.Radius!.Value - 1) < 1e-9));
+        var hole = Assert.Single(arcs, e => Math.Abs(e.Radius!.Value - 3) < 1e-9);
+        Check.AlmostEqual(2 * Math.PI * 3, hole.Length, 9);
+        Check.AlmostEqual(400 - 4 * (1 - Math.PI / 4) - Math.PI * 9, face.Area, 9);
+    }
+
+    [Fact]
+    public void AClosedSplinesKinkedSeamSaysItHasOnlyTheOneEdge()
+    {
+        // A closed spline that isn't periodic turns a corner at its seam; a fillet joins two edges, and here there's one
+        var spline = Wire.Make([Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(5, 8, 0), new Point3D(0, 0, 0)])]);
+        var e = Assert.Throws<ModelingException>(() => spline.Fillet2D(1, spline.Vertices()));
+        Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+        Assert.Equal("The vertex at (0, 0, 0) is the seam of a closed edge, which meets itself there at a corner; a 2D fillet rounds a corner between "
+                     + "two edges, and this one has only the one. Make the outline of two edges or more, meeting there, to round it.", e.Error.Message);
+    }
+
+    [Fact]
+    public void ARadiusTooSmallSaysWhatBuilds()
+    {
+        // It failed with construction.disconnected-wire, "wire failed: An edge isn't connected to the rest of the wire",
+        // blaming the wire. On a square's corner 1e-6 doesn't build and 2e-6 does
+        var square = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0)], close: true).SingleWire();
+        var corner = square.Vertices().OrderByDistanceTo(new Point3D(10, 0, 0))[0];
+        foreach (var radius in new[] { 1e-12, 1e-9, 1e-6 })
+        {
+            var e = Assert.Throws<ModelingException>(() => square.Fillet2D(radius, [corner]));
+            Assert.Equal(ModelingDiagnostics.FilletFailed, e.Error.Code);
+            Assert.Equal($"The corner at (10, 0, 0) can't be filleted with a radius of {Formatting.Number(radius)}: so small a fillet's ends lie too near "
+                         + "the corner for its pieces to be joined, within the tolerance of 1E-06. A radius of 2E-06 builds there.", e.Error.Message);
+        }
+        Assert.Equal(5, square.Fillet2D(2e-6, [corner]).Edges().Count);
+
+        // At 15 degrees it takes more: 5e-6 doesn't build, 1e-5 does
+        var t = 15 * Math.PI / 180;
+        var wedge = new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t), 0)], close: true).SingleWire();
+        var tip = wedge.Vertices().OrderByDistanceTo(new Point3D(0, 0, 0))[0];
+        var narrow = Assert.Throws<ModelingException>(() => wedge.Fillet2D(5e-6, [tip]));
+        Assert.EndsWith("A radius of 1E-05 builds there.", narrow.Error.Message);
+        Assert.Equal(4, wedge.Fillet2D(1e-5, [tip]).Edges().Count);
+    }
 }
