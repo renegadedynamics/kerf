@@ -16,5 +16,6 @@
   where it is cut back to the box of the face's edges (decision 12403), and an optimal box's numerical search can fall
   short at extreme weights (decision 12406). Both are OCCT's behaviour, kept until unit K-40b makes the optimal box
   enclosing and tight.
-- **A periodic B-spline's box over a range millions of periods from its stored one is refused with an argument
-  exception** (decision 12401), where it could round its way to the wrong poles.
+- **A periodic B-spline's box over a range too many periods from its stored one to move exactly is the hull of every
+  pole** (decision 12401): it holds the surface, where moving the range could round its way to the wrong poles. A
+  range inside the stored period is read there, however large its parameters.
