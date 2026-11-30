@@ -28,6 +28,14 @@ internal sealed class BezierCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// <summary>Compute bounding box for full curve.</summary>
     public Box2d Box(double tol) => Box(_geom.FirstParameter, _geom.LastParameter, tol);
 
+    /// <summary>Kerf (decision 11906): as <see cref="Box(double, double, double)"/>, and whether the box is proved to hold the
+    /// arc: always, the curve cut to the arc, whose poles' hull holds it.</summary>
+    public Box2d Box(double u1, double u2, double tol, out bool proved)
+    {
+        proved = true;
+        return Box(u1, u2, tol);
+    }
+
     /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box2d Box(double u1, double u2, double tol)
     {

@@ -71,7 +71,7 @@ internal static partial class PairNearest
                 if (apart >= limit - tolerance)
                 {
                     // The whole plane against strips holding the other's whole region: its faces' boundaries aren't read
-                    return new Outcome(null, null, limit, true, limit, ProvedTo: Math.Max(tolerance, limit - Math.Min(apart, limit)), Whole: true);
+                    return new Outcome(null, null, limit, true, limit, Floor: Bound.Of(apart), Whole: true);
                 }
 
                 continue;
@@ -143,7 +143,7 @@ internal static partial class PairNearest
         // whole region (a face's over its parameters' box, which holds its pcurves; an edge's within its curve's proved
         // distance from it), and a round face's bound has its edges' gaps taken off: so the bound is the faces' own, not
         // their edges' curves', and their gaps aren't added again (decision 11601)
-        return new Outcome(fa, fb, best, true, best, ProvedTo: Math.Max(tolerance, best - floor), Whole: true);
+        return new Outcome(fa, fb, best, true, best, Floor: Bound.Of(floor), Whole: true);
     }
 
     /// <summary>
@@ -163,25 +163,17 @@ internal static partial class PairNearest
             return null;
         }
 
+        // The higher of the screw's bound and the search's own, each a floor over the pair (decision 11901); a search not
+        // proven contributes its lower bound, not a floor
         Outcome found = search();
-        if (!double.IsNaN(found.Searched))
-        {
-            floor = Math.Max(floor, found.Searched);
-        }
-
         if (found.Proven)
         {
-            double proof = double.IsNaN(found.ProvedTo) ? Math.Max(tolerance, Share * found.Distance) : found.ProvedTo;
-            return floor > found.Distance - proof ? found with { ProvedTo = Math.Max(tolerance, found.Distance - Math.Min(floor, found.Distance)) } : found;
+            return found with { Floor = Bound.Of(Math.Max(floor, FloorOf(found, tolerance))) };
         }
 
         double raised = Math.Max(found.Lower, Math.Min(floor, found.Distance));
         bool proven = raised >= found.Distance - Math.Max(tolerance, Share * found.Distance);
-        return found with
-        {
-            Lower = proven ? found.Distance : raised, Proven = proven,
-            ProvedTo = proven ? Math.Max(tolerance, found.Distance - raised) : found.ProvedTo,
-        };
+        return found with { Lower = proven ? found.Distance : raised, Proven = proven, Floor = proven ? Bound.Of(Math.Max(raised, floor)) : Bound.None };
     }
 
     // The screw of a helicoid face, a helix edge or an edge on a helicoid face; none for a curve that doesn't rise (a circle

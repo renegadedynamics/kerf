@@ -67,6 +67,15 @@ internal static class Add2dCurve
         new Curve2dBounds(aC2D).Add(aT1, aT2, aTol, ref aBox2D);
     }
 
+    /// <summary>
+    /// Kerf (decision 11906): as <see cref="Add(Curve2D, double, double, double, ref Box2d)"/>, and whether the box added is
+    /// proved to hold the arc (a closed form or the poles' hull, not samples).
+    /// </summary>
+    public static void Add(Curve2D aC2D, double aT1, double aT2, double aTol, ref Box2d aBox2D, out bool proved)
+    {
+        aBox2D.Add(new Curve2dBounds(aC2D).Box(aT1, aT2, aTol, out proved));
+    }
+
     /// <summary>Adds the precise bounding box of the arc [T1, T2] of C to B (numerical search of the extrema; slower).</summary>
     public static void AddOptimal(Curve2D aC2D, double aT1, double aT2, double aTol, ref Box2d aBox2D)
     {
