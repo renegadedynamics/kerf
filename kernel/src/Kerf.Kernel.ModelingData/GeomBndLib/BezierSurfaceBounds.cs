@@ -58,6 +58,15 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
             return Box(tol);
         }
 
+        // Kerf (K-40, decision 12402): a patch inside the surface is bounded by the hull of its own poles, cut out of the
+        // surface's by de Casteljau's construction on the weighted poles. OCCT samples a grid of points there, which the
+        // surface bulges past between samples. Only a patch reaching past the surface's [0, 1] × [0, 1], where its poles no
+        // longer hold it, is sampled as OCCT does.
+        if (uMin >= u1 - pTol && uMax <= u2 + pTol && vMin >= v1 - pTol && vMax <= v2 + pTol)
+        {
+            return SubPatchHull(Math.Max(uMin, u1), Math.Min(uMax, u2), Math.Max(vMin, v1), Math.Min(vMax, v2), tol);
+        }
+
         // Trimmed Bezier: fall back to grid sampling.
         // OCCT samples the patch without enlarging the box by a deflection estimate (occt-issues.md).
         SurfaceAdaptor gaSurf = new(_geom);
@@ -86,6 +95,96 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         }
         box.Enlarge(tol);
         return box;
+    }
+
+    // The hull of the poles of the patch [uMin, uMax] × [vMin, vMax] of the surface, within [0, 1] × [0, 1]: its rows cut to
+    // the range in U, then its columns in V, each by de Casteljau's construction on the weighted poles (convex combinations,
+    // so the weights stay positive and the hull holds the patch)
+    private Box SubPatchHull(double uMin, double uMax, double vMin, double vMax, double tol)
+    {
+        NCollection_Array2<Point3D> poles = _geom.InternalPoles();
+        NCollection_Array2<double>? weights = _geom.IsURational || _geom.IsVRational ? _geom.InternalWeightsArray() : null;
+        int nu = poles.ColLength(), nv = poles.RowLength();
+        int r0 = poles.LowerRow(), c0 = poles.LowerCol();
+        var net = new double[nu, nv, 4];
+        for (int i = 0; i < nu; i++)
+        {
+            for (int j = 0; j < nv; j++)
+            {
+                double w = weights is null ? 1.0 : weights.Value(r0 + i, c0 + j);
+                Point3D p = poles.Value(r0 + i, c0 + j);
+                (net[i, j, 0], net[i, j, 1], net[i, j, 2], net[i, j, 3]) = (w * p.X, w * p.Y, w * p.Z, w);
+            }
+        }
+        var line = new double[Math.Max(nu, nv), 4];
+        for (int j = 0; j < nv; j++)
+        {
+            Cut(line, nu, uMin, uMax, (k, c) => net[k, j, c], (k, c, x) => net[k, j, c] = x);
+        }
+        for (int i = 0; i < nu; i++)
+        {
+            Cut(line, nv, vMin, vMax, (k, c) => net[i, k, c], (k, c, x) => net[i, k, c] = x);
+        }
+        Box box = new();
+        for (int i = 0; i < nu; i++)
+        {
+            for (int j = 0; j < nv; j++)
+            {
+                double w = net[i, j, 3];
+                box.Add(new Point3D(net[i, j, 0] / w, net[i, j, 1] / w, net[i, j, 2] / w));
+            }
+        }
+        box.Enlarge(tol);
+        return box;
+    }
+
+    // Replaces a Bézier polygon of n weighted points over [0, 1] with that of its piece over [a, b] (0 <= a <= b <= 1): the
+    // first part of a split at b, then the last part of that split at a / b
+    private static void Cut(double[,] line, int n, double a, double b, Func<int, int, double> get, Action<int, int, double> set)
+    {
+        for (int k = 0; k < n; k++)
+        {
+            for (int c = 0; c < 4; c++)
+            {
+                line[k, c] = get(k, c);
+            }
+        }
+        if (b < 1)
+        {
+            // The first part of the split at b: the first point of each level of the construction
+            for (int level = 1; level < n; level++)
+            {
+                for (int k = n - 1; k >= level; k--)
+                {
+                    for (int c = 0; c < 4; c++)
+                    {
+                        line[k, c] = (1 - b) * line[k - 1, c] + b * line[k, c];
+                    }
+                }
+            }
+        }
+        double t = b > 0 ? a / b : 0;
+        if (t > 0)
+        {
+            // The last part of the split at t: the last point of each level
+            for (int level = 1; level < n; level++)
+            {
+                for (int k = 0; k < n - level; k++)
+                {
+                    for (int c = 0; c < 4; c++)
+                    {
+                        line[k, c] = (1 - t) * line[k, c] + t * line[k + 1, c];
+                    }
+                }
+            }
+        }
+        for (int k = 0; k < n; k++)
+        {
+            for (int c = 0; c < 4; c++)
+            {
+                set(k, c, line[k, c]);
+            }
+        }
     }
 
     /// <summary>Compute precise bounding box for full surface.</summary>
