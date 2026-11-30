@@ -75,20 +75,25 @@ internal readonly struct PoleWindow
         {
             return All(poleCount);
         }
+        double fromPeriods = 0, toPeriods = 0;
         if (from >= first - pTol && to <= last + pTol)
         {
-            // Within the stored period (to rounding): read there, as OCCT does
+            // Within the stored period (to rounding): read there, as OCCT does, however large the parameters are
             (from, to) = (Math.Max(from, first), Math.Min(to, last));
         }
-        // The start moved into [first, last) and the end into (first, last], each by a whole number of periods. A range so far
-        // out that moving it rounds by more than the parametric tolerance can't be reduced faithfully: refused, not wrapped
-        double reach = Math.Max(Math.Abs(from), Math.Abs(to));
-        if (!double.IsFinite(reach) || Math.BitIncrement(reach) - reach > pTol)
+        else
         {
-            throw new KernelArgumentException(
-                $"the range [{from}, {to}] lies too many periods from the surface's [{first}, {last}] to be bounded by its poles");
+            // The start moved into [first, last) and the end into (first, last], each by a whole number of periods. Where
+            // that can't be done faithfully (moving the range would round by more than the parametric tolerance), every
+            // pole: their hull holds the whole surface, so the box still holds the range, if less tightly
+            double reach = Math.Max(Math.Abs(from), Math.Abs(to));
+            if (!double.IsFinite(reach) || Math.BitIncrement(reach) - reach > pTol)
+            {
+                return All(poleCount);
+            }
+            fromPeriods = Math.Floor((from - first) / period);
+            toPeriods = Math.Ceiling((to - first) / period) - 1;
         }
-        double fromPeriods = Math.Floor((from - first) / period), toPeriods = Math.Ceiling((to - first) / period) - 1;
         // The end's poles are numbered from the start's period: the run is shorter than a period, so the end lies at most one
         // period on, and the arithmetic stays small however far out the range is
         int periodsOn = (int)(toPeriods - fromPeriods);
