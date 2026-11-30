@@ -2,6 +2,7 @@
 
 using Kerf.Engine;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Conversion;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
@@ -19,14 +20,17 @@ namespace Kerf.Offsets;
 /// <para>
 /// Each face is bounded by its loose box (<c>BRepBndLib::Add</c>, a bound from its surface's poles or its analytic form, as
 /// the check always read it), and so is each edge and vertex that isn't on a face. Where a face's loose box reaches past the
-/// limit, its tight box is read first: that is points of the face (sampled, grown by the sampling's allowance), so where it
-/// reaches past the limit the face does, and the box returned is past it at once. Otherwise a face on a B-spline surface, a
+/// limit, its tight box is read first: that is points of the face's surface over the rectangle of the face's parameters
+/// (sampled, grown by the sampling's allowance), so where it reaches past the limit the surface there does, and the box
+/// returned is past it at once. For a face trimmed well inside that rectangle this can refuse a right result: loudly, never
+/// a wrong one passed. Otherwise a face on a B-spline surface, a
 /// surface of revolution of a B-spline or Bézier meridian, or a plane, or an offset of any of them, is bounded again by
 /// control hulls, refined only where they reach past the limit:
 /// </para>
 /// <list type="bullet">
-/// <item>A B-spline face: its surface cut to the face's parameters, made non-periodic, and split into its Bézier patches by
-/// raising every inner knot to the degree, all at once. With every weight positive a rational Bézier patch lies in the hull
+/// <item>A B-spline face: its surface made non-periodic, cut to the face's parameters and split into its Bézier patches by
+/// the kernel's own conversion (GeomConvert's), each patch's corner poles checked against the surface at its knots, so a
+/// misread patch keeps the face's loose box. With every weight positive a rational Bézier patch lies in the hull
 /// of its poles, so each patch whose hull lies within the limit is done; one that doesn't is halved by de Casteljau's
 /// construction (on the weighted poles, so exactly) across its longer direction, its halves tried alike.</item>
 /// <item>A face of revolution: its meridian split into Bézier segments alike, each bounded by the cylinder about the axis
@@ -55,8 +59,13 @@ internal static class ProvedBoxes
     /// box that reaches past it too, returned at once (it need not hold the rest). So the box lies within the limit only
     /// where an enclosure does.
     /// </summary>
-    public static BoundingBox Enclosing(in Shape shape, in BoundingBox limit)
+    public static BoundingBox Enclosing(in Shape shape, in BoundingBox limit) => Enclosing(shape, limit, sampledFirst: true);
+
+    /// <summary>As <see cref="Enclosing(in Shape, in BoundingBox)"/>; without <paramref name="sampledFirst"/> no face is
+    /// refused on its sampled points first, so a test can try the refinement alone.</summary>
+    internal static BoundingBox Enclosing(in Shape shape, in BoundingBox limit, bool sampledFirst)
     {
+        s_lastPieces = 0;
         var box = BoundingBox.Empty;
         foreach (Face face in shape.AllFaces())
         {
@@ -66,8 +75,9 @@ internal static class ProvedBoxes
                 box = box.Union(loose);
                 continue;
             }
-            // Points of the face past the limit: no refinement can bring it within
-            BoundingBox sampled = face.BoundingBox(optimal: true);
+            // Points of the face's surface over its parameters' rectangle past the limit: no refinement of that rectangle's
+            // patches can bring it within (for a face trimmed well inside it, a loud refusal of what may be right)
+            BoundingBox sampled = sampledFirst ? face.BoundingBox(optimal: true) : BoundingBox.Empty;
             if (!sampled.IsEmpty && !Within(sampled, limit))
             {
                 return box.Union(loose);
@@ -133,31 +143,37 @@ internal static class ProvedBoxes
         {
             return null;
         }
+        finally
+        {
+            s_lastPieces = work.Pieces;
+        }
     }
 
     // The refinement's state for one face: the limit, the growth every bound gets, and the pieces tried
     private sealed class Work(BoundingBox limit, double grown)
     {
-        private int _pieces;
-
         public BoundingBox Limit { get; } = limit;
 
         public double Grown { get; } = grown;
 
-        public bool Spent => ++_pieces > MostPieces;
+        public int Pieces { get; private set; }
+
+        public bool Spent => ++Pieces > MostPieces;
     }
 
+    /// <summary>How many pieces the last face refined on this thread took, for tests and the record of what it costs.</summary>
+    [ThreadStatic]
+    internal static int s_lastPieces;
+
     // The bound of a B-spline surface over [u1, u2] × [v1, v2]: its Bézier patches, each halved until its hull lies within the
-    // limit; null where a weight isn't positive or the work ran out
+    // limit; null where a patch fails its check, a weight isn't positive, or the work ran out
     private static BoundingBox? Patches(BSplineSurface spline, double u1, double u2, double v1, double v2, Work work)
     {
+        // A periodic direction made non-periodic first, then every direction cut to the face's range, so each patch is read
+        // from its own poles whatever the knots (the review of e7bf4b290: kept whole, a periodic direction's patches were
+        // read from the wrong poles); the split is the kernel's own, GeomConvert's, which the ray proof uses too
         var copy = (BSplineSurface)spline.Copy();
-        copy.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
-        // A face spanning a periodic direction whole (a turned face's circles) keeps the surface's own range there: segmenting
-        // a whole period fails
-        (u1, u2) = Range(u1, u2, a1, a2, copy.IsUPeriodic);
-        (v1, v2) = Range(v1, v2, b1, b2, copy.IsVPeriodic);
-        copy.CheckAndSegment(u1, u2, v1, v2);
+        double uPeriod = copy.IsUPeriodic ? copy.UPeriod : 0, vPeriod = copy.IsVPeriodic ? copy.VPeriod : 0;
         if (copy.IsUPeriodic)
         {
             copy.SetUNotPeriodic();
@@ -166,34 +182,31 @@ internal static class ProvedBoxes
         {
             copy.SetVNotPeriodic();
         }
-        // Every inner knot raised to the degree at once: the poles fall into Bézier patches sharing their edges
-        Raise(copy, inU: true);
-        Raise(copy, inU: false);
-        int du = copy.UDegree, dv = copy.VDegree;
-        var poles = copy.Poles;
-        var weights = copy.Weights;
-        int nu = copy.UPoleCount, nv = copy.VPoleCount;
-        var box = BoundingBox.Empty;
-        for (int i = 0; i + du < nu; i += du)
+        copy.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
+        if (Range(u1, u2, a1, a2, uPeriod) is not var (us, ue) || Range(v1, v2, b1, b2, vPeriod) is not var (vs, ve))
         {
-            for (int j = 0; j + dv < nv; j += dv)
+            return null;
+        }
+        (u1, u2, v1, v2) = (us, ue, vs, ve);
+        if (!(u2 > u1) || !(v2 > v1))
+        {
+            return null;
+        }
+        var converter = new BSplineSurfaceToBezierSurface(copy, u1, u2, v1, v2, Precision.PConfusion());
+        int nu = converter.UPatchCount, nv = converter.VPatchCount;
+        var uKnots = new NCollection_Array1<double>(1, nu + 1);
+        var vKnots = new NCollection_Array1<double>(1, nv + 1);
+        converter.UKnots(uKnots);
+        converter.VKnots(vKnots);
+        var box = BoundingBox.Empty;
+        for (int i = 1; i <= nu; i++)
+        {
+            for (int j = 1; j <= nv; j++)
             {
-                var patch = new double[du + 1, dv + 1, 4];
-                for (int a = 0; a <= du; a++)
+                if (Weighted(converter.Patch(i, j)) is not { } patch
+                    || !Corners(patch, spline, uKnots[i], uKnots[i + 1], vKnots[j], vKnots[j + 1]))
                 {
-                    for (int b = 0; b <= dv; b++)
-                    {
-                        double w = weights.IsEmpty ? 1 : weights[i + a, j + b];
-                        if (!(w > 0))
-                        {
-                            return null;
-                        }
-                        Point3D p = poles[i + a, j + b];
-                        patch[a, b, 0] = w * p.X;
-                        patch[a, b, 1] = w * p.Y;
-                        patch[a, b, 2] = w * p.Z;
-                        patch[a, b, 3] = w;
-                    }
+                    return null;
                 }
                 if (Patch(patch, 0, work) is not { } bound)
                 {
@@ -210,49 +223,47 @@ internal static class ProvedBoxes
         return box;
     }
 
-    private static void Raise(BSplineSurface surface, bool inU)
+    // A Bézier patch's weighted poles [u, v, xyzw]; null where a weight isn't positive (the hull then proves nothing)
+    private static double[,,]? Weighted(BezierSurface bezier)
     {
-        var knots = inU ? surface.UKnots : surface.VKnots;
-        var mults = inU ? surface.UMultiplicities : surface.VMultiplicities;
-        int degree = inU ? surface.UDegree : surface.VDegree;
-        if (Inner(knots, mults, degree) is not var (k, m))
+        var poles = bezier.Poles;
+        var weights = bezier.IsURational || bezier.IsVRational ? bezier.Weights : default;
+        int nu = poles.RowCount, nv = poles.ColumnCount;
+        var patch = new double[nu, nv, 4];
+        for (int a = 0; a < nu; a++)
         {
-            return;
-        }
-        if (inU)
-        {
-            surface.InsertUKnots(k, m, 0.0, add: false);
-        }
-        else
-        {
-            surface.InsertVKnots(k, m, 0.0, add: false);
-        }
-    }
-
-    // The inner knots below the degree, each to be raised to it; null where none is
-    private static (NCollection_Array1<double>, NCollection_Array1<int>)? Inner(IReadOnlyList<double> knots, IReadOnlyList<int> mults, int degree)
-    {
-        var raise = new List<double>();
-        for (int i = 1; i + 1 < knots.Count; i++)
-        {
-            if (mults[i] < degree)
+            for (int b = 0; b < nv; b++)
             {
-                raise.Add(knots[i]);
+                double w = weights.IsEmpty ? 1 : weights[a, b];
+                if (!(w > 0))
+                {
+                    return null;
+                }
+                Point3D p = poles[a, b];
+                (patch[a, b, 0], patch[a, b, 1], patch[a, b, 2], patch[a, b, 3]) = (w * p.X, w * p.Y, w * p.Z, w);
             }
         }
-        if (raise.Count == 0)
-        {
-            return null;
-        }
-        var k = new NCollection_Array1<double>(1, raise.Count);
-        var m = new NCollection_Array1<int>(1, raise.Count);
-        for (int i = 0; i < raise.Count; i++)
-        {
-            k[i + 1] = raise[i];
-            m[i + 1] = degree;
-        }
-        return (k, m);
+        return patch;
     }
+
+    // Whether the patch's corner poles are the surface at its knots' corners, as a Bézier patch's corners are its corner
+    // points: a check that catches any misreading of which poles make which patch, which then keeps the loose box
+    private static bool Corners(double[,,] patch, Surface surface, double u1, double u2, double v1, double v2)
+    {
+        int lu = patch.GetLength(0) - 1, lv = patch.GetLength(1) - 1;
+        foreach (var (a, b, u, v) in new[] { (0, 0, u1, v1), (lu, 0, u2, v1), (0, lv, u1, v2), (lu, lv, u2, v2) })
+        {
+            Point3D at = surface.Evaluate(u, v);
+            if (Projected(patch, a, b).DistanceTo(at) > CornerTolerance * Math.Max(1, at.DistanceTo(Point3D.Origin)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // How far a patch's or segment's end pole may be from the surface or curve there, relative to its size: rounding only
+    private const double CornerTolerance = 1e-9;
 
     // A rational Bézier patch's bound (weighted poles [u, v, xyzw]): its hull's box grown, or its halves' where that reaches
     // past the limit, until it doesn't or it is as deep as allowed (its hull's box then); null where the work ran out
@@ -379,8 +390,30 @@ internal static class ProvedBoxes
         return (left, right);
     }
 
-    private static (double, double) Range(double from, double to, double first, double last, bool periodic) =>
-        periodic && to - from >= last - first - 1e-9 ? (first, last) : periodic ? (from, to) : (Math.Max(from, first), Math.Min(to, last));
+    // A face's range in a direction of the surface, made non-periodic over [first, last]: as it is where it lies within that,
+    // the whole where it spans a period, moved by whole periods where that brings it within; null otherwise
+    private static (double, double)? Range(double from, double to, double first, double last, double period)
+    {
+        double slack = 1e-9 * (Math.Abs(first) + Math.Abs(last) + 1);
+        if (from >= first - slack && to <= last + slack)
+        {
+            return (Math.Max(from, first), Math.Min(to, last));
+        }
+        if (period > 0 && to - from >= period - slack)
+        {
+            return (first, last);
+        }
+        if (period > 0)
+        {
+            double shift = Math.Floor((from - first + slack) / period) * period;
+            (double a, double b) = (from - shift, to - shift);
+            if (a >= first - slack && b <= last + slack)
+            {
+                return (Math.Max(a, first), Math.Min(b, last));
+            }
+        }
+        return null;
+    }
 
     /// <summary>
     /// The Bézier segments of a B-spline or Bézier curve over [<paramref name="first"/>, <paramref name="last"/>], as weighted
@@ -408,6 +441,7 @@ internal static class ProvedBoxes
         {
             return null;
         }
+        var original = (BSplineCurve3D)copy.Copy();
         double from = first, to = last;
         if (!copy.IsPeriodic)
         {
@@ -418,31 +452,42 @@ internal static class ProvedBoxes
         {
             return null;
         }
+        // Cut to the range (a periodic curve's taken as it is, past its period too) and made non-periodic, then split by the
+        // kernel's own conversion, GeomConvert's
         copy.Segment(from, to);
         if (copy.IsPeriodic)
         {
             copy.SetNotPeriodic();
         }
-        int degree = copy.Degree;
-        if (Inner(copy.Knots, copy.Multiplicities, degree) is var (k, m))
-        {
-            copy.InsertKnots(k, m, 0.0, add: false);
-        }
-        var poles = copy.Poles;
-        var weights = copy.Weights;
+        var converter = new BSplineCurveToBezierCurve(copy);
+        int count = converter.ArcCount;
+        var knots = new NCollection_Array1<double>(1, count + 1);
+        converter.Knots(knots);
         var segments = new List<double[][]>();
-        for (int i = 0; i + degree < poles.Count; i += degree)
+        for (int i = 1; i <= count; i++)
         {
-            var polygon = new double[degree + 1][];
-            for (int a = 0; a <= degree; a++)
+            BezierCurve3D arc = converter.Arc(i);
+            var poles = arc.Poles;
+            var weights = arc.Weights;
+            var polygon = new double[poles.Count][];
+            for (int a = 0; a < poles.Count; a++)
             {
-                double w = weights.Count == 0 ? 1 : weights[i + a];
+                double w = arc.IsRational ? weights[a] : 1;
                 if (!(w > 0))
                 {
                     return null;
                 }
-                Point3D p = poles[i + a];
+                Point3D p = poles[a];
                 polygon[a] = [w * p.X, w * p.Y, w * p.Z, w];
+            }
+            // Its end poles the curve at its knots, as a Bézier's ends are its end points
+            foreach (var (a, u) in new[] { (0, knots[i]), (poles.Count - 1, knots[i + 1]) })
+            {
+                Point3D at = original.Evaluate(u);
+                if (Point(polygon[a]).DistanceTo(at) > CornerTolerance * Math.Max(1, at.DistanceTo(Point3D.Origin)))
+                {
+                    return null;
+                }
             }
             segments.Add(polygon);
         }

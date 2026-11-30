@@ -58,22 +58,26 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(shell, smaller), smaller));
     }
 
-    // Face by face, the enclosure holds the points the face's tight box found (sampled points of it, a hair grown), for the
-    // tea cup's shell (its inner wall an offset surface, its rims planes bounded by fitted circles, its outer wall turned)
-    // and the dense wave's prism (its top and foot B-spline faces)
+    // Face by face, with the refusal on sampled points first and without it, the enclosure holds the points the face's tight
+    // box found (sampled points of it, a hair grown): the tea cup's shell (its inner wall an offset surface, its rims planes
+    // bounded by fitted circles, its outer wall turned), the dense wave's prism (its top and foot B-spline faces), periodic
+    // faces covering their whole period, and a single patch
     [Fact]
     public void Each_faces_enclosure_holds_its_points()
     {
         var (_, shell) = TeaCup();
-        foreach (Shape shape in new[] { shell, Wave(12) })
+        Shape[] shapes = [shell, Wave(12), Periodic(3, 2), Periodic(3, 1), Periodic(5, 2), OnePatch()];
+        foreach (var (sampledFirst, k, face) in from first in new[] { true, false }
+                                                 from k in Enumerable.Range(0, shapes.Length)
+                                                 from face in shapes[k].AllFaces()
+                                                 select (first, k, face))
         {
-            foreach (Face face in shape.AllFaces())
             {
                 BoundingBox sampled = face.BoundingBox(optimal: true);
                 var size = sampled.Min.DistanceTo(sampled.Max);
                 // Room for an offset face's bound, its basis's grown by 3 every way, so none stops past the limit
                 var limit = sampled.Enlarged(0.05 * size + 6);
-                BoundingBox box = ProvedBoxes.Enclosing(face, limit);
+                BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst);
                 double hair = 1e-6 * Math.Max(1, size);
                 // Drawn in by a hair where it has room (a planar face's box is flat one way)
                 static (double, double) In(double lo, double hi, double by) => hi - lo > 2 * by ? (lo + by, hi - by) : ((lo + hi) / 2, (lo + hi) / 2);
@@ -83,9 +87,83 @@ public class ProvedBoxesTests(ITestOutputHelper output)
                 var points = BoundingBox.Of(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
                 face.TryGetSurface(out Surface? surface);
                 Assert.True(ProvedBoxes.Within(points, box), $"a {surface?.GetType().Name} face's enclosure {box.Min} .. {box.Max} misses its points {sampled.Min} .. {sampled.Max}");
-                Assert.True(ProvedBoxes.Within(box, limit));
+                // The shell and the wave come within it; the rest are held to holding their points (the theory above)
+                Assert.True(k > 1 || ProvedBoxes.Within(box, limit));
             }
         }
+    }
+
+    // A face on a B-spline surface periodic in U, covering its whole period: 8 spans each knot of multiplicity m, degree d in U
+    // and 1 in V, its 8m poles round Z at radii from 2 to 13 (a fixed scatter), at z = 0 and 1. Before the review of e7bf4b290
+    // such a direction, kept whole, had its patches read from the wrong poles: at d = 3, m = 2 the "enclosure" was a sliver
+    // by (10, 0, 0) of a face spanning −7.9 to 8.4
+    private static Face Periodic(int degree, int multiplicity)
+    {
+        int count = 8 * multiplicity;
+        var rng = new Random(degree * 10 + multiplicity);
+        var points = new Point3D[count * 2];
+        for (int i = 0; i < count; i++)
+        {
+            double angle = 2 * Math.PI * i / count, r = 2 + 11 * rng.NextDouble();
+            points[i * 2] = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 0);
+            points[i * 2 + 1] = new Point3D(r * Math.Cos(angle), r * Math.Sin(angle), 1);
+        }
+        double[] uKnots = [.. Enumerable.Range(0, 9).Select(k => (double)k)];
+        int[] uMults = [.. Enumerable.Repeat(multiplicity, 9)];
+        var surface = new BSplineSurface(new Grid<Point3D>(points, count, 2), uKnots, [0, 1], uMults, [2, 2], degree, 1, uPeriodic: true);
+        return Face.FromSurface(surface).Value;
+    }
+
+    // One bicubic patch, its last pole (the corner at u = v = 1, a point of the surface, at 5) its highest point, its four
+    // inner poles at 8 lifting its loose box past it: refined, a hull that lost a pole would miss part of it
+    private static Face OnePatch()
+    {
+        var points = new Point3D[16];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                points[i * 4 + j] = new Point3D(i, j, i == 3 && j == 3 ? 5 : i is 1 or 2 && j is 1 or 2 ? 8 : 0);
+            }
+        }
+        var surface = new BSplineSurface(new Grid<Point3D>(points, 4, 4), [0, 1], [0, 1], [4, 4], [4, 4], 3, 3);
+        return Face.FromSurface(surface).Value;
+    }
+
+    // The refinement alone (no refusal on sampled points first) holds each face's points, at a limit a hundredth past them
+    // where it can't get within (then its bound reaches past and the result is refused) and at the size check's own, and says
+    // how many pieces it took
+    [Theory]
+    [InlineData(3, 2)]
+    [InlineData(3, 1)]
+    [InlineData(5, 2)]
+    [InlineData(3, 3)]
+    [InlineData(0, 0)]
+    public void The_refinement_alone_holds_periodic_and_single_patch_faces(int degree, int multiplicity)
+    {
+        Face face = degree == 0 ? OnePatch() : Periodic(degree, multiplicity);
+        BoundingBox sampled = face.BoundingBox(optimal: true);
+        double size = sampled.Min.DistanceTo(sampled.Max);
+        foreach (double past in new[] { 0.01, 0.01 * size + 1 })
+        {
+            BoundingBox limit = sampled.Enlarged(past);
+            BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst: false);
+            bool within = ProvedBoxes.Within(box, limit);
+            output.WriteLine($"degree {degree}, multiplicity {multiplicity}, limit {past:G4} past: {(within ? "within" : "past")}, "
+                             + $"{ProvedBoxes.s_lastPieces} pieces, enclosure {box.Min} .. {box.Max}, points {sampled.Min} .. {sampled.Max}");
+            Assert.True(ProvedBoxes.Within(Drawn(sampled, 1e-6 * Math.Max(1, size)), box),
+                        $"the enclosure {box.Min} .. {box.Max} misses the face's points {sampled.Min} .. {sampled.Max}");
+        }
+    }
+
+    // A box drawn in by a hair where it has room (a planar face's box is flat one way)
+    private static BoundingBox Drawn(BoundingBox box, double hair)
+    {
+        static (double, double) In(double lo, double hi, double by) => hi - lo > 2 * by ? (lo + by, hi - by) : ((lo + hi) / 2, (lo + hi) / 2);
+        var (x0, x1) = In(box.Min.X, box.Max.X, hair);
+        var (y0, y1) = In(box.Min.Y, box.Max.Y, hair);
+        var (z0, z1) = In(box.Min.Z, box.Max.Z, hair);
+        return BoundingBox.Of(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
     }
 
     // A periodic curve's range past its period, [0.8, 1.3] of [0, 1], is taken whole: the segments' hulls hold every point
