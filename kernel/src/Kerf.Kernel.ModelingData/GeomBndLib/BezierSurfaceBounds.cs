@@ -61,10 +61,13 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         // Kerf (K-40, decision 12402): a patch inside the surface is bounded by the hull of its own poles, cut out of the
         // surface's by de Casteljau's construction on the weighted poles. OCCT samples a grid of points there, which the
         // surface bulges past between samples. Only a patch reaching past the surface's [0, 1] × [0, 1], where its poles no
-        // longer hold it, is sampled as OCCT does.
-        if (uMin >= u1 - pTol && uMax <= u2 + pTol && vMin >= v1 - pTol && vMax <= v2 + pTol)
+        // longer hold it, is sampled as OCCT does. A patch past [0, 1] by no more than the tolerance is cut out as it is, the
+        // construction extending the surface's polynomial that little way (its weights stay positive, being within a
+        // tolerance of convex combinations)
+        if (uMin >= u1 - pTol && uMax <= u2 + pTol && vMin >= v1 - pTol && vMax <= v2 + pTol && uMax > 0 && vMax > 0
+            && SubPatchHull(uMin, uMax, vMin, vMax, tol) is { } hull)
         {
-            return SubPatchHull(Math.Max(uMin, u1), Math.Min(uMax, u2), Math.Max(vMin, v1), Math.Min(vMax, v2), tol);
+            return hull;
         }
 
         // Trimmed Bezier: fall back to grid sampling.
@@ -97,10 +100,10 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
-    // The hull of the poles of the patch [uMin, uMax] × [vMin, vMax] of the surface, within [0, 1] × [0, 1]: its rows cut to
-    // the range in U, then its columns in V, each by de Casteljau's construction on the weighted poles (convex combinations,
-    // so the weights stay positive and the hull holds the patch)
-    private Box SubPatchHull(double uMin, double uMax, double vMin, double vMax, double tol)
+    // The hull of the poles of the patch [uMin, uMax] × [vMin, vMax] of the surface: its rows cut to the range in U, then its
+    // columns in V, each by de Casteljau's construction on the weighted poles (within [0, 1] × [0, 1] convex combinations, so
+    // the weights stay positive and the hull holds the patch); null where a weight comes out not positive
+    private Box? SubPatchHull(double uMin, double uMax, double vMin, double vMax, double tol)
     {
         NCollection_Array2<Point3D> poles = _geom.InternalPoles();
         NCollection_Array2<double>? weights = _geom.IsURational || _geom.IsVRational ? _geom.InternalWeightsArray() : null;
@@ -131,6 +134,10 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
             for (int j = 0; j < nv; j++)
             {
                 double w = net[i, j, 3];
+                if (!(w > 0))
+                {
+                    return null;
+                }
                 box.Add(new Point3D(net[i, j, 0] / w, net[i, j, 1] / w, net[i, j, 2] / w));
             }
         }
@@ -138,8 +145,9 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
-    // Replaces a Bézier polygon of n weighted points over [0, 1] with that of its piece over [a, b] (0 <= a <= b <= 1): the
-    // first part of a split at b, then the last part of that split at a / b
+    // Replaces a Bézier polygon of n weighted points over [0, 1] with that of its piece over [a, b] (0 < b): the first part of
+    // a split at b, then the last part of that split at a / b, by the construction's affine combinations, which extend the
+    // polynomial past [0, 1] where a or b lies outside it
     private static void Cut(double[,] line, int n, double a, double b, Func<int, int, double> get, Action<int, int, double> set)
     {
         for (int k = 0; k < n; k++)
@@ -149,7 +157,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 line[k, c] = get(k, c);
             }
         }
-        if (b < 1)
+        if (b != 1)
         {
             // The first part of the split at b: the first point of each level of the construction
             for (int level = 1; level < n; level++)
@@ -163,8 +171,8 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 }
             }
         }
-        double t = b > 0 ? a / b : 0;
-        if (t > 0)
+        double t = a / b;
+        if (t != 0)
         {
             // The last part of the split at t: the last point of each level
             for (int level = 1; level < n; level++)
