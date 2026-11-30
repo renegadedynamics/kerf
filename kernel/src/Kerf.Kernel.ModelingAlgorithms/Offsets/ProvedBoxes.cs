@@ -183,40 +183,45 @@ internal static class ProvedBoxes
             copy.SetVNotPeriodic();
         }
         copy.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
-        if (Range(u1, u2, a1, a2, uPeriod) is not var (us, ue) || Range(v1, v2, b1, b2, vPeriod) is not var (vs, ve))
+        if (Ranges(u1, u2, a1, a2, uPeriod) is not { } uRanges || Ranges(v1, v2, b1, b2, vPeriod) is not { } vRanges)
         {
             return null;
         }
-        (u1, u2, v1, v2) = (us, ue, vs, ve);
-        if (!(u2 > u1) || !(v2 > v1))
-        {
-            return null;
-        }
-        var converter = new BSplineSurfaceToBezierSurface(copy, u1, u2, v1, v2, Precision.PConfusion());
-        int nu = converter.UPatchCount, nv = converter.VPatchCount;
-        var uKnots = new NCollection_Array1<double>(1, nu + 1);
-        var vKnots = new NCollection_Array1<double>(1, nv + 1);
-        converter.UKnots(uKnots);
-        converter.VKnots(vKnots);
         var box = BoundingBox.Empty;
-        for (int i = 1; i <= nu; i++)
+        foreach (var (us, ue) in uRanges)
         {
-            for (int j = 1; j <= nv; j++)
+            foreach (var (vs, ve) in vRanges)
             {
-                if (Weighted(converter.Patch(i, j)) is not { } patch
-                    || !Corners(patch, spline, uKnots[i], uKnots[i + 1], vKnots[j], vKnots[j + 1]))
+                if (!(ue > us) || !(ve > vs))
                 {
                     return null;
                 }
-                if (Patch(patch, 0, work) is not { } bound)
+                var converter = new BSplineSurfaceToBezierSurface(copy, us, ue, vs, ve, Precision.PConfusion());
+                int nu = converter.UPatchCount, nv = converter.VPatchCount;
+                var uKnots = new NCollection_Array1<double>(1, nu + 1);
+                var vKnots = new NCollection_Array1<double>(1, nv + 1);
+                converter.UKnots(uKnots);
+                converter.VKnots(vKnots);
+                for (int i = 1; i <= nu; i++)
                 {
-                    return null;
-                }
-                box = box.Union(bound);
-                if (!Within(bound, work.Limit))
-                {
-                    // Past the limit at the deepest: the face's bound is outside, whatever the rest
-                    return box;
+                    for (int j = 1; j <= nv; j++)
+                    {
+                        if (Weighted(converter.Patch(i, j)) is not { } patch
+                            || !Corners(patch, spline, uKnots[i], uKnots[i + 1], vKnots[j], vKnots[j + 1]))
+                        {
+                            return null;
+                        }
+                        if (Patch(patch, 0, work) is not { } bound)
+                        {
+                            return null;
+                        }
+                        box = box.Union(bound);
+                        if (!Within(bound, work.Limit))
+                        {
+                            // Past the limit at the deepest: the face's bound is outside, whatever the rest
+                            return box;
+                        }
+                    }
                 }
             }
         }
@@ -262,7 +267,9 @@ internal static class ProvedBoxes
         return true;
     }
 
-    // How far a patch's or segment's end pole may be from the surface or curve there, relative to its size: rounding only
+    // How far a patch's or segment's end pole may be from the surface or curve there, as a fraction of that point's distance
+    // from the origin (of 1 nearer than 1): rounding only. Relative to the coordinates' size, not the patch's, because the
+    // conversion's rounding grows with the coordinates; a misread patch's corner is out by about the patch's own size
     private const double CornerTolerance = 1e-9;
 
     // A rational Bézier patch's bound (weighted poles [u, v, xyzw]): its hull's box grown, or its halves' where that reaches
@@ -390,18 +397,21 @@ internal static class ProvedBoxes
         return (left, right);
     }
 
-    // A face's range in a direction of the surface, made non-periodic over [first, last]: as it is where it lies within that,
-    // the whole where it spans a period, moved by whole periods where that brings it within; null otherwise
-    private static (double, double)? Range(double from, double to, double first, double last, double period)
+    // A face's range in a direction of the surface, made non-periodic over [first, last], as one range or two: as it is where
+    // it lies within that, the whole where it spans a period, moved by whole periods where that brings it within, and where
+    // it still crosses the seam its two parts either side, [from, last] and [first, to − period] once moved (K-40: [7.5, 8.5]
+    // on [0, 8] is [7.5, 8] and [0, 0.5], which hold exactly its points; OCCT's whole period would hold them too, but bounds
+    // the whole ring, never within a limit about the face); null for a non-periodic range past [first, last]
+    private static List<(double, double)>? Ranges(double from, double to, double first, double last, double period)
     {
         double slack = 1e-9 * (Math.Abs(first) + Math.Abs(last) + 1);
         if (from >= first - slack && to <= last + slack)
         {
-            return (Math.Max(from, first), Math.Min(to, last));
+            return [(Math.Max(from, first), Math.Min(to, last))];
         }
         if (period > 0 && to - from >= period - slack)
         {
-            return (first, last);
+            return [(first, last)];
         }
         if (period > 0)
         {
@@ -409,8 +419,19 @@ internal static class ProvedBoxes
             (double a, double b) = (from - shift, to - shift);
             if (a >= first - slack && b <= last + slack)
             {
-                return (Math.Max(a, first), Math.Min(b, last));
+                return [(Math.Max(a, first), Math.Min(b, last))];
             }
+            // Across the seam: a lies in [first, last) and b past last by less than a period
+            var parts = new List<(double, double)>(2);
+            if (last - a > slack)
+            {
+                parts.Add((Math.Max(a, first), last));
+            }
+            if (b - period - first > slack)
+            {
+                parts.Add((first, Math.Min(b - period, last)));
+            }
+            return parts.Count > 0 ? parts : null;
         }
         return null;
     }
