@@ -62,6 +62,31 @@ public class OffsetSizeTests
         Assert.Contains("reaches past its input's box", wrong.Message, StringComparison.Ordinal);
     }
 
+    // Calibrated: the shell is refused against the bowl moved up by the allowance and half a unit more, and passes moved by
+    // half a unit less, so the refined box comes within half a unit of the shell's foot (where planes and their rims, the
+    // Boolean's fitted circles, bound it; across, the inner wall's offset surface is bounded by its basis grown by 3)
+    [Theory]
+    [InlineData(-0.5, true)]
+    [InlineData(0.5, false)]
+    public void The_shell_against_the_bowl_moved_by_about_the_allowance(double past, bool passes)
+    {
+        Solid bowl = Bowl();
+        Shape shell = bowl.ThickSolid(Planes(bowl), -3).Value.Shape;
+        BoundingBox tight = bowl.BoundingBox(optimal: true);
+        double allowance = 0.01 * tight.Min.DistanceTo(tight.Max) + 3;
+        Shape moved = bowl.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, allowance + past))));
+        Diagnostic? wrong = OffsetVolumes.Check(moved, -3, JoinKind.Arc, shell, "The thick solid", isWall: true);
+        if (passes)
+        {
+            Assert.Null(wrong);
+        }
+        else
+        {
+            Assert.NotNull(wrong);
+            Assert.Contains("reaches past its input's box", wrong.Message, StringComparison.Ordinal);
+        }
+    }
+
     // The review's spike: an 8-high prism of a face bounded by a degree-1 B-spline through (5.00005, −100), a point the tight
     // box's sampling steps over, against a box it lies in but for the spike: the spike is real, and is refused
     [Fact]
