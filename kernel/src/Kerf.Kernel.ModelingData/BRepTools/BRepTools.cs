@@ -49,6 +49,28 @@ internal static partial class BrepTools
         }
     }
 
+    /// <summary>
+    /// The UV bounds of the face as its pcurves reach, for the boxes (decision 12501): as <see cref="UVBounds(in Face, out
+    /// double, out double, out double, out double)"/>, but on a B-spline or Bézier surface a pcurve reaching past the knots
+    /// isn't clipped back to them, as the face there is the surface continued, which the boxes bound.
+    /// </summary>
+    internal static void ReachedUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax)
+    {
+        Face f = ff;
+        f.Orient(Forward);
+        Box2d box = new Box2d();
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            AddUVBounds(f, ShapeCasts.Edge(ex.Current()), ref box, reached: true);
+        }
+        if (box.IsVoid)
+        {
+            UVBounds(ff, out uMin, out uMax, out vMin, out vMax);
+            return;
+        }
+        box.Get(out uMin, out vMin, out uMax, out vMax);
+    }
+
     /// <summary>The UV bounds of the wire on the face (zeros if it has none).</summary>
     public static void UVBounds(in Face f,
                                 in Wire w,
@@ -138,7 +160,10 @@ internal static partial class BrepTools
     /// Adds the UV bounds of the edge's pcurve on the face to <paramref name="aB"/>, clipped to the surface's bounds in
     /// a non-periodic direction.
     /// </summary>
-    public static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB)
+    public static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB) => AddUVBounds(aF, aE, ref aB, reached: false);
+
+    // As the public overload; reached: a spline surface's pcurve past its knots is kept as it reaches (ReachedUVBounds)
+    private static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB, bool reached)
     {
         double xmin = 0.0, ymin = 0.0, xmax = 0.0, ymax = 0.0;
         double umin, umax, vmin, vmax;
@@ -166,6 +191,9 @@ internal static partial class BrepTools
             TrimmedSurface st = (TrimmedSurface)s;
             s = st.BasisSurface;
         }
+
+        // Kerf (decision 12501): for the boxes, a spline surface's range past its knots is the surface continued there
+        bool continued = reached && (s is BSplineSurface or BezierSurface);
 
         //
         if (!s.IsUPeriodic)
@@ -239,7 +267,7 @@ internal static partial class BrepTools
                 }
             }
 
-            if (!isUPeriodic)
+            if (!isUPeriodic && !continued)
             {
                 if ((xmin < umin) && (umin < xmax))
                 {
@@ -324,7 +352,7 @@ internal static partial class BrepTools
                 }
             }
 
-            if (!isVPeriodic)
+            if (!isVPeriodic && !continued)
             {
                 if ((ymin < vmin) && (vmin < ymax))
                 {

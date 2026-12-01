@@ -123,7 +123,8 @@ internal static class ProvedBoxes
                 break;
             }
         }
-        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+        // The range the face's pcurves reach, past a spline's knots too (decision 12501)
+        BrepTools.ReachedUVBounds(face, out double u1, out double u2, out double v1, out double v2);
         if (!(u2 > u1) || !(v2 > v1) || !double.IsFinite(u1 + u2 + v1 + v2))
         {
             return null;

@@ -11,6 +11,7 @@ using Kerf.Engine.Meshing;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Geometry.CurveKind;
@@ -64,7 +65,15 @@ internal static partial class Bounds
                 {
                     bs ??= new FaceSurfaceAdaptor();
                     bs.Initialize(f, false);
-                    if (bs.GetType() != Plane)
+                    if (bs.GetType() is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface)
+                    {
+                        // Kerf (decision 12501): over the range the face's pcurves reach, which past a spline's knots is the
+                        // surface continued; the adaptor's range clips a pcurve straddling a knot back to it
+                        bs.Initialize(f);
+                        BrepTools.ReachedUVBounds(f, out double u1, out double u2, out double v1, out double v2);
+                        AddSurface.Add(bs, u1, u2, v1, v2, Tool.Tolerance(f), ref b);
+                    }
+                    else if (bs.GetType() != Plane)
                     {
                         bs.Initialize(f);
                         AddSurface.Add(bs, Tool.Tolerance(f), ref b);
