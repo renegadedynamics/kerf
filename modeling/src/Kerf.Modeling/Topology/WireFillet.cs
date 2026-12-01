@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Kerf.Construction;
 
 namespace Kerf.Modeling;
@@ -56,9 +57,7 @@ public static partial class WireExtensions
             }
             catch (ModelingException e) when (WireFillet.IsEngineFailure(e))
             {
-                throw Failures.Expected(ModelingDiagnostics.FilletFailed,
-                    $"The wire couldn't be filleted with a radius of {Formatting.Number(radius)}: the kernel failed in a step of the fillet without saying why.",
-                    inner: e);
+                throw WireFillet.KernelStepFailed($"The wire couldn't be filleted with a radius of {Formatting.Number(radius)}", e);
             }
             var transformed = (Wire)transformer.Shape;
             record = record.Merge(ModelHistory.FromAlgorithm(s => transformer.History.Modified(s), s => transformer.History.Generated(s),
@@ -166,9 +165,7 @@ internal static class WireFillet
             }
             catch (ModelingException e) when (IsEngineFailure(e))
             {
-                throw Failures.Expected(ModelingDiagnostics.FilletFailed,
-                    $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: the kernel failed in a step of the fillet without "
-                    + "saying why.", inner: e);
+                throw KernelStepFailed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}", e);
             }
         }
     }
@@ -176,6 +173,24 @@ internal static class WireFillet
     /// <summary>Whether a failure is the kernel's engine failing (an <c>engine.*</c> code), whose words are OCCT's.</summary>
     internal static bool IsEngineFailure(ModelingException e) =>
         e.Diagnostics.Any(d => d.Code.Value.StartsWith("engine.", StringComparison.Ordinal));
+
+    private static readonly DiagnosticCode Fault = new("engine.fault");
+
+    /// <summary>
+    /// A kernel step of the fillet failing, in plain words after <paramref name="subject"/>: of OCCT's own failures nothing
+    /// more is known, so nothing is said of why; a fault (<c>engine.fault</c>, an exception that isn't OCCT's, so a bug in
+    /// the port) says why, so the message says it is one and its diagnostics follow the plain one in the failure, which a
+    /// <see cref="Result{T}"/> caller sees, as the kernel's 2D fillet keeps them (kernel decision 12304, round 8). The
+    /// kernel's failure is the inner exception either way.
+    /// </summary>
+    internal static ModelingException KernelStepFailed(string subject, ModelingException e)
+    {
+        ImmutableArray<Diagnostic> faults = [.. e.Diagnostics.Where(d => d.Code == Fault)];
+        return faults.IsEmpty
+            ? Failures.Expected(ModelingDiagnostics.FilletFailed, $"{subject}: the kernel failed in a step of the fillet without saying why.", inner: e)
+            : Failures.Expected(ModelingDiagnostics.FilletFailed, $"{subject}: a step of the fillet failed through a fault in the kernel (a bug); its details follow.",
+                                faults, e);
+    }
 
     /// <summary>
     /// The wire with the fillet of <paramref name="solution"/>, or why not: its arc shorter than the tolerance
@@ -280,6 +295,9 @@ internal static class WireFillet
             }
             catch (ModelingException e) when (IsEngineFailure(e))
             {
+                // A bug met while trying a larger radius is reported, not taken as a radius that didn't build
+                if (e.Diagnostics.Any(d => d.Code == Fault))
+                    return KernelStepFailed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}", e);
                 continue;
             }
             if (solution is null)

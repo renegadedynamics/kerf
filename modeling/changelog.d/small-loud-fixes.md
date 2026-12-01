@@ -32,3 +32,6 @@
   `Edge.LengthAlong`, not the straight line, which on an arc falls short and past half a turn isn't monotone.
 - **A 2D fillet whose kernel step fails says so plainly** (kernel decision 12304, round 7): `modeling.fillet-failed`,
   naming the corner, in place of the kernel engine's own words.
+- **A fault in a kernel step of a 2D fillet reaches the caller** (kernel decision 12304, round 8): the fault's diagnostics
+  follow `modeling.fillet-failed` in the failure, which says it was a fault in the kernel, where they were only the
+  inner exception.

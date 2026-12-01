@@ -653,4 +653,27 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
             File.WriteAllText(path + ".modeling-near.md", table + "\n" + string.Join("\n", wrong));
         Assert.Empty(wrong);
     }
+
+    [Fact]
+    public void AFaultInAKernelStepReachesAResultCallerWithItsDetails()
+    {
+        // Kernel decision 12304, round 8: a fault (a bug in the port) in a kernel step of the wire fillet is said to be one,
+        // and its own diagnostic follows the plain one in what a Result caller (Operations.Fillet, Swarf) gets; an OCCT
+        // failure is said plainly, without its words, and nothing more
+        var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: Object reference not set to an instance of an object.");
+        var faulted = WireFillet.KernelStepFailed("The corner at (10, 0, 0) can't be filleted with a radius of 1", Failures.Failed([fault]));
+        var result = Failures.Try<int>(() => throw faulted);
+        Assert.True(result.IsFailure);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, result.Error!.Code);
+        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1: a step of the fillet failed through a fault in the kernel (a bug); its "
+                     + "details follow.", result.Error.Message);
+        Assert.Contains(result.Diagnostics, d => d.Code == fault.Code && d.Message == fault.Message);
+
+        var notDone = Diagnostic.Error(new DiagnosticCode("engine.not-done"), "split failed: the algorithm couldn't complete: command not done");
+        var plain = Failures.Try<int>(() => throw WireFillet.KernelStepFailed("The corner at (10, 0, 0) can't be filleted with a radius of 1",
+                                                                              Failures.Failed([notDone])));
+        Assert.Equal("The corner at (10, 0, 0) can't be filleted with a radius of 1: the kernel failed in a step of the fillet without saying why.",
+                     plain.Error!.Message);
+        Assert.DoesNotContain(plain.Diagnostics, d => d.Message.Contains("not done", StringComparison.Ordinal));
+    }
 }
