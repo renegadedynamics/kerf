@@ -326,6 +326,40 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// The distance's and the mesh deviation's pole bounds (PoleBounds) carry their end patches on past the knots: the
+    /// bounds on the surface's first derivatives over a box past them hold its derivatives there, both cut to the box and
+    /// as the mesh deviation's whole path reads them (which kept the end patch's bound over its own span).
+    /// </summary>
+    [Theory]
+    [InlineData(Kind.Open, false)]
+    [InlineData(Kind.Open, true)]
+    [InlineData(Kind.Rational, false)]
+    [InlineData(Kind.Rational, true)]
+    public void The_pole_bounds_hold_a_surfaces_derivatives_past_its_knots(Kind kind, bool whole)
+    {
+        Surface surface = Make(kind);
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        Face face = FaceOver(surface, u1, u2, v1, v2);
+        var bounds = Kerf.Engine.Meshing.PoleBounds.Of(face)!;
+        // A box past the first u knot by a span's width, and past the last v knot by a little
+        double a = u1 - 1, b = u1 - 0.05, c = v2 - 0.4, d = v2 + 0.1;
+        var sizes = bounds.Over(a, b, c, d, whole);
+        double su = 0, sv = 0;
+        for (int i = 0; i <= 60; i++)
+        {
+            for (int j = 0; j <= 60; j++)
+            {
+                double u = a + (b - a) * i / 60, v = c + (d - c) * j / 60;
+                su = Math.Max(su, surface.DerivativeN(u, v, 1, 0).Magnitude);
+                sv = Math.Max(sv, surface.DerivativeN(u, v, 0, 1).Magnitude);
+            }
+        }
+        output.WriteLine($"{kind}, whole {whole}: |S_u| {su:G4} within {sizes.U:G4}, |S_v| {sv:G4} within {sizes.V:G4}");
+        Assert.True(su <= sizes.U * (1 + 1e-9) && sv <= sizes.V * (1 + 1e-9),
+                    $"The pole bounds ({sizes.U:G4}, {sizes.V:G4}) fall short of the derivatives ({su:G4}, {sv:G4}) past the knots");
+    }
+
     /// <summary>B-spline and Bézier curves, 3D and 2D: the loose box over a range past the knots holds the curve there.</summary>
     [Theory]
     [InlineData(false, 0.0)]

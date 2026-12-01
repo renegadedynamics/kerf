@@ -718,7 +718,10 @@ internal sealed class PoleBounds
 
                     double r;
                     Sizes s;
-                    if (whole && hull is null)
+                    // A first or last patch carried on past the knots isn't its own span's: bounded over the box, never kept
+                    bool past = (a == 0 && u0 < _u[0]) || (a + 2 == _u.Length && u1 > _u[^1])
+                                || (b == 0 && v0 < _v[0]) || (b + 2 == _v.Length && v1 > _v[^1]);
+                    if (whole && hull is null && !past)
                     {
                         if (!_whole.TryGetValue((a, b), out var kept))
                         {
