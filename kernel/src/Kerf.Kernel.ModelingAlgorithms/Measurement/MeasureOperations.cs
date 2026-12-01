@@ -257,7 +257,8 @@ public static class MeasureOperations
 
             // The nearest of the projections and, on a bounded curve, its two ends, which a point past the end projects on
             // to no foot of
-            var candidates = new List<CurvePoint>(curve.Project(point));
+            // Only OCCT's own failure to project is no foot; a bug in the port is let through, never taken as one
+            var candidates = new List<CurvePoint>(Geometry.GeometryOperations.ProjectOrFail(curve, point));
             if (!curve.IsPeriodic)
             {
                 foreach (double end in (double[])[curve.FirstParameter, curve.LastParameter])

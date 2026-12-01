@@ -1,6 +1,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
+using Kerf.Construction;
 using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.ChFi2d;
 
@@ -42,5 +46,63 @@ public class Planar2DTooSmallTests
         Assert.Equal("A chamfer of 1 couldn't be built: the kernel's 2D fillet and chamfer builder failed without saying why. No larger chamfer tried there, up "
                      + "to 4 times as large, built either.", plain.Message);
         Assert.DoesNotContain("not done", plain.Message, StringComparison.Ordinal);
+    }
+
+    private static Face Polygon(params Point3D[] points) => Face.FromWire(Wire.Polygon(points, closed: true).Value).Value;
+
+    [Fact]
+    public void A_fault_met_trying_a_larger_size_follows_the_asked_sizes_own_failure()
+    {
+        // Round 9: a radius of 1e-9 on a square's corner fails in OCCT's builder ("command not done"); made to meet a fault
+        // when a larger size is tried, the failure is the asked size's own, then the notice of what was being tried, then
+        // the fault, never the fault put down to the size asked
+        Face square = Polygon(new(0, 0, 0), new(10, 0, 0), new(10, 10, 0), new(0, 10, 0));
+        Vertex corner = square.AllVertices().First(static v => v.Point.DistanceTo(new Point3D(10, 0, 0)) < 1e-9);
+        FilletOperations.BuildProbe.Value = size => { if (size > 1e-9) throw new NullReferenceException("a bug planted by the test"); };
+        try
+        {
+            Result<Built<Face>> made = square.Fillet2D([corner], 1e-9);
+            ImmutableArray<Diagnostic> all = made.Diagnostics;
+            Assert.Equal(3, all.Length);
+            Assert.Equal(FilletOperations.Failed, all[0].Code);
+            Assert.Equal("A fillet of radius 1E-09 couldn't be built at the corner at (10, 0, 0): the kernel's 2D fillet and chamfer builder failed there "
+                         + "without saying why.", all[0].Message);
+            Assert.Equal(new DiagnosticCode("engine.fault"), all[1].Code);
+            Assert.Equal("While trying a larger size (a fillet of radius 1E-07) at the corner at (10, 0, 0), the kernel met a fault (a bug); its details "
+                         + "follow.", all[1].Message);
+            Assert.True(all[1].Shapes[0].IsSame(corner));
+            Assert.Equal(new DiagnosticCode("engine.fault"), all[2].Code);
+            Assert.Contains("a bug planted by the test", all[2].Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            FilletOperations.BuildProbe.Value = null;
+        }
+    }
+
+    [Fact]
+    public void A_fault_reading_a_face_for_a_sliver_is_reported_not_taken_as_no_gap()
+    {
+        // Round 9: the reading of an invalid face for a sliver caught a bug in the port as no gap; now the failure as it was
+        // is followed by the notice and the fault
+        Face rectangle = Polygon(new(0, 0, 0), new(10, 0, 0), new(10, 2, 0), new(0, 2, 0));
+        Vertex[] right = [.. rectangle.AllVertices().Where(static v => v.Point.X > 5)];
+        FilletOperations.GapProbe.Value = () => throw new NullReferenceException("a bug planted by the test");
+        try
+        {
+            Result<Built<Face>> made = rectangle.Fillet2D(right, 0.99999999);
+            Assert.True(made.TryGetInvalid(out _));
+            ImmutableArray<Diagnostic> all = made.Diagnostics;
+            Assert.Equal(new DiagnosticCode("result.invalid"), all[0].Code);
+            Diagnostic notice = Assert.Single(all, static d => d.Message.StartsWith("While reading the face it made for a sliver", StringComparison.Ordinal));
+            Assert.Equal(new DiagnosticCode("engine.fault"), notice.Code);
+            Assert.Contains(all, static d => d.Code.Value == "engine.fault" && d.Message.Contains("a bug planted by the test", StringComparison.Ordinal));
+        }
+        finally
+        {
+            FilletOperations.GapProbe.Value = null;
+        }
+        // Unplanted, the same fillet is the sliver it is
+        Assert.Equal(FilletOperations.LeavesSliver, rectangle.Fillet2D(right, 0.99999999).Error!.Code);
     }
 }

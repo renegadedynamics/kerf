@@ -236,6 +236,30 @@ public static partial class GeometryOperations
 
     // --- Conversion, projection and intersection of curves
 
+    /// <summary>
+    /// The points of the curve nearest to <paramref name="point"/>, nearest first, as <c>Project</c> gives them, but
+    /// empty only where OCCT's projection fails: a bug in the port (an exception that isn't OCCT's) is let through rather
+    /// than taken as no foot, for callers that must tell the two apart (the 2D fillet's measures, decision 12304, round 9).
+    /// </summary>
+    internal static ImmutableArray<CurvePoint> ProjectOrFail(Curve3D curve, Point3D point)
+    {
+        try
+        {
+            var projection = new ProjectPointOnCurve(point, curve);
+            var points = ImmutableArray.CreateBuilder<CurvePoint>(projection.NbPoints());
+            for (int i = 1; i <= projection.NbPoints(); i++)
+            {
+                points.Add(new CurvePoint(projection.Parameter(i), projection.Point(i), projection.Distance(i)));
+            }
+            // Stable, so of equally near points the first OCCT found comes first, as its LowerDistance picks it
+            return [.. points.OrderBy(static p => p.Distance)];
+        }
+        catch (Exception e) when (Refusal.IsFailure(e))
+        {
+            return [];
+        }
+    }
+
     extension(Curve3D curve)
     {
         /// <summary>
@@ -320,16 +344,9 @@ public static partial class GeometryOperations
             KernelArgumentNullException.ThrowIfNull(curve);
             try
             {
-                var projection = new ProjectPointOnCurve(point, curve);
-                var points = ImmutableArray.CreateBuilder<CurvePoint>(projection.NbPoints());
-                for (int i = 1; i <= projection.NbPoints(); i++)
-                {
-                    points.Add(new CurvePoint(projection.Parameter(i), projection.Point(i), projection.Distance(i)));
-                }
-                // Stable, so of equally near points the first OCCT found comes first, as its LowerDistance picks it
-                return [.. points.OrderBy(static p => p.Distance)];
+                return ProjectOrFail(curve, point);
             }
-            catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+            catch (Exception e) when (ModelAlgo.IsCaughtFailure(e))
             {
                 return [];
             }

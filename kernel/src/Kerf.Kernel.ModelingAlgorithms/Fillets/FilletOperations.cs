@@ -979,9 +979,26 @@ public static class FilletOperations
         }
         // A size that all but uses up an edge leaves a sliver of it, or none and a gap, which OCCT's check calls an
         // unorientable face: said as that, naming the edge, never as too small (decision 12304, round 4)
-        if (done.TryGetInvalid(out Built<Face>? bad) && SafeGap(face, corners, size, bad) is { } gap)
+        if (done.TryGetInvalid(out Built<Face>? bad))
         {
-            return Result<Built<Face>>.Invalid(bad, gap);
+            Diagnostic? gap = null;
+            try
+            {
+                gap = Gap(face, corners, size, bad);
+            }
+            catch (Exception e) when (IsPortBug(e))
+            {
+                // A bug in the reading of the face, never taken as no gap: the failure as it was, then the fault
+                return Result<Built<Face>>.Invalid(bad, Compose(done.Diagnostics, "reading the face it made for a sliver", null, [FailureDiagnostics.ToDiagnostic(e)]));
+            }
+            catch (Exception e) when (IsOcctFailure(e))
+            {
+                // OCCT failing to measure the face: no gap read, and the failure stands
+            }
+            if (gap is not null)
+            {
+                return Result<Built<Face>>.Invalid(bad, gap);
+            }
         }
         if (!Small(done.Error!))
         {
@@ -1002,7 +1019,7 @@ public static class FilletOperations
                 Result<Built<Face>> alone = Build(face, [c], size, true);
                 if (IsFault(alone))
                 {
-                    return Unsettled(alone, corners, size, c, null);
+                    return Interrupted(done, cause, size.Text, size.Fillet, c.Vertex, "building that corner alone at the size asked", alone);
                 }
                 if (alone.IsFailure && Small(alone.Error!))
                 {
@@ -1022,7 +1039,7 @@ public static class FilletOperations
             Result<Built<Face>> own = Build(face, [corner], size, true);
             if (IsFault(own))
             {
-                return Unsettled(own, corners, size, corner, null);
+                return Interrupted(done, cause, size.Text, size.Fillet, corner.Vertex, "building that corner alone at the size asked", own);
             }
             if (own.IsSuccess)
             {
@@ -1042,8 +1059,9 @@ public static class FilletOperations
             Result<Built<Face>> larger = Build(face, [corner], tried, true);
             if (IsFault(larger))
             {
-                // A bug met while trying a larger size is reported, not taken as a size that didn't build
-                return Unsettled(larger, corners, size, corner, null);
+                // A bug met while trying a larger size is reported after the asked size's own failure, not taken as a size
+                // that didn't build, nor put down to the size asked
+                return Interrupted(done, cause, size.Text, size.Fillet, corner.Vertex, $"trying a larger size ({tried.Text})", larger);
             }
             if (larger.IsSuccess)
             {
@@ -1096,6 +1114,65 @@ public static class FilletOperations
 
     private static bool IsFault(Result<Built<Face>> result) => result.IsFailure && result.Error!.Code == FailureDiagnostics.Fault;
 
+    // The one classifier for exceptions caught in the 2D fillet and chamfer path (decision 12304, round 9): OCCT's own
+    // failure to do what it was asked, which may be judged (didn't build, too small, no gap), against a bug in the port
+    // (an exception of the kinds the engine catches that isn't OCCT's: a null reference, a bad cast, an index out of
+    // range…), which never is, and always reaches the caller as an engine.fault diagnostic. The engine's own guard
+    // (EngineOperation.Run, and Build's catch at each corner) makes the same split when it turns an exception into a
+    // diagnostic: OCCT's failures get their engine.* code, anything else engine.fault
+    internal static bool IsOcctFailure(Exception e) => Refusal.IsFailure(e);
+
+    internal static bool IsPortBug(Exception e) => !Refusal.IsFailure(e) && ModelAlgo.IsCaughtFailure(e);
+
+    /// <summary>
+    /// The one composer of a 2D fillet's or chamfer's failure (decision 12304, round 9): the asked size's own failure
+    /// first, in the words it would have had; then, where a step after it met a fault, a notice saying what was being
+    /// tried, and where, followed by the fault's own entries. With no step named, the fault's entries follow the asked
+    /// size's own failure directly (the size asked itself met the fault, which its own words say).
+    /// </summary>
+    internal static ImmutableArray<Diagnostic> Compose(ImmutableArray<Diagnostic> own, string? tried, Vertex? at, ImmutableArray<Diagnostic> faults)
+    {
+        if (faults.IsDefaultOrEmpty)
+        {
+            return own;
+        }
+        if (tried is null)
+        {
+            return [.. own, .. faults];
+        }
+        Diagnostic notice = Diagnostic.Error(FailureDiagnostics.Fault,
+            $"While {tried}{(at is { } v ? $" at the corner at {Where(v.Point)}" : "")}, the kernel met a fault (a bug); its details follow.");
+        if (at is { } shape)
+        {
+            notice = notice.WithShapes([shape]);
+        }
+        return [.. own, notice, .. faults];
+    }
+
+    // The asked size's own failure where a later step stopped the judgement of it: an edge under the tolerance said as
+    // that (not as too small, no larger size having been shown to build), OCCT's builder failing in plain words, anything
+    // else as it was
+    private static ImmutableArray<Diagnostic> OwnFailure(Result<Built<Face>> done, Diagnostic cause, string asked, bool fillet, Vertex corner)
+    {
+        if (cause.Code == TooSmall)
+        {
+            return [Diagnostic.Error(Failed, $"{Capital(asked)} can't be built at the corner at {Where(corner.Point)}: {cause.Message}.").WithShapes([corner])];
+        }
+        return cause.Code.Value.StartsWith("engine.", StringComparison.Ordinal) ? PlainFailure(cause, asked, fillet, corner, null) : done.Diagnostics;
+    }
+
+    /// <summary>
+    /// The failure where a step after the size asked (the corner built alone, a larger size tried) met a fault: the asked
+    /// size's own failure, then the notice of what was being tried, then the fault (decision 12304, round 9).
+    /// </summary>
+    internal static Result<Built<Face>> Interrupted(Result<Built<Face>> done, Diagnostic cause, string asked, bool fillet, Vertex corner, string tried,
+                                                    Result<Built<Face>> faulted)
+    {
+        ImmutableArray<Diagnostic> faults = [.. faulted.Diagnostics.Where(static d => d.Code == FailureDiagnostics.Fault)];
+        ImmutableArray<Diagnostic> all = Compose(OwnFailure(done, cause, asked, fillet, corner), tried, corner, faults);
+        return done.TryGetInvalid(out Built<Face>? bad) ? Result<Built<Face>>.Invalid(bad, all) : Result<Built<Face>>.Failure(all);
+    }
+
     // The plain words for a failure of OCCT's builder: what was asked, where, that the builder failed there, and where
     // larger sizes were tried that none built. Of OCCT's own failures nothing more is known, so nothing is said of why;
     // a fault, an exception that isn't OCCT's and so a bug in the port, does say why, so the message says it is one and
@@ -1114,7 +1191,7 @@ public static class FilletOperations
         {
             plain = plain.WithShapes([at]);
         }
-        return fault ? [plain, error] : [plain];
+        return Compose([plain], null, corner, fault ? [error] : []);
     }
 
     private static readonly DiagnosticCode ResultInvalid = new("result.invalid");
@@ -1216,7 +1293,7 @@ public static class FilletOperations
             return null;
         }
         Point3D near = made.AllVertices().MinBy(v => OffEdge(edge, v.Point)).Point;
-        ImmutableArray<CurvePoint> feet = curve.Project(circle.Location);
+        ImmutableArray<CurvePoint> feet = Geometry.GeometryOperations.ProjectOrFail(curve, circle.Location);
         if (feet.IsEmpty)
         {
             return null;
@@ -1229,7 +1306,7 @@ public static class FilletOperations
     private static double OffEdge(Edge edge, Point3D point)
     {
         double off = edge.AllVertices().Min(v => v.Point.DistanceTo(point));
-        if (edge.TryGetCurve(out Curve3D? curve, out _) && curve.Project(point) is { IsEmpty: false } feet)
+        if (edge.TryGetCurve(out Curve3D? curve, out _) && Geometry.GeometryOperations.ProjectOrFail(curve, point) is { IsEmpty: false } feet)
         {
             off = Math.Min(off, feet[0].Distance);
         }
@@ -1244,6 +1321,7 @@ public static class FilletOperations
     // invites anyway
     private static Diagnostic? Gap(Face face, Corner2D[] corners, Size2D size, Built<Face> bad)
     {
+        GapProbe.Value?.Invoke();
         double tolerance = Precision.Confusion();
         ImmutableArray<Vertex> made = bad.Shape.AllVertices();
         var found = new List<(double Apart, Edge Edge, bool BothEnds)>();
@@ -1282,20 +1360,6 @@ public static class FilletOperations
                   $" It would do the same to {found.Count - 1} more edge{(found.Count == 2 ? "" : "s")}.")).WithShapes(found.Select(static f => (Shape)f.Edge));
     }
 
-    // The gap read runs outside the engine's guard: a measure of it failing in the engine leaves the failure as it was,
-    // rather than escaping as an exception (round 7)
-    private static Diagnostic? SafeGap(Face face, Corner2D[] corners, Size2D size, Built<Face> bad)
-    {
-        try
-        {
-            return Gap(face, corners, size, bad);
-        }
-        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
-        {
-            return null;
-        }
-    }
-
     // The vertex of the face a vertex of the result comes from: the corner whose new edge ends there, or the face's own
     // vertex at that point
     private static Vertex? Origin(Face face, Corner2D[] corners, Built<Face> bad, Vertex v)
@@ -1317,9 +1381,17 @@ public static class FilletOperations
         return null;
     }
 
+    // Test seams, never set in production: a step to run at the start of each build (given the first size asked of it),
+    // and at the start of each reading of a face for a sliver, so that tests can make a fault happen where they need one.
+    // Per flow, so that a test's seam reaches only its own calls
+    internal static readonly AsyncLocal<Action<double>?> BuildProbe = new();
+
+    internal static readonly AsyncLocal<Action?> GapProbe = new();
+
     private static Result<Built<Face>> Build(Face face, Corner2D[] corners, Size2D size, bool checkResult) =>
         EngineOperation.Run<Face>(range =>
         {
+            BuildProbe.Value?.Invoke(size.Size);
             var maker = new MakeFillet2D(face);
             if (maker.Status() != ConstructionError.Ready)
             {
@@ -1333,9 +1405,10 @@ public static class FilletOperations
                 {
                     edge = size.Fillet ? maker.AddFillet(c.Vertex, size.Size) : maker.AddChamfer(c.First, c.Second, size.Size, size.Second);
                 }
-                catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+                catch (Exception e) when (IsOcctFailure(e) || IsPortBug(e))
                 {
-                    // Which corner OCCT's builder failed at, for the judgement of too small
+                    // Which corner OCCT's builder failed at, for the judgement of too small; a bug in the port becomes
+                    // engine.fault here (FromException), which no judgement takes as a size
                     ImmutableArray<Diagnostic> failed = OperationDiagnostics.FromException(e);
                     return new EngineOutcome(false, static () => default, Failure: failed[0].WithShapes([c.Vertex]), MoreFailures: failed[1..]);
                 }
