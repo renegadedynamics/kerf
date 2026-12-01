@@ -876,9 +876,8 @@ public static class FilletOperations
     }
 
     // A chamfer's distances are along its edges, so how much of an edge it leaves, or how far past it it runs, is known
-    // before anything is built: within the tolerance of using an edge up, either way, it is refused as a sliver, saying
-    // which and by how much. Built, OCCT's builder failed outright ("command not done", an arc of 270 degrees chamfered from
-    // both ends 1.2e-7 short of its middle), or merged the two ends into one vertex, or left two unjoined at one point
+    // before anything is built: within the tolerance of using an edge up, either way, but not exactly, it is refused as a
+    // sliver, saying which and by how much. Built, OCCT's builder merged the two ends into one vertex, or left two unjoined at one point
     // (decision 12304, round 6)
     private static Diagnostic? ChamfersAllButUseUp((Edge First, Edge Second)[] pairs, Size2D size)
     {
@@ -886,7 +885,10 @@ public static class FilletOperations
         foreach ((Edge edge, double along, int count) in Taken(pairs, size.Size, size.Second))
         {
             double excess = along - Measurement.MeasureOperations.IntegrateLength(edge);
-            if (Math.Abs(excess) < Precision.Confusion())
+            // Using it up exactly isn't refused here: the face OCCT makes then has two vertices at one point unjoined,
+            // which the check of the result refuses, saying so, and which a caller not checking may heal (the modelling
+            // layer's chamfer of a 10 by 2 rectangle's short side's corners by 1, healed into a valid face of area 19)
+            if (Math.Abs(excess) >= Precision.Confusion() * 1e-3 && Math.Abs(excess) < Precision.Confusion())
             {
                 found.Add(Sliver(size, excess, edge, count == 2));
             }
