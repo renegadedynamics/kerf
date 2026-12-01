@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Kerf.Construction;
 
 namespace Kerf.Modeling;
@@ -11,12 +12,17 @@ public static partial class WireExtensions
         /// that are already tangent-continuous are left as they are.
         /// </summary>
         /// <exception cref="InvalidOperationException">The wire is empty.</exception>
-        /// <exception cref="ArgumentException">The wire isn't planar, a vertex isn't on it, or a corner can't be filleted.</exception>
+        /// <exception cref="ArgumentException">The wire isn't planar, or a vertex isn't on it.</exception>
+        /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.FilletFailed"/>: a corner can't be filleted with the
+        /// radius, or the vertex isn't a corner between two edges.</exception>
         public Wire Fillet2D(double radius, IEnumerable<Vertex> vertices)
         {
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't fillet an empty wire");
-            var plane = self.CommonPlane() ?? throw new ArgumentException($"Wire is not planar {self}");
+            // The messages name a corner by where it is: a shape's own text ("VERTEX REVERSED") is OCCT's, and says nothing
+            // a user can find in the model
+            var plane = self.CommonPlane()
+                        ?? throw new ArgumentException("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.");
 
             // Fillet on Plane.XY
             var filleted = plane.ToLocalCoords(self);
@@ -26,9 +32,9 @@ public static partial class WireExtensions
                 var local = plane.ToLocalCoords(vertex);
                 var current = filleted.Vertices().OrderByDistanceTo(local)[0];
                 if ((current.Point - local.Point).Magnitude > Constants.Tolerance)
-                    throw new ArgumentException($"Could not find fillet vertex on wire: {vertex}");
+                    throw new ArgumentException($"There is no vertex of the wire at {Formatting.Point(vertex.Point)}, so there's no corner there to fillet.");
                 var beforeCorner = filleted;
-                filleted = WireFillet.FilletCorner(filleted, current, radius);
+                filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point, plane.FromLocalCoords);
                 if (!filleted.IsEqual(beforeCorner))
                     record = record.Merge(filleted.History);
             }
@@ -44,7 +50,15 @@ public static partial class WireExtensions
             var identity = new Placement();
             var baseWire = globalized.Located(identity);
             record = record.Merge(ModelHistory.FromRelocation(globalized, baseWire));
-            var transformer = Failures.Get(baseWire.Transformed(trsf, copyGeometry: true), () => "transform");
+            Built<Shape> transformer;
+            try
+            {
+                transformer = Failures.Get(baseWire.Transformed(trsf, copyGeometry: true), () => "transform");
+            }
+            catch (Exception e) when (WireFillet.IsKernelStepFailure(e))
+            {
+                throw WireFillet.KernelStepFailed($"The wire couldn't be filleted with a radius of {Formatting.Number(radius)}", e);
+            }
             var transformed = (Wire)transformer.Shape;
             record = record.Merge(ModelHistory.FromAlgorithm(s => transformer.History.Modified(s), s => transformer.History.Generated(s),
                                                              [baseWire], transformed));
@@ -68,30 +82,291 @@ internal static class WireFillet
 
     internal sealed record Solution(List<Edge?> TrimmedEdges, Edge FilletEdge);
 
-    internal static Wire FilletCorner(Wire wire, Vertex vertex, double radius)
+    /// <summary>
+    /// The wire with its corner at <paramref name="vertex"/> filleted; <paramref name="at"/> is where the corner is in the
+    /// caller's coordinates, which the wire, moved onto the XY plane to be filleted, no longer has (the vertex's own
+    /// point by default), and <paramref name="toCaller"/> takes the wire's points there, for the messages.
+    /// </summary>
+    internal static Wire FilletCorner(Wire wire, Vertex vertex, double radius, Point3D? at = null, Func<Point3D, Point3D>? toCaller = null)
     {
-        var corner = Analyze(wire, vertex);
+        var where = Formatting.Point(at ?? vertex.Point);
+        // A closed edge (a circle, a whole ellipse, a closed spline) meets only itself at its seam: where it runs on
+        // smoothly there is no corner, and it is left as it is, as a smooth joint between two edges is (a sketch with a
+        // round hole has its vertices filleted, the hole's seam among them)
+        if (ClosedEdgeAt(wire, vertex) is { } closed && SeamIsSmooth(closed))
+            return wire;
+        var corner = Analyze(wire, vertex, at);
         if (IsTangentContinuous(corner))
             return wire;
-        var solution = Solve(corner, radius)
+        var solution = Guarded(() => Solve(corner, radius))
                        ?? throw Failures.Expected(ModelingDiagnostics.FilletFailed,
-                                                  $"The corner at {vertex} can't be filleted with a radius of {Formatting.Number(radius)}.");
-        var result = Splice(corner, solution);
-        if (!wire.IsClosed || result.IsClosed)
+                                                  $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: "
+                                                  + "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
+                                                  + "(a fillet already made at an edge's other end leaves less of it).");
+        // What was built is judged as the kernel's 2D fillet judges it (kernel decision 12304, rounds 3 and 4): every edge it
+        // makes or trims at least the tolerance long, its pieces joined, a closed wire still closed. A piece of an edge left
+        // shorter than the tolerance is the radius all but using that edge up, said as that; the rest name a larger radius
+        // where one is shown to build, and only then call the radius too small
+        var built = Guarded(() => Built(wire, corner, solution));
+        if (built.Result is { } result)
             return result;
-        throw Failures.Expected(ModelingDiagnostics.FilletFailed, "The filleted wire isn't closed.");
+        var tolerance = Formatting.Number(Constants.Tolerance);
+        if (built.Sliver is { } sliver)
+        {
+            var (from, to) = (Formatting.Point(Caller(sliver.Edge.FirstVertex.Point)), Formatting.Point(Caller(sliver.Edge.LastVertex.Point)));
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: it would leave only "
+                + $"{sliver.Left.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} of the edge from {from} to {to}, shorter than the "
+                + $"tolerance of {tolerance}, as the radius all but uses that edge up. A radius that uses the edge up exactly, or leaves more of it, may build.");
+        }
+        // Pieces that don't join, or a closed wire left open, where the arc runs past an edge's far end: the radius overruns
+        // that edge (a 10 square's corner at 10.0000001, or all four at 5.0000005), said as that, never as too small
+        if (built.ShortArc is null && Guarded(() => Overrun(corner, solution)) is { } overrun)
+        {
+            var within = overrun.Excess < Constants.Tolerance ? "within" : "past";
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: its arc would end "
+                + $"{overrun.Excess.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} past the far end of the edge from "
+                + $"{Formatting.Point(Caller(overrun.Edge.FirstVertex.Point))} to {Formatting.Point(Caller(overrun.Edge.LastVertex.Point))}, {within} the "
+                + $"tolerance of {tolerance}, so its pieces don't join{(built.Unclosed ? " and the closed wire would be left open" : "")}. A radius that uses "
+                + "the edge up exactly, or leaves more of it, may build.");
+        }
+        // Pieces that don't join, or a closed wire left open, where an end of the arc falls short of another vertex of the
+        // wire by less than the tolerance: the radius all but uses up the edge to that vertex (a 10 square's corner at
+        // 9.99999999, or all four at 4.9999999, where 5 builds), said as that, naming the edge, never as too small
+        if (built.ShortArc is null && Guarded(() => NearEnd(corner, solution)) is { } near)
+        {
+            var edge = near.Edge is { } e
+                ? $"the edge from {Formatting.Point(Caller(e.FirstVertex.Point))} to {Formatting.Point(Caller(e.LastVertex.Point))}"
+                : "the edge between them";
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: an end of its arc falls "
+                + $"{near.End.DistanceTo(near.Vertex).ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} short of the vertex at "
+                + $"{Formatting.Point(Caller(near.Vertex))}, within the tolerance of {tolerance}, so {edge} is all but used up and the pieces don't join. "
+                + "A radius that uses the edge up exactly, or leaves more of it, may build.");
+        }
+        var why = built.ShortArc is { } length
+            ? $"its arc would be {length.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} long, shorter than the tolerance of {tolerance}"
+            : built.Unclosed
+                ? $"the wire was closed, and with the fillet it no longer would be, its pieces not joining all round within the tolerance of {tolerance}"
+                : $"its ends fall within the tolerance of {tolerance} of another vertex, so its pieces don't join";
+        throw Unbuilt(wire, corner, radius, where, why);
+
+        Point3D Caller(Point3D local) => toCaller is null ? local : toCaller(local);
+
+        // A kernel step of the fillet (splitting an edge, the tangent-arc solver, joining the wire) failing in OCCT's own
+        // words ("command not done") is said plainly, with the corner; why it failed isn't known, so nothing is said of it
+        // (kernel decision 12304, round 7). The kernel's failure is kept as the inner exception, for reporting
+        T Guarded<T>(Func<T> step)
+        {
+            try
+            {
+                return step();
+            }
+            catch (Exception e) when (IsKernelStepFailure(e))
+            {
+                throw KernelStepFailed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}", e);
+            }
+        }
     }
 
-    internal static Corner Analyze(Wire wire, Vertex vertex)
+    private static readonly DiagnosticCode Fault = new("engine.fault");
+
+    // The one classifier for failures caught in the wire fillet's kernel steps, as the kernel's 2D fillet has (kernel
+    // decision 12304, round 9): OCCT's own failure (a ModelingException carrying the engine's codes other than a fault),
+    // which may be judged (a radius that didn't build), against a bug in the port (an engine.fault, or an exception of the
+    // kinds the engine catches that isn't the kernel's own, by the kernel's one list of them, Diagnostic.IsKernelBug: a null
+    // reference, a bad cast, an index or argument out of range, a division by zero), which never is, and always reaches
+    // the caller as engine.fault diagnostics
+
+    /// <summary>Whether a failure is the kernel's engine failing (an <c>engine.*</c> code), whose words are OCCT's.</summary>
+    internal static bool IsEngineFailure(ModelingException e) =>
+        e.Diagnostics.Any(d => d.Code.Value.StartsWith("engine.", StringComparison.Ordinal));
+
+    /// <summary>Whether a failure is a bug in the port: a fault in the kernel, or an exception of a bug's kind.</summary>
+    internal static bool IsPortBug(Exception e) => e is ModelingException m
+        ? m.Diagnostics.Any(d => d.Code == Fault)
+        : Diagnostic.IsKernelBug(e);
+
+    /// <summary>Whether a failure is OCCT's own: the engine failing, not a bug in the port.</summary>
+    internal static bool IsOcctFailure(Exception e) => e is ModelingException m && IsEngineFailure(m) && !IsPortBug(m);
+
+    internal static bool IsKernelStepFailure(Exception e) => IsOcctFailure(e) || IsPortBug(e);
+
+    // A bug's diagnostics: a kernel fault's own entries, or the fault diagnostic of an exception of a bug's kind
+    private static ImmutableArray<Diagnostic> FaultsOf(Exception e) =>
+        e is ModelingException m ? [.. m.Diagnostics.Where(d => d.Code == Fault)] : [Diagnostic.FromException(e)];
+
+    /// <summary>
+    /// The one composer of the wire fillet's failure, as the kernel's 2D fillet's (kernel decision 12304, round 9): the
+    /// asked radius's own failure, <paramref name="own"/>, first; then, where a step after it (<paramref name="tried"/>)
+    /// met a fault, a notice saying what was being tried and where, followed by the fault's own entries; with no step
+    /// named, the fault's entries follow directly (the radius asked itself met it, which <paramref name="own"/> says).
+    /// </summary>
+    internal static ModelingException Composed(string own, string? tried, string? where, ImmutableArray<Diagnostic> faults, Exception? inner)
+    {
+        if (faults.IsDefaultOrEmpty)
+            return Failures.Expected(ModelingDiagnostics.FilletFailed, own, inner: inner);
+        if (tried is null)
+            return Failures.Expected(ModelingDiagnostics.FilletFailed, own, faults, inner);
+        var notice = Diagnostic.Error(ModelingDiagnostics.FilletInterrupted,
+                                      $"While {tried}{(where is null ? "" : $" at the corner at {where}")}, the kernel met a fault (a bug); its details follow.");
+        return Failures.Expected(ModelingDiagnostics.FilletFailed, own, [notice, .. faults], inner);
+    }
+
+    /// <summary>
+    /// A kernel step of the fillet failing, in plain words after <paramref name="subject"/>: of OCCT's own failures nothing
+    /// more is known, so nothing is said of why; a bug in the port says why, so the message says it is one and its
+    /// diagnostics follow (kernel decision 12304, rounds 8 and 9). The failure is the inner exception either way.
+    /// </summary>
+    internal static ModelingException KernelStepFailed(string subject, Exception e) => IsPortBug(e)
+        ? Composed($"{subject}: a step of the fillet failed through a fault in the kernel (a bug); its details follow.", null, null, FaultsOf(e), e)
+        : Composed($"{subject}: the kernel failed in a step of the fillet without saying why.", null, null, [], e);
+
+    /// <summary>
+    /// The wire with the fillet of <paramref name="solution"/>, or why not: its arc shorter than the tolerance
+    /// (<c>ShortArc</c>, its length), a trimmed edge shorter than it (<c>Sliver</c>, the edge as it was and what's left),
+    /// its pieces not joining (none of these), or a closed wire left open (<c>Unclosed</c>).
+    /// </summary>
+    private static (Wire? Result, double? ShortArc, (Edge Edge, double Left)? Sliver, bool Unclosed) Built(Wire wire, Corner corner, Solution solution)
+    {
+        var arc = solution.FilletEdge.Length;
+        if (arc < Constants.Tolerance)
+            return (null, arc, null, false);
+        for (var i = 0; i < solution.TrimmedEdges.Count; i++)
+            if (solution.TrimmedEdges[i] is { } trimmed && trimmed.Length < Constants.Tolerance)
+                return (null, null, (corner.ConnectedEdges[i], trimmed.Length), false);
+        if (Splice(corner, solution) is not { } result)
+            return (null, null, null, false);
+        return !wire.IsClosed || result.IsClosed ? (result, null, null, false) : (null, null, null, true);
+    }
+
+    /// <summary>
+    /// The edge at the corner whose far end the fillet's arc runs past, and by how much: from the corner along the edge's
+    /// own curve to the arc's end on it, against the edge's length (the kernel's <c>LengthAlong</c>, the measure its 2D
+    /// fillet and chamfer use, kernel decision 12304, round 6). Round 5 measured the straight line, which on an arc edge
+    /// falls short of the arc and past half a turn isn't monotone. Null where the arc ends short on both.
+    /// </summary>
+    private static (Edge Edge, double Excess)? Overrun(Corner corner, Solution solution)
+    {
+        foreach (var edge in corner.ConnectedEdges)
+        {
+            if (IsClosedEdge(edge))
+                continue;
+            var end = solution.FilletEdge.Vertices().OrderByDistanceTo(edge)[0].Point;
+            if (Kerf.Measurement.MeasureOperations.LengthAlong(edge, corner.Vertex, end) is not { } along)
+                continue;
+            var excess = along - edge.Length;
+            if (excess > Constants.Tolerance * 1e-3)
+                return (edge, excess);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// An end of the fillet's arc within the tolerance of a vertex of the wire other than the corner, the vertex, and the
+    /// edge at the corner running to it if there is one; null where there is none.
+    /// </summary>
+    private static (Point3D End, Point3D Vertex, Edge? Edge)? NearEnd(Corner corner, Solution solution)
+    {
+        foreach (var end in solution.FilletEdge.Vertices())
+            foreach (var v in corner.Wire.Vertices())
+                if (!v.IsSame(corner.Vertex) && end.Point.DistanceTo(v.Point) < Constants.Tolerance)
+                {
+                    Edge? edge = corner.ConnectedEdges.FirstOrDefault(e => e.Vertices().Any(w => w.IsSame(v)));
+                    return (end.Point, v.Point, edge is { IsNull: false } found ? found : null);
+                }
+        return null;
+    }
+
+    /// <summary>The corner at <paramref name="vertex"/>; <paramref name="at"/>, where it is in the caller's coordinates
+    /// (the vertex's own point by default), names it in the messages.</summary>
+    internal static Corner Analyze(Wire wire, Vertex vertex, Point3D? at = null)
     {
         var all = wire.Edges();
         var connected = all.Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
+        var where = Formatting.Point(at ?? vertex.Point);
         if (connected.Count == 0)
-            throw new ArgumentException($"Could not find shared vertex on wire: {vertex}");
+            throw new ArgumentException($"The vertex at {where} isn't one of the wire's, so there's no corner there to fillet.");
+        // A wire's vertex joins one edge at an open end and two elsewhere, unless the wire runs through it more than once
+        // (or a closed edge's seam, which joins the edge to itself)
         if (connected.Count != 2)
-            throw new ArgumentException($"Vertex must connect exactly two edges: {vertex}");
+            throw Failures.Expected(ModelingDiagnostics.FilletFailed, connected.Count > 2
+                ? $"The vertex at {where} joins {connected.Count} of the wire's edges, not two, so it isn't a corner that can be filleted."
+                : IsClosedEdge(connected[0])
+                    ? $"The vertex at {where} is the seam of a closed edge, which meets itself there at a corner; a 2D fillet rounds a corner "
+                      + "between two edges, and this one has only the one. Make the outline of two edges or more, meeting there, to round it."
+                    : $"The vertex at {where} is an end of the open wire, not a corner between two of its edges, so it can't be filleted.");
         var indices = connected.Select(e => all.ToList().FindIndex(a => a.IsSame(e))).ToList();
         return new Corner(wire, vertex, all, connected, indices);
+    }
+
+    private static readonly DiagnosticCode DisconnectedWire = new("construction.disconnected-wire");
+
+    /// <summary>
+    /// The failure of a radius the fillet couldn't be built with, saying why (its arc shorter than the tolerance, its pieces
+    /// not joining, or a closed wire left open), and, where a larger radius is shown to build there, that the radius is
+    /// too small, naming it. Larger radii are tried from twice the radius (from the tolerance, for one far below it) up by
+    /// doubling, sixteen times at most and no further than a radius too large for the corner. How small a radius builds
+    /// depends on the corner (on a square's 1.1e-6 built and 1e-6 didn't; at 15 degrees 1e-5 built and 5e-6 didn't), so
+    /// the radius named is one that was built, not a rule, and not said to be the least.
+    /// </summary>
+    private static ModelingException Unbuilt(Wire wire, Corner corner, double radius, string where, string why)
+    {
+        var tried = Math.Max(2 * radius, Constants.Tolerance);
+        for (var tries = 0; tries < 16; tries++, tried *= 2)
+        {
+            // A larger radius the kernel fails on is one that didn't build
+            Solution? solution;
+            bool joined;
+            try
+            {
+                solution = Solve(corner, tried);
+                joined = solution is not null && Built(wire, corner, solution).Result is not null;
+            }
+            catch (Exception e) when (IsPortBug(e))
+            {
+                // A bug met while trying a larger radius is reported after the asked radius's own failure, not taken as a
+                // radius that didn't build, nor put down to the radius asked
+                return Composed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: {why}.",
+                                $"trying a larger radius ({Formatting.Number(tried)})", where, FaultsOf(e), e);
+            }
+            catch (Exception e) when (IsOcctFailure(e))
+            {
+                continue;
+            }
+            if (solution is null)
+                break;
+            if (joined)
+                return Failures.Expected(ModelingDiagnostics.FilletFailed,
+                    $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: {why}. The radius is too small for this "
+                    + $"corner: a radius of {Formatting.Number(tried)} was shown to build there.");
+        }
+        return Failures.Expected(ModelingDiagnostics.FilletFailed,
+            $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: {why}, and no larger radius tried built there.");
+    }
+
+    private static bool IsClosedEdge(Edge edge) => edge.FirstVertex.IsSame(edge.LastVertex);
+
+    /// <summary>The closed edge of the wire whose seam is <paramref name="vertex"/>, if the vertex is on that edge alone.</summary>
+    private static Edge? ClosedEdgeAt(Wire wire, Vertex vertex)
+    {
+        var at = wire.Edges().Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
+        return at.Count == 1 && IsClosedEdge(at[0]) ? at[0] : null;
+    }
+
+    /// <summary>Whether a closed edge leaves its seam the way it arrives, by its curve's tangents at the two ends, to the
+    /// same tolerance as two edges' tangents at a smooth joint.</summary>
+    private static bool SeamIsSmooth(Edge edge)
+    {
+        if (!edge.TryGetCurve(out var curve, out var range))
+            return false;
+        var arriving = curve.Derivatives(range.Max, 1).D1;
+        var leaving = curve.Derivatives(range.Min, 1).D1;
+        if (arriving.Magnitude <= Constants.Tolerance || leaving.Magnitude <= Constants.Tolerance)
+            return false;
+        var (a, l) = (arriving / arriving.Magnitude, leaving / leaving.Magnitude);
+        return a.CrossMagnitude(l) <= Constants.Tolerance && a.Dot(l) > 0;
     }
 
     private static bool EdgeContainsVertex(Edge edge, Vertex vertex)
@@ -167,9 +442,9 @@ internal static class WireFillet
     /// <summary>
     /// The wire with the two edges at the corner trimmed and the fillet between them, carrying the record of the corner: the
     /// vertex removed, the edges beside it trimmed, the arc generated from the vertex, and every other edge modified into
-    /// the copy <c>BRepBuilderAPI_MakeWire</c> makes of it.
+    /// the copy <c>BRepBuilderAPI_MakeWire</c> makes of it; null where the pieces don't join into a wire of them all.
     /// </summary>
-    private static Wire Splice(Corner corner, Solution solution)
+    private static Wire? Splice(Corner corner, Solution solution)
     {
         var edges = corner.AllEdges.Select(e => (Edge?)e).ToList();
         // Which original edge each entry came from, for the record
@@ -208,10 +483,17 @@ internal static class WireFillet
         // MakeWire copies each edge so neighbours share vertices: record each as the finished wire places it
         var cornerVertex = corner.Vertex;
         // BRepBuilderAPI_MakeWire, the edges added one by one
-        var made = Failures.Get(Wire.FromEdges(edges.Select(e => e!.Value)), () => "wire");
+        var joined = Wire.FromEdges(edges.Select(e => e!.Value));
+        // Pieces that don't join, or that MakeWire merges into fewer edges, are a fillet too near the corner for the
+        // tolerance: null, for the caller to say so
+        if (joined.IsFailure && joined.Diagnostics.Any(d => d.Code == DisconnectedWire))
+            return null;
+        var made = Failures.Get(joined, () => "wire");
         // The edges as the finished wire holds them, in the order added: a later merge may have moved or enlarged an
         // earlier edge's vertex, which native OCCT does in place and Kerf in a copy of the wire built so far
         var placedEdges = made.Children.ToList();
+        if (placedEdges.Count != edges.Count)
+            return null;
         for (int i = 0; i < edges.Count; i++)
         {
             var placed = placedEdges[i];

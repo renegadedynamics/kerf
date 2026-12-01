@@ -199,6 +199,7 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public static Diagnostic FromException(Exception exception)
   public static Diagnostic Warning(DiagnosticCode code, string message)
   public static bool IsKernelArgumentError(Exception exception)
+  public static bool IsKernelBug(Exception exception)
   public static bool IsKernelFailure(Exception exception)
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public DiagnosticCode(string value)
@@ -2085,10 +2086,13 @@ public readonly record struct Kerf.Fillets.ChamferSpec : IEquatable<ChamferSpec>
   public double? Distance2 { get; init; }
 public static class Kerf.Fillets.FilletOperations
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode FaultInterrupted { get; }
+  public static DiagnosticCode LeavesSliver { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode TangentEnd { get; }
   public static DiagnosticCode TimeLimit { get; }
   public static DiagnosticCode TooLarge { get; }
+  public static DiagnosticCode TooSmall { get; }
   public static Result<Built<Face>> Chamfer2D(this Face face, IEnumerable<(Edge First, Edge Second)> corners, double distance, double? distance2 = default, bool checkResult = true)
   public static Result<Built<Face>> Chamfer2D(this Face face, IEnumerable<Vertex> vertices, double distance, double? distance2 = default, bool checkResult = true)
   public static Result<Built<Face>> Fillet2D(this Face face, IEnumerable<Vertex> vertices, double radius, bool checkResult = true)
@@ -2525,6 +2529,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static double IntegrateArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateLength<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateVolume<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
+  public static double? LengthAlong(this Edge edge, Vertex from, Point3D point)
 public enum Kerf.Measurement.SupportKind
   Vertex = 0
   Edge = 1

@@ -42,9 +42,5 @@ internal abstract class ModelAlgo : Transient
     /// </summary>
     internal static bool IsCaughtFailure(Exception exception)
         => exception is not ImmutableObjectException
-           && (Refusal.IsFailure(exception) || exception is NullReferenceException
-               or InvalidCastException
-               or IndexOutOfRangeException
-               or ArgumentOutOfRangeException
-               or DivideByZeroException);
+           && (Refusal.IsFailure(exception) || Refusal.IsBugKind(exception));
 }

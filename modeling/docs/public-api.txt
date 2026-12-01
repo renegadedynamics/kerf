@@ -872,6 +872,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ExtrudeFailed { get; }
   public static DiagnosticCode FaceFailed { get; }
   public static DiagnosticCode FilletFailed { get; }
+  public static DiagnosticCode FilletInterrupted { get; }
   public static DiagnosticCode ForeignSelection { get; }
   public static DiagnosticCode HoleChangedSolids { get; }
   public static DiagnosticCode HoleFailed { get; }

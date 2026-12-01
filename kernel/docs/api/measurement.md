@@ -28,6 +28,10 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static Containment Classify(Solid solid, Point3D point, double tolerance = Tolerances.Confusion);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
     public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Confusion);
+    // How far along an edge, from one of its vertices, the point of its curve nearest a point lies, along the curve
+    // (for any curve), more than the edge's length past its far end, less than nought back past the vertex; null where
+    // the edge has no curve (decision 12304: how much of an edge a 2D fillet or chamfer leaves)
+    public static double? LengthAlong(this Edge edge, Vertex from, Point3D point);
 }
 
 public sealed record MassProperties

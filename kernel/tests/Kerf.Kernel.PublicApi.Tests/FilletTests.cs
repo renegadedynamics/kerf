@@ -148,4 +148,191 @@ public class FilletTests
         Assert.True(twice.IsFailure);
         Assert.Equal(new DiagnosticCode("fillet.connexion-error"), twice.Error!.Code);
     }
+
+    // K-39: each failure of a 2D fillet or chamfer a caller can meet has its own code, says what was asked and why it
+    // can't be done, and names the corner by where it is: never OCCT's status name or a shape's text ("VERTEX REVERSED")
+    private static void SaysWhy(Result<Built<Face>> made, string code, string message)
+    {
+        Assert.True(made.IsFailure);
+        Assert.Equal(new DiagnosticCode(code), made.Error!.Code);
+        Assert.Equal(message, made.Error.Message);
+        foreach (string occt in (string[])["VERTEX", "REVERSED", "FORWARD", "Error", "NotAuthorized", "NotPlanar", "Connexion", "Unorientable"])
+        {
+            Assert.DoesNotContain(occt, made.Error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_2D_fillet_too_large_for_its_corner_says_so_and_where()
+    {
+        Face square = Face.FromWire(ConstructionTests.Square(10, z: 3)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 3), 1e-9));
+        Result<Built<Face>> made = square.Fillet2D([corner], 50);
+        SaysWhy(made, "fillet.computation-error", "A fillet of radius 50 doesn't fit the corner at (10, 0, 3): no arc of that radius was found touching "
+                + "both of its edges within their lengths, so the radius may be too large for them (a fillet or chamfer already made at an edge's other end leaves less of it).");
+        Assert.True(made.Error!.Shapes[0].IsSame(corner));
+    }
+
+    [Fact]
+    public void A_2D_fillet_of_a_corner_given_twice_says_the_first_replaced_it()
+    {
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 10, 0), 1e-9));
+        SaysWhy(square.Fillet2D([corner, corner], 1), "fillet.connexion-error", "The vertex at (10, 10, 0) isn't a corner of the face between two of its "
+                + "edges, so a fillet of radius 1 can't be made there. A corner given twice is refused this way: the first fillet has already replaced it.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_where_the_edges_are_tangent_says_there_is_no_corner()
+    {
+        // A slot's end: the line along y = 0 runs on into the half circle about (10, 5) with the same tangent
+        Wire slot = Wire.FromEdges([
+            Edge.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value,
+            Edge.Arc(new Circle3D(new Frame3D(new Point3D(10, 5, 0), Direction3D.UnitZ), 5), -Math.PI / 2, Math.PI / 2).Value,
+            Edge.Line(new Point3D(10, 10, 0), new Point3D(0, 10, 0)).Value,
+            Edge.Line(new Point3D(0, 10, 0), new Point3D(0, 0, 0)).Value]).Value;
+        Face face = Face.FromWire(slot).Value;
+        Vertex smooth = face.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        SaysWhy(face.Fillet2D([smooth], 1), "fillet.tangency-error",
+                "The edges at the corner at (10, 0, 0) meet smoothly, tangent to each other, so there is no corner there for a fillet of radius 1 to take off.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_beside_an_ellipse_says_only_lines_and_arcs_are_joined()
+    {
+        // Half an ellipse closed by its major axis: the corner at (10, 0, 0) is a right angle, but one of its edges is elliptic
+        Edge half = Edge.FromCurve(new EllipseCurve3D(Frame3D.World, 10, 5), new Interval(0, Math.PI)).Value;
+        Face face = Face.FromWire(Wire.FromEdges([half, Edge.Line(new Point3D(-10, 0, 0), new Point3D(10, 0, 0)).Value]).Value).Value;
+        Vertex corner = face.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        SaysWhy(face.Chamfer2D([corner], 1), "fillet.not-authorized", "A chamfer of 1 can't be made at the corner at (10, 0, 0): a 2D fillet or chamfer "
+                + "joins only straight lines and circular arcs, and not one it has made itself, but an edge there is another kind of curve, or a fillet or chamfer already.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_of_a_curved_face_says_it_needs_a_plane()
+    {
+        Solid cylinder = Solid.Cylinder(5, 10).Value;
+        Face side = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is CylindricalSurface);
+        SaysWhy(side.Fillet2D([side.AllVertices()[0]], 1), "fillet.not-planar", "The face isn't planar, and a 2D fillet or chamfer rounds or cuts corners "
+                + "only within a plane, so a fillet of radius 1 can't be made on it. A solid's edges are filleted or chamfered in 3D.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_at_a_discs_seam_says_there_is_no_corner()
+    {
+        // A cylinder's end has one edge, its circle, closed at one vertex: ChFi2d found no arc there, and the message said
+        // the radius was too large (K-39, round 2)
+        Solid cylinder = Solid.Cylinder(5, 10).Value;
+        Face disc = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is PlaneSurface && f.AllVertices()[0].Point.Z > 5);
+        SaysWhy(disc.Fillet2D([disc.AllVertices()[0]], 1), "fillet.connexion-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
+                + "where the edge meets itself, not a corner between two of its edges, so a fillet of radius 1 can't be made there.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_or_chamfer_too_small_to_build_names_a_size_shown_to_build()
+    {
+        // On a square's corner a radius of 1e-9 failed with "command not done", and one of 1e-12 was built with an arc
+        // shorter than the tolerance; a chamfer of 1e-10 made an invalid face (decision 12304)
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        SaysWhy(square.Fillet2D([corner], 1e-9), "fillet.too-small", "A fillet of radius 1E-09 is too small to build at the corner at (10, 0, 0): the "
+                + "kernel couldn't build its edges so near the corner. A radius of 1E-07 was shown to build there.");
+        SaysWhy(square.Fillet2D([corner], 1e-12), "fillet.too-small", "A fillet of radius 1E-12 is too small to build at the corner at (10, 0, 0): the "
+                + "arc it makes would be 1.57E-12 long, shorter than the kernel's tolerance of 1E-07. A radius of 1E-07 was shown to build there.");
+        Assert.True(square.Fillet2D([corner], 1e-7).IsSuccess);
+        SaysWhy(square.Chamfer2D([corner], 1e-10), "fillet.too-small", "A chamfer of 1E-10 is too small to build at the corner at (10, 0, 0): the "
+                + "edge it makes would be 1.41E-10 long, shorter than the kernel's tolerance of 1E-07. A chamfer of 1E-07 was shown to build there.");
+        Assert.True(square.Chamfer2D([corner], 1e-7).IsSuccess);
+
+        // The corner named is the one too small, not the first given
+        Vertex other = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(0, 0, 0), 1e-9));
+        Result<Built<Face>> two = square.Fillet2D([other, corner], 1e-12);
+        Assert.Equal(FilletOperations.TooSmall, two.Error!.Code);
+        Assert.True(two.Error.Shapes[0].IsSame(other));
+    }
+
+    [Fact]
+    public void A_2D_chamfer_at_a_discs_seam_fails_as_the_fillet_does()
+    {
+        Solid cylinder = Solid.Cylinder(5, 10).Value;
+        Face disc = cylinder.AllFaces().First(static f => f.TryGetSurface(out Surface? s) && s is PlaneSurface && f.AllVertices()[0].Point.Z > 5);
+        SaysWhy(disc.Chamfer2D([disc.AllVertices()[0]], 1), "fillet.connexion-error", "The vertex at (5, 0, 10) is the seam of a closed edge of the face, "
+                + "where the edge meets itself, not a corner between two of its edges, so a chamfer of 1 can't be made there.");
+    }
+
+    [Fact]
+    public void A_2D_fillet_or_chamfer_that_all_but_uses_an_edge_up_says_so_and_names_the_edge()
+    {
+        // OCCT's check called each of these an unorientable face; none is a size too small (decision 12304, round 4). At one
+        // corner of the square the radius all but uses up both its edges
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        const string Code = "fillet.leaves-sliver";
+        SaysWhy(square.Fillet2D([corner], 9.99999995), Code, "A fillet of radius 9.99999995 would leave only 5E-08 of the edge from (0, 0, 0) to (10, 0, 0), "
+                + "less than the kernel's tolerance of 1E-07, as the fillet all but uses that edge up. A size that uses the edge up exactly, or leaves more of it, may build. "
+                + "It would do the same to 1 more edge.");
+        SaysWhy(square.Chamfer2D([corner], 9.99999995), Code, "A chamfer of 9.99999995 would leave only 5E-08 of the edge from (0, 0, 0) to (10, 0, 0), "
+                + "less than the kernel's tolerance of 1E-07, as the chamfer all but uses that edge up. A smaller chamfer, leaving more of the edge, may build. "
+                + "It would do the same to 1 more edge.");
+        Result<Built<Face>> all = square.Fillet2D(square.AllVertices(), 4.99999999);
+        Assert.Equal(new DiagnosticCode(Code), all.Error!.Code);
+        Assert.StartsWith("A fillet of radius 4.99999999 would leave only 2E-08 of the edge from", all.Error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("as the fillets at its two ends all but meet. A size that uses the edge up exactly, or leaves more of it, may build. It would do the same to 3 more edges.",
+                        all.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(4, all.Error.Shapes.Length);
+        Assert.True(all.TryGetInvalid(out _));
+        Assert.Equal(new DiagnosticCode(Code), square.Chamfer2D(square.AllVertices(), 4.99999999).Error!.Code);
+        Face rectangle = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 2, 0), new(0, 2, 0)], closed: true).Value).Value;
+        SaysWhy(rectangle.Fillet2D([.. rectangle.AllVertices().Where(static v => v.Point.X > 5)], 0.99999999), Code, "A fillet of radius 0.99999999 would "
+                + "leave only 2E-08 of the edge from (10, 0, 0) to (10, 2, 0), less than the kernel's tolerance of 1E-07, as the fillets at its two ends all but "
+                + "meet. A size that uses the edge up exactly, or leaves more of it, may build.");
+
+        // and a fillet using the edge up exactly builds, as the message says may; a chamfer doing so is refused, saying why
+        Assert.True(square.Fillet2D([corner], 10).IsSuccess);
+        Assert.True(square.Fillet2D(square.AllVertices(), 5).IsSuccess);
+        Result<Built<Face>> exact = square.Chamfer2D([corner], 10);
+        Assert.Equal(new DiagnosticCode(Code), exact.Error!.Code);
+        Assert.StartsWith("A chamfer of 10 would use up the edge from (0, 0, 0) to (10, 0, 0) exactly, which a 2D chamfer can't: the face it makes is left "
+                          + "open there, two of its vertices at one point unjoined. A smaller chamfer, leaving more of the edge, may build.", exact.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_2D_chamfer_past_an_edge_by_less_than_the_tolerance_says_it_overruns()
+    {
+        // Round 5: a size past the edge's length by less than the tolerance gets past the refusal of a chamfer too long, and
+        // was said to "leave only" some of the edge
+        Face square = Face.FromWire(ConstructionTests.Square(10)).Value;
+        Vertex corner = square.AllVertices().First(static v => v.Point.IsEqual(new Point3D(10, 0, 0), 1e-9));
+        foreach (double size in (double[])[10.00000001, 10.0000001])
+        {
+            Result<Built<Face>> past = square.Chamfer2D([corner], size);
+            Assert.Equal(FilletOperations.LeavesSliver, past.Error!.Code);
+            Assert.Contains("past the far end of the edge from", past.Error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("leave only", past.Error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("Unorientable", past.Error.Message, StringComparison.Ordinal);
+        }
+        Assert.Equal("A chamfer of 10.00000001 would end 1E-08 past the far end of the edge from (0, 0, 0) to (10, 0, 0), within the kernel's tolerance "
+                     + "of 1E-07, so it can't be told whether it uses the edge up. A smaller chamfer, leaving more of the edge, may build. It would do the same to "
+                     + "1 more edge.", square.Chamfer2D([corner], 10.00000001).Error!.Message);
+
+        Face rectangle = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 2, 0), new(0, 2, 0)], closed: true).Value).Value;
+        Face l = Face.FromWire(Wire.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 5, 0), new(5, 5, 0), new(5, 10, 0), new(0, 10, 0)], closed: true).Value).Value;
+        foreach ((Face face, Vertex[] corners, double size) in new (Face, Vertex[], double)[]
+                 {
+                     (square, [.. square.AllVertices()], 5.00000005),
+                     (rectangle, [.. rectangle.AllVertices().Where(static v => v.Point.X > 5)], 1.00000001),
+                     (l, [.. l.AllVertices()], 2.500000025),
+                 })
+        {
+            Result<Built<Face>> overlap = face.Chamfer2D(corners, size);
+            Assert.Equal(FilletOperations.LeavesSliver, overlap.Error!.Code);
+            Assert.Contains("would overlap the chamfer at the other end of the edge from", overlap.Error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("leave only", overlap.Error.Message, StringComparison.Ordinal);
+        }
+
+        // An amount just under the tolerance is printed as under it, not rounded up to it
+        Result<Built<Face>> under = square.Fillet2D([corner], 10 - 9.99e-8);
+        Assert.Equal(FilletOperations.LeavesSliver, under.Error!.Code);
+        Assert.Contains("would leave only 9.99", under.Error.Message, StringComparison.Ordinal);
+    }
 }
