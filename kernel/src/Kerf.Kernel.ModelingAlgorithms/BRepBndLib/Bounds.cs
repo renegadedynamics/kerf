@@ -669,12 +669,16 @@ internal static partial class Bounds
         //
         Surface s = Tool.Surface(ff, out Placement _)!;
         s.ParameterBounds(out double aUmin, out double aUmax, out double aVmin, out double aVmax);
-        if (!s.IsUPeriodic)
+        // Kerf (decision 12501): a B-spline's or Bézier's range past its knots is the surface continued there, which the
+        // face's pcurves reach and its boxes now bound; OCCT clamps it to the knots, so the search, the pole hull's test and
+        // AdjustFaceBox never saw that part of the face
+        bool continued = s is global::Kerf.Geometry.BSplineSurface or global::Kerf.Geometry.BezierSurface;
+        if (!s.IsUPeriodic && !continued)
         {
             umin = Max(aUmin, umin);
             umax = Min(aUmax, umax);
         }
-        else
+        else if (s.IsUPeriodic)
         {
             if (umax - umin > s.UPeriod)
             {
@@ -685,12 +689,12 @@ internal static partial class Bounds
         }
 
         //
-        if (!s.IsVPeriodic)
+        if (!s.IsVPeriodic && !continued)
         {
             vmin = Max(aVmin, vmin);
             vmax = Min(aVmax, vmax);
         }
-        else
+        else if (s.IsVPeriodic)
         {
             if (vmax - vmin > s.VPeriod)
             {

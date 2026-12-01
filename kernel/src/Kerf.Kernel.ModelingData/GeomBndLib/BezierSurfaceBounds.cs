@@ -49,54 +49,26 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         Box box = new();
         double pTol = global::Kerf.Engine.Foundation.Precision.Parametric(global::Kerf.Engine.Foundation.Precision.Confusion());
 
-        // Check if the parameters match the full surface bounds.
+        // Check if the parameters match the full surface bounds. Kerf (decision 12501): only from inside them, as a range
+        // past them reaches the surface's continuation, which the poles don't hold
         _geom.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
-        if (Math.Abs(uMin - u1) <= pTol && Math.Abs(vMin - v1) <= pTol
-            && Math.Abs(uMax - u2) <= pTol && Math.Abs(vMax - v2) <= pTol)
+        if (uMin >= u1 && vMin >= v1 && uMax <= u2 && vMax <= v2
+            && uMin - u1 <= pTol && vMin - v1 <= pTol && u2 - uMax <= pTol && v2 - vMax <= pTol)
         {
             // Full surface: use convex hull of all poles.
             return Box(tol);
         }
 
-        // Kerf (K-40, decision 12402): a patch inside the surface is bounded by the hull of its own poles, cut out of the
-        // surface's by de Casteljau's construction on the weighted poles. OCCT samples a grid of points there, which the
-        // surface bulges past between samples. Only a patch reaching past the surface's [0, 1] × [0, 1], where its poles no
-        // longer hold it, is sampled as OCCT does. A patch past [0, 1] by no more than the tolerance is cut out as it is, the
-        // construction extending the surface's polynomial that little way (its weights stay positive, being within a
-        // tolerance of convex combinations)
-        if (uMin >= u1 - pTol && uMax <= u2 + pTol && vMin >= v1 - pTol && vMax <= v2 + pTol && uMax > 0 && vMax > 0
-            && SubPatchHull(uMin, uMax, vMin, vMax, tol) is { } hull)
+        // Kerf (K-40, decision 12402): a patch is bounded by the hull of its own poles, cut out of the surface's by de
+        // Casteljau's construction on the weighted poles. OCCT samples a grid of points there, which the surface bulges past
+        // between samples. Kerf (decision 12501): a patch reaching past [0, 1] × [0, 1] is cut out the same way, whatever
+        // the overhang, the construction's affine combinations continuing the surface's polynomial, as evaluating it there
+        // does; where a continued weight isn't positive the hull proves nothing, and the box is the whole space, never short
+        if (SubPatchHull(uMin, uMax, vMin, vMax, tol) is { } hull)
         {
             return hull;
         }
-
-        // Trimmed Bezier: fall back to grid sampling.
-        // OCCT samples the patch without enlarging the box by a deflection estimate (occt-issues.md).
-        SurfaceAdaptor gaSurf = new(_geom);
-        int nbUSamples = SamplingHelpers.ComputeNbUSamples(gaSurf);
-        int nbVSamples = SamplingHelpers.ComputeNbVSamples(gaSurf);
-
-        NCollection_Array1<double> uParams = new(1, nbUSamples);
-        NCollection_Array1<double> vParams = new(1, nbVSamples);
-        for (int i = 1; i <= nbUSamples; i++)
-        {
-            uParams.SetValue(i, uMin + ((uMax - uMin) * (i - 1) / (nbUSamples - 1)));
-        }
-        for (int j = 1; j <= nbVSamples; j++)
-        {
-            vParams.SetValue(j, vMin + ((vMax - vMin) * (j - 1) / (nbVSamples - 1)));
-        }
-
-        SurfaceGrid evaluator = new(gaSurf);
-        NCollection_Array2<Point3D> grid = evaluator.EvaluateGrid(uParams, vParams);
-        for (int i = grid.LowerRow(); i <= grid.UpperRow(); i++)
-        {
-            for (int j = grid.LowerCol(); j <= grid.UpperCol(); j++)
-            {
-                box.Add(grid.Value(i, j));
-            }
-        }
-        box.Enlarge(tol);
+        box.SetWhole();
         return box;
     }
 
@@ -145,8 +117,9 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
-    // Replaces a Bézier polygon of n weighted points over [0, 1] with that of its piece over [a, b] (0 < b): the first part of
-    // a split at b, then the last part of that split at a / b, by the construction's affine combinations, which extend the
+    // Replaces a Bézier polygon of n weighted points over [0, 1] with that of its piece over [a, b]: the first part of a split
+    // at b, then the last part of that split at a / b (for 0 < b; mirrored for b ≤ 0, so a < 0: the last part of a split
+    // at a, then the first part of that at (b − a) / (1 − a)), by the construction's affine combinations, which extend the
     // polynomial past [0, 1] where a or b lies outside it
     private static void Cut(double[,] line, int n, double a, double b, Func<int, int, double> get, Action<int, int, double> set)
     {
@@ -157,7 +130,11 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 line[k, c] = get(k, c);
             }
         }
-        if (b != 1)
+        if (!(b > 0))
+        {
+            CutBelow(line, n, a, b);
+        }
+        else if (b != 1)
         {
             // The first part of the split at b: the first point of each level of the construction
             for (int level = 1; level < n; level++)
@@ -171,7 +148,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 }
             }
         }
-        double t = a / b;
+        double t = b > 0 ? a / b : 0;
         if (t != 0)
         {
             // The last part of the split at t: the last point of each level
@@ -191,6 +168,32 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
             for (int c = 0; c < 4; c++)
             {
                 set(k, c, line[k, c]);
+            }
+        }
+    }
+
+    // The piece over [a, b] for a < b ≤ 0: the last part of the split at a, then the first part of that at (b − a) / (1 − a)
+    private static void CutBelow(double[,] line, int n, double a, double b)
+    {
+        for (int level = 1; level < n; level++)
+        {
+            for (int k = 0; k < n - level; k++)
+            {
+                for (int c = 0; c < 4; c++)
+                {
+                    line[k, c] = (1 - a) * line[k, c] + a * line[k + 1, c];
+                }
+            }
+        }
+        double s = (b - a) / (1 - a);
+        for (int level = 1; level < n; level++)
+        {
+            for (int k = n - 1; k >= level; k--)
+            {
+                for (int c = 0; c < 4; c++)
+                {
+                    line[k, c] = (1 - s) * line[k - 1, c] + s * line[k, c];
+                }
             }
         }
     }

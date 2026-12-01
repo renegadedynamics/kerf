@@ -39,6 +39,16 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box2d Box(double u1, double u2, double tol)
     {
+        if (!_geom.IsPeriodic && (u1 < _geom.FirstParameter || u2 > _geom.LastParameter))
+        {
+            // Kerf (decision 12501): a range past a non-periodic curve's knots is the curve continued there: the part
+            // inside them bounded as before, each end's continuation by its own poles, so the box is still proved. OCCT
+            // clamps the range to the knots, dropping the part past them
+            BSplineCurve2D g = _geom;
+            return PastTheKnots(u1, u2, tol, g.FirstParameter, g.LastParameter, (a, b) => Box(a, b, tol), g.Degree, g.KnotSequence,
+                                g.PoleCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1));
+        }
+
         BSplineCurve2D curve = _geom;
         double aU1 = curve.FirstParameter;
         double aU2 = curve.LastParameter;
@@ -96,6 +106,22 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
             _geom.KeepArcBox(trim1, trim2, box);
         }
         box.Enlarge(tol);
+        return box;
+    }
+
+    /// <summary>As <see cref="BSplineCurveBounds.PastTheKnots"/>, in 2D.</summary>
+    internal static Box2d PastTheKnots(double u1, double u2, double tol, double first, double last, Func<double, double, Box2d> inside,
+                                       int degree, IReadOnlyList<double> flat, int poleCount, Func<int, (Point2D, double)> pole)
+    {
+        Box2d box = u2 > first && u1 < last ? inside(Math.Max(u1, first), Math.Min(u2, last)) : new Box2d();
+        Box2d past = new();
+        if (!KnotContinuation.AddCurve(ref past, degree, flat, poleCount, pole, u1, u2))
+        {
+            box.SetWhole();
+            return box;
+        }
+        past.Enlarge(tol);
+        box.Add(past);
         return box;
     }
 

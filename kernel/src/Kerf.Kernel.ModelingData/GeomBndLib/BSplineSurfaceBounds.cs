@@ -5,7 +5,6 @@
 
 using Kerf.Engine.Geometry.Adaptors;
 
-using Kerf.Engine.Geometry.Evaluation.Grid;
 using Kerf.Geometry;
 
 namespace Kerf.Engine.Geometry.Bounds.Computation;
@@ -40,56 +39,95 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         double pTol = global::Kerf.Engine.Foundation.Precision.Parametric(global::Kerf.Engine.Foundation.Precision.Confusion());
 
         // The hull of the poles acting over the patch. Kerf (K-40, decision 12401): a periodic direction's range is taken
-        // wherever it lies, across the seam or past the stored period, by whole periods (PoleWindow); OCCT samples a grid for
-        // any range past the stored bounds, and the surface bulges past the samples. Only a non-periodic direction extended
-        // past its knots is sampled, as OCCT does, its poles no longer holding it.
-        PoleWindow? uPoles = PoleWindow.Of(_geom.InternalUKnots(), _geom.InternalUMultiplicities(), _geom.UDegree, _geom.UPoleCount,
-                                           _geom.IsUPeriodic, uMin, uMax, pTol);
-        PoleWindow? vPoles = PoleWindow.Of(_geom.InternalVKnots(), _geom.InternalVMultiplicities(), _geom.VDegree, _geom.VPoleCount,
-                                           _geom.IsVPeriodic, vMin, vMax, pTol);
-        if (uPoles is { } us && vPoles is { } vs)
+        // wherever it lies, across the seam or past the stored period, by whole periods (PoleWindow). Kerf (decision 12501):
+        // a non-periodic direction's range past its knots is the surface continued there, bounded by the continuation's own
+        // poles beside the poles of the part inside the knots; OCCT samples a grid past the knots by more than the
+        // parametric tolerance, which the surface bulges past, and within it takes the poles alone, which don't hold the
+        // continuation's sliver
+        List<Row> uRows = Rows(alongU: true, uMin, uMax, pTol);
+        List<Row> vRows = Rows(alongU: false, vMin, vMax, pTol);
+        NCollection_Array2<Point3D> poles = _geom.InternalPoles();
+        bool rational = _geom.IsURational || _geom.IsVRational;
+        foreach (Row ur in uRows)
         {
-            NCollection_Array2<Point3D> poles = _geom.InternalPoles();
-            for (int i = us.First; i <= us.Last; i++)
+            foreach (Row vr in vRows)
             {
-                int ip = us.Pole(i);
-                for (int j = vs.First; j <= vs.Last; j++)
+                if (ur.Weights is null && vr.Weights is null)
                 {
-                    box.Add(poles[ip, vs.Pole(j)]);
+                    box.Add(poles[ur.First, vr.First]);
+                    continue;
                 }
-            }
-            box.Enlarge(tol);
-            return box;
-        }
-
-        // Out of geometry bounds: fall back to grid sampling.
-        // OCCT samples the grid without enlarging the box by a deflection estimate (occt-issues.md).
-        SurfaceAdaptor gaSurf = new(_geom);
-        int nbUSamples = SamplingHelpers.ComputeNbUSamples(gaSurf);
-        int nbVSamples = SamplingHelpers.ComputeNbVSamples(gaSurf);
-
-        NCollection_Array1<double> uParams = new(1, nbUSamples);
-        NCollection_Array1<double> vParams = new(1, nbVSamples);
-        for (int i = 1; i <= nbUSamples; i++)
-        {
-            uParams.SetValue(i, uMin + ((uMax - uMin) * (i - 1) / (nbUSamples - 1)));
-        }
-        for (int j = 1; j <= nbVSamples; j++)
-        {
-            vParams.SetValue(j, vMin + ((vMax - vMin) * (j - 1) / (nbVSamples - 1)));
-        }
-
-        SurfaceGrid evaluator = new(gaSurf);
-        NCollection_Array2<Point3D> grid = evaluator.EvaluateGrid(uParams, vParams);
-        for (int i = grid.LowerRow(); i <= grid.UpperRow(); i++)
-        {
-            for (int j = grid.LowerCol(); j <= grid.UpperCol(); j++)
-            {
-                box.Add(grid.Value(i, j));
+                // A pole of a continuation: a combination of the surface's weighted poles
+                double x = 0, y = 0, z = 0, w = 0;
+                for (int a = 0; a < ur.Count; a++)
+                {
+                    double cu = ur.Weights is null ? 1 : ur.Weights[a];
+                    for (int b = 0; b < vr.Count; b++)
+                    {
+                        double c = cu * (vr.Weights is null ? 1 : vr.Weights[b]);
+                        int i = ur.First + a, j = vr.First + b;
+                        double pw = rational ? _geom.Weight(i, j) : 1;
+                        Point3D p = poles[i, j];
+                        (x, y, z, w) = (x + c * pw * p.X, y + c * pw * p.Y, z + c * pw * p.Z, w + c * pw);
+                    }
+                }
+                if (!(w > 0) || !double.IsFinite(x + y + z + w))
+                {
+                    // A continued weight not positive: the hull proves nothing, so the box is the whole space, never short
+                    box.SetWhole();
+                    return box;
+                }
+                box.Add(new Point3D(x / w, y / w, z / w));
             }
         }
         box.Enlarge(tol);
         return box;
+    }
+
+    // A pole of one direction's bounding net: a pole of the surface (Weights null, Count 1), or a pole of a continuation past
+    // the knots, Weights giving the combination of Count poles from First
+    private readonly record struct Row(int First, int Count, double[]? Weights);
+
+    // The bounding net's poles of one direction over [from, to]: the poles acting over its part inside the knots, by
+    // PoleWindow (wrapped round a periodic direction), and, past a non-periodic direction's knots, each end's continuation
+    private List<Row> Rows(bool alongU, double from, double to, double pTol)
+    {
+        var rows = new List<Row>();
+        bool periodic = alongU ? _geom.IsUPeriodic : _geom.IsVPeriodic;
+        int degree = alongU ? _geom.UDegree : _geom.VDegree;
+        int count = alongU ? _geom.UPoleCount : _geom.VPoleCount;
+        NCollection_Array1<double> knots = alongU ? _geom.InternalUKnots() : _geom.InternalVKnots();
+        double first = knots[knots.Lower()], last = knots[knots.Upper()];
+        double inFrom = periodic ? from : Math.Max(from, first), inTo = periodic ? to : Math.Min(to, last);
+        if (inTo >= inFrom)
+        {
+            // Never null: the range given is inside a non-periodic direction's knots
+            PoleWindow window = PoleWindow.Of(knots, alongU ? _geom.InternalUMultiplicities() : _geom.InternalVMultiplicities(), degree,
+                                              count, periodic, inFrom, inTo, pTol)!.Value;
+            for (int i = window.First; i <= window.Last; i++)
+            {
+                rows.Add(new Row(window.Pole(i), 1, null));
+            }
+        }
+        if (!periodic && (from < first || to > last))
+        {
+            IReadOnlyList<double> flat = alongU ? _geom.UKnotSequence : _geom.VKnotSequence;
+            foreach (KnotContinuation.Overhang part in KnotContinuation.Of(degree, flat, count, from, to))
+            {
+                double[,] m = KnotContinuation.Weights(degree, flat, part);
+                for (int i = 0; i <= degree; i++)
+                {
+                    var weights = new double[degree + 1];
+                    for (int r = 0; r <= degree; r++)
+                    {
+                        weights[r] = m[i, r];
+                    }
+                    // Flat knot index Span holds poles Span − degree to Span, counted from 0; the surface's from 1
+                    rows.Add(new Row(part.Span - degree + 1, degree + 1, weights));
+                }
+            }
+        }
+        return rows;
     }
 
     /// <summary>Compute precise bounding box for full surface.</summary>

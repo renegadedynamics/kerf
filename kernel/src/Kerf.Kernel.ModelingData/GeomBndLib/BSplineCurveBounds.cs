@@ -31,6 +31,16 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
     /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box Box(double u1, double u2, double tol)
     {
+        if (!_geom.IsPeriodic && (u1 < _geom.FirstParameter || u2 > _geom.LastParameter))
+        {
+            // Kerf (decision 12501): a range past a non-periodic curve's knots is the curve continued there: the part
+            // inside them bounded as before, each end's continuation by its own poles. OCCT clamps the range to the knots,
+            // dropping the part past them, and clips the box to the whole curve's poles, which don't hold it
+            BSplineCurve3D g = _geom;
+            return PastTheKnots(u1, u2, tol, g.FirstParameter, g.LastParameter, (a, b) => Box(a, b, tol), g.Degree, g.KnotSequence,
+                                g.PoleCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1));
+        }
+
         const double weakness = 1.5;
         BSplineCurve3D curve = _geom;
         double aU1 = u1;
@@ -109,6 +119,26 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
             SplineHelpers.ReduceSplineBox(_geom.InternalPoles(), sampledBox, ref box);
             box.Enlarge(tol);
         }
+        return box;
+    }
+
+    /// <summary>
+    /// The box of [<paramref name="u1"/>, <paramref name="u2"/>] past a non-periodic curve's knots [first, last] (decision
+    /// 12501): <paramref name="inside"/>'s box of the part inside them, if any, and the continuation's poles grown by
+    /// <paramref name="tol"/>; the whole space where a continued weight isn't positive.
+    /// </summary>
+    internal static Box PastTheKnots(double u1, double u2, double tol, double first, double last, Func<double, double, Box> inside, int degree,
+                                     IReadOnlyList<double> flat, int poleCount, Func<int, (Point3D, double)> pole)
+    {
+        Box box = u2 > first && u1 < last ? inside(Math.Max(u1, first), Math.Min(u2, last)) : new Box();
+        Box past = new();
+        if (!KnotContinuation.AddCurve(ref past, degree, flat, poleCount, pole, u1, u2))
+        {
+            box.SetWhole();
+            return box;
+        }
+        past.Enlarge(tol);
+        box.Add(past);
         return box;
     }
 

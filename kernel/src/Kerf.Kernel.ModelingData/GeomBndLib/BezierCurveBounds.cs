@@ -31,6 +31,16 @@ internal sealed class BezierCurveBounds : CurveBounds.ICurveEvaluator
     /// <summary>Compute bounding box for arc [theU1, theU2].</summary>
     public Box Box(double u1, double u2, double tol)
     {
+        if (u1 < 0 || u2 > 1)
+        {
+            // Kerf (decision 12501): a range past a Bézier's [0, 1] is the curve continued there: the part inside it
+            // bounded as before, each end's continuation by its own poles. OCCT samples the range, then clips the box to
+            // the curve's poles, which don't hold the continuation
+            BezierCurve3D g = _geom;
+            return BSplineCurveBounds.PastTheKnots(u1, u2, tol, 0, 1, (a, b) => Box(a, b, tol), g.Degree, KnotContinuation.BezierKnots(g.Degree),
+                                                   g.Degree + 1, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1));
+        }
+
         const double weakness = 1.5;
         CurveAdaptor gaCurve = new(_geom);
         Box sampledBox = new();
