@@ -278,14 +278,14 @@ public class ProvedBoxProbe(ITestOutputHelper output)
         }
     }
 
-    // The worst case for memory: a rational degree-7 search that can't close (ε far below its rounding), so it uses the whole
-    // budget
+    // The worst case for memory: a rational degree-7 search that can't close (drops off, a negative ε), so it
+    // uses the whole budget
     private void Worst()
     {
         BSplineSurface s = Sheet(3, 7, rational: true);
         long before = GC.GetAllocatedBytesForCurrentThread();
         var sw = Stopwatch.StartNew();
-        ProvedBox box = ProvedBounds.Surface(s, 0, 4, 0, 2, budget: new ProvedBudget(Epsilon: 1e-300))!;
+        ProvedBox box = ProvedBounds.Surface(s, 0, 4, 0, 2, budget: new ProvedBudget(Epsilon: -1, Drops: false))!;
         double seconds = sw.Elapsed.TotalSeconds;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         output.WriteLine($"worst case, degree 7 rational, exhausted {box.Exhausted}: {box.Pieces} pieces, {seconds * 1e3:F0} ms, "
