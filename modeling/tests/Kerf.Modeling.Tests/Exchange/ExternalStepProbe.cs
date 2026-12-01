@@ -288,6 +288,50 @@ public class ExternalStepProbe(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The boxes stage alone over every BREP and STEP file under the folders <c>KERF_BOX_SWEEP</c> names (separated by
+    /// the path separator), one JSON line a file to <c>KERF_STEP_OUT</c>: each face's loose, optimal and proved boxes
+    /// against a dense sample of it, as <see cref="Probe"/> takes them (decision 12501's sweep of the repository's fixtures).
+    /// </summary>
+    [Fact]
+    public void BoxSweep()
+    {
+        string? folders = Environment.GetEnvironmentVariable("KERF_BOX_SWEEP");
+        if (string.IsNullOrEmpty(folders))
+        {
+            output.WriteLine("KERF_BOX_SWEEP=folder[:folder] runs the boxes over every BREP and STEP file in them (KERF_STEP_OUT=results.jsonl)");
+            return;
+        }
+        _out = Environment.GetEnvironmentVariable("KERF_STEP_OUT") ?? Path.Combine(Path.GetTempPath(), "kerf-box-sweep.jsonl");
+        string[] extensions = [".brep", ".stp", ".step"];
+        foreach (string folder in folders.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                                             .Where(f => extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                                             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                                                         && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                                             .Order(StringComparer.Ordinal))
+            {
+                var d = new Dictionary<string, object?> { ["path"] = file };
+                try
+                {
+                    Result<ModelShape> imported = Path.GetExtension(file).Equals(".brep", StringComparison.OrdinalIgnoreCase)
+                        ? Importers.ImportBrep(file) : Importers.ImportStep(file);
+                    d["ok"] = imported.IsSuccess;
+                    if (imported.IsSuccess)
+                    {
+                        Boxes(imported.Value.AsShape().Located(new Placement()), null, d);
+                    }
+                }
+                catch (Exception e)
+                {
+                    d["threw"] = e.GetType().Name + ": " + e.Message;
+                }
+                Emit("sweep", d);
+            }
+        }
+    }
+
+    /// <summary>
     /// Writes faces of an outside file as BREP, for a fault's small reproduction: <c>KERF_STEP_EXTRACT</c> is the STEP
     /// file, <c>KERF_STEP_FACES</c> the faces' indices in its <c>AllFaces</c> order (comma-separated, as the probe numbers
     /// them), <c>KERF_STEP_EXTRACT_OUT</c> a folder; each face is written alone, as face-N.brep, where drawn.

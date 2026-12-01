@@ -169,7 +169,7 @@ public class ExternalStepCorpusTests
     /// on NASA's nlgr01.stp; DPW-4's faces 39 and 53 are short by 0.94 and 2.69 the same way, their ranges
     /// [0, 1] × [-9.4e-16, 1] and [0.035, 1] × [0, 1 + 1.8e-15].
     /// </summary>
-    [Fact(Skip = "Open: a range a hair past the surface's knots (2.5e-13, within the parametric tolerance) leaves the proved box 1.436 short; ModelingData GeomBndLib/Proved (ProvedBounds.SurfaceOf, the overhang)")]
+    [Fact]
     public void TheProvedCoreHoldsItsSurface()
     {
         BSplineSurface surface = GearDoor();
@@ -204,7 +204,7 @@ public class ExternalStepCorpusTests
     /// (TheProvedCoreHoldsItsSurface): a sibling. Here a degree-3 surface with one pole lifted, so a narrow bump between
     /// knots, over [-2e-8, 1] along u.
     /// </summary>
-    [Fact(Skip = "Open: past its knots by more than 1e-9 a B-spline's loose box is sampled, not its pole hull, and short; ModelingData GeomBndLib/BSplineSurfaceBounds.Box (sampled fallback)")]
+    [Fact]
     public void TheLooseBoxHoldsASurfaceASliverPastItsKnots()
     {
         const int n = 23;
