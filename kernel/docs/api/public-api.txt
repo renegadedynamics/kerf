@@ -2527,6 +2527,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static double IntegrateArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateLength<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateVolume<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
+  public static double? LengthAlong(this Edge edge, Vertex from, Point3D point)
 public enum Kerf.Measurement.SupportKind
   Vertex = 0
   Edge = 1

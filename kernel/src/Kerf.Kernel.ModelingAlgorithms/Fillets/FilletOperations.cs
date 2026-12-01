@@ -9,6 +9,7 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 
 namespace Kerf.Fillets;
@@ -815,6 +816,10 @@ public static class FilletOperations
             {
                 return Result<Built<Face>>.Failure(tooLong);
             }
+            if (ChamfersAllButUseUp(pairs, new Size2D(false, distance, second)) is { } sliver)
+            {
+                return Result<Built<Face>>.Failure(sliver);
+            }
             return Planar(f, [.. corners.Select((v, i) => new Corner2D(v, pairs[i].Item1, pairs[i].Item2))], new Size2D(false, distance, second), checkResult);
         }
 
@@ -837,15 +842,16 @@ public static class FilletOperations
             {
                 return Result<Built<Face>>.Failure(tooLong);
             }
+            if (ChamfersAllButUseUp(pairs, new Size2D(false, distance, second)) is { } sliver)
+            {
+                return Result<Built<Face>>.Failure(sliver);
+            }
             return Planar(face, [.. vertices.Select((v, i) => new Corner2D(v, pairs[i].Item1, pairs[i].Item2))], new Size2D(false, distance, second), checkResult);
         }
     }
 
-    // Kerf: a 2D chamfer reaches along each of its two edges by its distance there, and two at an edge's ends share it. Past
-    // the edge's length the chamfers overlap or pass its end, and MakeFillet2d built a valid face of the wrong shape: a 10 by
-    // 2 rectangle with both corners of a short side chamfered 2.5 kept its area of 20, its corners outside it (decision
-    // 10208). Refused, naming the edge, with the most each chamfer could reach along it as the limit.
-    private static Diagnostic? ChamfersTooLong((Edge First, Edge Second)[] pairs, double first, double second)
+    // How much of each edge the chamfers take, along it, and how many of them share it
+    private static List<(Edge Edge, double Along, int Count)> Taken((Edge First, Edge Second)[] pairs, double first, double second)
     {
         var taken = new List<(Edge Edge, double Along, int Count)>();
         void Take(Edge edge, double along)
@@ -866,8 +872,41 @@ public static class FilletOperations
             Take(e1, first);
             Take(e2, second);
         }
+        return taken;
+    }
 
-        foreach ((Edge edge, double along, int count) in taken)
+    // A chamfer's distances are along its edges, so how much of an edge it leaves, or how far past it it runs, is known
+    // before anything is built: within the tolerance of using an edge up, either way, it is refused as a sliver, saying
+    // which and by how much. Built, OCCT's builder failed outright ("command not done", an arc of 270 degrees chamfered from
+    // both ends 1.2e-7 short of its middle), or merged the two ends into one vertex, or left two unjoined at one point
+    // (decision 12304, round 6)
+    private static Diagnostic? ChamfersAllButUseUp((Edge First, Edge Second)[] pairs, Size2D size)
+    {
+        var found = new List<Diagnostic>();
+        foreach ((Edge edge, double along, int count) in Taken(pairs, size.Size, size.Second))
+        {
+            double excess = along - Measurement.MeasureOperations.IntegrateLength(edge);
+            if (Math.Abs(excess) < Precision.Confusion())
+            {
+                found.Add(Sliver(size, excess, edge, count == 2));
+            }
+        }
+        return found.Count switch
+        {
+            0 => null,
+            1 => found[0],
+            _ => Diagnostic.Error(LeavesSliver, found[0].Message + string.Create(CultureInfo.InvariantCulture,
+                     $" It would do the same to {found.Count - 1} more edge{(found.Count == 2 ? "" : "s")}.")).WithShapes(found.SelectMany(static d => d.Shapes)),
+        };
+    }
+
+    // Kerf: a 2D chamfer reaches along each of its two edges by its distance there, and two at an edge's ends share it. Past
+    // the edge's length the chamfers overlap or pass its end, and MakeFillet2d built a valid face of the wrong shape: a 10 by
+    // 2 rectangle with both corners of a short side chamfered 2.5 kept its area of 20, its corners outside it (decision
+    // 10208). Refused, naming the edge, with the most each chamfer could reach along it as the limit.
+    private static Diagnostic? ChamfersTooLong((Edge First, Edge Second)[] pairs, double first, double second)
+    {
+        foreach ((Edge edge, double along, int count) in Taken(pairs, first, second))
         {
             double length = Measurement.MeasureOperations.IntegrateLength(edge);
             if (along > length + Precision.Confusion())
@@ -1070,30 +1109,69 @@ public static class FilletOperations
     }
 
     // How far the fillets or chamfers at an edge's ends reach past its length (less than nought: how much of it they
-    // leave): from each corner at an end, to the end of its new edge nearer the edge's other end, by the straight line,
-    // which along a line is the length taken and along an arc is near enough at the sizes this judges, against the edge's
-    // own length. Null where neither end's new edge is known
-    private static double? Excess(Edge edge, Func<Vertex, Edge?> newEdgeAt)
+    // leave), along the edge's own curve, never by the straight line: round 5's chord fell far short on an arc edge (a
+    // semicircle of radius 5 chamfered from both ends all but to its middle was said to leave 1.57 of its 15.7), and past
+    // half a turn isn't even monotone. Nor from the vertices OCCT made, which it merges where two come within the
+    // tolerance, so that both new edges end at one point and the gap between them reads as nought. A chamfer reaches along
+    // each edge by the distance asked for it there, as ChFi2d measures it, along the edge; a fillet to where its circle
+    // touches the edge, the foot from its centre, measured along the edge from the corner (`LengthAlong`, the measure the
+    // wire fillet uses too). Null where no end's reach is known
+    private static double? Excess(Edge edge, Corner2D[] corners, Size2D size, Func<Vertex, Edge?> newEdgeAt)
     {
         Vertex[] ends = [.. edge.AllVertices()];
-        if (ends.Length < 2)
+        if (ends.Length < 2 || ends[0].IsSame(ends[1]))
         {
             return null;
         }
         double reach = 0;
         bool any = false;
-        for (int k = 0; k < 2; k++)
+        foreach (Vertex end in ends)
         {
-            Vertex corner = ends[k], other = ends[1 - k];
-            if (newEdgeAt(corner) is not { IsNull: false } made)
+            if (corners.FirstOrDefault(c => c.Vertex.IsSame(end)) is not { Vertex.IsNull: false } corner)
             {
                 continue;
             }
+            double? along = size.Fillet ? FilletReach(edge, end, newEdgeAt(end))
+                : corner.First.IsSame(edge) ? size.Size
+                : corner.Second.IsSame(edge) ? size.Second
+                : null;
+            if (along is not { } a)
+            {
+                return null;
+            }
             any = true;
-            Point3D end = made.AllVertices().MinBy(v => v.Point.DistanceTo(other.Point)).Point;
-            reach += corner.Point.DistanceTo(end);
+            reach += a;
         }
         return any ? reach - Measurement.MeasureOperations.IntegrateLength(edge) : null;
+    }
+
+    // How far along an edge from its corner a fillet's arc touches it: the foot on the edge's curve from the arc's centre
+    // nearest the arc's own end there, measured along the edge
+    private static double? FilletReach(Edge edge, Vertex corner, Edge? arc)
+    {
+        if (arc is not { IsNull: false } made || !made.ToCurve().TryGetCircle(out Circle3D circle) || !edge.TryGetCurve(out Curve3D? curve, out _))
+        {
+            return null;
+        }
+        Point3D near = made.AllVertices().MinBy(v => OffEdge(edge, v.Point)).Point;
+        ImmutableArray<CurvePoint> feet = curve.Project(circle.Location);
+        if (feet.IsEmpty)
+        {
+            return null;
+        }
+        Point3D foot = feet.MinBy(f => f.Point.DistanceTo(near)).Point;
+        return edge.LengthAlong(corner, foot);
+    }
+
+    // How far a point is from an edge's curve, or from its nearer end where that's nearer
+    private static double OffEdge(Edge edge, Point3D point)
+    {
+        double off = edge.AllVertices().Min(v => v.Point.DistanceTo(point));
+        if (edge.TryGetCurve(out Curve3D? curve, out _) && curve.Project(point) is { IsEmpty: false } feet)
+        {
+            off = Math.Min(off, feet[0].Distance);
+        }
+        return off;
     }
 
     // Two vertices of the face made nearer than the tolerance, which OCCT's builder leaves where the edge between them was
@@ -1136,7 +1214,7 @@ public static class FilletOperations
         Edge? NewEdgeAt(Vertex v) =>
             corners.Any(c => c.Vertex.IsSame(v)) && bad.History.Generated(v).FirstOrDefault(g => g.Type == ShapeType.Edge) is { IsNull: false } g
                 ? g.As<Edge>() : null;
-        Diagnostic first = Sliver(size, Excess(found[0].Edge, NewEdgeAt) ?? -found[0].Apart, found[0].Edge, found[0].BothEnds);
+        Diagnostic first = Sliver(size, Excess(found[0].Edge, corners, size, NewEdgeAt) ?? -found[0].Apart, found[0].Edge, found[0].BothEnds);
         return found.Count == 1 ? first
             : Diagnostic.Error(LeavesSliver, first.Message + string.Create(CultureInfo.InvariantCulture,
                   $" It would do the same to {found.Count - 1} more edge{(found.Count == 2 ? "" : "s")}.")).WithShapes(found.Select(static f => (Shape)f.Edge));
@@ -1224,7 +1302,7 @@ public static class FilletOperations
                         // What's left of an edge, not the fillet, is under the tolerance: the size all but uses the edge up
                         bool bothEnds = e.AllVertices().All(v => made.Any(m => m.Corner.IsSame(v)));
                         Edge? NewEdgeAt(Vertex v) => made.FirstOrDefault(m => m.Corner.IsSame(v)) is { Corner.IsNull: false } m ? m.Edge : null;
-                        double excess = Excess(e, NewEdgeAt) ?? -left;
+                        double excess = Excess(e, corners, size, NewEdgeAt) ?? -left;
                         return new EngineOutcome(false, static () => default, Failure: Sliver(size, excess, e, bothEnds));
                     }
                 }

@@ -228,6 +228,81 @@ public static class MeasureOperations
         }
     }
 
+    extension(Edge edge)
+    {
+        /// <summary>
+        /// How far along the edge, from its vertex <paramref name="from"/> towards its other end, the point of its curve
+        /// nearest <paramref name="point"/> lies: the curve's own length between the two parameters, for any curve, not the
+        /// straight line between them. More than the edge's length where the point lies past the edge's far end (on the
+        /// curve carried on, or, past a bounded curve's end, by its distance from that end), less than nought where it lies
+        /// back past <paramref name="from"/>. Null where the edge has no curve or the curve can't be projected on. Used to
+        /// judge how much of an edge a 2D fillet or chamfer leaves, or how far it overruns it (decision 12304).
+        /// </summary>
+        /// <exception cref="ArgumentException">The edge or the vertex is null, or the vertex isn't one of the edge's.</exception>
+        public double? LengthAlong(Vertex from, Point3D point)
+        {
+            MakerOutcome.NotNull(edge, nameof(edge));
+            if (from.IsNull || !edge.AllVertices().Any(v => v.IsSame(from)))
+            {
+                throw new KernelArgumentException("The vertex isn't one of the edge's.", nameof(from));
+            }
+            if (!edge.TryGetCurve(out Curve3D? curve, out Interval range))
+            {
+                return null;
+            }
+            double start = edge.ParameterOf(from);
+            // Towards the far end: up the parameter from the range's start, down it from its end
+            double way = Math.Abs(start - range.Min) <= Math.Abs(start - range.Max) ? 1 : -1;
+            double far = way > 0 ? range.Max : range.Min;
+
+            // The nearest of the projections and, on a bounded curve, its two ends, which a point past the end projects on
+            // to no foot of
+            var candidates = new List<CurvePoint>(curve.Project(point));
+            if (!curve.IsPeriodic)
+            {
+                foreach (double end in (double[])[curve.FirstParameter, curve.LastParameter])
+                {
+                    if (double.IsFinite(end))
+                    {
+                        Point3D at = curve.Evaluate(end);
+                        candidates.Add(new CurvePoint(end, at, at.DistanceTo(point)));
+                    }
+                }
+            }
+            if (candidates.Count == 0)
+            {
+                return null;
+            }
+            CurvePoint nearest = candidates.MinBy(static c => c.Distance);
+            double u = nearest.Parameter;
+            if (curve.IsPeriodic)
+            {
+                // The turn of the parameter nearest the edge's range, where a point a little past either end lies
+                double period = curve.Period;
+                double best = u, gap = double.MaxValue;
+                for (int k = -2; k <= 2; k++)
+                {
+                    double v = u + k * period;
+                    double g = v < range.Min ? range.Min - v : v > range.Max ? v - range.Max : 0;
+                    if (g < gap)
+                    {
+                        (best, gap) = (v, g);
+                    }
+                }
+                u = best;
+            }
+            double along = (u - start) * way >= 0 ? curve.LengthBetween(Math.Min(start, u), Math.Max(start, u))
+                                                  : -curve.LengthBetween(Math.Min(start, u), Math.Max(start, u));
+            // Past a bounded curve's end the point is off the curve: its distance from that end, beyond it
+            bool atEnd = !curve.IsPeriodic && (u == curve.FirstParameter || u == curve.LastParameter) && nearest.Distance > 0;
+            if (atEnd)
+            {
+                along += Math.Abs(u - far) <= Math.Abs(u - start) ? nearest.Distance : -nearest.Distance;
+            }
+            return along;
+        }
+    }
+
     extension(Face face)
     {
         /// <summary>
