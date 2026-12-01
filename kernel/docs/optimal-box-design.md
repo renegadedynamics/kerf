@@ -1,7 +1,8 @@
-# A proved optimal box (unit K-40b), rev 2
+# A proved optimal box (unit K-40b), rev 3
 
-*Rev 2, 1 December 2026. Revised after the design review ("build after these changes to the design"). Rev 1 was
-1e9207d94. Branch `fix/optimal-box-proved`, off `integration/offline` at 3893948b3. It closes decisions 12403 and 12406
+*Rev 3, 1 December 2026. Rev 3 follows the review of rev 2 (eef32c40a), which closed 10 of its 13 findings and
+added A to F below; the changes from rev 2 are listed at the end. Rev 2 followed the first review ("build after these changes to the
+design"); rev 1 was 1e9207d94. Branch `fix/optimal-box-proved`, off `integration/offline` at 3893948b3. It closes decisions 12403 and 12406
 (`decisions.d/seam-box.md`). No code yet. The probes are throwaway Python, not in the branch.*
 
 **In short.** A face's optimal box becomes the largest of two things, each bounded with proof:
@@ -133,11 +134,23 @@ X_v·W − X·W_v, of degree (2p − 1, 2q) and (2p, 2q − 1).
   multiply-adds at degrees 3, 5 and 7 (`ratderiv.py`). That's 2 to 4 times rev 1's estimate.
 - **Subdivided alongside the patch.** Restriction commutes with de Casteljau, so each piece halves these arrays and
   never recomputes them.
-- **Dropped only past a rounding margin.** A piece is dropped only when every coefficient has one sign and a magnitude
-  above c·u·Σ|terms|:
-  - u is the unit roundoff;
-  - Σ|terms| is a companion array of absolute values, computed and subdivided the same way;
-  - c is a small constant covering the depth of the operations.
+- **Dropped only past a derived rounding margin (B).** A piece is dropped only when every coefficient has one sign and
+  a magnitude above 2·γ_k·Σ|terms|:
+  - γ_k = k·u/(1 − k·u), where u is the unit roundoff, 2⁻⁵³.
+  - k = T + 5 + (n_u + n_v)·D:
+    - T is the most product terms summed into one coefficient;
+    - the 5 covers the differences, the binomial scaling and the subtraction of the two products;
+    - D is the most halvings in a direction, taken per patch from its parameter width and the 64-ulp floor, about 45
+      for a unit range;
+    - n_u and n_v are the array's degrees.
+
+    Each halving runs n de Casteljau levels in its direction, and each level adds one rounding to every coefficient.
+  - Σ|terms| is a companion array: the same product formula on the absolute values of the factors' coefficients.
+
+  The margin is computed per patch, because the arrays' degrees reach 25 and more (a degree-7 patch gives arrays of 14
+  by 13). The companion array is subdivided by the same de Casteljau steps. That's sound because each subdivided
+  coefficient is a convex combination of its parent's, with weights s and 1 − s in [0, 1]. So the companion still
+  bounds the absolute values of the exact terms, and each level's rounding stays within the count k already allows.
 
   Otherwise the piece is kept.
 
@@ -148,10 +161,28 @@ keep is safe.**
   - B-spline and Bézier pcurves are split.
   - Lines are trivial.
   - Conics are converted exactly to rational form.
+  - An `OffsetCurve2D` of a B-spline or Bézier basis gets its basis's segments, each hull grown by |r| (E). Its segments
+    serve as obstacles only, because parity can't be counted on a grown hull. A rectangle near one is undecided, and
+    the ray test refuses to cross one.
+  - **Any other kind** sends the face to the flagged path, with patches over the surface's full range (E). Without a
+    proved 2D bound, even the patch range can't be trusted.
 
-  Any other pcurve stays as an obstacle: a rectangle near it is undecided. Segments are refined lazily. A 2D index (a BVH
+  Segments are refined lazily. A 2D index (a BVH
   over the segments' hull boxes) finds the ones that meet a rectangle. Faces from STEP files with hundreds of edges need
   it.
+- **Walking the wires (D).**
+  - Each pcurve is oriented by its edge's orientation on the face.
+  - A seam edge gives both of its pcurves, one for each orientation.
+  - A degenerate edge's pcurve is part of its loop, because a pole's iso-line closes the loop in UV. If one is missing,
+    the face is flagged.
+  - A period jump between consecutive pcurves (one ending at u, the next starting at u ± period) shows up as a gap far
+    beyond the bound, so the loop is flagged rather than mended.
+- **Lifting across loops (C).** Each inner loop is shifted by whole periods so that it lies inside the outer loop's
+  lifted UV box. If no shift fits, the face is flagged.
+
+  Without this, a hole lifted a period away would leave the region round it "in". That region isn't the face. Its
+  pieces' corner poles would then raise `Inner` with points that aren't on the face, and the box would be called tight
+  wrongly.
 - **Wire gaps.** Each wire is walked in order. In UV, the end of one pcurve can be up to its vertex's tolerance away
   from the start of the next. Each gap is closed by a 2D segment from end to start, so the loop is closed exactly and a
   ray's parity holds. The gap's box is also an obstacle, so a rectangle meeting it is undecided. A loop whose gaps exceed
@@ -205,16 +236,40 @@ or Bézier is refined on its basis's pieces, S_o = S + r·N.
 
   The bounds on d·N come from a cone around the coefficients of S_u × S_v, which has a polynomial numerator for a
   rational patch too. If that cone isn't proved narrower than 90°, the piece uses d·N ∈ [−1, 1].
-- **The sign test drops a piece only where the offset is proved regular**, that is, |r|·κ̄ < 1:
-  - κ̄ is an upper bound of the curvature, from hull bounds of S_uu, S_uv and S_vv, divided by a lower bound of
-    |S_u × S_v|, through the standard bound on the second fundamental form.
+- **The sign test drops a piece only where the offset is proved regular**, that is, |r|·κ̄ < 1 (A).
+  - **The bound.** For a tangent direction t = (a, b), the normal curvature is II(t, t)/I(t, t):
+    - |II(t, t)| ≤ |S_uu|a² + 2|S_uv||ab| + |S_vv|b² ≤ B·(a² + b²), where B = |S_uu| + |S_uv| + |S_vv|;
+    - I(t, t) ≥ λ_min·(a² + b²), and the least eigenvalue of the first fundamental form is λ_min ≥ det/trace =
+      |S_u × S_v|²/(|S_u|² + |S_v|²).
+
+    So κ ≤ κ̄ = B·(|S_u|² + |S_v|²)/|S_u × S_v|². Unlike rev 2's form, this holds however u and v are scaled. A tighter
+    form, such as bounding |N·S_uu|, would be allowed, but only if proved.
+  - **Each part, for rationals.** S = P/W, with homogeneous numerator P:
+    - A_u = P_u·W − P·W_u, so S_u = A_u/W². A_v is alike.
+    - M_uu = (A_u)_u·W − 2·A_u·W_u, so S_uu = M_uu/W³. M_uv = (A_u)_v·W − 2·A_u·W_v, and M_vv is alike.
+    - C = A_u × A_v, so S_u × S_v = C/W⁴.
+
+    Every one of these is a polynomial, so it lies in the hull of its Bernstein coefficients. Its size is at most the
+    largest of its coefficients' lengths. W ≥ W_min, the least weight coefficient, which is positive. Then:
+    - B ≤ (max|m_uu| + max|m_uv| + max|m_vv|)/W_min³;
+    - |S_u|² + |S_v|² ≤ (max|a_u|² + max|a_v|²)/W_min⁴;
+    - |S_u × S_v| ≥ min_i(a·c_i)/W_max⁴, for a chosen unit axis a (the normalised mean of the c_i). This holds only
+      where min_i(a·c_i) > 0. If it isn't positive, the piece isn't proved regular.
+
+    The test is |r|·κ̄ < 1 − 1e-9, which leaves room for κ̄'s own rounding.
   - Where it's regular, the offset's critical points are its basis's: both are where N = ±d.
   - Elsewhere there's no derivative drop on that piece. It's refined by hull, until it's within ε, or until the budget
     runs out, which flags the face.
 
-  The reviewer's counterexample (`offset_q5.py`) shows why a cone test isn't enough. On S = (u, v, 5u²) with r = 0.5,
-  over u ∈ [0.10, 0.18], the cone is only 15.9° wide. Yet the radius of curvature reaches r at the fold, and an edges-plus-basis
-  box would be 0.0098 short.
+  The reviewer's counterexamples show why a weaker test isn't enough:
+  - **A normal-cone test** (`offset_q5.py`). On S = (u, v, 5u²) with r = 0.5, over u ∈ [0.10, 0.18], the cone is only
+    15.9° wide. Yet the radius of curvature reaches r at the fold, and an edges-plus-basis box would be 0.0098 short.
+  - **Rev 2's κ̄** (`kappa_rev2.py`). On the same surface reparametrised as (u, 100v, 5u²), rev 2's κ̄ was 0.0707 where
+    the true maximum is 3.54, so it would drop the piece and lose the same 0.0098. The bound above gives 5.0 at its ends (more over the piece, from hull bounds), which holds
+    the true value. Both parametrisations are tests.
+- **The bound on d·N** comes from a cone around the c_i, of half-angle θ about the axis a. It's valid when θ < 90°, and
+  then max d·N ≤ cos(max(0, ∠(d, a) − θ)) and min d·N ≥ cos(min(π, ∠(d, a) + θ)). Near a critical point both bounds are
+  1 − O(h²), so the refinement converges quadratically there, whatever r's sign.
 - **The lower bound** comes from evaluated offset points.
 
 **Other derived surfaces.**
@@ -229,13 +284,43 @@ or Bézier is refined on its basis's pieces, S_o = S + r·N.
 - **Composed exactly:** where the surface is a B-spline, Bézier or converted analytic surface and the pcurve is a
   B-spline, Bézier, line or conic. The pcurve is split at the patch knot lines, and each piece of S∘pcurve is composed
   exactly as a rational Bézier curve by blossoming, of degree (p + q)·n. The result is bounded as any edge is.
-- **Flagged otherwise.** The edge contributes the pole hull of the patches its pcurve's hull meets, which is enclosing,
-  and the face is flagged.
+  Composition covers B-spline and Bézier surfaces, and analytic surfaces converted exactly, with B-spline, Bézier, line
+  or conic pcurves.
 
-**A cache** keyed by TShape and location keeps each face's and edge's `Outer`, `Inner` and flags. Selectors and Swarf ask
-for the same faces' boxes over and over. The cache must not count as shared mutable state that anyone can see (decision
-2039): it is a memo whose values are fixed by the key, it's safe across threads, and it can be cleared without changing
-any result.
+  **A rounding note on the knot-line splits.** A pcurve is split where it crosses a knot line, and the crossing
+  parameter is computed, so it's rounded. Each composed piece is taken over a parameter interval that overlaps its
+  neighbours by the rounding of the crossing. Each patch is evaluated a little past its own edge, where its polynomial
+  goes on smoothly. The corner checks hold it to the surface's points there (the same 1e-9 test as ProvedBoxes uses).
+  So no stretch of the edge is left out, and nothing past the patch is trusted further than its rounding.
+- **Flagged otherwise.** The edge contributes an enclosing fallback, and the face is flagged. The fallback is enclosing
+  only when all of these hold:
+  - the pcurve has an enclosing hull: its Bézier segments, or a 2D offset's basis grown by |r|;
+  - the patches' weights are positive;
+  - the patches are taken in the same lifted coordinates as the pcurve;
+  - an offset surface uses its basis's patches, grown by |r|.
+
+  The fallback is then the pole hull of the patches that the pcurve's hull meets. It serves three cases:
+  - offset surfaces;
+  - analytic surfaces not converted, which take their closed-form box over the pcurve hull's UV rectangle;
+  - 2D offset pcurves.
+
+  Where any condition fails, the edge has no enclosing bound, and the face is always flagged (section 3).
+
+**A memo on the frozen TShape** keeps each face's and edge's result. Selectors and Swarf ask for the same faces' boxes
+over and over. It follows `BSplineCurve2D.KeptArcBox`: no static, and an immutable list hung off the frozen object.
+- **Only when `IsFrozen` is set.** An unfrozen face is never memoised, only recomputed.
+- **The Location is part of the entry.**
+- **Only full per-face results are kept**, never results cut short by the per-side skip. The budget is part of the
+  key.
+- **Each entry is immutable**, so a thread that loses a race only recomputes.
+
+**Checked in code: are published shapes frozen?** Yes, at the places that publish:
+- `MakeShape.Shape()` calls `FreezeGraph`, and `InternalShape` is the unfrozen form for ported code;
+- the readers (`FrameworkReader`, `BrepTransferReader`, the STEP translators) freeze what they return;
+- modelling freezes what it builds (unit 10B).
+
+An algorithm's working shapes inside the kernel may be unfrozen. They just aren't memoised, which costs time and never
+changes a result.
 
 ## 3. The contract
 
@@ -270,6 +355,10 @@ available. These always raise the warning, so the contract's exception is loud.
 **The warning, `measurement.box-unproven`, is raised at shape level, for each side.** It is raised only where that side's
 `Outer` exceeds the best `Inner` over the whole shape by more than ε. A face that isn't proved tight but lies well inside
 the shape's box raises nothing, which stops noise on imports. Its values are the side and the gap.
+
+**An always-flagged face's side always warns (F)**, because its "Outer" is only a searched value. There's one
+exception: an enclosing loose bound of that face that lies within the shape's best `Inner` on that side. That loose
+bound is the pole hull, or a closed form over the proved UV rectangle, and never the sampled `BSplineCurveBounds.Box`.
 
 ## 4. Cost
 
@@ -447,18 +536,36 @@ These are the defaults, to be put to the owner.
    undecided rectangles at vertices and tangencies.
 7. **The cap stays at 4,096 pieces** for now, with the parameter-width floor in place of a depth limit.
 
-**Still open:**
+**Settled since rev 2:**
 
-- whether the cache's memo passes decision 2039 as written;
-- the constant c in the sign test's margin, to be set from the probe's rounding experiments;
-- the choice of large STEP.
+- **The memo:** on the frozen TShape, as section 2 says.
+- **c:** derived, per B.
+
+**Still open:** the large STEP, which is the owner's choice. PR 1 doesn't need it, because it times on the gallery and
+the BRep files' faces.
 
 ## 8. The work, in three pull requests before 1.0
 
 Each pull request lists what moved.
 
-1. **The core**, with the C# timing probe and the pcurve hull index (the BVH). The timings are reported before the face
-   layer is built. No public results move.
+1. **The core.** It doesn't change `Bounds()` or any result. It adds:
+   - **(a)** A and B, as above.
+   - **(b)** The core's interface, so PR 2 plugs in without churn:
+     - an oracle that returns in, out or undecided for a rectangle;
+     - the budget (4,096 pieces) and the floor;
+     - `Outer`, `Inner` and a flag for each side;
+     - boundary and crease curves, given as curve items. On a whole rectangle the core makes them itself: the four
+       sides, and the knot lines below C¹.
+   - **(c)** Pcurves turned into 2D Bézier segments (conics included, and 2D offsets as grown obstacles), and the BVH
+     over their hulls.
+   - **(d)** The probe, which times:
+     - the core over whole rectangles, on the surfaces and curves of the gallery's faces and the BRep files' faces;
+     - the core against a synthetic disc oracle;
+     - building the BVH and querying rectangles, on real pcurves.
+   - **(e)** Go or no-go figures: pieces and µs per face at degrees 3, 5 and 7, rational and plain, against today's
+     `SurfaceBoxOptimal` per face. The bar is no worse than 1.2× on the gallery.
+
+   Then the rounding of `MeshTolerances.For` (Q3) gets a slot of its own, before PR 2 and outside these three.
 2. **The face layer and `Bounds`:**
    - the oracle;
    - `FaceBounds.Proved`;
@@ -472,3 +579,17 @@ Each pull request lists what moved.
    - the known gap of 12403 closed.
 3. **The surfaces' and curves' own optimal boxes** (12406), and the edges on `CanUseEdges` faces moved to proved curve
    bounds.
+
+## Changes from rev 2
+
+- **A:** κ̄ is now B·(|S_u|² + |S_v|²)/|S_u × S_v|², which holds under any scaling of u and v. Each part is bounded for
+  rationals. The reparametrised fold is a test.
+- **B:** the sign test's margin is derived, 2·γ_k·Σ|terms|, per patch. The companion array is subdivided soundly.
+- **C:** inner loops are lifted into the outer loop's box, or the face is flagged.
+- **D:** the rules for walking wires: orientation, both pcurves of a seam, degenerate edges, period jumps.
+- **E:** a 2D offset pcurve is its basis grown by |r|, as an obstacle only. Any other unbounded pcurve flags the face.
+- **F:** an always-flagged face's side always warns, unless an enclosing loose bound of it lies within the shape's best
+  `Inner`.
+- **The pcurve-only fallback:** when it encloses is written down, along with a rounding note on the knot-line splits.
+- **The memo:** decided, on the frozen TShape. The code check of frozen publication is recorded.
+- **PR 1:** its scope is written out.
