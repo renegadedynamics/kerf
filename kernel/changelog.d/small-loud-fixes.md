@@ -31,3 +31,7 @@
 - **A 2D chamfer past its edge by less than the tolerance says it overruns it** (decision 12304, round 5): it was said to
   "leave only" some of the edge. `FilletOperations.LeavesSliver` (`fillet.leaves-sliver`) is public, and its amounts are
   printed to six figures.
+- **How much of an edge a 2D fillet or chamfer leaves, or overruns, is measured along it** (decision 12304, round 6): on
+  an arc edge the straight line from the corner was used, so a semicircle chamfered from both ends all but to its middle
+  was said to leave 1.57 of its 15.7. A chamfer within the tolerance of using an edge up is now refused before it is
+  built. New: `Edge.LengthAlong(from, point)` (`MeasureOperations`), how far along an edge's curve a point lies.
