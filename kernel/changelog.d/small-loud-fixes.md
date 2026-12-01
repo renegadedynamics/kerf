@@ -40,3 +40,6 @@
   asked, saying the builder failed there without saying why; a fault's own diagnostic follows it.
 - **A fault in the 2D fillet and chamfer builder is said to be one** (decision 12304, round 8): the plain `fillet.failed`
   says the builder failed through a fault in the kernel (a bug), its own diagnostic following.
+- **A fault met while a 2D fillet or chamfer tries a larger size is reported as that** (decision 12304, round 9): the
+  asked size's own failure first, then a notice of what was being tried and where, then the fault; it was reported as
+  the asked size's own. A bug in reading an invalid face for a sliver is reported, where it was taken as no sliver.
