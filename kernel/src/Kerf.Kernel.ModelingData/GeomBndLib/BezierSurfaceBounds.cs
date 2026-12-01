@@ -117,10 +117,10 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
-    // Replaces a Bézier polygon of n weighted points over [0, 1] with that of its piece over [a, b]: the first part of a split
-    // at b, then the last part of that split at a / b (for 0 < b; mirrored for b ≤ 0, so a < 0: the last part of a split
-    // at a, then the first part of that at (b − a) / (1 − a)), by the construction's affine combinations, which extend the
-    // polynomial past [0, 1] where a or b lies outside it
+    // Replaces a Bézier polygon of n weighted points over [0, 1] with that of its piece over [a, b]: for 0 ≤ a, the first
+    // part of a split at b, then the last part of that split at a / b; for a < 0, mirrored (the last part of a split at a,
+    // then the first part of that at (b − a) / (1 − a)), as a / b would blow the rounding up where b is small beside a. The
+    // construction's affine combinations extend the polynomial past [0, 1] where a or b lies outside it
     private static void Cut(double[,] line, int n, double a, double b, Func<int, int, double> get, Action<int, int, double> set)
     {
         for (int k = 0; k < n; k++)
@@ -130,7 +130,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 line[k, c] = get(k, c);
             }
         }
-        if (!(b > 0))
+        if (a < 0)
         {
             CutBelow(line, n, a, b);
         }
@@ -148,7 +148,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 }
             }
         }
-        double t = b > 0 ? a / b : 0;
+        double t = a > 0 ? a / b : 0;
         if (t != 0)
         {
             // The last part of the split at t: the last point of each level
@@ -172,7 +172,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         }
     }
 
-    // The piece over [a, b] for a < b ≤ 0: the last part of the split at a, then the first part of that at (b − a) / (1 − a)
+    // The piece over [a, b] for a < 0: the last part of the split at a, then the first part of that at (b − a) / (1 − a)
     private static void CutBelow(double[,] line, int n, double a, double b)
     {
         for (int level = 1; level < n; level++)
