@@ -35,3 +35,6 @@
   an arc edge the straight line from the corner was used, so a semicircle chamfered from both ends all but to its middle
   was said to leave 1.57 of its 15.7. A chamfer within the tolerance of using an edge up is now refused before it is
   built. New: `Edge.LengthAlong(from, point)` (`MeasureOperations`), how far along an edge's curve a point lies.
+- **`Fillet2D` and `Chamfer2D` no longer pass OCCT's "command not done" to the caller** (decision 12304, round 7): a
+  failure of OCCT's builder that isn't judged too small or a sliver is `fillet.failed`, naming the corner and what was
+  asked, saying the builder failed there without saying why; a fault's own diagnostic follows it.
