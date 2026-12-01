@@ -12,22 +12,31 @@ namespace Kerf.Engine.Geometry.Bounds.Computation;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The geometry's own pieces come from <see cref="BezierPieces"/> (blossoming, every distinct knot a break), each checked
-/// at its corners against the geometry's evaluation. A periodic direction's range is laid over whole periods of the stored
-/// one, in the range's own (lifted) parameters, never folded. A non-periodic range past the stored bounds by more than the
-/// parametric tolerance is refused (null): the pieces no longer hold the geometry there.
+/// The geometry's own pieces come from <see cref="ProvedPieces"/> (blossoming, every distinct knot a break, a companion of
+/// sizes alongside), each checked at its corners against the geometry's evaluation: a check on the reading of the knots,
+/// to 1e-9 of the point's size, not a bound (a misread piece is out by about its own size). A periodic direction's range is
+/// laid over whole periods of the stored one, in the range's own (lifted) parameters, never folded. A non-periodic range
+/// past the stored bounds by more than the parametric tolerance (1e-9 of the parameters' size, OCCT's way with ranges) is
+/// refused (null); within it, the overhang is allowed for in the allowance below.
 /// </para>
 /// <para>
 /// Over a range, a coordinate's extreme is at a point where both its partial derivatives vanish, or on the range's sides,
 /// or on a crease: a knot line where the geometry is less than C¹ (a knot of multiplicity at least the degree, a periodic
 /// direction's seam among them). The search takes every piece and, as curve items, each side of the range and each
-/// crease, with every piece's corners as real points. A curve is the same in one parameter: its range's ends and its
-/// creases are among its pieces' ends.
+/// crease, found by exact comparison of the pieces' knots with the creases' (no tolerance), with every piece's corners as
+/// real points. A curve is the same in one parameter: its range's ends and its creases are among its pieces' ends.
 /// </para>
 /// <para>
-/// The rounding allowance δ = 2·(p·D_u + q·D_v + 16)·u·M·ρ grows each side: u the unit roundoff, M the largest size of a
-/// projected coefficient (plus the offset's), ρ the ratio of the largest weight to the least, D the halvings down to the
-/// floor, one rounding per de Casteljau level and the rest for the blossoms and the divisions.
+/// The rounding allowance δ grows each side. A piece's polynomial as computed differs from the geometry's by its
+/// coefficients' errors: each number within 2·γ_K of its companion, K = 1 + 5·(p + q) + 6·(p + q) + 3·(p·D_u + q·D_v) + 4
+/// (the weighting, five roundings a blossom level as α is rounded too, two restrictions a direction at three a level, the
+/// halvings, the division by the weight). Pointwise, the error of x/w is then at most (max e_x + |x/w|·max e_w)/w_min,
+/// the Bernstein weights summing to one; the halvings' coefficients are convex combinations, so their companions stay
+/// within the roots' largest. Each restriction's ends are rounded fractions, and a non-periodic range may overhang its
+/// knots by the parametric tolerance: the slivers so missed are at most four units in the last place of the parameter at
+/// each end (and the overhang), crossed at most at the piece's speed, bounded from its derivative numerators as the sign
+/// test reads them (|S_u| ≤ max (|a_i| + margin·c_i)/w_min² over the unit range). Then 4·u·M for the hull's divisions and
+/// an offset's additions. So δ = max over roots of those, M the largest projected coordinate plus |r|.
 /// </para>
 /// </remarks>
 internal static class ProvedBounds
@@ -36,85 +45,59 @@ internal static class ProvedBounds
 
     /// <summary>
     /// A B-spline surface (or an offset of it by <paramref name="offset"/>) over [u1, u2] × [v1, v2], within
-    /// <paramref name="region"/>. A region other than the whole range has a boundary of its own: give it as
-    /// <paramref name="boundary"/> items and their ends as <paramref name="boundaryPoints"/> (a face's edges), or, without
-    /// them, pieces across it are refined by their hulls alone, never dropped for their derivatives.
+    /// <paramref name="region"/> (the whole range by default; a region gives its own boundary, or is searched without drops
+    /// across it).
     /// </summary>
     public static ProvedBox? Surface(BSplineSurface surface, double u1, double u2, double v1, double v2,
-                                     IUvRegion? region = null, double offset = 0, ProvedBudget? budget = null,
-                                     IReadOnlyList<SearchItem>? boundary = null, IReadOnlyList<double[]>? boundaryPoints = null)
+                                     IUvRegion? region = null, double offset = 0, ProvedBudget? budget = null)
     {
-        if (BezierPieces.Of(surface) is not { } pieces || pieces.Count == 0)
+        if (ProvedPieces.Of(surface) is not { } pieces || pieces.Count == 0)
         {
             return null;
         }
-        var uCreases = Creases(surface, alongU: true);
-        var vCreases = Creases(surface, alongU: false);
         return SurfaceOf(pieces, surface.IsUPeriodic ? surface.UPeriod : 0, surface.IsVPeriodic ? surface.VPeriod : 0,
-                         uCreases, vCreases, (u, v) => surface.Value(u, v), u1, u2, v1, v2, region, offset, budget, boundary, boundaryPoints);
+                         Creases(surface, alongU: true), Creases(surface, alongU: false), (u, v) => surface.Value(u, v),
+                         u1, u2, v1, v2, region, offset, budget);
     }
 
     /// <summary>A Bézier surface (or an offset of it) over [u1, u2] × [v1, v2] of its unit square, within <paramref name="region"/>.</summary>
     public static ProvedBox? Surface(BezierSurface surface, double u1, double u2, double v1, double v2,
-                                     IUvRegion? region = null, double offset = 0, ProvedBudget? budget = null,
-                                     IReadOnlyList<SearchItem>? boundary = null, IReadOnlyList<double[]>? boundaryPoints = null)
+                                     IUvRegion? region = null, double offset = 0, ProvedBudget? budget = null)
     {
-        if (BezierPieces.Of(surface) is not { } pieces)
+        if (ProvedPieces.Of(surface) is not { } pieces)
         {
             return null;
         }
-        return SurfaceOf(pieces, 0, 0, [], [], (u, v) => surface.Value(u, v), u1, u2, v1, v2, region, offset, budget, boundary, boundaryPoints);
+        return SurfaceOf(pieces, 0, 0, [], [], (u, v) => surface.Value(u, v), u1, u2, v1, v2, region, offset, budget);
     }
 
     /// <summary>A 3D B-spline curve over [t1, t2].</summary>
-    public static ProvedBox? Curve(BSplineCurve3D curve, double t1, double t2, ProvedBudget? budget = null)
-    {
-        if (BezierPieces.Of(curve) is not { } pieces || pieces.Count == 0)
-        {
-            return null;
-        }
-        return CurveOf(pieces, 3, curve.IsPeriodic ? curve.Period : 0, t => ToArray(curve.Value(t)), t1, t2, budget);
-    }
+    public static ProvedBox? Curve(BSplineCurve3D curve, double t1, double t2, ProvedBudget? budget = null) =>
+        ProvedPieces.Of(curve) is { Count: > 0 } pieces
+            ? CurveOf(pieces, 3, curve.IsPeriodic ? curve.Period : 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
 
     /// <summary>A 3D Bézier curve over [t1, t2] of [0, 1].</summary>
-    public static ProvedBox? Curve(BezierCurve3D curve, double t1, double t2, ProvedBudget? budget = null)
-    {
-        if (BezierPieces.Of(curve) is not { } pieces)
-        {
-            return null;
-        }
-        return CurveOf(pieces, 3, 0, t => ToArray(curve.Value(t)), t1, t2, budget);
-    }
+    public static ProvedBox? Curve(BezierCurve3D curve, double t1, double t2, ProvedBudget? budget = null) =>
+        ProvedPieces.Of(curve) is { } pieces ? CurveOf(pieces, 3, 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
 
     /// <summary>A 2D B-spline curve over [t1, t2].</summary>
-    public static ProvedBox? Curve(BSplineCurve2D curve, double t1, double t2, ProvedBudget? budget = null)
-    {
-        if (BezierPieces.Of(curve) is not { } pieces || pieces.Count == 0)
-        {
-            return null;
-        }
-        return CurveOf(pieces, 2, curve.IsPeriodic ? curve.Period : 0, t => ToArray(curve.Value(t)), t1, t2, budget);
-    }
+    public static ProvedBox? Curve(BSplineCurve2D curve, double t1, double t2, ProvedBudget? budget = null) =>
+        ProvedPieces.Of(curve) is { Count: > 0 } pieces
+            ? CurveOf(pieces, 2, curve.IsPeriodic ? curve.Period : 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
 
     /// <summary>A 2D Bézier curve over [t1, t2] of [0, 1].</summary>
-    public static ProvedBox? Curve(BezierCurve2D curve, double t1, double t2, ProvedBudget? budget = null)
-    {
-        if (BezierPieces.Of(curve) is not { } pieces)
-        {
-            return null;
-        }
-        return CurveOf(pieces, 2, 0, t => ToArray(curve.Value(t)), t1, t2, budget);
-    }
+    public static ProvedBox? Curve(BezierCurve2D curve, double t1, double t2, ProvedBudget? budget = null) =>
+        ProvedPieces.Of(curve) is { } pieces ? CurveOf(pieces, 2, 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
 
     private static double[] ToArray(Point3D p) => [p.X, p.Y, p.Z];
 
     private static double[] ToArray(Point2D p) => [p.X, p.Y];
 
     // The knot values of one direction where the surface is less than C¹ (multiplicity at least the degree), in the stored
-    // parameters; a periodic direction's seam is its first knot
-    private static List<double> Creases(BSplineSurface s, bool alongU)
+    // parameters; a periodic direction's seam is its first knot and its last
+    private static HashSet<double> Creases(BSplineSurface s, bool alongU)
     {
-        var creases = new List<double>();
+        var creases = new HashSet<double>();
         int degree = alongU ? s.UDegree : s.VDegree;
         int count = alongU ? s.UKnotCount : s.VKnotCount;
         bool periodic = alongU ? s.IsUPeriodic : s.IsVPeriodic;
@@ -127,16 +110,62 @@ internal static class ProvedBounds
                 creases.Add(alongU ? s.UKnot(i) : s.VKnot(i));
             }
         }
+        if (periodic && creases.Contains(alongU ? s.UKnot(1) : s.VKnot(1)))
+        {
+            creases.Add(alongU ? s.UKnot(count) : s.VKnot(count));
+        }
         return creases;
     }
 
-    private static ProvedBox? SurfaceOf(List<SurfacePiece> pieces, double uPeriod, double vPeriod, List<double> uCreases,
-                                        List<double> vCreases, Func<double, double, Point3D> evaluate, double u1, double u2,
-                                        double v1, double v2, IUvRegion? region, double offset, ProvedBudget? budget,
-                                        IReadOnlyList<SearchItem>? boundary, IReadOnlyList<double[]>? boundaryPoints)
+    // What the allowance needs of one root: its pointwise rounding, and its speeds along u and v (per unit of parameter)
+    private readonly record struct RootError(double Pointwise, double SpeedU, double SpeedV, double Scale);
+
+    private static RootError ErrorOf(PatchPiece root, BernsteinPatch companion, int levels)
+    {
+        BernsteinPatch patch = root.Patch;
+        int d = root.Dimension, stride = patch.Stride;
+        double wMin = double.PositiveInfinity, maxX = 0, maxW = 0, scale = 0;
+        for (int at = 0; at < patch.C.Length; at += stride)
+        {
+            double w = patch.C[at + d];
+            wMin = Math.Min(wMin, w);
+            maxW = Math.Max(maxW, companion.C[at + d]);
+            for (int c = 0; c < d; c++)
+            {
+                maxX = Math.Max(maxX, companion.C[at + c]);
+                scale = Math.Max(scale, Math.Abs(patch.C[at + c] / w));
+            }
+        }
+        double gamma = 2 * PatchPiece.Gamma(levels);
+        double pointwise = gamma * (maxX + scale * maxW) / wMin;
+        double Speed(bool alongU, double width)
+        {
+            var (a, c) = root.Derivative(alongU);
+            if (a is null || c is null || !(width > 0))
+            {
+                return 0;
+            }
+            double most = 0;
+            for (int at = 0; at < a.C.Length; at += a.Stride)
+            {
+                double sq = 0;
+                for (int k = 0; k < a.Stride; k++)
+                {
+                    double v = Math.Abs(a.C[at + k]) + root.Margin * c.C[at + k];
+                    sq += v * v;
+                }
+                most = Math.Max(most, Math.Sqrt(sq));
+            }
+            return most / (wMin * wMin) / width * (1 + 8 * Unit);
+        }
+        return new RootError(pointwise, Speed(true, root.U1 - root.U0), Speed(false, root.V1 - root.V0), scale);
+    }
+
+    private static ProvedBox? SurfaceOf(List<ProvedPiece> pieces, double uPeriod, double vPeriod, HashSet<double> uCreases,
+                                        HashSet<double> vCreases, Func<double, double, Point3D> evaluate, double u1, double u2,
+                                        double v1, double v2, IUvRegion? region, double offset, ProvedBudget? budget)
     {
         budget ??= ProvedBudget.Default;
-        bool covered = region is null or WholeRegion || boundary is not null;
         region ??= WholeRegion.Instance;
         if (!(u2 > u1) || !(v2 > v1) || !double.IsFinite(u1 + u2 + v1 + v2) || !double.IsFinite(offset))
         {
@@ -147,17 +176,18 @@ internal static class ProvedBounds
         {
             return null;
         }
-        double uTol = 1e-12 * (Math.Abs(u1) + Math.Abs(u2) + 1), vTol = 1e-12 * (Math.Abs(v1) + Math.Abs(v2) + 1);
+        double overhangU = uPeriod > 0 ? 0 : Math.Max(0, Math.Max(a1 - u1, u2 - a2));
+        double overhangV = vPeriod > 0 ? 0 : Math.Max(0, Math.Max(b1 - v1, v2 - b2));
+        var context = new SearchContext(3, region, budget, offset);
         var roots = new List<PatchPiece>();
         var items = new List<SearchItem>();
         var points = new List<double[]>();
-        double scale = Math.Abs(offset), wMin = double.PositiveInfinity, wMax = 0;
-        int levels = 0;
+        double allowance = 0, scale = Math.Abs(offset);
         foreach (double du in uShifts)
         {
             foreach (double dv in vShifts)
             {
-                foreach (SurfacePiece piece in pieces)
+                foreach (ProvedPiece piece in pieces)
                 {
                     double pu0 = piece.U0 + du, pu1 = piece.U1 + du, pv0 = piece.V0 + dv, pv1 = piece.V1 + dv;
                     double s0 = Math.Max(u1, pu0), s1 = Math.Min(u2, pu1), t0 = Math.Max(v1, pv0), t1 = Math.Min(v2, pv1);
@@ -165,39 +195,40 @@ internal static class ProvedBounds
                     {
                         continue;
                     }
-                    BernsteinPatch patch = piece.Patch.RestrictU((s0 - pu0) / (pu1 - pu0), (s1 - pu0) / (pu1 - pu0))
-                                                      .RestrictV((t0 - pv0) / (pv1 - pv0), (t1 - pv0) / (pv1 - pv0));
-                    if (!Weights(patch, 3, ref wMin, ref wMax) || !Corners(patch, s0, s1, t0, t1, evaluate))
+                    double fu0 = (s0 - pu0) / (pu1 - pu0), fu1 = (s1 - pu0) / (pu1 - pu0);
+                    double fv0 = (t0 - pv0) / (pv1 - pv0), fv1 = (t1 - pv0) / (pv1 - pv0);
+                    BernsteinPatch patch = piece.Patch.RestrictU(fu0, fu1).RestrictV(fv0, fv1);
+                    BernsteinPatch companion = piece.Companion.RestrictU(fu0, fu1).RestrictV(fv0, fv1);
+                    if (!Weights(patch, 3) || !Corners(patch, s0, s1, t0, t1, evaluate))
                     {
                         return null;
                     }
-                    double mu = Math.Max(Math.Abs(s0), Math.Abs(s1)), mv = Math.Max(Math.Abs(t0), Math.Abs(t1));
-                    double margin = PatchPiece.MarginFor(patch.Nu, patch.Nv, 3, s1 - s0, t1 - t0, mu, mv, budget.FloorUlps, curve: false);
-                    levels = Math.Max(levels, patch.Nu * PatchPiece.Halvings(s1 - s0, mu, budget.FloorUlps)
-                                              + patch.Nv * PatchPiece.Halvings(t1 - t0, mv, budget.FloorUlps));
-                    var root = new PatchPiece(patch, 3, s0, s1, t0, t1, margin);
+                    var root = new PatchPiece(patch, 3, s0, s1, t0, t1, budget.FloorUlps);
+                    context.Hold(root.Bytes);
                     roots.Add(root);
                     items.Add(root);
-                    var (lo, hi) = root.HullBox;
-                    for (int c = 0; c < 3; c++)
-                    {
-                        scale = Math.Max(scale, Math.Max(Math.Abs(lo[c]), Math.Abs(hi[c])));
-                    }
+                    int p = patch.Nu, q = patch.Nv;
+                    var error = ErrorOf(root, companion, 1 + 11 * (p + q) + 3 * (p * root.HalvingsU + q * root.HalvingsV) + 4);
+                    double mu = Math.Max(Math.Abs(s0), Math.Abs(s1)), mv = Math.Max(Math.Abs(t0), Math.Abs(t1));
+                    double sliverU = 8 * (Math.BitIncrement(mu) - mu) + overhangU, sliverV = 8 * (Math.BitIncrement(mv) - mv) + overhangV;
+                    allowance = Math.Max(allowance, error.Pointwise + error.SpeedU * sliverU + error.SpeedV * sliverV);
+                    scale = Math.Max(scale, error.Scale + Math.Abs(offset));
                     // The range's sides, and the creases inside it, as curve items: a crease on the piece's far side only, so
-                    // each is taken once
-                    if (Math.Abs(s0 - u1) <= uTol)
+                    // each is taken once; sides found exactly (s0 is u1 itself where the range cuts the piece), creases by the
+                    // piece's own knot, unshifted
+                    if (s0 == u1)
                     {
                         items.Add(new RowItem(root, alongU: false, far: false));
                     }
-                    if (Math.Abs(s1 - u2) <= uTol || IsCrease(s1, uCreases, uPeriod, uTol))
+                    if (s1 == u2 || (s1 == pu1 && uCreases.Contains(piece.U1)))
                     {
                         items.Add(new RowItem(root, alongU: false, far: true));
                     }
-                    if (Math.Abs(t0 - v1) <= vTol)
+                    if (t0 == v1)
                     {
                         items.Add(new RowItem(root, alongU: true, far: false));
                     }
-                    if (Math.Abs(t1 - v2) <= vTol || IsCrease(t1, vCreases, vPeriod, vTol))
+                    if (t1 == v2 || (t1 == pv1 && vCreases.Contains(piece.V1)))
                     {
                         items.Add(new RowItem(root, alongU: true, far: true));
                     }
@@ -208,36 +239,27 @@ internal static class ProvedBounds
         {
             return null;
         }
-        var context = new SearchContext(3, region, budget, offset) { BoundaryCovered = covered };
-        if (boundary is not null)
+        if (region.Boundary is { } boundary)
         {
-            items.AddRange(boundary);
-        }
-        if (boundaryPoints is not null)
-        {
-            points.AddRange(boundaryPoints);
+            items.AddRange(boundary.Items);
+            points.AddRange(boundary.Points);
         }
         foreach (PatchPiece root in roots)
         {
             var corners = root.Points(context);
-            // Corners in the order (u0, v0), (u1, v0), (u0, v1), (u1, v1), each kept where the region proves it in
-            double[][] at = [[root.U0, root.V0], [root.U1, root.V0], [root.U0, root.V1], [root.U1, root.V1]];
-            if (corners.Count == 4)
+            foreach (double[] c in corners)
             {
-                for (int i = 0; i < 4; i++)
+                // Each kept where the region proves it in
+                if (region.Classify(c[3], c[3], c[4], c[4]) == RegionAnswer.In)
                 {
-                    if (region.Classify(at[i][0], at[i][0], at[i][1], at[i][1]) == RegionAnswer.In)
-                    {
-                        points.Add(corners[i]);
-                    }
+                    points.Add(c);
                 }
             }
         }
-        double allowance = 2 * (levels + 16) * Unit * scale * (wMax / wMin);
-        return ProvedSearch.Run(items, points, context, allowance);
+        return ProvedSearch.Run(items, points, context, allowance + 4 * Unit * scale);
     }
 
-    private static ProvedBox? CurveOf(List<CurvePiece> pieces, int dimension, double period, Func<double, double[]> evaluate,
+    private static ProvedBox? CurveOf(List<ProvedPiece> pieces, int dimension, double period, Func<double, double[]> evaluate,
                                       double t1, double t2, ProvedBudget? budget)
     {
         budget ??= ProvedBudget.Default;
@@ -245,35 +267,35 @@ internal static class ProvedBounds
         {
             return null;
         }
-        double a1 = pieces.Min(p => p.A), a2 = pieces.Max(p => p.B);
+        double a1 = pieces.Min(p => p.U0), a2 = pieces.Max(p => p.U1);
         if (Windows(t1, t2, a1, a2, period) is not { } shifts)
         {
             return null;
         }
+        double overhang = period > 0 ? 0 : Math.Max(0, Math.Max(a1 - t1, t2 - a2));
         var items = new List<SearchItem>();
         var points = new List<double[]>();
-        double scale = 0, wMin = double.PositiveInfinity, wMax = 0;
-        int levels = 0;
+        double allowance = 0, scale = 0;
         var context = new SearchContext(dimension, WholeRegion.Instance, budget, 0);
         foreach (double shift in shifts)
         {
-            foreach (CurvePiece piece in pieces)
+            foreach (ProvedPiece piece in pieces)
             {
-                double pa = piece.A + shift, pb = piece.B + shift;
+                double pa = piece.U0 + shift, pb = piece.U1 + shift;
                 double s0 = Math.Max(t1, pa), s1 = Math.Min(t2, pb);
                 if (!(s1 > s0))
                 {
                     continue;
                 }
-                BernsteinPatch patch = piece.Patch.RestrictU((s0 - pa) / (pb - pa), (s1 - pa) / (pb - pa));
-                if (!Weights(patch, dimension, ref wMin, ref wMax))
+                double f0 = (s0 - pa) / (pb - pa), f1 = (s1 - pa) / (pb - pa);
+                BernsteinPatch patch = piece.Patch.RestrictU(f0, f1);
+                BernsteinPatch companion = piece.Companion.RestrictU(f0, f1);
+                if (!Weights(patch, dimension))
                 {
                     return null;
                 }
-                double m = Math.Max(Math.Abs(s0), Math.Abs(s1));
-                double margin = PatchPiece.MarginFor(patch.Nu, 0, dimension, s1 - s0, 0, m, 0, budget.FloorUlps, curve: true);
-                levels = Math.Max(levels, patch.Nu * PatchPiece.Halvings(s1 - s0, m, budget.FloorUlps));
-                var root = new PatchPiece(patch, dimension, s0, s1, 0, 0, margin);
+                var root = new PatchPiece(patch, dimension, s0, s1, 0, 0, budget.FloorUlps);
+                context.Hold(root.Bytes);
                 var ends = root.Points(context);
                 if (!Near(ends[0], evaluate(s0)) || !Near(ends[1], evaluate(s1)))
                 {
@@ -281,19 +303,18 @@ internal static class ProvedBounds
                 }
                 items.Add(root);
                 points.AddRange(ends);
-                var (lo, hi) = root.HullBox;
-                for (int c = 0; c < dimension; c++)
-                {
-                    scale = Math.Max(scale, Math.Max(Math.Abs(lo[c]), Math.Abs(hi[c])));
-                }
+                int p = patch.Nu;
+                var error = ErrorOf(root, companion, 1 + 11 * p + 3 * p * root.HalvingsU + 4);
+                double m = Math.Max(Math.Abs(s0), Math.Abs(s1));
+                allowance = Math.Max(allowance, error.Pointwise + error.SpeedU * (8 * (Math.BitIncrement(m) - m) + overhang));
+                scale = Math.Max(scale, error.Scale);
             }
         }
         if (items.Count == 0)
         {
             return null;
         }
-        double allowance = 2 * (levels + 16) * Unit * scale * (wMax / wMin);
-        return ProvedSearch.Run(items, points, context, allowance);
+        return ProvedSearch.Run(items, points, context, allowance + 4 * Unit * scale);
     }
 
     // The shifts, by whole periods, that lay the stored range [a1, a2] over [t1, t2]; for a non-periodic direction, none
@@ -305,7 +326,8 @@ internal static class ProvedBounds
         {
             return t1 >= a1 - slack && t2 <= a2 + slack ? [0] : null;
         }
-        // A range so many periods out that the shifts would round is refused: the caller keeps its pole hull
+        // A range so many periods out that the shifts would round by more than the slivers allowed for is refused: the
+        // caller keeps its pole hull
         if (Math.Abs(t1) + Math.Abs(t2) > 1e6 * (period + Math.Abs(a1) + Math.Abs(a2)))
         {
             return null;
@@ -323,25 +345,8 @@ internal static class ProvedBounds
         return shifts.Count > 0 ? shifts : null;
     }
 
-    private static bool IsCrease(double t, List<double> creases, double period, double tol)
-    {
-        foreach (double c in creases)
-        {
-            double d = t - c;
-            if (period > 0)
-            {
-                d -= Math.Round(d / period) * period;
-            }
-            if (Math.Abs(d) <= tol)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Whether every weight is positive (the hull proves nothing otherwise), keeping the least and greatest
-    private static bool Weights(BernsteinPatch patch, int dimension, ref double least, ref double greatest)
+    // Whether every weight is positive and finite (the hull proves nothing otherwise)
+    private static bool Weights(BernsteinPatch patch, int dimension)
     {
         for (int at = dimension; at < patch.C.Length; at += patch.Stride)
         {
@@ -350,8 +355,6 @@ internal static class ProvedBounds
             {
                 return false;
             }
-            least = Math.Min(least, w);
-            greatest = Math.Max(greatest, w);
         }
         return true;
     }

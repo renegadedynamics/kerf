@@ -334,17 +334,38 @@ holds to that edge's tolerance. That's OCCT's BRep meaning of an edge, and it's 
 
 With `useShapeTolerance`, the box grows by those tolerances, as today, and holds S(F) whole.
 
-**Rounding.** Each side is grown by δ = 2·(p·D_u + q·D_v + 16)·u·M·ρ (rev 3; rev 2's flat 64 didn't count the
-halvings):
+**Rounding (PR 1, after its second review).** Each side is grown by δ, derived from companions of sizes, as the sign test
+is. Rev 3's δ = 2·(p·D_u + q·D_v + 16)·u·M·ρ guessed the counts: restricting and halving take about three roundings a
+level, and blossoming on uneven knots uses affine ratios above one, so its errors grow past the poles' sizes.
 
-- u is the unit roundoff, 2⁻⁵³;
-- p·D_u + q·D_v is the most de Casteljau levels a coefficient goes through, D being the halvings down to the floor;
-  each level at ½ rounds once;
-- the 16 covers the blossoms and the division by the weight;
-- M is the largest projected coefficient (plus |r| for an offset);
-- ρ is the ratio of the largest weight to the least.
+- **The companion.** Each number of each coefficient of a piece carries the sum of the sizes of the terms it was worked
+  from. It is carried through the blossoming (a level takes (1 − α)·d + α·d′, its companion |1 − α|·e + |α|·e′) and
+  through the restriction to the range (convex weights, the same steps). Each number is then within 2·γ_K of its
+  companion, γ_K = K·u/(1 − K·u), with K = 1 + 5·(p + q) + 6·(p + q) + 3·(p·D_u + q·D_v) + 4:
+  - 1 for the weighting;
+  - 5 a blossom level, as α is rounded too;
+  - two restrictions a direction at three a level;
+  - the halvings at three a level;
+  - 4 for the division by the weight.
+- **Pointwise.** The error of x/w is at most (max e_x + |x/w|·max e_w)/w_min, the Bernstein weights summing to one. A
+  halving's coefficients are convex combinations, so its companions stay within its root's largest, and its weights at
+  least its root's least.
+- **Slivers.** Each restriction's ends are rounded fractions, and a non-periodic range may overhang its knots by the
+  parametric tolerance. The slivers missed are at most 4 ulp of the parameter at each end, plus the overhang, crossed at
+  most at the piece's speed: |S_u| ≤ max(|a_i| + margin·c_i)/w_min² over the unit range, from the sign test's own
+  numerators.
+- **Then 4·u·M**, for the hull's divisions and an offset's additions, M being the largest projected coordinate plus
+  |r|.
 
-That's about 1e-11 on millimetre parts of degree 3, and still small at coordinates of 1e5.
+δ is the largest of these over the roots. It's about 1e-14 to 1e-12 on millimetre parts, and 1e-9 at coordinates of
+1e5. The sign test is of each piece's polynomial as computed: how far that is from the geometry is exactly what δ
+bounds.
+
+**Coverage of a region's boundary is explicit (PR 1, after its second review).** `IUvRegion` says whether it is the whole
+range (`IsWhole`, whose sides the core bounds itself) or gives its boundary (`Boundary`: items covering every point of it,
+with their ends). Making a `RegionBoundary` asserts coverage, and an empty one is refused. A region with neither has
+pieces across its boundary refined by their hulls alone, never dropped for their derivatives. The face layer's region (PR
+2) gives the face's edges.
 
 **Tight.** Each side has an evaluated face point within ε = Confusion (1e-7) of its upper bound. Then the box grows by
 Confusion, as OCCT's searched boxes do (Q1).
@@ -570,7 +591,16 @@ Each pull request lists what moved.
      `SurfaceBoxOptimal` per face. The bar is no worse than 1.2× on the gallery.
 
    Then the rounding of `MeshTolerances.For` (Q3) gets a slot of its own, before PR 2 and outside these three.
+   **Memory.** A piece holds its coefficients, its derivative numerators and their companions: about 22 KB at degree 7,
+   so 90 MB for an exhausted search if every piece kept them. Once a piece (not a root) is halved, it keeps only what any
+   side may still ask of it: its hull, its corners, whether each coordinate has no critical point in it, and an offset's
+   normal ranges and regularity. Only the pieces not yet halved hold arrays. The core keeps an account of the bytes they
+   hold, and the probe reports its peak.
 2. **The face layer and `Bounds`:**
+   - **No full-budget search on a face whose boundary isn't covered.** Such a face takes the flagged pole-hull fallback,
+     or a budget of about 256. PR 1's probe shows the uncovered path takes the whole budget and is never tight.
+   - **PcurveSegments' UV boxes are grown by a rounding allowance** before the oracle proves "out" against them.
+   - **Re-timed** with the oracle, the edges and `AdjustFaceBox`'s removal, against today's whole face optimal box.
    - the oracle;
    - `FaceBounds.Proved`;
    - trimmed spheres and tori;
@@ -582,7 +612,8 @@ Each pull request lists what moved.
    - the doc comments' contract;
    - the known gap of 12403 closed.
 3. **The surfaces' and curves' own optimal boxes** (12406), and the edges on `CanUseEdges` faces moved to proved curve
-   bounds.
+   bounds. The must-pass cases are `SeamBoxKnownGaps.OptimalSearches`' 7 real ones. PR 1's reconstruction of the review's
+   probe didn't reproduce the 1.78 shortfall, so it isn't a stand-in.
 
 ## Changes from rev 2
 

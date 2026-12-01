@@ -96,6 +96,9 @@ internal static class PcurveSegments
         {
             return null;
         }
+        // Past its knots by more than the parametric tolerance (1e-9 of the parameter's size, OCCT's way with ranges) is
+        // refused; within it the range is clamped, and the overhang so left out (that tolerance times the pcurve's speed at
+        // most) is for the allowance PR 2 grows these boxes by before proving a rectangle out (design note, section 8)
         if (!spline.IsPeriodic && (first < spline.FirstParameter - 1e-9 * (1 + Math.Abs(first))
                                    || last > spline.LastParameter + 1e-9 * (1 + Math.Abs(last))))
         {
@@ -128,6 +131,7 @@ internal static class PcurveSegments
         return new Point2D(poles.C[at] / w, poles.C[at + 1] / w);
     }
 
+    // A check on the conversion, 1e-9 of the point's size: a misread segment is out by about its own size; not a bound
     private static bool Near(Point2D a, Point2D b) =>
         a.DistanceTo(b) <= 1e-9 * Math.Max(1, Math.Sqrt(b.X * b.X + b.Y * b.Y));
 }

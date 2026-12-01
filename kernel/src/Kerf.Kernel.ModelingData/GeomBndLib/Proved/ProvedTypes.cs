@@ -20,10 +20,48 @@ internal enum RegionAnswer
 /// point where a side is of no width), whether it lies wholly in, wholly out, or neither. An answer of in or out must be
 /// proved; anything else is undecided, which only costs refinement. A face's trim is one (K-40b's PR 2).
 /// </summary>
+/// <remarks>
+/// Its boundary is part of it, explicitly: a coordinate's extreme over the region may lie on its boundary, where no
+/// derivative vanishes, so the search may drop a piece for its derivatives only where every point of the boundary lies in an
+/// item it bounds. The whole range asked for says so by <see cref="IsWhole"/> (the search bounds the range's sides itself);
+/// any other region by giving its <see cref="Boundary"/>, which asserts that coverage. A region with neither has pieces
+/// across its boundary refined by their hulls alone, never dropped for their derivatives.
+/// </remarks>
 internal interface IUvRegion
 {
     /// <summary>In, out or undecided for the rectangle.</summary>
     RegionAnswer Classify(double u0, double u1, double v0, double v1);
+
+    /// <summary>Whether the region is the whole range asked for, whose sides the search bounds itself.</summary>
+    bool IsWhole => false;
+
+    /// <summary>The region's boundary as items the search bounds (a face's edges), or null where it isn't given.</summary>
+    RegionBoundary? Boundary => null;
+}
+
+/// <summary>
+/// A region's boundary, as items for the search (curves on the surface, a face's edges) and their ends as evaluated points.
+/// Making one asserts that every point of the region's boundary lies in one of the items: the search then drops pieces for
+/// their derivatives. An empty list asserts nothing, and is refused.
+/// </summary>
+internal sealed class RegionBoundary
+{
+    /// <exception cref="KernelArgumentException">No items.</exception>
+    public RegionBoundary(IReadOnlyList<SearchItem> items, IReadOnlyList<double[]> points)
+    {
+        if (items is null || items.Count == 0)
+        {
+            throw new KernelArgumentException("A region's boundary needs the items that cover it.", nameof(items));
+        }
+        Items = items;
+        Points = points ?? [];
+    }
+
+    /// <summary>The items covering the boundary.</summary>
+    public IReadOnlyList<SearchItem> Items { get; }
+
+    /// <summary>Their ends, each its coordinates, then its u and v.</summary>
+    public IReadOnlyList<double[]> Points { get; }
 }
 
 /// <summary>The whole of the parameters asked for: every rectangle is in.</summary>
@@ -38,6 +76,9 @@ internal sealed class WholeRegion : IUvRegion
 
     /// <inheritdoc/>
     public RegionAnswer Classify(double u0, double u1, double v0, double v1) => RegionAnswer.In;
+
+    /// <inheritdoc/>
+    public bool IsWhole => true;
 }
 
 /// <summary>
@@ -47,7 +88,9 @@ internal sealed class WholeRegion : IUvRegion
 /// <param name="MaxPieces">The most pieces one search makes, over all its sides.</param>
 /// <param name="FloorUlps">A piece narrower than this many units in the last place of its parameters isn't halved that way.</param>
 /// <param name="Epsilon">A side is tight when its upper bound is within this of a real point.</param>
-internal sealed record ProvedBudget(int MaxPieces = 4096, double FloorUlps = 64, double Epsilon = 1e-7)
+/// <param name="Drops">False turns every drop off (for its derivatives, the region's out, an offset's): refinement by the
+/// hulls alone. For tests, whose drops-off inner bounds a drops-on box must hold, so a dropped sliver would show.</param>
+internal sealed record ProvedBudget(int MaxPieces = 4096, double FloorUlps = 64, double Epsilon = 1e-7, bool Drops = true)
 {
     /// <summary>The design note's figures: 4,096 pieces, a floor of 64 ulp, ε = Confusion.</summary>
     public static readonly ProvedBudget Default = new();
@@ -60,8 +103,10 @@ internal sealed record ProvedBudget(int MaxPieces = 4096, double FloorUlps = 64,
 /// </summary>
 internal sealed class ProvedBox
 {
-    internal ProvedBox(int dimension, double[] outer, double[] inner, bool[] tight, int pieces, bool exhausted, double allowance)
+    internal ProvedBox(int dimension, double[] outer, double[] inner, bool[] tight, int pieces, bool exhausted, double allowance,
+                       long peakBytes)
     {
+        PeakBytes = peakBytes;
         Dimension = dimension;
         Outer = outer;
         Inner = inner;
@@ -89,7 +134,10 @@ internal sealed class ProvedBox
     /// <summary>How many pieces the search made.</summary>
     public int Pieces { get; }
 
-    /// <summary>Whether the budget of pieces ran out.</summary>
+    /// <summary>The most bytes the search's pieces held at once in their coefficient arrays (an account, not the collector's).</summary>
+    public long PeakBytes { get; }
+
+    /// <summary>Whether some side ended with the budget run out (and so isn't tight).</summary>
     public bool Exhausted { get; }
 
     /// <summary>The rounding allowance each side of <see cref="Outer"/> was grown by.</summary>

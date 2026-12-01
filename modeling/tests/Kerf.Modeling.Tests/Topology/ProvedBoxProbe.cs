@@ -42,12 +42,14 @@ public class ProvedBoxProbe(ITestOutputHelper output)
         Report("gallery", gallery);
         Report("BRep files", files);
         Synthetic();
+        Worst();
     }
 
     private sealed class Tally
     {
         public int Faces, Edges, Pieces, EdgePieces, Loose, DiscFaces, DiscPieces, DiscLoose, Segments, Queries;
-        public double TodaySurface, CoreSurface, TodayCurve, CoreCurve, Disc, Build, Query;
+        public double TodaySurface, CoreSurface, TodayCurve, CoreCurve, Disc, Build, Query, ColdSurface, ColdToday;
+        public long Allocated, AllocatedToday, PeakBytes;
         public double WorstShort = double.NegativeInfinity;
     }
 
@@ -87,6 +89,9 @@ public class ProvedBoxProbe(ITestOutputHelper output)
         output.WriteLine($"faces (B-spline, Bézier): {t.Faces}; today {Us(t.TodaySurface, t.Faces)} µs a face, core {Us(t.CoreSurface, t.Faces)} µs, "
                          + $"ratio {t.CoreSurface / Math.Max(1e-12, t.TodaySurface):F2}; {(double)t.Pieces / Math.Max(1, t.Faces):F1} pieces a face; "
                          + $"{t.Loose} not tight; most the search's box reaches past the core's {t.WorstShort:G3}");
+        output.WriteLine($"  cold first call: today {Us(t.ColdToday, t.Faces)} µs, core {Us(t.ColdSurface, t.Faces)} µs; allocated a face: today "
+                         + $"{t.AllocatedToday / Math.Max(1, t.Faces) / 1024.0:F0} KB, core {t.Allocated / Math.Max(1, t.Faces) / 1024.0:F0} KB; "
+                         + $"most array bytes a search held {t.PeakBytes / 1024.0:F0} KB");
         output.WriteLine($"edges (B-spline, Bézier): {t.Edges}; today {Us(t.TodayCurve, t.Edges)} µs an edge, core {Us(t.CoreCurve, t.Edges)} µs, "
                          + $"ratio {t.CoreCurve / Math.Max(1e-12, t.TodayCurve):F2}; {(double)t.EdgePieces / Math.Max(1, t.Edges):F1} pieces an edge");
         output.WriteLine($"disc of each face's parameters: {t.DiscFaces} faces, {Us(t.Disc, t.DiscFaces)} µs a face, {(double)t.DiscPieces / Math.Max(1, t.DiscFaces):F1} pieces, {t.DiscLoose} not tight");
@@ -134,12 +139,24 @@ public class ProvedBoxProbe(ITestOutputHelper output)
 
     private static void FaceTimes(Tally t, Surface s, double u1, double u2, double v1, double v2)
     {
+        // The first call on this face, cold, and the bytes one call allocates
+        var cold = Stopwatch.StartNew();
+        long before = GC.GetAllocatedBytesForCurrentThread();
         ProvedBox? box = Core(s, u1, u2, v1, v2);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        double coldCore = cold.Elapsed.TotalSeconds;
         if (box is null)
         {
             return;
         }
+        cold.Restart();
+        before = GC.GetAllocatedBytesForCurrentThread();
         Box today = Today(s, u1, u2, v1, v2);
+        t.AllocatedToday += GC.GetAllocatedBytesForCurrentThread() - before;
+        t.ColdToday += cold.Elapsed.TotalSeconds;
+        t.ColdSurface += coldCore;
+        t.Allocated += allocated;
+        t.PeakBytes = Math.Max(t.PeakBytes, box.PeakBytes);
         t.Faces++;
         t.Pieces += box.Pieces;
         t.Loose += box.IsTight ? 0 : 1;
@@ -259,6 +276,20 @@ public class ProvedBoxProbe(ITestOutputHelper output)
                                  + $"(ratio {core / today:F2}), {(double)pieces / n:F1} pieces, {loose} of {n} not tight");
             }
         }
+    }
+
+    // The worst case for memory: a rational degree-7 search that can't close (ε far below its rounding), so it uses the whole
+    // budget
+    private void Worst()
+    {
+        BSplineSurface s = Sheet(3, 7, rational: true);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var sw = Stopwatch.StartNew();
+        ProvedBox box = ProvedBounds.Surface(s, 0, 4, 0, 2, budget: new ProvedBudget(Epsilon: 1e-300))!;
+        double seconds = sw.Elapsed.TotalSeconds;
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        output.WriteLine($"worst case, degree 7 rational, exhausted {box.Exhausted}: {box.Pieces} pieces, {seconds * 1e3:F0} ms, "
+                         + $"peak array bytes held {box.PeakBytes / 1048576.0:F1} MB, allocated {allocated / 1048576.0:F0} MB");
     }
 
     private static BSplineSurface Sheet(int seed, int p, bool rational)
