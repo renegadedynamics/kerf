@@ -1000,6 +1000,10 @@ public static class FilletOperations
             foreach (Corner2D c in corners)
             {
                 Result<Built<Face>> alone = Build(face, [c], size, true);
+                if (IsFault(alone))
+                {
+                    return Unsettled(alone, corners, size, c, null);
+                }
                 if (alone.IsFailure && Small(alone.Error!))
                 {
                     (culprit, cause) = (c, alone.Error!);
@@ -1013,9 +1017,17 @@ public static class FilletOperations
         }
         // ChFi2d finding no arc is a size too large as often as one too small: only that corner's own failure, not one a
         // neighbouring fillet's left too little edge for, is taken further
-        if (cause.Code == ComputationError && Build(face, [corner], size, true).IsSuccess)
+        if (cause.Code == ComputationError)
         {
-            return done;
+            Result<Built<Face>> own = Build(face, [corner], size, true);
+            if (IsFault(own))
+            {
+                return Unsettled(own, corners, size, corner, null);
+            }
+            if (own.IsSuccess)
+            {
+                return done;
+            }
         }
 
         // A few doublings from twice the size (from the tolerance, for a size far below it), at that corner alone, each
@@ -1027,7 +1039,13 @@ public static class FilletOperations
         {
             lastFactor = factor;
             Size2D tried = size.Scaled(factor);
-            if (Build(face, [corner], tried, true).IsSuccess)
+            Result<Built<Face>> larger = Build(face, [corner], tried, true);
+            if (IsFault(larger))
+            {
+                // A bug met while trying a larger size is reported, not taken as a size that didn't build
+                return Unsettled(larger, corners, size, corner, null);
+            }
+            if (larger.IsSuccess)
             {
                 builds = tried;
             }
@@ -1073,17 +1091,30 @@ public static class FilletOperations
         }
         Vertex? corner = culprit?.Vertex
             ?? (error.Shapes.Length > 0 && corners.FirstOrDefault(c => c.Vertex.IsSame(error.Shapes[0])) is { Vertex.IsNull: false } named ? named.Vertex : null);
+        return Result<Built<Face>>.Failure(PlainFailure(error, size.Text, size.Fillet, corner, tried));
+    }
+
+    private static bool IsFault(Result<Built<Face>> result) => result.IsFailure && result.Error!.Code == FailureDiagnostics.Fault;
+
+    // The plain words for a failure of OCCT's builder: what was asked, where, that the builder failed there, and where
+    // larger sizes were tried that none built. Of OCCT's own failures nothing more is known, so nothing is said of why;
+    // a fault, an exception that isn't OCCT's and so a bug in the port, does say why, so the message says it is one and
+    // its own diagnostic follows, for reporting (round 8)
+    internal static ImmutableArray<Diagnostic> PlainFailure(Diagnostic error, string asked, bool fillet, Vertex? corner, double? tried)
+    {
+        bool fault = error.Code == FailureDiagnostics.Fault;
         string where = corner is { } v ? $" at the corner at {Where(v.Point)}" : "";
+        string there = corner is null ? "" : "there ";
+        string how = fault ? $"failed {there}through a fault in the kernel (a bug); its details follow" : $"failed {there}without saying why";
         string larger = tried is { } factor
-            ? string.Create(CultureInfo.InvariantCulture, $" No larger {(size.Fillet ? "radius" : "chamfer")} tried there, up to {factor:G3} times as large, built either.")
+            ? string.Create(CultureInfo.InvariantCulture, $" No larger {(fillet ? "radius" : "chamfer")} tried there, up to {factor:G3} times as large, built either.")
             : "";
-        string message = $"{Capital(size.Text)} couldn't be built{where}: the kernel's 2D fillet and chamfer builder failed {(corner is null ? "" : "there ")}without saying why.{larger}";
-        Diagnostic plain = Diagnostic.Error(Failed, message);
+        Diagnostic plain = Diagnostic.Error(Failed, $"{Capital(asked)} couldn't be built{where}: the kernel's 2D fillet and chamfer builder {how}.{larger}");
         if (corner is { } at)
         {
             plain = plain.WithShapes([at]);
         }
-        return error.Code == FailureDiagnostics.Fault ? Result<Built<Face>>.Failure([plain, error]) : Result<Built<Face>>.Failure(plain);
+        return fault ? [plain, error] : [plain];
     }
 
     private static readonly DiagnosticCode ResultInvalid = new("result.invalid");
