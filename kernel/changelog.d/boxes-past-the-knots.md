@@ -12,6 +12,6 @@
   Unclamped knots are read from the surface's bounds, a Bézier part from below 0 is cut from below (a thin one gave
   1e17), surfaces of revolution and extrusion of spline curves and offsets of splines are continued at the face too, and
   the distance's pole bounds carry their end patches on (decision 12503). **What a caller sees:** a face inside its
-  surface's bounds is bounded as before; past them its box holds it, a little larger than before. A rational surface
+  surface's bounds is bounded as before, to rounding; past them its box holds it, a little larger than before. A rational surface
   whose continuation runs through a zero of its weight has no finite bound there: its loose and optimal boxes are then
   the whole space, never short.
