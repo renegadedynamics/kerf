@@ -183,6 +183,12 @@ internal static class ProvedBoxes
             copy.SetVNotPeriodic();
         }
         copy.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
+        if ((uPeriod == 0 && (u1 < a1 || u2 > a2)) || (vPeriod == 0 && (v1 < b1 || v2 > b2)))
+        {
+            // Past a non-periodic direction's knots the surface is continued (decision 12501): its pieces continued over
+            // the range. A periodic direction beside it keeps the loose box, which holds the continuation too
+            return uPeriod == 0 && vPeriod == 0 ? Continued(spline, u1, u2, v1, v2, work) : null;
+        }
         if (Ranges(u1, u2, a1, a2, uPeriod) is not { } uRanges || Ranges(v1, v2, b1, b2, vPeriod) is not { } vRanges)
         {
             return null;
@@ -223,6 +229,54 @@ internal static class ProvedBoxes
                         }
                     }
                 }
+            }
+        }
+        return box;
+    }
+
+    // The bound of a B-spline surface over a range past its knots: its Bézier pieces with the end ones continued over the
+    // range (ProvedPieces, by blossoming), each cut to the range, checked at its corners and refined as Patches' are
+    private static BoundingBox? Continued(BSplineSurface spline, double u1, double u2, double v1, double v2, Work work)
+    {
+        if (global::Kerf.Engine.Geometry.Bounds.Computation.ProvedPieces.Of(spline, u1, u2, v1, v2) is not { } pieces)
+        {
+            return null;
+        }
+        var box = BoundingBox.Empty;
+        foreach (var piece in pieces)
+        {
+            double s0 = Math.Max(u1, piece.U0), s1 = Math.Min(u2, piece.U1), t0 = Math.Max(v1, piece.V0), t1 = Math.Min(v2, piece.V1);
+            if (!(s1 > s0) || !(t1 > t0))
+            {
+                continue;
+            }
+            double du = piece.U1 - piece.U0, dv = piece.V1 - piece.V0;
+            var cut = piece.Patch.RestrictU((s0 - piece.U0) / du, (s1 - piece.U0) / du).RestrictV((t0 - piece.V0) / dv, (t1 - piece.V0) / dv);
+            int nu = cut.Nu + 1, nv = cut.Nv + 1;
+            var patch = new double[nu, nv, 4];
+            for (int a = 0; a < nu; a++)
+            {
+                for (int b = 0; b < nv; b++)
+                {
+                    int at = cut.At(a, b);
+                    if (!(cut.C[at + 3] > 0))
+                    {
+                        return null;
+                    }
+                    for (int c = 0; c < 4; c++)
+                    {
+                        patch[a, b, c] = cut.C[at + c];
+                    }
+                }
+            }
+            if (!Corners(patch, spline, s0, s1, t0, t1) || Patch(patch, 0, work) is not { } bound)
+            {
+                return null;
+            }
+            box = box.Union(bound);
+            if (!Within(bound, work.Limit))
+            {
+                return box;
             }
         }
         return box;
@@ -401,10 +455,15 @@ internal static class ProvedBoxes
     // it lies within that, the whole where it spans a period, moved by whole periods where that brings it within, and where
     // it still crosses the seam its two parts either side, [from, last] and [first, to − period] once moved (K-40: [7.5, 8.5]
     // on [0, 8] is [7.5, 8] and [0, 0.5], which hold exactly its points; OCCT's whole period would hold them too, but bounds
-    // the whole ring, never within a limit about the face); null for a non-periodic range past [first, last]
+    // the whole ring, never within a limit about the face); null for a non-periodic range past [first, last], by any amount
     private static List<(double, double)>? Ranges(double from, double to, double first, double last, double period)
     {
         double slack = 1e-9 * (Math.Abs(first) + Math.Abs(last) + 1);
+        if (!(period > 0))
+        {
+            // A non-periodic range past the knots is continued by the caller (decision 12501), never clamped here
+            return from >= first && to <= last ? [(from, to)] : null;
+        }
         if (from >= first - slack && to <= last + slack)
         {
             return [(Math.Max(from, first), Math.Min(to, last))];
@@ -464,14 +523,15 @@ internal static class ProvedBoxes
         }
         var original = (BSplineCurve3D)copy.Copy();
         double from = first, to = last;
-        if (!copy.IsPeriodic)
-        {
-            from = Math.Max(first, copy.FirstParameter);
-            to = Math.Min(last, copy.LastParameter);
-        }
         if (!(to > from))
         {
             return null;
+        }
+        if (!copy.IsPeriodic && (from < copy.FirstParameter || to > copy.LastParameter))
+        {
+            // Past its knots the curve is continued (decision 12501), where it was clamped by any amount, leaving out
+            // part of the edge or meridian: its pieces continued over the range, each cut to it
+            return ContinuedSegments(original, from, to);
         }
         // Cut to the range (a periodic curve's taken as it is, past its period too) and made non-periodic, then split by the
         // kernel's own conversion, GeomConvert's
@@ -513,6 +573,47 @@ internal static class ProvedBoxes
             segments.Add(polygon);
         }
         return segments;
+    }
+
+    // A non-periodic B-spline's Bézier segments over a range past its knots, the end ones continued by blossoming, each
+    // checked at its ends; null where a weight isn't positive or an end isn't the curve's
+    private static List<double[][]>? ContinuedSegments(BSplineCurve3D curve, double from, double to)
+    {
+        if (global::Kerf.Engine.Geometry.Bounds.Computation.ProvedPieces.Of(curve, from, to) is not { } pieces)
+        {
+            return null;
+        }
+        var segments = new List<double[][]>();
+        foreach (var piece in pieces)
+        {
+            double a = Math.Max(from, piece.U0), b = Math.Min(to, piece.U1);
+            if (!(b > a))
+            {
+                continue;
+            }
+            double width = piece.U1 - piece.U0;
+            var cut = piece.Patch.RestrictU((a - piece.U0) / width, (b - piece.U0) / width);
+            var polygon = new double[cut.Nu + 1][];
+            for (int i = 0; i <= cut.Nu; i++)
+            {
+                int at = cut.At(i, 0);
+                if (!(cut.C[at + 3] > 0))
+                {
+                    return null;
+                }
+                polygon[i] = [cut.C[at], cut.C[at + 1], cut.C[at + 2], cut.C[at + 3]];
+            }
+            foreach (var (i, u) in new[] { (0, a), (cut.Nu, b) })
+            {
+                Point3D on = curve.Evaluate(u);
+                if (Point(polygon[i]).DistanceTo(on) > CornerTolerance * Math.Max(1, on.DistanceTo(Point3D.Origin)))
+                {
+                    return null;
+                }
+            }
+            segments.Add(polygon);
+        }
+        return segments.Count > 0 ? segments : null;
     }
 
     private static Point3D Point(double[] weighted) => new(weighted[0] / weighted[3], weighted[1] / weighted[3], weighted[2] / weighted[3]);
