@@ -199,6 +199,7 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public static Diagnostic FromException(Exception exception)
   public static Diagnostic Warning(DiagnosticCode code, string message)
   public static bool IsKernelArgumentError(Exception exception)
+  public static bool IsKernelBug(Exception exception)
   public static bool IsKernelFailure(Exception exception)
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public DiagnosticCode(string value)
@@ -2085,6 +2086,7 @@ public readonly record struct Kerf.Fillets.ChamferSpec : IEquatable<ChamferSpec>
   public double? Distance2 { get; init; }
 public static class Kerf.Fillets.FilletOperations
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode FaultInterrupted { get; }
   public static DiagnosticCode LeavesSliver { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode TangentEnd { get; }

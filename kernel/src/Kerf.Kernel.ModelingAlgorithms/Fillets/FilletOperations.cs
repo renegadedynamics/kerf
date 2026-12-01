@@ -1019,7 +1019,9 @@ public static class FilletOperations
                 Result<Built<Face>> alone = Build(face, [c], size, true);
                 if (IsFault(alone))
                 {
-                    return Interrupted(done, cause, size.Text, size.Fillet, c.Vertex, "building that corner alone at the size asked", alone);
+                    // The size asked failed with no corner named: its own failure names none, and only the notice names
+                    // the corner that was being built alone when the fault came
+                    return Interrupted(done, cause, size.Text, size.Fillet, null, c.Vertex, $"building the corner at {Where(c.Vertex.Point)} alone at the size asked", alone);
                 }
                 if (alone.IsFailure && Small(alone.Error!))
                 {
@@ -1039,7 +1041,7 @@ public static class FilletOperations
             Result<Built<Face>> own = Build(face, [corner], size, true);
             if (IsFault(own))
             {
-                return Interrupted(done, cause, size.Text, size.Fillet, corner.Vertex, "building that corner alone at the size asked", own);
+                return Interrupted(done, cause, size.Text, size.Fillet, corner.Vertex, corner.Vertex, $"building the corner at {Where(corner.Vertex.Point)} alone at the size asked", own);
             }
             if (own.IsSuccess)
             {
@@ -1061,7 +1063,7 @@ public static class FilletOperations
             {
                 // A bug met while trying a larger size is reported after the asked size's own failure, not taken as a size
                 // that didn't build, nor put down to the size asked
-                return Interrupted(done, cause, size.Text, size.Fillet, corner.Vertex, $"trying a larger size ({tried.Text})", larger);
+                return Interrupted(done, cause, size.Text, size.Fillet, corner.Vertex, corner.Vertex, $"trying a larger size ({tried.Text}) at the corner at {Where(corner.Vertex.Point)}", larger);
             }
             if (larger.IsSuccess)
             {
@@ -1122,13 +1124,22 @@ public static class FilletOperations
     // diagnostic: OCCT's failures get their engine.* code, anything else engine.fault
     internal static bool IsOcctFailure(Exception e) => Refusal.IsFailure(e);
 
-    internal static bool IsPortBug(Exception e) => !Refusal.IsFailure(e) && ModelAlgo.IsCaughtFailure(e);
+    internal static bool IsPortBug(Exception e) => Diagnostic.IsKernelBug(e);
 
     /// <summary>
-    /// The one composer of a 2D fillet's or chamfer's failure (decision 12304, round 9): the asked size's own failure
-    /// first, in the words it would have had; then, where a step after it met a fault, a notice saying what was being
-    /// tried, and where, followed by the fault's own entries. With no step named, the fault's entries follow the asked
-    /// size's own failure directly (the size asked itself met the fault, which its own words say).
+    /// The notice, in a 2D fillet's or chamfer's failure, that a step after the size asked (a larger size tried, the
+    /// corner built alone, the face read for a sliver) met a fault: <c>fillet.interrupted</c>, saying what was being tried
+    /// and where, the corner its shape; the fault's own <c>engine.fault</c> entries follow it. Its own code, so that a
+    /// caller counting faults counts the fault once (decision 12304, round 10).
+    /// </summary>
+    public static DiagnosticCode FaultInterrupted { get; } = new("fillet.interrupted");
+
+    /// <summary>
+    /// The one composer of a 2D fillet's or chamfer's failure (decision 12304, rounds 9 and 10): the asked size's own
+    /// failure first, in the words it would have had; then, where a step after it met a fault, the notice
+    /// (<see cref="FaultInterrupted"/>) saying what was being tried and where (<paramref name="tried"/> says both), the
+    /// corner <paramref name="at"/> its shape, followed by the fault's own entries. With no step named, the fault's entries
+    /// follow the asked size's own failure directly (the size asked itself met the fault, which its own words say).
     /// </summary>
     internal static ImmutableArray<Diagnostic> Compose(ImmutableArray<Diagnostic> own, string? tried, Vertex? at, ImmutableArray<Diagnostic> faults)
     {
@@ -1140,8 +1151,7 @@ public static class FilletOperations
         {
             return [.. own, .. faults];
         }
-        Diagnostic notice = Diagnostic.Error(FailureDiagnostics.Fault,
-            $"While {tried}{(at is { } v ? $" at the corner at {Where(v.Point)}" : "")}, the kernel met a fault (a bug); its details follow.");
+        Diagnostic notice = Diagnostic.Error(FaultInterrupted, $"While {tried}, the kernel met a fault (a bug); its details follow.");
         if (at is { } shape)
         {
             notice = notice.WithShapes([shape]);
@@ -1152,24 +1162,28 @@ public static class FilletOperations
     // The asked size's own failure where a later step stopped the judgement of it: an edge under the tolerance said as
     // that (not as too small, no larger size having been shown to build), OCCT's builder failing in plain words, anything
     // else as it was
-    private static ImmutableArray<Diagnostic> OwnFailure(Result<Built<Face>> done, Diagnostic cause, string asked, bool fillet, Vertex corner)
+    private static ImmutableArray<Diagnostic> OwnFailure(Result<Built<Face>> done, Diagnostic cause, string asked, bool fillet, Vertex? corner)
     {
         if (cause.Code == TooSmall)
         {
-            return [Diagnostic.Error(Failed, $"{Capital(asked)} can't be built at the corner at {Where(corner.Point)}: {cause.Message}.").WithShapes([corner])];
+            Diagnostic shortEdge = Diagnostic.Error(Failed,
+                $"{Capital(asked)} can't be built{(corner is { } v ? $" at the corner at {Where(v.Point)}" : "")}: {cause.Message}.");
+            return corner is { } at ? [shortEdge.WithShapes([at])] : [shortEdge];
         }
         return cause.Code.Value.StartsWith("engine.", StringComparison.Ordinal) ? PlainFailure(cause, asked, fillet, corner, null) : done.Diagnostics;
     }
 
     /// <summary>
     /// The failure where a step after the size asked (the corner built alone, a larger size tried) met a fault: the asked
-    /// size's own failure, then the notice of what was being tried, then the fault (decision 12304, round 9).
+    /// size's own failure, naming <paramref name="ownCorner"/> only where its own failure showed that corner, then the
+    /// notice of what was being tried at <paramref name="tried"/>'s corner (<paramref name="at"/>), then the fault
+    /// (decision 12304, rounds 9 and 10).
     /// </summary>
-    internal static Result<Built<Face>> Interrupted(Result<Built<Face>> done, Diagnostic cause, string asked, bool fillet, Vertex corner, string tried,
-                                                    Result<Built<Face>> faulted)
+    internal static Result<Built<Face>> Interrupted(Result<Built<Face>> done, Diagnostic cause, string asked, bool fillet, Vertex? ownCorner, Vertex at,
+                                                    string tried, Result<Built<Face>> faulted)
     {
         ImmutableArray<Diagnostic> faults = [.. faulted.Diagnostics.Where(static d => d.Code == FailureDiagnostics.Fault)];
-        ImmutableArray<Diagnostic> all = Compose(OwnFailure(done, cause, asked, fillet, corner), tried, corner, faults);
+        ImmutableArray<Diagnostic> all = Compose(OwnFailure(done, cause, asked, fillet, ownCorner), tried, at, faults);
         return done.TryGetInvalid(out Built<Face>? bad) ? Result<Built<Face>>.Invalid(bad, all) : Result<Built<Face>>.Failure(all);
     }
 

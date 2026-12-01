@@ -264,6 +264,18 @@ public sealed record Diagnostic
     public static Diagnostic FromException(Exception exception) => Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(exception);
 
     /// <summary>
+    /// Whether an exception is a bug in the port: of the kinds the engine catches as OCCT catches signals (a null reference,
+    /// a bad cast, an index or argument out of range, an integer division by zero) but not one of the engine's own failures
+    /// or refusals. Such an exception becomes an <c>engine.fault</c> diagnostic (<see cref="FromException"/>), and is never
+    /// to be taken as OCCT's failure to do what it was asked.
+    /// </summary>
+    /// <remarks>For layers built over the kernel, so that their classification of a bug is the kernel's own, from one list
+    /// (Kerf.Modeling's 2D fillet uses it; decision 12304, round 10).</remarks>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static bool IsKernelBug(Exception exception) =>
+        !Kerf.Engine.Foundation.Refusal.IsFailure(exception) && Kerf.Engine.Foundation.Refusal.IsBugKind(exception);
+
+    /// <summary>
     /// Whether an exception is a refusal of the kernel's: the .NET exception a value or evaluator throws on misuse, as
     /// opposed to one that didn't come from the kernel's checks; and a measure that couldn't be confirmed (an
     /// <see cref="ArithmeticException"/> with <c>measurement.unconfirmed</c>, decision 2460), or a point the solid classifier
