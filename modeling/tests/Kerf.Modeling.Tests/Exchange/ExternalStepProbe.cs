@@ -755,6 +755,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         var interiorFaces = new List<string>();
         var notTaken = new Dictionary<string, int>();
         var shortFaces = new List<string>();
+        var looseFaces = new List<string>();
         double provedSeconds = 0, optimalSeconds = 0;
         var whole = new BoundingBox();
         var sw = new Stopwatch();
@@ -806,6 +807,10 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 }
             }
             looseShort += sl > 1e-6 ? 1 : 0;
+            if (sl > 1e-6 && looseFaces.Count < 25)
+            {
+                looseFaces.Add($"face {faceIndex} ({kind}, tol {Tool.Tolerance(face):G3}): loose box short by {sl:G4} past the allowances");
+            }
 
             // The proved core, over the face's parameter rectangle (PR 1 has no trim region yet): its box holds the
             // rectangle, so must hold every sample of the face
@@ -829,7 +834,8 @@ public class ExternalStepProbe(ITestOutputHelper output)
             }
             if (s is BSplineSurface or BezierSurface)
             {
-                BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+                // The range the face's pcurves reach, past the knots too, as the boxes take it (decision 12501)
+                BrepTools.ReachedUVBounds(face, out double u1, out double u2, out double v1, out double v2);
                 sw.Restart();
                 ProvedBox? box = s is BSplineSurface bs ? ProvedBounds.Surface(bs, u1, u2, v1, v2, offset: offset)
                     : ProvedBounds.Surface((BezierSurface)s, u1, u2, v1, v2, offset: offset);
@@ -897,6 +903,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         d["provedSeconds"] = provedSeconds;
         d["provedNotTaken"] = notTaken;
         d["shortFaces"] = shortFaces;
+        d["looseFaces"] = looseFaces;
         d["shapeLoose"] = B(shapeLoose);
         d["shapeOptimal"] = B(shapeOptimal);
         d["sampled"] = B(whole);

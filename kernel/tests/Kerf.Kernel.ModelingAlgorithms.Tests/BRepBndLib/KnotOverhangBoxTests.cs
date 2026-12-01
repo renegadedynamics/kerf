@@ -145,17 +145,21 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
     /// A face over [u1, u2] × [v1, v2] of the surface, bounded by four edges whose pcurves are segments of lines in its
     /// parameters, so its range is exactly that, past the knots or not (a face made from bounds is refused past them).
     /// </summary>
-    internal static Face FaceOver(Surface surface, double u1, double u2, double v1, double v2)
+    internal static Face FaceOver(Surface surface, double u1, double u2, double v1, double v2) =>
+        FaceThrough(surface, [(u1, v1), (u2, v1), (u2, v2), (u1, v2)]);
+
+    // A face bounded by the polygon through these corners of the surface's parameters
+    private static Face FaceThrough(Surface surface, (double U, double V)[] corners)
     {
-        (double U, double V)[] corners = [(u1, v1), (u2, v1), (u2, v2), (u1, v2)];
         var vertices = corners.Select(c => new MakeVertex(surface.Value(c.U, c.V)).Vertex()).ToArray();
         var wire = new MakeWire();
-        for (int k = 0; k < 4; k++)
+        int n = corners.Length;
+        for (int k = 0; k < n; k++)
         {
-            var (a, b) = (corners[k], corners[(k + 1) % 4]);
+            var (a, b) = (corners[k], corners[(k + 1) % n]);
             double length = Math.Sqrt((b.U - a.U) * (b.U - a.U) + (b.V - a.V) * (b.V - a.V));
             var line = new LineCurve2D(new Point2D(a.U, a.V), new Direction2D(b.U - a.U, b.V - a.V));
-            wire.Add(new MakeEdge(line, surface, vertices[k], vertices[(k + 1) % 4], 0, length).InternalEdge());
+            wire.Add(new MakeEdge(line, surface, vertices[k], vertices[(k + 1) % n], 0, length).InternalEdge());
         }
         Wire boundary = wire.InternalWire();
         BrepLibrary.BuildCurves3d(boundary);
@@ -279,6 +283,42 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
                 continue;
             }
             Assert.True(shortBy <= Rounding, $"The face's {name} box is short by {shortBy:G4}");
+        }
+    }
+
+    /// <summary>
+    /// A face whose pcurves cross the surface's first u knot, reaching past it to a corner, rather than running along a
+    /// line past it: the face's range (BRepTools.UVBounds) clips such a pcurve back to the knot, so the boxes take the range
+    /// the pcurves reach instead (NASA CRM-HL's face 64 and 13 of the LH wing's, 0.003 short of their pcurves).
+    /// </summary>
+    [Theory]
+    [InlineData(Kind.Open, 1e-6)]
+    [InlineData(Kind.Open, 0.04)]
+    [InlineData(Kind.Rational, 0.04)]
+    [InlineData(Kind.Bezier, 0.04)]
+    public void A_face_whose_pcurves_cross_its_knots_is_held_where_they_reach(Kind kind, double overhang)
+    {
+        Surface surface = Make(kind);
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        double w = u2 - u1, vm = (v1 + v2) / 2;
+        Face face = FaceThrough(surface, [(u1 + 0.3 * w, v1), (u2, v1), (u2, v2), (u1 + 0.3 * w, v2), (u1 - overhang, vm)]);
+        // The points of the face's boundary, on the surface by its pcurves, past the knots at the corner
+        var boundary = new List<Point3D>();
+        foreach (Edge edge in face.AllEdges())
+        {
+            var c2 = Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, face, out double f, out double l)!;
+            for (int k = 0; k <= 400; k++)
+            {
+                Point2D q = c2.Value(f + (l - f) * k / 400);
+                boundary.Add(surface.Value(q.X, q.Y));
+            }
+        }
+        BoundingBox points = BoundingBox.Of([.. boundary]);
+        foreach (var (name, box) in new[] { ("loose", face.BoundingBox()), ("optimal", face.BoundingBox(optimal: true)) })
+        {
+            double shortBy = Short(box, points);
+            output.WriteLine($"{kind} {overhang:G3}: {name} box short of the boundary by {shortBy:G3}");
+            Assert.True(shortBy <= Rounding, $"The face's {name} box is short of its boundary by {shortBy:G4}");
         }
     }
 
