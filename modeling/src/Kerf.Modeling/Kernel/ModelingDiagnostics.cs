@@ -22,6 +22,13 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode FilletFailed { get; } = new("modeling.fillet-failed");
 
+    /// <summary>
+    /// In a 2D fillet's failure, the notice that a kernel step after the radius asked (a larger radius tried) met a fault:
+    /// <c>modeling.fillet-interrupted</c>, saying what was being tried and where; the fault's own <c>engine.fault</c>
+    /// entries follow it (kernel decision 12304, round 10).
+    /// </summary>
+    public static DiagnosticCode FilletInterrupted { get; } = new("modeling.fillet-interrupted");
+
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
     public static DiagnosticCode ChamferFailed { get; } = new("modeling.chamfer-failed");
 

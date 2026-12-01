@@ -692,8 +692,14 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("While trying a larger radius (2E-06) at the corner at (10, 0, 0), the kernel met a fault (a bug); its details follow.",
                      result.Diagnostics[1].Message);
         Assert.Equal(fault.Message, result.Diagnostics[2].Message);
-        // An exception of a bug's kind is a bug too, and becomes a fault diagnostic
+        // The notice has its own code, so a caller counting faults counts this one once (round 10)
+        Assert.Equal(ModelingDiagnostics.FilletInterrupted, result.Diagnostics[1].Code);
+        Assert.Single(result.Diagnostics, d => d.Code.Value == "engine.fault");
+        // An exception of a bug's kind is a bug too, by the kernel's one list, an argument out of range among them (round
+        // 2's crash in Splice threw one), and becomes a fault diagnostic
         Assert.True(WireFillet.IsPortBug(new NullReferenceException()));
+        Assert.True(WireFillet.IsPortBug(new ArgumentOutOfRangeException("index")));
         Assert.False(WireFillet.IsOcctFailure(new NullReferenceException()));
+        Assert.Equal("engine.fault", Diagnostic.FromException(new ArgumentOutOfRangeException("index")).Code.Value);
     }
 }

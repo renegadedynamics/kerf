@@ -37,3 +37,6 @@
   inner exception.
 - **A fault met while a 2D fillet tries a larger radius is reported as that** (kernel decision 12304, round 9): the asked
   radius's own failure first, then a notice of the radius being tried, then the fault's details.
+- **The notice of a fault met while a 2D fillet tries a larger radius has its own code, `modeling.fillet-interrupted`**
+  (`ModelingDiagnostics.FilletInterrupted`, kernel decision 12304, round 10); a bug is classified by the kernel's one list,
+  which takes an argument out of range as one too.

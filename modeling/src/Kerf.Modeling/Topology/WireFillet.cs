@@ -175,8 +175,9 @@ internal static class WireFillet
     // The one classifier for failures caught in the wire fillet's kernel steps, as the kernel's 2D fillet has (kernel
     // decision 12304, round 9): OCCT's own failure (a ModelingException carrying the engine's codes other than a fault),
     // which may be judged (a radius that didn't build), against a bug in the port (an engine.fault, or an exception of the
-    // kinds the engine catches that isn't the kernel's own: a null reference, a bad cast, an index out of range, a division
-    // by zero), which never is, and always reaches the caller as engine.fault diagnostics
+    // kinds the engine catches that isn't the kernel's own, by the kernel's one list of them, Diagnostic.IsKernelBug: a null
+    // reference, a bad cast, an index or argument out of range, a division by zero), which never is, and always reaches
+    // the caller as engine.fault diagnostics
 
     /// <summary>Whether a failure is the kernel's engine failing (an <c>engine.*</c> code), whose words are OCCT's.</summary>
     internal static bool IsEngineFailure(ModelingException e) =>
@@ -185,7 +186,7 @@ internal static class WireFillet
     /// <summary>Whether a failure is a bug in the port: a fault in the kernel, or an exception of a bug's kind.</summary>
     internal static bool IsPortBug(Exception e) => e is ModelingException m
         ? m.Diagnostics.Any(d => d.Code == Fault)
-        : e is NullReferenceException or InvalidCastException or IndexOutOfRangeException or DivideByZeroException;
+        : Diagnostic.IsKernelBug(e);
 
     /// <summary>Whether a failure is OCCT's own: the engine failing, not a bug in the port.</summary>
     internal static bool IsOcctFailure(Exception e) => e is ModelingException m && IsEngineFailure(m) && !IsPortBug(m);
@@ -208,7 +209,8 @@ internal static class WireFillet
             return Failures.Expected(ModelingDiagnostics.FilletFailed, own, inner: inner);
         if (tried is null)
             return Failures.Expected(ModelingDiagnostics.FilletFailed, own, faults, inner);
-        var notice = Diagnostic.Error(Fault, $"While {tried}{(where is null ? "" : $" at the corner at {where}")}, the kernel met a fault (a bug); its details follow.");
+        var notice = Diagnostic.Error(ModelingDiagnostics.FilletInterrupted,
+                                      $"While {tried}{(where is null ? "" : $" at the corner at {where}")}, the kernel met a fault (a bug); its details follow.");
         return Failures.Expected(ModelingDiagnostics.FilletFailed, own, [notice, .. faults], inner);
     }
 
