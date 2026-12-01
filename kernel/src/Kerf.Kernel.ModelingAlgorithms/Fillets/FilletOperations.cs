@@ -979,13 +979,13 @@ public static class FilletOperations
         }
         // A size that all but uses up an edge leaves a sliver of it, or none and a gap, which OCCT's check calls an
         // unorientable face: said as that, naming the edge, never as too small (decision 12304, round 4)
-        if (done.TryGetInvalid(out Built<Face>? bad) && Gap(face, corners, size, bad) is { } gap)
+        if (done.TryGetInvalid(out Built<Face>? bad) && SafeGap(face, corners, size, bad) is { } gap)
         {
             return Result<Built<Face>>.Invalid(bad, gap);
         }
         if (!Small(done.Error!))
         {
-            return done;
+            return Unsettled(done, corners, size, null, null);
         }
 
         // The corner at fault: named by the failure where it knows, else the first that fails alone
@@ -1009,7 +1009,7 @@ public static class FilletOperations
         }
         if (culprit is not { } corner)
         {
-            return done;
+            return Unsettled(done, corners, size, null, null);
         }
         // ChFi2d finding no arc is a size too large as often as one too small: only that corner's own failure, not one a
         // neighbouring fillet's left too little edge for, is taken further
@@ -1035,7 +1035,8 @@ public static class FilletOperations
         bool shortEdge = cause.Code == TooSmall;
         if (builds is null && !shortEdge)
         {
-            return done; // nothing larger built either: not shown to be too small, so OCCT's failure stands
+            // Nothing larger built either: not shown to be too small, so the failure stands, in plain words
+            return Unsettled(done, corners, size, corner, lastFactor);
         }
         if (builds is null)
         {
@@ -1055,6 +1056,34 @@ public static class FilletOperations
                                    : $" {Capital(b.Text)} was shown to build there.";
         string message = $"{Capital(size.Text)} is too small to build at the corner at {Where(corner.Vertex.Point)}: {why}.{shown}";
         return Result<Built<Face>>.Failure(Diagnostic.Error(TooSmall, message).WithShapes([corner.Vertex]));
+    }
+
+    // A failure of OCCT's builder (an engine.* code) the judgement above can't settle, in plain words: what was asked, at
+    // which corner where that's known, that the kernel's builder failed there, and, where larger sizes were tried, that
+    // none built. OCCT's own words ("the algorithm couldn't complete: command not done") reached the message, the leak of
+    // decision 12301; why it failed isn't known, so nothing is said of it (decision 12304, round 7). A fault, an
+    // exception that isn't OCCT's and so a bug in the port, keeps its own diagnostic after the plain one, for reporting.
+    // Any other failure (ChFi2d's own statuses, an invalid face) is returned as it was
+    private static Result<Built<Face>> Unsettled(Result<Built<Face>> done, Corner2D[] corners, Size2D size, Corner2D? culprit, double? tried)
+    {
+        Diagnostic error = done.Error!;
+        if (!error.Code.Value.StartsWith("engine.", StringComparison.Ordinal))
+        {
+            return done;
+        }
+        Vertex? corner = culprit?.Vertex
+            ?? (error.Shapes.Length > 0 && corners.FirstOrDefault(c => c.Vertex.IsSame(error.Shapes[0])) is { Vertex.IsNull: false } named ? named.Vertex : null);
+        string where = corner is { } v ? $" at the corner at {Where(v.Point)}" : "";
+        string larger = tried is { } factor
+            ? string.Create(CultureInfo.InvariantCulture, $" No larger {(size.Fillet ? "radius" : "chamfer")} tried there, up to {factor:G3} times as large, built either.")
+            : "";
+        string message = $"{Capital(size.Text)} couldn't be built{where}: the kernel's 2D fillet and chamfer builder failed {(corner is null ? "" : "there ")}without saying why.{larger}";
+        Diagnostic plain = Diagnostic.Error(Failed, message);
+        if (corner is { } at)
+        {
+            plain = plain.WithShapes([at]);
+        }
+        return error.Code == FailureDiagnostics.Fault ? Result<Built<Face>>.Failure([plain, error]) : Result<Built<Face>>.Failure(plain);
     }
 
     private static readonly DiagnosticCode ResultInvalid = new("result.invalid");
@@ -1220,6 +1249,20 @@ public static class FilletOperations
         return found.Count == 1 ? first
             : Diagnostic.Error(LeavesSliver, first.Message + string.Create(CultureInfo.InvariantCulture,
                   $" It would do the same to {found.Count - 1} more edge{(found.Count == 2 ? "" : "s")}.")).WithShapes(found.Select(static f => (Shape)f.Edge));
+    }
+
+    // The gap read runs outside the engine's guard: a measure of it failing in the engine leaves the failure as it was,
+    // rather than escaping as an exception (round 7)
+    private static Diagnostic? SafeGap(Face face, Corner2D[] corners, Size2D size, Built<Face> bad)
+    {
+        try
+        {
+            return Gap(face, corners, size, bad);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return null;
+        }
     }
 
     // The vertex of the face a vertex of the result comes from: the corner whose new edge ends there, or the face's own

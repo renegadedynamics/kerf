@@ -222,6 +222,18 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                     output.WriteLine($"{at}: {message}");
                     row.Add(made.Error.Code.Value.Replace("fillet.", "", StringComparison.Ordinal)
                             + (message.Contains("leave only", StringComparison.Ordinal) ? " (leaves)" : message.Contains("past the far end", StringComparison.Ordinal) || message.Contains("overlap", StringComparison.Ordinal) ? " (overruns)" : ""));
+                    // Round 7: OCCT's builder failing is said plainly, with the corner, never in OCCT's words
+                    if (made.Error.Code.Value.StartsWith("engine.", StringComparison.Ordinal) || message.Contains("not done", StringComparison.Ordinal)
+                        || message.Contains("couldn't complete", StringComparison.Ordinal))
+                    {
+                        wrong.Add($"{at}: OCCT's words: {made.Error.Code} {message}");
+                    }
+                    if (made.Error.Code == FilletOperations.Failed
+                        && (made.Error.Shapes.Length == 0 || !corners.Any(v => v.IsSame(made.Error.Shapes[0]))
+                            || !message.Contains("couldn't be built at the corner at (", StringComparison.Ordinal)))
+                    {
+                        wrong.Add($"{at}: fillet.failed without its corner: {message}");
+                    }
                     if (gap is { } g && Disagrees(message, g, op == "fillet" ? 2 * Tolerance : 0) is { } why2)
                     {
                         wrong.Add($"{at}: {why2}: {message}");
