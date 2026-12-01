@@ -38,3 +38,5 @@
 - **`Fillet2D` and `Chamfer2D` no longer pass OCCT's "command not done" to the caller** (decision 12304, round 7): a
   failure of OCCT's builder that isn't judged too small or a sliver is `fillet.failed`, naming the corner and what was
   asked, saying the builder failed there without saying why; a fault's own diagnostic follows it.
+- **A fault in the 2D fillet and chamfer builder is said to be one** (decision 12304, round 8): the plain `fillet.failed`
+  says the builder failed through a fault in the kernel (a bug), its own diagnostic following.
