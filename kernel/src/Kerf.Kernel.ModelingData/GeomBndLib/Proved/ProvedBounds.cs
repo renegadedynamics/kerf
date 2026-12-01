@@ -16,8 +16,8 @@ namespace Kerf.Engine.Geometry.Bounds.Computation;
 /// sizes alongside), each checked at its corners against the geometry's evaluation: a check on the reading of the knots,
 /// to 1e-9 of the point's size, not a bound (a misread piece is out by about its own size). A periodic direction's range is
 /// laid over whole periods of the stored one, in the range's own (lifted) parameters, never folded. A non-periodic range
-/// past the stored bounds by more than the parametric tolerance (1e-9 of the parameters' size, OCCT's way with ranges) is
-/// refused (null); within it, the overhang is allowed for in the allowance below.
+/// past the knots is the geometry continued there (decision 12501): the end pieces are blossomed over it, so the pieces
+/// cover the range whatever the overhang, its sides are bounded where they are, and nothing is left to an allowance.
 /// </para>
 /// <para>
 /// Over a range, a coordinate's extreme is at a point where both its partial derivatives vanish, or on the range's sides,
@@ -34,10 +34,10 @@ namespace Kerf.Engine.Geometry.Bounds.Computation;
 /// the Bernstein weights summing to one; the halvings' coefficients are convex combinations, so their companions stay
 /// within the roots' largest. A restriction's 1 − s (BernsteinPatch's) is exact for s ≥ ½ (Sterbenz) and within a rounding
 /// of itself below, so it weighs the rounded fraction's complement as the three roundings a level allow; it is the fraction
-/// that is rounded, and with it where the piece is cut. Each restriction's ends are rounded fractions, and a non-periodic range may overhang its
-/// knots by the parametric tolerance: the slivers so missed are at most four units in the last place of the parameter at
-/// each end (and the overhang), crossed at most at the piece's speed, bounded from its derivative numerators as the sign
-/// test reads them (|S_u| ≤ max (|a_i| + margin·c_i)/w_min² over the unit range). Then 4·u·M for the hull's divisions and
+/// that is rounded, and with it where the piece is cut. Each restriction's ends are rounded fractions: the slivers so missed
+/// are at most four units in the last place of the parameter at each end, crossed at most at the piece's speed, bounded
+/// from its derivative numerators as the sign test reads them (|S_u| ≤ max (|a_i| + margin·c_i)/w_min² over the unit
+/// range). Then 4·u·M for the hull's divisions and
 /// an offset's additions. So δ = max over roots of those, M the largest projected coordinate plus |r|.
 /// </para>
 /// </remarks>
@@ -53,7 +53,7 @@ internal static class ProvedBounds
     public static ProvedBox? Surface(BSplineSurface surface, double u1, double u2, double v1, double v2,
                                      IUvRegion? region = null, double offset = 0, ProvedBudget? budget = null)
     {
-        if (ProvedPieces.Of(surface) is not { } pieces || pieces.Count == 0)
+        if (ProvedPieces.Of(surface, u1, u2, v1, v2) is not { } pieces || pieces.Count == 0)
         {
             return null;
         }
@@ -66,7 +66,7 @@ internal static class ProvedBounds
     public static ProvedBox? Surface(BezierSurface surface, double u1, double u2, double v1, double v2,
                                      IUvRegion? region = null, double offset = 0, ProvedBudget? budget = null)
     {
-        if (ProvedPieces.Of(surface) is not { } pieces)
+        if (ProvedPieces.Of(surface, u1, u2, v1, v2) is not { } pieces)
         {
             return null;
         }
@@ -75,21 +75,21 @@ internal static class ProvedBounds
 
     /// <summary>A 3D B-spline curve over [t1, t2].</summary>
     public static ProvedBox? Curve(BSplineCurve3D curve, double t1, double t2, ProvedBudget? budget = null) =>
-        ProvedPieces.Of(curve) is { Count: > 0 } pieces
+        ProvedPieces.Of(curve, t1, t2) is { Count: > 0 } pieces
             ? CurveOf(pieces, 3, curve.IsPeriodic ? curve.Period : 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
 
     /// <summary>A 3D Bézier curve over [t1, t2] of [0, 1].</summary>
     public static ProvedBox? Curve(BezierCurve3D curve, double t1, double t2, ProvedBudget? budget = null) =>
-        ProvedPieces.Of(curve) is { } pieces ? CurveOf(pieces, 3, 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
+        ProvedPieces.Of(curve, t1, t2) is { } pieces ? CurveOf(pieces, 3, 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
 
     /// <summary>A 2D B-spline curve over [t1, t2].</summary>
     public static ProvedBox? Curve(BSplineCurve2D curve, double t1, double t2, ProvedBudget? budget = null) =>
-        ProvedPieces.Of(curve) is { Count: > 0 } pieces
+        ProvedPieces.Of(curve, t1, t2) is { Count: > 0 } pieces
             ? CurveOf(pieces, 2, curve.IsPeriodic ? curve.Period : 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
 
     /// <summary>A 2D Bézier curve over [t1, t2] of [0, 1].</summary>
     public static ProvedBox? Curve(BezierCurve2D curve, double t1, double t2, ProvedBudget? budget = null) =>
-        ProvedPieces.Of(curve) is { } pieces ? CurveOf(pieces, 2, 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
+        ProvedPieces.Of(curve, t1, t2) is { } pieces ? CurveOf(pieces, 2, 0, t => ToArray(curve.Value(t)), t1, t2, budget) : null;
 
     private static double[] ToArray(Point3D p) => [p.X, p.Y, p.Z];
 
@@ -178,8 +178,6 @@ internal static class ProvedBounds
         {
             return null;
         }
-        double overhangU = uPeriod > 0 ? 0 : Math.Max(0, Math.Max(a1 - u1, u2 - a2));
-        double overhangV = vPeriod > 0 ? 0 : Math.Max(0, Math.Max(b1 - v1, v2 - b2));
         var context = new SearchContext(3, region, budget, offset);
         var roots = new List<PatchPiece>();
         var items = new List<SearchItem>();
@@ -212,7 +210,7 @@ internal static class ProvedBounds
                     int p = patch.Nu, q = patch.Nv;
                     var error = ErrorOf(root, companion, 1 + 11 * (p + q) + 3 * (p * root.HalvingsU + q * root.HalvingsV) + 4);
                     double mu = Math.Max(Math.Abs(s0), Math.Abs(s1)), mv = Math.Max(Math.Abs(t0), Math.Abs(t1));
-                    double sliverU = 8 * (Math.BitIncrement(mu) - mu) + overhangU, sliverV = 8 * (Math.BitIncrement(mv) - mv) + overhangV;
+                    double sliverU = 8 * (Math.BitIncrement(mu) - mu), sliverV = 8 * (Math.BitIncrement(mv) - mv);
                     allowance = Math.Max(allowance, error.Pointwise + error.SpeedU * sliverU + error.SpeedV * sliverV);
                     scale = Math.Max(scale, error.Scale + Math.Abs(offset));
                     // The range's sides, and the creases inside it, as curve items: a crease on the piece's far side only, so
@@ -274,7 +272,6 @@ internal static class ProvedBounds
         {
             return null;
         }
-        double overhang = period > 0 ? 0 : Math.Max(0, Math.Max(a1 - t1, t2 - a2));
         var items = new List<SearchItem>();
         var points = new List<double[]>();
         double allowance = 0, scale = 0;
@@ -308,7 +305,7 @@ internal static class ProvedBounds
                 int p = patch.Nu;
                 var error = ErrorOf(root, companion, 1 + 11 * p + 3 * p * root.HalvingsU + 4);
                 double m = Math.Max(Math.Abs(s0), Math.Abs(s1));
-                allowance = Math.Max(allowance, error.Pointwise + error.SpeedU * (8 * (Math.BitIncrement(m) - m) + overhang));
+                allowance = Math.Max(allowance, error.Pointwise + error.SpeedU * 8 * (Math.BitIncrement(m) - m));
                 scale = Math.Max(scale, error.Scale);
             }
         }
@@ -319,14 +316,13 @@ internal static class ProvedBounds
         return ProvedSearch.Run(items, points, context, allowance + 4 * Unit * scale);
     }
 
-    // The shifts, by whole periods, that lay the stored range [a1, a2] over [t1, t2]; for a non-periodic direction, none
-    // unless [t1, t2] lies within [a1, a2] to the parametric tolerance (null otherwise)
+    // The shifts, by whole periods, that lay the stored range [a1, a2] over [t1, t2]; for a non-periodic direction, none,
+    // its pieces continued over the range (null where they don't cover it, which the continuation rules out)
     private static List<double>? Windows(double t1, double t2, double a1, double a2, double period)
     {
-        double slack = 1e-9 * (Math.Abs(a1) + Math.Abs(a2) + 1);
         if (!(period > 0))
         {
-            return t1 >= a1 - slack && t2 <= a2 + slack ? [0] : null;
+            return t1 >= a1 && t2 <= a2 ? [0] : null;
         }
         // A range so many periods out that the shifts would round by more than the slivers allowed for is refused: the
         // caller keeps its pole hull
