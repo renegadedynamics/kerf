@@ -97,11 +97,14 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         int degree = alongU ? _geom.UDegree : _geom.VDegree;
         int count = alongU ? _geom.UPoleCount : _geom.VPoleCount;
         NCollection_Array1<double> knots = alongU ? _geom.InternalUKnots() : _geom.InternalVKnots();
-        double first = knots[knots.Lower()], last = knots[knots.Upper()];
+        // The surface's own bounds, the flat knots' [degree] and [pole count]: on unclamped knots (an end knot of multiplicity
+        // below degree + 1) they lie inside the first and last knots, and past them the surface is its end span continued
+        _geom.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        double first = alongU ? u1 : v1, last = alongU ? u2 : v2;
         double inFrom = periodic ? from : Math.Max(from, first), inTo = periodic ? to : Math.Min(to, last);
         if (inTo >= inFrom)
         {
-            // Never null: the range given is inside a non-periodic direction's knots
+            // Never null: the range given is inside a non-periodic direction's bounds
             PoleWindow window = PoleWindow.Of(knots, alongU ? _geom.InternalUMultiplicities() : _geom.InternalVMultiplicities(), degree,
                                               count, periodic, inFrom, inTo, pTol)!.Value;
             for (int i = window.First; i <= window.Last; i++)
