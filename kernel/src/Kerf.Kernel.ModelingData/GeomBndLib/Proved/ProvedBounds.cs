@@ -32,7 +32,9 @@ namespace Kerf.Engine.Geometry.Bounds.Computation;
 /// (the weighting, five roundings a blossom level as α is rounded too, two restrictions a direction at three a level, the
 /// halvings, the division by the weight). Pointwise, the error of x/w is then at most (max e_x + |x/w|·max e_w)/w_min,
 /// the Bernstein weights summing to one; the halvings' coefficients are convex combinations, so their companions stay
-/// within the roots' largest. Each restriction's ends are rounded fractions, and a non-periodic range may overhang its
+/// within the roots' largest. A restriction's 1 − s (BernsteinPatch's) is exact for s ≥ ½ (Sterbenz) and within a rounding
+/// of itself below, so it weighs the rounded fraction's complement as the three roundings a level allow; it is the fraction
+/// that is rounded, and with it where the piece is cut. Each restriction's ends are rounded fractions, and a non-periodic range may overhang its
 /// knots by the parametric tolerance: the slivers so missed are at most four units in the last place of the parameter at
 /// each end (and the overhang), crossed at most at the piece's speed, bounded from its derivative numerators as the sign
 /// test reads them (|S_u| ≤ max (|a_i| + margin·c_i)/w_min² over the unit range). Then 4·u·M for the hull's divisions and

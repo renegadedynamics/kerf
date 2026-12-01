@@ -367,7 +367,9 @@ with their ends). Making a `RegionBoundary` asserts coverage, and an empty one i
 pieces across its boundary refined by their hulls alone, never dropped for their derivatives. The face layer's region (PR
 2) gives the face's edges.
 
-**Tight.** Each side has an evaluated face point within ε = Confusion (1e-7) of its upper bound. Then the box grows by
+**Tight.** Each side has an evaluated face point within ε = Confusion (1e-7) of its upper bound. On an offset, a corner
+counts as an evaluated point only where its normal's rounding moves it by under ε/1000, so there "tight" means within
+about 1.001·ε of a point of the offset. Then the box grows by
 Confusion, as OCCT's searched boxes do (Q1).
 
 **When a side isn't tight.** A side that isn't closed to ε within the budget, or at the parameter-width floor, returns its
@@ -597,6 +599,14 @@ Each pull request lists what moved.
    normal ranges and regularity. Only the pieces not yet halved hold arrays. The core keeps an account of the bytes they
    hold, and the probe reports its peak.
 2. **The face layer and `Bounds`:**
+   - **A memory gate before the core is wired into `Bounds`:** allocation no more than 3× today's per face, and peak no
+     more than 5 MB per search. PR 1's probe measures 5.0 MB allocated a gallery face against today's 212 KB (24×), and
+     21.7 MB peak on one gallery search (43.8 MB at the exhausted degree-7 worst case). Options:
+     - `ArrayPool` for the split arrays;
+     - one scalar companion maximum per piece in place of full companion arrays;
+     - `SearchContext.Hold`'s tracked bytes as part of the budget, so a face past a cap falls back to its flagged hull.
+   - **The face layer builds its `RegionBoundary` itself,** from every edge of every wire, degenerate edges included. It
+     asserts that the walk closes (decision D), and callers can't pass a hand-built list.
    - **No full-budget search on a face whose boundary isn't covered.** Such a face takes the flagged pole-hull fallback,
      or a budget of about 256. PR 1's probe shows the uncovered path takes the whole budget and is never tight.
    - **PcurveSegments' UV boxes are grown by a rounding allowance** before the oracle proves "out" against them.

@@ -14,9 +14,11 @@ internal readonly record struct ProvedPiece(double U0, double U1, double V0, dou
 
 /// <summary>
 /// The Bézier pieces of B-splines and Béziers by blossoming, as <see cref="BezierPieces"/> works them (every distinct knot a
-/// break), each with its companion of sizes carried through the same steps: a blossom's level takes (1 − α)·d + α·d', so
-/// its companion takes |1 − α|·e + |α|·e', which on uneven knots, where α leaves [0, 1], grows past the poles' sizes as
-/// the rounding can. Null where the geometry is evaluated by another form.
+/// break), each with its companion of sizes carried through the same steps: a blossom's level takes β·d + α·d', with
+/// α = (t − u_i)/(u_j − u_i) and β = (u_j − t)/(u_j − u_i) each worked directly (so each is within three roundings of
+/// itself, near-coincident knots or not), and its companion takes |β|·e + |α|·e', which on uneven knots, where α leaves
+/// [0, 1], grows past the poles' sizes as the rounding can. Null where the geometry is evaluated by another form.
+/// BezierPieces itself takes 1 − α, which differs from β by rounding only; the proved bounds use these pieces alone.
 /// </summary>
 internal static class ProvedPieces
 {
@@ -232,12 +234,14 @@ internal static class ProvedPieces
             for (int i = k; i >= k - p + r; i--)
             {
                 double ui = u[i], uj = u[i + p + 1 - r];
-                double alpha = (t - ui) / (uj - ui);
-                double a = Math.Abs(1 - alpha), b = Math.Abs(alpha);
+                // Both weights worked directly, each to a few roundings of itself: 1 − α by subtraction would carry α's
+                // rounding as an absolute error, a large relative one where α is near 1 (near-coincident knots)
+                double alpha = (t - ui) / (uj - ui), beta = (uj - t) / (uj - ui);
+                double a = Math.Abs(beta), b = Math.Abs(alpha);
                 int row = (i - (k - p)) * stride;
                 for (int m = 0; m < stride; m++)
                 {
-                    d[row + m] = (1 - alpha) * d[row - stride + m] + alpha * d[row + m];
+                    d[row + m] = beta * d[row - stride + m] + alpha * d[row + m];
                     e[row + m] = a * e[row - stride + m] + b * e[row + m];
                 }
             }

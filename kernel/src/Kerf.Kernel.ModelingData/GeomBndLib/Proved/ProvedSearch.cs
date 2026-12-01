@@ -1011,12 +1011,18 @@ internal sealed class OffsetBounds
         {
             return double.PositiveInfinity;
         }
+        // W is the piece's rounded subdivision of its root's weights, where A_u and A_v are the root's numerators: positive
+        // weights halved at ½ are convex combinations of positive numbers, so each is within γ of itself, γ for the halvings'
+        // levels (fewer than the margin counts, so within _gamma); W_min and W_max are moved by that, and W's differences
+        // take their terms' sizes, their errors within _gamma of those
         BernsteinPatch w = _w;
         double wMin = w.Min(0), wMax = 0;
         foreach (double x in w.C)
         {
             wMax = Math.Max(wMax, x);
         }
+        wMin *= 1 - _gamma;
+        wMax *= 1 + _gamma;
         if (!(wMin > 0))
         {
             return double.PositiveInfinity;
@@ -1024,9 +1030,8 @@ internal sealed class OffsetBounds
         var wu = w.DerivativeU();
         var wv = w.DerivativeV();
         var absW = PatchPiece.Abs(w);
-        // W is the piece's own (exact): its differences round once, relative to themselves
-        var su = PatchPiece.Abs(wu);
-        var sv = PatchPiece.Abs(wv);
+        var su = PatchPiece.SizeOfDerivativeU(w);
+        var sv = PatchPiece.SizeOfDerivativeV(w);
         BernsteinPatch Scaled(BernsteinPatch p, double s) => new(p.Nu, p.Nv, p.Stride, [.. p.C.Select(c => c * s)]);
         // M = (A)_d·W − 2·A·W_e, its companion from A's companion: the derivative's terms' sizes times |W|, plus 2·companion·|W_e|
         var muu = PatchPiece.Subtract(_au.DerivativeU().Times(w), Scaled(_au.Times(wu), 2));

@@ -119,7 +119,9 @@ public class ProvedBoundsTests(ITestOutputHelper output)
 
     // The drops-off search's inner bounds, real points found by refining hulls alone, which the drops-on box must hold on
     // every side: a sliver a drop lost (a spike between grid points, too narrow for any sample) would show here
-    private static void HoldsDropsOff(ProvedBox on, Func<ProvedBudget, ProvedBox?> search, string what, int pieces = 3000)
+    // Whether the drops-off search closed (didn't run out of budget); where it did, its own gap must be under ClosedGap on
+    // every side, so a change that left its inner points far from the extremes (and the check vacuous) fails here
+    private static bool HoldsDropsOff(ProvedBox on, Func<ProvedBudget, ProvedBox?> search, string what, int pieces = 3000)
     {
         ProvedBox off = search(new ProvedBudget(MaxPieces: pieces, Drops: false))!;
         int d = on.Dimension;
@@ -128,7 +130,19 @@ public class ProvedBoundsTests(ITestOutputHelper output)
             Assert.True(on.Outer[k] <= off.Inner[k] + 1e-15, $"{what}: min {k} {on.Outer[k]} above the drops-off point {off.Inner[k]}");
             Assert.True(on.Outer[d + k] >= off.Inner[d + k] - 1e-15, $"{what}: max {k} {on.Outer[d + k]} below the drops-off point {off.Inner[d + k]}");
         }
+        if (off.Exhausted)
+        {
+            return false;
+        }
+        for (int side = 0; side < 2 * d; side++)
+        {
+            Assert.True(off.Gap(side) <= ClosedGap, $"{what}: the drops-off search closed with a gap of {off.Gap(side)} on side {side}");
+        }
+        return true;
     }
+
+    // The most a drops-off search that closed may leave between its outer and inner bounds (the review saw 3e-6 at most)
+    private const double ClosedGap = 1e-5;
 
     // Reference points no grid finds: the surface at every pair of knots and of Greville points (where a heavy pole pulls
     // it), laid over the range by whole periods, added to a grid's box
@@ -194,7 +208,7 @@ public class ProvedBoundsTests(ITestOutputHelper output)
     [Fact]
     public void A_sweep_of_spline_surfaces_is_held_and_tight()
     {
-        int cases = 0, loose = 0;
+        int cases = 0, loose = 0, closed = 0;
         double worstShort = double.NegativeInfinity, worstPast = 0, totalPieces = 0;
         foreach (bool periodic in new[] { false, true })
         {
@@ -220,7 +234,7 @@ public class ProvedBoundsTests(ITestOutputHelper output)
                                 Assert.True(box is not null, $"{what}: no box");
                                 var (shortBy, past) = Compare(box!, Seeded(Samples((u, v) => s.Value(u, v), u1, u2, v1, v2), s, u1, u2, v1, v2));
                                 Consistent(box!, what);
-                                HoldsDropsOff(box!, b => ProvedBounds.Surface(s, u1, u2, v1, v2, budget: b), what);
+                                closed += HoldsDropsOff(box!, b => ProvedBounds.Surface(s, u1, u2, v1, v2, budget: b), what) ? 1 : 0;
                                 Assert.True(!box!.IsTight || !box.Exhausted, $"{what}: tight on every side, yet said to have ended out of budget");
                                 Assert.True(shortBy <= 1e-12, $"{what}: short of its points by {shortBy}");
                                 // Far past the grid's points is a spike between them (a pole of weight 0.01 is reached only
@@ -242,7 +256,10 @@ public class ProvedBoundsTests(ITestOutputHelper output)
                 }
             }
         }
-        output.WriteLine($"{cases} boxes, {loose} not tight; most short {worstShort:G3}, most past the samples {worstPast:G3}; {totalPieces / cases:F0} pieces a box");
+        output.WriteLine($"{cases} boxes, {loose} not tight; most short {worstShort:G3}, most past the samples {worstPast:G3}; {totalPieces / cases:F0} pieces a box; "
+                         + $"{closed} drops-off searches closed");
+        // The check has power only where the drops-off search gets near the extremes: most must close
+        Assert.True(closed >= cases / 2, $"only {closed} of {cases} drops-off searches closed");
         Assert.Equal(0, loose);
     }
 
@@ -322,7 +339,7 @@ public class ProvedBoundsTests(ITestOutputHelper output)
             return new Point3D(s.X - r * 10 * u / n, s.Y, s.Z + r / n);
         }
         ProvedBox box = ProvedBounds.Surface(basis, 0.10, 0.18, 0, 1, offset: r)!;
-        HoldsDropsOff(box, bu => ProvedBounds.Surface(basis, 0.10, 0.18, 0, 1, offset: r, budget: bu), $"b {b} r {r}");
+        HoldsDropsOff(box, bu => ProvedBounds.Surface(basis, 0.10, 0.18, 0, 1, offset: r, budget: bu), $"b {b} r {r}", 20000);
         Assert.NotNull(box);
         var samples = Samples(At, 0.10, 0.18, 0, 1, 2000);
         var (shortBy, past) = Compare(box, samples);
@@ -348,7 +365,7 @@ public class ProvedBoundsTests(ITestOutputHelper output)
         BSplineSurface s = Surface(77, uPeriodic: true, 3, 1, 2, rational);
         var offset = new OffsetSurface(s, r);
         ProvedBox box = ProvedBounds.Surface(s, 0.4, 3.1, 0.2, 1.3, offset: r)!;
-        HoldsDropsOff(box, b => ProvedBounds.Surface(s, 0.4, 3.1, 0.2, 1.3, offset: r, budget: b), $"r {r}");
+        HoldsDropsOff(box, b => ProvedBounds.Surface(s, 0.4, 3.1, 0.2, 1.3, offset: r, budget: b), $"r {r}", 20000);
         var (shortBy, past) = Compare(box, Samples((u, v) => offset.Value(u, v), 0.4, 3.1, 0.2, 1.3));
         Consistent(box, $"r {r}");
         Reached(box, (u, v) => offset.Value(u, v), $"r {r}");
@@ -377,6 +394,7 @@ public class ProvedBoundsTests(ITestOutputHelper output)
             Assert.NotNull(box);
             var (shortBy, _) = Compare(box, Samples((u, v) => s.Value(u, v), u1, u2, v1, v2, 40));
             Consistent(box, $"width {width} scale {scale} shift {shift}");
+            HoldsDropsOff(box, b => ProvedBounds.Surface(s, u1, u2, v1, v2, budget: b), $"width {width} scale {scale} shift {shift}");
             Assert.True(shortBy <= 1e-12 * (1 + shift), $"width {width}, scale {scale}, shift {shift}: short by {shortBy}");
             output.WriteLine($"width {width}, scale {scale}, shift {shift}, rational {rational}: {box.Pieces} pieces, tight {box.IsTight}, allowance {box.Allowance:G3}");
         }
@@ -501,6 +519,7 @@ public class ProvedBoundsTests(ITestOutputHelper output)
         foreach (var (u1, u2) in new[] { (0.0, 1.0), (0.2, 0.9), (0.49, 0.51), (0.5, 0.7) })
         {
             ProvedBox box = ProvedBounds.Surface(arc, u1, u2, 0, 1)!;
+            HoldsDropsOff(box, b => ProvedBounds.Surface(arc, u1, u2, 0, 1, budget: b), $"ridge [{u1}, {u2}]");
             var (shortBy, _) = Compare(box, Samples((u, v) => arc.Value(u, v), u1, u2, 0, 1, 2000));
             Assert.True(shortBy <= 1e-12, $"[{u1}, {u2}]: short by {shortBy}");
             Assert.True(box.IsTight);
@@ -608,8 +627,50 @@ public class ProvedBoundsTests(ITestOutputHelper output)
         var (shortBy, _) = Compare(box, samples);
         Consistent(box, $"r {r}");
         Reached(box, (u, v) => offset.Value(u, v), $"r {r}");
+        HoldsDropsOff(box, b => ProvedBounds.Surface(basis, 0, 1, 0, 1, offset: r, budget: b), $"small angle r {r}", 20000);
         output.WriteLine($"r {r}: short {shortBy:G3}, {box.Pieces} pieces, tight {box.IsTight}, allowance {box.Allowance:G3}");
         Assert.True(shortBy <= 0, $"short by {shortBy}");
+    }
+
+    // Near-coincident knots (as STEP data has) with weights from 0.01 to 100: a blossom's α comes near 1, where 1 − α by
+    // subtraction loses its relative accuracy (the review of e78fb3337), so its weight is worked directly as β. The box holds
+    // its knots' and Greville points and the drops-off search's
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(1e-9)]
+    [InlineData(1e-12)]
+    public void Near_coincident_knots_with_extreme_weights_are_held(double gap)
+    {
+        var rng = new Random(13);
+        double[] uKnots = [0, 1, 1 + gap, 2, 3];
+        int[] uMults = [4, 1, 1, 1, 4];
+        int nu = uMults.Sum() - 4;
+        double[] vKnots = [0, 1];
+        int[] vMults = [3, 3];
+        var poles = new Point3D[nu * 3];
+        var weights = new double[nu * 3];
+        for (int i = 0; i < nu; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                poles[i * 3 + j] = new Point3D(i + rng.NextDouble(), j + rng.NextDouble(), 10 * (rng.NextDouble() - 0.5));
+                weights[i * 3 + j] = Weight(rng);
+            }
+        }
+        var s = new BSplineSurface(new Grid<Point3D>(poles, nu, 3), uKnots, vKnots, uMults, vMults, 3, 2, weights: new Grid<double>(weights, nu, 3));
+        var curve = new BSplineCurve3D([.. Enumerable.Range(0, nu).Select(i => poles[i * 3 + 1])], uKnots, uMults, 3,
+                                       weights: [.. Enumerable.Range(0, nu).Select(i => weights[i * 3 + 1])]);
+        ProvedBox box = ProvedBounds.Surface(s, 0, 3, 0, 1)!;
+        Assert.NotNull(box);
+        var (shortBy, _) = Compare(box, Seeded(Samples((u, v) => s.Value(u, v), 0, 3, 0, 1), s, 0, 3, 0, 1));
+        Assert.True(shortBy <= 0, $"short by {shortBy}");
+        Consistent(box, $"gap {gap}");
+        Reached(box, (u, v) => s.Value(u, v), $"gap {gap}");
+        HoldsDropsOff(box, b => ProvedBounds.Surface(s, 0, 3, 0, 1, budget: b), $"gap {gap}");
+        ProvedBox cbox = ProvedBounds.Curve(curve, 0, 3)!;
+        Assert.True(Compare(cbox, Samples((t, _) => curve.Value(t), 0, 3, 0, 0, 40000)).Short <= 0);
+        HoldsDropsOff(cbox, b => ProvedBounds.Curve(curve, 0, 3, b), $"curve gap {gap}");
+        output.WriteLine($"gap {gap}: surface {box.Pieces} pieces, tight {box.IsTight}, allowance {box.Allowance:G3}; curve tight {cbox.IsTight}");
     }
 
     private sealed class Disc(double cu, double cv, double r) : IUvRegion
