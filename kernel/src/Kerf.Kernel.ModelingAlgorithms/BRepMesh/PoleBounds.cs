@@ -179,8 +179,9 @@ internal sealed class PoleBounds
     private static Curve3D Plain(Curve3D curve) => curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
 
     /// <summary>
-    /// The parameters the bounds hold over, the poles' knots: outside them a B-spline is its end span's polynomial carried
-    /// on, which its poles don't bound. A direction the bounds don't depend on is unbounded.
+    /// The parameters of the poles' knots. Outside them a B-spline is its end span's polynomial carried on, which its poles
+    /// don't bound; the first and last patches are carried on with it there (decision 12501), so a box past these is
+    /// bounded too. A direction the bounds don't depend on is unbounded.
     /// </summary>
     public (double ULo, double UHi, double VLo, double VHi) Domain => _kind switch
     {
@@ -729,7 +730,9 @@ internal sealed class PoleBounds
                     }
                     else
                     {
-                        s = Patch(a, b, Math.Max(u0, _u[a]), Math.Min(u1, _u[a + 1]), Math.Max(v0, _v[b]), Math.Min(v1, _v[b + 1]), out r, fromAxis, hull);
+                        // The first and last patches carried on past the knots, as the spline is (decision 12501)
+                        s = Patch(a, b, a == 0 ? u0 : Math.Max(u0, _u[a]), a + 2 == _u.Length ? u1 : Math.Min(u1, _u[a + 1]),
+                                  b == 0 ? v0 : Math.Max(v0, _v[b]), b + 2 == _v.Length ? v1 : Math.Min(v1, _v[b + 1]), out r, fromAxis, hull);
                     }
 
                     rho = Math.Max(rho, r);
@@ -785,6 +788,15 @@ internal sealed class PoleBounds
                     (cx, cy, cz) = (cx + h[i, j, 0] / h[i, j, 3], cy + h[i, j, 1] / h[i, j, 3], cz + h[i, j, 2] / h[i, j, 3]);
                     least = Math.Min(least, h[i, j, 3]);
                 }
+            }
+
+            if (!(least > 0) || !double.IsFinite(cx + cy + cz))
+            {
+                // A patch carried on past the knots through a zero of its weight: nothing finite bounds it
+                hull?.Add(new Point3D(double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity));
+                hull?.Add(new Point3D(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity));
+                rho = double.PositiveInfinity;
+                return new Sizes(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity);
             }
 
             int count = (p + 1) * (q + 1);
@@ -883,22 +895,21 @@ internal sealed class PoleBounds
             double eu = (_u[a + 1] - _u[a]) * 0.01, ev = (_v[b + 1] - _v[b]) * 0.01;
             if (u1 - u0 == 0)
             {
-                (u0, u1) = (Math.Max(_u[a], u0 - eu), Math.Min(_u[a + 1], u1 + eu));
+                (u0, u1) = (a == 0 ? u0 - eu : Math.Max(_u[a], u0 - eu), a + 2 == _u.Length ? u1 + eu : Math.Min(_u[a + 1], u1 + eu));
             }
 
             if (v1 - v0 == 0)
             {
-                (v0, v1) = (Math.Max(_v[b], v0 - ev), Math.Min(_v[b + 1], v1 + ev));
+                (v0, v1) = (b == 0 ? v0 - ev : Math.Max(_v[b], v0 - ev), b + 2 == _v.Length ? v1 + ev : Math.Min(_v[b + 1], v1 + ev));
             }
 
             return Patch(a, b, u0, u1, v0, v1, out rho, fromAxis);
         }
 
-        // The net cut to [s0, s1] of its patch's [0, 1] along one direction (de Casteljau, twice)
+        // The net cut to [s0, s1] of its patch's [0, 1] along one direction (de Casteljau, twice); past [0, 1] for a first or
+        // last patch carried on past the knots, the construction's affine combinations continuing the polynomial
         private static void Cut(double[,,] h, double s0, double s1, bool alongU)
         {
-            s0 = Math.Clamp(s0, 0, 1);
-            s1 = Math.Clamp(s1, 0, 1);
             int degree = (alongU ? h.GetLength(0) : h.GetLength(1)) - 1, other = alongU ? h.GetLength(1) : h.GetLength(0);
             if (degree == 0)
             {
@@ -915,11 +926,21 @@ internal sealed class PoleBounds
                         row[i] = alongU ? h[i, o, c] : h[o, i, c];
                     }
 
-                    // The left part up to s1, then of that the right part from s0 / s1
-                    Left(row, s1);
-                    if (s1 > 0)
+                    if (s0 < 0)
                     {
-                        Right(row, s0 / s1);
+                        // The right part from s0, then of that the left part up to (s1 − s0) / (1 − s0): s0 / s1 would blow the
+                        // rounding up where s1 is small beside s0
+                        Right(row, s0);
+                        Left(row, (s1 - s0) / (1 - s0));
+                    }
+                    else
+                    {
+                        // The left part up to s1, then of that the right part from s0 / s1
+                        Left(row, s1);
+                        if (s1 > 0)
+                        {
+                            Right(row, s0 / s1);
+                        }
                     }
 
                     for (int i = 0; i <= degree; i++)
