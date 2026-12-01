@@ -288,17 +288,17 @@ public class ExternalStepProbe(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The boxes stage alone over every BREP and STEP file under the folders <c>KERF_BOX_SWEEP</c> names (separated by
+    /// The boxes stage alone over every BREP and STEP file under the folders <c>KERF_BOX_SWEEP_FOLDERS</c> names (separated by
     /// the path separator), one JSON line a file to <c>KERF_STEP_OUT</c>: each face's loose, optimal and proved boxes
     /// against a dense sample of it, as <see cref="Probe"/> takes them (decision 12501's sweep of the repository's fixtures).
     /// </summary>
     [Fact]
     public void BoxSweep()
     {
-        string? folders = Environment.GetEnvironmentVariable("KERF_BOX_SWEEP");
+        string? folders = Environment.GetEnvironmentVariable("KERF_BOX_SWEEP_FOLDERS");
         if (string.IsNullOrEmpty(folders))
         {
-            output.WriteLine("KERF_BOX_SWEEP=folder[:folder] runs the boxes over every BREP and STEP file in them (KERF_STEP_OUT=results.jsonl)");
+            output.WriteLine("KERF_BOX_SWEEP_FOLDERS=folder[:folder] runs the boxes over every BREP and STEP file in them (KERF_STEP_OUT=results.jsonl)");
             return;
         }
         _out = Environment.GetEnvironmentVariable("KERF_STEP_OUT") ?? Path.Combine(Path.GetTempPath(), "kerf-box-sweep.jsonl");
