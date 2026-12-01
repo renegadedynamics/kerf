@@ -542,10 +542,11 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         Surface surface = revolved
             ? new RevolutionSurface(curve, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)))
             : new ExtrusionSurface(curve, new Direction3D(0.3, 0.2, 1));
-        // The curve's direction: v of a revolution, u of an extrusion; the corner past its start
+        // The curve's direction: v of a revolution, u of an extrusion; the corner past its start, where the curve, climbing in z,
+        // is lowest
         (double U, double V)[] corners = revolved
             ? [(0.3, 0.9), (2.0, 0.9), (2.0, 3), (0.3, 3), (1.1, -overhang)]
-            : [(0.9, 0), (3, 0), (3, 2), (0.9, 2), (-overhang, 1)];
+            : [(-overhang, 0), (3, 0), (3, 2), (0.9, 2)];
         Face face = FaceThrough(surface, corners);
         var boundary = new List<Point3D>();
         foreach (Edge edge in face.AllEdges())
