@@ -165,19 +165,21 @@ internal static class WireFillet
     }
 
     /// <summary>
-    /// The edge at the corner whose far end the fillet's arc runs past, and by how much: from the corner to the arc's end
-    /// nearer that far end, against the corner to the far end, straight, which along a line is along it. Null where the arc
-    /// ends short of both.
+    /// The edge at the corner whose far end the fillet's arc runs past, and by how much: from the corner along the edge's
+    /// own curve to the arc's end on it, against the edge's length (the kernel's <c>LengthAlong</c>, the measure its 2D
+    /// fillet and chamfer use, kernel decision 12304, round 6). Round 5 measured the straight line, which on an arc edge
+    /// falls short of the arc and past half a turn isn't monotone. Null where the arc ends short on both.
     /// </summary>
     private static (Edge Edge, double Excess)? Overrun(Corner corner, Solution solution)
     {
-        var at = corner.Vertex.Point;
         foreach (var edge in corner.ConnectedEdges)
         {
-            if (edge.Vertices().FirstOrDefault(v => !v.IsSame(corner.Vertex)) is not { IsEmpty: false } far)
+            if (IsClosedEdge(edge))
                 continue;
-            var end = solution.FilletEdge.Vertices().OrderByDistanceTo(far.Point)[0].Point;
-            var excess = at.DistanceTo(end) - at.DistanceTo(far.Point);
+            var end = solution.FilletEdge.Vertices().OrderByDistanceTo(edge)[0].Point;
+            if (Kerf.Measurement.MeasureOperations.LengthAlong(edge, corner.Vertex, end) is not { } along)
+                continue;
+            var excess = along - edge.Length;
             if (excess > Constants.Tolerance * 1e-3)
                 return (edge, excess);
         }
