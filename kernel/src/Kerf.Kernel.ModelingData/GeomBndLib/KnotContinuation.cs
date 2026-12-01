@@ -122,6 +122,93 @@ internal static class KnotContinuation
                || (surface is RevolutionSurface or ExtrusionSurface && ((SweptSurface)surface).BasisCurve is BSplineCurve3D or BezierCurve3D);
     }
 
+    /// <summary>
+    /// How many units in the last place of the range's size an overhang may be and still be the parameter's own rounding
+    /// (decision 12503). A BREP or STEP file writes a range's ends with 15 to 17 significant digits: at 17 a written knot
+    /// reads back to the bit, at 15 it is within half a unit of its fifteenth digit, 5e-15 of its size, which is at most 45
+    /// units in the last place (one is at least 1.1e-16 of the size). 64 is the power of two above that.
+    /// </summary>
+    public const int RoundingUlps = 64;
+
+    /// <summary>
+    /// Whether a loose box may take an overhang past a knot as on the knot, bit for bit as OCCT does (decision 12503): only
+    /// where both are proved. (a) The overhang is within the parameter's own rounding, <see cref="RoundingUlps"/> units in
+    /// the last place of the larger of the knot and the range's far end: a range written to a file and read back, not a
+    /// face that reaches past its knots. (b) The sliver can't reach outside what the box's growth already covers: every
+    /// pole of its continuation (whose hull holds it) lies within half the growth of the box of the part inside the knots,
+    /// unenlarged. (b) is the derivative bound times the overhang, read from the sliver's poles directly: their distance
+    /// from the end's poles is at most the overhang times the end span's speed bound, rational weights included. Where
+    /// either fails the box takes the continuation, so a box is never short: past the growth by a sliver of rounding, as
+    /// OCCT's is, only where the growth is proved to hold it.
+    /// </summary>
+    /// <param name="knot">The knot the range passes.</param>
+    /// <param name="far">The range's other end, for the size its rounding is relative to.</param>
+    /// <param name="overhang">How far past the knot the range reaches (positive).</param>
+    /// <param name="inside">The box of the part inside the knots, before it is grown.</param>
+    /// <param name="sliver">The continuation's poles over the overhang.</param>
+    /// <param name="growth">What the box is grown by afterwards (a shape's tolerance, at least Confusion; 0 proves nothing).</param>
+    public static bool OnTheKnot(double knot, double far, double overhang, in Box inside, IEnumerable<Point3D> sliver, double growth)
+    {
+        if (!WithinRounding(knot, far, overhang) || !(growth > 0) || inside.IsVoid || inside.IsWhole)
+        {
+            return false;
+        }
+        inside.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        double half = growth / 2;
+        foreach (Point3D p in sliver)
+        {
+            if (!(p.X >= x0 - half && p.X <= x1 + half && p.Y >= y0 - half && p.Y <= y1 + half && p.Z >= z0 - half && p.Z <= z1 + half))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>As the 3D <c>OnTheKnot</c>, in 2D.</summary>
+    public static bool OnTheKnot(double knot, double far, double overhang, in Box2d inside, IEnumerable<Point2D> sliver, double growth)
+    {
+        if (!WithinRounding(knot, far, overhang) || !(growth > 0) || inside.IsVoid || inside.IsWhole)
+        {
+            return false;
+        }
+        inside.Get(out double x0, out double y0, out double x1, out double y1);
+        double half = growth / 2;
+        foreach (Point2D p in sliver)
+        {
+            if (!(p.X >= x0 - half && p.X <= x1 + half && p.Y >= y0 - half && p.Y <= y1 + half))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// A 2D curve's range with each end that passes a non-periodic B-spline's or Bézier's knots by no more than condition
+    /// (a)'s rounding moved onto the knot; the range as it is otherwise (decision 12503).
+    /// </summary>
+    public static (double T1, double T2) RoundedOntoKnots(Curve2D curve, double t1, double t2)
+    {
+        while (curve is TrimmedCurve2D trimmed)
+        {
+            curve = trimmed.BasisCurve;
+        }
+        if (curve is not (BSplineCurve2D or BezierCurve2D) || curve.IsPeriodic)
+        {
+            return (t1, t2);
+        }
+        double first = curve.FirstParameter, last = curve.LastParameter;
+        return (t1 < first && WithinRounding(first, t2, first - t1) ? first : t1, t2 > last && WithinRounding(last, t1, t2 - last) ? last : t2);
+    }
+
+    // Condition (a) of OnTheKnot: the overhang within RoundingUlps units in the last place of the range's size
+    private static bool WithinRounding(double knot, double far, double overhang)
+    {
+        double size = Math.Max(Math.Abs(knot), Math.Abs(far));
+        return overhang > 0 && double.IsFinite(size) && overhang <= RoundingUlps * (Math.BitIncrement(size) - size);
+    }
+
     /// <summary>The flat knots of a Bézier of <paramref name="degree"/>: one span, [0, 1].</summary>
     public static double[] BezierKnots(int degree)
     {
@@ -134,16 +221,18 @@ internal static class KnotContinuation
     }
 
     /// <summary>
-    /// Adds to <paramref name="box"/> the continuation of a non-periodic curve past its knots over
-    /// [<paramref name="from"/>, <paramref name="to"/>]: false (the box untouched) where a continued weight isn't positive,
-    /// whose hull proves nothing. <paramref name="pole"/> gives pole i (from 0) and its weight.
+    /// The poles of each end's continuation of a non-periodic curve past its knots over [<paramref name="from"/>,
+    /// <paramref name="to"/>], with the end's overhang; null where a continued weight isn't positive, whose hull proves
+    /// nothing. <paramref name="pole"/> gives pole i (from 0) and its weight.
     /// </summary>
-    public static bool AddCurve(ref Box box, int degree, IReadOnlyList<double> flat, int poleCount, Func<int, (Point3D P, double W)> pole,
-                                double from, double to)
+    public static List<(Overhang Part, List<Point3D> Poles)>? CurvePoles(int degree, IReadOnlyList<double> flat, int poleCount,
+                                                                        Func<int, (Point3D P, double W)> pole, double from, double to)
     {
+        var ends = new List<(Overhang, List<Point3D>)>();
         foreach (Overhang part in Of(degree, flat, poleCount, from, to))
         {
             double[,] m = Weights(degree, flat, part);
+            var poles = new List<Point3D>(degree + 1);
             for (int i = 0; i <= degree; i++)
             {
                 double x = 0, y = 0, z = 0, w = 0;
@@ -155,21 +244,24 @@ internal static class KnotContinuation
                 }
                 if (!(w > 0) || !double.IsFinite(x + y + z + w))
                 {
-                    return false;
+                    return null;
                 }
-                box.Add(new Point3D(x / w, y / w, z / w));
+                poles.Add(new Point3D(x / w, y / w, z / w));
             }
+            ends.Add((part, poles));
         }
-        return true;
+        return ends;
     }
 
-    /// <summary>As the 3D AddCurve, in 2D.</summary>
-    public static bool AddCurve(ref Box2d box, int degree, IReadOnlyList<double> flat, int poleCount, Func<int, (Point2D P, double W)> pole,
-                                double from, double to)
+    /// <summary>As the 3D <c>CurvePoles</c>, in 2D.</summary>
+    public static List<(Overhang Part, List<Point2D> Poles)>? CurvePoles(int degree, IReadOnlyList<double> flat, int poleCount,
+                                                                        Func<int, (Point2D P, double W)> pole, double from, double to)
     {
+        var ends = new List<(Overhang, List<Point2D>)>();
         foreach (Overhang part in Of(degree, flat, poleCount, from, to))
         {
             double[,] m = Weights(degree, flat, part);
+            var poles = new List<Point2D>(degree + 1);
             for (int i = 0; i <= degree; i++)
             {
                 double x = 0, y = 0, w = 0;
@@ -181,11 +273,12 @@ internal static class KnotContinuation
                 }
                 if (!(w > 0) || !double.IsFinite(x + y + w))
                 {
-                    return false;
+                    return null;
                 }
-                box.Add(new Point2D(x / w, y / w));
+                poles.Add(new Point2D(x / w, y / w));
             }
+            ends.Add((part, poles));
         }
-        return true;
+        return ends;
     }
 }

@@ -37,8 +37,12 @@ internal sealed class BezierCurveBounds : CurveBounds.ICurveEvaluator
             // bounded as before, each end's continuation by its own poles. OCCT samples the range, then clips the box to
             // the curve's poles, which don't hold the continuation
             BezierCurve3D g = _geom;
-            return BSplineCurveBounds.PastTheKnots(u1, u2, tol, 0, 1, (a, b) => Box(a, b, tol), g.Degree, KnotContinuation.BezierKnots(g.Degree),
-                                                   g.Degree + 1, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1));
+            if (BSplineCurveBounds.PastTheKnots(u1, u2, tol, 0, 1, (a, b) => Box(a, b, 0), g.Degree, KnotContinuation.BezierKnots(g.Degree),
+                                                   g.Degree + 1, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1)) is { } past)
+            {
+                return past;
+            }
+            // Every overhang on its knot (decision 12503): bounded as OCCT bounds the range, below
         }
 
         const double weakness = 1.5;

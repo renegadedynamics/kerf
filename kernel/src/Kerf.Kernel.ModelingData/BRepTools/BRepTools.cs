@@ -52,16 +52,21 @@ internal static partial class BrepTools
     /// <summary>
     /// The UV bounds of the face as its pcurves reach, for the boxes (decision 12501): as <see cref="UVBounds(in Face, out
     /// double, out double, out double, out double)"/>, but on a B-spline or Bézier surface a pcurve reaching past the knots
-    /// isn't clipped back to them, as the face there is the surface continued, which the boxes bound.
+    /// isn't clipped back to them, as the face there is the surface continued, which the boxes bound. With
+    /// <paramref name="roundingOnKnot"/>, a pcurve whose own range passes its knots by no more than its parameter's
+    /// rounding (<see cref="Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundingUlps"/>) is read over the part
+    /// inside them, as OCCT reads it: what a range written to a file reaches, for a caller that proves the sliver so left
+    /// out within its box's growth (decision 12503).
     /// </summary>
-    internal static void ReachedUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax)
+    internal static void ReachedUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax,
+                                         bool roundingOnKnot = false)
     {
         Face f = ff;
         f.Orient(Forward);
         Box2d box = new Box2d();
         for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
         {
-            AddUVBounds(f, ShapeCasts.Edge(ex.Current()), ref box, reached: true);
+            AddUVBounds(f, ShapeCasts.Edge(ex.Current()), ref box, reached: true, roundingOnKnot);
         }
         if (box.IsVoid)
         {
@@ -71,21 +76,25 @@ internal static partial class BrepTools
         box.Get(out uMin, out vMin, out uMax, out vMax);
     }
 
-    // A pcurve's proved box over [t1, t2] (u min, v min, u max, v max), where it is a B-spline or Bézier (trimmed or not);
-    // null for any other kind, whose box from Add2dCurve is already its own, or where the proof is refused
-    private static double[]? PcurveReach(Curve2D c, double t1, double t2)
+    // A pcurve's proved box over [t1, t2] (u min, v min, u max, v max), then the rounding allowance it was grown by, where it
+    // is a B-spline or Bézier (trimmed or not); null for any other kind, whose box from Add2dCurve is already its own, or
+    // where the proof is refused
+    private static double[]? PcurveReach(Curve2D c, double t1, double t2, double scale)
     {
+        // Refined to a few units in the last place of the surface's parameters, not the default ε (Confusion), so a pcurve
+        // that touches a bound isn't read past it by the search's slack (decision 12503)
+        var budget = new global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBudget(Epsilon: 4 * (Math.BitIncrement(scale) - scale));
         while (c is TrimmedCurve2D trimmed)
         {
             c = trimmed.BasisCurve;
         }
         var box = c switch
         {
-            BSplineCurve2D spline => global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBounds.Curve(spline, t1, t2),
-            BezierCurve2D bezier => global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBounds.Curve(bezier, t1, t2),
+            BSplineCurve2D spline => global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBounds.Curve(spline, t1, t2, budget),
+            BezierCurve2D bezier => global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBounds.Curve(bezier, t1, t2, budget),
             _ => null,
         };
-        return box?.Outer;
+        return box is null ? null : [.. box.Outer, box.Allowance];
     }
 
     /// <summary>The UV bounds of the wire on the face (zeros if it has none).</summary>
@@ -177,10 +186,11 @@ internal static partial class BrepTools
     /// Adds the UV bounds of the edge's pcurve on the face to <paramref name="aB"/>, clipped to the surface's bounds in
     /// a non-periodic direction.
     /// </summary>
-    public static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB) => AddUVBounds(aF, aE, ref aB, reached: false);
+    public static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB) => AddUVBounds(aF, aE, ref aB, reached: false, false);
 
-    // As the public overload; reached: a spline surface's pcurve past its knots is kept as it reaches (ReachedUVBounds)
-    private static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB, bool reached)
+    // As the public overload; reached: a spline surface's pcurve past its knots is kept as it reaches (ReachedUVBounds), and
+    // roundingOnKnot: a pcurve's own range past its knots within its rounding read over the part inside them
+    private static void AddUVBounds(in Face aF, in Edge aE, ref Box2d aB, bool reached, bool roundingOnKnot)
     {
         double xmin = 0.0, ymin = 0.0, xmax = 0.0, ymax = 0.0;
         double umin, umax, vmin, vmax;
@@ -190,6 +200,10 @@ internal static partial class BrepTools
         if (c2D is null)
         {
             return;
+        }
+        if (roundingOnKnot)
+        {
+            (t1, t2) = global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundedOntoKnots(c2D, t1, t2);
         }
 
         //
@@ -215,7 +229,11 @@ internal static partial class BrepTools
         // bound clips it as before
         bool continued = reached && global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.Continues(s);
         double[]? reach = null;
-        double[] Reach() => reach ??= PcurveReach(c2D, t1, t2) ?? [xmin, ymin, xmax, ymax];
+        double[] Reach() => reach ??= PcurveReach(c2D, t1, t2, Math.Max(Math.Max(Math.Abs(umin), Math.Abs(umax)), Math.Max(Math.Abs(vmin), Math.Abs(vmax)))) ?? [xmin, ymin, xmax, ymax, 0];
+        // Past a bound only where the reach passes it by more than the proof's own rounding allowance: a pcurve that only
+        // touches a bound is clipped to it as before, not read past it by its proof's growth (decision 12503)
+        bool Below(int side, double bound) => continued && Reach()[side] + Reach()[4] < bound;
+        bool Above(int side, double bound) => continued && Reach()[side] - Reach()[4] > bound;
 
         //
         if (!s.IsUPeriodic)
@@ -293,12 +311,12 @@ internal static partial class BrepTools
             {
                 if ((xmin < umin) && (umin < xmax))
                 {
-                    xmin = continued && Reach()[0] < umin ? Reach()[0] : umin;
+                    xmin = Below(0, umin) ? Reach()[0] : umin;
                 }
 
                 if ((xmin < umax) && (umax < xmax))
                 {
-                    xmax = continued && Reach()[2] > umax ? Reach()[2] : umax;
+                    xmax = Above(2, umax) ? Reach()[2] : umax;
                 }
             }
         }
@@ -378,12 +396,12 @@ internal static partial class BrepTools
             {
                 if ((ymin < vmin) && (vmin < ymax))
                 {
-                    ymin = continued && Reach()[1] < vmin ? Reach()[1] : vmin;
+                    ymin = Below(1, vmin) ? Reach()[1] : vmin;
                 }
 
                 if ((ymin < vmax) && (vmax < ymax))
                 {
-                    ymax = continued && Reach()[3] > vmax ? Reach()[3] : vmax;
+                    ymax = Above(3, vmax) ? Reach()[3] : vmax;
                 }
             }
         }

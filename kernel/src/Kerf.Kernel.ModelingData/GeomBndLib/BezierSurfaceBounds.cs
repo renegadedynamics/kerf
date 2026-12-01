@@ -48,10 +48,29 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
     {
         Box box = new();
         double pTol = global::Kerf.Engine.Foundation.Precision.Parametric(global::Kerf.Engine.Foundation.Precision.Confusion());
+        _geom.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+
+        // Kerf (decision 12503): an overhang past [0, 1] proved to be rounding that the box's growth holds is taken as on
+        // the edge of [0, 1], as OCCT takes it; any other is the surface continued, below
+        if (uMin < u1 || uMax > u2 || vMin < v1 || vMax > v2)
+        {
+            double cu0 = Math.Max(uMin, u1), cu1 = Math.Min(uMax, u2), cv0 = Math.Max(vMin, v1), cv1 = Math.Min(vMax, v2);
+            if (cu1 >= cu0 && cv1 >= cv0 && SubPatchPoles(cu0, cu1, cv0, cv1) is { } inner)
+            {
+                Box inside = new();
+                inner.ForEach(p => inside.Add(p));
+                bool OnTheKnot(double knot, double far, double overhang, double a, double b, double c, double d) =>
+                    !(overhang > 0) || (SubPatchPoles(a, b, c, d) is { } sliver && KnotContinuation.OnTheKnot(knot, far, overhang, inside, sliver, tol));
+                if (OnTheKnot(u1, uMax, u1 - uMin, uMin, u1, vMin, vMax) && OnTheKnot(u2, uMin, uMax - u2, u2, uMax, vMin, vMax)
+                    && OnTheKnot(v1, vMax, v1 - vMin, uMin, uMax, vMin, v1) && OnTheKnot(v2, vMin, vMax - v2, uMin, uMax, v2, vMax))
+                {
+                    (uMin, uMax, vMin, vMax) = (cu0, cu1, cv0, cv1);
+                }
+            }
+        }
 
         // Check if the parameters match the full surface bounds. Kerf (decision 12501): only from inside them, as a range
         // past them reaches the surface's continuation, which the poles don't hold
-        _geom.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         if (uMin >= u1 && vMin >= v1 && uMax <= u2 && vMax <= v2
             && uMin - u1 <= pTol && vMin - v1 <= pTol && u2 - uMax <= pTol && v2 - vMax <= pTol)
         {
@@ -77,6 +96,19 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
     // the weights stay positive and the hull holds the patch); null where a weight comes out not positive
     private Box? SubPatchHull(double uMin, double uMax, double vMin, double vMax, double tol)
     {
+        if (SubPatchPoles(uMin, uMax, vMin, vMax) is not { } points)
+        {
+            return null;
+        }
+        Box box = new();
+        points.ForEach(p => box.Add(p));
+        box.Enlarge(tol);
+        return box;
+    }
+
+    // The poles of the patch [uMin, uMax] × [vMin, vMax], as SubPatchHull takes them; null where a weight isn't positive
+    private List<Point3D>? SubPatchPoles(double uMin, double uMax, double vMin, double vMax)
+    {
         NCollection_Array2<Point3D> poles = _geom.InternalPoles();
         NCollection_Array2<double>? weights = _geom.IsURational || _geom.IsVRational ? _geom.InternalWeightsArray() : null;
         int nu = poles.ColLength(), nv = poles.RowLength();
@@ -100,7 +132,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         {
             Cut(line, nv, vMin, vMax, (k, c) => net[i, k, c], (k, c, x) => net[i, k, c] = x);
         }
-        Box box = new();
+        var points = new List<Point3D>(nu * nv);
         for (int i = 0; i < nu; i++)
         {
             for (int j = 0; j < nv; j++)
@@ -110,11 +142,10 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 {
                     return null;
                 }
-                box.Add(new Point3D(net[i, j, 0] / w, net[i, j, 1] / w, net[i, j, 2] / w));
+                points.Add(new Point3D(net[i, j, 0] / w, net[i, j, 1] / w, net[i, j, 2] / w));
             }
         }
-        box.Enlarge(tol);
-        return box;
+        return points;
     }
 
     // Replaces a Bézier polygon of n weighted points over [0, 1] with that of its piece over [a, b]: for 0 ≤ a, the first

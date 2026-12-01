@@ -48,6 +48,8 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         List<Row> vRows = Rows(alongU: false, vMin, vMax, pTol);
         NCollection_Array2<Point3D> poles = _geom.InternalPoles();
         bool rational = _geom.IsURational || _geom.IsVRational;
+        // The poles of the part inside the knots, then each continuation's, by its end (Row.End: 0 inside, 1 low, 2 high)
+        var sliver = new List<Point3D>[4];
         foreach (Row ur in uRows)
         {
             foreach (Row vr in vRows)
@@ -77,16 +79,72 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                     box.SetWhole();
                     return box;
                 }
-                box.Add(new Point3D(x / w, y / w, z / w));
+                var pole = new Point3D(x / w, y / w, z / w);
+                // A corner's pole belongs to both its ends' slivers
+                if (ur.End != 0)
+                {
+                    (sliver[ur.End - 1] ??= []).Add(pole);
+                }
+                if (vr.End != 0)
+                {
+                    (sliver[vr.End + 1] ??= []).Add(pole);
+                }
+            }
+        }
+        // Each overhang on its knot where it is proved rounding that the box's growth holds (decision 12503), so a face read
+        // from a file is bounded bit for bit as OCCT bounds it; otherwise its continuation's poles are in the box
+        _geom.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
+        (double Knot, double Far, double Overhang)[] ends =
+        [
+            (a1, uMax, a1 - uMin), (a2, uMin, uMax - a2), (b1, vMax, b1 - vMin), (b2, vMin, vMax - b2),
+        ];
+        Box inside = box;
+        bool[] kept = new bool[4];
+        for (int e = 0; e < 4; e++)
+        {
+            kept[e] = sliver[e] is { } slice && !KnotContinuation.OnTheKnot(ends[e].Knot, ends[e].Far, ends[e].Overhang, inside, slice, tol);
+        }
+        foreach (Row ur in uRows)
+        {
+            foreach (Row vr in vRows)
+            {
+                if (ur.End == 0 && vr.End == 0)
+                {
+                    continue;
+                }
+                // A corner of a kept end and one on its knot is in the kept end's sliver, so kept
+                if ((ur.End != 0 && kept[ur.End - 1]) || (vr.End != 0 && kept[vr.End + 1]))
+                {
+                    box.Add(Continued(ur, vr, poles, rational));
+                }
             }
         }
         box.Enlarge(tol);
         return box;
     }
 
+    // The pole of the bounding net at a pair of rows, one of them at least a continuation's
+    private Point3D Continued(Row ur, Row vr, NCollection_Array2<Point3D> poles, bool rational)
+    {
+        double x = 0, y = 0, z = 0, w = 0;
+        for (int a = 0; a < ur.Count; a++)
+        {
+            double cu = ur.Weights is null ? 1 : ur.Weights[a];
+            for (int b = 0; b < vr.Count; b++)
+            {
+                double c = cu * (vr.Weights is null ? 1 : vr.Weights[b]);
+                int i = ur.First + a, j = vr.First + b;
+                double pw = rational ? _geom.Weight(i, j) : 1;
+                Point3D p = poles[i, j];
+                (x, y, z, w) = (x + c * pw * p.X, y + c * pw * p.Y, z + c * pw * p.Z, w + c * pw);
+            }
+        }
+        return new Point3D(x / w, y / w, z / w);
+    }
+
     // A pole of one direction's bounding net: a pole of the surface (Weights null, Count 1), or a pole of a continuation past
-    // the knots, Weights giving the combination of Count poles from First
-    private readonly record struct Row(int First, int Count, double[]? Weights);
+    // the knots, Weights giving the combination of Count poles from First, End saying which (1 the low end, 2 the high)
+    private readonly record struct Row(int First, int Count, double[]? Weights, int End = 0);
 
     // The bounding net's poles of one direction over [from, to]: the poles acting over its part inside the knots, by
     // PoleWindow (wrapped round a periodic direction), and, past a non-periodic direction's knots, each end's continuation
@@ -126,7 +184,7 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                         weights[r] = m[i, r];
                     }
                     // Flat knot index Span holds poles Span − degree to Span, counted from 0; the surface's from 1
-                    rows.Add(new Row(part.Span - degree + 1, degree + 1, weights));
+                    rows.Add(new Row(part.Span - degree + 1, degree + 1, weights, part.A < first ? 1 : 2));
                 }
             }
         }

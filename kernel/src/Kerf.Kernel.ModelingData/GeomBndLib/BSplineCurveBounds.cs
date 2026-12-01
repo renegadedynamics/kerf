@@ -37,8 +37,12 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
             // inside them bounded as before, each end's continuation by its own poles. OCCT clamps the range to the knots,
             // dropping the part past them, and clips the box to the whole curve's poles, which don't hold it
             BSplineCurve3D g = _geom;
-            return PastTheKnots(u1, u2, tol, g.FirstParameter, g.LastParameter, (a, b) => Box(a, b, tol), g.Degree, g.KnotSequence,
-                                g.PoleCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1));
+            if (PastTheKnots(u1, u2, tol, g.FirstParameter, g.LastParameter, (a, b) => Box(a, b, 0), g.Degree, g.KnotSequence,
+                                g.PoleCount, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1)) is { } past)
+            {
+                return past;
+            }
+            // Every overhang on its knot (decision 12503): bounded as OCCT bounds the range, below
         }
 
         const double weakness = 1.5;
@@ -123,24 +127,38 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
     }
 
     /// <summary>
-    /// The box of [<paramref name="u1"/>, <paramref name="u2"/>] past a non-periodic curve's knots [first, last] (decision
-    /// 12501): <paramref name="inside"/>'s box of the part inside them, if any, and the continuation's poles grown by
-    /// <paramref name="tol"/>; the whole space where a continued weight isn't positive.
+    /// The box of [<paramref name="u1"/>, <paramref name="u2"/>] past a non-periodic curve's knots [first, last] (decisions
+    /// 12501 and 12503): <paramref name="inside"/>'s box of the part inside them, ungrown, with each end's continuation
+    /// poles, grown by <paramref name="tol"/>; the whole space where a continued weight isn't positive; null where every
+    /// overhang is proved on its knot (<see cref="KnotContinuation.OnTheKnot(double, double, double, in Box, IEnumerable{Point3D}, double)"/>),
+    /// for the caller to bound the range as OCCT does.
     /// </summary>
-    internal static Box PastTheKnots(double u1, double u2, double tol, double first, double last, Func<double, double, Box> inside, int degree,
-                                     IReadOnlyList<double> flat, int poleCount, Func<int, (Point3D, double)> pole)
+    internal static Box? PastTheKnots(double u1, double u2, double tol, double first, double last, Func<double, double, Box> inside,
+                                       int degree, IReadOnlyList<double> flat, int poleCount, Func<int, (Point3D, double)> pole)
     {
         Box box = u2 > first && u1 < last ? inside(Math.Max(u1, first), Math.Min(u2, last)) : new Box();
-        Box past = new();
-        if (!KnotContinuation.AddCurve(ref past, degree, flat, poleCount, pole, u1, u2))
+        if (KnotContinuation.CurvePoles(degree, flat, poleCount, pole, u1, u2) is not { } ends)
         {
             box.SetWhole();
             return box;
         }
-        past.Enlarge(tol);
-        box.Add(past);
+        // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 12503)
+        if (ends.TrueForAll(e => KnotContinuation.OnTheKnot(e.Part.A < first ? first : last, e.Part.A < first ? u2 : u1,
+                                                            e.Part.A < first ? first - u1 : u2 - last, box, e.Poles, tol)))
+        {
+            return null;
+        }
+        foreach (var (_, poles) in ends)
+        {
+            foreach (Point3D p in poles)
+            {
+                box.Add(p);
+            }
+        }
+        box.Enlarge(tol);
         return box;
     }
+
 
     /// <summary>Compute precise bounding box using numerical optimization.</summary>
     public Box BoxOptimal(double u1, double u2, double tol)

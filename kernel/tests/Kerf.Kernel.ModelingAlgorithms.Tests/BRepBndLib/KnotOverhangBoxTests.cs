@@ -360,6 +360,99 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
                     $"The pole bounds ({sizes.U:G4}, {sizes.V:G4}) fall short of the derivatives ({su:G4}, {sv:G4}) past the knots");
     }
 
+    private static string Bits(in Box box)
+    {
+        box.Get(out double a, out double b, out double c, out double d, out double e, out double f);
+        return string.Join(' ', new[] { a, b, c, d, e, f }.Select(x => BitConverter.DoubleToInt64Bits(x).ToString("x16", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>
+    /// Decision 12503: an overhang that is the parameter's own rounding, which the box's growth is proved to hold, is on the
+    /// knot, so a shape read from a file has the loose box OCCT gives it, bit for bit, as on c4c449c4b. OCCT's bug26077_1 (a
+    /// sphere converted to NURBS, its pole edges' pcurves written [0, 6.28318530717959] on knots to 6.283185307179586).
+    /// </summary>
+    [Fact]
+    public void A_rounding_overhang_the_growth_holds_is_bounded_as_OCCT_does()
+    {
+        var c = BOPAlgo_CheckNativeTests.Cases.Value.Single(x => x.Id == 17);
+        var (sphere, _) = BOPAlgo_CheckNativeTests.Arguments(c);
+        var box = new Box();
+        Kerf.Engine.Measurement.Bounds.Add(sphere, ref box, false);
+        Assert.Equal("c034000001ad7f29 c031520cd2e4af16 c0240000035afe53 40240000035afe53 4031520cd2e4af13 40240000035afe53", Bits(box));
+
+    }
+
+    // A cubic along x from 0, its first span's speed at 0 three times the first pole's step
+    private static BSplineCurve3D Steep(double step) =>
+        new([new Point3D(0, 0, 0), new Point3D(step, 1, 0), new Point3D(2 * step, 2, 0), new Point3D(3 * step, 0, 0)], [0, 1], [4, 4], 3);
+
+    // The curve's poles and the same a unit above, as a ruled surface's
+    private static Grid<Point3D> Ruled(BSplineCurve3D curve)
+    {
+        var poles = new Point3D[8];
+        for (int i = 0; i < 4; i++)
+        {
+            Point3D p = curve.Pole(i + 1);
+            (poles[2 * i], poles[2 * i + 1]) = (p, new Point3D(p.X, p.Y, p.Z + 1));
+        }
+        return new Grid<Point3D>(poles, 4, 2);
+    }
+
+    /// <summary>
+    /// Condition (b) of decision 12503: an overhang of a single unit in the last place is continued where the end's speed
+    /// carries it past half the growth (3e12 a unit, so 6.7e-4 at 2.2e-16 past 0, beyond a growth of 1e-7): curve and
+    /// surface, the box holds the point there.
+    /// </summary>
+    [Fact]
+    public void A_single_ulp_with_a_huge_derivative_is_continued()
+    {
+        double ulp = Math.BitIncrement(1.0) - 1.0;
+        BSplineCurve3D curve = Steep(1e12);
+        Box cb = new CurveBounds(curve).Box(-ulp, 1, 1e-7);
+        cb.Get(out double cx, out _, out _, out _, out _, out _);
+        double reach = curve.Value(-ulp).X;
+        output.WriteLine($"curve: the point at -1 ulp reaches x {reach:G4}; the box from {cx:G4}");
+        Assert.True(cx <= reach, $"The curve's box starts at {cx:G4}, past the point at {reach:G4}");
+
+        var surface = new BSplineSurface(Ruled(curve),
+                                         [0, 1], [0, 1], [4, 4], [2, 2], 3, 1);
+        Box sb = new SurfaceBounds(surface).Box(-ulp, 1, 0, 1, 1e-7);
+        sb.Get(out double sx, out _, out _, out _, out _, out _);
+        double sreach = surface.Value(-ulp, 0.5).X;
+        output.WriteLine($"surface: the point at -1 ulp reaches x {sreach:G4}; the box from {sx:G4}");
+        Assert.True(sx <= sreach, $"The surface's box starts at {sx:G4}, past the point at {sreach:G4}");
+    }
+
+    /// <summary>
+    /// Condition (a): at 64 units in the last place past the knot, with a gentle end (speed 3), the overhang is on the knot,
+    /// the box exactly OCCT's (the first pole less the growth); at 65 it is continued, reaching past that by the sliver.
+    /// </summary>
+    [Fact]
+    public void An_overhang_just_past_the_rounding_is_continued()
+    {
+        double ulp = Math.BitIncrement(1.0) - 1.0, growth = 1e-7;
+        BSplineCurve3D curve = Steep(1);
+        var surface = new BSplineSurface(Ruled(curve),
+                                         [0, 1], [0, 1], [4, 4], [2, 2], 3, 1);
+        foreach (var (ulps, onTheKnot) in new[] { (64, true), (65, false) })
+        {
+            double from = -ulps * ulp;
+            new CurveBounds(curve).Box(from, 1, growth).Get(out double cx, out _, out _, out _, out _, out _);
+            new SurfaceBounds(surface).Box(from, 1, 0, 1, growth).Get(out double sx, out _, out _, out _, out _, out _);
+            output.WriteLine($"{ulps} ulps: curve box from {cx:R}, surface box from {sx:R}, OCCT's {-growth:R}");
+            if (onTheKnot)
+            {
+                Assert.Equal(-growth, cx);
+                Assert.Equal(-growth, sx);
+            }
+            else
+            {
+                Assert.True(cx < -growth && sx < -growth, $"At {ulps} ulps the boxes start at {cx:R} and {sx:R}, not continued");
+                Assert.True(cx <= curve.Value(from).X - growth && sx <= surface.Value(from, 0.5).X - growth);
+            }
+        }
+    }
+
     /// <summary>B-spline and Bézier curves, 3D and 2D: the loose box over a range past the knots holds the curve there.</summary>
     [Theory]
     [InlineData(false, 0.0)]

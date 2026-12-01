@@ -45,8 +45,12 @@ internal sealed class BezierCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
             // bounded as before, each end's continuation by its own poles, so the box is still proved. OCCT clamps the
             // range to [0, 1], dropping the part past it
             BezierCurve2D g = _geom;
-            return BSplineCurve2dBounds.PastTheKnots(u1, u2, tol, 0, 1, (a, b) => Box(a, b, tol), g.Degree, KnotContinuation.BezierKnots(g.Degree),
-                                                     g.Degree + 1, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1));
+            if (BSplineCurve2dBounds.PastTheKnots(u1, u2, tol, 0, 1, (a, b) => Box(a, b, 0), g.Degree, KnotContinuation.BezierKnots(g.Degree),
+                                                     g.Degree + 1, i => (g.Pole(i + 1), g.IsRational ? g.Weight(i + 1) : 1)) is { } past)
+            {
+                return past;
+            }
+            // Every overhang on its knot (decision 12503): bounded as OCCT bounds the range, below
         }
 
         BezierCurve2D curve = _geom;

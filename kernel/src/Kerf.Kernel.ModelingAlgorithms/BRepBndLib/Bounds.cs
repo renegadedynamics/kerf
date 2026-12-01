@@ -71,8 +71,7 @@ internal static partial class Bounds
                         // Kerf (decision 12501): over the range the face's pcurves reach, which past a spline's knots is the
                         // surface continued; the adaptor's range clips a pcurve straddling a knot back to it
                         bs.Initialize(f);
-                        BrepTools.ReachedUVBounds(f, out double u1, out double u2, out double v1, out double v2);
-                        AddSurface.Add(bs, u1, u2, v1, v2, Tool.Tolerance(f), ref b);
+                        AddContinuedFace(f, bs, Tool.Tolerance(f), ref b);
                     }
                     else if (bs.GetType() != Plane)
                     {
@@ -474,6 +473,33 @@ internal static partial class Bounds
         }
 
         return cut;
+    }
+
+    // The loose box of a face on a spline continued past its bounds (decision 12501), over the range its pcurves reach.
+    // Kerf (decision 12503): where the pcurves reach further than OCCT reads them only through their own ranges' rounding
+    // past their knots, and the surface over that sliver is proved within half the growth of the box over the range OCCT
+    // reads, the face is bounded over OCCT's range, its box bit for bit OCCT's; the surface's own box takes the other half
+    private static void AddContinuedFace(in Face f, FaceSurfaceAdaptor bs, double tol, ref Box b)
+    {
+        BrepTools.ReachedUVBounds(f, out double u1, out double u2, out double v1, out double v2);
+        BrepTools.ReachedUVBounds(f, out double c1, out double c2, out double d1, out double d2, roundingOnKnot: true);
+        if ((u1, u2, v1, v2) != (c1, c2, d1, d2) && tol > 0)
+        {
+            Box full = new(), read = new();
+            AddSurface.Add(bs, u1, u2, v1, v2, 0, ref full);
+            AddSurface.Add(bs, c1, c2, d1, d2, 0, ref read);
+            if (!full.IsWhole && !read.IsWhole && !full.IsVoid && !read.IsVoid)
+            {
+                full.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+                read.Get(out double a0, out double b0, out double e0, out double a1, out double b1, out double e1);
+                double half = tol / 2;
+                if (x0 >= a0 - half && y0 >= b0 - half && z0 >= e0 - half && x1 <= a1 + half && y1 <= b1 + half && z1 <= e1 + half)
+                {
+                    (u1, u2, v1, v2) = (c1, c2, d1, d2);
+                }
+            }
+        }
+        AddSurface.Add(bs, u1, u2, v1, v2, tol, ref b);
     }
 
     // Whether a face's range reaches past its surface's bounds where the surface is a spline continued (decision 12501)
