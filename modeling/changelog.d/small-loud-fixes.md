@@ -30,3 +30,5 @@
   end, by how much. The amounts in these messages are printed to six figures.
 - **A 2D fillet's overrun of a curved edge is measured along it** (kernel decision 12304, round 6), with the kernel's
   `Edge.LengthAlong`, not the straight line, which on an arc falls short and past half a turn isn't monotone.
+- **A 2D fillet whose kernel step fails says so plainly** (kernel decision 12304, round 7): `modeling.fillet-failed`,
+  naming the corner, in place of the kernel engine's own words.

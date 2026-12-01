@@ -49,7 +49,17 @@ public static partial class WireExtensions
             var identity = new Placement();
             var baseWire = globalized.Located(identity);
             record = record.Merge(ModelHistory.FromRelocation(globalized, baseWire));
-            var transformer = Failures.Get(baseWire.Transformed(trsf, copyGeometry: true), () => "transform");
+            Built<Shape> transformer;
+            try
+            {
+                transformer = Failures.Get(baseWire.Transformed(trsf, copyGeometry: true), () => "transform");
+            }
+            catch (ModelingException e) when (WireFillet.IsEngineFailure(e))
+            {
+                throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                    $"The wire couldn't be filleted with a radius of {Formatting.Number(radius)}: the kernel failed in a step of the fillet without saying why.",
+                    inner: e);
+            }
             var transformed = (Wire)transformer.Shape;
             record = record.Merge(ModelHistory.FromAlgorithm(s => transformer.History.Modified(s), s => transformer.History.Generated(s),
                                                              [baseWire], transformed));
@@ -89,7 +99,7 @@ internal static class WireFillet
         var corner = Analyze(wire, vertex, at);
         if (IsTangentContinuous(corner))
             return wire;
-        var solution = Solve(corner, radius)
+        var solution = Guarded(() => Solve(corner, radius))
                        ?? throw Failures.Expected(ModelingDiagnostics.FilletFailed,
                                                   $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: "
                                                   + "no arc of that radius touches both of its edges within their lengths, so the radius is too large for them "
@@ -98,7 +108,7 @@ internal static class WireFillet
         // makes or trims at least the tolerance long, its pieces joined, a closed wire still closed. A piece of an edge left
         // shorter than the tolerance is the radius all but using that edge up, said as that; the rest name a larger radius
         // where one is shown to build, and only then call the radius too small
-        var built = Built(wire, corner, solution);
+        var built = Guarded(() => Built(wire, corner, solution));
         if (built.Result is { } result)
             return result;
         var tolerance = Formatting.Number(Constants.Tolerance);
@@ -144,7 +154,28 @@ internal static class WireFillet
         throw Unbuilt(wire, corner, radius, where, why);
 
         Point3D Caller(Point3D local) => toCaller is null ? local : toCaller(local);
+
+        // A kernel step of the fillet (splitting an edge, the tangent-arc solver, joining the wire) failing in OCCT's own
+        // words ("command not done") is said plainly, with the corner; why it failed isn't known, so nothing is said of it
+        // (kernel decision 12304, round 7). The kernel's failure is kept as the inner exception, for reporting
+        T Guarded<T>(Func<T> step)
+        {
+            try
+            {
+                return step();
+            }
+            catch (ModelingException e) when (IsEngineFailure(e))
+            {
+                throw Failures.Expected(ModelingDiagnostics.FilletFailed,
+                    $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: the kernel failed in a step of the fillet without "
+                    + "saying why.", inner: e);
+            }
+        }
     }
+
+    /// <summary>Whether a failure is the kernel's engine failing (an <c>engine.*</c> code), whose words are OCCT's.</summary>
+    internal static bool IsEngineFailure(ModelingException e) =>
+        e.Diagnostics.Any(d => d.Code.Value.StartsWith("engine.", StringComparison.Ordinal));
 
     /// <summary>
     /// The wire with the fillet of <paramref name="solution"/>, or why not: its arc shorter than the tolerance
@@ -239,9 +270,21 @@ internal static class WireFillet
         var tried = Math.Max(2 * radius, Constants.Tolerance);
         for (var tries = 0; tries < 16; tries++, tried *= 2)
         {
-            if (Solve(corner, tried) is not { } solution)
+            // A larger radius the kernel fails on is one that didn't build
+            Solution? solution;
+            bool joined;
+            try
+            {
+                solution = Solve(corner, tried);
+                joined = solution is not null && Built(wire, corner, solution).Result is not null;
+            }
+            catch (ModelingException e) when (IsEngineFailure(e))
+            {
+                continue;
+            }
+            if (solution is null)
                 break;
-            if (Built(wire, corner, solution).Result is not null)
+            if (joined)
                 return Failures.Expected(ModelingDiagnostics.FilletFailed,
                     $"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: {why}. The radius is too small for this "
                     + $"corner: a radius of {Formatting.Number(tried)} was shown to build there.");
