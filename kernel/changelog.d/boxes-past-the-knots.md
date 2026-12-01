@@ -15,3 +15,8 @@
   surface's bounds is bounded as before, to rounding; past them its box holds it, a little larger than before. A rational surface
   whose continuation runs through a zero of its weight has no finite bound there: its loose and optimal boxes are then
   the whole space, never short.
+- **A loose box over a range past its knots by no more than the parameter's rounding is OCCT's, where its growth is
+  proved to hold the sliver** (decision 12504). A range written to a file and read back often ends a unit or two of the
+  last place past a knot; where the overhang is within 64 of them and every pole of its continuation lies within half
+  the box's growth, the box is taken as on the knot, bit for bit as OCCT's, so shapes read from files keep the boxes
+  they had. Anything further, or a sliver the growth can't be proved to hold, is continued as before.
