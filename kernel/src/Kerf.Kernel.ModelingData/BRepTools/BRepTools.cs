@@ -71,6 +71,23 @@ internal static partial class BrepTools
         box.Get(out uMin, out vMin, out uMax, out vMax);
     }
 
+    // A pcurve's proved box over [t1, t2] (u min, v min, u max, v max), where it is a B-spline or Bézier (trimmed or not);
+    // null for any other kind, whose box from Add2dCurve is already its own, or where the proof is refused
+    private static double[]? PcurveReach(Curve2D c, double t1, double t2)
+    {
+        while (c is TrimmedCurve2D trimmed)
+        {
+            c = trimmed.BasisCurve;
+        }
+        var box = c switch
+        {
+            BSplineCurve2D spline => global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBounds.Curve(spline, t1, t2),
+            BezierCurve2D bezier => global::Kerf.Engine.Geometry.Bounds.Computation.ProvedBounds.Curve(bezier, t1, t2),
+            _ => null,
+        };
+        return box?.Outer;
+    }
+
     /// <summary>The UV bounds of the wire on the face (zeros if it has none).</summary>
     public static void UVBounds(in Face f,
                                 in Wire w,
@@ -192,8 +209,13 @@ internal static partial class BrepTools
             s = st.BasisSurface;
         }
 
-        // Kerf (decision 12501): for the boxes, a spline surface's range past its knots is the surface continued there
-        bool continued = reached && (s is BSplineSurface or BezierSurface);
+        // Kerf (decision 12501): for the boxes, a spline surface's range past its knots is the surface continued there, so
+        // a pcurve that reaches past them is kept as it reaches. Its box above is its poles' hull, which may straddle a
+        // bound the pcurve itself doesn't pass; whether it does is read from its proved box, and where it doesn't, the
+        // bound clips it as before
+        bool continued = reached && global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.Continues(s);
+        double[]? reach = null;
+        double[] Reach() => reach ??= PcurveReach(c2D, t1, t2) ?? [xmin, ymin, xmax, ymax];
 
         //
         if (!s.IsUPeriodic)
@@ -267,16 +289,16 @@ internal static partial class BrepTools
                 }
             }
 
-            if (!isUPeriodic && !continued)
+            if (!isUPeriodic)
             {
                 if ((xmin < umin) && (umin < xmax))
                 {
-                    xmin = umin;
+                    xmin = continued && Reach()[0] < umin ? Reach()[0] : umin;
                 }
 
                 if ((xmin < umax) && (umax < xmax))
                 {
-                    xmax = umax;
+                    xmax = continued && Reach()[2] > umax ? Reach()[2] : umax;
                 }
             }
         }
@@ -352,16 +374,16 @@ internal static partial class BrepTools
                 }
             }
 
-            if (!isVPeriodic && !continued)
+            if (!isVPeriodic)
             {
                 if ((ymin < vmin) && (vmin < ymax))
                 {
-                    ymin = vmin;
+                    ymin = continued && Reach()[1] < vmin ? Reach()[1] : vmin;
                 }
 
                 if ((ymin < vmax) && (vmax < ymax))
                 {
-                    ymax = vmax;
+                    ymax = continued && Reach()[3] > vmax ? Reach()[3] : vmax;
                 }
             }
         }

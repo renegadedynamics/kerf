@@ -96,6 +96,32 @@ internal static class KnotContinuation
         return m;
     }
 
+    /// <summary>
+    /// Whether the surface, past its parameter bounds in a non-periodic direction, is a spline continued, which the boxes
+    /// bound (decision 12501): a B-spline or Bézier surface, an offset or trimmed part of one, or a surface of revolution or
+    /// extrusion of a B-spline or Bézier curve (whose bounds in that curve's direction are the curve's).
+    /// </summary>
+    public static bool Continues(Surface? surface)
+    {
+        while (true)
+        {
+            if (surface is TrimmedSurface trimmed)
+            {
+                surface = trimmed.BasisSurface;
+            }
+            else if (surface is OffsetSurface offset)
+            {
+                surface = offset.BasisSurface;
+            }
+            else
+            {
+                break;
+            }
+        }
+        return surface is BSplineSurface or BezierSurface
+               || (surface is RevolutionSurface or ExtrusionSurface && ((SweptSurface)surface).BasisCurve is BSplineCurve3D or BezierCurve3D);
+    }
+
     /// <summary>The flat knots of a Bézier of <paramref name="degree"/>: one span, [0, 1].</summary>
     public static double[] BezierKnots(int degree)
     {
