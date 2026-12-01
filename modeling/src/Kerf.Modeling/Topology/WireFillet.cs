@@ -55,7 +55,7 @@ public static partial class WireExtensions
             {
                 transformer = Failures.Get(baseWire.Transformed(trsf, copyGeometry: true), () => "transform");
             }
-            catch (ModelingException e) when (WireFillet.IsEngineFailure(e))
+            catch (Exception e) when (WireFillet.IsKernelStepFailure(e))
             {
                 throw WireFillet.KernelStepFailed($"The wire couldn't be filleted with a radius of {Formatting.Number(radius)}", e);
             }
@@ -121,7 +121,7 @@ internal static class WireFillet
         }
         // Pieces that don't join, or a closed wire left open, where the arc runs past an edge's far end: the radius overruns
         // that edge (a 10 square's corner at 10.0000001, or all four at 5.0000005), said as that, never as too small
-        if (built.ShortArc is null && Overrun(corner, solution) is { } overrun)
+        if (built.ShortArc is null && Guarded(() => Overrun(corner, solution)) is { } overrun)
         {
             var within = overrun.Excess < Constants.Tolerance ? "within" : "past";
             throw Failures.Expected(ModelingDiagnostics.FilletFailed,
@@ -134,7 +134,7 @@ internal static class WireFillet
         // Pieces that don't join, or a closed wire left open, where an end of the arc falls short of another vertex of the
         // wire by less than the tolerance: the radius all but uses up the edge to that vertex (a 10 square's corner at
         // 9.99999999, or all four at 4.9999999, where 5 builds), said as that, naming the edge, never as too small
-        if (built.ShortArc is null && NearEnd(corner, solution) is { } near)
+        if (built.ShortArc is null && Guarded(() => NearEnd(corner, solution)) is { } near)
         {
             var edge = near.Edge is { } e
                 ? $"the edge from {Formatting.Point(Caller(e.FirstVertex.Point))} to {Formatting.Point(Caller(e.LastVertex.Point))}"
@@ -163,34 +163,63 @@ internal static class WireFillet
             {
                 return step();
             }
-            catch (ModelingException e) when (IsEngineFailure(e))
+            catch (Exception e) when (IsKernelStepFailure(e))
             {
                 throw KernelStepFailed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}", e);
             }
         }
     }
 
+    private static readonly DiagnosticCode Fault = new("engine.fault");
+
+    // The one classifier for failures caught in the wire fillet's kernel steps, as the kernel's 2D fillet has (kernel
+    // decision 12304, round 9): OCCT's own failure (a ModelingException carrying the engine's codes other than a fault),
+    // which may be judged (a radius that didn't build), against a bug in the port (an engine.fault, or an exception of the
+    // kinds the engine catches that isn't the kernel's own: a null reference, a bad cast, an index out of range, a division
+    // by zero), which never is, and always reaches the caller as engine.fault diagnostics
+
     /// <summary>Whether a failure is the kernel's engine failing (an <c>engine.*</c> code), whose words are OCCT's.</summary>
     internal static bool IsEngineFailure(ModelingException e) =>
         e.Diagnostics.Any(d => d.Code.Value.StartsWith("engine.", StringComparison.Ordinal));
 
-    private static readonly DiagnosticCode Fault = new("engine.fault");
+    /// <summary>Whether a failure is a bug in the port: a fault in the kernel, or an exception of a bug's kind.</summary>
+    internal static bool IsPortBug(Exception e) => e is ModelingException m
+        ? m.Diagnostics.Any(d => d.Code == Fault)
+        : e is NullReferenceException or InvalidCastException or IndexOutOfRangeException or DivideByZeroException;
+
+    /// <summary>Whether a failure is OCCT's own: the engine failing, not a bug in the port.</summary>
+    internal static bool IsOcctFailure(Exception e) => e is ModelingException m && IsEngineFailure(m) && !IsPortBug(m);
+
+    internal static bool IsKernelStepFailure(Exception e) => IsOcctFailure(e) || IsPortBug(e);
+
+    // A bug's diagnostics: a kernel fault's own entries, or the fault diagnostic of an exception of a bug's kind
+    private static ImmutableArray<Diagnostic> FaultsOf(Exception e) =>
+        e is ModelingException m ? [.. m.Diagnostics.Where(d => d.Code == Fault)] : [Diagnostic.FromException(e)];
+
+    /// <summary>
+    /// The one composer of the wire fillet's failure, as the kernel's 2D fillet's (kernel decision 12304, round 9): the
+    /// asked radius's own failure, <paramref name="own"/>, first; then, where a step after it (<paramref name="tried"/>)
+    /// met a fault, a notice saying what was being tried and where, followed by the fault's own entries; with no step
+    /// named, the fault's entries follow directly (the radius asked itself met it, which <paramref name="own"/> says).
+    /// </summary>
+    internal static ModelingException Composed(string own, string? tried, string? where, ImmutableArray<Diagnostic> faults, Exception? inner)
+    {
+        if (faults.IsDefaultOrEmpty)
+            return Failures.Expected(ModelingDiagnostics.FilletFailed, own, inner: inner);
+        if (tried is null)
+            return Failures.Expected(ModelingDiagnostics.FilletFailed, own, faults, inner);
+        var notice = Diagnostic.Error(Fault, $"While {tried}{(where is null ? "" : $" at the corner at {where}")}, the kernel met a fault (a bug); its details follow.");
+        return Failures.Expected(ModelingDiagnostics.FilletFailed, own, [notice, .. faults], inner);
+    }
 
     /// <summary>
     /// A kernel step of the fillet failing, in plain words after <paramref name="subject"/>: of OCCT's own failures nothing
-    /// more is known, so nothing is said of why; a fault (<c>engine.fault</c>, an exception that isn't OCCT's, so a bug in
-    /// the port) says why, so the message says it is one and its diagnostics follow the plain one in the failure, which a
-    /// <see cref="Result{T}"/> caller sees, as the kernel's 2D fillet keeps them (kernel decision 12304, round 8). The
-    /// kernel's failure is the inner exception either way.
+    /// more is known, so nothing is said of why; a bug in the port says why, so the message says it is one and its
+    /// diagnostics follow (kernel decision 12304, rounds 8 and 9). The failure is the inner exception either way.
     /// </summary>
-    internal static ModelingException KernelStepFailed(string subject, ModelingException e)
-    {
-        ImmutableArray<Diagnostic> faults = [.. e.Diagnostics.Where(d => d.Code == Fault)];
-        return faults.IsEmpty
-            ? Failures.Expected(ModelingDiagnostics.FilletFailed, $"{subject}: the kernel failed in a step of the fillet without saying why.", inner: e)
-            : Failures.Expected(ModelingDiagnostics.FilletFailed, $"{subject}: a step of the fillet failed through a fault in the kernel (a bug); its details follow.",
-                                faults, e);
-    }
+    internal static ModelingException KernelStepFailed(string subject, Exception e) => IsPortBug(e)
+        ? Composed($"{subject}: a step of the fillet failed through a fault in the kernel (a bug); its details follow.", null, null, FaultsOf(e), e)
+        : Composed($"{subject}: the kernel failed in a step of the fillet without saying why.", null, null, [], e);
 
     /// <summary>
     /// The wire with the fillet of <paramref name="solution"/>, or why not: its arc shorter than the tolerance
@@ -293,11 +322,15 @@ internal static class WireFillet
                 solution = Solve(corner, tried);
                 joined = solution is not null && Built(wire, corner, solution).Result is not null;
             }
-            catch (ModelingException e) when (IsEngineFailure(e))
+            catch (Exception e) when (IsPortBug(e))
             {
-                // A bug met while trying a larger radius is reported, not taken as a radius that didn't build
-                if (e.Diagnostics.Any(d => d.Code == Fault))
-                    return KernelStepFailed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}", e);
+                // A bug met while trying a larger radius is reported after the asked radius's own failure, not taken as a
+                // radius that didn't build, nor put down to the radius asked
+                return Composed($"The corner at {where} can't be filleted with a radius of {Formatting.Number(radius)}: {why}.",
+                                $"trying a larger radius ({Formatting.Number(tried)})", where, FaultsOf(e), e);
+            }
+            catch (Exception e) when (IsOcctFailure(e))
+            {
                 continue;
             }
             if (solution is null)

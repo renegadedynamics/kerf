@@ -35,3 +35,5 @@
 - **A fault in a kernel step of a 2D fillet reaches the caller** (kernel decision 12304, round 8): the fault's diagnostics
   follow `modeling.fillet-failed` in the failure, which says it was a fault in the kernel, where they were only the
   inner exception.
+- **A fault met while a 2D fillet tries a larger radius is reported as that** (kernel decision 12304, round 9): the asked
+  radius's own failure first, then a notice of the radius being tried, then the fault's details.

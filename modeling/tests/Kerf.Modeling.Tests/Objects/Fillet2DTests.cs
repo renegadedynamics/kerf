@@ -676,4 +676,24 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
                      plain.Error!.Message);
         Assert.DoesNotContain(plain.Diagnostics, d => d.Message.Contains("not done", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void AFaultMetTryingALargerRadiusFollowsTheAskedRadiussOwnFailure()
+    {
+        // Kernel decision 12304, round 9: the asked radius's own failure first, then the notice of what was being tried and
+        // where, then the fault's own entries
+        var fault = Diagnostic.Error(new DiagnosticCode("engine.fault"), "System.NullReferenceException: a bug planted by the test");
+        var failed = WireFillet.Composed("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: its ends fall within the tolerance of 1E-06 "
+                                         + "of another vertex, so its pieces don't join.", "trying a larger radius (2E-06)", "(10, 0, 0)", [fault], null);
+        var result = Failures.Try<int>(() => throw failed);
+        Assert.Equal(3, result.Diagnostics.Length);
+        Assert.Equal(ModelingDiagnostics.FilletFailed, result.Diagnostics[0].Code);
+        Assert.StartsWith("The corner at (10, 0, 0) can't be filleted with a radius of 1E-06: its ends", result.Diagnostics[0].Message);
+        Assert.Equal("While trying a larger radius (2E-06) at the corner at (10, 0, 0), the kernel met a fault (a bug); its details follow.",
+                     result.Diagnostics[1].Message);
+        Assert.Equal(fault.Message, result.Diagnostics[2].Message);
+        // An exception of a bug's kind is a bug too, and becomes a fault diagnostic
+        Assert.True(WireFillet.IsPortBug(new NullReferenceException()));
+        Assert.False(WireFillet.IsOcctFailure(new NullReferenceException()));
+    }
 }
