@@ -334,13 +334,17 @@ holds to that edge's tolerance. That's OCCT's BRep meaning of an edge, and it's 
 
 With `useShapeTolerance`, the box grows by those tolerances, as today, and holds S(F) whole.
 
-**Rounding.** Each side is grown by δ = 64·u·M·ρ:
+**Rounding.** Each side is grown by δ = 2·(p·D_u + q·D_v + 16)·u·M·ρ (rev 3; rev 2's flat 64 didn't count the
+halvings):
 
 - u is the unit roundoff, 2⁻⁵³;
-- M is the largest pole coordinate;
-- ρ is the piece's ratio of largest to smallest weight.
+- p·D_u + q·D_v is the most de Casteljau levels a coefficient goes through, D being the halvings down to the floor;
+  each level at ½ rounds once;
+- the 16 covers the blossoms and the division by the weight;
+- M is the largest projected coefficient (plus |r| for an offset);
+- ρ is the ratio of the largest weight to the least.
 
-That's about 1e-12 on millimetre parts, and still small at coordinates of 1e5.
+That's about 1e-11 on millimetre parts of degree 3, and still small at coordinates of 1e5.
 
 **Tight.** Each side has an evaluated face point within ε = Confusion (1e-7) of its upper bound. Then the box grows by
 Confusion, as OCCT's searched boxes do (Q1).
