@@ -43,3 +43,7 @@
 - **A fault met while a 2D fillet or chamfer tries a larger size is reported as that** (decision 12304, round 9): the
   asked size's own failure first, then a notice of what was being tried and where, then the fault; it was reported as
   the asked size's own. A bug in reading an invalid face for a sliver is reported, where it was taken as no sliver.
+- **The notice of a fault met after the size asked has its own code, `fillet.interrupted`** (`FilletOperations.FaultInterrupted`,
+  decision 12304, round 10), the fault's `engine.fault` entries after it, so a fault is counted once; the asked size's own
+  failure names no corner where nothing showed one. New: `Diagnostic.IsKernelBug(Exception)`, for layers over the kernel,
+  the kernel's one list of the exceptions that are bugs in the port.
