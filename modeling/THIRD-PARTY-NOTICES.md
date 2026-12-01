@@ -27,3 +27,21 @@ no font.
 Until unit 10B the package could also be built on native OCCT and FreeType, whose libraries it then shipped. That
 backend is gone, and so is FreeType's licence from this package; the 0.1.0 previews that shipped FreeType carry it.
 
+
+## Test data (in the repository's tests, not in any package)
+
+### NIST CTC-05
+
+- **What:** `tests/Kerf.Modeling.Tests/Reference/Nist/nist_ctc_05_asme1_rd.stp`, the geometry-only STEP file (AP203) of
+  Combined Test Case 5 from NIST's MBE PMI Validation and Conformance Testing Project, unchanged (SHA-256
+  `5140b8f41fa1d0a069ea978e28c92a597f47220d0a11e667b79ff5f7c7243b86`). A test fixture for STEP import, boxes and meshing.
+- **Source:** the National Institute of Standards and Technology (NIST),
+  https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0
+  ("STEP AP242 and AP203 files", https://www.nist.gov/document/nist-pmi-step-files).
+- **Terms**, as that page gives them: "The test cases, CAD models, and STEP files can be used without any
+  restrictions. Their use in other software or hardware products does not imply a recommendation or endorsement of those
+  products by NIST. We would appreciate acknowledgement if any of the test cases, CAD models, STEP files, or screenshots
+  of the models are used, however, the use of the NIST logo seen at the top of this page is not allowed in promotional
+  materials."
+- **Acknowledgement:** the CTC-05 test case and STEP file are courtesy of NIST. Kerf isn't endorsed by NIST and uses no
+  NIST logo.
