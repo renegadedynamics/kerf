@@ -756,6 +756,9 @@ public class ExternalStepProbe(ITestOutputHelper output)
         var notTaken = new Dictionary<string, int>();
         var shortFaces = new List<string>();
         var looseFaces = new List<string>();
+        // KERF_STEP_PROVED_TIMES: each face's proved-core time, for timing like for like against another build
+        string? timesPath = Environment.GetEnvironmentVariable("KERF_STEP_PROVED_TIMES");
+        StringBuilder? times = string.IsNullOrEmpty(timesPath) ? null : new StringBuilder();
         double provedSeconds = 0, optimalSeconds = 0;
         var whole = new BoundingBox();
         var sw = new Stopwatch();
@@ -840,6 +843,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 ProvedBox? box = s is BSplineSurface bs ? ProvedBounds.Surface(bs, u1, u2, v1, v2, offset: offset)
                     : ProvedBounds.Surface((BezierSurface)s, u1, u2, v1, v2, offset: offset);
                 provedSeconds += sw.Elapsed.TotalSeconds;
+                times?.AppendLine(System.FormattableString.Invariant($"{faceIndex} {sw.Elapsed.TotalSeconds:R} {(box is null ? "refused" : "taken")}"));
                 if (box is null)
                 {
                     provedNull++;
@@ -868,6 +872,10 @@ public class ExternalStepProbe(ITestOutputHelper output)
             {
                 notTaken[kind] = notTaken.GetValueOrDefault(kind) + 1;
             }
+        }
+        if (times is not null)
+        {
+            File.WriteAllText(timesPath!, times.ToString());
         }
         // The whole shape's boxes, timed alone: K-40b's timing gate reads these
         sw.Restart();

@@ -148,8 +148,9 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
     internal static Face FaceOver(Surface surface, double u1, double u2, double v1, double v2) =>
         FaceThrough(surface, [(u1, v1), (u2, v1), (u2, v2), (u1, v2)]);
 
-    // A face bounded by the polygon through these corners of the surface's parameters
-    private static Face FaceThrough(Surface surface, (double U, double V)[] corners)
+    // A face bounded by the polygon through these corners of the surface's parameters; its edges' 3D curves built unless
+    // asked not to (they can't be across a zero of a rational surface's weight)
+    private static Face FaceThrough(Surface surface, (double U, double V)[] corners, bool curves = true)
     {
         var vertices = corners.Select(c => new MakeVertex(surface.Value(c.U, c.V)).Vertex()).ToArray();
         var wire = new MakeWire();
@@ -162,7 +163,10 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
             wire.Add(new MakeEdge(line, surface, vertices[k], vertices[(k + 1) % n], 0, length).InternalEdge());
         }
         Wire boundary = wire.InternalWire();
-        BrepLibrary.BuildCurves3d(boundary);
+        if (curves)
+        {
+            BrepLibrary.BuildCurves3d(boundary);
+        }
         return new MakeFace(surface, boundary).Face();
     }
 
@@ -375,26 +379,190 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// A rational surface whose continuation passes through a zero of its weight is unbounded there: its loose box is the
-    /// whole space and the proved core refuses, never a finite box short of it.
+    /// whole space and the proved core refuses, and a face over it has a whole loose and optimal box, never a finite box
+    /// short of it (the optimal box's search of samples gave a finite box 235 short of a Bézier face). B-spline and Bézier.
     /// </summary>
-    [Fact]
-    public void A_continuation_through_a_zero_weight_is_bounded_by_nothing_finite()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_continuation_through_a_zero_weight_is_bounded_by_nothing_finite(bool bezier)
     {
-        // Weights 0.01 then 1 along u: continued below u = 0, the weight falls through 0 at about u = -0.005
-        var points = new Point3D[3 * 2];
-        var weights = new double[3 * 2];
+        // Weights 0.01 then 1 along u: continued below u = 0, the weight falls through 0 at about u = -0.005. Of degree 2
+        // both ways, so its optimal box is searched, not taken from its edges as a ruled face's is
+        var points = new Point3D[3 * 3];
+        var weights = new double[3 * 3];
         for (int i = 0; i < 3; i++)
         {
-            for (int j = 0; j < 2; j++)
+            for (int j = 0; j < 3; j++)
             {
-                points[i * 2 + j] = new Point3D(i, j, i * j);
-                weights[i * 2 + j] = i == 0 ? 0.01 : 1;
+                points[i * 3 + j] = new Point3D(i, j, i * j * (2 - j));
+                weights[i * 3 + j] = i == 0 ? 0.01 : 1;
             }
         }
-        var surface = new BSplineSurface(new Grid<Point3D>(points, 3, 2), [0, 1], [0, 1], [3, 3], [2, 2], 2, 1,
-                                         weights: new Grid<double>(weights, 3, 2));
+        Surface surface = bezier
+            ? new BezierSurface(new Grid<Point3D>(points, 3, 3), new Grid<double>(weights, 3, 3))
+            : new BSplineSurface(new Grid<Point3D>(points, 3, 3), [0, 1], [0, 1], [3, 3], [3, 3], 2, 2,
+                                 weights: new Grid<double>(weights, 3, 3));
         Box box = new SurfaceBounds(surface).Box(-5, 1, 0, 1, 0);
         Assert.True(box.IsWhole, "A continuation through a zero weight has a finite loose box");
-        Assert.Null(ProvedBounds.Surface(surface, -5, 1, 0, 1));
+        Assert.Null(surface is BezierSurface z ? ProvedBounds.Surface(z, -5, 1, 0, 1) : ProvedBounds.Surface((BSplineSurface)surface, -5, 1, 0, 1));
+        Face face = FaceThrough(surface, [(-5, 0), (1, 0), (1, 1), (-5, 1)], curves: false);
+        foreach (var (name, faceBox) in new[] { ("loose", face.BoundingBox()), ("optimal", face.BoundingBox(optimal: true)) })
+        {
+            output.WriteLine($"{name}: {faceBox.Min} .. {faceBox.Max}");
+            // The whole space reads as ±1e100 (Precision.Infinite) on every side
+            Assert.True(faceBox.Max.X - faceBox.Min.X >= 1e100, $"The face's {name} box is finite over a zero of its weight");
+        }
+    }
+
+    /// <summary>
+    /// Unclamped knots (each of multiplicity 1, so the surface's bounds, [3, 7] at degree 3 on knots 0 to 10, lie inside its
+    /// first and last knots): a range past its bounds but inside its knots is the surface's end span continued, not the
+    /// B-spline over those knots, so the poles over it don't hold it (the review's probe: 1.08 short over [2, 7], 26.6 over
+    /// [1, 7], 84 over [0, 7], 18.3 over [3, 9]).
+    /// </summary>
+    [Theory]
+    [InlineData(2.0, 7.0)]
+    [InlineData(1.0, 7.0)]
+    [InlineData(0.0, 7.0)]
+    [InlineData(3.0, 9.0)]
+    [InlineData(3.5, 6.5)]
+    public void Unclamped_knots_are_continued_past_the_surfaces_bounds(double u1, double u2)
+    {
+        var rng = new Random(23);
+        int nu = 7, nv = 3;
+        var points = new Point3D[nu * nv];
+        for (int i = 0; i < nu; i++)
+        {
+            for (int j = 0; j < nv; j++)
+            {
+                points[i * nv + j] = new Point3D(3 * i + rng.NextDouble(), 3 * j + rng.NextDouble(), 8 * rng.NextDouble() - 4);
+            }
+        }
+        var surface = new BSplineSurface(new Grid<Point3D>(points, nu, nv), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [0, 1],
+                                         [.. Enumerable.Repeat(1, 11)], [3, 3], 3, 2);
+        surface.ParameterBounds(out double a1, out double a2, out double v1, out double v2);
+        Assert.Equal((3.0, 7.0), (a1, a2));
+        BoundingBox samples = Points(surface, u1, u2, v1, v2);
+        double loose = Short(Bounding(new SurfaceBounds(surface).Box(u1, u2, v1, v2, 0)), samples);
+        ProvedBox proved = ProvedBounds.Surface(surface, u1, u2, v1, v2)!;
+        double provedShort = Short(new BoundingBox(new Point3D(proved.Outer[0], proved.Outer[1], proved.Outer[2]),
+                                                   new Point3D(proved.Outer[3], proved.Outer[4], proved.Outer[5])), samples);
+        Face face = FaceOver(surface, u1, u2, v1, v2);
+        double faceLoose = Short(face.BoundingBox(), samples), faceOptimal = Short(face.BoundingBox(optimal: true), samples);
+        output.WriteLine($"[{u1}, {u2}]: loose {loose:G3}, proved {provedShort:G3}, face loose {faceLoose:G3}, face optimal {faceOptimal:G3}");
+        Assert.True(loose <= Rounding, $"The loose box is short by {loose:G4}");
+        Assert.True(provedShort <= 0, $"The proved box is short by {provedShort:G4}");
+        Assert.True(faceLoose <= Rounding, $"The face's loose box is short by {faceLoose:G4}");
+        Assert.True(faceOptimal <= Rounding, $"The face's optimal box is short by {faceOptimal:G4}");
+    }
+
+    /// <summary>
+    /// A thin straddle: a Bézier part from below 0 to just above it. Cut by splitting at its end and then at a / b, the
+    /// rounding blew up where b is small beside a ([-0.04, 1e-6] was 0.0825 short, [-0.2, 1e-9] gave 1e17).
+    /// </summary>
+    [Theory]
+    [InlineData(-0.04, 1e-6)]
+    [InlineData(-0.2, 1e-9)]
+    [InlineData(-0.04, 1e-3)]
+    [InlineData(-1e-9, 1e-12)]
+    public void A_thin_straddle_of_a_Bezier_is_cut_without_blowing_up(double a, double b)
+    {
+        foreach (Kind kind in new[] { Kind.Bezier, Kind.RationalBezier })
+        {
+            Surface surface = Make(kind);
+            foreach (var (u1, u2, v1, v2) in new[] { (a, b, 0.0, 1.0), (0.0, 1.0, a, b) })
+            {
+                BoundingBox samples = Points(surface, u1, u2, v1, v2);
+                Box raw = new SurfaceBounds(surface).Box(u1, u2, v1, v2, 0);
+                BoundingBox box = Bounding(raw);
+                double shortBy = Short(box, samples);
+                if (raw.IsWhole)
+                {
+                    // A rational part continued so far that a weight of its poles isn't positive: nothing finite bounds it,
+                    // which is loud, not garbage (this one's points reach 2.5e5 across)
+                    output.WriteLine($"{kind} [{u1}, {u2}] x [{v1}, {v2}]: whole, samples {(samples.Max - samples.Min).Magnitude:G3} across");
+                    continue;
+                }
+                double size = (box.Max - box.Min).Magnitude, sampled = (samples.Max - samples.Min).Magnitude;
+                output.WriteLine($"{kind} [{u1}, {u2}] x [{v1}, {v2}]: short by {shortBy:G3}, box {size:G3} across, samples {sampled:G3}");
+                Assert.True(shortBy <= Rounding, $"The loose box is short by {shortBy:G4}");
+                Assert.True(size <= sampled + 25, $"The loose box is {size:G4} across where the part is {sampled:G4}: garbage");
+            }
+        }
+    }
+
+    /// <summary>A corner past the knots both ways at once: the continuation of both end spans, through every box.</summary>
+    [Theory]
+    [InlineData(Kind.Open, 1e-6)]
+    [InlineData(Kind.Open, 0.04)]
+    [InlineData(Kind.Rational, 0.04)]
+    [InlineData(Kind.Bezier, 0.04)]
+    [InlineData(Kind.RationalBezier, 0.04)]
+    public void A_corner_past_the_knots_both_ways_is_held(Kind kind, double overhang)
+    {
+        Surface surface = Make(kind);
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        (u1, v2) = (u1 - overhang, v2 + overhang);
+        BoundingBox samples = Points(surface, u1, u2, v1, v2);
+        ProvedBox? proved = surface is BezierSurface z ? ProvedBounds.Surface(z, u1, u2, v1, v2) : ProvedBounds.Surface((BSplineSurface)surface, u1, u2, v1, v2);
+        Box loose = new SurfaceBounds(surface).Box(u1, u2, v1, v2, 0);
+        output.WriteLine($"{kind} {overhang:G3}: proved {(proved is null ? "refused" : "taken")}, loose whole {loose.IsWhole}, samples {samples.Min} .. {samples.Max}");
+        // The proved core refuses only where a weight of the continued poles isn't positive, which makes the loose box whole
+        Assert.True(proved is not null || loose.IsWhole, "The proved core refused a continuation the loose box bounds");
+        Face face = FaceOver(surface, u1, u2, v1, v2);
+        var boxes = new List<(string, BoundingBox)> { ("loose", Bounding(loose)), ("face loose", face.BoundingBox()), ("face optimal", face.BoundingBox(optimal: true)) };
+        if (proved is not null)
+        {
+            boxes.Add(("proved", new BoundingBox(new Point3D(proved.Outer[0], proved.Outer[1], proved.Outer[2]), new Point3D(proved.Outer[3], proved.Outer[4], proved.Outer[5]))));
+        }
+        foreach (var (name, box) in boxes)
+        {
+            double shortBy = Short(box, samples);
+            output.WriteLine($"{kind} {overhang:G3}: {name} short by {shortBy:G3}");
+            Assert.True(shortBy <= Rounding, $"The {name} box is short by {shortBy:G4}");
+        }
+    }
+
+    /// <summary>
+    /// A face on a surface of revolution or extrusion of a B-spline whose pcurves cross the curve's ends to a corner past
+    /// them: the face's range was clipped to the curve's at the face (Bounds.Add's adaptor, FindExactUVBounds), so its
+    /// boxes fell short of its own boundary.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 1e-6)]
+    [InlineData(true, 0.04)]
+    [InlineData(false, 1e-6)]
+    [InlineData(false, 0.04)]
+    public void A_swept_spline_face_whose_pcurves_cross_its_curves_ends_is_held(bool revolved, double overhang)
+    {
+        var rng = new Random(31);
+        Point3D[] poles = [.. Enumerable.Range(0, 6).Select(i => new Point3D(4 + 3 * rng.NextDouble(), 2 * rng.NextDouble() - 1, 2 * i))];
+        var curve = new BSplineCurve3D(poles, [0, 0.8, 2.1, 3], [4, 1, 1, 4], 3);
+        Surface surface = revolved
+            ? new RevolutionSurface(curve, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)))
+            : new ExtrusionSurface(curve, new Direction3D(0.3, 0.2, 1));
+        // The curve's direction: v of a revolution, u of an extrusion; the corner past its start
+        (double U, double V)[] corners = revolved
+            ? [(0.3, 0.9), (2.0, 0.9), (2.0, 3), (0.3, 3), (1.1, -overhang)]
+            : [(0.9, 0), (3, 0), (3, 2), (0.9, 2), (-overhang, 1)];
+        Face face = FaceThrough(surface, corners);
+        var boundary = new List<Point3D>();
+        foreach (Edge edge in face.AllEdges())
+        {
+            var c2 = Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, face, out double f, out double l)!;
+            for (int k = 0; k <= 400; k++)
+            {
+                Point2D q = c2.Value(f + (l - f) * k / 400);
+                boundary.Add(surface.Value(q.X, q.Y));
+            }
+        }
+        BoundingBox points = BoundingBox.Of([.. boundary]);
+        foreach (var (name, box) in new[] { ("loose", face.BoundingBox()), ("optimal", face.BoundingBox(optimal: true)) })
+        {
+            double shortBy = Short(box, points);
+            output.WriteLine($"{(revolved ? "revolved" : "extruded")} {overhang:G3}: {name} box short of the boundary by {shortBy:G3}");
+            Assert.True(shortBy <= Rounding, $"The face's {name} box is short of its boundary by {shortBy:G4}");
+        }
     }
 }
