@@ -145,13 +145,15 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
     }
 
     /// <summary>Clamps the V range to the basis curve's bounds, as both of OCCT's methods do inline.</summary>
+    /// <remarks>Kerf (decision 12501): not a B-spline's or Bézier's, whose range past its knots is the curve continued, which
+    /// its box now bounds; clamping it dropped that part of the surface.</remarks>
     private static void ClampVRange(Curve3D aBasisCurve, double vMin, double vMax, out double aVMin, out double aVMax)
     {
         double vFirst = aBasisCurve.FirstParameter;
         double vLast = aBasisCurve.LastParameter;
         aVMin = global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMin) ? vFirst : vMin;
         aVMax = global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax) ? vLast : vMax;
-        if (!aBasisCurve.IsPeriodic)
+        if (!aBasisCurve.IsPeriodic && aBasisCurve is not (BSplineCurve3D or BezierCurve3D))
         {
             if (aVMin < vFirst)
             {

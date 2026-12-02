@@ -746,7 +746,9 @@ internal abstract class CurveSource
     /// </summary>
     public virtual bool Box(double t0, double t1, Span<double> lo, Span<double> hi)
     {
-        if (Exact is not { } pieces)
+        // Past the pieces the curve is its end piece carried on, which their poles don't hold (decision 12501): none known,
+        // as Bound says, where clamping to the pieces left that part out
+        if (Exact is not { } pieces || !(pieces[0].A <= t0 && t1 <= pieces[^1].B))
         {
             return false;
         }
@@ -785,8 +787,9 @@ internal abstract class CurveSource
     /// </summary>
     public virtual double FurthestFromAxis(double t0, double t1, Point3D origin, Vector3D axis)
     {
-        if (Exact is not { } pieces || Dim != 3)
+        if (Exact is not { } pieces || Dim != 3 || !(pieces[0].A <= t0 && t1 <= pieces[^1].B))
         {
+            // Past the pieces, unknown, as in Box (decision 12501)
             return double.PositiveInfinity;
         }
 

@@ -288,6 +288,50 @@ public class ExternalStepProbe(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The boxes stage alone over every BREP and STEP file under the folders <c>KERF_BOX_SWEEP_FOLDERS</c> names (separated by
+    /// the path separator), one JSON line a file to <c>KERF_STEP_OUT</c>: each face's loose, optimal and proved boxes
+    /// against a dense sample of it, as <see cref="Probe"/> takes them (decision 12501's sweep of the repository's fixtures).
+    /// </summary>
+    [Fact]
+    public void BoxSweep()
+    {
+        string? folders = Environment.GetEnvironmentVariable("KERF_BOX_SWEEP_FOLDERS");
+        if (string.IsNullOrEmpty(folders))
+        {
+            output.WriteLine("KERF_BOX_SWEEP_FOLDERS=folder[:folder] runs the boxes over every BREP and STEP file in them (KERF_STEP_OUT=results.jsonl)");
+            return;
+        }
+        _out = Environment.GetEnvironmentVariable("KERF_STEP_OUT") ?? Path.Combine(Path.GetTempPath(), "kerf-box-sweep.jsonl");
+        string[] extensions = [".brep", ".stp", ".step"];
+        foreach (string folder in folders.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                                             .Where(f => extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                                             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                                                         && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                                             .Order(StringComparer.Ordinal))
+            {
+                var d = new Dictionary<string, object?> { ["path"] = file };
+                try
+                {
+                    Result<ModelShape> imported = Path.GetExtension(file).Equals(".brep", StringComparison.OrdinalIgnoreCase)
+                        ? Importers.ImportBrep(file) : Importers.ImportStep(file);
+                    d["ok"] = imported.IsSuccess;
+                    if (imported.IsSuccess)
+                    {
+                        Boxes(imported.Value.AsShape().Located(new Placement()), null, d);
+                    }
+                }
+                catch (Exception e)
+                {
+                    d["threw"] = e.GetType().Name + ": " + e.Message;
+                }
+                Emit("sweep", d);
+            }
+        }
+    }
+
+    /// <summary>
     /// Writes faces of an outside file as BREP, for a fault's small reproduction: <c>KERF_STEP_EXTRACT</c> is the STEP
     /// file, <c>KERF_STEP_FACES</c> the faces' indices in its <c>AllFaces</c> order (comma-separated, as the probe numbers
     /// them), <c>KERF_STEP_EXTRACT_OUT</c> a folder; each face is written alone, as face-N.brep, where drawn.
@@ -711,6 +755,10 @@ public class ExternalStepProbe(ITestOutputHelper output)
         var interiorFaces = new List<string>();
         var notTaken = new Dictionary<string, int>();
         var shortFaces = new List<string>();
+        var looseFaces = new List<string>();
+        // KERF_STEP_PROVED_TIMES: each face's proved-core time, for timing like for like against another build
+        string? timesPath = Environment.GetEnvironmentVariable("KERF_STEP_PROVED_TIMES");
+        StringBuilder? times = string.IsNullOrEmpty(timesPath) ? null : new StringBuilder();
         double provedSeconds = 0, optimalSeconds = 0;
         var whole = new BoundingBox();
         var sw = new Stopwatch();
@@ -762,6 +810,10 @@ public class ExternalStepProbe(ITestOutputHelper output)
                 }
             }
             looseShort += sl > 1e-6 ? 1 : 0;
+            if (sl > 1e-6 && looseFaces.Count < 25)
+            {
+                looseFaces.Add($"face {faceIndex} ({kind}, tol {Tool.Tolerance(face):G3}): loose box short by {sl:G4} past the allowances");
+            }
 
             // The proved core, over the face's parameter rectangle (PR 1 has no trim region yet): its box holds the
             // rectangle, so must hold every sample of the face
@@ -785,11 +837,13 @@ public class ExternalStepProbe(ITestOutputHelper output)
             }
             if (s is BSplineSurface or BezierSurface)
             {
-                BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+                // The range the face's pcurves reach, past the knots too, as the boxes take it (decision 12501)
+                BrepTools.ReachedUVBounds(face, out double u1, out double u2, out double v1, out double v2);
                 sw.Restart();
                 ProvedBox? box = s is BSplineSurface bs ? ProvedBounds.Surface(bs, u1, u2, v1, v2, offset: offset)
                     : ProvedBounds.Surface((BezierSurface)s, u1, u2, v1, v2, offset: offset);
                 provedSeconds += sw.Elapsed.TotalSeconds;
+                times?.AppendLine(System.FormattableString.Invariant($"{faceIndex} {sw.Elapsed.TotalSeconds:R} {(box is null ? "refused" : "taken")}"));
                 if (box is null)
                 {
                     provedNull++;
@@ -818,6 +872,10 @@ public class ExternalStepProbe(ITestOutputHelper output)
             {
                 notTaken[kind] = notTaken.GetValueOrDefault(kind) + 1;
             }
+        }
+        if (times is not null)
+        {
+            File.WriteAllText(timesPath!, times.ToString());
         }
         // The whole shape's boxes, timed alone: K-40b's timing gate reads these
         sw.Restart();
@@ -853,6 +911,7 @@ public class ExternalStepProbe(ITestOutputHelper output)
         d["provedSeconds"] = provedSeconds;
         d["provedNotTaken"] = notTaken;
         d["shortFaces"] = shortFaces;
+        d["looseFaces"] = looseFaces;
         d["shapeLoose"] = B(shapeLoose);
         d["shapeOptimal"] = B(shapeOptimal);
         d["sampled"] = B(whole);

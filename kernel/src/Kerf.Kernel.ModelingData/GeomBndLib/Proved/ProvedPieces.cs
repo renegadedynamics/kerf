@@ -19,11 +19,22 @@ internal readonly record struct ProvedPiece(double U0, double U1, double V0, dou
 /// itself, near-coincident knots or not), and its companion takes |β|·e + |α|·e', which on uneven knots, where α leaves
 /// [0, 1], grows past the poles' sizes as the rounding can. Null where the geometry is evaluated by another form.
 /// BezierPieces itself takes 1 − α, which differs from β by rounding only; the proved bounds use these pieces alone.
+/// Given a range, a non-periodic direction's first and last pieces are continued over the part of it past the knots
+/// (decision 12501): blossomed with the range's end in place of the end knot, so the pieces cover the range, as evaluating
+/// the geometry there continues the end span's polynomial; the arguments past the knots leave α outside [0, 1], which the
+/// companion carries.
 /// </summary>
 internal static class ProvedPieces
 {
     /// <summary>The patches of a B-spline surface, stride 4.</summary>
-    public static List<ProvedPiece>? Of(BSplineSurface surface)
+    public static List<ProvedPiece>? Of(BSplineSurface surface) =>
+        Of(surface, double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity);
+
+    /// <summary>
+    /// The patches of a B-spline surface, stride 4, a non-periodic direction's end pieces continued over the part of
+    /// [u1, u2] × [v1, v2] past its knots.
+    /// </summary>
+    public static List<ProvedPiece>? Of(BSplineSurface surface, double u1, double u2, double v1, double v2)
     {
         if (surface.HasEvalRepresentation)
         {
@@ -51,21 +62,40 @@ internal static class ProvedPieces
                 (poles[at], poles[at + 1], poles[at + 2], poles[at + 3]) = (w * p.X, w * p.Y, w * p.Z, w);
             }
         }
-        return Surface(s.UDegree, s.UKnotSequence, s.VDegree, s.VKnotSequence, poles, nu, nv, 4);
+        return Surface(s.UDegree, s.UKnotSequence, s.VDegree, s.VKnotSequence, poles, nu, nv, 4,
+                       surface.IsUPeriodic ? NoReach : (u1, u2), surface.IsVPeriodic ? NoReach : (v1, v2));
     }
 
+    // No continuation: the end knots stand
+    private static readonly (double From, double To) NoReach = (double.PositiveInfinity, double.NegativeInfinity);
+
     /// <summary>The one patch of a Bézier surface, over the unit square.</summary>
-    public static List<ProvedPiece>? Of(BezierSurface surface)
+    public static List<ProvedPiece>? Of(BezierSurface surface) => Of(surface, 0, 1, 0, 1);
+
+    /// <summary>
+    /// The one patch of a Bézier surface, over the unit square, or continued over the part of [u1, u2] × [v1, v2] past it
+    /// (its one span blossomed, as a B-spline's).
+    /// </summary>
+    public static List<ProvedPiece>? Of(BezierSurface surface, double u1, double u2, double v1, double v2)
     {
         if (BezierPieces.Of(surface) is not { } pieces)
         {
             return null;
         }
-        return [.. pieces.Select(p => new ProvedPiece(p.U0, p.U1, p.V0, p.V1, p.Patch, PatchPiece.Abs(p.Patch)))];
+        if (u1 >= 0 && u2 <= 1 && v1 >= 0 && v2 <= 1)
+        {
+            return [.. pieces.Select(p => new ProvedPiece(p.U0, p.U1, p.V0, p.V1, p.Patch, PatchPiece.Abs(p.Patch)))];
+        }
+        BernsteinPatch patch = pieces[0].Patch;
+        return Surface(patch.Nu, KnotContinuation.BezierKnots(patch.Nu), patch.Nv, KnotContinuation.BezierKnots(patch.Nv),
+                       (double[])patch.C.Clone(), patch.Nu + 1, patch.Nv + 1, patch.Stride, (u1, u2), (v1, v2));
     }
 
     /// <summary>The pieces of a 3D B-spline curve, stride 4.</summary>
-    public static List<ProvedPiece>? Of(BSplineCurve3D curve)
+    public static List<ProvedPiece>? Of(BSplineCurve3D curve) => Of(curve, double.PositiveInfinity, double.NegativeInfinity);
+
+    /// <summary>The pieces of a 3D B-spline curve, stride 4, a non-periodic curve's end pieces continued over [t1, t2].</summary>
+    public static List<ProvedPiece>? Of(BSplineCurve3D curve, double t1, double t2)
     {
         if (curve.HasEvalRepresentation)
         {
@@ -85,11 +115,14 @@ internal static class ProvedPieces
             double w = c.IsRational ? c.Weight(i + 1) : 1;
             (poles[4 * i], poles[4 * i + 1], poles[4 * i + 2], poles[4 * i + 3]) = (w * p.X, w * p.Y, w * p.Z, w);
         }
-        return Curve(c.Degree, c.KnotSequence, poles, 4);
+        return Curve(c.Degree, c.KnotSequence, poles, 4, curve.IsPeriodic ? NoReach : (t1, t2));
     }
 
     /// <summary>The pieces of a 2D B-spline curve, stride 3.</summary>
-    public static List<ProvedPiece>? Of(BSplineCurve2D curve)
+    public static List<ProvedPiece>? Of(BSplineCurve2D curve) => Of(curve, double.PositiveInfinity, double.NegativeInfinity);
+
+    /// <summary>The pieces of a 2D B-spline curve, stride 3, a non-periodic curve's end pieces continued over [t1, t2].</summary>
+    public static List<ProvedPiece>? Of(BSplineCurve2D curve, double t1, double t2)
     {
         if (curve.HasEvalRepresentation)
         {
@@ -109,22 +142,55 @@ internal static class ProvedPieces
             double w = c.IsRational ? c.Weight(i + 1) : 1;
             (poles[3 * i], poles[3 * i + 1], poles[3 * i + 2]) = (w * p.X, w * p.Y, w);
         }
-        return Curve(c.Degree, c.KnotSequence, poles, 3);
+        return Curve(c.Degree, c.KnotSequence, poles, 3, curve.IsPeriodic ? NoReach : (t1, t2));
     }
 
     /// <summary>The one piece of a 3D Bézier curve.</summary>
-    public static List<ProvedPiece>? Of(BezierCurve3D curve) => Exact(BezierPieces.Of(curve));
+    public static List<ProvedPiece>? Of(BezierCurve3D curve) => Exact(BezierPieces.Of(curve), 0, 1);
+
+    /// <summary>The one piece of a 3D Bézier curve, continued over the part of [t1, t2] past [0, 1].</summary>
+    public static List<ProvedPiece>? Of(BezierCurve3D curve, double t1, double t2) => Exact(BezierPieces.Of(curve), t1, t2);
 
     /// <summary>The one piece of a 2D Bézier curve.</summary>
-    public static List<ProvedPiece>? Of(BezierCurve2D curve) => Exact(BezierPieces.Of(curve));
+    public static List<ProvedPiece>? Of(BezierCurve2D curve) => Exact(BezierPieces.Of(curve), 0, 1);
 
-    // A Bézier's poles are its coefficients: the companion is their sizes
-    private static List<ProvedPiece>? Exact(List<CurvePiece>? pieces) =>
-        pieces is null ? null : [.. pieces.Select(p => new ProvedPiece(p.A, p.B, 0, 0, p.Patch, PatchPiece.Abs(p.Patch)))];
+    /// <summary>The one piece of a 2D Bézier curve, continued over the part of [t1, t2] past [0, 1].</summary>
+    public static List<ProvedPiece>? Of(BezierCurve2D curve, double t1, double t2) => Exact(BezierPieces.Of(curve), t1, t2);
 
-    private static List<ProvedPiece> Curve(int p, IReadOnlyList<double> flat, double[] poles, int stride)
+    // A Bézier's poles are its coefficients: the companion is their sizes. Past [0, 1], its one span blossomed as a B-spline's
+    private static List<ProvedPiece>? Exact(List<CurvePiece>? pieces, double t1, double t2)
+    {
+        if (pieces is null)
+        {
+            return null;
+        }
+        if (t1 >= 0 && t2 <= 1)
+        {
+            return [.. pieces.Select(p => new ProvedPiece(p.A, p.B, 0, 0, p.Patch, PatchPiece.Abs(p.Patch)))];
+        }
+        BernsteinPatch patch = pieces[0].Patch;
+        return Curve(patch.Nu, KnotContinuation.BezierKnots(patch.Nu), (double[])patch.C.Clone(), patch.Stride, (t1, t2));
+    }
+
+    // The first and last spans of a direction with these flat knots and n poles that aren't empty
+    private static (int First, int Last) Ends(IReadOnlyList<double> flat, int p, int n)
+    {
+        int first = p, last = n - 1;
+        while (first < n - 1 && !(flat[first + 1] > flat[first]))
+        {
+            first++;
+        }
+        while (last > p && !(flat[last + 1] > flat[last]))
+        {
+            last--;
+        }
+        return (first, last);
+    }
+
+    private static List<ProvedPiece> Curve(int p, IReadOnlyList<double> flat, double[] poles, int stride, (double From, double To) reach)
     {
         int n = poles.Length / stride;
+        var (kFirst, kLast) = Ends(flat, p, n);
         var sizes = poles.Select(Math.Abs).ToArray();
         var pieces = new List<ProvedPiece>();
         var args = new double[p];
@@ -137,6 +203,8 @@ internal static class ProvedPieces
             {
                 continue;
             }
+            // The end pieces continued over the range past the knots
+            (a, b) = (k == kFirst ? Math.Min(a, reach.From) : a, k == kLast ? Math.Max(b, reach.To) : b);
             Array.Copy(poles, (k - p) * stride, local, 0, (p + 1) * stride);
             Array.Copy(sizes, (k - p) * stride, localSizes, 0, (p + 1) * stride);
             var c = new double[(p + 1) * stride];
@@ -155,8 +223,11 @@ internal static class ProvedPieces
     }
 
     private static List<ProvedPiece> Surface(int pu, IReadOnlyList<double> flatU, int pv, IReadOnlyList<double> flatV,
-                                            double[] poles, int nu, int nv, int stride)
+                                            double[] poles, int nu, int nv, int stride, (double From, double To) reachU,
+                                            (double From, double To) reachV)
     {
+        var (kuFirst, kuLast) = Ends(flatU, pu, nu);
+        var (kvFirst, kvLast) = Ends(flatV, pv, nv);
         var sizes = poles.Select(Math.Abs).ToArray();
         var pieces = new List<ProvedPiece>();
         var argsU = new double[pu];
@@ -172,6 +243,8 @@ internal static class ProvedPieces
             {
                 continue;
             }
+            // The end pieces continued over the range past the knots
+            (u0, u1) = (ku == kuFirst ? Math.Min(u0, reachU.From) : u0, ku == kuLast ? Math.Max(u1, reachU.To) : u1);
             for (int kv = pv; kv < nv; kv++)
             {
                 double v0 = flatV[kv], v1 = flatV[kv + 1];
@@ -179,6 +252,7 @@ internal static class ProvedPieces
                 {
                     continue;
                 }
+                (v0, v1) = (kv == kvFirst ? Math.Min(v0, reachV.From) : v0, kv == kvLast ? Math.Max(v1, reachV.To) : v1);
                 // Each column's u coefficients, then each of those rows' v coefficients, the sizes alongside
                 var mid = new double[(pu + 1) * (pv + 1) * stride];
                 var midSizes = new double[mid.Length];

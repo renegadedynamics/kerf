@@ -144,9 +144,11 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
     }
 
     /// <summary>Clamps [theU1, theU2] to a non-periodic basis curve's range, as both of OCCT's methods do inline.</summary>
+    /// <remarks>Kerf (decision 12501): not a B-spline's or Bézier's, whose range past its knots is the curve continued, which
+    /// its box now bounds; clamping it dropped that part of the surface.</remarks>
     private static void ClampCurveRange(Curve3D aBasisCurve, ref double aCurveU1, ref double aCurveU2)
     {
-        if (!aBasisCurve.IsPeriodic)
+        if (!aBasisCurve.IsPeriodic && aBasisCurve is not (BSplineCurve3D or BezierCurve3D))
         {
             double first = aBasisCurve.FirstParameter;
             double last = aBasisCurve.LastParameter;

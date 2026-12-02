@@ -532,8 +532,8 @@ internal static partial class PairNearest
                         return (null, null);
                     }
 
-                    var (lo, hi, _, _) = bounds.Domain;
-                    bounds.Over(Math.Max(lo, a.FirstParameter()), Math.Min(hi, a.LastParameter()), 0, 1, cut);
+                    // The edge's range as it is: past the knots the curve's end patches are carried on (decision 12501)
+                    bounds.Over(a.FirstParameter(), a.LastParameter(), 0, 1, cut);
                     if (cut.Count == 0)
                     {
                         return (null, null);

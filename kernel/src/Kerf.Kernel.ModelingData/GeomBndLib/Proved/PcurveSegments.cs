@@ -52,8 +52,9 @@ internal static class PcurveSegments
             List<CurvePiece>? pieces = curve switch
             {
                 BSplineCurve2D spline => Pieces(spline, first, last),
+                BezierCurve2D bezier when first < 0 || last > 1 => Continued(ProvedPieces.Of(bezier, first, last), first, last),
                 BezierCurve2D bezier => BezierPieces.Of(bezier) is { } one
-                    ? [new CurvePiece(first, last, one[0].Patch.RestrictU(Math.Clamp(first, 0, 1), Math.Clamp(last, 0, 1)))]
+                    ? [new CurvePiece(first, last, one[0].Patch.RestrictU(first, last))]
                     : null,
                 LineCurve2D line => [Line(line.Value(first), line.Value(last), first, last)],
                 CircleCurve2D or EllipseCurve2D or HyperbolaCurve2D or ParabolaCurve2D =>
@@ -96,17 +97,34 @@ internal static class PcurveSegments
         {
             return null;
         }
-        // Past its knots by more than the parametric tolerance (1e-9 of the parameter's size, OCCT's way with ranges) is
-        // refused; within it the range is clamped, and the overhang so left out (that tolerance times the pcurve's speed at
-        // most) is for the allowance PR 2 grows these boxes by before proving a rectangle out (design note, section 8)
-        if (!spline.IsPeriodic && (first < spline.FirstParameter - 1e-9 * (1 + Math.Abs(first))
-                                   || last > spline.LastParameter + 1e-9 * (1 + Math.Abs(last))))
+        // Past its knots the pcurve is continued (decision 12501): its end pieces blossomed over the range, whatever the
+        // overhang, where it was refused past the parametric tolerance and clamped within it, leaving the sliver out
+        if (!spline.IsPeriodic && (first < spline.FirstParameter || last > spline.LastParameter))
+        {
+            return Continued(ProvedPieces.Of(spline, first, last), first, last);
+        }
+        BSplineCurve2D part = spline.Segmented(first, last);
+        return BezierPieces.Of(part);
+    }
+
+    // The pieces over [first, last] of a curve's pieces continued over it: each cut to the range
+    private static List<CurvePiece>? Continued(List<ProvedPiece>? pieces, double first, double last)
+    {
+        if (pieces is null)
         {
             return null;
         }
-        BSplineCurve2D part = spline.Segmented(Math.Max(first, spline.IsPeriodic ? first : spline.FirstParameter),
-                                               Math.Min(last, spline.IsPeriodic ? last : spline.LastParameter));
-        return BezierPieces.Of(part);
+        var cut = new List<CurvePiece>(pieces.Count);
+        foreach (ProvedPiece piece in pieces)
+        {
+            double a = Math.Max(first, piece.U0), b = Math.Min(last, piece.U1);
+            if (b > a)
+            {
+                double w = piece.U1 - piece.U0;
+                cut.Add(new CurvePiece(a, b, piece.Patch.RestrictU((a - piece.U0) / w, (b - piece.U0) / w)));
+            }
+        }
+        return cut;
     }
 
     private static CurvePiece Line(Point2D a, Point2D b, double first, double last) =>
