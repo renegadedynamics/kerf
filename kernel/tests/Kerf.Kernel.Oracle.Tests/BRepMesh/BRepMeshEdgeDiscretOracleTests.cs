@@ -186,7 +186,8 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
     /// file meshed before), a face the port reuses must keep its polygons.
     /// </summary>
     private void Compare(Oracle theO, Tally theTally, string theName, ModelModel theModel, in Shape theF1,
-                         in Shape theMeshed, N.Poly_Triangulation?[] theNativeTriangulations, in Shape? theOld)
+                         in Shape theMeshed, N.Poly_Triangulation?[] theNativeTriangulations, in Shape? theOld,
+                         double theDeflectionTolerance = Oracle.Tolerance)
     {
         IndexedSet<Shape> anEdges1 = Map(theF1, ShapeType.Edge), aFaces1 = Map(theF1, ShapeType.Face);
         IndexedSet<Shape> anEdges2 = Map(theMeshed, ShapeType.Edge), aFaces2 = Map(theMeshed, ShapeType.Face);
@@ -295,7 +296,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
                         continue;
                     }
 
-                    theO.Same(aPoly.Deflection(), aDEdge.GetDeflection(), $"{aWhat} deflection");
+                    theO.Same(aPoly.Deflection(), aDEdge.GetDeflection(), $"{aWhat} deflection", theDeflectionTolerance);
                     theTally.Values++;
                     for (int k = 1; k <= aPoly.NodeCount; k++)
                     {
@@ -325,11 +326,20 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
         }
     }
 
+    /// <summary>
+    /// Decision 12601's known difference: at a relative deflection BRepMesh takes each edge's deflection from a box about
+    /// it, which for these shapes holds a torus face whose loose box Kerf makes its own; the edges' deflections then differ
+    /// from native's by up to 3.2e-10 relative (MODERN_Sink_1_opened: 2.6999998736 where native's is 2.6999998727), and
+    /// are compared to 1e-9 relative, while every parameter and node of every polygon is still native's bit for bit.
+    /// </summary>
+    private static readonly HashSet<string> TorusBoxDeflections = new(StringComparer.Ordinal) { "MODERN_Sink_1_opened.brep" };
+
     private void Run(Oracle theO, Tally theTally, string theName, string theF1)
     {
         Shape aPortF1 = PortRead(theF1);
+        // The absolute deflection from the shape's size as OCCT boxes it, as the recording gave native (decision 12601)
         var aBox = new Box();
-        Bounds.Add(aPortF1, ref aBox, false);
+        OcctBoxes.Add(aPortF1, ref aBox, false);
         if (aBox.IsVoid)
         {
             return;
@@ -342,7 +352,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
             string aF2 = NativeMesh(theF1, aDeflection, isRelative, anAngle, out N.Poly_Triangulation?[] aNativeTris);
             ModelModel aModel = PortModel(aPortF1, Params(aDeflection, isRelative, anAngle));
             Compare(theO, theTally, $"{theName} ({aDeflection:G3}{(isRelative ? " rel" : "")})", aModel, aPortF1, PortRead(aF2),
-                    aNativeTris, null);
+                    aNativeTris, null, isRelative && TorusBoxDeflections.Contains(theName) ? 1e-9 : Oracle.Tolerance);
             Dispose(aNativeTris);
         }
     }

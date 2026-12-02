@@ -139,8 +139,10 @@ internal static class BndLib
         }
     }
 
-    private static void Compute(double p1, double p2, double ra, double rb,
-                                in Point3D xd, in Point3D yd, in Point3D o, ref Box b)
+    // Internal, not private, so the oracle tests can bound a torus as OCCT 8.0.1 does when they give native an argument
+    // its box sets (OcctBoxes, decision 12601)
+    internal static void Compute(double p1, double p2, double ra, double rb,
+                                 in Point3D xd, in Point3D yd, in Point3D o, ref Box b)
     {
         new ArcSweep(p1, p2).Add(ra, rb, xd, yd, o, ref b);
     }
