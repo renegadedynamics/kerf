@@ -73,12 +73,14 @@ internal static partial class Bounds
                         bs.Initialize(f);
                         AddContinuedFace(f, bs, Tool.Tolerance(f), ref b);
                     }
-                    else if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f))
+                    else if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f, out double reachV1, out double reachV2))
                     {
-                        // Kerf (decision 12505): a face whose pcurves run past a pole (|v| > π/2) is there the sphere on
-                        // the far side of the pole, which the face's range clipped to the poles leaves out; the whole
-                        // sphere holds it
-                        AddSurface.Add(bs, 0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2, Tool.Tolerance(f), ref b);
+                        // Kerf (decisions 12505 and 12601): a face whose pcurves run past a pole (|v| > π/2) is there the
+                        // sphere on the far side of the pole, which the face's range, clipped to the poles, leaves out; the
+                        // sphere's box over the range they reach holds it (SpherePatches). An offset sphere's face reaches
+                        // the same rule through its equivalent sphere (FaceBoundaryBoxTests' OffsetSpherePastPole)
+                        bs.Initialize(f);
+                        AddSurface.Add(bs, bs.FirstUParameter(), bs.LastUParameter(), reachV1, reachV2, Tool.Tolerance(f), ref b);
                     }
                     else if (bs.GetType() != Plane)
                     {
@@ -569,10 +571,10 @@ internal static partial class Bounds
 
     /// <summary>
     /// A proved bound of the pcurve's image on the surface, or null where none is to hand: the surface's loose box over the
-    /// pcurve's own (each proved for these kinds, the pcurve's widened by its rounding allowance, decision 12504), the
-    /// surface's taken only inside its bounds unless it is a spline continued past them. Not a torus: its loose box takes
-    /// the cross-section at its eight 45° points alone, so it can fall short of a tilted torus (by 0.185 at radii 10 and
-    /// 3, its axis tilted π/8; occt-issues.md).
+    /// pcurve's own (each proved for these kinds, the pcurve's widened by its rounding allowance, decision 12504), a
+    /// spline's continued past its bounds. Decision 12601 made the torus's and the sphere's proved: a torus's loose box
+    /// encloses the tube's arc by a circumscribed polygon (OCCT's took it at eight points on it), and a sphere's past a
+    /// pole is the sphere the range covers (OCCT's read the wrong parallel there).
     /// </summary>
     internal static Box? PcurveBound(FaceSurfaceAdaptor bs, Curve2D pcurve, double t1, double t2, double tol)
     {
@@ -600,13 +602,9 @@ internal static partial class Bounds
         {
             // Continued past the knots by the hull of the continuation's poles (decision 12501)
         }
-        else if (kind is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere)
+        else if (kind is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus)
         {
-            if ((!bs.IsUPeriodic && (u1 < bs.FirstUParameter() || u2 > bs.LastUParameter()))
-                || (!bs.IsVPeriodic && (v1 < bs.FirstVParameter() || v2 > bs.LastVParameter())))
-            {
-                return null;
-            }
+            // Unbounded or periodic, or a sphere, whose box past a pole is the sphere the range covers (decision 12601)
         }
         else
         {
@@ -645,9 +643,12 @@ internal static partial class Bounds
     }
 
     // Whether a sphere's face has a pcurve reaching past a pole by more than the parametric tolerance (its loose 2D box,
-    // which for a line, conic or spline holds it)
-    private static bool PastThePoles(in Face f)
+    // which for a line, conic or spline holds it), and the range of v its pcurves reach: the face's range is clipped to
+    // the poles, so the sphere's box (decision 12601) is given the range they reach
+    private static bool PastThePoles(in Face f, out double v1, out double v2)
     {
+        v1 = double.PositiveInfinity;
+        v2 = double.NegativeInfinity;
         for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
         {
             Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), f, out double t1, out double t2);
@@ -661,13 +662,11 @@ internal static partial class Bounds
             {
                 continue;
             }
-            uv.Get(out _, out double v1, out _, out double v2);
-            if (v1 < -Math.PI / 2 - global::Kerf.Engine.Foundation.Precision.PConfusion() || v2 > Math.PI / 2 + global::Kerf.Engine.Foundation.Precision.PConfusion())
-            {
-                return true;
-            }
+            uv.Get(out _, out double low, out _, out double high);
+            (v1, v2) = (Math.Min(v1, low), Math.Max(v2, high));
         }
-        return false;
+        double past = Math.PI / 2 + global::Kerf.Engine.Foundation.Precision.PConfusion();
+        return v1 < -past || v2 > past;
     }
 
     // Whether a face's range reaches past its surface's bounds where the surface is a spline continued (decision 12501)

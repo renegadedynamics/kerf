@@ -298,4 +298,42 @@ public class ProvedBoxesTests(ITestOutputHelper output)
         Assert.Null(wrong);
         Assert.True(seconds < 3, $"passing took {seconds:F2} s");
     }
+
+    // A tilted torus's face, whole and in part (decision 12601): its loose box, which the enclosure takes as proved, was
+    // OCCT's, short of the torus (the tube's cross-section at eight points on it), so a limit 0.1 inside the face's
+    // greatest x was met by the review's torus (radii 10 and 3, tilted π/8, turned 22°: the box reached 12.0534 where the
+    // torus reaches 12.2388), and the size check passed a result reaching past its limit. The enclosure must now reach
+    // past any limit the face does
+    [Theory]
+    [InlineData(0, 2 * Math.PI, 0, 2 * Math.PI)]
+    [InlineData(0.3, 1.9, -0.6, 0.9)]
+    [InlineData(4.0, 5.5, 1.0, 2.5)]
+    public void A_tilted_torus_face_reaching_past_its_limit_is_never_within_it(double u1, double u2, double v1, double v2)
+    {
+        ToroidalSurface torus = FaceBoundaryBoxTests.TiltedTorus();
+        Face face = Face.FromSurface(torus, (new Interval(u1, u2), new Interval(v1, v2))).Value;
+        // The face's points: the sampler refines past its rectangle, so its points are kept to it
+        BoundingBox reach = BoundingBox.Of([.. FaceBoundaryBoxTests.Sampled(torus, u1, u2, v1, v2, q => q.X >= u1 && q.X <= u2 && q.Y >= v1 && q.Y <= v2)]);
+        double[] lows = [reach.Min.X, reach.Min.Y, reach.Min.Z], highs = [reach.Max.X, reach.Max.Y, reach.Max.Z];
+        for (int side = 0; side < 6; side++)
+        {
+            // The face's own box, one side moved 0.1 inside it, the rest grown well clear
+            double[] lo = [.. lows.Select(x => x - 100)], hi = [.. highs.Select(x => x + 100)];
+            if (side < 3)
+            {
+                lo[side] = lows[side] + 0.1;
+            }
+            else
+            {
+                hi[side - 3] = highs[side - 3] - 0.1;
+            }
+            var limit = new BoundingBox(new Point3D(lo[0], lo[1], lo[2]), new Point3D(hi[0], hi[1], hi[2]));
+            foreach (bool sampledFirst in new[] { true, false })
+            {
+                BoundingBox box = ProvedBoxes.Enclosing(face, limit, sampledFirst);
+                output.WriteLine($"[{u1}, {u2}] × [{v1}, {v2}] side {side} sampled first {sampledFirst}: {box.Min} .. {box.Max}");
+                Assert.False(ProvedBoxes.Within(box, limit), $"side {side}: the enclosure {box.Min} .. {box.Max} passed a limit the face reaches past");
+            }
+        }
+    }
 }

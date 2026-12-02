@@ -38,8 +38,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         Cylinder,
         // A wedge of a sphere whose meridians run 1e-4 past its pole
         SpherePastPole,
-        // A torus, radii 10 and 3, its axis tilted π/8 and its x direction turned 22° about it, whose loose box falls short
+        // A torus, radii 10 and 3, its axis tilted π/8 and its x direction turned 22° about it, whose loose box OCCT's BndLib
+        // left short (decision 12601)
         TiltedTorus,
+        // The sphere moved out by 0.5 (an offset surface, which the sphere's past-pole rule reaches through its equivalent
+        // sphere), its wedge's meridians running 0.2 past the pole (decision 12601)
+        OffsetSpherePastPole,
     }
 
     public enum Side
@@ -70,7 +74,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             foreach (Side side in Enum.GetValues<Side>())
             {
-                foreach (double bulge in kind == Kind.SpherePastPole ? [0, .. Bulges] : Bulges)
+                foreach (double bulge in kind is Kind.SpherePastPole or Kind.OffsetSpherePastPole ? [0, .. Bulges] : Bulges)
                 {
                     data.Add(kind, side, Shape.Arch, bulge);
                 }
@@ -97,13 +101,14 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         Kind.Plane => new PlaneSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, -0.4, 1), new Direction3D(1, 0, 0))),
         Kind.Cylinder => new CylindricalSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2)), 5),
         Kind.TiltedTorus => TiltedTorus(),
+        Kind.OffsetSpherePastPole => new OffsetSurface(Make(Kind.SpherePastPole), 0.5),
         Kind.SpherePastPole => new SphericalSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
         _ => KnotOverhangBoxTests.Make((KnotOverhangBoxTests.Kind)Enum.Parse(typeof(KnotOverhangBoxTests.Kind), kind.ToString())),
     };
 
     // The review's torus (scratchpad torusbox.py): radii 10 and 3, its axis tilted π/8 about y, its x direction turned
-    // 22° about the axis, where its loose box (OCCT's BndLib) takes the cross-section at its eight 45° points alone and
-    // falls 0.185 short in x
+    // 22° about the axis, where OCCT's loose box (its BndLib) took the cross-section at its eight 45° points alone and fell
+    // 0.185 short in x (decision 12601)
     internal static ToroidalSurface TiltedTorus()
     {
         double tilt = Math.PI / 8, turn = 22 * Math.PI / 180;
@@ -126,6 +131,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
                 return (0, 0.5, 1, Math.PI / 2 + 1e-4);
             case Kind.TiltedTorus:
                 return (0.2, 6.0, 0.1, 6.1);
+            case Kind.OffsetSpherePastPole:
+                return (0, 0.5, 1, Math.PI / 2 + 0.2);
         }
         surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         return surface.IsUPeriodic ? (0.5, 6.5, v1, v2) : (u1, u2, v1, v2);
@@ -320,12 +327,6 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             double trimShort = Short(box, trim), curvesShort = Short(box, curves);
             output.WriteLine($"{kind} {side} {shape} {share:G3}: {name} box short of the trim by {trimShort:G3}, of the 3D curves by {curvesShort:G3} (cuts {cuts})");
-            if (kind == Kind.TiltedTorus && name.Contains("loose", StringComparison.Ordinal))
-            {
-                // A tilted torus's loose box is short whatever the face's boundary (A_tilted_toruss_loose_box_holds_it,
-                // skipped: the next Kerf lane's); its optimal box is checked here
-                continue;
-            }
             Assert.True(trimShort <= Rounding, $"The face's {name} box is short of the face by {trimShort:G4}");
             // A loose box is the surface grown by the face's tolerance, and holds a 3D curve off the surface only within the
             // edge's (OCCT's; decision 12505 is the optimal box's)
@@ -357,9 +358,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// A pcurve's image is left out of a face's box only where the box so far holds a proved bound of it
-    /// (<c>Bounds.PcurveBound</c>), so that bound must hold the image: on every kind it is taken for, and not taken for a
-    /// torus, whose loose box takes the cross-section at its eight 45° points alone (the review's tilted torus: its
-    /// meridians' bound would fall short).
+    /// (<c>Bounds.PcurveBound</c>), so that bound must hold the image, on every kind it is taken for: the review's tilted
+    /// torus too, since its loose box encloses the tube's arc (decision 12601; OCCT's fell 0.143 short of this one).
     /// </summary>
     [Theory]
     [InlineData(Kind.Open)]
@@ -377,16 +377,9 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             Curve2D pcurve = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
             Box? bound = Kerf.Engine.Measurement.Bounds.PcurveBound(adaptor, pcurve, f, l, 0);
-            if (kind == Kind.TiltedTorus)
-            {
-                // A torus's loose box is no proved bound (its cross-section taken at eight points): none is given
-                Assert.Null(bound);
-                continue;
-            }
-            if (bound is not Box held)
-            {
-                continue;
-            }
+            // Every kind here is given one: a torus's too, its loose box enclosing the tube's arc (decision 12601)
+            Assert.True(bound is not null, $"{kind}: no proved bound of a pcurve's image");
+            Box held = bound.Value;
             held.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
             var image = BoundingBox.Of([.. Enumerable.Range(0, 4001).Select(i =>
             {
@@ -400,13 +393,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Open, and the next Kerf lane's: a torus's loose box (OCCT's <c>BndLib::Add</c> for a torus) takes the cross-section at
-    /// its eight 45° points alone, so it falls short of a tilted torus, and the offset size check's proved enclosure
-    /// (<c>Offsets/ProvedBoxes</c>) trusts analytic surfaces' loose boxes, so a tilted torus face could pass a check it
-    /// should fail. The review's torus: radii 10 and 3, its axis tilted π/8, its x direction turned 22°; its loose box's
-    /// greatest x is 12.0534 where the torus reaches 12.2388.
+    /// A torus's loose box holds it (decision 12601): OCCT's took the tube's cross-section at its eight 45° points, on the
+    /// circle, so it fell short of a tilted torus, and the offset size check's proved enclosure (<c>Offsets/ProvedBoxes</c>)
+    /// trusts analytic surfaces' loose boxes. The review's torus: radii 10 and 3, its axis tilted π/8, its x direction
+    /// turned 22°; OCCT's loose box's greatest x was 12.0534 where the torus reaches 12.2388.
     /// </summary>
-    [Fact(Skip = "Open: a tilted torus's loose box is 0.185 short (BndLib's torus, the cross-section at eight points); Offsets/ProvedBoxes trusts it. The next Kerf lane (occt-issues.md)")]
+    [Fact]
     public void A_tilted_toruss_loose_box_holds_it()
     {
         ToroidalSurface torus = TiltedTorus();
