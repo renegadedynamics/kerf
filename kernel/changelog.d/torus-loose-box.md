@@ -19,7 +19,9 @@
   zero and widened by the error that can make; boxes over angles within a turn of zero are unchanged. A face flagged a
   natural restriction is taken for its surface's whole range only where every edge has a pcurve proved within its
   bounds.
-  **Figures that move:** meshes of tilted tori (BRepMesh's relative deflection is taken from the loose box); OCCT's
+  **Figures that move:** meshes of tilted tori, and of shapes holding them, at a relative deflection (BRepMesh takes
+  each edge's deflection from a box about it: MODERN_Sink_1_opened's by up to 3.2e-10 relative), and at an absolute
+  one wherever a caller derives it from the loose box; OCCT's
   test bugs/step/bug32239, whose loose box is now 0.077 tighter in x and 0.054 looser in y than OCCT's, both holding
   the shape; edge/face intersections near tori report a different least distance where they find no common part,
   and B-spline edges on planes bounded by arcs past a turn cross them up to 4.2e-7 further along. No Boolean result
