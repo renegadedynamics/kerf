@@ -525,7 +525,9 @@ internal static partial class Bounds
     // image, or a 3D curve joined after a curved face's surface, where OCCT read none) adds the points its search found,
     // grown by the tolerance asked for alone: a widening of 1e-7 on every curved face's box moved build123d's figures
     // where the boundary only agrees with the surface, so a boundary that agrees leaves OCCT's box as it was, to the bit,
-    // and one that reaches further is held as far as its search finds it (decision 12406), not by a widening beyond
+    // and one that reaches further is held as far as its search finds it (decision 12406), not by a widening beyond: so
+    // up to the search's refinement threshold, Confusion, short (it skips refining where its sampled deflection is within
+    // that), and only as far as the deflection estimate is right
     private static void AddReading(in Box reading, bool occtsOwn, double tol, ref Box b)
     {
         if (occtsOwn || reading.IsVoid)

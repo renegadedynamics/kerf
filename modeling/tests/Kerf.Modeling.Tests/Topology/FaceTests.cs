@@ -599,16 +599,17 @@ public class FaceTests
         Check.AlmostEqual(new Point3D(-50.5, -24.5, -5.113393280136395), bbox.Min, 5);
         // Kerf (decision 12505): the face is its filling surface as its pcurves trim it, which the approximation leaves up
         // to 3.5e-4 above the wire (and 6e-6 past it in x), within the edges' tolerance (3.9e-4); build123d's box reads
-        // the wire's 3D curves alone, (50.5, 24.5, 0), and below, (-50.5, -24.5, -3) with no surface point
-        double edgeTolerance = surface.AsShape().AllEdges().Max(e => Kerf.Engine.Topology.Brep.Tool.Tolerance(e));
-        AtTheWireOrPast(bbox.Max, new Point3D(50.5, 24.5, 0), edgeTolerance);
+        // the wire's 3D curves alone, (50.5, 24.5, 0), and below, (-50.5, -24.5, -3) with no surface point. The corners on
+        // the boundary are checked against the boundary itself, the surface sampled along the pcurves and the 3D curves
+        BoundingBox boundary = Boundary(surface);
+        AtTheBoundary(bbox.Max, boundary.Max, 1);
 
         // With no surface point
         surface = Face.MakeSurface(netExterior);
         bbox = surface.Bounds();
-        edgeTolerance = surface.AsShape().AllEdges().Max(e => Kerf.Engine.Topology.Brep.Tool.Tolerance(e));
-        AtTheWireOrPast(bbox.Min, new Point3D(-50.5, -24.5, -3), edgeTolerance, -1);
-        AtTheWireOrPast(bbox.Max, new Point3D(50.5, 24.5, 0), edgeTolerance);
+        boundary = Boundary(surface);
+        AtTheBoundary(bbox.Min, boundary.Min, -1);
+        AtTheBoundary(bbox.Max, boundary.Max, 1);
 
         // Exterior Edge
         surface = Face.MakeSurface([Edge.MakeCircle(50)], surfacePoints: [new Point3D(0, 0, -5)]);
@@ -617,14 +618,36 @@ public class FaceTests
         Check.AlmostEqual(new Point3D(50, 50, 0), bbox.Max, 5);
     }
 
-    // A box's corner at the wire's or past it, outwards (`outward` +1 for the upper corner, −1 for the lower), by no more
-    // than the edges' tolerance, each way
-    private static void AtTheWireOrPast(Point3D corner, Point3D wire, double tolerance, int outward = 1)
+    // A box's corner where the boundary's is, outwards (`outward` +1 for the upper corner, −1 for the lower): short by no
+    // more than the sampling's rounding, over by no more than the 1e-7 a search's widening (Confusion) adds to a side
+    private static void AtTheBoundary(Point3D corner, Point3D boundary, int outward)
     {
-        foreach (var (c, w) in new[] { (corner.X, wire.X), (corner.Y, wire.Y), (corner.Z, wire.Z) })
+        foreach (var (c, b) in new[] { (corner.X, boundary.X), (corner.Y, boundary.Y), (corner.Z, boundary.Z) })
         {
-            Assert.InRange(outward * (c - w), -1e-9, tolerance);
+            Assert.InRange(outward * (c - b), -1e-9, 1.1e-7);
         }
+    }
+
+    // A face's boundary, as an independent reference for its box's corners there: the surface sampled densely along each
+    // pcurve (4,001 points), and each edge's 3D curve alike
+    private static BoundingBox Boundary(Face face)
+    {
+        var kernelFace = face.AsShape().AllFaces().Single();
+        var surface = new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(kernelFace);
+        var points = new List<Point3D>();
+        foreach (var edge in kernelFace.AllEdges())
+        {
+            var pcurve = Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, kernelFace, out double f, out double l)!;
+            var curve = new Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(edge);
+            double cf = curve.FirstParameter(), cl = curve.LastParameter();
+            for (int i = 0; i <= 4000; i++)
+            {
+                Point2D q = pcurve.Value(f + (l - f) * i / 4000);
+                points.Add(surface.EvalD0(q.X, q.Y));
+                points.Add(curve.EvalD0(cf + (cl - cf) * i / 4000));
+            }
+        }
+        return BoundingBox.Of([.. points]);
     }
 
     [Fact]

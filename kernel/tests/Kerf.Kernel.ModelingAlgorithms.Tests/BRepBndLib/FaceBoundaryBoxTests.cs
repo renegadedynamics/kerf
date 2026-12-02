@@ -286,7 +286,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             points.Max.X - box.Max.X, points.Max.Y - box.Max.Y, points.Max.Z - box.Max.Z,
         }.Max();
 
-    // The boxes' own rounding and their curves' numerical search (OCCT's, decision 12406), at coordinates of about 20
+    // The boxes' own rounding and their curves' numerical search (OCCT's, decision 12406), at coordinates of about 20. A
+    // reading of a pcurve's image is its search's points without its widening, so it may fall short by up to the search's
+    // refinement threshold, Confusion (1e-7), the search skipping refinement where its sampled deflection is within it,
+    // and only as far as that estimate is right: 3.8e-10 is the most seen here (the sphere past its pole). A new case
+    // may fail this rounding legitimately by that much; it is then the search's slack (decision 12505), not a box missing
+    // a reading
     private const double Rounding = 1e-9;
 
     /// <summary>
@@ -372,6 +377,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             Curve2D pcurve = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
             Box? bound = Kerf.Engine.Measurement.Bounds.PcurveBound(adaptor, pcurve, f, l, 0);
+            if (kind == Kind.TiltedTorus)
+            {
+                // A torus's loose box is no proved bound (its cross-section taken at eight points): none is given
+                Assert.Null(bound);
+                continue;
+            }
             if (bound is not Box held)
             {
                 continue;
