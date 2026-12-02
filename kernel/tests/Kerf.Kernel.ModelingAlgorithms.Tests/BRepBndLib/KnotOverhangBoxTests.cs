@@ -65,7 +65,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
     // Open: degree 3 by 2 over uneven knots, its poles a grid climbing in x along u and in y along v, so a range past an end
     // reaches past every pole there, with z rising and falling between them. Periodic in U: round Z, climbing in z along v.
     // Béziers: one span each way, the grid alike
-    private static Surface Make(Kind kind)
+    internal static Surface Make(Kind kind)
     {
         var rng = new Random(17 + (int)kind);
         switch (kind)
