@@ -503,7 +503,7 @@ internal static partial class Bounds
                 {
                     Box box = new();
                     Add3dCurve.AddOptimal(bc, tol, ref box);
-                    b.Add(box);
+                    AddReading(box, reading != Reading.Skipping, tol, ref b);
                     Join(box, ref sofar);
                 }
             }
@@ -513,10 +513,42 @@ internal static partial class Bounds
                 bc.Initialize(e, f);
                 Box box = new();
                 Add3dCurve.AddOptimal(bc, tol, ref box);
-                b.Add(box);
+                AddReading(box, false, tol, ref b);
                 Join(box, ref sofar);
             }
         }
+    }
+
+    // A boundary reading added to a face's box. OCCT's own reading of a face it bounds by its edges (their 3D curves, for
+    // a face bounded by them or the edges a side is cut back to) is added as OCCT adds it, with the search's gap (its
+    // widening by Confusion or by its sampled deflection), which spreads to every side. Any other reading (a pcurve's
+    // image, or a 3D curve joined after a curved face's surface, where OCCT read none) adds the points the search found,
+    // grown by the tolerance asked for but without the search's own widening: a boundary that agrees with what OCCT read then leaves OCCT's box as it was, to the bit, and
+    // the box grows only where the boundary truly reaches further
+    private static void AddReading(in Box reading, bool occtsOwn, double tol, ref Box b)
+    {
+        if (occtsOwn || reading.IsVoid)
+        {
+            b.Add(reading);
+            return;
+        }
+        if (b.IsVoid || b.IsWhole || reading.IsWhole)
+        {
+            b.Add(reading);
+            return;
+        }
+        // In raw extents, the gaps apart: a side the reading's points pass moves to them, widened by the search's own
+        // widening (its gap past the tolerance asked for), as a search that finds the boundary further may fall short of
+        // it by as much; a side they don't pass is left as it was; the tolerance is the box's gap, as OCCT keeps it
+        double widening = Max(0.0, reading.GetGap() - tol);
+        Box found = reading, held = b;
+        found.SetGap(0);
+        held.SetGap(0);
+        found.Get(out double fx0, out double fy0, out double fz0, out double fx1, out double fy1, out double fz1);
+        held.Get(out double hx0, out double hy0, out double hz0, out double hx1, out double hy1, out double hz1);
+        b.Update(fx0 < hx0 ? fx0 - widening : hx0, fy0 < hy0 ? fy0 - widening : hy0, fz0 < hz0 ? fz0 - widening : hz0,
+                 fx1 > hx1 ? fx1 + widening : hx1, fy1 > hy1 ? fy1 + widening : hy1, fz1 > hz1 ? fz1 + widening : hz1);
+        b.Enlarge(tol);
     }
 
     // Which of a face's boundary readings AddBoundaryOptimal may leave out where they are held

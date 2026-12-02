@@ -597,19 +597,34 @@ public class FaceTests
         Assert.Equal(GeomType.BSpline, surface.GeomType);
         var bbox = surface.Bounds();
         Check.AlmostEqual(new Point3D(-50.5, -24.5, -5.113393280136395), bbox.Min, 5);
-        Check.AlmostEqual(new Point3D(50.5, 24.5, 0), bbox.Max, 5);
+        // Kerf (decision 12505): the face is its filling surface as its pcurves trim it, which the approximation leaves up
+        // to 3.5e-4 above the wire (and 6e-6 past it in x), within the edges' tolerance (3.9e-4); build123d's box reads
+        // the wire's 3D curves alone, (50.5, 24.5, 0), and below, (-50.5, -24.5, -3) with no surface point
+        double edgeTolerance = surface.AsShape().AllEdges().Max(e => Kerf.Engine.Topology.Brep.Tool.Tolerance(e));
+        AtTheWireOrPast(bbox.Max, new Point3D(50.5, 24.5, 0), edgeTolerance);
 
         // With no surface point
         surface = Face.MakeSurface(netExterior);
         bbox = surface.Bounds();
-        Check.AlmostEqual(new Point3D(-50.5, -24.5, -3), bbox.Min, 5);
-        Check.AlmostEqual(new Point3D(50.5, 24.5, 0), bbox.Max, 5);
+        edgeTolerance = surface.AsShape().AllEdges().Max(e => Kerf.Engine.Topology.Brep.Tool.Tolerance(e));
+        AtTheWireOrPast(bbox.Min, new Point3D(-50.5, -24.5, -3), edgeTolerance, -1);
+        AtTheWireOrPast(bbox.Max, new Point3D(50.5, 24.5, 0), edgeTolerance);
 
         // Exterior Edge
         surface = Face.MakeSurface([Edge.MakeCircle(50)], surfacePoints: [new Point3D(0, 0, -5)]);
         bbox = surface.Bounds();
         Check.AlmostEqual(new Point3D(-50, -50, -5), bbox.Min, 5);
         Check.AlmostEqual(new Point3D(50, 50, 0), bbox.Max, 5);
+    }
+
+    // A box's corner at the wire's or past it, outwards (`outward` +1 for the upper corner, −1 for the lower), by no more
+    // than the edges' tolerance, each way
+    private static void AtTheWireOrPast(Point3D corner, Point3D wire, double tolerance, int outward = 1)
+    {
+        foreach (var (c, w) in new[] { (corner.X, wire.X), (corner.Y, wire.Y), (corner.Z, wire.Z) })
+        {
+            Assert.InRange(outward * (c - w), -1e-9, tolerance);
+        }
     }
 
     [Fact]

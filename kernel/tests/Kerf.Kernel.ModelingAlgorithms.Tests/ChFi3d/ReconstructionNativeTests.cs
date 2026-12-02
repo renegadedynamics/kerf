@@ -45,11 +45,9 @@ public class ReconstructionNativeTests
             "Modified(F2) [Cylinder -1.00575E-14, Cylinder -1.85438E-14] | [Cylinder -1.00575E-14, Cylinder 4.62454]",
             "Modified(So1) [993.213] | [996.297]",
         ]),
-        // a degenerate fillet face (Draw's blend/simple W4): the face builder takes its loop for a hole, and the
-        // reconstruction builds the face on it as the HBuilder does (decision 1158); native's optimal box reaches
-        // 0.04 lower than its own face (its surface's bounds), the rest is equal
-        ["corpus_simple_W4"] = ("native's box of a degenerate fillet face",
-                                ["box (-1E-07 -0.071733 -0.0410123 2.98586 1 1) | (-1E-07 -0.071733 -1E-07 2.98586 1 1)"]),
+        // corpus_simple_W4 (Draw's blend/simple W4, a degenerate fillet face, decision 1158) differed in its box alone: the
+        // optimal box of native's shape reached 0.04 below its own face, at its surface's bounds; with the face's edges
+        // read both ways (decision 12505, its first round) AdjustFaceBox cuts that side back to them, and the boxes agree
         ["corpus_bug32929"] = ("the dump holds shapes not in the input", null),
     };
 
