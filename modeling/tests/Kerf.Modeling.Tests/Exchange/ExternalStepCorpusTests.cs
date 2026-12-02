@@ -18,7 +18,7 @@ namespace Kerf.Modeling.Tests.Exchange;
 /// <see cref="ExternalStepProbe"/>), each reduced to a small shape or file of its own, so no outside file is needed.
 /// A test marked Skip is a fault still open; its reason says what is wrong and where.
 /// </summary>
-public class ExternalStepCorpusTests
+public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static string Corpus(string name) => Path.Combine(AppContext.BaseDirectory, "Reference", "Exchange", "Corpus", name);
 
@@ -252,7 +252,11 @@ public class ExternalStepCorpusTests
     /// box is built from the edges' 3D curves, the trim from their pcurves, and the two disagree (the test above). Either
     /// the face is refused as invalid or the box holds it: a box short by 13,000 times the tolerance, silently, is neither.
     /// </summary>
-    [Fact(Skip = "Open: the optimal box is 0.0013 short of the sphere face's trim (edges 3D curves and pcurves disagree, flags say they don't); ModelingAlgorithms BRepBndLib Bounds.AddOptimal, with the check above")]
+    /// <remarks>
+    /// Closed by decision 12505: where AdjustFaceBox cuts a side back to the edges, it reads each edge's pcurve on the
+    /// sphere as well as its 3D curve.
+    /// </remarks>
+    [Fact]
     public void TheOptimalBoxHoldsTheSphereFaceItsTrimMakes()
     {
         var face = OneFace("ftc07-sphere-face.brep");
@@ -260,13 +264,26 @@ public class ExternalStepCorpusTests
         Assert.True(Shortfall(face, box) <= 1e-7, $"Short of the face's trim by {Shortfall(face, box):G4}");
     }
 
-    // How far the face's points inside its trim (a 201 × 201 grid of its parameters, the face classifier's In) lie outside a box
+    // How far the face's points inside its trim lie outside a box: the surface along each pcurve (4,001 points over its own
+    // range, past the surface's knots where it goes there) and over a 201 × 201 grid of the parameters its pcurves reach,
+    // the face classifier's In
     private static double Shortfall(global::Kerf.Topology.Face face, BoundingBox box)
     {
         var adaptor = new FaceSurfaceAdaptor(face);
         var classifier = new FClass2d(face, 1e-9);
-        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+        BrepTools.ReachedUVBounds(face, out double u1, out double u2, out double v1, out double v2);
         double worst = 0;
+        foreach (global::Kerf.Topology.Edge edge in face.AllEdges())
+        {
+            Curve2D? pcurve = global::Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge, face, out double f, out double l);
+            for (int k = 0; pcurve is not null && k <= 4000; k++)
+            {
+                Point2D q = pcurve.Value(f + (l - f) * k / 4000);
+                Point3D p = adaptor.EvalD0(q.X, q.Y);
+                worst = Math.Max(worst, Math.Max(Math.Max(Math.Max(box.Min.X - p.X, p.X - box.Max.X), Math.Max(box.Min.Y - p.Y, p.Y - box.Max.Y)),
+                                                 Math.Max(box.Min.Z - p.Z, p.Z - box.Max.Z)));
+            }
+        }
         const int n = 200;
         for (int i = 0; i <= n; i++)
         {
@@ -310,6 +327,46 @@ public class ExternalStepCorpusTests
         else
         {
             Assert.Equal("measurement.unconfirmed", area.Error!.Code.Value);
+        }
+    }
+
+    /// <summary>
+    /// NIST CTC-02 (AP203 with PMI), face 368 of its <c>Faces()</c> (Swarf's request 65): a B-spline face whose edges'
+    /// 3D curves part from their pcurves by up to 3e-5, at tolerances of 7.4e-3 to 1e-2, and whose one pcurve dips past the
+    /// surface's knot at v = 0 to −1.4e-4. AdjustFaceBox cut the optimal box's upper y back to its edges' 3D curves,
+    /// 330.6087149, where the surface along edge 2's pcurve (at v = 3.3e-4, inside the knots) reaches 330.6087382: 2.3e-5
+    /// short of the face (decision 12505). Written from the file by <see cref="ExternalStepProbe.Extract"/>.
+    /// </summary>
+    [Fact]
+    public void TheOptimalBoxHoldsTheFaceItsPcurvesTrim()
+    {
+        var face = OneFace("ctc02-ap203-face368.brep");
+        BoundingBox box = face.BoundingBox(optimal: true);
+        Assert.True(box.Max.Y >= 330.6087382, $"The box's upper y {box.Max.Y:R} is short of the face's 330.6087382");
+        Assert.True(Shortfall(face, box) <= 1e-9, $"Short of the face's trim by {Shortfall(face, box):G4}");
+    }
+
+    /// <summary>
+    /// The whole of NIST CTC-02 (AP203 with PMI), where it is on this machine (<c>KERF_NIST_PMI_DIR</c>, the folder of NIST's
+    /// PMI STEP files, holding <c>AP203 with PMI</c>): faces 368 and 369 of <c>Faces()</c>, the two Swarf's request 65
+    /// names, through <c>Bounds(optimal: true)</c>, each against its trim. Passes, saying so, where the file isn't here.
+    /// </summary>
+    [Fact]
+    public void NistCtc02FacesOptimalBoxesHoldTheirTrims()
+    {
+        string? folder = Environment.GetEnvironmentVariable("KERF_NIST_PMI_DIR");
+        string path = Path.Combine(folder ?? "", "AP203 with PMI", "nist_ctc_02_asme1_ap203.stp");
+        if (string.IsNullOrEmpty(folder) || !File.Exists(path))
+        {
+            output.WriteLine($"NIST CTC-02 isn't here ({path}); set KERF_NIST_PMI_DIR to run this");
+            return;
+        }
+        ShapeList<Face> faces = Importers.ImportStep(path).Value.Faces();
+        foreach (int i in new[] { 368, 369 })
+        {
+            BoundingBox box = faces[i].Bounds(optimal: true);
+            double shortBy = Shortfall(faces[i].AsShape().AllFaces().Single(), box);
+            Assert.True(shortBy <= 1e-9, $"Face {i}'s optimal box is short of its trim by {shortBy:G4}");
         }
     }
 
