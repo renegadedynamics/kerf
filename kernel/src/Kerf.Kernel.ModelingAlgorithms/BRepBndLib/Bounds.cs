@@ -542,15 +542,19 @@ internal static partial class Bounds
         return Holds(held, loose);
     }
 
-    // Whether the box holds a proved bound of the pcurve's image: the surface's loose box over the pcurve's own (each proved
-    // for these kinds, the pcurve's widened by its rounding allowance, decision 12504), the surface's taken only inside its
-    // bounds unless it is a spline continued past them
-    private static bool PcurveHeld(FaceSurfaceAdaptor bs, Curve2D pcurve, double t1, double t2, double tol, in Box held)
+    // Whether the box holds a proved bound of the pcurve's image (PcurveBound)
+    private static bool PcurveHeld(FaceSurfaceAdaptor bs, Curve2D pcurve, double t1, double t2, double tol, in Box held) =>
+        !held.IsVoid && PcurveBound(bs, pcurve, t1, t2, tol) is Box bound && Holds(held, bound);
+
+    /// <summary>
+    /// A proved bound of the pcurve's image on the surface, or null where none is to hand: the surface's loose box over the
+    /// pcurve's own (each proved for these kinds, the pcurve's widened by its rounding allowance, decision 12504), the
+    /// surface's taken only inside its bounds unless it is a spline continued past them. Not a torus: its loose box takes
+    /// the cross-section at its eight 45° points alone, so it can fall short of a tilted torus (by 0.185 at radii 10 and
+    /// 3, its axis tilted π/8; occt-issues.md).
+    /// </summary>
+    internal static Box? PcurveBound(FaceSurfaceAdaptor bs, Curve2D pcurve, double t1, double t2, double tol)
     {
-        if (held.IsVoid)
-        {
-            return false;
-        }
         Curve2D basis = pcurve;
         while (basis is TrimmedCurve2D trimmed)
         {
@@ -558,13 +562,13 @@ internal static partial class Bounds
         }
         if (basis is not (LineCurve2D or CircleCurve2D or EllipseCurve2D or HyperbolaCurve2D or ParabolaCurve2D or BezierCurve2D or BSplineCurve2D))
         {
-            return false;
+            return null;
         }
         Box2d uv = new();
         Add2dCurve.Add(pcurve, t1, t2, 0.0, ref uv);
         if (uv.IsVoid)
         {
-            return false;
+            return null;
         }
         uv.Get(out double u1, out double v1, out double u2, out double v2);
         double scale = Max(Max(Math.Abs(u1), Math.Abs(u2)), Max(Math.Abs(v1), Math.Abs(v2)));
@@ -575,21 +579,21 @@ internal static partial class Bounds
         {
             // Continued past the knots by the hull of the continuation's poles (decision 12501)
         }
-        else if (kind is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus)
+        else if (kind is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere)
         {
             if ((!bs.IsUPeriodic && (u1 < bs.FirstUParameter() || u2 > bs.LastUParameter()))
                 || (!bs.IsVPeriodic && (v1 < bs.FirstVParameter() || v2 > bs.LastVParameter())))
             {
-                return false;
+                return null;
             }
         }
         else
         {
-            return false;
+            return null;
         }
         Box loose = new();
         AddSurface.Add(bs, u1, u2, v1, v2, tol, ref loose);
-        return !loose.IsWhole && Holds(held, loose);
+        return loose.IsWhole ? null : loose;
     }
 
     // The loose box of a face on a spline continued past its bounds (decision 12501), over the range its pcurves reach.

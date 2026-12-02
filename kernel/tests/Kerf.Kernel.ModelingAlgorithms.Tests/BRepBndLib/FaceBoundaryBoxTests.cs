@@ -38,6 +38,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         Cylinder,
         // A wedge of a sphere whose meridians run 1e-4 past its pole
         SpherePastPole,
+        // A torus, radii 10 and 3, its axis tilted π/8 and its x direction turned 22° about it, whose loose box falls short
+        TiltedTorus,
     }
 
     public enum Side
@@ -94,9 +96,22 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
     {
         Kind.Plane => new PlaneSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, -0.4, 1), new Direction3D(1, 0, 0))),
         Kind.Cylinder => new CylindricalSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2)), 5),
+        Kind.TiltedTorus => TiltedTorus(),
         Kind.SpherePastPole => new SphericalSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
         _ => KnotOverhangBoxTests.Make((KnotOverhangBoxTests.Kind)Enum.Parse(typeof(KnotOverhangBoxTests.Kind), kind.ToString())),
     };
+
+    // The review's torus (scratchpad torusbox.py): radii 10 and 3, its axis tilted π/8 about y, its x direction turned
+    // 22° about the axis, where its loose box (OCCT's BndLib) takes the cross-section at its eight 45° points alone and
+    // falls 0.185 short in x
+    internal static ToroidalSurface TiltedTorus()
+    {
+        double tilt = Math.PI / 8, turn = 22 * Math.PI / 180;
+        var axis = new Direction3D(Math.Sin(tilt), 0, Math.Cos(tilt));
+        var x0 = new Vector3D(Math.Cos(tilt), 0, -Math.Sin(tilt));
+        var x = x0 * Math.Cos(-turn) + new Vector3D(0, 1, 0) * Math.Sin(-turn);
+        return new ToroidalSurface(new CoordinateSystem(new Point3D(0, 0, 0), axis, new Direction3D(x)), 10, 3);
+    }
 
     // The rectangle of parameters: a spline's whole range (part of a periodic direction's), so a bulge out of it passes the knots
     private static (double U1, double U2, double V1, double V2) Rectangle(Kind kind, Surface surface)
@@ -109,6 +124,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
                 return (0.3, 2.5, 0, 6);
             case Kind.SpherePastPole:
                 return (0, 0.5, 1, Math.PI / 2 + 1e-4);
+            case Kind.TiltedTorus:
+                return (0.2, 6.0, 0.1, 6.1);
         }
         surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         return surface.IsUPeriodic ? (0.5, 6.5, v1, v2) : (u1, u2, v1, v2);
@@ -202,6 +219,15 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             }
         }
         var classifier = new FClass2d(face, 1e-9);
+        trim.AddRange(Sampled(surface, u1, u2, v1, v2, q => classifier.Perform(q) == Containment.In));
+        return (BoundingBox.Of([.. trim]), BoundingBox.Of([.. curves]), (u1, u2, v1, v2));
+    }
+
+    // The surface's points over [u1, u2] × [v1, v2] where `inside` takes them: a 121 × 121 grid, each of its six extremes
+    // refined by a finer grid over two cells about it, five times over, so an extreme inside is found to about 1e-9
+    internal static List<Point3D> Sampled(Surface surface, double u1, double u2, double v1, double v2, Func<Point2D, bool> inside)
+    {
+        var points = new List<Point3D>();
         const int n = 120;
         double du = (u2 - u1) / n, dv = (v2 - v1) / n;
         var best = new (double Value, Point2D At)[6];
@@ -211,12 +237,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         }
         void Visit(Point2D q)
         {
-            if (classifier.Perform(q) != Containment.In)
+            if (!inside(q))
             {
                 return;
             }
             Point3D p = surface.Value(q.X, q.Y);
-            trim.Add(p);
+            points.Add(p);
             double[] signed = [-p.X, -p.Y, -p.Z, p.X, p.Y, p.Z];
             for (int k = 0; k < 6; k++)
             {
@@ -233,7 +259,6 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
                 Visit(new Point2D(u1 + du * i, v1 + dv * j));
             }
         }
-        // Each extreme refined: a finer grid over two cells about it, five times over
         for (int k = 0; k < 6; k++)
         {
             double cu = du, cv = dv;
@@ -250,7 +275,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
                 (cu, cv) = (cu / 5, cv / 5);
             }
         }
-        return (BoundingBox.Of([.. trim]), BoundingBox.Of([.. curves]), (u1, u2, v1, v2));
+        return points;
     }
 
     // How far the points reach past the box; 0 or less where it holds them
@@ -259,20 +284,6 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             box.Min.X - points.Min.X, box.Min.Y - points.Min.Y, box.Min.Z - points.Min.Z,
             points.Max.X - box.Max.X, points.Max.Y - box.Max.Y, points.Max.Z - box.Max.Z,
-        }.Max();
-
-    private static BoundingBox Bounding(in Box box)
-    {
-        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
-        return new BoundingBox(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1));
-    }
-
-    // How far the box reaches past the points: its looseness
-    private static double Over(BoundingBox box, BoundingBox points) =>
-        new[]
-        {
-            points.Min.X - box.Min.X, points.Min.Y - box.Min.Y, points.Min.Z - box.Min.Z,
-            box.Max.X - points.Max.X, box.Max.Y - points.Max.Y, box.Max.Z - points.Max.Z,
         }.Max();
 
     // The boxes' own rounding and their curves' numerical search (OCCT's, decision 12406), at coordinates of about 20
@@ -304,6 +315,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             double trimShort = Short(box, trim), curvesShort = Short(box, curves);
             output.WriteLine($"{kind} {side} {shape} {share:G3}: {name} box short of the trim by {trimShort:G3}, of the 3D curves by {curvesShort:G3} (cuts {cuts})");
+            if (kind == Kind.TiltedTorus && name.Contains("loose", StringComparison.Ordinal))
+            {
+                // A tilted torus's loose box is short whatever the face's boundary (A_tilted_toruss_loose_box_holds_it,
+                // skipped: the next Kerf lane's); its optimal box is checked here
+                continue;
+            }
             Assert.True(trimShort <= Rounding, $"The face's {name} box is short of the face by {trimShort:G4}");
             // A loose box is the surface grown by the face's tolerance, and holds a 3D curve off the surface only within the
             // edge's (OCCT's; decision 12505 is the optimal box's)
@@ -312,10 +329,80 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         }
         // A face whose pcurves reach out of a rectangle is bounded by its surface over the rectangle they reach, as OCCT
         // bounds every curved face: its corners past the face are OCCT's looseness, not the boundary's
-        BoundingBox own = Bounding(new Kerf.Engine.Geometry.Bounds.Computation.SurfaceBounds(surface).BoxOptimal(range.U1, range.U2, range.V1, range.V2, 0));
-        BoundingBox reference = BoundingBox.Of([trim.Min, trim.Max, curves.Min, curves.Max, .. kind is Kind.Plane or Kind.Cylinder ? Array.Empty<Point3D>() : [own.Min, own.Max]]);
-        double over = Over(optimal, reference), allowed = 2.5 * gap + 1e-9;
+        // From above, side by side: within the gap and tolerance of the face and its 3D curves, or, on a side the box takes
+        // from the surface over the rectangle of parameters its pcurves reach rather than from the face (no side cut
+        // back), within rounding of that surface sampled here, which is OCCT's own looseness where the rectangle's corners
+        // lie outside the face. Planes and cylinders, bounded by their edges, have no such side
+        BoundingBox boundary = BoundingBox.Of([trim.Min, trim.Max, curves.Min, curves.Max]);
+        BoundingBox? rectangle = kind is Kind.Plane or Kind.Cylinder ? null
+            : BoundingBox.Of([.. Sampled(surface, range.U1, range.U2, range.V1, range.V2, _ => true)]);
+        double[] sides = [-optimal.Min.X, -optimal.Min.Y, -optimal.Min.Z, optimal.Max.X, optimal.Max.Y, optimal.Max.Z];
+        double[] near = [-boundary.Min.X, -boundary.Min.Y, -boundary.Min.Z, boundary.Max.X, boundary.Max.Y, boundary.Max.Z];
+        double[] far = rectangle is BoundingBox r ? [-r.Min.X, -r.Min.Y, -r.Min.Z, r.Max.X, r.Max.Y, r.Max.Z] : near;
+        double over = double.NegativeInfinity, allowed = 2.5 * gap + 1e-9;
+        for (int k = 0; k < 6; k++)
+        {
+            double past = sides[k] - near[k];
+            // A side past the face's own allowance is held to the rectangle's surface instead
+            over = Math.Max(over, past <= allowed ? past : Math.Min(past, sides[k] - far[k] + allowed - 1e-9));
+        }
         output.WriteLine($"{kind} {side} {shape} {share:G3}: optimal box over the face and its curves by {over:G3}, gap {gap:G3}");
         Assert.True(over <= allowed, $"The face's optimal box is larger than the face and its curves by {over:G4}, past the gap and tolerance {allowed:G4}");
+    }
+
+    /// <summary>
+    /// A pcurve's image is left out of a face's box only where the box so far holds a proved bound of it
+    /// (<c>Bounds.PcurveBound</c>), so that bound must hold the image: on every kind it is taken for, and not taken for a
+    /// torus, whose loose box takes the cross-section at its eight 45° points alone (the review's tilted torus: its
+    /// meridians' bound would fall short).
+    /// </summary>
+    [Theory]
+    [InlineData(Kind.Open)]
+    [InlineData(Kind.RationalBezier)]
+    [InlineData(Kind.Plane)]
+    [InlineData(Kind.Cylinder)]
+    [InlineData(Kind.SpherePastPole)]
+    [InlineData(Kind.TiltedTorus)]
+    public void The_bound_that_lets_a_pcurve_be_left_out_holds_it(Kind kind)
+    {
+        Surface surface = Make(kind);
+        Face face = BulgedFace(surface, Rectangle(kind, surface), Side.VLow, Shape.Arch, 1e-2, out _);
+        var adaptor = new FaceSurfaceAdaptor(face, false);
+        foreach (Edge edge in face.AllEdges())
+        {
+            Curve2D pcurve = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
+            Box? bound = Kerf.Engine.Measurement.Bounds.PcurveBound(adaptor, pcurve, f, l, 0);
+            if (bound is not Box held)
+            {
+                continue;
+            }
+            held.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+            var image = BoundingBox.Of([.. Enumerable.Range(0, 4001).Select(i =>
+            {
+                Point2D q = pcurve.Value(f + (l - f) * i / 4000);
+                return surface.Value(q.X, q.Y);
+            })]);
+            double shortBy = Short(new BoundingBox(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)), image);
+            output.WriteLine($"{kind}: a pcurve's proved bound short of its image by {shortBy:G3}");
+            Assert.True(shortBy <= Rounding, $"The bound that lets a pcurve be left out is short of its image by {shortBy:G4}");
+        }
+    }
+
+    /// <summary>
+    /// Open, and the next Kerf lane's: a torus's loose box (OCCT's <c>BndLib::Add</c> for a torus) takes the cross-section at
+    /// its eight 45° points alone, so it falls short of a tilted torus, and the offset size check's proved enclosure
+    /// (<c>Offsets/ProvedBoxes</c>) trusts analytic surfaces' loose boxes, so a tilted torus face could pass a check it
+    /// should fail. The review's torus: radii 10 and 3, its axis tilted π/8, its x direction turned 22°; its loose box's
+    /// greatest x is 12.0534 where the torus reaches 12.2388.
+    /// </summary>
+    [Fact(Skip = "Open: a tilted torus's loose box is 0.185 short (BndLib's torus, the cross-section at eight points); Offsets/ProvedBoxes trusts it. The next Kerf lane (occt-issues.md)")]
+    public void A_tilted_toruss_loose_box_holds_it()
+    {
+        ToroidalSurface torus = TiltedTorus();
+        var box = new Kerf.Engine.Geometry.Bounds.Computation.SurfaceBounds(torus).Box(0, 2 * Math.PI, 0, 2 * Math.PI, 0);
+        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        BoundingBox points = BoundingBox.Of([.. Sampled(torus, 0, 2 * Math.PI, 0, 2 * Math.PI, _ => true)]);
+        double shortBy = Short(new BoundingBox(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)), points);
+        Assert.True(shortBy <= Rounding, $"The torus's loose box is short by {shortBy:G4}");
     }
 }
