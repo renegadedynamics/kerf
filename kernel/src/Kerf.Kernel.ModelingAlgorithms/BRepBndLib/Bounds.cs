@@ -73,6 +73,13 @@ internal static partial class Bounds
                         bs.Initialize(f);
                         AddContinuedFace(f, bs, Tool.Tolerance(f), ref b);
                     }
+                    else if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f))
+                    {
+                        // Kerf (decision 12505): a face whose pcurves run past a pole (|v| > π/2) is there the sphere on
+                        // the far side of the pole, which the face's range clipped to the poles leaves out; the whole
+                        // sphere holds it
+                        AddSurface.Add(bs, 0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2, Tool.Tolerance(f), ref b);
+                    }
                     else if (bs.GetType() != Plane)
                     {
                         bs.Initialize(f);
@@ -281,20 +288,9 @@ internal static partial class Bounds
                         }
                         else
                         {
-                            double tol;
-                            for (; ex2.More(); ex2.Next())
-                            {
-                                Box anEBox = new();
-                                Edge anE = ShapeCasts.Edge(ex2.Current());
-                                if (Tool.Degenerated(anE) || !Tool.IsGeometric(anE))
-                                {
-                                    continue;
-                                }
-
-                                tol = useShapeTolerance ? Tool.Tolerance(anE) : 0.0;
-                                AddBoundaryOptimal(f, anE, bc, tol, ref anEBox);
-                                locBox.Add(anEBox);
-                            }
+                            // Kerf (decision 12505): the face's boundary read both ways, an edge left out only where the
+                            // box so far is proved to hold it
+                            AddBoundaryOptimal(f, bs, bc, useShapeTolerance, b, Reading.CurvesAsOcct, ref locBox);
                         }
                     }
                     else
@@ -410,8 +406,10 @@ internal static partial class Bounds
 
     /// <summary>
     /// A face whose box doesn't come from its edges: the optimal box of its surface over its parameters, cut back to the
-    /// edges' box on any side where the surface's extreme lies outside the face. Skipped as soon as it can't enlarge
-    /// <paramref name="b"/>: the surface's box contains the face's, and a B-spline's poles contain the surface.
+    /// edges' box on any side where the surface's extreme lies outside the face, then joined with the face's boundary
+    /// (decision 12505). The surface's part is skipped as soon as it can't enlarge <paramref name="b"/>: the surface's box
+    /// contains the face's, and a B-spline's poles contain the surface; the boundary's edges each where they are proved
+    /// not to.
     /// </summary>
     private static bool AddCurvedFaceOptimal(Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, ref Box b, bool useShapeTolerance)
     {
@@ -419,6 +417,7 @@ internal static partial class Bounds
         bs.Initialize(f, false);
         double tol = useShapeTolerance ? Tool.Tolerance(f) : 0.0;
         FindExactUVBounds(f, out double umin, out double umax, out double vmin, out double vmax, tol, out bool isNaturalRestriction);
+        bool held = false;
         if (bs.GetType() is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface || PastContinuedBounds(f, umin, umax, vmin, vmax))
         {
             // Searching only ever enlarges the box by the larger of the tolerance and Confusion
@@ -431,63 +430,166 @@ internal static partial class Bounds
                 b.SetWhole();
                 return false;
             }
-            if (bs.GetType() == SurfaceKind.BSplineSurface && Holds(b, hull))
+            held = bs.GetType() == SurfaceKind.BSplineSurface && Holds(b, hull);
+        }
+
+        Box locBox = new();
+        if (!held)
+        {
+            AddSurface.AddOptimal(bs, umin, umax, vmin, vmax, tol, ref locBox);
+            held = Holds(b, locBox);
+        }
+
+        Box boundary = new();
+        if (!held && !isNaturalRestriction)
+        {
+            // Every edge, both ways, as the sides cut back take them
+            AddBoundaryOptimal(f, bs, bc, useShapeTolerance, new Box(), Reading.Every, ref boundary);
+            cut = AdjustFaceBox(bs, umin, umax, vmin, vmax, ref locBox, boundary, tol, b);
+        }
+
+        if (!held)
+        {
+            Join(locBox, ref b);
+        }
+
+        // Kerf (decision 12505): every face's box ends with its boundary joined, read both ways, whatever path bounded its
+        // surface: the surface's range is clamped to its bounds where it isn't continued (a sphere's pole), a side cut back
+        // or a natural restriction reads no pcurve, and a 3D curve may stray from the surface by its tolerance
+        if (boundary.IsVoid)
+        {
+            AddBoundaryOptimal(f, bs, bc, useShapeTolerance, b, Reading.Skipping, ref boundary);
+        }
+        Join(boundary, ref b);
+        return cut;
+    }
+
+    private static void Join(in Box box, ref Box b)
+    {
+        if (!box.IsVoid)
+        {
+            box.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
+            b.Update(xmin, ymin, zmin, xmax, ymax, zmax);
+        }
+    }
+
+    // Kerf (decision 12505): a face's boundary, each edge read both ways: its 3D curve and its pcurve on the face's surface,
+    // which part by up to the edge's tolerance (further on a damaged shape). The face is its surface over the region its
+    // pcurves bound; OCCT read the 3D curves alone wherever it took a face's box from its edges, so a side taken from them
+    // fell short of the face wherever a pcurve reaches further (NIST CTC-02's face 368, 2.3e-5 in y at a tolerance of
+    // 7.4e-3). A degenerated edge has no 3D curve but its pcurve's image, a pole row only within tolerance of a point, is
+    // read. Each reading is searched (OCCT's numerical optimal box, sampled then refined: as far as it finds) unless `held`,
+    // the box so far, with the readings before it, holds a proved bound of it, as unit 11E skips a surface it holds: the
+    // search can't enlarge it then
+    private static void AddBoundaryOptimal(in Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, bool useShapeTolerance, in Box held, Reading reading, ref Box b)
+    {
+        // Each reading is added to the face's box as OCCT adds its edges' boxes, keeping a search's gap (its widening by
+        // Confusion), which a box's later reading spreads to every side. What is held so far: the box given and the
+        // boundary read before. A reading held is left out (the box it would add
+        // is then only the search's own widening, by its sampled deflection or Confusion), except the 3D curves of a face
+        // OCCT bounds by them, so their box stays OCCT's to the bit, and every reading AdjustFaceBox compares
+        bool skipping = reading != Reading.Every, skipping3d = reading == Reading.Skipping;
+        Box sofar = held;
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            Edge e = ShapeCasts.Edge(ex.Current());
+            double tol = useShapeTolerance ? Tool.Tolerance(e) : 0.0;
+            // The edge's own reading, as OCCT takes it: its 3D curve, or where it has none its first curve on a surface
+            // (which on the face's own path is the pcurve below, read again: the face OCCT bounds by its edges keeps it)
+            if (!Tool.Degenerated(e) && Tool.IsGeometric(e) && (reading != Reading.Skipping || Tool.Curve(e, out _, out _) is not null))
+            {
+                bc.Initialize(e);
+                if (!(skipping3d && CurveHeld(bc, tol, sofar)))
+                {
+                    Box box = new();
+                    Add3dCurve.AddOptimal(bc, tol, ref box);
+                    b.Add(box);
+                    Join(box, ref sofar);
+                }
+            }
+            Curve2D? pcurve = Tool.CurveOnSurface(e, f, out double t1, out double t2);
+            if (pcurve is not null && !(skipping && PcurveHeld(bs, pcurve, t1, t2, tol, sofar)))
+            {
+                bc.Initialize(e, f);
+                Box box = new();
+                Add3dCurve.AddOptimal(bc, tol, ref box);
+                b.Add(box);
+                Join(box, ref sofar);
+            }
+        }
+    }
+
+    // Which of a face's boundary readings AddBoundaryOptimal may leave out where they are held
+    private enum Reading
+    {
+        // None: AdjustFaceBox compares them all
+        Every,
+        // The pcurves' images, not the 3D curves of a face OCCT bounds by its edges
+        CurvesAsOcct,
+        // Any held
+        Skipping,
+    }
+
+    // Whether the box holds a proved bound of the curve: its loose box, which for these kinds is exact or its poles' hull
+    private static bool CurveHeld(EdgeCurveAdaptor bc, double tol, in Box held)
+    {
+        if (held.IsVoid || bc.GetType() is not (Line or Circle or Ellipse or Hyperbola or Parabola or BezierCurve or BSplineCurve))
+        {
+            return false;
+        }
+        Box loose = new();
+        Add3dCurve.Add(bc, tol, ref loose);
+        return Holds(held, loose);
+    }
+
+    // Whether the box holds a proved bound of the pcurve's image: the surface's loose box over the pcurve's own (each proved
+    // for these kinds, the pcurve's widened by its rounding allowance, decision 12504), the surface's taken only inside its
+    // bounds unless it is a spline continued past them
+    private static bool PcurveHeld(FaceSurfaceAdaptor bs, Curve2D pcurve, double t1, double t2, double tol, in Box held)
+    {
+        if (held.IsVoid)
+        {
+            return false;
+        }
+        Curve2D basis = pcurve;
+        while (basis is TrimmedCurve2D trimmed)
+        {
+            basis = trimmed.BasisCurve;
+        }
+        if (basis is not (LineCurve2D or CircleCurve2D or EllipseCurve2D or HyperbolaCurve2D or ParabolaCurve2D or BezierCurve2D or BSplineCurve2D))
+        {
+            return false;
+        }
+        Box2d uv = new();
+        Add2dCurve.Add(pcurve, t1, t2, 0.0, ref uv);
+        if (uv.IsVoid)
+        {
+            return false;
+        }
+        uv.Get(out double u1, out double v1, out double u2, out double v2);
+        double scale = Max(Max(Math.Abs(u1), Math.Abs(u2)), Max(Math.Abs(v1), Math.Abs(v2)));
+        double slack = 128 * (Math.BitIncrement(Max(scale, 1.0)) - Max(scale, 1.0));
+        (u1, u2, v1, v2) = (u1 - slack, u2 + slack, v1 - slack, v2 + slack);
+        SurfaceKind kind = bs.GetType();
+        if (kind is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface)
+        {
+            // Continued past the knots by the hull of the continuation's poles (decision 12501)
+        }
+        else if (kind is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus)
+        {
+            if ((!bs.IsUPeriodic && (u1 < bs.FirstUParameter() || u2 > bs.LastUParameter()))
+                || (!bs.IsVPeriodic && (v1 < bs.FirstVParameter() || v2 > bs.LastVParameter())))
             {
                 return false;
             }
         }
-
-        Box locBox = new();
-        AddSurface.AddOptimal(bs, umin, umax, vmin, vmax, tol, ref locBox);
-        if (Holds(b, locBox))
+        else
         {
             return false;
         }
-
-        if (!isNaturalRestriction)
-        {
-            var ex2 = new Explorer(f, ShapeType.Edge);
-            Box eBoxes = new();
-            for (; ex2.More(); ex2.Next())
-            {
-                Box eBox = new();
-                Edge anE = ShapeCasts.Edge(ex2.Current());
-                if (Tool.Degenerated(anE) || !Tool.IsGeometric(anE))
-                {
-                    continue;
-                }
-
-                AddBoundaryOptimal(f, anE, bc, useShapeTolerance ? Tool.Tolerance(anE) : 0.0, ref eBox);
-                eBoxes.Add(eBox);
-            }
-
-            cut = AdjustFaceBox(bs, umin, umax, vmin, vmax, ref locBox, eBoxes, tol, b);
-        }
-
-        if (!locBox.IsVoid)
-        {
-            locBox.Get(out double xmin, out double ymin, out double zmin, out double xmax, out double ymax, out double zmax);
-            b.Update(xmin, ymin, zmin, xmax, ymax, zmax);
-        }
-
-        return cut;
-    }
-
-    // Kerf (decision 12505): an edge as the face's boundary, for a face's optimal box taken from its edges (a face bounded by
-    // its edges, or a side cut back to them). The face is its surface over the region its pcurves bound, and an edge's 3D
-    // curve may part from its pcurve on the surface by up to the edge's tolerance (or further on a damaged shape); OCCT
-    // reads the 3D curve alone, so a side taken from it fell short of the face wherever the pcurve reaches further (NIST
-    // CTC-02's face 368, 2.3e-5 in y at a tolerance of 7.4e-3). Both are read, so the box holds the face and, as before,
-    // the 3D curve
-    private static void AddBoundaryOptimal(in Face f, in Edge e, EdgeCurveAdaptor bc, double tol, ref Box b)
-    {
-        bc.Initialize(e);
-        Add3dCurve.AddOptimal(bc, tol, ref b);
-        if (Tool.CurveOnSurface(e, f, out _, out _) is not null)
-        {
-            bc.Initialize(e, f);
-            Add3dCurve.AddOptimal(bc, tol, ref b);
-        }
+        Box loose = new();
+        AddSurface.Add(bs, u1, u2, v1, v2, tol, ref loose);
+        return !loose.IsWhole && Holds(held, loose);
     }
 
     // The loose box of a face on a spline continued past its bounds (decision 12501), over the range its pcurves reach.
@@ -515,6 +617,32 @@ internal static partial class Bounds
             }
         }
         AddSurface.Add(bs, u1, u2, v1, v2, tol, ref b);
+    }
+
+    // Whether a sphere's face has a pcurve reaching past a pole by more than the parametric tolerance (its loose 2D box,
+    // which for a line, conic or spline holds it)
+    private static bool PastThePoles(in Face f)
+    {
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), f, out double t1, out double t2);
+            if (c is null)
+            {
+                continue;
+            }
+            Box2d uv = new();
+            Add2dCurve.Add(c, t1, t2, 0.0, ref uv);
+            if (uv.IsVoid)
+            {
+                continue;
+            }
+            uv.Get(out _, out double v1, out _, out double v2);
+            if (v1 < -Math.PI / 2 - global::Kerf.Engine.Foundation.Precision.PConfusion() || v2 > Math.PI / 2 + global::Kerf.Engine.Foundation.Precision.PConfusion())
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Whether a face's range reaches past its surface's bounds where the surface is a spline continued (decision 12501)
@@ -656,7 +784,10 @@ internal static partial class Bounds
                 if (Math.Abs(u - umin) <= tolU || Math.Abs(u - umax) <= tolU)
                 {
                     double d = dv * aV;
-                    if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion())
+                    // Kerf (decision 12505): and the whole pcurve proved on that bound, not only its middle and its
+                    // tangent there: a pcurve bulging out and back (an S) through the bound at its middle passed
+                    if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
+                        && OnBound(c2D, t1, t2, true, Math.Abs(u - umin) <= tolU ? umin : umax, tolU))
                     {
                         nu++;
                         if (nu > 2)
@@ -672,7 +803,8 @@ internal static partial class Bounds
                 else if (Math.Abs(v - vmin) <= tolV || Math.Abs(v - vmax) <= tolV)
                 {
                     double d = du * aV;
-                    if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion())
+                    if (1.0 - Math.Abs(d) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
+                        && OnBound(c2D, t1, t2, false, Math.Abs(v - vmin) <= tolV ? vmin : vmax, tolV))
                     {
                         nv++;
                         if (nv > 2)
@@ -778,6 +910,29 @@ internal static partial class Bounds
                 vmax -= delta / 2;
             }
         }
+    }
+
+    // Whether the pcurve is proved to lie within tol of the bound across it (u where `inU`, else v) over its whole range: its
+    // loose box, exact or its poles' hull for these kinds, inside the strip
+    private static bool OnBound(Curve2D c2D, double t1, double t2, bool inU, double bound, double tol)
+    {
+        Curve2D basis = c2D;
+        while (basis is TrimmedCurve2D trimmed)
+        {
+            basis = trimmed.BasisCurve;
+        }
+        if (basis is not (LineCurve2D or CircleCurve2D or EllipseCurve2D or HyperbolaCurve2D or ParabolaCurve2D or BezierCurve2D or BSplineCurve2D))
+        {
+            return false;
+        }
+        Box2d box = new();
+        Add2dCurve.Add(c2D, t1, t2, 0.0, ref box);
+        if (box.IsVoid)
+        {
+            return false;
+        }
+        box.Get(out double u1, out double v1, out double u2, out double v2);
+        return inU ? u1 >= bound - tol && u2 <= bound + tol : v1 >= bound - tol && v2 <= bound + tol;
     }
 
     private static void Reorder(ref double a, ref double b)

@@ -408,7 +408,9 @@ internal static class OffsetLimits
 
     // Whether the whole of the solid lies between a face's plane and the one parallel to it gap behind, within tolerance: then
     // past where they meet nothing of it is left. A straight edge's extremes are its vertices; a curved edge or face is held to
-    // its tight box's corners, which can only overstate it, so a curve that may reach past fails the test
+    // its tight box's corners. That box is the extremes a numerical search found (sampled, then refined: decisions 12406 and
+    // 12505), not a proved bound: it may understate a curve by the search's slack, and only so much of that as the two faces'
+    // tolerances allow is absorbed here, so a curve the search undershoots by more could pass where it reaches past
     private static bool Between(Shape input, Point3D onPlane, Direction3D outward, double gap, double tolerance)
     {
         var inward = new Vector3D(outward) * -1;
