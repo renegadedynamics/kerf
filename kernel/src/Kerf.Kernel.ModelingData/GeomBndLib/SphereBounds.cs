@@ -139,6 +139,7 @@ internal sealed class SphereBounds : SurfaceBounds.ISurfaceEvaluator
     /// <summary>Compute bounding box for sphere patch [theUMin, theUMax] x [theVMin, theVMax].</summary>
     public Box Box(double uMin, double uMax, double vMin, double vMax, double tol)
     {
+        global::Kerf.Engine.Geometry.Bounds.BndLib.ReduceForTurns(ref uMin, ref uMax);
         Sphere3D sphere = _geom.Sphere;
 
         // Check if it is a whole sphere.

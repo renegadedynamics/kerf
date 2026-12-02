@@ -30,9 +30,41 @@ internal static class BndLib
 
     // The anonymous-namespace template Compute<PointType, BndBoxType>, ported per instantiation (2D and 3D).
 
+    /// <summary>
+    /// Kerf (decision 12601): brings an angular range [u1, u2] (either order) more than a turn from zero to within half a
+    /// turn of it, exactly (an IEEE remainder by the double 2π, the span kept), and widens it by the error that may make,
+    /// so a box of the range so moved holds the arc at its true angles. The double 2π is 2.4e-16 short of 2π, so moving
+    /// by k turns drifts by k times that; and an angle as large as the range's own is no place to find where an extreme
+    /// falls (ElCLib.InPeriod's period, taken as (u1 + 2π) - u1, rounds at u1's size): unmoved, a torus over u in
+    /// [1e12, 1e12 + 0.5] was boxed 1.9e-4 short, a 2D circle's arc there 0.051. Within a turn of zero nothing is moved,
+    /// so such a box is OCCT's to the bit; past it the range grows by 8e-16 of the angle's size each way, many times the
+    /// drift.
+    /// </summary>
+    internal static void ReduceForTurns(ref double u1, ref double u2)
+    {
+        double reach = Math.Max(Math.Abs(u1), Math.Abs(u2));
+        if (!(reach > 2.0 * M_PI) || double.IsInfinity(reach))
+        {
+            return;
+        }
+        double span = u2 - u1;
+        double err = 8e-16 * reach;
+        u1 = Math.IEEERemainder(u1, 2.0 * M_PI);
+        u2 = u1 + span;
+        if (u2 < u1)
+        {
+            (u1, u2) = (u1 + err, u2 - err);
+        }
+        else
+        {
+            (u1, u2) = (u1 - err, u2 + err);
+        }
+    }
+
     private static void Compute(double p1, double p2, double ra, double rb,
                                 in Point2D xd, in Point2D yd, in Point2D o, ref Box2d b)
     {
+        ReduceForTurns(ref p1, ref p2);
         double teta1;
         double teta2;
         if (p2 < p1)
@@ -123,6 +155,7 @@ internal static class BndLib
 
         public ArcSweep(double p1, double p2)
         {
+        ReduceForTurns(ref p1, ref p2);
             double teta1;
             double teta2;
             if (p2 < p1)
@@ -539,6 +572,7 @@ internal static class BndLib
     /// <summary>Adds the arc [U1, U2] of the circle C to B, then enlarges B by Tol. U2 - U1 can be in [0, 2*pi].</summary>
     public static void Add(in Circle3D c, double u1, double u2, double Tol, ref Box b)
     {
+        ReduceForTurns(ref u1, ref u2);
         double period = 2.0 * M_PI - Epsilon(2.0 * M_PI);
 
         double utrim1 = u1, utrim2 = u2;
@@ -725,6 +759,7 @@ internal static class BndLib
     /// <summary>Adds the arc [U1, U2] of the ellipse C to B, then enlarges B by Tol. U2 - U1 can be in [0, 2*pi].</summary>
     public static void Add(in Ellipse3D c, double u1, double u2, double Tol, ref Box b)
     {
+        ReduceForTurns(ref u1, ref u2);
         double period = 2.0 * M_PI - Epsilon(2.0 * M_PI);
 
         double utrim1 = u1, utrim2 = u2;
@@ -1442,6 +1477,7 @@ internal static class BndLib
     /// </summary>
     public static void Add(in Sphere3D s, double uMin, double uMax, double vMin, double vMax, double tol, ref Box b)
     {
+        ReduceForTurns(ref uMin, ref uMax);
         // Kerf (decision 12601): a patch past a pole is the patches of the sphere it covers
         Span<double> u = stackalloc double[SpherePieces], v1 = stackalloc double[SpherePieces], v2 = stackalloc double[SpherePieces];
         int n = SpherePatches(vMin, vMax, u, v1, v2);
@@ -1550,9 +1586,12 @@ internal static class BndLib
         b.Enlarge(tol);
     }
 
-    // The most corners MeridianPolygon gives: an arc's two ends, the two pushed out and the octagon's eight vertices, and
-    // one more for each side of the arc's own box it is cut by
-    internal const int MeridianCorners = 16;
+    // Room for the corners MeridianPolygon gives, bounded by counting, not geometry: before the cut at most twelve (an
+    // arc's two ends, the two pushed out, fewer than eight of the octagon's vertices, a span being under a turn), and each
+    // of the four cuts keeps every corner on its side and adds one at each change of side, at most half again as many as
+    // it was given: 12, 18, 27, 40, 60. In exact arithmetic a cut of a convex polygon adds at most one net, so sixteen
+    // is the most seen; rounding can make a corner near the line change side twice, which the count allows for
+    internal const int MeridianCorners = 64;
 
     // tan(π/8) = √2 - 1: the octagon tangent to the unit circle at k·π/4 has its vertices at (±1, ±t) and (±t, ±1)
     private const double THE_TAN_PI8 = 0.41421356237309503;
@@ -1577,6 +1616,7 @@ internal static class BndLib
     /// </remarks>
     internal static int MeridianPolygon(double v1, double v2, Span<double> radial, Span<double> axial)
     {
+        ReduceForTurns(ref v1, ref v2);
         double t1 = Math.Min(v1, v2), t2 = Math.Max(v1, v2);
         double delta = t2 - t1;
         int n = 0;

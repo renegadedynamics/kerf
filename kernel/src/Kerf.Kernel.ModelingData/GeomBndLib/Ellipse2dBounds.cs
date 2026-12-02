@@ -69,6 +69,7 @@ internal sealed class Ellipse2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// <summary>Compute bounding box for an ellipse arc [theU1, theU2] defined by gp_Elips2d.</summary>
     public static Box2d Box(in Ellipse2D elips, double u1, double u2, double tol)
     {
+        global::Kerf.Engine.Geometry.Bounds.BndLib.ReduceForTurns(ref u1, ref u2);
         Box2d box = new();
         double majR = elips.MajorRadius;
         double minR = elips.MinorRadius;

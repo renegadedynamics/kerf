@@ -111,6 +111,9 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
         ("both in part", 0.4, 1.3, 1.0, 2.0), ("past a turn", -1, 7, 0, 6.5), ("small", 1.0, 1.05, 3.0, 3.03),
         ("across the seam", 5.5, 7.0, 5.9, 6.6), ("reversed v", 0.2, 2.2, 1.9, -0.4), ("sliver of v", 0, 2 * Math.PI, 0.7, 0.701),
         ("upper half", 0, 2 * Math.PI, 0, Math.PI), ("negative", -2.0, -0.5, -3.0, -1.2),
+        // Far from zero, where reducing an angle into a turn drifts (decision 12601)
+        ("u at 1e6", 1e6, 1e6 + 0.5, 0.2, 1.4), ("v at 1e6", 0.3, 1.9, 1e6, 1e6 + 0.5),
+        ("u at 1e12", 1e12, 1e12 + 0.5, 0.2, 1.4), ("v at 1e12", 0.3, 1.9, 1e12, 1e12 + 0.5), ("both at -1e12", -1e12 - 0.5, -1e12, -1e12 - 0.4, -1e12),
     ];
 
     // The tori: ring, thin, very thin, horn, spindle and deep spindle, and the ring at 1e5 and 1e-3
@@ -160,7 +163,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
                         }
                         worstLoose = Math.Max(worstLoose, looseBy);
                         Assert.True(shortBy <= 1e-12, $"torus {major}/{minor} ×{scale}, frame {f}, {r.Name} ({surface.GetType().Name}): the loose box is short by {shortBy * size:G4}");
-                        Assert.True(looseBy <= 0.2, $"torus {major}/{minor} ×{scale}, frame {f}, {r.Name} ({surface.GetType().Name}): the loose box is larger than the patch by {looseBy * size:G4}");
+                        Assert.True(looseBy <= 0.09, $"torus {major}/{minor} ×{scale}, frame {f}, {r.Name} ({surface.GetType().Name}): the loose box is larger than the patch by {looseBy * size:G4}");
                     }
                 }
             }
@@ -177,7 +180,7 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
             ("past a pole by 0.2", 0.2, Math.PI / 2 + 0.2), ("past a pole by 1", -0.3, Math.PI / 2 + 1), ("past the lower pole", -Math.PI / 2 - 0.7, 0.1),
             ("past both", -2.0, 2.0), ("beyond a pole only", 1.7, 2.4), ("past a half turn", -0.5, 5.0),
         ];
-        (double, double)[] us = [(0.0, 2 * Math.PI), (0.3, 1.9), (2.0, 5.5), (5.9, 7.1)];
+        (double, double)[] us = [(0.0, 2 * Math.PI), (0.3, 1.9), (2.0, 5.5), (5.9, 7.1), (1e6, 1e6 + 0.5), (1e12, 1e12 + 0.5)];
         double worst = double.NegativeInfinity;
         foreach (var f in Frames())
         {
@@ -195,7 +198,8 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
                         double looseBy = Enumerable.Range(0, 6).Max(k => sides[k] - reach[k]);
                         worst = Math.Max(worst, shortBy);
                         Assert.True(shortBy <= 1e-11, $"sphere ({surface.GetType().Name}), frame {f}, {name}, u [{u1}, {u2}]: the loose box is short by {shortBy:G4}");
-                        Assert.True(looseBy <= 2, $"sphere ({surface.GetType().Name}), frame {f}, {name}, u [{u1}, {u2}]: the loose box is larger than the patch by {looseBy:G4}");
+                        // Past a half turn the box is the whole sphere's, by the rule, however little of u the patch takes
+                        Assert.True(looseBy <= 2 || name == "past a half turn", $"sphere ({surface.GetType().Name}), frame {f}, {name}, u [{u1}, {u2}]: the loose box is larger than the patch by {looseBy:G4}");
                     }
                 }
             }
@@ -212,8 +216,8 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
             ("one side", 0, 6), ("across the apex", -12, 3), ("ending at the apex", apex, 3), ("ending 3e-7 from the apex", apex + 3e-7 / Math.Sin(0.3), 3),
             ("ending 5e-8 from the apex", apex - 5e-8 / Math.Sin(0.3), 3), ("beyond the apex", -14, apex - 1),
         ];
-        (double, double)[] us = [(0.0, 2 * Math.PI), (0.3, 1.9), (2.0, 5.5), (5.9, 7.1), (0.1, 0.15)];
-        double worst = double.NegativeInfinity;
+        (double, double)[] us = [(0.0, 2 * Math.PI), (0.3, 1.9), (2.0, 5.5), (5.9, 7.1), (0.1, 0.15), (1e6, 1e6 + 0.5), (1e12, 1e12 + 0.5)];
+        double worst = double.NegativeInfinity, loosest = 0;
         foreach (var f in Frames())
         {
             CoordinateSystem frame = Frame(new Point3D(1, -2, 3), f.Tilt, f.Turn, f.Spin);
@@ -227,12 +231,17 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
                     double[] sides = Sides(new SurfaceBounds(surface).Box(u1, u2, v1, v2, 0));
                     double[] reach = Extremes(surface, u1, u2, v1, v2);
                     double shortBy = Enumerable.Range(0, 6).Max(k => reach[k] - sides[k]);
+                    double looseBy = Enumerable.Range(0, 6).Max(k => sides[k] - reach[k]);
                     worst = Math.Max(worst, shortBy);
+                    loosest = Math.Max(loosest, looseBy);
                     Assert.True(shortBy <= 1e-11, $"{name}, frame {f}, u [{u1}, {u2}]: the loose box is short by {shortBy:G4}");
+                    // A cone's and a cylinder's arcs are boxed by their extremes, so the box is the patch's but for the
+                    // widening of a range far from zero (8e-16 of 1e12, at radii up to 6)
+                    Assert.True(looseBy <= 1e-2, $"{name}, frame {f}, u [{u1}, {u2}]: the loose box is larger than the patch by {looseBy:G4}");
                 }
             }
         }
-        output.WriteLine($"worst short {worst:G3}");
+        output.WriteLine($"worst short {worst:G3}; loosest {loosest:G3}");
     }
 
     // The polygon about the tube's arc holds it: no direction sees a point of the arc past every corner (64 directions,
@@ -244,7 +253,8 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
         var rng = new Random(126011);
         for (int trial = 0; trial < 2000; trial++)
         {
-            double t1 = (rng.NextDouble() - 0.5) * 40, span = trial % 5 == 0 ? 1e-6 * rng.NextDouble() : 7 * rng.NextDouble();
+            // Slivers of about 1e-3, whose sagitta (1.2e-7) a missing push-out would leave outside the allowance
+            double t1 = (rng.NextDouble() - 0.5) * 40, span = trial % 5 == 0 ? 1e-3 * (0.5 + rng.NextDouble()) : 7 * rng.NextDouble();
             double v1 = trial % 2 == 0 ? t1 : t1 + span, v2 = trial % 2 == 0 ? t1 + span : t1;
             int n = BndLib.MeridianPolygon(v1, v2, radial, axial);
             Assert.InRange(n, 3, BndLib.MeridianCorners);
@@ -263,5 +273,67 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
                 }
             }
         }
+    }
+
+    // The box of a circle's or an ellipse's arc, in 3D and 2D, by each of the two ways the kernel boxes one (BndLib's
+    // polygon and GeomBndLib's extremes), holds the arc at its true angles near zero and far from it (decision 12601:
+    // reducing 1e12 into a turn drifts by 3.9e-5, which left such an arc's box short)
+    [Fact]
+    public void An_arcs_loose_box_holds_it_far_from_zero()
+    {
+        (double, double)[] ranges = [(0.3, 1.9), (5.9, 7.1), (-3.0, -0.2), (1e6, 1e6 + 0.5), (1e12, 1e12 + 0.5), (-1e12 - 0.5, -1e12)];
+        double worst = double.NegativeInfinity;
+        foreach (var f in Frames().Take(6))
+        {
+            CoordinateSystem frame = Frame(new Point3D(1, -2, 3), f.Tilt, f.Turn, f.Spin);
+            var circle = new CircleCurve3D(frame.Frame, 5);
+            var ellipse = new EllipseCurve3D(frame.Frame, 6, 2);
+            var axis = new Axis2D(new Point2D(1, -2), new Direction2D(Math.Cos(f.Turn), Math.Sin(f.Turn)));
+            var circle2 = new CircleCurve2D(axis, 5);
+            var ellipse2 = new EllipseCurve2D(axis, 6, 2);
+            foreach (var (u1, u2) in ranges)
+            {
+                (double Lo, double Hi) = (Math.Min(u1, u2), Math.Max(u1, u2));
+                double[] Reach3(Curve3D c)
+                {
+                    var ps = Enumerable.Range(0, 4001).Select(i => c.Value(Lo + (Hi - Lo) * i / 4000)).ToArray();
+                    return [-ps.Min(p => p.X), -ps.Min(p => p.Y), -ps.Min(p => p.Z), ps.Max(p => p.X), ps.Max(p => p.Y), ps.Max(p => p.Z)];
+                }
+                double[] Reach2(Curve2D c)
+                {
+                    var ps = Enumerable.Range(0, 4001).Select(i => c.Value(Lo + (Hi - Lo) * i / 4000)).ToArray();
+                    return [-ps.Min(p => p.X), -ps.Min(p => p.Y), ps.Max(p => p.X), ps.Max(p => p.Y)];
+                }
+                double[] Sides2(Box2d box)
+                {
+                    box.Get(out double x0, out double y0, out double x1, out double y1);
+                    return [-x0, -y0, x1, y1];
+                }
+                Box polygonCircle = new(), polygonEllipse = new();
+                BndLib.Add(circle.Circle, u1, u2, 0, ref polygonCircle);
+                BndLib.Add(ellipse.Ellipse, u1, u2, 0, ref polygonEllipse);
+                Box2d polygonCircle2 = new(), polygonEllipse2 = new();
+                BndLib.Add(circle2.Circle, u1, u2, 0, ref polygonCircle2);
+                BndLib.Add(ellipse2.Ellipse, u1, u2, 0, ref polygonEllipse2);
+                var cases = new (string Name, double[] Sides, double[] Reach)[]
+                {
+                    ("circle, BndLib", Sides(polygonCircle), Reach3(circle)),
+                    ("circle, extremes", Sides(CircleBounds.Box(circle.Circle, u1, u2, 0)), Reach3(circle)),
+                    ("ellipse, BndLib", Sides(polygonEllipse), Reach3(ellipse)),
+                    ("ellipse, extremes", Sides(EllipseBounds.Box(ellipse.Ellipse, u1, u2, 0)), Reach3(ellipse)),
+                    ("2D circle, BndLib", Sides2(polygonCircle2), Reach2(circle2)),
+                    ("2D circle, extremes", Sides2(Circle2dBounds.Box(circle2.Circle, u1, u2, 0)), Reach2(circle2)),
+                    ("2D ellipse, BndLib", Sides2(polygonEllipse2), Reach2(ellipse2)),
+                    ("2D ellipse, extremes", Sides2(Ellipse2dBounds.Box(ellipse2.Ellipse, u1, u2, 0)), Reach2(ellipse2)),
+                };
+                foreach (var (name, sides, reach) in cases)
+                {
+                    double shortBy = Enumerable.Range(0, sides.Length).Max(k => reach[k] - sides[k]);
+                    worst = Math.Max(worst, shortBy);
+                    Assert.True(shortBy <= 1e-11, $"{name}, frame {f}, [{u1}, {u2}]: the box is short by {shortBy:G4}");
+                }
+            }
+        }
+        output.WriteLine($"worst short {worst:G3}");
     }
 }
