@@ -291,9 +291,8 @@ internal static partial class Bounds
                                     continue;
                                 }
 
-                                bc.Initialize(anE);
                                 tol = useShapeTolerance ? Tool.Tolerance(anE) : 0.0;
-                                Add3dCurve.AddOptimal(bc, tol, ref anEBox);
+                                AddBoundaryOptimal(f, anE, bc, tol, ref anEBox);
                                 locBox.Add(anEBox);
                             }
                         }
@@ -458,8 +457,7 @@ internal static partial class Bounds
                     continue;
                 }
 
-                bc.Initialize(anE);
-                Add3dCurve.AddOptimal(bc, useShapeTolerance ? Tool.Tolerance(anE) : 0.0, ref eBox);
+                AddBoundaryOptimal(f, anE, bc, useShapeTolerance ? Tool.Tolerance(anE) : 0.0, ref eBox);
                 eBoxes.Add(eBox);
             }
 
@@ -473,6 +471,23 @@ internal static partial class Bounds
         }
 
         return cut;
+    }
+
+    // Kerf (decision 12505): an edge as the face's boundary, for a face's optimal box taken from its edges (a face bounded by
+    // its edges, or a side cut back to them). The face is its surface over the region its pcurves bound, and an edge's 3D
+    // curve may part from its pcurve on the surface by up to the edge's tolerance (or further on a damaged shape); OCCT
+    // reads the 3D curve alone, so a side taken from it fell short of the face wherever the pcurve reaches further (NIST
+    // CTC-02's face 368, 2.3e-5 in y at a tolerance of 7.4e-3). Both are read, so the box holds the face and, as before,
+    // the 3D curve
+    private static void AddBoundaryOptimal(in Face f, in Edge e, EdgeCurveAdaptor bc, double tol, ref Box b)
+    {
+        bc.Initialize(e);
+        Add3dCurve.AddOptimal(bc, tol, ref b);
+        if (Tool.CurveOnSurface(e, f, out _, out _) is not null)
+        {
+            bc.Initialize(e, f);
+            Add3dCurve.AddOptimal(bc, tol, ref b);
+        }
     }
 
     // The loose box of a face on a spline continued past its bounds (decision 12501), over the range its pcurves reach.
