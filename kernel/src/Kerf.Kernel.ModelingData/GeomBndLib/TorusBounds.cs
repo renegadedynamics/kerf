@@ -45,6 +45,14 @@ internal sealed class TorusBounds : SurfaceBounds.ISurfaceEvaluator
     /// </summary>
     public Box BoxOptimal(double uMin, double uMax, double vMin, double vMax, double tol)
     {
+        // Kerf (decision 12602): a range given either way round is the same patch, as the loose box reads it (reversed, no
+        // angle lay within it and the box was the whole space); and a range more than a turn from zero is moved within half a
+        // turn of it by the one rule every analytic box takes (decision 12601), as finding where an extreme falls at the
+        // angle's own size rounds there (InPeriod's period, (u1 + 2π) − u1): the box was 0.39 short over u in [1e12, 1e12 + 0.5]
+        (uMin, uMax) = (Min(uMin, uMax), Max(uMin, uMax));
+        (vMin, vMax) = (Min(vMin, vMax), Max(vMin, vMax));
+        global::Kerf.Engine.Geometry.Bounds.BndLib.ReduceForTurns(ref uMin, ref uMax);
+        global::Kerf.Engine.Geometry.Bounds.BndLib.ReduceForTurns(ref vMin, ref vMax);
         Torus3D torus = _geom.Torus;
         Box box = new();
         Span<double> low = [0.0, 0.0, 0.0];
