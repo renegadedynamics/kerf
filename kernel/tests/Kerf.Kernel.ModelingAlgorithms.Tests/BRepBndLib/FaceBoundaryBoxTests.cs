@@ -152,9 +152,10 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
     /// <summary>
     /// The face over the rectangle, bounded by its four sides; the given side's pcurve bulged by the share given, its 3D curve
     /// the straight side's image (the surface's iso-curve), and its tolerance half as much again as the gap between them, so
-    /// the face is valid. Returns the largest gap.
+    /// the face is valid. Returns the largest gap. With <paramref name="natural"/>, the face is flagged a natural restriction
+    /// whatever its pcurves.
     /// </summary>
-    internal static Face BulgedFace(Surface surface, (double U1, double U2, double V1, double V2) r, Side bulged, Shape shape, double share, out double gap)
+    internal static Face BulgedFace(Surface surface, (double U1, double U2, double V1, double V2) r, Side bulged, Shape shape, double share, out double gap, bool natural = false)
     {
         var builder = new BrepBuilder();
         Point2D[] corners = [new(r.U1, r.V1), new(r.U2, r.V1), new(r.U2, r.V2), new(r.U1, r.V2)];
@@ -201,6 +202,10 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         }
         wire.Closed(true);
         builder.Add(face, wire);
+        if (natural)
+        {
+            builder.NaturalRestriction(face, true);
+        }
         return TestShapes.Frozen(face);
     }
 
@@ -407,5 +412,57 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         BoundingBox points = BoundingBox.Of([.. Sampled(torus, 0, 2 * Math.PI, 0, 2 * Math.PI, _ => true)]);
         double shortBy = Short(new BoundingBox(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)), points);
         Assert.True(shortBy <= Rounding, $"The torus's loose box is short by {shortBy:G4}");
+    }
+
+    /// <summary>
+    /// A face flagged a natural restriction is taken for its surface's whole range only where its pcurves lie within the
+    /// surface's bounds (decision 12601). Flagged, a face whose pcurve arches out past a spline's bound (where the face is
+    /// the surface continued, decision 12501) was bounded over the bounds and its boundary alone: a Bézier patch whose x
+    /// is greatest at u = 1.01, v = 0.5, just past its bound, with its u = 1 side arched out to 1.015, had an optimal box
+    /// 2.5e-5 short (1.020075 where the face reaches 1.0201). Also the sweep's splines, every side arched or S-bent out by
+    /// 1e-2 to 1e-4 of the span, flagged.
+    /// </summary>
+    [Fact]
+    public void A_face_flagged_natural_is_bounded_where_its_pcurves_leave_the_bounds()
+    {
+        var poles = new Point3D[9];
+        double[] alongU = [0, 1.01, 1.02], alongV = [-0.25, 0.25, -0.25];
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                poles[3 * i + j] = new Point3D(alongU[i] + alongV[j], 0.5 * j, 0.5 * i);
+            }
+        }
+        var bezier = new BSplineSurface(new Grid<Point3D>(poles, 3, 3), [0, 1], [0, 1], [3, 3], [3, 3], 2, 2);
+        var faces = new List<(string Name, Face Face)>();
+        foreach (bool natural in new[] { false, true })
+        {
+            faces.Add(($"the Bézier patch, flagged {natural}", BulgedFace(bezier, (0, 1, 0, 1), Side.UHigh, Shape.Arch, 0.02, out _, natural)));
+        }
+        foreach (Kind kind in new[] { Kind.Open, Kind.Rational, Kind.Bezier, Kind.RationalBezier })
+        {
+            Surface surface = Make(kind);
+            foreach (Side side in Enum.GetValues<Side>())
+            {
+                foreach (Shape shape in new[] { Shape.Arch, Shape.S })
+                {
+                    foreach (double share in new[] { 1e-2, 1e-4 })
+                    {
+                        faces.Add(($"{kind} {side} {shape} {share}", BulgedFace(surface, Rectangle(kind, surface), side, shape, share, out _, natural: true)));
+                    }
+                }
+            }
+        }
+        foreach (var (name, face) in faces)
+        {
+            var (trim, _, _) = Reference(face);
+            foreach (var (which, box) in new[] { ("optimal", face.BoundingBox(optimal: true)), ("loose", face.BoundingBox()) })
+            {
+                double shortBy = Short(box, trim);
+                output.WriteLine($"{name}: {which} box short of the face by {shortBy:G3}");
+                Assert.True(shortBy <= Rounding, $"{name}: the {which} box is short of the face by {shortBy:G4}");
+            }
+        }
     }
 }

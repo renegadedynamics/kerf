@@ -669,6 +669,34 @@ internal static partial class Bounds
         return v1 < -past || v2 > past;
     }
 
+    // Whether every pcurve of the face lies within its surface's bounds in each direction that isn't periodic, by its
+    // loose 2D box (which for a line, conic or spline holds it) within the parametric tolerance
+    private static bool PcurvesWithinBounds(in Face f, FaceSurfaceAdaptor bas)
+    {
+        double u1 = bas.FirstUParameter(), u2 = bas.LastUParameter(), v1 = bas.FirstVParameter(), v2 = bas.LastVParameter();
+        double slack = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), f, out double t1, out double t2);
+            if (c is null)
+            {
+                continue;
+            }
+            Box2d uv = new();
+            Add2dCurve.Add(c, t1, t2, 0.0, ref uv);
+            if (uv.IsVoid)
+            {
+                continue;
+            }
+            uv.Get(out double a1, out double b1, out double a2, out double b2);
+            if ((!bas.IsUPeriodic && (a1 < u1 - slack || a2 > u2 + slack)) || (!bas.IsVPeriodic && (b1 < v1 - slack || b2 > v2 + slack)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // Whether a face's range reaches past its surface's bounds where the surface is a spline continued (decision 12501)
     private static bool PastContinuedBounds(in Face f, double umin, double umax, double vmin, double vmax)
     {
@@ -749,8 +777,11 @@ internal static partial class Bounds
         var ex = new Explorer(f, ShapeType.Edge);
         //
         // Check Natural restriction
-        isNaturalRestriction = Tool.NaturalRestriction(f); // Can we trust this flag?
+        // Kerf (decision 12601): the flag is trusted only where every pcurve lies within its surface's bounds. A face
+        // flagged so whose pcurve leaves them (past a spline's knots, where the face is the surface continued, decision
+        // 12501) was bounded over the bounds and its boundary alone, short of the surface past them by 2.5e-5
         var bas = new FaceSurfaceAdaptor(f, false);
+        isNaturalRestriction = Tool.NaturalRestriction(f) && PcurvesWithinBounds(f, bas);
         if (!isNaturalRestriction)
         {
             // Check by comparing pcurves and surface boundaries
