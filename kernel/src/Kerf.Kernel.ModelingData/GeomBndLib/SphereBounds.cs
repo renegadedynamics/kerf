@@ -150,8 +150,18 @@ internal sealed class SphereBounds : SurfaceBounds.ISurfaceEvaluator
             return Box(tol);
         }
 
+        // Kerf (decision 12601): a patch past a pole is the patches of the sphere it covers, or past a half turn the whole
+        Span<double> u = stackalloc double[BndLib.SpherePieces], v1 = stackalloc double[BndLib.SpherePieces], v2 = stackalloc double[BndLib.SpherePieces];
+        int n = BndLib.SpherePatches(vMin, vMax, u, v1, v2);
+        if (n == 0)
+        {
+            return Box(tol);
+        }
         Box box = new();
-        ComputeSphere(sphere, uMin, uMax, vMin, vMax, ref box);
+        for (int i = 0; i < n; i++)
+        {
+            ComputeSphere(sphere, uMin + u[i], uMax + u[i], v1[i], v2[i], ref box);
+        }
         box.Enlarge(tol);
         return box;
     }

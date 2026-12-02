@@ -1239,8 +1239,10 @@ internal static class BndLib
         CoordinateSystem pos = cone.Position;
         double r = cone.RefRadius;
         double sang = cone.SemiAngle;
+        // Kerf (decision 12601): an end circle of any radius is boxed as its arc; OCCT took a circle within Confusion of
+        // the apex for its centre, short of the cone by up to that radius (8.9e-8 seen)
         Circle3D c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(pos, r, sang, vMin);
-        if (c.Radius > global::Kerf.Engine.Foundation.Precision.Confusion())
+        if (c.Radius > 0.0)
         {
             Add(c, uMin, uMax, 0.0, ref b);
         }
@@ -1250,7 +1252,7 @@ internal static class BndLib
         }
         //
         c = global::Kerf.Engine.Geometry.ElSLib.ConeVIso(pos, r, sang, vMax);
-        if (c.Radius > global::Kerf.Engine.Foundation.Precision.Confusion())
+        if (c.Radius > 0.0)
         {
             Add(c, uMin, uMax, 0.0, ref b);
         }
@@ -1418,107 +1420,65 @@ internal static class BndLib
         }
     }
 
-    // Bounding box of a degenerated torus (major radius below the minor one).
-    private static void ComputeDegeneratedTorus(in Torus3D torus, double uMin, double uMax,
-                                                double vMin, double vMax, ref Box b)
-    {
-        Point3D p = torus.Location;
-        double ra = torus.MajorRadius;
-        double ri = torus.MinorRadius;
-        double xmin, ymin, zmin, xmax, ymax, zmax;
-        xmin = p.X - ra - ri;
-        xmax = p.X + ra + ri;
-        ymin = p.Y - ra - ri;
-        ymax = p.Y + ra + ri;
-        zmin = p.Z - ri;
-        zmax = p.Z + ri;
-
-        double phi = Math.Acos(-ra / ri);
-
-        double uper = 2.0 * M_PI - global::Kerf.Engine.Foundation.Precision.PConfusion();
-        double vper = 2.0 * phi - global::Kerf.Engine.Foundation.Precision.PConfusion();
-        if (uMax - uMin >= uper && vMax - vMin >= vper)
-        {
-            // a whole torus
-            b.Update(xmin, ymin, zmin, xmax, ymax, zmax);
-            return;
-        }
-
-        double u, v;
-        double umax = uMin + 2.0 * M_PI;
-        CoordinateSystem pos = torus.Position;
-        Point3D pExt = p;
-        pExt = pExt.WithX(xmin);
-        global::Kerf.Engine.Geometry.ElSLib.TorusParameters(pos, ra, ri, pExt, out u, out v);
-        u = global::Kerf.Engine.Geometry.ElCLib.InPeriod(u, uMin, umax);
-        if (u >= uMin && u <= uMax && v >= vMin && v <= vMax)
-        {
-            b.Add(pExt);
-        }
-        //
-        pExt = pExt.WithX(xmax);
-        global::Kerf.Engine.Geometry.ElSLib.TorusParameters(pos, ra, ri, pExt, out u, out v);
-        u = global::Kerf.Engine.Geometry.ElCLib.InPeriod(u, uMin, umax);
-        if (u >= uMin && u <= uMax && v >= vMin && v <= vMax)
-        {
-            b.Add(pExt);
-        }
-        pExt = pExt.WithX(p.X);
-        //
-        pExt = pExt.WithY(ymin);
-        global::Kerf.Engine.Geometry.ElSLib.TorusParameters(pos, ra, ri, pExt, out u, out v);
-        u = global::Kerf.Engine.Geometry.ElCLib.InPeriod(u, uMin, umax);
-        if (u >= uMin && u <= uMax && v >= vMin && v <= vMax)
-        {
-            b.Add(pExt);
-        }
-        //
-        pExt = pExt.WithY(ymax);
-        global::Kerf.Engine.Geometry.ElSLib.TorusParameters(pos, ra, ri, pExt, out u, out v);
-        u = global::Kerf.Engine.Geometry.ElCLib.InPeriod(u, uMin, umax);
-        if (u >= uMin && u <= uMax && v >= vMin && v <= vMax)
-        {
-            b.Add(pExt);
-        }
-        pExt = pExt.WithY(p.Y);
-        //
-        pExt = pExt.WithZ(zmin);
-        global::Kerf.Engine.Geometry.ElSLib.TorusParameters(pos, ra, ri, pExt, out u, out v);
-        u = global::Kerf.Engine.Geometry.ElCLib.InPeriod(u, uMin, umax);
-        if (u >= uMin && u <= uMax && v >= vMin && v <= vMax)
-        {
-            b.Add(pExt);
-        }
-        //
-        pExt = pExt.WithZ(zmax);
-        global::Kerf.Engine.Geometry.ElSLib.TorusParameters(pos, ra, ri, pExt, out u, out v);
-        u = global::Kerf.Engine.Geometry.ElCLib.InPeriod(u, uMin, umax);
-        if (u >= uMin && u <= uMax && v >= vMin && v <= vMax)
-        {
-            b.Add(pExt);
-        }
-        //
-        // Add boundaries of patch
-        // UMin, UMax
-        Circle3D c = global::Kerf.Engine.Geometry.ElSLib.TorusUIso(pos, ra, ri, uMin);
-        Add(c, vMin, vMax, 0.0, ref b);
-        c = global::Kerf.Engine.Geometry.ElSLib.TorusUIso(pos, ra, ri, uMax);
-        Add(c, vMin, vMax, 0.0, ref b);
-        // VMin, VMax
-        c = global::Kerf.Engine.Geometry.ElSLib.TorusVIso(pos, ra, ri, vMin);
-        Add(c, uMin, uMax, 0.0, ref b);
-        c = global::Kerf.Engine.Geometry.ElSLib.TorusVIso(pos, ra, ri, vMax);
-        Add(c, uMin, uMax, 0.0, ref b);
-    }
-
     /// <summary>
     /// Adds the patch [UMin, UMax] x [VMin, VMax] of the sphere S to B, then enlarges B by Tol. UMax - UMin can be
-    /// in [0, 2*pi], VMin and VMax in [-pi/2, pi/2].
+    /// in [0, 2*pi]; VMin and VMax past the poles are read as the sphere they cover (<see cref="SpherePatches"/>).
     /// </summary>
     public static void Add(in Sphere3D s, double uMin, double uMax, double vMin, double vMax, double tol, ref Box b)
     {
-        ComputeSphere(s, uMin, uMax, vMin, vMax, ref b);
+        // Kerf (decision 12601): a patch past a pole is the patches of the sphere it covers
+        Span<double> u = stackalloc double[SpherePieces], v1 = stackalloc double[SpherePieces], v2 = stackalloc double[SpherePieces];
+        int n = SpherePatches(vMin, vMax, u, v1, v2);
+        if (n == 0)
+        {
+            Add(s, 0.0, ref b);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            ComputeSphere(s, uMin + u[i], uMax + u[i], v1[i], v2[i], ref b);
+        }
         b.Enlarge(tol);
+    }
+
+    // The most pieces SpherePatches gives: the patch inside the poles and one past each
+    internal const int SpherePieces = 3;
+
+    /// <summary>
+    /// A sphere's patch over [vMin, vMax] as patches inside its poles (v in [-π/2, π/2], where its parallels and the test
+    /// of its extremes hold): each piece's shift of u, then its range of v. Past the pole at π/2 the sphere at (u, v) is
+    /// the point at (u + π, π - v), and past -π/2 the point at (u + π, -π - v). Returns 0 where the range is past a pole by
+    /// more than a half turn, or isn't a number: the whole sphere then holds it.
+    /// </summary>
+    /// <remarks>
+    /// Kerf (decision 12601): OCCT reads the patch as given, so past a pole its parallel there (whose radius r·cos v is
+    /// negative, which ElSLib turns into the circle reversed, not reflected) is the wrong arc and an extreme reached on
+    /// the far side is never tested: 0.15 short at radius 5. Decision 12505 bounded such a face by the whole sphere; this
+    /// rule, here for every caller, bounds it by the sphere it covers.
+    /// </remarks>
+    internal static int SpherePatches(double vMin, double vMax, Span<double> uShift, Span<double> v1, Span<double> v2)
+    {
+        const double half = M_PI / 2.0;
+        if (!(vMin <= vMax) || !(vMin >= -3.0 * half) || !(vMax <= 3.0 * half))
+        {
+            return 0;
+        }
+        int n = 0;
+        if (Math.Max(vMin, -half) <= Math.Min(vMax, half))
+        {
+            (uShift[n], v1[n], v2[n]) = (0.0, Math.Max(vMin, -half), Math.Min(vMax, half));
+            n++;
+        }
+        if (vMax > half)
+        {
+            (uShift[n], v1[n], v2[n]) = (M_PI, M_PI - vMax, M_PI - Math.Max(vMin, half));
+            n++;
+        }
+        if (vMin < -half)
+        {
+            (uShift[n], v1[n], v2[n]) = (M_PI, -M_PI - Math.Min(vMax, -half), -M_PI - vMin);
+            n++;
+        }
+        return n;
     }
 
     /// <summary>Adds the whole sphere S to B, then enlarges B by Tol.</summary>
@@ -1539,66 +1499,179 @@ internal static class BndLib
 
     /// <summary>
     /// Adds the patch [UMin, UMax] x [VMin, VMax] of the torus S to B, then enlarges B by Tol. UMax - UMin can be
-    /// in [0, 2*pi]. The box is built from 8 cross-section circles enlarged to circumscribed octagons.
+    /// in [0, 2*pi]. Kerf (decision 12601): the tube's arc over [VMin, VMax] is enclosed by a polygon circumscribed about
+    /// it (<see cref="MeridianPolygon"/>), and each of its corners swept over [UMin, UMax] is a circle, boxed as
+    /// <see cref="Compute(double, double, double, double, in Point3D, in Point3D, in Point3D, ref Box)"/> boxes an arc.
     /// </summary>
+    /// <remarks>
+    /// OCCT took the tube's cross-section at its eight 45° points, on the circle: an inscribed octagon, which the tube
+    /// bulges past by up to r(1 - cos π/8) between them, so the box fell short of a tilted torus (0.212 at radii 10 and 3);
+    /// and a spindle torus (R &lt; r) it bounded as if its axis were the world's z (2.0 short at radii 2 and 3, tilted
+    /// π/2). Every point of the patch is a weighted mean of the corners' circles at its u, Σλ(O + ρ_k e(u) + z_k Z), with
+    /// ρ_k = R + r·m_k signed (a negative radius is the circle reflected through its centre, which the arc's box follows),
+    /// so the boxes of those circles hold it, for ring, horn and spindle tori alike.
+    /// </remarks>
     public static void Add(in Torus3D s, double uMin, double uMax, double vMin, double vMax, double tol, ref Box b)
     {
-        int fi1;
-        int fi2;
-        if (vMax < vMin)
-        {
-            fi1 = (int)Math.Floor(vMax / (M_PI / 4.0));
-            fi2 = (int)Math.Floor(vMin / (M_PI / 4.0));
-        }
-        else
-        {
-            fi1 = (int)Math.Floor(vMin / (M_PI / 4.0));
-            fi2 = (int)Math.Floor(vMax / (M_PI / 4.0));
-        }
-        fi2++;
-
         double ra = s.MajorRadius;
         double ri = s.MinorRadius;
-
-        if (fi2 < fi1)
-        {
-            return;
-        }
-
-        // Kerf: past a turn the eighths repeat, and a box takes the same point twice as once: a range of 1e300 was four
-        // billion of them, two minutes before a cancel was seen (decision 1945)
-        if ((long)fi2 - fi1 >= 8)
-        {
-            fi2 = fi1 + 7;
-        }
-
-        if (ra < ri)
-        {
-            ComputeDegeneratedTorus(s, uMin, uMax, vMin, vMax, ref b);
-            b.Enlarge(tol);
-            return;
-        }
-
-        // Cache direction vectors.
         Xyz zDir = s.Axis.Direction.XYZ();
         Xyz locXYZ = s.Location.XYZ();
         Point3D xd = new(s.XAxis.Direction.XYZ());
         Point3D yd = new(s.YAxis.Direction.XYZ());
 
-        // Add torus cross-section points by index (0-7), at 45-degree intervals: radius Ra + Ri * aRadiusMult[i],
-        // centre offset Ri * aZMult[i] along the axis (the multipliers are XMult and YMult).
-        // Add points from Fi1 to Fi2, handling wrap-around for indices.
-        // Use ((i % 8) + 8) % 8 to handle negative indices correctly
-        // (C++ modulo can return negative values for negative dividends).
-        for (int i = fi1; i <= fi2; ++i)
+        Span<double> radial = stackalloc double[MeridianCorners];
+        Span<double> axial = stackalloc double[MeridianCorners];
+        int n = MeridianPolygon(vMin, vMax, radial, axial);
+        for (int i = 0; i < n; i++)
         {
-            int idx = ((i % 8) + 8) % 8;
-            double radius = ra + ri * XMult[idx];
-            Point3D center = new(locXYZ + (ri * YMult[idx]) * zDir);
+            double radius = ra + ri * radial[i];
+            Point3D center = new(locXYZ + (ri * axial[i]) * zDir);
             Compute(uMin, uMax, radius, radius, xd, yd, center, ref b);
         }
 
         b.Enlarge(tol);
+    }
+
+    // The most corners MeridianPolygon gives: an arc's two ends, the two pushed out and the octagon's eight vertices, and
+    // one more for each side of the arc's own box it is cut by
+    internal const int MeridianCorners = 16;
+
+    // tan(π/8) = √2 - 1: the octagon tangent to the unit circle at k·π/4 has its vertices at (±1, ±t) and (±t, ±1)
+    private const double THE_TAN_PI8 = 0.41421356237309503;
+
+    private static ReadOnlySpan<double> OctagonX => [1.0, THE_TAN_PI8, -THE_TAN_PI8, -1.0, -1.0, -THE_TAN_PI8, THE_TAN_PI8, 1.0];
+
+    private static ReadOnlySpan<double> OctagonY => [THE_TAN_PI8, 1.0, 1.0, THE_TAN_PI8, -THE_TAN_PI8, -1.0, -1.0, -THE_TAN_PI8];
+
+    /// <summary>
+    /// The corners (cos-like, sin-like multipliers of the tube's radius), in order round it, of a convex polygon that holds
+    /// the unit circle's arc over [v1, v2] (either order): the arc's ends; the ends pushed out along their rays to the
+    /// octagon tangent to the circle at every k·π/4; and that octagon's vertices strictly between them; then cut to the
+    /// arc's own box. A whole turn is the octagon alone. Returns the number of corners written to the spans, which hold
+    /// <see cref="MeridianCorners"/>.
+    /// </summary>
+    /// <remarks>
+    /// The arc lies in its wedge, inside the octagon and beyond the chord of its ends, a region whose corners these are:
+    /// the pushed-out ends and the vertices between run along the octagon's sides, which lie outside the circle. The arc
+    /// lies in its own box too (its ends, and ±1 where it crosses an axis), so in the polygon cut to that box, which keeps
+    /// the part of a spindle torus that doesn't reach its axis from a box that does. The octagon touches the circle at 0,
+    /// π/2, π and 3π/2, so an axis-aligned torus keeps its exact radial and axial extremes, as OCCT's points gave them.
+    /// </remarks>
+    internal static int MeridianPolygon(double v1, double v2, Span<double> radial, Span<double> axial)
+    {
+        double t1 = Math.Min(v1, v2), t2 = Math.Max(v1, v2);
+        double delta = t2 - t1;
+        int n = 0;
+        if (!(delta < 2.0 * M_PI))
+        {
+            // A whole turn or more (or a range not a number, held by the whole octagon too)
+            for (int k = 0; k < 8; k++)
+            {
+                radial[n] = OctagonX[k];
+                axial[n++] = OctagonY[k];
+            }
+            return n;
+        }
+
+        // As Compute: the first end in [0, 2π), the second the span past it
+        t1 %= 2.0 * M_PI;
+        if (t1 < 0.0)
+        {
+            t1 += 2.0 * M_PI;
+        }
+        t2 = t1 + delta;
+
+        // The arc's own box: its ends, and the axes' ends it passes
+        double c1 = Math.Cos(t1), s1 = Math.Sin(t1), c2 = Math.Cos(t2), s2 = Math.Sin(t2);
+        double rLow = Math.Min(c1, c2), rHigh = Math.Max(c1, c2), zLow = Math.Min(s1, s2), zHigh = Math.Max(s1, s2);
+        for (int k = (int)Math.Ceiling(t1 / (M_PI / 2.0)); k * (M_PI / 2.0) <= t2; k++)
+        {
+            switch (k % 4)
+            {
+                case 0:
+                    rHigh = 1.0;
+                    break;
+                case 1:
+                    zHigh = 1.0;
+                    break;
+                case 2:
+                    rLow = -1.0;
+                    break;
+                default:
+                    zLow = -1.0;
+                    break;
+            }
+        }
+
+        // In order round the polygon: the first end, pushed out, the vertices, the second pushed out, the second end
+        Span<double> px = stackalloc double[MeridianCorners], pz = stackalloc double[MeridianCorners];
+        int m = 0;
+        px[m] = c1;
+        pz[m++] = s1;
+        m = PushedOut(t1, c1, s1, px, pz, m);
+        // The vertices at (2k + 1)·π/8 strictly inside (t1, t2): fewer than eight, the span being under a turn
+        for (int k = (int)Math.Floor((t1 - M_PI / 8.0) / (M_PI / 4.0)) + 1; (2 * k + 1) * (M_PI / 8.0) < t2; k++)
+        {
+            if ((2 * k + 1) * (M_PI / 8.0) <= t1)
+            {
+                continue;
+            }
+            int idx = k % 8;
+            px[m] = OctagonX[idx];
+            pz[m++] = OctagonY[idx];
+        }
+        m = PushedOut(t2, c2, s2, px, pz, m);
+        px[m] = c2;
+        pz[m++] = s2;
+
+        // Cut to the arc's box, side by side (Sutherland and Hodgman's clipping of a convex polygon)
+        Span<double> qx = stackalloc double[MeridianCorners], qz = stackalloc double[MeridianCorners];
+        m = Cut(px, pz, m, qx, qz, 0, rLow, false);
+        m = Cut(qx, qz, m, px, pz, 0, rHigh, true);
+        m = Cut(px, pz, m, qx, qz, 1, zLow, false);
+        m = Cut(qx, qz, m, px, pz, 1, zHigh, true);
+        for (; n < m; n++)
+        {
+            radial[n] = px[n];
+            axial[n] = pz[n];
+        }
+        return n;
+    }
+
+    // The end at angle t pushed out along its ray to the octagon's side tangent at the nearest k·π/4 (|t - k·π/4| ≤ π/8)
+    private static int PushedOut(double t, double c, double s, Span<double> px, Span<double> pz, int m)
+    {
+        double push = 1.0 / Math.Cos(t - Math.Round(t / (M_PI / 4.0)) * (M_PI / 4.0));
+        px[m] = push * c;
+        pz[m++] = push * s;
+        return m;
+    }
+
+    // The closed convex polygon (x, z)[0..m) cut to one side of the line x = bound (axis 0) or z = bound (axis 1), keeping
+    // what is below it or above; written to (ox, oz), returning its count. A corner on the line is kept as it is, and an
+    // edge that crosses it is cut where it meets it, the cut point set on the line itself
+    private static int Cut(Span<double> x, Span<double> z, int m, Span<double> ox, Span<double> oz, int axis, double bound, bool below)
+    {
+        int n = 0;
+        for (int i = 0; i < m; i++)
+        {
+            int j = (i + 1) % m;
+            double a = axis == 0 ? x[i] : z[i], b = axis == 0 ? x[j] : z[j];
+            bool aIn = below ? a <= bound : a >= bound, bIn = below ? b <= bound : b >= bound;
+            if (aIn)
+            {
+                ox[n] = x[i];
+                oz[n++] = z[i];
+            }
+            if (aIn != bIn)
+            {
+                double w = (bound - a) / (b - a);
+                ox[n] = axis == 0 ? bound : x[i] + w * (x[j] - x[i]);
+                oz[n++] = axis == 0 ? z[i] + w * (z[j] - z[i]) : bound;
+            }
+        }
+        return n;
     }
 
     /// <summary>Adds the whole torus S to B (the 8 corners of its box), then enlarges B by Tol.</summary>
