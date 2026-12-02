@@ -56,10 +56,32 @@ internal static partial class BrepTools
     /// <paramref name="roundingOnKnot"/>, a pcurve whose own range passes its knots by no more than its parameter's
     /// rounding (<see cref="Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundingUlps"/>) is read over the part
     /// inside them, as OCCT reads it: what a range written to a file reaches, for a caller that proves the sliver so left
-    /// out within its box's growth (decision 12503).
+    /// out within its box's growth (decision 12503). On a face with an edge it can't read (<see cref="HasUnreadEdge"/>),
+    /// the surface's whole range besides (decision 12602).
     /// </summary>
     internal static void ReachedUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax,
                                          bool roundingOnKnot = false)
+    {
+        if (!PcurvesReach(ff, out uMin, out uMax, out vMin, out vMax, roundingOnKnot))
+        {
+            UVBounds(ff, out uMin, out uMax, out vMin, out vMax);
+            return;
+        }
+        // Kerf (decision 12602): an edge with no pcurve bounds a part of the face its other pcurves needn't reach, so the
+        // face is taken over its surface's whole range too
+        if (HasUnreadEdge(ff))
+        {
+            Tool.Surface(ff, out Placement _)!.ParameterBounds(out double su1, out double su2, out double sv1, out double sv2);
+            (uMin, uMax, vMin, vMax) = (Math.Min(uMin, su1), Math.Max(uMax, su2), Math.Min(vMin, sv1), Math.Max(vMax, sv2));
+        }
+    }
+
+    /// <summary>
+    /// The range the face's pcurves reach, as <see cref="ReachedUVBounds"/> reads them, but nothing besides: false, and
+    /// zeros, where the face has no pcurve to read.
+    /// </summary>
+    internal static bool PcurvesReach(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax,
+                                      bool roundingOnKnot = false)
     {
         Face f = ff;
         f.Orient(Forward);
@@ -70,10 +92,35 @@ internal static partial class BrepTools
         }
         if (box.IsVoid)
         {
-            UVBounds(ff, out uMin, out uMax, out vMin, out vMax);
-            return;
+            uMin = uMax = vMin = vMax = 0.0;
+            return false;
         }
         box.Get(out uMin, out vMin, out uMax, out vMax);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the face lies on a surface other than a plane and has an edge with no pcurve on it (decision 12602): a
+    /// damaged shape's, which the shape check reports (<c>NoCurveOnSurface</c>). Its region is then bounded in part by a
+    /// 3D curve alone, so its parameters' range read from its other pcurves (<see cref="UVBounds(in Face, out double, out
+    /// double, out double, out double)"/>, OCCT's) can fall short of it. A plane's pcurve is made from the 3D curve
+    /// whenever it is asked for, so a plane's face never has one.
+    /// </summary>
+    internal static bool HasUnreadEdge(in Face f)
+    {
+        Surface? s = Tool.Surface(f, out Placement _);
+        if (s is null || (s is TrimmedSurface trimmed ? trimmed.BasisSurface : s) is PlaneSurface)
+        {
+            return false;
+        }
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            if (Tool.CurveOnSurfaceToRead(ShapeCasts.Edge(ex.Current()), f, out _, out _) is null)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // A pcurve's proved box over [t1, t2] (u min, v min, u max, v max), then the rounding allowance it was grown by, where it

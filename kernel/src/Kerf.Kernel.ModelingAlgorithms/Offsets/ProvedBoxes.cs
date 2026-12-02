@@ -44,7 +44,9 @@ namespace Kerf.Offsets;
 /// largest tolerance of the face, its edges and vertices. A piece halved <see cref="Deepest"/> times stops with its hull's
 /// box; a face whose pieces pass <see cref="MostPieces"/> keeps its loose box, which refuses as the check always did. The
 /// box is an enclosure as far as the loose boxes are: those of B-spline and Bézier faces, analytic surfaces and planes are;
-/// a face the kernel bounds by sampling (a surface it has no other bound for) is as it always was.
+/// a face the kernel bounds by sampling (a surface it has no other bound for) is as it always was. A face on a spline
+/// continued past its knots with an edge that has no pcurve isn't proved at all (decision 12602): the box returned reaches
+/// past every limit.
 /// </para>
 /// </remarks>
 internal static class ProvedBoxes
@@ -69,6 +71,14 @@ internal static class ProvedBoxes
         var box = BoundingBox.Empty;
         foreach (Face face in shape.AllFaces())
         {
+            // Kerf (decision 12602): a face on a spline continued past its knots (decision 12501) with an edge that has no
+            // pcurve may reach the continuation where that edge bounds it, which no box of it holds without the missing pcurve:
+            // the face is unproven, so the box returned reaches past every limit, refusing the result loudly
+            if (BrepTools.HasUnreadEdge(face) && global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.Continues(Tool.Surface(face)))
+            {
+                double far = global::Kerf.Engine.Foundation.Precision.Infinite();
+                return new BoundingBox(new Point3D(-far, -far, -far), new Point3D(far, far, far));
+            }
             BoundingBox loose = face.BoundingBox();
             if (Within(loose, limit))
             {
