@@ -57,22 +57,19 @@ internal static partial class BrepTools
     /// rounding (<see cref="Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundingUlps"/>) is read over the part
     /// inside them, as OCCT reads it: what a range written to a file reaches, for a caller that proves the sliver so left
     /// out within its box's growth (decision 12503). On a face with an edge it can't read (<see cref="HasUnreadEdge"/>),
-    /// the surface's whole range besides (decision 12602).
+    /// as <see cref="UnreadUVBounds"/> gives it (decision 12602).
     /// </summary>
     internal static void ReachedUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax,
                                          bool roundingOnKnot = false)
     {
+        if (HasUnreadEdge(ff))
+        {
+            UnreadUVBounds(ff, out uMin, out uMax, out vMin, out vMax);
+            return;
+        }
         if (!PcurvesReach(ff, out uMin, out uMax, out vMin, out vMax, roundingOnKnot))
         {
             UVBounds(ff, out uMin, out uMax, out vMin, out vMax);
-            return;
-        }
-        // Kerf (decision 12602): an edge with no pcurve bounds a part of the face its other pcurves needn't reach, so the
-        // face is taken over its surface's whole range too
-        if (HasUnreadEdge(ff))
-        {
-            Tool.Surface(ff, out Placement _)!.ParameterBounds(out double su1, out double su2, out double sv1, out double sv2);
-            (uMin, uMax, vMin, vMax) = (Math.Min(uMin, su1), Math.Max(uMax, su2), Math.Min(vMin, sv1), Math.Max(vMax, sv2));
         }
     }
 
@@ -100,11 +97,13 @@ internal static partial class BrepTools
     }
 
     /// <summary>
-    /// Whether the face lies on a surface other than a plane and has an edge with no pcurve on it (decision 12602): a
-    /// damaged shape's, which the shape check reports (<c>NoCurveOnSurface</c>). Its region is then bounded in part by a
-    /// 3D curve alone, so its parameters' range read from its other pcurves (<see cref="UVBounds(in Face, out double, out
-    /// double, out double, out double)"/>, OCCT's) can fall short of it. A plane's pcurve is made from the 3D curve
-    /// whenever it is asked for, so a plane's face never has one.
+    /// Whether the face lies on a surface other than a plane and has an edge it can't read (decision 12602): one with no
+    /// pcurve on it, or a seam with one pcurve where it needs two (an edge met both ways round on a closed surface, not
+    /// closed on it, whose one pcurve serves for both sides). A damaged shape's, which the shape check reports
+    /// (<c>NoCurveOnSurface</c>). The face's region is then bounded in part by a 3D curve alone, so its parameters' range
+    /// read from its pcurves (<see cref="UVBounds(in Face, out double, out double, out double, out double)"/>, OCCT's) can
+    /// fall short of it. On a plane an edge's pcurve is made from its 3D curve whenever it is asked for; one with neither
+    /// has nothing to read, and the plane's own path reads its edges' 3D curves.
     /// </summary>
     internal static bool HasUnreadEdge(in Face f)
     {
@@ -120,7 +119,202 @@ internal static partial class BrepTools
                 return true;
             }
         }
+        // A seam needs a pcurve for each side; only a closed surface has one, so the others are spared the pass over pairs
+        if (s.IsUClosed || s.IsVClosed)
+        {
+            for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+            {
+                Edge e = ShapeCasts.Edge(ex.Current());
+                if (Tool.IsClosed(e, f))
+                {
+                    continue;
+                }
+                for (var other = new Explorer(f, ShapeType.Edge); other.More(); other.Next())
+                {
+                    Shape o = other.Current();
+                    if (o.IsSame(e) && o.Orientation != e.Orientation)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
         return false;
+    }
+
+    /// <summary>
+    /// The range of parameters that holds a face with an edge it can't read (<see cref="HasUnreadEdge"/>; decision 12602):
+    /// the range its pcurves reach (past a spline's knots too), and its surface's whole range, read through any trim to the
+    /// surface beneath (a trimmed surface, or a revolution's or extrusion's trimmed curve, is evaluated on past its trim). On
+    /// a surface continued past its knots (a B-spline or Bézier patch, or an offset of one, decision 12501), which no range
+    /// bounds, each unread edge's 3D curve is projected on the surface at 129 points, each verified to lie within the edge's
+    /// tolerance (and Confusion) of its point, and the range they reach, widened by the largest step between neighbours, is
+    /// joined: a sampled reading, as a curve's optimal box is (decision 12505). False where a projection fails or doesn't
+    /// verify: the face's reach is then unknown, and the range given is the rest alone.
+    /// </summary>
+    internal static bool UnreadUVBounds(in Face ff, out double uMin, out double uMax, out double vMin, out double vMax)
+    {
+        Face f = ff;
+        f.Orient(Forward);
+        Surface s = Tool.Surface(f, out Placement placed)!;
+        WholeRange(s, out double a1, out double a2, out double b1, out double b2);
+        if (PcurvesReach(f, out uMin, out uMax, out vMin, out vMax))
+        {
+            (uMin, uMax, vMin, vMax) = (Math.Min(uMin, a1), Math.Max(uMax, a2), Math.Min(vMin, b1), Math.Max(vMax, b2));
+        }
+        else
+        {
+            (uMin, uMax, vMin, vMax) = (a1, a2, b1, b2);
+        }
+        if (!global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.Continues(s))
+        {
+            return true;
+        }
+        Transform3D toSurface = placed.Transformation.Inverted();
+        double[] range = [uMin, uMax, vMin, vMax];
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            Edge e = ShapeCasts.Edge(ex.Current());
+            if (Tool.CurveOnSurfaceToRead(e, f, out _, out _) is not null || Tool.Degenerated(e) || !Tool.IsGeometric(e))
+            {
+                continue;
+            }
+            if (!ProjectedReach(e, s, toSurface, range))
+            {
+                return false;
+            }
+        }
+        (uMin, uMax, vMin, vMax) = (range[0], range[1], range[2], range[3]);
+        return true;
+    }
+
+    // A surface's whole range of parameters, through every trim: a trimmed surface's, an offset's and a swept surface's
+    // trimmed curve's. A trimmed surface or curve is evaluated on past its trim, so the trim bounds nothing of a face whose
+    // region is unknown
+    private static void WholeRange(Surface s, out double u1, out double u2, out double v1, out double v2)
+    {
+        while (true)
+        {
+            if (s is TrimmedSurface trimmed)
+            {
+                s = trimmed.BasisSurface;
+            }
+            else if (s is OffsetSurface offset)
+            {
+                s = offset.BasisSurface;
+            }
+            else
+            {
+                break;
+            }
+        }
+        s.ParameterBounds(out u1, out u2, out v1, out v2);
+        if (s is RevolutionSurface or ExtrusionSurface)
+        {
+            Curve3D c = ((SweptSurface)s).BasisCurve;
+            while (c is TrimmedCurve3D t)
+            {
+                c = t.BasisCurve;
+            }
+            if (s is RevolutionSurface)
+            {
+                (v1, v2) = (c.FirstParameter, c.LastParameter);
+            }
+            else
+            {
+                (u1, u2) = (c.FirstParameter, c.LastParameter);
+            }
+        }
+    }
+
+    // Projects the edge's 3D curve on the surface (in the surface's own frame) at 129 points along it, each found by Newton's
+    // method on the distance from the last (the first from a grid over the range so far, grown by its span each way), and
+    // verified within the edge's tolerance and Confusion of the curve's point; widens `range` (u min, u max, v min, v max) to
+    // hold them, grown by the largest step between neighbours. False where a point doesn't converge or verify
+    private static bool ProjectedReach(in Edge e, Surface s, in Transform3D toSurface, double[] range)
+    {
+        var curve = new global::Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e);
+        double t1 = curve.FirstParameter(), t2 = curve.LastParameter();
+        double allowed = Tool.Tolerance(e) + global::Kerf.Engine.Foundation.Precision.Confusion();
+        const int n = 128;
+        double u = 0, v = 0, stepU = 0, stepV = 0, lo = double.PositiveInfinity, hi = double.NegativeInfinity, low = double.PositiveInfinity, high = double.NegativeInfinity;
+        for (int i = 0; i <= n; i++)
+        {
+            Point3D p = curve.Value(t1 + (t2 - t1) * i / n).Transformed(toSurface);
+            double pu = u, pv = v;
+            if (i == 0 && !Nearest(s, p, range, out u, out v))
+            {
+                return false;
+            }
+            if (!Projected(s, p, ref u, ref v) || !(s.Value(u, v).DistanceTo(p) <= allowed))
+            {
+                return false;
+            }
+            if (i > 0)
+            {
+                (stepU, stepV) = (Math.Max(stepU, Math.Abs(u - pu)), Math.Max(stepV, Math.Abs(v - pv)));
+            }
+            (lo, hi, low, high) = (Math.Min(lo, u), Math.Max(hi, u), Math.Min(low, v), Math.Max(high, v));
+        }
+        range[0] = Math.Min(range[0], lo - stepU);
+        range[1] = Math.Max(range[1], hi + stepU);
+        range[2] = Math.Min(range[2], low - stepV);
+        range[3] = Math.Max(range[3], high + stepV);
+        return true;
+    }
+
+    // The grid point nearest p over the range grown by its span each way, 41 × 41, as Newton's start
+    private static bool Nearest(Surface s, in Point3D p, double[] range, out double u, out double v)
+    {
+        double du = range[1] - range[0], dv = range[3] - range[2];
+        (u, v) = (0, 0);
+        if (!double.IsFinite(du) || !double.IsFinite(dv))
+        {
+            return false;
+        }
+        double best = double.PositiveInfinity;
+        for (int i = 0; i <= 40; i++)
+        {
+            for (int j = 0; j <= 40; j++)
+            {
+                double a = range[0] - du + 3 * du * i / 40, b = range[2] - dv + 3 * dv * j / 40;
+                double d = s.Value(a, b).SquareDistanceTo(p);
+                if (d < best)
+                {
+                    (best, u, v) = (d, a, b);
+                }
+            }
+        }
+        return double.IsFinite(best);
+    }
+
+    // Newton's method (Gauss–Newton) on the squared distance from p to the surface at (u, v), the surface continued past its
+    // bounds as its evaluation runs on, until its step is within rounding, the point is degenerate there, or 64 steps;
+    // the caller verifies the point it reaches. False only where it runs off to no number
+    private static bool Projected(Surface s, in Point3D p, ref double u, ref double v)
+    {
+        for (int k = 0; k < 64; k++)
+        {
+            s.D1(u, v, out Point3D at, out Vector3D su, out Vector3D sv);
+            var r = new Vector3D(at, p);
+            double a = su.Dot(su), b = su.Dot(sv), c = sv.Dot(sv), g1 = su.Dot(r), g2 = sv.Dot(r);
+            double det = a * c - b * b;
+            if (!(det > 1e-24 * a * c))
+            {
+                break;
+            }
+            double du = (c * g1 - b * g2) / det, dv = (a * g2 - b * g1) / det;
+            if (!double.IsFinite(u + du) || !double.IsFinite(v + dv))
+            {
+                return false;
+            }
+            (u, v) = (u + du, v + dv);
+            if (Math.Abs(du) + Math.Abs(dv) <= 1e-13 * (1 + Math.Abs(u) + Math.Abs(v)))
+            {
+                break;
+            }
+        }
+        return true;
     }
 
     // A pcurve's proved box over [t1, t2] (u min, v min, u max, v max), then the rounding allowance it was grown by, where it

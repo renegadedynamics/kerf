@@ -143,6 +143,18 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
+    // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, as a face's section may run (one bounded by an edge
+    // with no pcurve, over its surface's whole range); so the box reads the curve beneath the trim, its own range the clamp.
+    // A trimmed curve's parameters are its basis's, so a range within the trim is boxed as before
+    private static Curve3D Untrimmed(Curve3D curve)
+    {
+        while (curve is TrimmedCurve3D trimmed)
+        {
+            curve = trimmed.BasisCurve;
+        }
+        return curve;
+    }
+
     /// <summary>Clamps [theU1, theU2] to a non-periodic basis curve's range, as both of OCCT's methods do inline.</summary>
     /// <remarks>Kerf (decision 12501): not a B-spline's or Bézier's, whose range past its knots is the curve continued, which
     /// its box now bounds; clamping it dropped that part of the surface.</remarks>
@@ -190,7 +202,7 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         try
         {
             // P(U, V) = BasisCurve(U) + V * Direction
-            Curve3D basisCurve = _geom.BasisCurve;
+            Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Direction3D dir = _geom.Direction;
             Xyz dirXYZ = dir.XYZ();
 
@@ -231,7 +243,7 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         try
         {
             // Use the tight basis curve box for a more precise result.
-            Curve3D basisCurve = _geom.BasisCurve;
+            Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Direction3D dir = _geom.Direction;
             Xyz dirXYZ = dir.XYZ();
 

@@ -285,7 +285,7 @@ internal static partial class Bounds
                 if (gs is not null)
                 {
                     bs.Initialize(f, false);
-                    if (CanUseEdges(bs))
+                    if (CanUseEdges(bs) && (EdgesBoundUnread(bs) || !BrepTools.HasUnreadEdge(f)))
                     {
                         var ex2 = new Explorer(f, ShapeType.Edge);
                         if (!ex2.More())
@@ -424,10 +424,24 @@ internal static partial class Bounds
         bool cut = false;
         bs.Initialize(f, false);
         double tol = useShapeTolerance ? Tool.Tolerance(f) : 0.0;
-        // Kerf (decision 12602): a face with an edge that has no pcurve is taken over its surface's whole range, and its sides
-        // aren't cut back: AdjustFaceBox's classifier is left half built by the missing pcurve (as OCCT's FClass2d is)
+        // Kerf (decision 12602): a face with an edge it can't read is taken over the range that holds it (BrepTools.UnreadUVBounds),
+        // or where that is unknown (a projection on a continued spline that doesn't verify) bounded by the whole space; and its
+        // sides aren't cut back: AdjustFaceBox's classifier is left half built by the missing pcurve (as OCCT's FClass2d is)
         bool unread = BrepTools.HasUnreadEdge(f);
-        FindExactUVBounds(f, out double umin, out double umax, out double vmin, out double vmax, tol, unread, out bool isNaturalRestriction);
+        double umin, umax, vmin, vmax;
+        bool isNaturalRestriction = false;
+        if (unread)
+        {
+            if (!BrepTools.UnreadUVBounds(f, out umin, out umax, out vmin, out vmax))
+            {
+                b.SetWhole();
+                return false;
+            }
+        }
+        else
+        {
+            FindExactUVBounds(f, out umin, out umax, out vmin, out vmax, tol, out isNaturalRestriction);
+        }
         bool held = false;
         if (bs.GetType() is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface || PastContinuedBounds(f, umin, umax, vmin, vmax))
         {
@@ -660,18 +674,23 @@ internal static partial class Bounds
         AddSurface.Add(bs, u1, u2, v1, v2, tol, ref b);
     }
 
-    // Kerf (decision 12602): the loose box of a face with an edge that has no pcurve on it (BrepTools.HasUnreadEdge, a
-    // damaged shape's). Its region is bounded in part by that edge's 3D curve alone, so the range its other pcurves reach
-    // can fall short of it (a sphere's face 2.6 short, a spline's 19). Where a coordinate is linear along the surface's
-    // rulings (the faces CanUseEdges takes, as OCCT's optimal box does), its extreme over any region lies on the region's
-    // boundary: the other pcurves' images, held by the surface over the range they reach, and the unread edges, within their
-    // tolerance of their 3D curves. Any other surface is taken over its whole range, with the reach of the pcurves past a
-    // spline's knots or a sphere's poles, which on an unbounded surface is an open box. Both hold every edge's 3D curve too
+    // Kerf (decision 12602): the loose box of a face with an edge it can't read (BrepTools.HasUnreadEdge, a damaged shape's).
+    // Its region is bounded in part by that edge's 3D curve alone, so the range its other pcurves reach can fall short of it
+    // (a sphere's face 2.6 short, a spline's 19). A damaged shape's 3D curves are trusted to lie within their tolerance of
+    // the face's true boundary, as everywhere the boxes read them: one further off (a cylinder's arch drawn at radius 9 on
+    // radius 10, at a tolerance of 1e-7) leaves the box short by as much. Where the surface is ruled by straight lines along
+    // one parameter (the faces CanUseEdges takes), a coordinate is monotone along each ruling, so its extreme over any region
+    // lies on the region's boundary: the other pcurves' images, held by the surface over the range they reach, and the
+    // unread edges, within their tolerance of their 3D curves (an offset cone is evaluated as the cone it is, ruled across
+    // its apex too). Any other surface, and an offset of a turned line, whose normal turns over where the line crosses the
+    // axis, so that it isn't ruled there, is taken over the range that holds the face (BrepTools.UnreadUVBounds: its whole range
+    // through every trim, and on a spline continued past its knots the unread edges projected on it), with the pcurves'
+    // reach past a sphere's poles; where that range is unknown, the whole space. Both hold every edge's 3D curve too
     private static void AddUnreadFace(in Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, ref Box b)
     {
         double tol = Tool.Tolerance(f);
         double u1, u2, v1, v2;
-        if (CanUseEdges(bs))
+        if (EdgesBoundUnread(bs))
         {
             if (BrepTools.PcurvesReach(f, out u1, out u2, out v1, out v2))
             {
@@ -680,7 +699,11 @@ internal static partial class Bounds
         }
         else
         {
-            BrepTools.ReachedUVBounds(f, out u1, out u2, out v1, out v2);
+            if (!BrepTools.UnreadUVBounds(f, out u1, out u2, out v1, out v2))
+            {
+                b.SetWhole();
+                return;
+            }
             if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f, out double reachV1, out double reachV2))
             {
                 (v1, v2) = (Math.Min(v1, reachV1), Math.Max(v2, reachV2));
@@ -697,6 +720,12 @@ internal static partial class Bounds
             }
         }
     }
+
+    // Kerf (decision 12602): whether a face of this surface with an edge it can't read is bounded by its edges: the surfaces
+    // CanUseEdges takes, ruled along a parameter, but an offset of a turned line, which across the axis is two pieces moved
+    // opposite ways (Every_surface_bounded_by_its_edges_is_ruled shows it), and a face whose region is unknown may cross it
+    internal static bool EdgesBoundUnread(SurfaceAdaptorBase bs) =>
+        CanUseEdges(bs) && !(bs.GetType() == SurfaceKind.OffsetSurface && bs.BasisSurface().GetType() == SurfaceOfRevolution);
 
     // Whether a sphere's face has a pcurve reaching past a pole by more than the parametric tolerance (its loose 2D box,
     // which for a line, conic or spline holds it), and the range of v its pcurves reach: the face's range is clipped to
@@ -833,7 +862,6 @@ internal static partial class Bounds
                                           out double vmin,
                                           out double vmax,
                                           double tol,
-                                          bool unread,
                                           out bool isNaturalRestriction)
     {
         // C++ leaves umin..vmax unset on a face that isn't a natural restriction and has no pcurve; the port
@@ -841,14 +869,6 @@ internal static partial class Bounds
         umin = umax = vmin = vmax = 0.0;
         Face f = ff;
         f.Orient(Forward);
-        if (unread)
-        {
-            // Kerf (decision 12602): an edge with no pcurve bounds a part of the face the other pcurves needn't reach, so the
-            // face is its surface over its whole range, with the reach of those pcurves past a spline's knots
-            isNaturalRestriction = false;
-            BrepTools.ReachedUVBounds(ff, out umin, out umax, out vmin, out vmax);
-            return;
-        }
         var ex = new Explorer(f, ShapeType.Edge);
         //
         // Check Natural restriction
