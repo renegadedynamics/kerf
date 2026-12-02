@@ -346,26 +346,36 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(Shortfall(face, box) <= 1e-9, $"Short of the face's trim by {Shortfall(face, box):G4}");
     }
 
+    // NIST CTC-02 (AP203 with PMI) where it is on this machine: KERF_NIST_PMI_DIR, the folder of NIST's PMI STEP files
+    private static readonly string NistCtc02Path = Path.Combine(Environment.GetEnvironmentVariable("KERF_NIST_PMI_DIR") ?? "",
+                                                                "AP203 with PMI", "nist_ctc_02_asme1_ap203.stp");
+
+    /// <summary>A fact skipped, and saying why, where NIST CTC-02 isn't on this machine.</summary>
+    private sealed class NistCtc02FactAttribute : FactAttribute
+    {
+        public NistCtc02FactAttribute()
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KERF_NIST_PMI_DIR")) || !File.Exists(NistCtc02Path))
+            {
+                Skip = $"NIST CTC-02 isn't here ({NistCtc02Path}); set KERF_NIST_PMI_DIR to the folder of NIST's PMI STEP files";
+            }
+        }
+    }
+
     /// <summary>
     /// The whole of NIST CTC-02 (AP203 with PMI), where it is on this machine (<c>KERF_NIST_PMI_DIR</c>, the folder of NIST's
-    /// PMI STEP files, holding <c>AP203 with PMI</c>): faces 368 and 369 of <c>Faces()</c>, the two Swarf's request 65
-    /// names, through <c>Bounds(optimal: true)</c>, each against its trim. Passes, saying so, where the file isn't here.
+    /// PMI STEP files, holding <c>AP203 with PMI</c>; skipped where it isn't): faces 368 and 369 of <c>Faces()</c>, the two
+    /// Swarf's request 65 names, through <c>Bounds(optimal: true)</c>, each against its trim.
     /// </summary>
-    [Fact]
+    [NistCtc02Fact]
     public void NistCtc02FacesOptimalBoxesHoldTheirTrims()
     {
-        string? folder = Environment.GetEnvironmentVariable("KERF_NIST_PMI_DIR");
-        string path = Path.Combine(folder ?? "", "AP203 with PMI", "nist_ctc_02_asme1_ap203.stp");
-        if (string.IsNullOrEmpty(folder) || !File.Exists(path))
-        {
-            output.WriteLine($"NIST CTC-02 isn't here ({path}); set KERF_NIST_PMI_DIR to run this");
-            return;
-        }
-        ShapeList<Face> faces = Importers.ImportStep(path).Value.Faces();
+        ShapeList<Face> faces = Importers.ImportStep(NistCtc02Path).Value.Faces();
         foreach (int i in new[] { 368, 369 })
         {
             BoundingBox box = faces[i].Bounds(optimal: true);
             double shortBy = Shortfall(faces[i].AsShape().AllFaces().Single(), box);
+            output.WriteLine($"Face {i}: optimal box short of its trim by {shortBy:G4}");
             Assert.True(shortBy <= 1e-9, $"Face {i}'s optimal box is short of its trim by {shortBy:G4}");
         }
     }
