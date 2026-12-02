@@ -153,9 +153,11 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
     /// The face over the rectangle, bounded by its four sides; the given side's pcurve bulged by the share given, its 3D curve
     /// the straight side's image (the surface's iso-curve), and its tolerance half as much again as the gap between them, so
     /// the face is valid. Returns the largest gap. With <paramref name="natural"/>, the face is flagged a natural restriction
-    /// whatever its pcurves.
+    /// whatever its pcurves; <paramref name="withoutPcurve"/>'s edge is given no pcurve (a damaged shape's), and the bulged
+    /// side's pcurve is <paramref name="recast"/> into another kind.
     /// </summary>
-    internal static Face BulgedFace(Surface surface, (double U1, double U2, double V1, double V2) r, Side bulged, Shape shape, double share, out double gap, bool natural = false)
+    internal static Face BulgedFace(Surface surface, (double U1, double U2, double V1, double V2) r, Side bulged, Shape shape, double share, out double gap, bool natural = false,
+                                    Side? withoutPcurve = null, Func<Curve2D, Curve2D>? recast = null)
     {
         var builder = new BrepBuilder();
         Point2D[] corners = [new(r.U1, r.V1), new(r.U2, r.V1), new(r.U2, r.V2), new(r.U1, r.V2)];
@@ -185,6 +187,10 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             Curve2D pcurve = (int)bulged == k && share != 0 && shape != Shape.Lifted
                 ? Bulged(a, b, outward * share, shape)
                 : new LineCurve2D(new Point2D(alongU ? 0 : a.X, alongU ? a.Y : 0), alongU ? new Direction2D(1, 0) : new Direction2D(0, 1));
+            if ((int)bulged == k && recast is not null)
+            {
+                pcurve = recast(pcurve);
+            }
             // The gap between the 3D curve and the pcurve on the surface, at the same parameter
             double edgeGap = Enumerable.Range(0, 401).Max(i =>
             {
@@ -195,7 +201,14 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             gap = Math.Max(gap, edgeGap);
             double tolerance = Math.Max(1e-7, 1.5 * edgeGap);
             Edge edge = TestShapes.Edge(curve, t1, t2, vertices[from], vertices[to]);
-            builder.UpdateEdge(edge, pcurve, face, tolerance);
+            if (withoutPcurve is Side missing && (int)missing == k)
+            {
+                builder.UpdateEdge(edge, tolerance);
+            }
+            else
+            {
+                builder.UpdateEdge(edge, pcurve, face, tolerance);
+            }
             builder.UpdateVertex(vertices[from], surface.Value(a.X, a.Y), tolerance);
             builder.UpdateVertex(vertices[to], surface.Value(b.X, b.Y), tolerance);
             builder.Add(wire, k < 2 ? edge : edge.Reversed());
@@ -393,7 +406,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             })]);
             double shortBy = Short(new BoundingBox(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)), image);
             output.WriteLine($"{kind}: a pcurve's proved bound short of its image by {shortBy:G3}");
-            Assert.True(shortBy <= Rounding, $"The bound that lets a pcurve be left out is short of its image by {shortBy:G4}");
+            // Strictly: the bound is a proof (decision 12601 grows it by a few units in the last place of its size)
+            Assert.True(shortBy <= 0, $"The bound that lets a pcurve be left out is short of its image by {shortBy:G4}");
         }
     }
 
@@ -464,5 +478,50 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
                 Assert.True(shortBy <= Rounding, $"{name}: the {which} box is short of the face by {shortBy:G4}");
             }
         }
+    }
+
+    /// <summary>
+    /// The natural-restriction flag is trusted only where every edge has a pcurve whose box is proved (decision 12601): a
+    /// face flagged so with an edge lacking its pcurve, the lower half of a spline's range, is bounded as the same face
+    /// unflagged is (trusted, the flag took it for the whole range); a pcurve recast as an offset of a B-spline (whose box
+    /// is sampled) proves nothing, within the bounds or not, and the face whose recast pcurve arches out past them is
+    /// bounded where it reaches; and a sphere face's reach past its poles counts as unknown for such a pcurve.
+    /// </summary>
+    [Fact]
+    public void The_flag_checks_trust_only_what_they_prove()
+    {
+        Surface spline = Make(Kind.Open);
+        spline.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
+        var lowerHalf = (a1, a2, b1, (b1 + b2) / 2);
+        Face flagged = BulgedFace(spline, lowerHalf, Side.VLow, Shape.Arch, 0, out _, natural: true, withoutPcurve: Side.VHigh);
+        Face plain = BulgedFace(spline, lowerHalf, Side.VLow, Shape.Arch, 0, out _, natural: false, withoutPcurve: Side.VHigh);
+        BoundingBox flaggedBox = flagged.BoundingBox(optimal: true), plainBox = plain.BoundingBox(optimal: true);
+        output.WriteLine($"no pcurve: flagged {flaggedBox.Min} .. {flaggedBox.Max}, unflagged {plainBox.Min} .. {plainBox.Max}");
+        Assert.True(flaggedBox.Min.DistanceTo(plainBox.Min) <= 1e-12 && flaggedBox.Max.DistanceTo(plainBox.Max) <= 1e-12,
+                    "a face flagged natural with an edge lacking its pcurve was taken for its surface's whole range");
+
+        // An offset of the arch, its box sampled (and widened by the sampling, 6e-5 here), on a surface periodic in u, the
+        // face well inside its bounds in v: inside, but still no proof
+        static Curve2D Offset(Curve2D c) => new OffsetCurve2D(c, 1e-9);
+        Surface periodic = Make(Kind.PeriodicInU);
+        periodic.ParameterBounds(out _, out _, out double c1, out double c2);
+        var band = (0.5, 6.5, c1 + 0.5, c2 - 0.5);
+        Face inside = BulgedFace(periodic, band, Side.UHigh, Shape.Arch, 1e-2, out _, natural: true, recast: Offset);
+        Face insideProved = BulgedFace(periodic, band, Side.UHigh, Shape.Arch, 1e-2, out _, natural: true);
+        Assert.True(Kerf.Engine.Measurement.Bounds.PcurvesWithinBounds(insideProved, new FaceSurfaceAdaptor(insideProved, false)),
+                    "the same face with its B-spline pcurve, proved within the bounds, was refused");
+        Assert.False(Kerf.Engine.Measurement.Bounds.PcurvesWithinBounds(inside, new FaceSurfaceAdaptor(inside, false)),
+                     "an offset pcurve's sampled box was taken as proof that it lies within the bounds");
+        Face outside = BulgedFace(spline, (a1, a2, b1, b2), Side.UHigh, Shape.Arch, 1e-2, out _, natural: true, recast: Offset);
+        var (trim, _, _) = Reference(outside);
+        double shortBy = Short(outside.BoundingBox(optimal: true), trim);
+        output.WriteLine($"offset pcurve past the bounds, flagged: optimal box short of the face by {shortBy:G3}");
+        Assert.True(shortBy <= Rounding, $"the flagged face with an offset pcurve past the bounds is short by {shortBy:G4}");
+
+        // A sphere face whose pcurve's box is sampled: its reach past the poles is unknown, so taken as past both
+        Surface sphere = Make(Kind.SpherePastPole);
+        Face wedge = BulgedFace(sphere, (0, 0.5, 0.2, 1.2), Side.UHigh, Shape.Arch, 1e-2, out _, recast: Offset);
+        Assert.True(Kerf.Engine.Measurement.Bounds.PastThePoles(wedge, out double v1, out double v2) && double.IsInfinity(v1) && double.IsInfinity(v2),
+                    "a sampled pcurve's box was taken as proof that a sphere face stays within its poles");
     }
 }

@@ -611,8 +611,17 @@ internal static partial class Bounds
             return null;
         }
         Box loose = new();
-        AddSurface.Add(bs, u1, u2, v1, v2, tol, ref loose);
-        return loose.IsWhole ? null : loose;
+        AddSurface.Add(bs, u1, u2, v1, v2, 0.0, ref loose);
+        if (loose.IsWhole || loose.IsVoid)
+        {
+            return null;
+        }
+        // Kerf (decision 12601): grown by a few units in the last place of its size besides the tolerance, as the box's
+        // points are found to rounding and its sides touch the surface where they are tight (4e-15 of the size seen short)
+        loose.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        double size = Max(Max(Max(Math.Abs(x0), Math.Abs(x1)), Max(Math.Abs(y0), Math.Abs(y1))), Max(Math.Abs(z0), Math.Abs(z1)));
+        loose.Enlarge(tol + 16 * (Math.BitIncrement(Max(size, 1.0)) - Max(size, 1.0)));
+        return loose;
     }
 
     // The loose box of a face on a spline continued past its bounds (decision 12501), over the range its pcurves reach.
@@ -644,8 +653,9 @@ internal static partial class Bounds
 
     // Whether a sphere's face has a pcurve reaching past a pole by more than the parametric tolerance (its loose 2D box,
     // which for a line, conic or spline holds it), and the range of v its pcurves reach: the face's range is clipped to
-    // the poles, so the sphere's box (decision 12601) is given the range they reach
-    private static bool PastThePoles(in Face f, out double v1, out double v2)
+    // the poles, so the sphere's box (decision 12601) is given the range they reach. A pcurve whose box isn't proved
+    // counts as past both poles, its reach unknown; an edge with no pcurve says nothing of the face's reach
+    internal static bool PastThePoles(in Face f, out double v1, out double v2)
     {
         v1 = double.PositiveInfinity;
         v2 = double.NegativeInfinity;
@@ -657,7 +667,14 @@ internal static partial class Bounds
                 continue;
             }
             Box2d uv = new();
-            Add2dCurve.Add(c, t1, t2, 0.0, ref uv);
+            Add2dCurve.Add(c, t1, t2, 0.0, ref uv, out bool proved);
+            if (!proved)
+            {
+                // Kerf (decision 12601): a pcurve whose box is sampled may reach past a pole unseen; the sphere's box is
+                // then the whole sphere's (SpherePatches gives it for a range past a half turn)
+                (v1, v2) = (double.NegativeInfinity, double.PositiveInfinity);
+                return true;
+            }
             if (uv.IsVoid)
             {
                 continue;
@@ -670,8 +687,10 @@ internal static partial class Bounds
     }
 
     // Whether every pcurve of the face lies within its surface's bounds in each direction that isn't periodic, by its
-    // loose 2D box (which for a line, conic or spline holds it) within the parametric tolerance
-    private static bool PcurvesWithinBounds(in Face f, FaceSurfaceAdaptor bas)
+    // loose 2D box within the parametric tolerance. Proved only where every edge has a pcurve whose box is proved (a line,
+    // conic, Bézier or B-spline curve, an offset line or circle: Add2dCurve's proved flag) and not void: anything else is
+    // no proof, and the face is read the normal way (decision 12601)
+    internal static bool PcurvesWithinBounds(in Face f, FaceSurfaceAdaptor bas)
     {
         double u1 = bas.FirstUParameter(), u2 = bas.LastUParameter(), v1 = bas.FirstVParameter(), v2 = bas.LastVParameter();
         double slack = global::Kerf.Engine.Foundation.Precision.PConfusion();
@@ -680,13 +699,13 @@ internal static partial class Bounds
             Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), f, out double t1, out double t2);
             if (c is null)
             {
-                continue;
+                return false;
             }
             Box2d uv = new();
-            Add2dCurve.Add(c, t1, t2, 0.0, ref uv);
-            if (uv.IsVoid)
+            Add2dCurve.Add(c, t1, t2, 0.0, ref uv, out bool proved);
+            if (!proved || uv.IsVoid)
             {
-                continue;
+                return false;
             }
             uv.Get(out double a1, out double b1, out double a2, out double b2);
             if ((!bas.IsUPeriodic && (a1 < u1 - slack || a2 > u2 + slack)) || (!bas.IsVPeriodic && (b1 < v1 - slack || b2 > v2 + slack)))
