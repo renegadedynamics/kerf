@@ -3,6 +3,7 @@
 using Kerf.Engine;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Geometry.Adaptors;
+using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Geometry.Library;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
@@ -83,9 +84,11 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     /// <paramref name="damaged"/> that side has no pcurve; with <paramref name="none"/> no side has. With
     /// <paramref name="hole"/>, a square hole about the rectangle's middle, a fifth of it across, its edges' pcurves all
     /// there, is the face's first wire: a classifier OCCT builds stops at the missing pcurve, so it knows the hole alone.
+    /// With <paramref name="curveOn"/>, the arch's 3D curve is its image on that surface instead, at a tolerance of 1e-7
+    /// (a damaged shape whose 3D curve is off its face).
     /// </summary>
     internal static Face ArchedFace(Surface surface, (double U1, double U2, double V1, double V2) r, Side arched, double share, bool damaged, bool none = false,
-                                    bool hole = false)
+                                    bool hole = false, Surface? curveOn = null)
     {
         var builder = new BrepBuilder();
         Point2D[] corners = [new(r.U1, r.V1), new(r.U2, r.V1), new(r.U2, r.V2), new(r.U1, r.V2)];
@@ -127,7 +130,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             double t1 = alongU ? a.X : a.Y, t2 = alongU ? b.X : b.Y;
             Curve3D curve = alongU ? surface.VIso(a.Y) : surface.UIso(a.X);
             Curve2D pcurve = new LineCurve2D(new Point2D(alongU ? 0 : a.X, alongU ? a.Y : 0), alongU ? new Direction2D(1, 0) : new Direction2D(0, 1));
-            double tolerance = 1e-7;
+            double tolerance;
             if ((int)arched == k)
             {
                 Point2D At(double s, double off) => new(a.X + (b.X - a.X) * s + outward.X * share * off, a.Y + (b.Y - a.Y) * s + outward.Y * share * off);
@@ -139,17 +142,19 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
                 {
                     parameters[i] = t1 + (t2 - t1) * (i - 1) / (n - 1);
                     Point2D q = pcurve.Value(parameters[i]);
-                    points[i] = surface.Value(q.X, q.Y);
+                    points[i] = (curveOn ?? surface).Value(q.X, q.Y);
                 }
                 curve = new Interpolate(3, n, points, parameters).Curve()!;
-                double gap = Enumerable.Range(0, 2001).Max(i =>
-                {
-                    double t = t1 + (t2 - t1) * i / 2000;
-                    Point2D q = pcurve.Value(t);
-                    return curve.Value(t).DistanceTo(surface.Value(q.X, q.Y));
-                });
-                tolerance = Math.Max(1e-7, 1.5 * gap);
             }
+            // Every side's tolerance half as much again as its 3D curve's distance from its pcurve's image (an offset
+            // surface's iso-curves are approximated), but a 3D curve put off the surface on purpose
+            double gap = Enumerable.Range(0, 2001).Max(i =>
+            {
+                double t = t1 + (t2 - t1) * i / 2000;
+                Point2D q = pcurve.Value(t);
+                return curve.Value(t).DistanceTo(surface.Value(q.X, q.Y));
+            });
+            tolerance = curveOn is not null && (int)arched == k ? 1e-7 : Math.Max(1e-7, 1.5 * gap);
             Edge edge = TestShapes.Edge(curve, t1, t2, vertices[from], vertices[to]);
             if (none || (damaged && (int)arched == k))
             {
@@ -255,6 +260,183 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Assert.Null(SplinePatches.Of(ArchedFace(surface, r, Side.VLow, 0.3, damaged: true)));
     }
 
+    // The review's spline (decision 12602): degree 2 by 2, polynomial, on [0, 1]², its poles (0.5 i, 0.5 j, g_i h_j), g the
+    // Bernstein form of 1 − 10 (u − 1.15)², whose peak lies past the knots, h's poles (0.9, 1, 0.9): its greatest z is 0.95,
+    // at (1.15, 0.5), on the surface continued
+    internal static BSplineSurface PeakPastTheKnots()
+    {
+        double G(double u) => 1 - 10 * (u - 1.15) * (u - 1.15);
+        double[] g = [G(0), G(0) + 0.5 * 20 * 1.15, G(1)], h = [0.9, 1, 0.9];
+        var poles = new Point3D[9];
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                poles[i * 3 + j] = new Point3D(0.5 * i, 0.5 * j, g[i] * h[j]);
+            }
+        }
+        return new BSplineSurface(new Grid<Point3D>(poles, 3, 3), [0, 1], [0, 1], [3, 3], [3, 3], 2, 2);
+    }
+
+    /// <summary>
+    /// The review's case: a spline face whose unread arch reaches past the knots, where the surface continued peaks (z 0.95
+    /// at (1.15, 0.5)); with the face's range from its other pcurves and the knots both boxes stopped at 0.9258. The unread
+    /// edge projected on the continued surface gives its reach, so both boxes hold the face; the size check still refuses it.
+    /// </summary>
+    [Fact]
+    public void A_spline_faces_boxes_hold_it_where_its_unread_edge_reaches_past_the_knots()
+    {
+        Surface surface = PeakPastTheKnots();
+        Face valid = ArchedFace(surface, (0, 1, 0, 1), Side.UHigh, 0.4, damaged: false);
+        Face damaged = ArchedFace(surface, (0, 1, 0, 1), Side.UHigh, 0.4, damaged: true);
+        BoundingBox truth = Truth(valid);
+        Assert.True(truth.Max.Z >= 0.9499, $"The reference misses the peak: {truth.Max.Z}");
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        {
+            output.WriteLine($"{name}: max z {box.Max.Z:R}, short by {Short(box, truth):G3}");
+            Assert.True(Short(box, truth) <= 1e-9, $"The damaged face's {name} box is short of it by {Short(box, truth):G4}");
+            Assert.False(box.IsInfinite, $"The damaged face's {name} box is infinite");
+        }
+        BoundingBox limit = damaged.BoundingBox().Enlarged(1e-6);
+        Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(damaged, limit), limit), "The damaged face passed the size check");
+    }
+
+    /// <summary>
+    /// Where an unread edge's 3D curve doesn't lie on the continued spline within its tolerance (here 0.1 off, at 1e-7), its
+    /// projection doesn't verify and the face's reach is unknown: both boxes are the whole space.
+    /// </summary>
+    [Fact]
+    public void A_spline_faces_boxes_are_whole_where_its_unread_edge_does_not_project()
+    {
+        Surface surface = Make(Kind.Open);
+        Face damaged = ArchedFace(surface, Rectangle(Kind.Open), Side.UHigh, 0.3, damaged: true, curveOn: new OffsetSurface(surface, 0.1));
+        Assert.True(damaged.BoundingBox().IsInfinite, "The loose box is finite");
+        Assert.True(damaged.BoundingBox(optimal: true).IsInfinite, "The optimal box is finite");
+    }
+
+    // The review's trimmed surfaces: a sphere of radius 5 trimmed to u in [0, 1], v in [-0.5, 0.5], and a revolution about z
+    // of a circle of radius 3 centred 10 out, trimmed to [0.3, 1]; each evaluated on past its trim, as a face may run
+    internal static Surface Trimmed(bool revolution) => revolution
+        ? new RevolutionSurface(new TrimmedCurve3D(new CircleCurve3D(new Frame3D(new Point3D(10, 0, 0), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), 3), 0.3, 1),
+                                new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)))
+        : new TrimmedSurface(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5), 0, 1, -0.5, 0.5);
+
+    /// <summary>
+    /// A trimmed surface's range is its trim, but it runs on past it into its basis, as a face's arch may (the trimmed sphere's
+    /// to u = 1.7, holding y = 5, where the boxes stopped at 4.9624; the revolution's back below its meridian's trim to
+    /// v = -0.27, holding x = 13 at (0, 0) inside it, not on the arch): the boxes take the basis's whole range, and the size
+    /// check, which accepts a face it can't read only by kind, refuses both, and an offset of the sphere.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_trimmed_surfaces_face_is_bounded_past_its_trim(bool revolution, bool offset)
+    {
+        Surface surface = Trimmed(revolution);
+        if (offset)
+        {
+            surface = new OffsetSurface(surface, 0.5);
+        }
+        var r = revolution ? (-0.4, 0.4, 0.35, 0.9) : (0.2, 0.8, -0.4, 0.4);
+        Side side = revolution ? Side.VLow : Side.UHigh;
+        double share = revolution ? 1.5 : 2.0;
+        BoundingBox truth = Truth(ArchedFace(surface, r, side, share, damaged: false));
+        Face damaged = ArchedFace(surface, r, side, share, damaged: true);
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        {
+            output.WriteLine($"{name}: short by {Short(box, truth):G3}");
+            Assert.True(Short(box, truth) <= 1e-9, $"The damaged face's {name} box is short of it by {Short(box, truth):G4}");
+        }
+        BoundingBox limit = damaged.BoundingBox().Enlarged(1e-6);
+        Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(damaged, limit), limit), "The damaged face passed the size check");
+    }
+
+    /// <summary>
+    /// An unbounded surface the edges don't bound (a parabola turned about an axis): the damaged face's boxes are the
+    /// surface's whole range, open along the parabola, never finite and short, never NaN.
+    /// </summary>
+    [Fact]
+    public void An_unbounded_surfaces_face_is_bounded_by_an_open_box()
+    {
+        var parabola = new ParabolaCurve3D(new Frame3D(new Point3D(3, 0, 0), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), 1);
+        Surface surface = new RevolutionSurface(parabola, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
+        Face damaged = ArchedFace(surface, (0.3, 1.5, -1, 1), Side.UHigh, 1.0, damaged: true);
+        BoundingBox truth = Truth(ArchedFace(surface, (0.3, 1.5, -1, 1), Side.UHigh, 1.0, damaged: false));
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        {
+            output.WriteLine($"{name}: {box}");
+            Assert.False(double.IsNaN(box.Min.X + box.Min.Y + box.Min.Z + box.Max.X + box.Max.Y + box.Max.Z), $"The {name} box has NaN");
+            Assert.True(box.IsInfinite, $"The {name} box is finite");
+            Assert.True(Short(box, truth) <= 1e-9, $"The {name} box is short by {Short(box, truth):G4}");
+        }
+    }
+
+    /// <summary>
+    /// A damaged shape's 3D curves are trusted to lie within their tolerance of the face's true boundary (decision 12602), as
+    /// the boxes read them everywhere: a cylinder face (radius 10) whose arch's 3D curve is drawn at radius 9 with a tolerance
+    /// of 1e-7 has boxes that hold that curve and fall short of the face its pcurve would bound. This pins that trust, so a
+    /// change to it is seen.
+    /// </summary>
+    [Fact]
+    public void A_damaged_faces_3D_curves_are_trusted_to_lie_within_their_tolerance_of_it()
+    {
+        var frame = new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
+        Surface surface = new CylindricalSurface(frame, 10);
+        var r = (0.3, 1.5, 0.0, 6.0);
+        BoundingBox face = Truth(ArchedFace(surface, r, Side.UHigh, 1.0, damaged: false));
+        Face damaged = ArchedFace(surface, r, Side.UHigh, 1.0, damaged: true, curveOn: new CylindricalSurface(frame, 9));
+        var (_, curves, _) = Reference(ArchedFace(surface, r, Side.UHigh, 1.0, damaged: false, curveOn: new CylindricalSurface(frame, 9)));
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        {
+            output.WriteLine($"{name}: short of the face by {Short(box, face):G3}, of the 3D curves by {Short(box, curves):G3}");
+            Assert.True(Short(box, curves) <= 1e-9, $"The {name} box is short of the 3D curves");
+            Assert.True(Short(box, face) > 0.5, $"The {name} box holds the face its 3D curve is off: the trust has changed");
+        }
+    }
+
+    /// <summary>
+    /// A seam stored with one pcurve where it needs two (met both ways round on a closed surface, not closed on it) is an edge
+    /// the face can't read; with its two it is read.
+    /// </summary>
+    [Fact]
+    public void A_seam_with_one_pcurve_is_an_edge_that_cant_be_read()
+    {
+        Face Band(bool two)
+        {
+            var cylinder = new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5);
+            var builder = new BrepBuilder();
+            Face face = new();
+            builder.MakeFace(ref face, cylinder, 1e-7);
+            Vertex low = TestShapes.Vertex(cylinder.Value(0, 0)), high = TestShapes.Vertex(cylinder.Value(0, 6));
+            Edge bottom = TestShapes.Edge(cylinder.VIso(0), 0, 2 * Math.PI, low, low);
+            Edge top = TestShapes.Edge(cylinder.VIso(6), 0, 2 * Math.PI, high, high);
+            Edge seam = TestShapes.Edge(cylinder.UIso(0), 0, 6, low, high);
+            builder.UpdateEdge(bottom, new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0)), face, 1e-7);
+            builder.UpdateEdge(top, new LineCurve2D(new Point2D(0, 6), new Direction2D(1, 0)), face, 1e-7);
+            Curve2D right = new LineCurve2D(new Point2D(2 * Math.PI, 0), new Direction2D(0, 1)), left = new LineCurve2D(new Point2D(0, 0), new Direction2D(0, 1));
+            if (two)
+            {
+                builder.UpdateEdge(seam, right, left, face, 1e-7);
+            }
+            else
+            {
+                builder.UpdateEdge(seam, left, face, 1e-7);
+            }
+            Wire wire = new();
+            builder.MakeWire(ref wire);
+            builder.Add(wire, bottom);
+            builder.Add(wire, seam);
+            builder.Add(wire, top.Reversed());
+            builder.Add(wire, seam.Reversed());
+            wire.Closed(true);
+            builder.Add(face, wire);
+            return TestShapes.Frozen(face);
+        }
+        Assert.True(BrepTools.HasUnreadEdge(Band(two: false)));
+        Assert.False(BrepTools.HasUnreadEdge(Band(two: true)));
+    }
+
     /// <summary>
     /// The helicoids' least-distance proof over a cylinder face coaxial with a screw is refused for a face with an edge
     /// that has no pcurve, and given for its twin.
@@ -271,16 +453,25 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// A face OCCT bounds by its edges (<c>CanUseEdges</c>) is so bounded because its surface is ruled by straight lines
-    /// along one of its parameters: a coordinate is then affine along each ruling, so its extreme over any region lies on
+    /// along one of its parameters: a coordinate is then monotone along each ruling (affine in the position along it, its
+    /// parameter's map to that position monotone, a rational ruled spline's too), so its extreme over any region lies on
     /// the region's boundary, which the edges are. The damaged face's loose box relies on it too (decision 12602). Every kind
-    /// of surface is tried, and wherever CanUseEdges takes one, its points three apart along one direction must be in line
-    /// everywhere: so a kind taken without being ruled fails here.
+    /// of surface is tried, cones and a turned line across their apex among them, and wherever CanUseEdges takes one, its
+    /// points three apart along one direction must be in line everywhere: so a kind taken without being ruled fails here.
+    /// Offsets of those are tried too: an offset cone is evaluated as the cone it is, ruled across its apex as well; an offset
+    /// of a turned line isn't, being two pieces moved opposite ways where its line crosses the axis and its normal turns
+    /// over, so a face of one with an edge it can't read takes its whole range instead (<c>Bounds.EdgesBoundUnread</c>),
+    /// and this shows why.
     /// </summary>
     [Fact]
     public void Every_surface_bounded_by_its_edges_is_ruled()
     {
         var frame = new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));
         var slanted = new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0.3, 0, 1)));
+        // Their apexes within the sampled range of v, [-3, 3]: at v = -1.69 and -1.74
+        var sharp = new ConicalSurface(frame, 0.3, 0.5);
+        var crossing = new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(0.5, 0, 0), new Direction3D(0.3, 0, 1))),
+                                             new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
         BSplineSurface ruled = new(new Grid<Point3D>(new Point3D[] { new(0, 0, 0), new(0, 4, 1), new(2, 0, 3), new(2, 5, 0), new(5, 1, 1), new(4, 4, 4) }, 3, 2),
                                    [0, 1], [0, 1], [3, 3], [2, 2], 2, 1,
                                    weights: new Grid<double>(new double[] { 1, 2, 0.5, 1, 3, 0.7 }, 3, 2));
@@ -291,7 +482,8 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             TiltedTorus(), Make(Kind.Open), Make(Kind.Bezier), ruled, ruledBezier, Make(Kind.Revolution), Make(Kind.Extrusion),
             new RevolutionSurface(slanted, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))),
             new OffsetSurface(new CylindricalSurface(frame, 5), 0.5), new OffsetSurface(new ConicalSurface(frame, 0.3, 5), 0.5),
-            new OffsetSurface(Make(Kind.Extrusion), 0.5), Make(Kind.OffsetOpen), new OffsetSurface(ruled, 0.5),
+            new OffsetSurface(Make(Kind.Extrusion), 0.5), Make(Kind.OffsetOpen), new OffsetSurface(ruled, 0.5), sharp, crossing,
+            new OffsetSurface(sharp, 0.2), new OffsetSurface(crossing, 0.2),
         ];
         var kinds = new HashSet<SurfaceKind>();
         int bounded = 0;
@@ -304,6 +496,7 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
                 continue;
             }
             bounded++;
+            bool unruled = !Kerf.Engine.Measurement.Bounds.EdgesBoundUnread(adaptor);
             surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
             (u1, u2) = (Math.Max(u1, -3), Math.Min(u2, 3));
             (v1, v2) = (Math.Max(v1, -3), Math.Min(v2, 3));
@@ -325,6 +518,11 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
                     }
                 }
                 return true;
+            }
+            if (unruled)
+            {
+                Assert.False(InLine(true) || InLine(false), $"{surface.GetType().Name}: an offset turned line across its axis was ruled");
+                continue;
             }
             Assert.True(InLine(true) || InLine(false), $"{surface.GetType().Name} ({adaptor.GetType()}) is bounded by its edges but isn't ruled by straight lines along either parameter");
         }
