@@ -110,77 +110,93 @@ internal static class BndLib
     private static void Compute(double p1, double p2, double ra, double rb,
                                 in Point3D xd, in Point3D yd, in Point3D o, ref Box b)
     {
-        double teta1;
-        double teta2;
-        if (p2 < p1)
-        {
-            teta1 = p2;
-            teta2 = p1;
-        }
-        else
-        {
-            teta1 = p1;
-            teta2 = p2;
-        }
+        new ArcSweep(p1, p2).Add(ra, rb, xd, yd, o, ref b);
+    }
 
-        double delta = Math.Abs(teta2 - teta1);
-        if (delta > 2.0 * M_PI)
+    // Compute's arc split in two (Kerf, decision 12601): its range's angles and their sines and cosines, found once, then
+    // the points for each radius, so a torus's corners swept over one range of u share the trigonometry. The arithmetic
+    // is Compute's, operation for operation, so a circle's box is OCCT's to the bit
+    private readonly struct ArcSweep
+    {
+        private readonly double _cn1, _sn1, _cn2, _sn2, _delta, _tc;
+        private readonly int _deb, _fin;
+
+        public ArcSweep(double p1, double p2)
         {
-            teta1 = 0.0;
-            teta2 = 2.0 * M_PI;
-        }
-        else
-        {
-            // Normalize aTeta1 to [0, 2*PI) range
-            teta1 = teta1 % (2.0 * M_PI);
-            if (teta1 < 0.0)
+            double teta1;
+            double teta2;
+            if (p2 < p1)
             {
-                teta1 += 2.0 * M_PI;
+                teta1 = p2;
+                teta2 = p1;
             }
-            teta2 = teta1 + delta;
+            else
+            {
+                teta1 = p1;
+                teta2 = p2;
+            }
+
+            double delta = Math.Abs(teta2 - teta1);
+            if (delta > 2.0 * M_PI)
+            {
+                teta1 = 0.0;
+                teta2 = 2.0 * M_PI;
+            }
+            else
+            {
+                // Normalize aTeta1 to [0, 2*PI) range
+                teta1 = teta1 % (2.0 * M_PI);
+                if (teta1 < 0.0)
+                {
+                    teta1 += 2.0 * M_PI;
+                }
+                teta2 = teta1 + delta;
+            }
+
+            _cn1 = Math.Cos(teta1);
+            _sn1 = Math.Sin(teta1);
+            _cn2 = Math.Cos(teta2);
+            _sn2 = Math.Sin(teta2);
+            _delta = delta;
+            _tc = delta > M_PI / 8.0 ? 0.0 : Math.Cos(delta / 2);
+            _deb = (int)(teta1 / (M_PI / 4.0)) + 1;
+            _fin = (int)(teta2 / (M_PI / 4.0));
         }
 
-        // One places already both ends
-        double cn1, sn1, cn2, sn2;
-        cn1 = Math.Cos(teta1);
-        sn1 = Math.Sin(teta1);
-        cn2 = Math.Cos(teta2);
-        sn2 = Math.Sin(teta2);
-        b.Add(new Point3D(o.Coord() + ra * cn1 * xd.Coord() + rb * sn1 * yd.Coord()));
-        b.Add(new Point3D(o.Coord() + ra * cn2 * xd.Coord() + rb * sn2 * yd.Coord()));
-
-        double ram, rbm;
-        if (delta > M_PI / 8.0)
+        public void Add(double ra, double rb, in Point3D xd, in Point3D yd, in Point3D o, ref Box b)
         {
-            // Main radiuses to take into account only 8 points (/cos(Pi/8.))
-            ram = ra / THE_COS_PI8;
-            rbm = rb / THE_COS_PI8;
-        }
-        else
-        {
-            // Main radiuses to take into account the arrow
-            double tc = Math.Cos(delta / 2);
-            ram = ra / tc;
-            rbm = rb / tc;
-        }
-        b.Add(new Point3D(o.Coord() + ram * cn1 * xd.Coord() + rbm * sn1 * yd.Coord()));
-        b.Add(new Point3D(o.Coord() + ram * cn2 * xd.Coord() + rbm * sn2 * yd.Coord()));
+            // One places already both ends
+            b.Add(new Point3D(o.Coord() + ra * _cn1 * xd.Coord() + rb * _sn1 * yd.Coord()));
+            b.Add(new Point3D(o.Coord() + ra * _cn2 * xd.Coord() + rb * _sn2 * yd.Coord()));
 
-        int deb = (int)(teta1 / (M_PI / 4.0));
-        int fin = (int)(teta2 / (M_PI / 4.0));
-        deb++;
+            double ram, rbm;
+            if (_delta > M_PI / 8.0)
+            {
+                // Main radiuses to take into account only 8 points (/cos(Pi/8.))
+                ram = ra / THE_COS_PI8;
+                rbm = rb / THE_COS_PI8;
+            }
+            else
+            {
+                // Main radiuses to take into account the arrow
+                ram = ra / _tc;
+                rbm = rb / _tc;
+            }
+            b.Add(new Point3D(o.Coord() + ram * _cn1 * xd.Coord() + rbm * _sn1 * yd.Coord()));
+            b.Add(new Point3D(o.Coord() + ram * _cn2 * xd.Coord() + rbm * _sn2 * yd.Coord()));
 
-        if (deb > fin)
-        {
-            return;
-        }
+            if (_deb > _fin)
+            {
+                return;
+            }
 
-        // Add polygon points from aDeb to aFin, wrapping around using modulo 8.
-        for (int i = deb; i <= fin; ++i)
-        {
-            int idx = i % 8;
-            b.Add(new Point3D(o.Coord() + ram * XMult[idx] * xd.Coord()
-                                + rbm * YMult[idx] * yd.Coord()));
+            // Add polygon points from aDeb to aFin, wrapping around using modulo 8.
+            for (int i = _deb; i <= _fin; ++i)
+            {
+                int idx = i % 8;
+                b.Add(new Point3D(o.Coord() + ram * XMult[idx] * xd.Coord()
+                                    + rbm * YMult[idx] * yd.Coord()));
+            }
         }
     }
 
@@ -1523,11 +1539,12 @@ internal static class BndLib
         Span<double> radial = stackalloc double[MeridianCorners];
         Span<double> axial = stackalloc double[MeridianCorners];
         int n = MeridianPolygon(vMin, vMax, radial, axial);
+        var sweep = new ArcSweep(uMin, uMax);
         for (int i = 0; i < n; i++)
         {
             double radius = ra + ri * radial[i];
             Point3D center = new(locXYZ + (ri * axial[i]) * zDir);
-            Compute(uMin, uMax, radius, radius, xd, yd, center, ref b);
+            sweep.Add(radius, radius, xd, yd, center, ref b);
         }
 
         b.Enlarge(tol);
