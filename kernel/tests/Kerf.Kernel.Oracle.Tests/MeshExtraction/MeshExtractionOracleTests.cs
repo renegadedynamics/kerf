@@ -152,10 +152,13 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
     }
 
     /// <summary>
-    /// The loose box of a shape computed OCCT's way, for the oracle comparisons only: BRepBndLib::Add as OCCT has it, each
-    /// face other than a plane bounded by its surface over its UV bounds (OCCT's range, its pcurves clipped to the surface's
-    /// knots), where Kerf bounds it over the range its pcurves reach (decision 12501's Bounds.AddContinuedFace). Planes,
-    /// triangulations, free edges and free vertices are bounded as Kerf bounds them, which is OCCT's way already.
+    /// The loose box of a shape with OCCT's range, for the oracle comparisons only: BRepBndLib::Add as OCCT has it, each
+    /// face other than a plane bounded over its UV bounds (OCCT's range, its pcurves clipped to the surface's knots), where
+    /// Kerf bounds it over the range its pcurves reach (decision 12501's Bounds.AddContinuedFace). Inside that range the
+    /// surface is bounded by Kerf's own GeomBndLib, which for a range inside the knots is OCCT's pole hull (where OCCT
+    /// sampled a range across a periodic seam or a part of a Bézier, Kerf's hull of poles stands instead, decisions 12401
+    /// and 12402).
+    /// Planes, triangulations, free edges and free vertices are bounded as Kerf bounds them, which is OCCT's way already.
     /// </summary>
     private static Box OcctLooseBox(in Shape theShape)
     {

@@ -204,15 +204,35 @@ internal static class KnotContinuation
 
     /// <summary>
     /// Whether a 2D curve's loose box grown by nothing (a pcurve's, as UVBounds reads them) may take an overhang past a knot
-    /// as on the knot: by (a) alone, as OCCT does (decision 12504). (b) can't hold with no growth, but a pcurve's box is a
-    /// range of a surface's parameters, and every reader of a face's UV range or a pcurve's loose box widens it, or compares
-    /// it, by a parametric tolerance (PConfusion, 1e-9, or more: a resolution of a 3D tolerance, a share of the range) far
-    /// larger than 64 units in the last place of the parameter, or only samples within it, and has done so with OCCT's
-    /// clamped boxes all along: a shortfall of at most 64 units in the last place lies inside each one's own tolerance. The
-    /// few that need exact containment (Kerf's proofs over a face's range: the offset size check, the ray proof, the
-    /// helicoid distance, and the face's own loose box through ReachedUVBounds) read <see cref="ContinuedBox"/> instead.
+    /// as on the knot, as OCCT does (decision 12504): (a), the overhang within the rounding of the curve's parameter, and
+    /// (b) in UV, every pole of the sliver's continuation within <see cref="RoundingUlps"/> units in the last place of the
+    /// box's own size (the largest of its coordinates' magnitudes) of the box of the part inside the knots. (a) alone isn't
+    /// enough: it bounds the overhang in the curve's parameter, and a curve whose parameter is large beside its UV extent
+    /// (a span of 1e-3 at t = 1e6) moves far in UV over a few units in the last place of t. The allowance in UV is the
+    /// coordinates' own rounding, as (a)'s is the parameter's: a pcurve read from a file has its poles written to 15 to 17
+    /// digits, at most 45 units in the last place of their size. A box so taken is short of the sliver by no more than that
+    /// rounding, which every reader of a face's UV range or a pcurve's loose box, the proofs that trust its proved flag
+    /// among them (SectionDeviation.IsNatural's 1e-9 of the size, PairNearest's trims' 1e-9·(1 + |UV|)), widens it by far
+    /// more, as each did with OCCT's clamped boxes; the readers that need it held to the bit read <see cref="ContinuedBox"/>.
     /// </summary>
-    public static bool OnTheKnotUngrown(double knot, double far, double overhang) => WithinRounding(knot, far, overhang);
+    public static bool OnTheKnotUngrown(double knot, double far, double overhang, in Box2d inside, IEnumerable<Point2D> sliver)
+    {
+        if (!WithinRounding(knot, far, overhang) || inside.IsVoid || inside.IsWhole)
+        {
+            return false;
+        }
+        inside.Get(out double x0, out double y0, out double x1, out double y1);
+        double size = Math.Max(Math.Max(Math.Abs(x0), Math.Abs(x1)), Math.Max(Math.Abs(y0), Math.Abs(y1)));
+        double allowance = RoundingUlps * (Math.BitIncrement(size) - size);
+        foreach (Point2D p in sliver)
+        {
+            if (!(p.X >= x0 - allowance && p.X <= x1 + allowance && p.Y >= y0 - allowance && p.Y <= y1 + allowance))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /// <summary>
     /// A 2D curve's loose box over [<paramref name="t1"/>, <paramref name="t2"/>] that holds it past its knots by any

@@ -453,6 +453,39 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// A pcurve's loose box grown by nothing (decision 12504, the review of rounds 3 to 5): a cubic of UV extent 1 over
+    /// [t0, t0 + 1e-3], its range 60 units in the last place of its parameter before its first knot. At 1, 1e3 and 1e6 the
+    /// sliver reaches 1.2e-11, 6.1e-9 and 6.3e-6 in u, which (a) in the parameter alone took as on the knot with the box said
+    /// proved; it is now continued, as is t0 = 0's (3.9e-14 in v, past the UV's rounding allowance of 1.4e-14). Each box
+    /// holds the curve to its UV's rounding, as its proved flag says.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    [InlineData(1e6)]
+    public void A_pcurves_ungrown_box_holds_it_in_UV_past_its_knots(double t0)
+    {
+        double t1 = t0 + 1e-3, size = Math.Max(Math.Abs(t0), Math.Abs(t1));
+        double from = t0 - 60 * (Math.BitIncrement(size) - size);
+        var curve = new BSplineCurve2D([new Point2D(0, 0), new Point2D(0.3, 1), new Point2D(0.7, 0), new Point2D(1, 1)], [t0, t1], [4, 4], 3);
+        Box2d box = new Curve2dBounds(curve).Box(from, t1, 0, out bool proved);
+        box.Get(out double x0, out double y0, out double x1, out double y1);
+        var points = Enumerable.Range(0, 2001).Select(i => curve.Value(from + (t1 - from) * i / 2000)).Append(curve.Value(from)).ToArray();
+        double shortBy = new[] { x0 - points.Min(p => p.X), y0 - points.Min(p => p.Y), points.Max(p => p.X) - x1, points.Max(p => p.Y) - y1 }.Max();
+        double rounding = 64 * (Math.BitIncrement(1.0) - 1.0);
+        output.WriteLine($"t0 {t0:G3}: the start {curve.Value(from)} at {from:R}; the box from ({x0:R}, {y0:R}), short by {shortBy:G3}, proved {proved}");
+        Assert.True(proved);
+        Assert.True(shortBy <= rounding, $"The box, said proved, is short of the pcurve by {shortBy:G4} in UV");
+        if (t0 >= 1)
+        {
+            // Past the UV's rounding: continued, the box reaching past the part inside the knots
+            new Curve2dBounds(curve).Box(t0, t1, 0).Get(out double ix0, out double iy0, out _, out _);
+            Assert.True(x0 < ix0 && y0 < iy0, $"The box from ({x0:R}, {y0:R}) is the part inside the knots' ({ix0:R}, {iy0:R}): not continued");
+        }
+    }
+
     /// <summary>B-spline and Bézier curves, 3D and 2D: the loose box over a range past the knots holds the curve there.</summary>
     [Theory]
     [InlineData(false, 0.0)]
