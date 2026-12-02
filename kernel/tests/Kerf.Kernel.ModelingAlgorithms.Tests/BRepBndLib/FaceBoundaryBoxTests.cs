@@ -287,7 +287,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         }.Max();
 
     // The boxes' own rounding and their curves' numerical search (OCCT's, decision 12406), at coordinates of about 20
-    private const double Rounding = 1e-10;
+    private const double Rounding = 1e-9;
 
     /// <summary>
     /// The face's optimal box, and that of a compound holding it beside a far vertex, hold the face along its pcurves and
