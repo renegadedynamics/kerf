@@ -123,7 +123,13 @@ internal sealed class BSplineCurve2dBounds : Curve2dBounds.ICurve2dEvaluator
             box.SetWhole();
             return box;
         }
-        // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 12503)
+        // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 12504); grown by nothing,
+        // where it is rounding alone, every reader of such a box widening it by far more (KnotContinuation.OnTheKnotUngrown)
+        if (!(tol > 0) && ends.TrueForAll(e => KnotContinuation.OnTheKnotUngrown(e.Part.A < first ? first : last, e.Part.A < first ? u2 : u1,
+                                                                             e.Part.A < first ? first - u1 : u2 - last)))
+        {
+            return null;
+        }
         if (ends.TrueForAll(e => KnotContinuation.OnTheKnot(e.Part.A < first ? first : last, e.Part.A < first ? u2 : u1,
                                                             e.Part.A < first ? first - u1 : u2 - last, box, e.Poles, tol)))
         {

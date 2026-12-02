@@ -206,8 +206,16 @@ internal static partial class BrepTools
             (t1, t2) = global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.RoundedOntoKnots(c2D, t1, t2);
         }
 
-        //
-        Add2dCurve.Add(c2D, t1, t2, 0.0, ref boxC);
+        // Kerf (decision 12504): the face's reach for a proof reads the pcurve's box that holds it past its knots by any
+        // overhang; OCCT's range, and every other reader, the loose box, which takes a rounding overhang as on the knot
+        if (reached && !roundingOnKnot)
+        {
+            boxC = global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.ContinuedBox(c2D, t1, t2);
+        }
+        else
+        {
+            Add2dCurve.Add(c2D, t1, t2, 0.0, ref boxC);
+        }
         if (!boxC.IsVoid)
         {
             boxC.Get(out xmin, out ymin, out xmax, out ymax);

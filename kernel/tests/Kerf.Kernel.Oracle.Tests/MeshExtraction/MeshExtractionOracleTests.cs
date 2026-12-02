@@ -133,13 +133,71 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
         }
     }
 
-    /// <summary>The viewer's deflection for a shape: 0.1% of its bounding box's diagonal (build123d.NET's MeshTolerances.For).</summary>
+    /// <summary>
+    /// The viewer's deflection for a shape: 0.1% of its bounding box's diagonal (build123d.NET's MeshTolerances.For), from
+    /// the box OCCT computes (<see cref="OcctLooseBox"/>), not Kerf's own.
+    /// </summary>
+    /// <remarks>
+    /// The deflection is handed to the native calls the tape recorded, which native OCCT made with the deflection from its
+    /// own box. Kerf's loose box holds a face whose pcurves reach past its surface's knots (decisions 12501 and 12504) and so
+    /// can be larger than OCCT's (hammer.brep's pcurves pass v = 0 by 1.15e-4, its box by a unit in the last place), which
+    /// would hand the tape a deflection it never saw. OCCT's input is computed here OCCT's way, on every platform, rather
+    /// than recorded.
+    /// </remarks>
     private static double ViewerDeflection(in Shape theShape)
     {
-        var aBox = new Box();
-        Bounds.Add(theShape, ref aBox, true);
+        Box aBox = OcctLooseBox(theShape);
         double aDiagonal = aBox.IsVoid ? 0.0 : Math.Sqrt(aBox.SquareExtent());
         return aDiagonal > 1e-6 ? aDiagonal * 0.1 / 100 : 1e-3;
+    }
+
+    /// <summary>
+    /// The loose box of a shape computed OCCT's way, for the oracle comparisons only: BRepBndLib::Add as OCCT has it, each
+    /// face other than a plane bounded by its surface over its UV bounds (OCCT's range, its pcurves clipped to the surface's
+    /// knots), where Kerf bounds it over the range its pcurves reach (decision 12501's Bounds.AddContinuedFace). Planes,
+    /// triangulations, free edges and free vertices are bounded as Kerf bounds them, which is OCCT's way already.
+    /// </summary>
+    private static Box OcctLooseBox(in Shape theShape)
+    {
+        var aBox = new Box();
+        var aFree = new List<Shape>();
+        var aFaces = new Kerf.Engine.Topology.Explorer(theShape, ShapeType.Face);
+        for (; aFaces.More(); aFaces.Next())
+        {
+            Face aFace = Kerf.Engine.Topology.ShapeCasts.Face(aFaces.Current());
+            bool aMeshed = Kerf.Engine.Topology.Brep.Tool.Triangulation(aFace, out _) is not null;
+            bool aCurved = false;
+            var anAdaptor = new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor();
+            if (!aMeshed && Kerf.Engine.Topology.Brep.Tool.Surface(aFace, out _) is not null)
+            {
+                anAdaptor.Initialize(aFace, false);
+                aCurved = anAdaptor.GetType() != SurfaceKind.Plane;
+            }
+            if (aCurved)
+            {
+                // OCCT's: the surface over the face's UV bounds, the adaptor's restriction
+                anAdaptor.Initialize(aFace);
+                AddSurface.Add(anAdaptor, Kerf.Engine.Topology.Brep.Tool.Tolerance(aFace), ref aBox);
+            }
+            else
+            {
+                Bounds.Add(aFace, ref aBox, true);
+            }
+        }
+        // Edges outside the faces and vertices outside the edges, as Bounds.Add takes them
+        for (var anEdges = new Kerf.Engine.Topology.Explorer(theShape, ShapeType.Edge, ShapeType.Face); anEdges.More(); anEdges.Next())
+        {
+            aFree.Add(anEdges.Current());
+        }
+        for (var aVertices = new Kerf.Engine.Topology.Explorer(theShape, ShapeType.Vertex, ShapeType.Edge); aVertices.More(); aVertices.Next())
+        {
+            aFree.Add(aVertices.Current());
+        }
+        if (aFree.Count > 0)
+        {
+            Bounds.Add(Compound.Create(aFree), ref aBox, true);
+        }
+        return aBox;
     }
 
     private sealed class Tally

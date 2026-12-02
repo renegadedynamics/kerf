@@ -233,7 +233,8 @@ internal static class Helicoids
         }
 
         Cylinder3D cy = surface.Cylinder();
-        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        // The range the face's pcurves reach, past their own knots by rounding too: the least distance is proved over it
+        BrepTools.ReachedUVBounds(face, out double u0, out double u1, out double v0, out double v1);
         if (Coaxial(screw, cy.Axis, cy.XAxis.Direction, cy.Radius, v0, v1) is not var (sigma, beta, height, deviation))
         {
             return null;

@@ -202,6 +202,57 @@ internal static class KnotContinuation
         return (t1 < first && WithinRounding(first, t2, first - t1) ? first : t1, t2 > last && WithinRounding(last, t1, t2 - last) ? last : t2);
     }
 
+    /// <summary>
+    /// Whether a 2D curve's loose box grown by nothing (a pcurve's, as UVBounds reads them) may take an overhang past a knot
+    /// as on the knot: by (a) alone, as OCCT does (decision 12504). (b) can't hold with no growth, but a pcurve's box is a
+    /// range of a surface's parameters, and every reader of a face's UV range or a pcurve's loose box widens it, or compares
+    /// it, by a parametric tolerance (PConfusion, 1e-9, or more: a resolution of a 3D tolerance, a share of the range) far
+    /// larger than 64 units in the last place of the parameter, or only samples within it, and has done so with OCCT's
+    /// clamped boxes all along: a shortfall of at most 64 units in the last place lies inside each one's own tolerance. The
+    /// few that need exact containment (Kerf's proofs over a face's range: the offset size check, the ray proof, the
+    /// helicoid distance, and the face's own loose box through ReachedUVBounds) read <see cref="ContinuedBox"/> instead.
+    /// </summary>
+    public static bool OnTheKnotUngrown(double knot, double far, double overhang) => WithinRounding(knot, far, overhang);
+
+    /// <summary>
+    /// A 2D curve's loose box over [<paramref name="t1"/>, <paramref name="t2"/>] that holds it past its knots by any
+    /// overhang, rounding included (never taken as on the knot), for a reader that needs exact containment; the whole plane
+    /// where a continued weight isn't positive.
+    /// </summary>
+    public static Box2d ContinuedBox(Curve2D curve, double t1, double t2)
+    {
+        Curve2D basis = curve;
+        while (basis is TrimmedCurve2D trimmed)
+        {
+            basis = trimmed.BasisCurve;
+        }
+        Box2d box = new();
+        if (basis is not (BSplineCurve2D or BezierCurve2D) || basis.IsPeriodic || (t1 >= basis.FirstParameter && t2 <= basis.LastParameter))
+        {
+            Add2dCurve.Add(curve, t1, t2, 0.0, ref box);
+            return box;
+        }
+        double first = basis.FirstParameter, last = basis.LastParameter;
+        if (t2 > first && t1 < last)
+        {
+            Add2dCurve.Add(curve, Math.Max(t1, first), Math.Min(t2, last), 0.0, ref box);
+        }
+        var ends = basis is BSplineCurve2D s
+            ? CurvePoles(s.Degree, s.KnotSequence, s.PoleCount, i => (s.Pole(i + 1), s.IsRational ? s.Weight(i + 1) : 1), t1, t2)
+            : CurvePoles(((BezierCurve2D)basis).Degree, BezierKnots(((BezierCurve2D)basis).Degree), ((BezierCurve2D)basis).Degree + 1,
+                         i => (((BezierCurve2D)basis).Pole(i + 1), ((BezierCurve2D)basis).IsRational ? ((BezierCurve2D)basis).Weight(i + 1) : 1), t1, t2);
+        if (ends is null)
+        {
+            box.SetWhole();
+            return box;
+        }
+        foreach (var (_, poles) in ends)
+        {
+            poles.ForEach(p => box.Add(p));
+        }
+        return box;
+    }
+
     // Condition (a) of OnTheKnot: the overhang within RoundingUlps units in the last place of the range's size
     private static bool WithinRounding(double knot, double far, double overhang)
     {

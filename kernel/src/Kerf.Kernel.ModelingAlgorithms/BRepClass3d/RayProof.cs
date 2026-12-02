@@ -55,7 +55,8 @@ internal sealed class SplinePatches
             return null;
         }
 
-        BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+        // The range the face's pcurves reach, past their own knots by rounding too: the proof needs every crossing covered
+        BrepTools.ReachedUVBounds(face, out double u0, out double u1, out double v0, out double v1);
         basis.ParameterBounds(out double su0, out double su1, out double sv0, out double sv1);
         // A face's box may pass its surface's range by its pcurves' rounding; anything more is a periodic surface's other turn
         double slackU = 1e-9 * (Math.Abs(su0) + Math.Abs(su1) + 1), slackV = 1e-9 * (Math.Abs(sv0) + Math.Abs(sv1) + 1);
