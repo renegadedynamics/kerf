@@ -38,8 +38,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         Cylinder,
         // A wedge of a sphere whose meridians run 1e-4 past its pole
         SpherePastPole,
-        // A torus, radii 10 and 3, its axis tilted π/8 and its x direction turned 22° about it, whose loose box falls short
+        // A torus, radii 10 and 3, its axis tilted π/8 and its x direction turned 22° about it, whose loose box OCCT's BndLib
+        // left short (decision 12601)
         TiltedTorus,
+        // The sphere moved out by 0.5 (an offset surface, which the sphere's past-pole rule reaches through its equivalent
+        // sphere), its wedge's meridians running 0.2 past the pole (decision 12601)
+        OffsetSpherePastPole,
     }
 
     public enum Side
@@ -70,7 +74,7 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             foreach (Side side in Enum.GetValues<Side>())
             {
-                foreach (double bulge in kind == Kind.SpherePastPole ? [0, .. Bulges] : Bulges)
+                foreach (double bulge in kind is Kind.SpherePastPole or Kind.OffsetSpherePastPole ? [0, .. Bulges] : Bulges)
                 {
                     data.Add(kind, side, Shape.Arch, bulge);
                 }
@@ -97,13 +101,14 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         Kind.Plane => new PlaneSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, -0.4, 1), new Direction3D(1, 0, 0))),
         Kind.Cylinder => new CylindricalSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2)), 5),
         Kind.TiltedTorus => TiltedTorus(),
+        Kind.OffsetSpherePastPole => new OffsetSurface(Make(Kind.SpherePastPole), 0.5),
         Kind.SpherePastPole => new SphericalSurface(new CoordinateSystem(new Point3D(1, 2, 3), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
         _ => KnotOverhangBoxTests.Make((KnotOverhangBoxTests.Kind)Enum.Parse(typeof(KnotOverhangBoxTests.Kind), kind.ToString())),
     };
 
     // The review's torus (scratchpad torusbox.py): radii 10 and 3, its axis tilted π/8 about y, its x direction turned
-    // 22° about the axis, where its loose box (OCCT's BndLib) takes the cross-section at its eight 45° points alone and
-    // falls 0.185 short in x
+    // 22° about the axis, where OCCT's loose box (its BndLib) took the cross-section at its eight 45° points alone and fell
+    // 0.185 short in x (decision 12601)
     internal static ToroidalSurface TiltedTorus()
     {
         double tilt = Math.PI / 8, turn = 22 * Math.PI / 180;
@@ -126,6 +131,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
                 return (0, 0.5, 1, Math.PI / 2 + 1e-4);
             case Kind.TiltedTorus:
                 return (0.2, 6.0, 0.1, 6.1);
+            case Kind.OffsetSpherePastPole:
+                return (0, 0.5, 1, Math.PI / 2 + 0.2);
         }
         surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         return surface.IsUPeriodic ? (0.5, 6.5, v1, v2) : (u1, u2, v1, v2);
@@ -145,9 +152,12 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
     /// <summary>
     /// The face over the rectangle, bounded by its four sides; the given side's pcurve bulged by the share given, its 3D curve
     /// the straight side's image (the surface's iso-curve), and its tolerance half as much again as the gap between them, so
-    /// the face is valid. Returns the largest gap.
+    /// the face is valid. Returns the largest gap. With <paramref name="natural"/>, the face is flagged a natural restriction
+    /// whatever its pcurves; <paramref name="withoutPcurve"/>'s edge is given no pcurve (a damaged shape's), and the bulged
+    /// side's pcurve is <paramref name="recast"/> into another kind.
     /// </summary>
-    internal static Face BulgedFace(Surface surface, (double U1, double U2, double V1, double V2) r, Side bulged, Shape shape, double share, out double gap)
+    internal static Face BulgedFace(Surface surface, (double U1, double U2, double V1, double V2) r, Side bulged, Shape shape, double share, out double gap, bool natural = false,
+                                    Side? withoutPcurve = null, Func<Curve2D, Curve2D>? recast = null)
     {
         var builder = new BrepBuilder();
         Point2D[] corners = [new(r.U1, r.V1), new(r.U2, r.V1), new(r.U2, r.V2), new(r.U1, r.V2)];
@@ -177,6 +187,10 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             Curve2D pcurve = (int)bulged == k && share != 0 && shape != Shape.Lifted
                 ? Bulged(a, b, outward * share, shape)
                 : new LineCurve2D(new Point2D(alongU ? 0 : a.X, alongU ? a.Y : 0), alongU ? new Direction2D(1, 0) : new Direction2D(0, 1));
+            if ((int)bulged == k && recast is not null)
+            {
+                pcurve = recast(pcurve);
+            }
             // The gap between the 3D curve and the pcurve on the surface, at the same parameter
             double edgeGap = Enumerable.Range(0, 401).Max(i =>
             {
@@ -187,13 +201,24 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             gap = Math.Max(gap, edgeGap);
             double tolerance = Math.Max(1e-7, 1.5 * edgeGap);
             Edge edge = TestShapes.Edge(curve, t1, t2, vertices[from], vertices[to]);
-            builder.UpdateEdge(edge, pcurve, face, tolerance);
+            if (withoutPcurve is Side missing && (int)missing == k)
+            {
+                builder.UpdateEdge(edge, tolerance);
+            }
+            else
+            {
+                builder.UpdateEdge(edge, pcurve, face, tolerance);
+            }
             builder.UpdateVertex(vertices[from], surface.Value(a.X, a.Y), tolerance);
             builder.UpdateVertex(vertices[to], surface.Value(b.X, b.Y), tolerance);
             builder.Add(wire, k < 2 ? edge : edge.Reversed());
         }
         wire.Closed(true);
         builder.Add(face, wire);
+        if (natural)
+        {
+            builder.NaturalRestriction(face, true);
+        }
         return TestShapes.Frozen(face);
     }
 
@@ -320,12 +345,6 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             double trimShort = Short(box, trim), curvesShort = Short(box, curves);
             output.WriteLine($"{kind} {side} {shape} {share:G3}: {name} box short of the trim by {trimShort:G3}, of the 3D curves by {curvesShort:G3} (cuts {cuts})");
-            if (kind == Kind.TiltedTorus && name.Contains("loose", StringComparison.Ordinal))
-            {
-                // A tilted torus's loose box is short whatever the face's boundary (A_tilted_toruss_loose_box_holds_it,
-                // skipped: the next Kerf lane's); its optimal box is checked here
-                continue;
-            }
             Assert.True(trimShort <= Rounding, $"The face's {name} box is short of the face by {trimShort:G4}");
             // A loose box is the surface grown by the face's tolerance, and holds a 3D curve off the surface only within the
             // edge's (OCCT's; decision 12505 is the optimal box's)
@@ -357,9 +376,8 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// A pcurve's image is left out of a face's box only where the box so far holds a proved bound of it
-    /// (<c>Bounds.PcurveBound</c>), so that bound must hold the image: on every kind it is taken for, and not taken for a
-    /// torus, whose loose box takes the cross-section at its eight 45° points alone (the review's tilted torus: its
-    /// meridians' bound would fall short).
+    /// (<c>Bounds.PcurveBound</c>), so that bound must hold the image, on every kind it is taken for: the review's tilted
+    /// torus too, since its loose box encloses the tube's arc (decision 12601; OCCT's fell 0.143 short of this one).
     /// </summary>
     [Theory]
     [InlineData(Kind.Open)]
@@ -377,16 +395,9 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         {
             Curve2D pcurve = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
             Box? bound = Kerf.Engine.Measurement.Bounds.PcurveBound(adaptor, pcurve, f, l, 0);
-            if (kind == Kind.TiltedTorus)
-            {
-                // A torus's loose box is no proved bound (its cross-section taken at eight points): none is given
-                Assert.Null(bound);
-                continue;
-            }
-            if (bound is not Box held)
-            {
-                continue;
-            }
+            // Every kind here is given one: a torus's too, its loose box enclosing the tube's arc (decision 12601)
+            Assert.True(bound is not null, $"{kind}: no proved bound of a pcurve's image");
+            Box held = bound.Value;
             held.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
             var image = BoundingBox.Of([.. Enumerable.Range(0, 4001).Select(i =>
             {
@@ -395,18 +406,18 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
             })]);
             double shortBy = Short(new BoundingBox(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)), image);
             output.WriteLine($"{kind}: a pcurve's proved bound short of its image by {shortBy:G3}");
-            Assert.True(shortBy <= Rounding, $"The bound that lets a pcurve be left out is short of its image by {shortBy:G4}");
+            // Strictly: the bound is a proof (decision 12601 grows it by a few units in the last place of its size)
+            Assert.True(shortBy <= 0, $"The bound that lets a pcurve be left out is short of its image by {shortBy:G4}");
         }
     }
 
     /// <summary>
-    /// Open, and the next Kerf lane's: a torus's loose box (OCCT's <c>BndLib::Add</c> for a torus) takes the cross-section at
-    /// its eight 45° points alone, so it falls short of a tilted torus, and the offset size check's proved enclosure
-    /// (<c>Offsets/ProvedBoxes</c>) trusts analytic surfaces' loose boxes, so a tilted torus face could pass a check it
-    /// should fail. The review's torus: radii 10 and 3, its axis tilted π/8, its x direction turned 22°; its loose box's
-    /// greatest x is 12.0534 where the torus reaches 12.2388.
+    /// A torus's loose box holds it (decision 12601): OCCT's took the tube's cross-section at its eight 45° points, on the
+    /// circle, so it fell short of a tilted torus, and the offset size check's proved enclosure (<c>Offsets/ProvedBoxes</c>)
+    /// trusts analytic surfaces' loose boxes. The review's torus: radii 10 and 3, its axis tilted π/8, its x direction
+    /// turned 22°; OCCT's loose box's greatest x was 12.0534 where the torus reaches 12.2388.
     /// </summary>
-    [Fact(Skip = "Open: a tilted torus's loose box is 0.185 short (BndLib's torus, the cross-section at eight points); Offsets/ProvedBoxes trusts it. The next Kerf lane (occt-issues.md)")]
+    [Fact]
     public void A_tilted_toruss_loose_box_holds_it()
     {
         ToroidalSurface torus = TiltedTorus();
@@ -415,5 +426,102 @@ public class FaceBoundaryBoxTests(ITestOutputHelper output)
         BoundingBox points = BoundingBox.Of([.. Sampled(torus, 0, 2 * Math.PI, 0, 2 * Math.PI, _ => true)]);
         double shortBy = Short(new BoundingBox(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)), points);
         Assert.True(shortBy <= Rounding, $"The torus's loose box is short by {shortBy:G4}");
+    }
+
+    /// <summary>
+    /// A face flagged a natural restriction is taken for its surface's whole range only where its pcurves lie within the
+    /// surface's bounds (decision 12601). Flagged, a face whose pcurve arches out past a spline's bound (where the face is
+    /// the surface continued, decision 12501) was bounded over the bounds and its boundary alone: a Bézier patch whose x
+    /// is greatest at u = 1.01, v = 0.5, just past its bound, with its u = 1 side arched out to 1.015, had an optimal box
+    /// 2.5e-5 short (1.020075 where the face reaches 1.0201). Also the sweep's splines, every side arched or S-bent out by
+    /// 1e-2 to 1e-4 of the span, flagged.
+    /// </summary>
+    [Fact]
+    public void A_face_flagged_natural_is_bounded_where_its_pcurves_leave_the_bounds()
+    {
+        var poles = new Point3D[9];
+        double[] alongU = [0, 1.01, 1.02], alongV = [-0.25, 0.25, -0.25];
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                poles[3 * i + j] = new Point3D(alongU[i] + alongV[j], 0.5 * j, 0.5 * i);
+            }
+        }
+        var bezier = new BSplineSurface(new Grid<Point3D>(poles, 3, 3), [0, 1], [0, 1], [3, 3], [3, 3], 2, 2);
+        var faces = new List<(string Name, Face Face)>();
+        foreach (bool natural in new[] { false, true })
+        {
+            faces.Add(($"the Bézier patch, flagged {natural}", BulgedFace(bezier, (0, 1, 0, 1), Side.UHigh, Shape.Arch, 0.02, out _, natural)));
+        }
+        foreach (Kind kind in new[] { Kind.Open, Kind.Rational, Kind.Bezier, Kind.RationalBezier })
+        {
+            Surface surface = Make(kind);
+            foreach (Side side in Enum.GetValues<Side>())
+            {
+                foreach (Shape shape in new[] { Shape.Arch, Shape.S })
+                {
+                    foreach (double share in new[] { 1e-2, 1e-4 })
+                    {
+                        faces.Add(($"{kind} {side} {shape} {share}", BulgedFace(surface, Rectangle(kind, surface), side, shape, share, out _, natural: true)));
+                    }
+                }
+            }
+        }
+        foreach (var (name, face) in faces)
+        {
+            var (trim, _, _) = Reference(face);
+            foreach (var (which, box) in new[] { ("optimal", face.BoundingBox(optimal: true)), ("loose", face.BoundingBox()) })
+            {
+                double shortBy = Short(box, trim);
+                output.WriteLine($"{name}: {which} box short of the face by {shortBy:G3}");
+                Assert.True(shortBy <= Rounding, $"{name}: the {which} box is short of the face by {shortBy:G4}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The natural-restriction flag is trusted only where every edge has a pcurve whose box is proved (decision 12601): a
+    /// face flagged so with an edge lacking its pcurve, the lower half of a spline's range, is bounded as the same face
+    /// unflagged is (trusted, the flag took it for the whole range); a pcurve recast as an offset of a B-spline (whose box
+    /// is sampled) proves nothing, within the bounds or not, and the face whose recast pcurve arches out past them is
+    /// bounded where it reaches; and a sphere face's reach past its poles counts as unknown for such a pcurve.
+    /// </summary>
+    [Fact]
+    public void The_flag_checks_trust_only_what_they_prove()
+    {
+        Surface spline = Make(Kind.Open);
+        spline.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
+        var lowerHalf = (a1, a2, b1, (b1 + b2) / 2);
+        Face flagged = BulgedFace(spline, lowerHalf, Side.VLow, Shape.Arch, 0, out _, natural: true, withoutPcurve: Side.VHigh);
+        Face plain = BulgedFace(spline, lowerHalf, Side.VLow, Shape.Arch, 0, out _, natural: false, withoutPcurve: Side.VHigh);
+        BoundingBox flaggedBox = flagged.BoundingBox(optimal: true), plainBox = plain.BoundingBox(optimal: true);
+        output.WriteLine($"no pcurve: flagged {flaggedBox.Min} .. {flaggedBox.Max}, unflagged {plainBox.Min} .. {plainBox.Max}");
+        Assert.True(flaggedBox.Min.DistanceTo(plainBox.Min) <= 1e-12 && flaggedBox.Max.DistanceTo(plainBox.Max) <= 1e-12,
+                    "a face flagged natural with an edge lacking its pcurve was taken for its surface's whole range");
+
+        // An offset of the arch, its box sampled (and widened by the sampling, 6e-5 here), on a surface periodic in u, the
+        // face well inside its bounds in v: inside, but still no proof
+        static Curve2D Offset(Curve2D c) => new OffsetCurve2D(c, 1e-9);
+        Surface periodic = Make(Kind.PeriodicInU);
+        periodic.ParameterBounds(out _, out _, out double c1, out double c2);
+        var band = (0.5, 6.5, c1 + 0.5, c2 - 0.5);
+        Face inside = BulgedFace(periodic, band, Side.UHigh, Shape.Arch, 1e-2, out _, natural: true, recast: Offset);
+        Face insideProved = BulgedFace(periodic, band, Side.UHigh, Shape.Arch, 1e-2, out _, natural: true);
+        Assert.True(Kerf.Engine.Measurement.Bounds.PcurvesWithinBounds(insideProved, new FaceSurfaceAdaptor(insideProved, false)),
+                    "the same face with its B-spline pcurve, proved within the bounds, was refused");
+        Assert.False(Kerf.Engine.Measurement.Bounds.PcurvesWithinBounds(inside, new FaceSurfaceAdaptor(inside, false)),
+                     "an offset pcurve's sampled box was taken as proof that it lies within the bounds");
+        Face outside = BulgedFace(spline, (a1, a2, b1, b2), Side.UHigh, Shape.Arch, 1e-2, out _, natural: true, recast: Offset);
+        var (trim, _, _) = Reference(outside);
+        double shortBy = Short(outside.BoundingBox(optimal: true), trim);
+        output.WriteLine($"offset pcurve past the bounds, flagged: optimal box short of the face by {shortBy:G3}");
+        Assert.True(shortBy <= Rounding, $"the flagged face with an offset pcurve past the bounds is short by {shortBy:G4}");
+
+        // A sphere face whose pcurve's box is sampled: its reach past the poles is unknown, so taken as past both
+        Surface sphere = Make(Kind.SpherePastPole);
+        Face wedge = BulgedFace(sphere, (0, 0.5, 0.2, 1.2), Side.UHigh, Shape.Arch, 1e-2, out _, recast: Offset);
+        Assert.True(Kerf.Engine.Measurement.Bounds.PastThePoles(wedge, out double v1, out double v2) && double.IsInfinity(v1) && double.IsInfinity(v2),
+                    "a sampled pcurve's box was taken as proof that a sphere face stays within its poles");
     }
 }

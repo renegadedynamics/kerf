@@ -69,6 +69,7 @@ internal sealed class Circle2dBounds : Curve2dBounds.ICurve2dEvaluator
     /// <summary>Compute bounding box for a circle arc [theU1, theU2] defined by gp_Circ2d.</summary>
     public static Box2d Box(in Circle2D circ, double u1, double u2, double tol)
     {
+        global::Kerf.Engine.Geometry.Bounds.BndLib.ReduceForTurns(ref u1, ref u2);
         Box2d box = new();
         double r = circ.Radius;
         Xy o = circ.Location.XY();

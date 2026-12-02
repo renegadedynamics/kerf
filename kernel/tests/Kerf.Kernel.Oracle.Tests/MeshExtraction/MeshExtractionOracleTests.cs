@@ -158,6 +158,7 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
     /// surface is bounded by Kerf's own GeomBndLib, which for a range inside the knots is OCCT's pole hull (where OCCT
     /// sampled a range across a periodic seam or a part of a Bézier, Kerf's hull of poles stands instead, decisions 12401
     /// and 12402).
+    /// A torus face is bounded as OCCT bounds it (<see cref="OcctBoxes"/>, decision 12601).
     /// Planes, triangulations, free edges and free vertices are bounded as Kerf bounds them, which is OCCT's way already.
     /// </summary>
     private static Box OcctLooseBox(in Shape theShape)
@@ -178,9 +179,17 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
             }
             if (aCurved)
             {
-                // OCCT's: the surface over the face's UV bounds, the adaptor's restriction
+                // OCCT's: the surface over the face's UV bounds, the adaptor's restriction; a torus as OCCT bounds it
+                // (decision 12601, OcctBoxes)
                 anAdaptor.Initialize(aFace);
-                AddSurface.Add(anAdaptor, Kerf.Engine.Topology.Brep.Tool.Tolerance(aFace), ref aBox);
+                if (anAdaptor.GetType() == SurfaceKind.Torus)
+                {
+                    OcctBoxes.Add(aFace, ref aBox, true);
+                }
+                else
+                {
+                    AddSurface.Add(anAdaptor, Kerf.Engine.Topology.Brep.Tool.Tolerance(aFace), ref aBox);
+                }
             }
             else
             {
