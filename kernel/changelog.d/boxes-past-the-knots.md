@@ -19,4 +19,6 @@
   proved to hold the sliver** (decision 12504). A range written to a file and read back often ends a unit or two of the
   last place past a knot; where the overhang is within 64 of them and every pole of its continuation lies within half
   the box's growth, the box is taken as on the knot, bit for bit as OCCT's, so shapes read from files keep the boxes
-  they had. Anything further, or a sliver the growth can't be proved to hold, is continued as before.
+  they had. Anything further, or a sliver the growth can't be proved to hold, is continued as before. A
+  pcurve's own box, grown by nothing, takes such an overhang as on the knot as OCCT does, so `UVBounds` is OCCT's
+  again; Kerf's proofs over a face's range read one that holds the pcurve past its knots.
