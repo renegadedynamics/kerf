@@ -212,8 +212,11 @@ internal static class KnotContinuation
     /// coordinates' own rounding, as (a)'s is the parameter's: a pcurve read from a file has its poles written to 15 to 17
     /// digits, at most 45 units in the last place of their size. A box so taken is short of the sliver by no more than that
     /// rounding, which every reader of a face's UV range or a pcurve's loose box, the proofs that trust its proved flag
-    /// among them (SectionDeviation.IsNatural's 1e-9 of the size, PairNearest's trims' 1e-9·(1 + |UV|)), widens it by far
-    /// more, as each did with OCCT's clamped boxes; the readers that need it held to the bit read <see cref="ContinuedBox"/>.
+    /// among them (PairNearest's trims' 1e-9·(1 + |UV|), SectionDeviation.IsNatural's 1e-9·max(1, extent)), widens it by
+    /// more, as each did with OCCT's clamped boxes. IsNatural's margin is the one that can be the smaller: where the UV's
+    /// magnitude is far beyond its extent (1e6 against 1), 64 units in the last place are 7.5e-9 and its 1e-9 about 8, so
+    /// it already stands at the coordinates' rounding there, and the box short by rounding is short by what it can't tell.
+    /// The readers that need it held to the bit read <see cref="ContinuedBox"/>.
     /// </summary>
     public static bool OnTheKnotUngrown(double knot, double far, double overhang, in Box2d inside, IEnumerable<Point2D> sliver)
     {
