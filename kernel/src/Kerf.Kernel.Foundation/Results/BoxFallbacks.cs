@@ -4,11 +4,11 @@ namespace Kerf;
 
 /// <summary>
 /// The faces whose boxes fell back from the box asked, for the operation reading the box to warn of (decision 12701):
-/// <c>measurement.box-fallback</c>, the faces counted and the first's reason named. A face falls back two ways. Its box is
-/// coarser than asked (the whole space, where no finite bound is proved; or, for an optimal box, its loose box), which still
-/// holds it. Or its box couldn't be had at all (its surface can't be evaluated where the box reads it), and it is left out of
-/// its shape's box, which then may not hold it. Each opening of a box that falls back reports here as it is made
-/// (<c>BoxOpening.Fallback</c>), so no box is the whole space, or open, in silence.
+/// <c>measurement.box-fallback</c>, the faces counted and the first's reason named. A face's box falls back to a coarser
+/// enclosure that still holds it: the whole space, where no finite bound is proved (a continuation through a zero of its
+/// weight, a surface that can't be evaluated where its box reads it), or, for an optimal box, its loose box. Never a box
+/// short of its face: a box is read throughout the engine with no scope to say a shortfall to. Each opening of a box that
+/// falls back reports here as it is made (<c>BoxOpening.Fallback</c>), so no box is the whole space, or open, in silence.
 /// </summary>
 /// <remarks>
 /// A scope of an ambient setting, as <see cref="InexactFits"/> is: it flows into parallel loops and tasks started inside
@@ -30,30 +30,17 @@ internal static class BoxFallbacks
     {
         // A plain object, never a Lock (decision 2476: a contended Lock fails in multithreaded WebAssembly)
         private readonly object _lock = new();
-        private readonly HashSet<object> _coarser = new(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<object> _leftOut = new(ReferenceEqualityComparer.Instance);
-        private string _coarserWhy = "", _leftOutWhy = "";
+        private readonly HashSet<object> _faces = new(ReferenceEqualityComparer.Instance);
+        private string _why = "";
 
-        /// <summary>How many faces fell back, either way, each once.</summary>
+        /// <summary>How many faces fell back, each once.</summary>
         public int Count
         {
             get
             {
                 lock (_lock)
                 {
-                    return _leftOut.Count + _coarser.Count(f => !_leftOut.Contains(f));
-                }
-            }
-        }
-
-        /// <summary>How many faces were left out of the box (which then may not hold them).</summary>
-        public int LeftOut
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return _leftOut.Count;
+                    return _faces.Count;
                 }
             }
         }
@@ -61,52 +48,32 @@ internal static class BoxFallbacks
         /// <summary>The warning (<c>measurement.box-fallback</c>) for the faces that fell back; null for none.</summary>
         public Diagnostic? Warning()
         {
-            int coarser, leftOut;
-            string coarserWhy, leftOutWhy;
+            int count;
+            string why;
             lock (_lock)
             {
-                // A face left out is counted so, whatever else it reported
-                (coarser, leftOut) = (_coarser.Count(f => !_leftOut.Contains(f)), _leftOut.Count);
-                (coarserWhy, leftOutWhy) = (_coarserWhy, _leftOutWhy);
+                (count, why) = (_faces.Count, _why);
             }
-            if (coarser + leftOut == 0)
+            if (count == 0)
             {
                 return null;
             }
             var culture = System.Globalization.CultureInfo.InvariantCulture;
-            string Faces(int n) => n == 1 ? "a face" : string.Create(culture, $"{n} faces");
-            var parts = new List<string>();
-            if (leftOut > 0)
-            {
-                parts.Add(string.Create(culture, $"The box may not hold the shape: {Faces(leftOut)} left out, whose box couldn't be had ({leftOutWhy})."));
-            }
-            if (coarser > 0)
-            {
-                parts.Add(string.Create(culture, $"The box may be larger than the shape: {Faces(coarser)} held by a coarser enclosure than asked, the whole space or the face's loose box ({coarserWhy})."));
-            }
-            return Diagnostic.Warning(Code, string.Join(" ", parts)).WithValue("faces", coarser + leftOut);
+            string faces = count == 1 ? "a face" : string.Create(culture, $"{count} faces");
+            return Diagnostic.Warning(Code, string.Create(culture,
+                    $"The box may be larger than the shape: {faces} held by a coarser enclosure than asked, the whole space or the face's loose box ({why})."))
+                .WithValue("faces", count);
         }
 
-        internal void Add(object subject, string why, bool leftOut)
+        internal void Add(object face, string why)
         {
             lock (_lock)
             {
-                if (leftOut)
+                if (_faces.Count == 0)
                 {
-                    if (_leftOut.Count == 0)
-                    {
-                        _leftOutWhy = why;
-                    }
-                    _leftOut.Add(subject);
+                    _why = why;
                 }
-                else
-                {
-                    if (_coarser.Count == 0)
-                    {
-                        _coarserWhy = why;
-                    }
-                    _coarser.Add(subject);
-                }
+                _faces.Add(face);
             }
         }
     }
@@ -129,17 +96,16 @@ internal static class BoxFallbacks
     }
 
     /// <summary>
-    /// Reports a face whose box fell back, and why, to every scope open on this flow (nothing outside them): coarser than
-    /// asked, or, where <paramref name="leftOut"/>, left out of its shape's box. A box opened as a fallback reports so itself
-    /// (<c>BoxOpening</c>).
+    /// Reports a face whose box fell back to a coarser enclosure, and why, to every scope open on this flow (nothing outside
+    /// them). A box opened as a fallback reports so itself (<c>BoxOpening</c>).
     /// </summary>
-    public static void Report(string why, bool leftOut = false)
+    public static void Report(string why)
     {
         // Outside any face's bounding, each report is a face of its own
         object subject = Subject.Value ?? new object();
         for (var scope = AmbientScope<Recorder>.Live(Innermost.Value); scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))
         {
-            scope.Value.Add(subject, why, leftOut);
+            scope.Value.Add(subject, why);
         }
     }
 

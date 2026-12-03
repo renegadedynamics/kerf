@@ -52,23 +52,17 @@ internal readonly struct BoxOpening
 
     /// <summary>
     /// A finite thing whose finite bound couldn't be had (a continuation past a zero of its weight, a range not proved, a
-    /// surface that can't be evaluated): the box is coarser than asked, and is reported as <c>measurement.box-fallback</c>.
+    /// surface that can't be evaluated): the box is coarser than asked, the whole space where nothing finite holds it, never
+    /// short, and is reported as <c>measurement.box-fallback</c>.
     /// </summary>
     public static BoxOpening Fallback(string why) => new(Kind.Fallback, why);
-
-    /// <summary>
-    /// A face whose box couldn't be had at all (its surface can't be evaluated where its box reads it): its box is the whole
-    /// space, and its shape's box leaves it out rather than be the whole space, so may not hold it; reported so, as
-    /// <c>measurement.box-fallback</c>.
-    /// </summary>
-    public static BoxOpening LeftOut(string why) => new(Kind.LeftOut, why);
 
     /// <summary>Reports a fallback to the scopes open; nothing for the others.</summary>
     internal void Report()
     {
-        if (Of is Kind.Fallback or Kind.LeftOut)
+        if (Of == Kind.Fallback)
         {
-            BoxFallbacks.Report(Why ?? "", leftOut: Of == Kind.LeftOut);
+            BoxFallbacks.Report(Why ?? "");
         }
     }
 
@@ -78,6 +72,5 @@ internal readonly struct BoxOpening
         Unbounded,
         Everything,
         Fallback,
-        LeftOut,
     }
 }

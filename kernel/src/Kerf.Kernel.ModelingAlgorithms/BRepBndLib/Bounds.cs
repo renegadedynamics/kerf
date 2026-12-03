@@ -61,14 +61,13 @@ internal static partial class Bounds
             {
                 if (gs is not null)
                 {
-                    // Kerf (decision 12701): each face is bounded alone and joined once bounded. A face whose surface can't be
-                    // evaluated where its box reads it (an offset where its normal isn't defined, a grid of points an offset
-                    // curve's normal breaks) has no box: it is left out, said (BoxFallbacks), rather than the shape's box be the
-                    // whole space, so the shape's box holds its other faces and says it may not hold that one. Only an
-                    // undefined value or derivative is caught: any other failure is a fault, and throws
+                    // Kerf (decision 12701): each face is bounded alone, then joined. A face whose surface can't be evaluated
+                    // where its box reads it (a grid of points an offset curve's normal breaks, a kind the bounds can only
+                    // sample) has no finite box that is proved: its box is the whole space, said (BoxFallbacks), so the shape's
+                    // box holds it, coarser, never short: classifiers and searches read boxes with no scope to say it to. Only
+                    // an undefined value or derivative is caught: any other failure is a fault, and throws
                     using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
                     Box fb = new();
-                    bool leftOut = false;
                     try
                     {
                         bs ??= new FaceSurfaceAdaptor();
@@ -126,13 +125,9 @@ internal static partial class Bounds
                     }
                     catch (Exception e) when (IsUndefined(e))
                     {
-                        fb.Open(BoxSides.Whole, BoxOpening.LeftOut("its surface can't be evaluated where its box reads it"));
-                        leftOut = true;
+                        fb.Open(BoxSides.Whole, BoxOpening.Fallback("its surface can't be evaluated where its box reads it"));
                     }
-                    if (!leftOut)
-                    {
-                        b.Add(fb);
-                    }
+                    b.Add(fb);
                 }
             }
         }

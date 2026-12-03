@@ -155,10 +155,11 @@ public class BoxFallbackTests
         }
     }
 
-    // The review's case (decision 12701): a hundred faces, one of which has no box. That face is left out of the shape's box,
-    // said, rather than the whole shape's box be the whole space: it holds the other 99, and the warning names one face
+    // The review's case (decision 12701): a hundred faces, one of which has no finite box that is proved. That face's box is
+    // the whole space, said, so the shape's box is too: it holds every face, coarser, never short of one, and the warning
+    // names the one face
     [Fact]
-    public void A_face_with_no_box_is_left_out_of_its_shapes_box_and_said()
+    public void A_face_with_no_finite_box_makes_its_shapes_box_whole_and_is_said()
     {
         Face good = ValidFaceBoxSweepTests.Make(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
                                                 (0.3, 1.5, -0.5, 0.5), 2, 0.3);
@@ -168,13 +169,34 @@ public class BoxFallbackTests
         foreach (bool optimal in new[] { false, true })
         {
             Result<BoundingBox> box = hundred.CheckedBoundingBox(optimal);
-            Assert.False(box.Value.IsInfinite, $"optimal {optimal}: the shape's box is the whole space");
+            Assert.True(box.Value.IsInfinite, $"optimal {optimal}: the shape's box is finite, short of the face it can't bound");
             Diagnostic warning = Assert.Single(box.Diagnostics);
             Assert.Equal(MeasureOperations.BoxFallback, warning.Code);
-            Assert.StartsWith("The box may not hold the shape: a face left out", warning.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("larger than the shape", warning.Message, StringComparison.Ordinal);
+            Assert.StartsWith("The box may be larger than the shape: a face held by a coarser enclosure", warning.Message, StringComparison.Ordinal);
             Assert.True(warning.TryGetValue("faces", out double count) && count == 1, $"optimal {optimal}: {warning.Message}");
-            Assert.Equal(Compound.Create(faces.Take(99)).BoundingBox(optimal), box.Value);
+        }
+    }
+
+    // Every box holds every face of its shape, none left out: a shape of the faces that fall back, beside faces that don't,
+    // holds each one's own box, loose and optimal
+    [Fact]
+    public void A_shapes_box_holds_every_face()
+    {
+        Face sphere = ValidFaceBoxSweepTests.Make(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
+                                                  (0.3, 1.5, -0.5, 0.5), 2, 0.3);
+        Shape[] faces = [sphere, AcrossTheApex(), OffTheApex(), OverTheCusp()];
+        var shape = Compound.Create(faces);
+        foreach (bool optimal in new[] { false, true })
+        {
+            BoundingBox whole = shape.BoundingBox(optimal);
+            Assert.False(whole.IsInfinite);
+            foreach (Shape face in faces)
+            {
+                BoundingBox own = face.BoundingBox(optimal);
+                bool holds = own.Min.X >= whole.Min.X - 1e-9 && own.Min.Y >= whole.Min.Y - 1e-9 && own.Min.Z >= whole.Min.Z - 1e-9
+                             && own.Max.X <= whole.Max.X + 1e-9 && own.Max.Y <= whole.Max.Y + 1e-9 && own.Max.Z <= whole.Max.Z + 1e-9;
+                Assert.True(holds, $"optimal {optimal}: the shape's box {whole.Min} to {whole.Max} doesn't hold a face's, {own.Min} to {own.Max}");
+            }
         }
     }
 }
