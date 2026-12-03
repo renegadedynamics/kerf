@@ -70,8 +70,9 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         // u = 0 and the offset's normal there is read from higher derivatives (CSLib), whose sign doesn't follow the side.
         // The surface lies at x = 14.7 on both sides (at u = -1e-7, 0 and 1e-4), but at u = 1e-7 it is evaluated at 14.3,
         // on the other sheet, 0.4 off it; the truth samples that point, which the box (14.61, the face's least x elsewhere)
-        // rightly doesn't hold. The evaluation is the kernel's to mend, a lane of its own (decision 12701)
+        // rightly doesn't hold. The evaluation is the kernel's to mend, a lane of its own (decision 12701). Its trim alike
         "offset extrusion of offset hyperbola, inside, offset negated: optimal",
+        "offset extrusion of trimmed offset hyperbola, inside, offset negated: optimal",
     };
 
     private static readonly CoordinateSystem Frame = new(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));
