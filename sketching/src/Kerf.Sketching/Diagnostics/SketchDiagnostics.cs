@@ -895,7 +895,7 @@ internal static class SketchDiagnostics
         // A line shrunk too short to hold its angle doesn't make a subset fail: a subset with fewer constraints than the
         // sketch is often met nearest the drawing by shrinking a line it would turn among them all, and counting that a
         // failure sent the search to sets that can hold (the review of 7236255dd, poly766). The solve's own verdict counts it
-        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X);
+        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(subsystem, outcome.X);
         if (key is not null)
             context.Verdicts.Add(key, (failed, (double[])x.Clone()));
         return failed;
@@ -1054,12 +1054,13 @@ internal static class SketchDiagnostics
         far = 0;
         var system = context.System;
         int n = system.VariableCount;
-        if (!Fails(context, set, null, out var x) || Collapsed(system, x))
+        // Collapsed as the set's own system judges it: an offset past its centre is the set's only where the set holds the offset
+        var subsystem = Subsystem(context, set);
+        if (!Fails(context, set, null, out var x) || Collapsed(subsystem, x))
             return false;
 
         // The solve stops after its 100 steps however slowly it is still going: go on down to where no step lowers the
         // residuals (a few more rounds at most), so that the point judged is one the damped phase stalls at
-        var subsystem = Subsystem(context, set);
         int m = subsystem.Rows.Length;
         var sr = new double[m];
         var sj = new double[m * n];
@@ -1067,7 +1068,7 @@ internal static class SketchDiagnostics
         bool stalled = false;
         for (int round = 0; round < MoreRounds && !stalled; round++)
             stalled = SketchSolver.Damped(subsystem, ref x, ref sr, ref sj) < SketchSolver.MaxSteps;
-        if (!stalled || Collapsed(system, x))
+        if (!stalled || Collapsed(subsystem, x))
             return false;   // still going down after all the rounds, or collapsed
 
         // Near the drawing: nothing moved further than the sketch's extent. A stall far away is the residuals levelling off

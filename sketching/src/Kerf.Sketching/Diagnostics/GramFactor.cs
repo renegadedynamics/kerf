@@ -7,6 +7,14 @@ namespace Kerf.Sketching.Diagnostics;
 /// answer near says "none within" from a count, never from an estimate of the least singular value (which errs towards
 /// "far"). Left-looking over a pattern worked out first by the elimination tree, each sum in a fixed order (decision
 /// 2482): the columns before it, in order.
+/// <para>Without pivoting, an indefinite matrix's factor can grow, and with it the rounding that decides a pivot's sign.
+/// So the growth is tracked, max over k of |Dₖ|·(1 + Σᵢ Lᵢₖ²) (the diagonal of |L|·|D|·|L|ᵀ), and a factor whose growth
+/// passes <see cref="MostGrowth"/> times the largest diagonal of J·Jᵀ, "scale", is no factor: nothing is read from it.
+/// The computed factor is exact for J·Jᵀ + ΔA with |ΔA| ≤ γ₃ₘ·(|A| + |L|·|D|·|L|ᵀ) elementwise (Higham, <i>Accuracy and
+/// Stability of Numerical Algorithms</i>, 2nd ed., theorem 9.3, as for LU), each element of |L|·|D|·|L|ᵀ at most the
+/// growth by Cauchy–Schwarz, so ‖ΔA‖₂ ≤ m·3m·u·(1 + growth)·scale; the shift is raised by 4m²·u·(1 + most)·scale before
+/// the count, so a count of none is none for the exact matrix too. Pivoting (Bunch–Kaufman) would bound the growth but
+/// break the sparse pattern and the fixed order; tracking it keeps both and rules nothing out where it fails.</para>
 /// </summary>
 internal sealed class GramFactor
 {
@@ -24,14 +32,19 @@ internal sealed class GramFactor
         Negatives = negatives;
     }
 
+    /// <summary>The most growth, relative to the largest diagonal of J·Jᵀ, from which a factor's signs are read.</summary>
+    internal const double MostGrowth = 100;
+
+    private const double Unit = 1.1102230246251565e-16;   // the unit roundoff, 2⁻⁵³
+
     /// <summary>How many pivots are negative: how many singular values are under √shift.</summary>
     public int Negatives { get; }
 
     /// <summary>
     /// The factor of J·Jᵀ − <paramref name="shift"/>·I for the rows given by their variables (ascending) and values, over
-    /// <paramref name="n"/> variables; null where a pivot is too near zero for its sign to be read (the row in
-    /// <paramref name="failedAt"/>), or, with <paramref name="definite"/>, at the first pivot that isn't positive (some
-    /// singular value is at most √shift).
+    /// <paramref name="n"/> variables, the shift raised by the factor's rounding; null where a pivot is too near zero for its
+    /// sign to be read or, with <paramref name="definite"/>, isn't positive (some singular value is at most √shift), the
+    /// row in <paramref name="failedAt"/>; or where the factor grew too much to read (<paramref name="failedAt"/> -1).
     /// </summary>
     public static GramFactor? Factor(int n, int[][] variables, double[][] values, double shift, bool definite, out int failedAt)
     {
@@ -117,6 +130,7 @@ internal sealed class GramFactor
         double scale = 0;
         for (int i = 0; i < m; i++)
             scale = Math.Max(scale, Dot(variables[i], values[i], variables[i], values[i]));
+        shift += 4.0 * m * m * Unit * (1 + MostGrowth) * scale;
 
         // Left-looking LDLᵀ: x = A[:, k] less L[k, j]·D[j]·L[:, j] over the columns j reaching k, then D[k] = x[k]
         var columnValues = new double[m][];
@@ -168,6 +182,19 @@ internal sealed class GramFactor
 
             work[k] = 0;
             columnValues[k] = column;
+        }
+
+        // The growth: past the most, the signs can't be read
+        for (int k = 0; k < m; k++)
+        {
+            double sum = 1;
+            foreach (double l in columnValues[k])
+                sum += l * l;
+            if (!(Math.Abs(pivots[k]) * sum <= MostGrowth * scale))
+            {
+                failedAt = -1;
+                return null;
+            }
         }
 
         failedAt = -1;

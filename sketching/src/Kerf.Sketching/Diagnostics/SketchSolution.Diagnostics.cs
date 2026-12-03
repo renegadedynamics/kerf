@@ -43,7 +43,8 @@ public static partial class SketchCodes
     /// asked (<see cref="SketchValues.Within"/>) and, where it can be estimated, how far the other answer is
     /// (<see cref="SketchValues.Apart"/>, <see cref="SketchValues.Found"/>); its ids are the constraints that only just tell
     /// the answers apart, then the entities that would move. It is also given, with no estimate, where it can't be judged.
-    /// Judged to second order (sketching/docs/diagnostics.md, "Another answer near"). With the option off, nothing is said
+    /// "None within" is said only where it is proved (sketching/docs/diagnostics.md, "Another answer near"); a long
+    /// flexible chain or profile can't be, and is warned. With the option off, nothing is said
     /// of other answers but <see cref="Ambiguous"/>.
     /// </summary>
     public static DiagnosticCode OtherAnswerNear { get; } = new("sketching.other-answer-near");

@@ -424,13 +424,12 @@ public sealed partial class ConstrainedSketch
     /// constraint's is.
     /// </summary>
     /// <exception cref="ArgumentException">As for <see cref="Translated"/>; or <paramref name="center"/> isn't a point.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="degrees"/> isn't finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="degrees"/> isn't finite, or k times it is a whole number of turns (the copy would lie on its original).</exception>
     public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int k)
     {
         CheckCopy(copy, original, k);
         ResolvePoint(center, nameof(center));
-        if (!double.IsFinite(degrees))
-            throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "An angle must be finite.");
+        CheckTurn(degrees, k, nameof(degrees));
         return WithConstraint(id, SketchConstraintKind.Rotated, [copy, original, center], degrees, multiplier: k);
     }
 
@@ -462,6 +461,16 @@ public sealed partial class ConstrainedSketch
         if (entity is SketchCircle && ends != SketchOffsetEnds.Moved)
             throw new ArgumentException($"'{original}' is a circle, which has no ends.", nameof(ends));
         return WithConstraint(id, SketchConstraintKind.Offset, [copy, original], distance, ends: ends);
+    }
+
+    // A turn of k times the angle that is a whole number of turns puts the copy on its original, as k = 0 would
+    private static void CheckTurn(double degrees, int k, string parameter)
+    {
+        if (!double.IsFinite(degrees))
+            throw new ArgumentOutOfRangeException(parameter, degrees, "An angle must be finite.");
+        if (Math.IEEERemainder(k * degrees, 360.0) == 0)
+            throw new ArgumentOutOfRangeException(parameter, degrees,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{k} times {degrees}° is a whole number of turns: the copy would lie on its original."));
     }
 
     // The checks every image constraint makes of its copy and original
@@ -645,9 +654,12 @@ public sealed partial class ConstrainedSketch
             throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
         switch (constraint.Kind)
         {
-            case SketchConstraintKind.Rotated or SketchConstraintKind.Offset:
+            case SketchConstraintKind.Rotated:
+                CheckTurn(value, constraint.Multiplier, nameof(value));
+                break;
+            case SketchConstraintKind.Offset:
                 if (!double.IsFinite(value))
-                    throw new ArgumentOutOfRangeException(nameof(value), value, "An angle or an offset's distance must be finite.");
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "An offset's distance must be finite.");
                 break;
             case SketchConstraintKind.Angle:
                 if (!double.IsFinite(value))

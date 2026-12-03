@@ -90,7 +90,7 @@ internal readonly record struct Term(TermKind Kind, int I0 = -1, int I1 = -1, in
 
     public static Term Unit(int a, int b, double c, double wx, double wy) => new(TermKind.Unit, a, b, D0: c, D1: wx, D2: wy);
 
-        public static Term SplinePoint(int first, int count, int degree, int parameter, double c = 1) => new(TermKind.SplinePoint, first, count, degree, parameter, c);
+    public static Term SplinePoint(int first, int count, int degree, int parameter, double c = 1) => new(TermKind.SplinePoint, first, count, degree, parameter, c);
 
     // An ellipse is given by its centre's index c (its major axis's end at c + 2) and its minor radius's index b; where a
     // term has no index left for b, it keeps b − c, a small whole number, exactly, in a coefficient (so a term stays four

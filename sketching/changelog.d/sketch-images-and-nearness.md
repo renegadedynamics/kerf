@@ -16,13 +16,16 @@
   `SketchOffsetEnds`.** **Breaking:** `SketchConstraint.IsDimension` was `Kind >= Distance`; it is now the dimensions
   alone (`Distance` to `MinorRadius`), so code reading the kinds by order, or switching over every kind, has three more to
   handle.
-- **Another answer near: `SketchSolveOptions.OtherAnswerWithin`** (Swarf's request 24; decisions 12807 and 12808). Set
-  to a distance in millimetres, a success whose equations can't rule out another answer within it carries the warning
-  `sketching.other-answer-near` (`SketchCodes.OtherAnswerNear`), naming the constraints that only just tell the answers
-  apart and the entities that would move, with `within` (the distance asked), `apart` (how far the other answer is,
-  found by solving from where a second-order estimate puts it, or the estimate) and `found` (`SketchValues.Found`, new).
-  Judged to second order from the equations' curvature at the solution; where the sketch's lengths are under four
-  times the distance it says the question can't be judged. 0, the default, checks nothing: nothing is then said of other
-  answers but `sketching.ambiguous`, at the tolerance. Its cost is a few factorisations the size of the
-  diagnostics' own: little on small sketches, up to about twenty times the solve on a 200-entity profile
-  (sketching/docs/diagnostics.md, "Another answer near").
+- **Another answer near: `SketchSolveOptions.OtherAnswerWithin`** (Swarf's request 24; decisions 12807 to 12809). Set
+  to a distance in millimetres, a success says nothing more only where it is proved that no other answer lies within it
+  (from a bound on the equations' curvature over the whole distance and a count of J·Jᵀ's eigenvalues under it); else it
+  carries the warning `sketching.other-answer-near` (`SketchCodes.OtherAnswerNear`): another answer lies within it, found
+  or estimated; or one can't be ruled out, with the one found or estimated further away; or it can't be judged (a point
+  on a spline, an ellipse, a length the distance could bring to zero). Its ids are the constraints that only just tell
+  the answers apart and the entities that would move; its values `within`, and where there is one, `apart` and `found`
+  (`SketchValues.Found`, new). 0, the default, checks nothing: nothing is then said of other answers but
+  `sketching.ambiguous`, at the tolerance. Long flexible chains and profiles (50 entities and more) can't be proved clear
+  and are warned. Its cost is two factorisations the size of the diagnostics' own: a few tens of per cent to a few times
+  the solve, about eight times on a 200-entity profile with every side equal to the first (sketching/docs/diagnostics.md,
+  "Another answer near").
+- **A turn that is a whole number of turns is refused** (`Rotated` with k·θ ≡ 0 mod 360°, as k = 0; decision 12810).

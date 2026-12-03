@@ -96,14 +96,71 @@ public class OtherAnswerTests
     }
 
     [Fact]
-    public void A_sketch_with_features_shorter_than_four_times_the_distance_can_t_be_judged()
+    public void A_length_the_distance_could_bring_to_zero_can_t_be_judged()
     {
-        // A hole of radius 3 on the same edge, asked about 2 mm: its lengths (5 mm) are under four times that
-        var result = Solve(Hole(6, 1), 2);
-        var issue = Assert.Single(result.Value.Issues);
+        // The hole's centre 6 mm from the edge's start, asked about 6.5 mm: the distance row divides by a length that could
+        // reach zero within it, so its curvature there has no bound
+        var issue = Assert.Single(Solve(Hole(6, 1), 6.5).Value.Issues);
         Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
         Assert.Contains("can't be judged", issue.Message);
+        Assert.Equal(["d1"], issue.Ids.AsEnumerable());
         Assert.False(issue.TryGetValue(SketchValues.Apart, out _));
+    }
+
+    [Fact]
+    public void The_curvature_is_bounded_over_the_whole_distance_not_at_the_answer()
+    {
+        // 5.5 mm from the edge's start, asked about 2.5 mm: the least singular value, 0.3015, is more than the distance row's
+        // curvature at the answer allows (2.5/(2·5.5) = 0.227) but not what it may reach within 2.5 mm (2.5/(2·3) = 0.417).
+        // So nothing is ruled out; the one other answer, 4.583 mm away, is found and said as only that
+        var issue = Assert.Single(Solve(Hole(5.5, 2), 2.5).Value.Issues);
+        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        Assert.True(issue.TryGetValue(SketchValues.Apart, out double apart));
+        Near(2 * Math.Sqrt(5.5 * 5.5 - 25), apart, 1e-6);
+        Assert.True(issue.TryGetValue(SketchValues.Found, out double found));
+        Assert.Equal(1, found);
+        Assert.Contains("found one other answer", issue.Message);
+        Assert.Contains("there may be others", issue.Message);
+
+        // And at 2 mm the bound over the ball (2/(2·3.5) = 0.286) is under it: none within
+        Assert.Empty(Solve(Hole(5.5, 2), 2).Value.Issues);
+    }
+
+    [Fact]
+    public void With_freedoms_the_bound_is_twice_as_strict()
+    {
+        // The radius free: one freedom. 5.00001 mm from the start (answers 0.02 apart), asked about 0.01: with no freedoms
+        // the least singular value 0.001414 passes L·d/2 = 0.0010, but with freedoms it must pass L·d = 0.0020
+        Assert.Empty(Solve(Hole(5.00001, 1), 0.01).Value.Issues);
+        var free = Solve(Hole(5.00001, 1).Remove("r"), 0.01).Value;
+        Assert.Equal(1, free.DegreesOfFreedom);
+        Assert.Contains(free.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+    }
+
+    [Fact]
+    public void A_point_on_a_spline_or_an_ellipse_can_t_be_judged()
+    {
+        var spline = Solve(new ConstrainedSketch().Spline("s", [new(0, 0), new(5, 5), new(10, 0), new(15, 5)]).Fix("fs", "s")
+            .Point("p", new(7, 2.6)).On("on", "p", "s").HorizontalDistance("h", "s.start", "p", 7), 0.01);
+        var issue = Assert.Single(spline.Value.Issues);
+        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        Assert.Contains("spline", issue.Message);
+        Assert.Contains("on", issue.Ids);
+
+        var ellipse = Solve(new ConstrainedSketch().Ellipse("e", new(0, 0), new(5, 0), 3).Fix("fe", "e")
+            .Point("p", new(3, 2.3)).On("on", "p", "e").HorizontalDistance("h", "e.center", "p", 3), 0.01);
+        Assert.Contains(ellipse.Diagnostics, i => i.Code == SketchCodes.OtherAnswerNear && i.Message.Contains("ellipse"));
+    }
+
+    [Fact]
+    public void A_factor_that_grows_too_much_is_no_factor()
+    {
+        // J·Jᵀ − 1·I = [[1e-10, 1], [1, 1]] (rows (√(1 + 1e-10), 0) and (1, 1)): unpivoted, its first pivot is 1e-10 and
+        // its factor grows to 1e10, whose signs can't be read, so it rules nothing out
+        int[][] variables = [[0, 1], [0, 1]];
+        double[][] values = [[Math.Sqrt(1 + 1e-10), 0], [1, 1]];
+        Assert.Null(Diagnostics.GramFactor.Factor(2, variables, values, 1, false, out _));
+        Assert.NotNull(Diagnostics.GramFactor.Factor(2, variables, values, 0, false, out _));
     }
 
     [Fact]
@@ -148,16 +205,18 @@ public class OtherAnswerTests
     }
 
     [Fact]
-    public void The_timing_sketches_have_no_near_answers()
+    public void The_small_timing_sketches_have_no_near_answers_and_the_large_flexible_ones_are_not_ruled_out()
     {
         foreach (string family in TimingSketches.Families)
         {
-            foreach (int size in new[] { 10, 50 })
-            {
-                var result = Solve(TimingSketches.Make(family, size), 0.01);
-                Assert.True(result.IsSuccess, family + size);
-                Assert.DoesNotContain(result.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
-            }
+            var result = Solve(TimingSketches.Make(family, 10), 0.01);
+            Assert.True(result.IsSuccess, family);
+            Assert.DoesNotContain(result.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
         }
+
+        // A chain of 50 lines has a least singular value of 0.0011 where 0.0034 is needed: its weak direction barely bends
+        // its equations, but that isn't proved, so it is said
+        var chain = Solve(TimingSketches.Make("chain", 50), 0.01);
+        Assert.Contains(chain.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear && i.Message.Contains("can't rule out"));
     }
 }

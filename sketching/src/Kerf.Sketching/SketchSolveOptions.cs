@@ -38,12 +38,14 @@ public sealed record SketchSolveOptions
 
     /// <summary>
     /// A distance, in millimetres, within which another answer of the sketch is warned of (Swarf's request 24): where the
-    /// solve can't rule out a second solution of the sketch's equations within it (the distance between the two answers'
-    /// coordinates), a success carries <c>sketching.other-answer-near</c>, with how far the other answer is where that can be
-    /// estimated, or says it can't be judged. Judged to second order, from the equations' curvature at the solution
-    /// (sketching/docs/diagnostics.md, "Another answer near"); it costs a few factorisations the size of the diagnostics'
-    /// own: little on small sketches, up to about twenty times the solve on a large profile with many weak directions. 0, the default, checks nothing: nothing is then said of other answers but
-    /// <c>sketching.ambiguous</c>, at the tolerance. Ignored where <see cref="Diagnose"/> is false and on a failure.
+    /// solve can't prove that no second solution of the sketch's equations lies within it (the distance between the two
+    /// answers' coordinates), a success carries <c>sketching.other-answer-near</c>, with how far another answer is where
+    /// that can be estimated, or says it can't be judged (a point on a spline, an ellipse, a length the distance could bring
+    /// to zero). "None within" is said only where it is proved, from a bound on the equations' curvature over the whole
+    /// distance and a count of the singular values under it (sketching/docs/diagnostics.md, "Another answer near"). It
+    /// costs two factorisations the size of the diagnostics' own, and on a warning a solve more. 0, the default, checks
+    /// nothing: nothing is then said of other answers but <c>sketching.ambiguous</c>, at the tolerance. Ignored where
+    /// <see cref="Diagnose"/> is false and on a failure.
     /// </summary>
     public double OtherAnswerWithin { get; init; }
 }

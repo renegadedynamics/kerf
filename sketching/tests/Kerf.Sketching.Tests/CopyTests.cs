@@ -143,7 +143,7 @@ public class CopyTests
     [MemberData(nameof(Kinds))]
     public void A_turned_copy_of_each_kind_adds_no_freedom_and_lies_where_it_should(string kind)
     {
-        foreach (var (degrees, k) in new[] { (90.0, 1), (30.0, 2), (45.0, -1), (-90.0, 3), (360.0, 1) })
+        foreach (var (degrees, k) in new[] { (90.0, 1), (30.0, 2), (45.0, -1), (-90.0, 3), (400.0, 1) })
         {
             var alone = Draw(new ConstrainedSketch().Point("o", new(-2, -1)).Fix("fo", "o"), kind, "a", 0, 0);
             var (cos, sin) = (Math.Cos(degrees * k * Math.PI / 180), Math.Sin(degrees * k * Math.PI / 180));
@@ -333,6 +333,22 @@ public class CopyTests
     }
 
     [Fact]
+    public void The_search_for_a_conflict_counts_an_offset_past_the_centre_as_failing()
+    {
+        // An arc of radius 3, its copy offset 4 inwards and dimensioned 2
+        var result = new ConstrainedSketch().Point("o", new(0, 0)).Fix("fo", "o").Arc("a", new(0, 0), new(3, 0), new(0, 3))
+            .Coincident("k", "a.center", "o").Radius("r", "a", 3).Arc("c", new(0, 0), new(1, 0), new(0, 1)).Offset("off", "c", "a", 4)
+            .Radius("rc", "c", 2).Solve();
+        // Not converged (a copy of radius 2 can't be 4 in from a radius of 3). The search counts a subset whose offset passes
+        // its centre as failing, judged by the subset's own offsets: the offset alone, solved from the drawing (radius 3),
+        // passes the centre, so it is the fewest the solver can't meet, though a radius over 4 would hold it
+        Assert.False(result.IsSuccess);
+        Assert.Equal(SketchCodes.NotConverged, result.Error!.Code);
+        var suspected = Assert.Single(result.Diagnostics, i => i.Code == SketchCodes.SuspectedConflict);
+        Assert.Equal(["off"], suspected.Ids.AsEnumerable());
+    }
+
+    [Fact]
     public void A_drag_shrinking_an_arc_past_its_offset_fails_rather_than_turning_the_copy_inside_out()
     {
         var sketch = new ConstrainedSketch().Point("o", new(0, 0)).Fix("fo", "o").Arc("a", new(0, 0), new(5, 0), new(0, 5))
@@ -470,6 +486,9 @@ public class CopyTests
         Assert.Contains("a line", Assert.Throws<ArgumentException>(() => s.Translated("t", "b", "a", "a", 1)).Message);
         Assert.Throws<ArgumentException>(() => s.Rotated("r", "b", "a", "l", 90, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", double.NaN, 1));
+        Assert.Contains("whole number of turns", Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", 360, 1)).Message);
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", 120, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", 90, 1).WithValue("r", -360));
         Assert.Contains("neither", Assert.Throws<ArgumentException>(() => s.Offset("o", "e2", "e1", 1)).Message);
         Assert.Throws<ArgumentException>(() => s.Offset("o", "q", "p", 1));
         Assert.Contains("no ends", Assert.Throws<ArgumentException>(() => s.Offset("o", "b", "a", 1, SketchOffsetEnds.BothMeet)).Message);
