@@ -152,6 +152,13 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
                 yield return ($"offset extrusion of {curveName}", () => new OffsetSurface(ext(), 0.2));
             }
         }
+        // An offset of a trimmed curve: its range the trim's, though it is evaluated on past it, a wrapper the other kinds
+        // don't nest this way round
+        foreach (var (name, make) in Curves.Where(c => c.Name is "circle" or "spline"))
+        {
+            yield return ($"revolution of offset trimmed {name}", () => new RevolutionSurface(new OffsetCurve3D(TrimOf(make()), 0.5, InPlane), AxisZ));
+            yield return ($"extrusion of offset trimmed {name}", () => new ExtrusionSurface(new OffsetCurve3D(TrimOf(make()), 0.5, InPlane), new Direction3D(0, 0.3, 1)));
+        }
     }
 
     /// <summary>Every case: each kind's faces, then the special cases.</summary>
