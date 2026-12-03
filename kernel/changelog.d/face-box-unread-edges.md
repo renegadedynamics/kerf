@@ -12,7 +12,11 @@
   the face. The offset size check accepts such a face only where its box is an enclosure by its kind (a ruled surface,
   an untrimmed sphere, torus or offset sphere) and refuses it otherwise, and the ray classification proof gives way to
   its general path on any such face. **What a caller sees:** larger boxes for these faces only, as far as they were
-  short, or the whole space; valid shapes' boxes are unchanged.
+  short, or the whole space.
+- **A revolution's or extrusion's box reaches past its curve's trim** (decision 12602). It clamped its range to a trimmed
+  meridian's or section's trim, as OCCT does, though the surface runs on past it, so a face whose pcurves overshoot the
+  trim (as STEP files' often do) had a box cut short there. It now boxes the curve beneath the trim; a range within the
+  trim is boxed as before.
 - **A torus face's optimal box holds it far from zero** (decision 12602). Over angles more than a turn from zero it
   drifted as the loose boxes did before decision 12601 (0.39 short over u in [1e12, 1e12 + 0.5]); its range is now
   moved into a turn by the same rule, widened by the error that may make. A range given high to low, which gave the
