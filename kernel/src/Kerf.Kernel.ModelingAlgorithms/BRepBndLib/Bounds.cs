@@ -61,8 +61,10 @@ internal static partial class Bounds
             {
                 if (gs is not null)
                 {
-                    // Kerf (decision 12701): a box query returns a box. A surface that can't be evaluated somewhere over the face
-                    // (an offset where its normal isn't defined) is bounded by nothing finite that is proved: the whole space
+                    // Kerf (decision 12701): a box query returns a box. A surface that can't be evaluated where the face's box
+                    // reads it (an offset where its normal isn't defined) is bounded by nothing finite that is proved: this face
+                    // by the whole space, said (BoxFallbacks). Only an undefined value or derivative is caught: any other failure
+                    // is a fault, and throws
                     try
                     {
                         bs ??= new FaceSurfaceAdaptor();
@@ -118,8 +120,9 @@ internal static partial class Bounds
                             }
                         }
                     }
-                    catch (global::Kerf.Engine.Foundation.DomainErrorException)
+                    catch (Exception e) when (IsUndefined(e))
                     {
+                        BoxFallbacks.Report("an offset whose normal isn't defined where read");
                         b.SetWhole();
                     }
                 }
@@ -306,7 +309,7 @@ internal static partial class Bounds
                             {
                                 AddBoundaryOptimal(f, bs, bc, useShapeTolerance, b, Reading.CurvesAsOcct, ref locBox);
                             }
-                            catch (global::Kerf.Engine.Foundation.DomainErrorException)
+                            catch (Exception e) when (IsUndefined(e))
                             {
                                 locBox = LooseOrWhole(f);
                             }
@@ -340,7 +343,7 @@ internal static partial class Bounds
             {
                 cuts += AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance) ? 1 : 0;
             }
-            catch (global::Kerf.Engine.Foundation.DomainErrorException)
+            catch (Exception e) when (IsUndefined(e))
             {
                 Join(LooseOrWhole(f), ref b);
             }
@@ -434,6 +437,14 @@ internal static partial class Bounds
     /// </summary>
     private static bool AddCurvedFaceOptimal(Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, ref Box b, bool useShapeTolerance)
     {
+        // Kerf (decision 12701): an offset of a turned line or a cone whose apex isn't proved off the face can't be evaluated
+        // there, its normal undefined: decided before any search (which ran seconds into the apex before failing), the face
+        // takes its loose box, said
+        if (ApexMayBeIn(f))
+        {
+            Join(LooseOrWhole(f), ref b);
+            return false;
+        }
         bool cut = false;
         bs.Initialize(f, false);
         double tol = useShapeTolerance ? Tool.Tolerance(f) : 0.0;
@@ -503,15 +514,22 @@ internal static partial class Bounds
     }
 
     // Kerf (decision 12701): a box query returns a box. Where a face's surface can't be evaluated at a point the search or a
-    // boundary reading asks (an offset where its normal isn't defined: a turned line's apex, a section's cusp), the face's
+    // boundary reading asks (an offset where its normal isn't defined: a turned line's apex, a section's cusp), this face's
     // optimal box is its loose box, which reads the surface's kind and not its points (an offset's basis grown by the
-    // distance), so holds it; and where that can't be had either, the whole space
+    // distance), so holds it; and where that can't be had either, the whole space. Either is said (BoxFallbacks)
     private static Box LooseOrWhole(in Face f)
     {
+        BoxFallbacks.Report("an offset whose normal isn't defined where read");
         Box loose = new();
         Add(f, ref loose, false);
         return loose;
     }
+
+    // An undefined value or derivative of a curve or surface: a point where an offset's normal isn't defined. Any other
+    // exception from a box is a fault, not a geometry a box can stand back from
+    private static bool IsUndefined(Exception e) =>
+        e is global::Kerf.Engine.Geometry.Objects.UndefinedValue3DException or global::Kerf.Engine.Geometry.Objects.UndefinedDerivative3DException
+            or global::Kerf.Engine.Geometry.Objects.UndefinedValue2DException or global::Kerf.Engine.Geometry.Objects.UndefinedDerivative2DException;
 
     private static void Join(in Box box, ref Box b)
     {
@@ -705,9 +723,8 @@ internal static partial class Bounds
     // radius 10, at a tolerance of 1e-7) leaves the box short by as much. Where the surface is ruled by straight lines along
     // one parameter (EdgesBound, which then takes no offset turned line meeting its axis), a coordinate is monotone along each ruling, so its extreme over any region
     // lies on the region's boundary: the other pcurves' images, held by the surface over the range they reach, and the
-    // unread edges, within their tolerance of their 3D curves (an offset cone is evaluated as the cone it is, ruled across
-    // its apex too). Any other surface, and an offset of a turned line, whose normal turns over where the line crosses the
-    // axis, so that it isn't ruled there, is taken over the range that holds the face (BrepTools.UnreadUVBounds: its whole range
+    // unread edges, within their tolerance of their 3D curves. Any other surface, and an offset of a turned line or a cone,
+    // whose normal turns over at the apex, so that it isn't ruled there (and, the face's reach unknown, the apex may be in it), is taken over the range that holds the face (BrepTools.UnreadUVBounds: its whole range
     // through every trim, and on a spline continued past its knots the unread edges projected on it), with the pcurves'
     // reach past a sphere's poles; where that range is unknown, the whole space. Both hold every edge's 3D curve too
     private static void AddUnreadFace(in Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, ref Box b)
@@ -843,14 +860,14 @@ internal static partial class Bounds
     /// constant along each ruling).
     /// </summary>
     /// <remarks>
-    /// An offset of a plane, cylinder or cone is one of the same kind (an offset cone is evaluated as the cone it is, across
-    /// its apex too). An offset of an extrusion moves each ruling by the section's normal, constant along it, so each stays a
+    /// An offset of a plane or cylinder is one of the same kind. An offset of an extrusion moves each ruling by the section's normal, constant along it, so each stays a
     /// whole line: where the section has a cusp, or runs along the extrusion, the normal turns over and the offset is torn
     /// across the rulings, two pieces side by side, but no ruling is broken, so the extreme over the face still lies on its
     /// boundary, whose pcurves' images are read on both sides of the tear. An offset of a turned line meeting the axis is an
     /// offset cone torn along its rulings at the apex, each ruling broken in two moved opposite ways, so an extreme may lie
     /// on the tear inside the face: it is taken only where the face's pcurves are proved to stay off the apex's parameter (a
-    /// face with an edge it can't read has no such proof); where the line is parallel to the axis it is a cylinder; where it
+    /// face with an edge it can't read has no such proof), and an offset cone the same way, a cone being a turned line (its
+    /// offset has no equivalent cone across the apex, and is torn there alike: one predicate, ApexOf, reads both); where the line is parallel to the axis it is a cylinder; where it
     /// is skew to the axis the surface is a hyperboloid, ruled but not developable, whose offset isn't ruled at all. Two
     /// predicates (one for valid faces, one for faces with an edge they can't read) disagreed on the offset turned line; they
     /// are one now.
@@ -890,14 +907,11 @@ internal static partial class Bounds
                     }
                     break;
                 }
-                return basis switch
+                if (TurnedLine(basis, out Axis3D line, out Axis3D axis))
                 {
-                    PlaneSurface or CylindricalSurface or ConicalSurface => true,
-                    ExtrusionSurface => true,
-                    RevolutionSurface revolution when Untrimmed(revolution.BasisCurve) is LineCurve3D line
-                        => TurnedLineOffsetRuled(line.Position, revolution.Axis, f, faceKnown),
-                    _ => false,
-                };
+                    return ApexOf(line, axis, f, faceKnown) is Apex.None or Apex.Off;
+                }
+                return basis is PlaneSurface or CylindricalSurface or ExtrusionSurface;
             }
             default:
                 return false;
@@ -922,11 +936,49 @@ internal static partial class Bounds
         return c;
     }
 
-    // Whether the offset of a turned line is ruled over the face: the line parallel to the axis (a cylinder); or meeting it
-    // (an offset cone, two pieces across the apex) with the face's pcurves proved to stay off the apex's parameter by a
-    // margin. A line skew to the axis turns into a hyperboloid, whose offset isn't ruled. Coplanarity is read to rounding: a
-    // line skew by less is taken as meeting the axis, at the point nearest it
-    private static bool TurnedLineOffsetRuled(in Axis3D line, in Axis3D axis, in Face f, bool faceKnown)
+    // A turned line, as a surface of revolution of a line or a cone (whose generator is the line through its reference circle
+    // at its semi-angle, its parameter the cone's v), and the axis it turns about
+    private static bool TurnedLine(Surface s, out Axis3D line, out Axis3D axis)
+    {
+        switch (s)
+        {
+            case RevolutionSurface revolution when Untrimmed(revolution.BasisCurve) is LineCurve3D turned:
+                (line, axis) = (turned.Position, revolution.Axis);
+                return true;
+            case ConicalSurface cone:
+            {
+                CoordinateSystem frame = cone.Position;
+                Vector3D x = new(frame.XDirection), z = new(frame.Direction);
+                Vector3D along = x * Math.Sin(cone.SemiAngle) + z * Math.Cos(cone.SemiAngle);
+                line = new Axis3D(frame.Location.Translated(x * cone.RefRadius), new Direction3D(along.X, along.Y, along.Z));
+                axis = frame.Axis;
+                return true;
+            }
+            default:
+                (line, axis) = (default, default);
+                return false;
+        }
+    }
+
+    private enum Apex
+    {
+        // The line never meets the axis (parallel to it: a cylinder)
+        None,
+        // It meets the axis, and the face's pcurves are proved to stay off that parameter
+        Off,
+        // It meets the axis, and the face may reach the apex (or its reach isn't proved)
+        Maybe,
+        // It is skew to the axis: a hyperboloid
+        Skew,
+    }
+
+    // Where a turned line's apex lies against the face (decision 12701). The offset of a turned line meeting its axis (an
+    // offset cone, evaluated so whether or not it has an equivalent cone) is two pieces moved opposite ways across the apex,
+    // its normal undefined there: ruled only where the face's pcurves are proved to stay off the apex's parameter, by a
+    // margin, and evaluable there too. A line parallel to the axis turns into a cylinder; one skew to it into a hyperboloid,
+    // whose offset isn't ruled. Coplanarity is read to rounding: a line skew by less is taken as meeting the axis, at the point
+    // nearest it. One reading, for the ruled predicate and for whether the face can be evaluated at all
+    private static Apex ApexOf(in Axis3D line, in Axis3D axis, in Face f, bool faceKnown)
     {
         Vector3D d = new(line.Direction), a = new(axis.Direction), w = new(axis.Location, line.Location);
         Vector3D n = d.Crossed(a);
@@ -934,21 +986,38 @@ internal static partial class Bounds
         if (n.Magnitude <= 1e-12)
         {
             // Parallel: a cylinder, unless the line is the axis itself
-            return w.Crossed(a).Magnitude > 1e-9 * scale;
+            return w.Crossed(a).Magnitude > 1e-9 * scale ? Apex.None : Apex.Maybe;
         }
         if (Math.Abs(w.Dot(n)) > 1e-12 * scale * n.Magnitude)
         {
-            return false;
+            return Apex.Skew;
         }
         if (!faceKnown || BrepTools.HasUnreadEdge(f) || !ProvedReach(f, out _, out _, out double v1, out double v2))
         {
-            return false;
+            return Apex.Maybe;
         }
         // The line's parameter nearest the axis: where w + t·d is closest to the axis line
         double dd = d.Dot(d), da = d.Dot(a), wd = w.Dot(d), wa = w.Dot(a);
         double t0 = (da * wa - wd) / (dd - da * da);
         double margin = 1e-6 * Math.Max(1, Math.Max(Math.Abs(v1), Math.Abs(v2)));
-        return t0 < v1 - margin || t0 > v2 + margin;
+        return t0 < v1 - margin || t0 > v2 + margin ? Apex.Off : Apex.Maybe;
+    }
+
+    // Whether the face lies on an offset of a turned line or a cone whose apex it may reach, where the offset can't be
+    // evaluated (its normal undefined)
+    private static bool ApexMayBeIn(in Face f)
+    {
+        Surface? s = Tool.Surface(f, out _);
+        if (s is null || Untrimmed(s) is not OffsetSurface offset)
+        {
+            return false;
+        }
+        Surface basis = Untrimmed(offset.BasisSurface);
+        while (basis is OffsetSurface inner)
+        {
+            basis = Untrimmed(inner.BasisSurface);
+        }
+        return TurnedLine(basis, out Axis3D line, out Axis3D axis) && ApexOf(line, axis, f, faceKnown: true) == Apex.Maybe;
     }
 
     // The range the face's pcurves reach, where every pcurve's box is proved (a line, conic, Bézier or B-spline pcurve)
@@ -1314,8 +1383,18 @@ internal static partial class Bounds
         double offset = 0;
         if (s is OffsetSurface o)
         {
-            offset = o.Offset;
-            s = Untrimmed(o.BasisSurface);
+            // An offset of a sphere or torus is the sphere or torus it is equivalent to: its radius from the one rule the
+            // offset's own evaluation reads (R + d, or R − d where the frame is indirect: a reversed or mirrored one), never
+            // a second copy of it. Any other offset is its basis moved along the basis's own normal, as the core bounds it
+            if (o.Surface() is { } equivalent && Untrimmed(equivalent) is SphericalSurface or ToroidalSurface)
+            {
+                s = Untrimmed(equivalent);
+            }
+            else
+            {
+                offset = o.Offset;
+                s = Untrimmed(o.BasisSurface);
+            }
         }
         switch (s)
         {
@@ -1330,8 +1409,8 @@ internal static partial class Bounds
                     {
                         int k = side % 3, sign = side < 3 ? -1 : 1;
                         proved[side] = s is SphericalSurface sphere
-                            ? SphereCutProved(sphere, sphere.Radius + offset, r, k, sign, bounds[side])
-                            : TorusCutProved((ToroidalSurface)s, ((ToroidalSurface)s).MinorRadius + offset, r, k, sign, bounds[side]);
+                            ? SphereCutProved(sphere, sphere.Radius, r, k, sign, bounds[side])
+                            : TorusCutProved((ToroidalSurface)s, ((ToroidalSurface)s).MinorRadius, r, k, sign, bounds[side]);
                     }
                 }
                 return proved;
@@ -1387,6 +1466,9 @@ internal static partial class Bounds
         double rho = Math.Sqrt(a * a + b * b);
         if (rho <= 1e-12)
         {
+            // e_k is the torus's axis: the coordinate, r sin v c about the centre, doesn't depend on u, so its critical
+            // points are the whole circles v = ±π/2 (the tube's top and bottom), checked at any u; the range may hold them
+            // anywhere along u, so only v is tested
             foreach (double v in new[] { Math.PI / 2, -Math.PI / 2 })
             {
                 if (!Harmless(Value(0, v), bound, sign, scale) && InRange(r.U1, v, r, 0, Math.PI * 2))

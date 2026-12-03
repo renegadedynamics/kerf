@@ -578,31 +578,35 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// A slit (an edge met both ways round with its one pcurve, away from the period's bound) is valid, and is read: a cylinder
-    /// face over u in [0.5, 2.5] cut by a slit along u = 1.5 from its bottom halfway up.
+    /// face over u in [0.5, 2.5] cut by a slit along u = 1.5 from its bottom halfway up; and one reaching further than a period,
+    /// over u in [0, 2π + 1], cut by a slit along u = 0.5, which lies within a period of the span's end but whose span isn't a
+    /// period, so it has no seam there (decision 12701's one seam tolerance).
     /// </summary>
-    [Fact]
-    public void A_slit_is_read()
+    [Theory]
+    [InlineData(0.5, 1.5, 2.5)]
+    [InlineData(0.0, 0.5, 2 * Math.PI + 1)]
+    public void A_slit_is_read(double from, double at, double to)
     {
         var cylinder = new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5);
         var builder = new BrepBuilder();
         Face face = new();
         builder.MakeFace(ref face, cylinder, 1e-7);
         Vertex V(double u, double v) => TestShapes.Vertex(cylinder.Value(u, v));
-        Vertex a = V(0.5, 0), m = V(1.5, 0), b = V(2.5, 0), c = V(2.5, 6), d = V(0.5, 6), tip = V(1.5, 3);
-        Edge Along(double v, double u1, double u2, Vertex from, Vertex to)
+        Vertex a = V(from, 0), m = V(at, 0), b = V(to, 0), c = V(to, 6), d = V(from, 6), tip = V(at, 3);
+        Edge Along(double v, double u1, double u2, Vertex start, Vertex end)
         {
-            Edge e = TestShapes.Edge(cylinder.VIso(v), u1, u2, from, to);
+            Edge e = TestShapes.Edge(cylinder.VIso(v), u1, u2, start, end);
             builder.UpdateEdge(e, new LineCurve2D(new Point2D(0, v), new Direction2D(1, 0)), face, 1e-7);
             return e;
         }
-        Edge Up(double u, double v1, double v2, Vertex from, Vertex to)
+        Edge Up(double u, double v1, double v2, Vertex start, Vertex end)
         {
-            Edge e = TestShapes.Edge(cylinder.UIso(u), v1, v2, from, to);
+            Edge e = TestShapes.Edge(cylinder.UIso(u), v1, v2, start, end);
             builder.UpdateEdge(e, new LineCurve2D(new Point2D(u, 0), new Direction2D(0, 1)), face, 1e-7);
             return e;
         }
-        Edge left = Along(0, 0.5, 1.5, a, m), right = Along(0, 1.5, 2.5, m, b), side = Up(2.5, 0, 6, b, c), top = Along(6, 0.5, 2.5, d, c);
-        Edge back = Up(0.5, 0, 6, a, d), slit = Up(1.5, 0, 3, m, tip);
+        Edge left = Along(0, from, at, a, m), right = Along(0, at, to, m, b), side = Up(to, 0, 6, b, c), top = Along(6, from, to, d, c);
+        Edge back = Up(from, 0, 6, a, d), slit = Up(at, 0, 3, m, tip);
         Wire wire = new();
         builder.MakeWire(ref wire);
         foreach (Edge e in new[] { left, slit, slit.Reversed(), right, side, top.Reversed(), back.Reversed() })
@@ -635,8 +639,8 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     /// spline's too), so its extreme over any region lies on the region's boundary, which the edges are. Every kind of
     /// surface is tried, cones and a turned line across their apex among them, and wherever the predicate takes one (for any
     /// face of it), its points three apart along one direction must be in line everywhere: so a kind taken without being
-    /// ruled fails here. Offsets of those are tried too: an offset cone is evaluated as the cone it is, ruled across its apex
-    /// as well; an offset of a turned line meeting its axis is two pieces moved opposite ways across the apex, breaking its
+    /// ruled fails here. Offsets of those are tried too: an offset cone, a turned line meeting its axis, is taken only for a
+    /// face proved off its apex (decision 12701), so not here, where no face is given; an offset of a turned line meeting its axis is two pieces moved opposite ways across the apex, breaking its
     /// rulings, and an offset of a turned skew line (a hyperboloid) isn't ruled at all: neither is taken, and each is shown
     /// not ruled. An offset of an extrusion whose section has a cusp or runs along the extrusion is torn across its rulings,
     /// each still a whole line: it is taken, and shown ruled and torn.
