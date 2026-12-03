@@ -688,6 +688,121 @@ public class ProvedBoundsTests(ITestOutputHelper output)
             return fu * fu + fv * fv < r * r * (1 - 1e-12) ? RegionAnswer.In : RegionAnswer.Undecided;
         }
     }
+
+    /// <summary>
+    /// Decision 12701's query: no interior critical point (nor crease) of a coordinate beyond a bound. Proved true only where
+    /// none is: every interior local extreme of a dense grid lies within the bound wherever the query says so (open and
+    /// periodic, plain and rational, with a crease, an offset both ways), and false just inside a peak, true just past it, on a
+    /// Bézier bump whose peak is known.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, 1, 0.0)]
+    [InlineData(false, true, 1, 0.0)]
+    [InlineData(true, false, 1, 0.0)]
+    [InlineData(true, true, 1, 0.0)]
+    [InlineData(false, false, 3, 0.0)]
+    [InlineData(true, false, 1, 0.05)]
+    [InlineData(false, false, 1, -0.05)]
+    public void No_interior_extreme_beyond_a_bound_is_said_only_where_there_is_none(bool periodic, bool rational, int multiplicity, double offset)
+    {
+        int said = 0, cases = 0;
+        for (int seed = 0; seed < 6; seed++)
+        {
+            BSplineSurface s = Surface(300 + seed, periodic, 3, multiplicity, 2, rational);
+            Surface evaluated = offset == 0 ? s : new OffsetSurface(s, offset);
+            double u1 = periodic ? 0.4 : 0.3, u2 = periodic ? 3.4 : 2.7, v1 = 0.2, v2 = 1.3;
+            const int n = 200;
+            var grid = new double[n + 1, n + 1, 3];
+            for (int i = 0; i <= n; i++)
+            {
+                for (int j = 0; j <= n; j++)
+                {
+                    Point3D p = evaluated.Value(u1 + (u2 - u1) * i / n, v1 + (v2 - v1) * j / n);
+                    (grid[i, j, 0], grid[i, j, 1], grid[i, j, 2]) = (p.X, p.Y, p.Z);
+                }
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    // The grid's interior local extremes beyond everything else around them
+                    double best = double.NegativeInfinity, lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+                    for (int i = 0; i <= n; i++)
+                    {
+                        for (int j = 0; j <= n; j++)
+                        {
+                            double c = sign * grid[i, j, k];
+                            (lo, hi) = (Math.Min(lo, c), Math.Max(hi, c));
+                            if (i == 0 || j == 0 || i == n || j == n)
+                            {
+                                continue;
+                            }
+                            bool extreme = true;
+                            for (int a = -1; a <= 1 && extreme; a++)
+                            {
+                                for (int b = -1; b <= 1 && extreme; b++)
+                                {
+                                    extreme = (a == 0 && b == 0) || c > sign * grid[i + a, j + b, k];
+                                }
+                            }
+                            if (extreme)
+                            {
+                                best = Math.Max(best, c);
+                            }
+                        }
+                    }
+                    foreach (double fraction in new[] { 0.0, 0.5, 0.9, 1.01 })
+                    {
+                        double bound = sign * (lo + fraction * (hi - lo));
+                        cases++;
+                        if (ProvedBounds.NoInteriorExtremeBeyond(s, u1, u2, v1, v2, k, sign, bound, offset))
+                        {
+                            said++;
+                            Assert.True(best <= sign * bound + 1e-9, $"seed {seed}, coordinate {k}, sign {sign}: said none beyond {bound}, but one is at {sign * best}");
+                        }
+                    }
+                }
+            }
+        }
+        output.WriteLine($"periodic {periodic}, rational {rational}, multiplicity {multiplicity}, offset {offset}: {said} of {cases} said");
+        Assert.True(said > 0, "nothing was ever proved");
+    }
+
+    // A Bézier bump, its peak in z at (1/2, 1/2): the query is false just inside the peak and true just past it
+    [Fact]
+    public void A_bumps_peak_is_found_by_the_query()
+    {
+        var poles = new Point3D[9];
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                poles[i * 3 + j] = new Point3D(i, j, i == 1 && j == 1 ? 4 : 0);
+            }
+        }
+        var bump = new BezierSurface(new Grid<Point3D>(poles, 3, 3));
+        double peak = bump.Value(0.5, 0.5).Z;
+        Assert.False(ProvedBounds.NoInteriorExtremeBeyond(bump, 0, 1, 0, 1, 2, 1, peak - 1e-6));
+        Assert.True(ProvedBounds.NoInteriorExtremeBeyond(bump, 0, 1, 0, 1, 2, 1, peak + 1e-6));
+        // Off the peak's parameters, and off the rows where the bump is flat, it has no interior extreme at all
+        Assert.True(ProvedBounds.NoInteriorExtremeBeyond(bump, 0.6, 1, 0.1, 0.9, 2, 1, double.MinValue / 2));
+    }
+
+    // A tent of four bilinear pieces, its peak where its two creases cross (u = v = 1): every piece and every crease row about
+    // the peak is one-signed, so only the pieces' corners see it. The query is false just under the peak, true just over it
+    [Fact]
+    public void A_peak_where_creases_cross_is_found_by_the_query()
+    {
+        var poles = new Point3D[9];
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                poles[i * 3 + j] = new Point3D(i, j, -Math.Abs(i - 1) - Math.Abs(j - 1));
+            }
+        }
+        var tent = new BSplineSurface(new Grid<Point3D>(poles, 3, 3), [0, 1, 2], [0, 1, 2], [2, 1, 2], [2, 1, 2], 1, 1);
+        Assert.False(ProvedBounds.NoInteriorExtremeBeyond(tent, 0, 2, 0, 2, 2, 1, -1e-6));
+        Assert.True(ProvedBounds.NoInteriorExtremeBeyond(tent, 0, 2, 0, 2, 2, 1, 1e-6));
+    }
 }
-
-

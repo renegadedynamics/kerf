@@ -63,9 +63,6 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
     /// </summary>
     internal static readonly HashSet<string> KnownShort = new(StringComparer.Ordinal)
     {
-        "item 1: offset bspline cut: optimal",
-        "offset revolution of hyperbola, inside: optimal",
-        "offset revolution of offset hyperbola, inside: optimal",
     };
 
     private static readonly CoordinateSystem Frame = new(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));

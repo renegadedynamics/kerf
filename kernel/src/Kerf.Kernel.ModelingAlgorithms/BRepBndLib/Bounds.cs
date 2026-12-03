@@ -3,10 +3,9 @@
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1993-1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using Kerf.Engine.Extrema;
 using Kerf.Engine.Geometry;
-using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Geometry.Bounds.Computation;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -17,7 +16,6 @@ using Kerf.Topology;
 using static Kerf.Geometry.CurveKind;
 using static Kerf.Geometry.SurfaceKind;
 using static Kerf.Topology.Orientation;
-using static Kerf.Topology.Containment;
 
 namespace Kerf.Engine.Measurement;
 
@@ -485,7 +483,7 @@ internal static partial class Bounds
         {
             // Every edge, both ways, as the sides cut back take them
             AddBoundaryOptimal(f, bs, bc, useShapeTolerance, new Box(), Reading.Every, ref boundary);
-            cut = AdjustFaceBox(bs, umin, umax, vmin, vmax, ref locBox, boundary, tol, b);
+            cut = AdjustFaceBox(bs, umin, umax, vmin, vmax, ref locBox, boundary, b);
         }
 
         if (!held)
@@ -1210,80 +1208,14 @@ internal static partial class Bounds
         return inU ? u1 >= bound - tol && u2 <= bound + tol : v1 >= bound - tol && v2 <= bound + tol;
     }
 
-    private static void Reorder(ref double a, ref double b)
-    {
-        if (a > b)
-        {
-            double t = a;
-            a = b;
-            b = t;
-        }
-    }
-
-    private static bool IsModifySize(FaceSurfaceAdaptor bs,
-                                     in Plane3D pln,
-                                     in Point3D p,
-                                     double umin,
-                                     double umax,
-                                     double vmin,
-                                     double vmax,
-                                     FClass2d fClass,
-                                     double tolU,
-                                     double tolV)
-    {
-        double pu1 = 0, pu2, pv1 = 0, pv2;
-        global::Kerf.Engine.Geometry.ElSLib.PlaneParameters(pln.Position, p, out pu2, out pv2);
-        Reorder(ref pu1, ref pu2);
-        Reorder(ref pv1, ref pv2);
-        var plane = new PlaneSurface(pln);
-        var gaPln = new SurfaceAdaptor(plane, pu1, pu2, pv1, pv2);
-        var extr = new ExtSS(gaPln, bs, pu1, pu2, pv1, pv2, umin, umax, vmin, vmax, tolU, tolV);
-        if (extr.IsDone)
-        {
-            if (extr.ExtCount > 0)
-            {
-                int i, imin = 0;
-                double dmin = RealLast();
-                double uextr = 0.0, vextr = 0.0;
-                for (i = 1; i <= extr.ExtCount; ++i)
-                {
-                    double d = extr.SquareDistance(i);
-                    if (d < dmin)
-                    {
-                        imin = i;
-                        dmin = d;
-                    }
-                }
-
-                if (imin > 0)
-                {
-                    extr.Points(imin, out POnSurf _, out POnSurf p2);
-                    p2.Parameter(out uextr, out vextr);
-                }
-                else
-                {
-                    return false;
-                }
-
-                //
-                Point2D p2d = new(uextr, vextr);
-                Containment st = fClass.Perform(p2d);
-                if (st != In)
-                {
-                    return true;
-                }
-            }
-            else
-            {
-                return true; // extrema point seems to be out of face UV bounds
-            }
-        }
-
-        //
-        return false;
-    }
-
-    // Whether the face's box was cut back towards its edges' box (or taken from it)
+    // Whether the face's box was cut back towards its boundary's box (or taken from it). Kerf (decision 12701): a side is cut
+    // back only where it is proved that the face's extreme that way lies on its boundary: that no interior critical point of
+    // the coordinate (nor a crease) over the range that holds the face lies beyond the boundary's box (CutProved). OCCT cut a
+    // side wherever a sampled search between the side's plane and the surface (ExtSS) found no extremum, or found the
+    // nearest one outside the face; a search that finds nothing proves nothing, and it found nothing more often as the sides
+    // cut before it shrank its plane: an offset spline's face, its lowest point inside it, was cut 0.118 short so. A side
+    // not proved is left as the surface's box over the face's range: larger than the face where that range's corners
+    // reach further, never short of it. Each side is now decided alone, not on the sides cut before it
     private static bool AdjustFaceBox(FaceSurfaceAdaptor bs,
                                       double umin,
                                       double umax,
@@ -1291,7 +1223,6 @@ internal static partial class Bounds
                                       double vmax,
                                       ref Box faceBox,
                                       in Box edgeBox,
-                                      double tol,
                                       in Box shapeBox)
     {
         if (edgeBox.IsVoid)
@@ -1307,9 +1238,7 @@ internal static partial class Bounds
 
         faceBox.Get(out double fxmin, out double fymin, out double fzmin, out double fxmax, out double fymax, out double fzmax);
         edgeBox.Get(out double exmin, out double eymin, out double ezmin, out double exmax, out double eymax, out double ezmax);
-        // A side inside the shape's box so far can't enlarge it, cut back or not, so with no other side the search below, the
-        // costly part, can be left out (unit 11E). Any other side has to take them all in turn, as each search's plane
-        // depends on the sides cut back before it: skipping those gave a different box on shading_172.brep
+        // A side inside the shape's box so far can't enlarge it, cut back or not, so it needn't be proved (unit 11E)
         double sxmin = double.PositiveInfinity, symin = double.PositiveInfinity, szmin = double.PositiveInfinity;
         double sxmax = double.NegativeInfinity, symax = double.NegativeInfinity, szmax = double.NegativeInfinity;
         if (!shapeBox.IsVoid && shapeBox.GetGap() == 0.0)
@@ -1317,102 +1246,196 @@ internal static partial class Bounds
             shapeBox.Get(out sxmin, out symin, out szmin, out sxmax, out symax, out szmax);
         }
 
-        if (!((exmin > fxmin && fxmin < sxmin) || (exmax < fxmax && fxmax > sxmax)
-              || (eymin > fymin && fymin < symin) || (eymax < fymax && fymax > symax)
-              || (ezmin > fzmin && fzmin < szmin) || (ezmax < fzmax && fzmax > szmax)))
+        double[] f = [fxmin, fymin, fzmin, fxmax, fymax, fzmax];
+        double[] e = [exmin, eymin, ezmin, exmax, eymax, ezmax];
+        double[] sh = [sxmin, symin, szmin, sxmax, symax, szmax];
+        // The sides asked: the boundary's box inside the surface's that way, and the side not already held by the shape's box
+        double[] asked = new double[6];
+        bool any = false;
+        for (int side = 0; side < 6; side++)
         {
-            return false;
+            int sign = side < 3 ? -1 : 1;
+            bool ask = sign * e[side] < sign * f[side] && sign * f[side] > sign * sh[side];
+            asked[side] = ask ? e[side] : double.NaN;
+            any |= ask;
         }
-
-        //
-        double tolU = Max(bs.UResolution(tol), global::Kerf.Engine.Foundation.Precision.PConfusion());
-        double tolV = Max(bs.VResolution(tol), global::Kerf.Engine.Foundation.Precision.PConfusion());
-        var fClass = new FClass2d(bs.Face(), Max(tolU, tolV));
-        //
         bool isModified = false;
-        if (exmin > fxmin)
+        if (any && ProofRange(bs.Face(), umin, umax, vmin, vmax) is { } range)
         {
-            //
-            var pl = new Plane3D(new CoordinateSystem(new Point3D(fxmin, fymin, fzmin), Constants.DX()));
-            Point3D p = new(fxmin, fymax, fzmax);
-            if (IsModifySize(bs, pl, p, umin, umax, vmin, vmax, fClass, tolU, tolV))
+            bool[] proved = CutProved(bs.Face(), range, asked);
+            for (int side = 0; side < 6; side++)
             {
-                fxmin = exmin;
-                isModified = true;
+                if (proved[side])
+                {
+                    f[side] = e[side];
+                    isModified = true;
+                }
             }
         }
 
-        if (exmax < fxmax)
-        {
-            //
-            var pl = new Plane3D(new CoordinateSystem(new Point3D(fxmax, fymax, fzmax), Constants.DX()));
-            Point3D p = new(fxmax, fymin, fzmin);
-            if (IsModifySize(bs, pl, p, umin, umax, vmin, vmax, fClass, tolU, tolV))
-            {
-                fxmax = exmax;
-                isModified = true;
-            }
-        }
-
-        //
-        if (eymin > fymin)
-        {
-            //
-            var pl = new Plane3D(new CoordinateSystem(new Point3D(fxmin, fymin, fzmin), Constants.DY()));
-            Point3D p = new(fxmax, fymin, fzmax);
-            if (IsModifySize(bs, pl, p, umin, umax, vmin, vmax, fClass, tolU, tolV))
-            {
-                fymin = eymin;
-                isModified = true;
-            }
-        }
-
-        if (eymax < fymax)
-        {
-            //
-            var pl = new Plane3D(new CoordinateSystem(new Point3D(fxmax, fymax, fzmax), Constants.DY()));
-            Point3D p = new(fxmin, fymax, fzmin);
-            if (IsModifySize(bs, pl, p, umin, umax, vmin, vmax, fClass, tolU, tolV))
-            {
-                fymax = eymax;
-                isModified = true;
-            }
-        }
-
-        //
-        if (ezmin > fzmin)
-        {
-            //
-            var pl = new Plane3D(new CoordinateSystem(new Point3D(fxmin, fymin, fzmin), Constants.DZ()));
-            Point3D p = new(fxmax, fymax, fzmin);
-            if (IsModifySize(bs, pl, p, umin, umax, vmin, vmax, fClass, tolU, tolV))
-            {
-                fzmin = ezmin;
-                isModified = true;
-            }
-        }
-
-        if (ezmax < fzmax)
-        {
-            //
-            var pl = new Plane3D(new CoordinateSystem(new Point3D(fxmax, fymax, fzmax), Constants.DZ()));
-            Point3D p = new(fxmin, fymin, fzmax);
-            if (IsModifySize(bs, pl, p, umin, umax, vmin, vmax, fClass, tolU, tolV))
-            {
-                fzmax = ezmax;
-                isModified = true;
-            }
-        }
-
-        //
         if (isModified)
         {
             faceBox.SetVoid();
-            faceBox.Update(fxmin, fymin, fzmin, fxmax, fymax, fzmax);
+            faceBox.Update(f[0], f[1], f[2], f[3], f[4], f[5]);
         }
 
         return isModified;
     }
+
+    // The range a cut's proof covers: the face's range as the box reads it, joined with its pcurves' proved reach (that range
+    // is sampled, so may fall short of a pcurve); none where a pcurve's reach isn't proved
+    private static (double, double, double, double)? ProofRange(in Face face, double umin, double umax, double vmin, double vmax)
+    {
+        if (!ProvedReach(face, out double u1, out double u2, out double v1, out double v2))
+        {
+            return null;
+        }
+        return (Math.Min(umin, u1), Math.Max(umax, u2), Math.Min(vmin, v1), Math.Max(vmax, v2));
+    }
+
+    // For each side asked (`bounds`: the least x, y, z, then the greatest, NaN where not asked), whether no interior critical
+    // point (nor crease) of that coordinate of the face's surface over the range lies beyond the side's bound, so that the
+    // face's extreme that way is on its boundary (decision 12701): proved by the proved core's pieces for a B-spline or Bézier
+    // surface or an offset of one, in closed form for a sphere or a ring torus or an offset of one; any other surface isn't
+    // proved, and its sides aren't cut
+    internal static bool[] CutProved(in Face face, (double U1, double U2, double V1, double V2) r, double[] bounds)
+    {
+        var proved = new bool[6];
+        Surface? s = Tool.Surface(face, out Placement placed);
+        if (s is null)
+        {
+            return proved;
+        }
+        if (!placed.IsIdentity)
+        {
+            s = (Surface)s.Transformed(placed.Transformation);
+        }
+        s = Untrimmed(s);
+        double offset = 0;
+        if (s is OffsetSurface o)
+        {
+            offset = o.Offset;
+            s = Untrimmed(o.BasisSurface);
+        }
+        switch (s)
+        {
+            case global::Kerf.Geometry.BSplineSurface spline:
+                return ProvedBounds.NoInteriorExtremesBeyond(spline, r.U1, r.U2, r.V1, r.V2, bounds, offset);
+            case global::Kerf.Geometry.BezierSurface bezier:
+                return ProvedBounds.NoInteriorExtremesBeyond(bezier, r.U1, r.U2, r.V1, r.V2, bounds, offset);
+            case SphericalSurface or ToroidalSurface:
+                for (int side = 0; side < 6; side++)
+                {
+                    if (!double.IsNaN(bounds[side]))
+                    {
+                        int k = side % 3, sign = side < 3 ? -1 : 1;
+                        proved[side] = s is SphericalSurface sphere
+                            ? SphereCutProved(sphere, sphere.Radius + offset, r, k, sign, bounds[side])
+                            : TorusCutProved((ToroidalSurface)s, ((ToroidalSurface)s).MinorRadius + offset, r, k, sign, bounds[side]);
+                    }
+                }
+                return proved;
+            default:
+                return proved;
+        }
+    }
+
+    // A sphere's coordinate k, R (cos v cos u a + cos v sin u b + sin v c) about its centre (a, b, c the frame's directions'
+    // k-th coordinates), has its interior critical points where the normal is ±e_k: two points, at v = asin(±c), u =
+    // atan2(±b, ±a). Where e_k is the axis (a = b = 0) there are none inside |v| < π/2: the poles are the range's sides, so
+    // a face's boundary. A range past a pole isn't proved
+    private static bool SphereCutProved(SphericalSurface sphere, double radius, (double U1, double U2, double V1, double V2) r, int k, int sign, double bound)
+    {
+        if (!(radius > 0) || r.V1 < -Math.PI / 2 || r.V2 > Math.PI / 2)
+        {
+            return false;
+        }
+        CoordinateSystem frame = sphere.Position;
+        double a = Coordinate(frame.XDirection, k), b = Coordinate(frame.YDirection, k), c = Coordinate(frame.Direction, k);
+        double centre = Coordinate(frame.Location, k);
+        foreach (int s in new[] { -1, 1 })
+        {
+            double value = centre + s * radius * Math.Sqrt(a * a + b * b + c * c);
+            if (Harmless(value, bound, sign, radius + Math.Abs(centre)) || Math.Sqrt(a * a + b * b) <= 1e-12)
+            {
+                // Not beyond the bound; or at a pole, on the range's side, so the face's boundary
+                continue;
+            }
+            double v = Math.Asin(Math.Clamp(s * c, -1, 1)), u = Math.Atan2(s * b, s * a);
+            if (InRange(u, v, r, Math.PI * 2, 0))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // A ring torus's coordinate k: (R + r cos v)(cos u a + sin u b) + r sin v c about its centre. With ρ = √(a² + b²), its
+    // critical points are at u0 = atan2(b, a) and u0 + π, each with v at atan2(±c, ρ) and that plus π: four points. Where e_k
+    // is the axis (ρ = 0), every point of the circles v = ±π/2 is critical. A spindle torus (R ≤ r) isn't proved
+    private static bool TorusCutProved(ToroidalSurface torus, double minor, (double U1, double U2, double V1, double V2) r, int k, int sign, double bound)
+    {
+        double major = torus.MajorRadius;
+        if (!(minor > 0) || !(major > minor))
+        {
+            return false;
+        }
+        CoordinateSystem frame = torus.Position;
+        double a = Coordinate(frame.XDirection, k), b = Coordinate(frame.YDirection, k), c = Coordinate(frame.Direction, k);
+        double centre = Coordinate(frame.Location, k), scale = major + minor + Math.Abs(centre);
+        double Value(double u, double v) => centre + (major + minor * Math.Cos(v)) * (Math.Cos(u) * a + Math.Sin(u) * b) + minor * Math.Sin(v) * c;
+        double rho = Math.Sqrt(a * a + b * b);
+        if (rho <= 1e-12)
+        {
+            foreach (double v in new[] { Math.PI / 2, -Math.PI / 2 })
+            {
+                if (!Harmless(Value(0, v), bound, sign, scale) && InRange(r.U1, v, r, 0, Math.PI * 2))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        double u0 = Math.Atan2(b, a);
+        foreach (var (u, cs) in new[] { (u0, c), (u0 + Math.PI, -c) })
+        {
+            double v0 = Math.Atan2(cs, rho);
+            foreach (double v in new[] { v0, v0 + Math.PI })
+            {
+                if (!Harmless(Value(u, v), bound, sign, scale) && InRange(u, v, r, Math.PI * 2, Math.PI * 2))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Whether a critical value lies on the near side of the bound, past its rounding: not beyond it
+    private static bool Harmless(double value, double bound, int sign, double scale)
+    {
+        double ulp = Math.BitIncrement(Math.Max(1, scale)) - Math.Max(1, scale);
+        return sign * value + 64 * ulp <= sign * bound;
+    }
+
+    // Whether the parameters lie in the range, grown by a margin, a periodic direction's (period not 0) moved by whole periods
+    private static bool InRange(double u, double v, (double U1, double U2, double V1, double V2) r, double uPeriod, double vPeriod)
+    {
+        static bool Within(double t, double lo, double hi, double period)
+        {
+            double margin = 1e-9 * Math.Max(1, Math.Max(Math.Abs(lo), Math.Abs(hi)));
+            if (period > 0)
+            {
+                t += period * Math.Ceiling((lo - margin - t) / period);
+            }
+            return t >= lo - margin && t <= hi + margin;
+        }
+        return Within(u, r.U1, r.U2, uPeriod) && Within(v, r.V1, r.V2, vPeriod);
+    }
+
+    private static double Coordinate(in Direction3D d, int k) => k == 0 ? d.X : k == 1 ? d.Y : d.Z;
+
+    private static double Coordinate(in Point3D p, int k) => k == 0 ? p.X : k == 1 ? p.Y : p.Z;
 
     // Functional forms (not in OCCT)
 

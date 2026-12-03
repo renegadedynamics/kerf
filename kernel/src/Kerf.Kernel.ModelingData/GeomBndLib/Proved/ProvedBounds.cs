@@ -182,60 +182,8 @@ internal static class ProvedBounds
         var roots = new List<PatchPiece>();
         var items = new List<SearchItem>();
         var points = new List<double[]>();
-        double allowance = 0, scale = Math.Abs(offset);
-        foreach (double du in uShifts)
-        {
-            foreach (double dv in vShifts)
-            {
-                foreach (ProvedPiece piece in pieces)
-                {
-                    double pu0 = piece.U0 + du, pu1 = piece.U1 + du, pv0 = piece.V0 + dv, pv1 = piece.V1 + dv;
-                    double s0 = Math.Max(u1, pu0), s1 = Math.Min(u2, pu1), t0 = Math.Max(v1, pv0), t1 = Math.Min(v2, pv1);
-                    if (!(s1 > s0) || !(t1 > t0))
-                    {
-                        continue;
-                    }
-                    double fu0 = (s0 - pu0) / (pu1 - pu0), fu1 = (s1 - pu0) / (pu1 - pu0);
-                    double fv0 = (t0 - pv0) / (pv1 - pv0), fv1 = (t1 - pv0) / (pv1 - pv0);
-                    BernsteinPatch patch = piece.Patch.RestrictU(fu0, fu1).RestrictV(fv0, fv1);
-                    BernsteinPatch companion = piece.Companion.RestrictU(fu0, fu1).RestrictV(fv0, fv1);
-                    if (!Weights(patch, 3) || !Corners(patch, s0, s1, t0, t1, evaluate))
-                    {
-                        return null;
-                    }
-                    var root = new PatchPiece(patch, 3, s0, s1, t0, t1, budget.FloorUlps);
-                    context.Hold(root.Bytes);
-                    roots.Add(root);
-                    items.Add(root);
-                    int p = patch.Nu, q = patch.Nv;
-                    var error = ErrorOf(root, companion, 1 + 11 * (p + q) + 3 * (p * root.HalvingsU + q * root.HalvingsV) + 4);
-                    double mu = Math.Max(Math.Abs(s0), Math.Abs(s1)), mv = Math.Max(Math.Abs(t0), Math.Abs(t1));
-                    double sliverU = 8 * (Math.BitIncrement(mu) - mu), sliverV = 8 * (Math.BitIncrement(mv) - mv);
-                    allowance = Math.Max(allowance, error.Pointwise + error.SpeedU * sliverU + error.SpeedV * sliverV);
-                    scale = Math.Max(scale, error.Scale + Math.Abs(offset));
-                    // The range's sides, and the creases inside it, as curve items: a crease on the piece's far side only, so
-                    // each is taken once; sides found exactly (s0 is u1 itself where the range cuts the piece), creases by the
-                    // piece's own knot, unshifted
-                    if (s0 == u1)
-                    {
-                        items.Add(new RowItem(root, alongU: false, far: false));
-                    }
-                    if (s1 == u2 || (s1 == pu1 && uCreases.Contains(piece.U1)))
-                    {
-                        items.Add(new RowItem(root, alongU: false, far: true));
-                    }
-                    if (t0 == v1)
-                    {
-                        items.Add(new RowItem(root, alongU: true, far: false));
-                    }
-                    if (t1 == v2 || (t1 == pv1 && vCreases.Contains(piece.V1)))
-                    {
-                        items.Add(new RowItem(root, alongU: true, far: true));
-                    }
-                }
-            }
-        }
-        if (roots.Count == 0)
+        if (!Roots(pieces, uShifts, vShifts, uCreases, vCreases, evaluate, u1, u2, v1, v2, offset, budget, sides: true, context, roots, items,
+                   out double allowance, out double scale))
         {
             return null;
         }
@@ -257,6 +205,214 @@ internal static class ProvedBounds
             }
         }
         return ProvedSearch.Run(items, points, context, allowance + 4 * Unit * scale);
+    }
+
+    // The search's root pieces over [u1, u2] × [v1, v2] (each piece laid over the range by its window's shifts, restricted
+    // to it, checked at its corners), the curve items of the range's creases (and, with `sides`, its sides), and the rounding
+    // allowance and scale their bounds are grown by. False where a weight isn't positive or a piece is misread
+    private static bool Roots(List<ProvedPiece> pieces, List<double> uShifts, List<double> vShifts, HashSet<double> uCreases,
+                              HashSet<double> vCreases, Func<double, double, Point3D> evaluate, double u1, double u2, double v1,
+                              double v2, double offset, ProvedBudget budget, bool sides, SearchContext context, List<PatchPiece> roots,
+                              List<SearchItem> items, out double allowance, out double scale)
+    {
+        allowance = 0;
+        scale = Math.Abs(offset);
+        foreach (double du in uShifts)
+        {
+            foreach (double dv in vShifts)
+            {
+                foreach (ProvedPiece piece in pieces)
+                {
+                    double pu0 = piece.U0 + du, pu1 = piece.U1 + du, pv0 = piece.V0 + dv, pv1 = piece.V1 + dv;
+                    double s0 = Math.Max(u1, pu0), s1 = Math.Min(u2, pu1), t0 = Math.Max(v1, pv0), t1 = Math.Min(v2, pv1);
+                    if (!(s1 > s0) || !(t1 > t0))
+                    {
+                        continue;
+                    }
+                    double fu0 = (s0 - pu0) / (pu1 - pu0), fu1 = (s1 - pu0) / (pu1 - pu0);
+                    double fv0 = (t0 - pv0) / (pv1 - pv0), fv1 = (t1 - pv0) / (pv1 - pv0);
+                    BernsteinPatch patch = piece.Patch.RestrictU(fu0, fu1).RestrictV(fv0, fv1);
+                    BernsteinPatch companion = piece.Companion.RestrictU(fu0, fu1).RestrictV(fv0, fv1);
+                    if (!Weights(patch, 3) || !Corners(patch, s0, s1, t0, t1, evaluate))
+                    {
+                        return false;
+                    }
+                    var root = new PatchPiece(patch, 3, s0, s1, t0, t1, budget.FloorUlps);
+                    context.Hold(root.Bytes);
+                    roots.Add(root);
+                    items.Add(root);
+                    int p = patch.Nu, q = patch.Nv;
+                    var error = ErrorOf(root, companion, 1 + 11 * (p + q) + 3 * (p * root.HalvingsU + q * root.HalvingsV) + 4);
+                    double mu = Math.Max(Math.Abs(s0), Math.Abs(s1)), mv = Math.Max(Math.Abs(t0), Math.Abs(t1));
+                    double sliverU = 8 * (Math.BitIncrement(mu) - mu), sliverV = 8 * (Math.BitIncrement(mv) - mv);
+                    allowance = Math.Max(allowance, error.Pointwise + error.SpeedU * sliverU + error.SpeedV * sliverV);
+                    scale = Math.Max(scale, error.Scale + Math.Abs(offset));
+                    // The range's sides (where asked), and the creases inside it, as curve items: a crease on the piece's far
+                    // side only, so each is taken once; sides found exactly (s0 is u1 itself where the range cuts the piece),
+                    // creases by the piece's own knot, unshifted
+                    if (sides && s0 == u1)
+                    {
+                        items.Add(new RowItem(root, alongU: false, far: false));
+                    }
+                    bool uCrease = s1 == pu1 && uCreases.Contains(piece.U1);
+                    if (sides ? s1 == u2 || uCrease : uCrease && s1 < u2)
+                    {
+                        items.Add(new RowItem(root, alongU: false, far: true));
+                    }
+                    if (sides && t0 == v1)
+                    {
+                        items.Add(new RowItem(root, alongU: true, far: false));
+                    }
+                    bool vCrease = t1 == pv1 && vCreases.Contains(piece.V1);
+                    if (sides ? t1 == v2 || vCrease : vCrease && t1 < v2)
+                    {
+                        items.Add(new RowItem(root, alongU: true, far: true));
+                    }
+                }
+            }
+        }
+        return roots.Count > 0;
+    }
+
+    /// <summary>
+    /// Whether coordinate <paramref name="k"/> of a B-spline surface (or its offset by <paramref name="offset"/>) has, over
+    /// [u1, u2] × [v1, v2], no point beyond <paramref name="bound"/> (above it for <paramref name="sign"/> +1, below for −1)
+    /// at which its extreme over a region inside the range could lie other than on the region's boundary: a critical point
+    /// (both partials zero) or a crease (a knot line less than C¹). So over any region inside the range, the coordinate's
+    /// extreme beyond the bound is on the region's boundary (decision 12701: the cut of a face's optimal box back to its
+    /// boundary, made sound). False where it isn't proved; see <see cref="NoInteriorExtremesBeyond(BSplineSurface, double, double, double, double, double[], double, ProvedBudget?)"/>.
+    /// </summary>
+    public static bool NoInteriorExtremeBeyond(BSplineSurface surface, double u1, double u2, double v1, double v2, int k, int sign,
+                                               double bound, double offset = 0, ProvedBudget? budget = null) =>
+        NoInteriorExtremesBeyond(surface, u1, u2, v1, v2, Sides(k, sign, bound), offset, budget)[Side(k, sign)];
+
+    /// <summary>As the B-spline's, for a Bézier surface (or its offset).</summary>
+    public static bool NoInteriorExtremeBeyond(BezierSurface surface, double u1, double u2, double v1, double v2, int k, int sign,
+                                               double bound, double offset = 0, ProvedBudget? budget = null) =>
+        NoInteriorExtremesBeyond(surface, u1, u2, v1, v2, Sides(k, sign, bound), offset, budget)[Side(k, sign)];
+
+    /// <summary>
+    /// The query for several sides at once (<paramref name="bounds"/>: the least x, y, z, then the greatest, NaN for a side
+    /// not asked), sharing one search's pieces, as a box's sides do: for each side, whether it is proved. Each piece is
+    /// dropped for a side where its bound, grown by the rounding allowance, isn't beyond, or where one partial of that
+    /// coordinate keeps one sign (on an offset, where the offset is proved regular too), and halved otherwise; and the
+    /// pieces' corners inside the range, where creases meet, are bounded by their own values. A side is false where a corner
+    /// is beyond, a piece reaches the floor or the budget runs out undecided, or the pieces can't be had: not proved.
+    /// </summary>
+    public static bool[] NoInteriorExtremesBeyond(BSplineSurface surface, double u1, double u2, double v1, double v2, double[] bounds,
+                                                  double offset = 0, ProvedBudget? budget = null)
+    {
+        if (ProvedPieces.Of(surface, u1, u2, v1, v2) is not { } pieces || pieces.Count == 0)
+        {
+            return new bool[6];
+        }
+        return NoInteriorExtremesBeyond(pieces, surface.IsUPeriodic ? surface.UPeriod : 0, surface.IsVPeriodic ? surface.VPeriod : 0,
+                                        Creases(surface, alongU: true), Creases(surface, alongU: false), (u, v) => surface.Value(u, v),
+                                        u1, u2, v1, v2, bounds, offset, budget);
+    }
+
+    /// <summary>As the B-spline's, for a Bézier surface (or its offset).</summary>
+    public static bool[] NoInteriorExtremesBeyond(BezierSurface surface, double u1, double u2, double v1, double v2, double[] bounds,
+                                                  double offset = 0, ProvedBudget? budget = null)
+    {
+        if (ProvedPieces.Of(surface, u1, u2, v1, v2) is not { } pieces || pieces.Count == 0)
+        {
+            return new bool[6];
+        }
+        return NoInteriorExtremesBeyond(pieces, 0, 0, [], [], (u, v) => surface.Value(u, v), u1, u2, v1, v2, bounds, offset, budget);
+    }
+
+    /// <summary>
+    /// The query's budget by default: a few hundred pieces for all its sides, a tenth of a box's, and on an offset, whose
+    /// pieces each bound their normals, a few dozen. It decides the sides of a face's box, and a side undecided is left uncut,
+    /// larger, never short; a full search for each side cost the sweep's faces up to 400 times their box (an offset of a
+    /// rational Bézier patch, 21 s).
+    /// </summary>
+    public static readonly ProvedBudget QueryBudget = new(MaxPieces: 384);
+
+    /// <summary>The query's budget on an offset by default (see <see cref="QueryBudget"/>).</summary>
+    public static readonly ProvedBudget OffsetQueryBudget = new(MaxPieces: 48);
+
+    private static int Side(int k, int sign) => sign < 0 ? k : 3 + k;
+
+    private static double[] Sides(int k, int sign, double bound)
+    {
+        double[] bounds = [double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN];
+        bounds[Side(k, sign)] = bound;
+        return bounds;
+    }
+
+    private static bool[] NoInteriorExtremesBeyond(List<ProvedPiece> pieces, double uPeriod, double vPeriod, HashSet<double> uCreases,
+                                                   HashSet<double> vCreases, Func<double, double, Point3D> evaluate, double u1, double u2,
+                                                   double v1, double v2, double[] bounds, double offset, ProvedBudget? budget)
+    {
+        budget ??= offset == 0 ? QueryBudget : OffsetQueryBudget;
+        var proved = new bool[6];
+        if (!(u2 > u1) || !(v2 > v1) || !double.IsFinite(u1 + u2 + v1 + v2) || !double.IsFinite(offset) || bounds.Length != 6)
+        {
+            return proved;
+        }
+        double a1 = pieces.Min(p => p.U0), a2 = pieces.Max(p => p.U1), b1 = pieces.Min(p => p.V0), b2 = pieces.Max(p => p.V1);
+        if (Windows(u1, u2, a1, a2, uPeriod) is not { } uShifts || Windows(v1, v2, b1, b2, vPeriod) is not { } vShifts)
+        {
+            return proved;
+        }
+        var context = new SearchContext(3, WholeRegion.Instance, budget, offset);
+        var roots = new List<PatchPiece>();
+        var items = new List<SearchItem>();
+        if (!Roots(pieces, uShifts, vShifts, uCreases, vCreases, evaluate, u1, u2, v1, v2, offset, budget, sides: false, context, roots, items,
+                   out double allowance, out double scale))
+        {
+            return proved;
+        }
+        double grow = allowance + 4 * Unit * scale;
+        // The pieces' corners inside the range: where creases cross, or a crease's function kinks at a knot across it, an
+        // extreme may sit at a corner though every piece and crease row about it is one-signed. Each corner is a point of the
+        // surface (the patch's corner coefficient), so it is bounded by its own value; a corner whose offset normal isn't
+        // known can't be, and proves nothing
+        var corners = new List<double[]>();
+        foreach (PatchPiece root in roots)
+        {
+            var points = root.Points(context);
+            if (points.Count < 4)
+            {
+                return proved;
+            }
+            corners.AddRange(points.Where(c => c[3] > u1 && c[3] < u2 && c[4] > v1 && c[4] < v2));
+        }
+        for (int side = 0; side < 6; side++)
+        {
+            if (double.IsNaN(bounds[side]) || double.IsInfinity(bounds[side]))
+            {
+                continue;
+            }
+            int k = side % 3, sign = side < 3 ? -1 : 1;
+            double target = sign * bounds[side];
+            if (corners.Exists(c => sign * c[k] + grow > target))
+            {
+                continue;
+            }
+            proved[side] = true;
+            var stack = new Stack<SearchItem>(items);
+            while (stack.Count > 0)
+            {
+                SearchItem item = stack.Pop();
+                if (item.Value(k, sign, context) + grow <= target || item.Drop(k, context))
+                {
+                    continue;
+                }
+                if (item.Children(context) is not { } children)
+                {
+                    proved[side] = false;
+                    break;
+                }
+                foreach (SearchItem child in children)
+                {
+                    stack.Push(child);
+                }
+            }
+        }
+        return proved;
     }
 
     private static ProvedBox? CurveOf(List<ProvedPiece> pieces, int dimension, double period, Func<double, double[]> evaluate,
