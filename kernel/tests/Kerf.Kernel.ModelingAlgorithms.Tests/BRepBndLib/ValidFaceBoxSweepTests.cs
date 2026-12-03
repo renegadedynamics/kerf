@@ -11,6 +11,7 @@ using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Kernel.ModelingData.Tests;
+using Kerf.Measurement;
 using Kerf.Topology;
 using Xunit.Abstractions;
 
@@ -818,6 +819,16 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         return Enumerable.Range(0, 6).Max(k => signed[k] - reach[k]);
     }
 
+    // The first side of the box inward of the floor's (its six numbers, as Bits writes them) by more than the slack, or null
+    private static string? Inward(Box box, string floor, double slack)
+    {
+        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        double[] f = [.. floor.Split(' ').Select(t => double.Parse(t, CultureInfo.InvariantCulture))];
+        double[] inward = [x0 - f[0], y0 - f[1], z0 - f[2], f[3] - x1, f[4] - y1, f[5] - z1];
+        int k = Array.FindIndex(inward, d => d > slack);
+        return k < 0 ? null : (k < 3 ? "-" : "+") + "xyz"[k % 3];
+    }
+
     // Which side of the box falls furthest short: -x, -y, -z, +x, +y or +z
     private static string Side(Box box, double[] reach)
     {
@@ -881,6 +892,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         string? ceilingsPath = Environment.GetEnvironmentVariable("KERF_BOX_CEILINGS");
         var dump = new List<string>();
         var measured = new List<string>();
+        var floors = new List<string>();
         var shortNow = new SortedSet<string>(StringComparer.Ordinal);
         var unjudgedNow = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var wholeNow = new SortedSet<string>(StringComparer.Ordinal);
@@ -910,6 +922,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
             unexpected.AddRange(j.Unexpected);
             dump.AddRange(j.Dump);
             measured.AddRange(j.Measured);
+            floors.AddRange(j.FloorLines);
             shortNow.UnionWith(j.Short);
             wholeNow.UnionWith(j.Whole);
             if (j.Unjudged is { } why)
@@ -947,6 +960,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
             File.WriteAllLines(ceilingsPath, measured);
             File.WriteAllLines(ceilingsPath + ".unjudged", unjudgedNow.Select(u => $"{u.Key}\t{u.Value}"));
             File.WriteAllLines(ceilingsPath + ".whole", wholeNow);
+            File.WriteAllLines(ceilingsPath + ".floors", floors);
         }
         output.WriteLine(FormattableString.Invariant($"{ran.Count} cases ({unjudgedNow.Count} unjudged); the sampling's bound along the edges at most {worstEdgeBound:G3} ({worstEdgeCase}), inside {worstInsideBound:G3} ({worstInsideCase})"));
         foreach (var (name, why) in unjudgedNow)
@@ -986,6 +1000,7 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         public List<string> Unexpected { get; } = [];
         public List<string> Dump { get; } = [];
         public List<string> Measured { get; } = [];
+        public List<string> FloorLines { get; } = [];
         public List<string> Short { get; } = [];
         public List<string> Whole { get; } = [];
         public List<string> Output { get; } = [];
@@ -1044,11 +1059,31 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
             j.Dump.Add($"{key}|{Bits(box)}");
             if (box.IsWhole)
             {
-                // Only where no finite enclosure is proved, and listed so with why (KnownWhole)
+                // Only where no finite enclosure is proved, and listed so with why (KnownWhole); and never in silence: the
+                // box a caller asks for says so (measurement.box-fallback, decision 12701)
                 j.Whole.Add(key);
+                Result<BoundingBox> said = face.CheckedBoundingBox(optimal);
+                if (!said.Diagnostics.Any(d => d.Code == MeasureOperations.BoxFallback))
+                {
+                    j.Unexpected.Add($"{key}: the whole space, and CheckedBoundingBox doesn't say so");
+                }
                 continue;
             }
             // A case that can't be judged to the slack is still judged to what its sampling may miss: short by more is short
+            if (!judged)
+            {
+                // A case the sampling can't judge to the slack is held to its box today, side by side, as a floor: a box
+                // shrinking there could hide in what the sampling may miss, so no side may move inward
+                j.FloorLines.Add($"{key}\t{Bits(box)}");
+                if (!Floors.TryGetValue(key, out string? floor))
+                {
+                    j.Unexpected.Add($"{key}: unjudged, and no floor recorded for its box");
+                }
+                else if (Inward(box, floor, 1e-12 * Math.Max(1, size)) is { } side)
+                {
+                    j.Unexpected.Add($"{key}: unjudged, and its box moves inward of its floor on {side}");
+                }
+            }
             double shortBy = Short(box, optimal ? reach : looseReach);
             if (shortBy > (judged ? slack : slack + Math.Max(edgeBound, insideBound)))
             {
@@ -1089,7 +1124,8 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
     {
         var names = Cases().Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
         string[] missing = [.. Smoke.Where(n => !names.Contains(n)), .. Ceilings.Keys.Where(n => !names.Contains(n)), .. Unjudged.Keys.Where(n => !names.Contains(n)),
-                            .. KnownWhole.Keys.Select(k => k[..k.LastIndexOf(':')]).Where(n => !names.Contains(n))];
+                            .. KnownWhole.Keys.Select(k => k[..k.LastIndexOf(':')]).Where(n => !names.Contains(n)),
+                            .. Floors.Keys.Select(k => k[..k.LastIndexOf(':')]).Where(n => !names.Contains(n))];
         Assert.True(missing.Length == 0, "Not cases of the sweep: " + string.Join("; ", missing));
     }
 
