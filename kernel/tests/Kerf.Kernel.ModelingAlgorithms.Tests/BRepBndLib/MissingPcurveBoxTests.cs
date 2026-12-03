@@ -353,6 +353,52 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The review's third case: a revolution about z of a degree-2 spline meridian on [0, 1] (poles (6.775, 0, 0),
+    /// (18.275, 0, 2), (19.775, 0, 4), so x = 20 − 10 (v − 1.15)², greatest past the knots) trimmed to [0.1, 0.9]. Its face's
+    /// arch runs past the meridian's knots, where x reaches 20; the continuation was looked for through a trimmed surface and
+    /// an offset but not through a swept surface's trimmed curve, so the range stopped at the knots and both boxes at 19.8195.
+    /// The one reading beneath every trim (BrepTools.Beneath) finds the meridian continued, so the arch is projected; the
+    /// size check refuses the face.
+    /// </summary>
+    [Fact]
+    public void A_revolution_of_a_trimmed_spline_meridian_is_bounded_where_it_continues()
+    {
+        var meridian = new BSplineCurve3D([new Point3D(6.775, 0, 0), new Point3D(18.275, 0, 2), new Point3D(19.775, 0, 4)], [0, 1], [3, 3], 2);
+        Surface surface = new RevolutionSurface(new TrimmedCurve3D(meridian, 0.1, 0.9), new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
+        var r = (-0.3, 0.3, 0.2, 0.8);
+        BoundingBox truth = Truth(ArchedFace(surface, r, Side.VHigh, 1.1, damaged: false));
+        Assert.True(truth.Max.X >= 19.9999, $"The reference misses the peak: {truth.Max.X}");
+        Face damaged = ArchedFace(surface, r, Side.VHigh, 1.1, damaged: true);
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        {
+            output.WriteLine($"{name}: max x {box.Max.X:R}, short by {Short(box, truth):G3}");
+            Assert.True(Short(box, truth) <= 1e-9, $"The damaged face's {name} box is short of it by {Short(box, truth):G4}");
+            Assert.False(box.IsInfinite, $"The damaged face's {name} box is infinite");
+        }
+        BoundingBox limit = damaged.BoundingBox().Enlarged(1e-6);
+        Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(damaged, limit), limit), "The damaged face passed the size check");
+    }
+
+    /// <summary>
+    /// A valid face whose pcurves overshoot its surface's trimmed meridian, as STEP files' often do: the revolution of a circle
+    /// trimmed to [0.3, 1], its face out to v = 0.25. A revolution's box clamped its range to the trim, as OCCT's does, and
+    /// fell short of the face there; it now boxes the curve beneath the trim (decision 12602).
+    /// </summary>
+    [Fact]
+    public void A_valid_face_past_its_meridians_trim_is_bounded_there()
+    {
+        Surface surface = Trimmed(revolution: true);
+        Face valid = ArchedFace(surface, (-0.4, 0.4, 0.25, 0.9), Side.VLow, 0, damaged: false);
+        Assert.False(BrepTools.HasUnreadEdge(valid));
+        BoundingBox truth = Truth(valid);
+        foreach (var (name, box) in new[] { ("optimal", valid.BoundingBox(optimal: true)), ("loose", valid.BoundingBox()) })
+        {
+            output.WriteLine($"{name}: short by {Short(box, truth):G3}");
+            Assert.True(Short(box, truth) <= 1e-9, $"The valid face's {name} box is short of it by {Short(box, truth):G4}");
+        }
+    }
+
+    /// <summary>
     /// An unbounded surface the edges don't bound (a parabola turned about an axis): the damaged face's boxes are the
     /// surface's whole range, open along the parabola, never finite and short, never NaN.
     /// </summary>
@@ -397,10 +443,13 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// A seam stored with one pcurve where it needs two (met both ways round on a closed surface, not closed on it) is an edge
-    /// the face can't read; with its two it is read.
+    /// the face can't read; with its two it is read. The band's circles are whole, or cut into 20 arcs each, which aren't
+    /// on the period's bound and so aren't taken for seams.
     /// </summary>
-    [Fact]
-    public void A_seam_with_one_pcurve_is_an_edge_that_cant_be_read()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public void A_seam_with_one_pcurve_is_an_edge_that_cant_be_read(int pieces)
     {
         Face Band(bool two)
         {
@@ -408,12 +457,16 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             var builder = new BrepBuilder();
             Face face = new();
             builder.MakeFace(ref face, cylinder, 1e-7);
-            Vertex low = TestShapes.Vertex(cylinder.Value(0, 0)), high = TestShapes.Vertex(cylinder.Value(0, 6));
-            Edge bottom = TestShapes.Edge(cylinder.VIso(0), 0, 2 * Math.PI, low, low);
-            Edge top = TestShapes.Edge(cylinder.VIso(6), 0, 2 * Math.PI, high, high);
-            Edge seam = TestShapes.Edge(cylinder.UIso(0), 0, 6, low, high);
-            builder.UpdateEdge(bottom, new LineCurve2D(new Point2D(0, 0), new Direction2D(1, 0)), face, 1e-7);
-            builder.UpdateEdge(top, new LineCurve2D(new Point2D(0, 6), new Direction2D(1, 0)), face, 1e-7);
+            Vertex[] low = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(2 * Math.PI * k / pieces, 0)))];
+            Vertex[] high = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(2 * Math.PI * k / pieces, 6)))];
+            Edge[] Circle(double v, Vertex[] at) => [.. Enumerable.Range(0, pieces).Select(k =>
+            {
+                Edge arc = TestShapes.Edge(cylinder.VIso(v), 2 * Math.PI * k / pieces, 2 * Math.PI * (k + 1) / pieces, at[k], at[(k + 1) % pieces]);
+                builder.UpdateEdge(arc, new LineCurve2D(new Point2D(0, v), new Direction2D(1, 0)), face, 1e-7);
+                return arc;
+            })];
+            Edge[] bottom = Circle(0, low), top = Circle(6, high);
+            Edge seam = TestShapes.Edge(cylinder.UIso(0), 0, 6, low[0], high[0]);
             Curve2D right = new LineCurve2D(new Point2D(2 * Math.PI, 0), new Direction2D(0, 1)), left = new LineCurve2D(new Point2D(0, 0), new Direction2D(0, 1));
             if (two)
             {
@@ -425,9 +478,15 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             }
             Wire wire = new();
             builder.MakeWire(ref wire);
-            builder.Add(wire, bottom);
+            foreach (Edge arc in bottom)
+            {
+                builder.Add(wire, arc);
+            }
             builder.Add(wire, seam);
-            builder.Add(wire, top.Reversed());
+            foreach (Edge arc in top.Reverse())
+            {
+                builder.Add(wire, arc.Reversed());
+            }
             builder.Add(wire, seam.Reversed());
             wire.Closed(true);
             builder.Add(face, wire);
@@ -435,6 +494,44 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         }
         Assert.True(BrepTools.HasUnreadEdge(Band(two: false)));
         Assert.False(BrepTools.HasUnreadEdge(Band(two: true)));
+    }
+
+    /// <summary>
+    /// A slit (an edge met both ways round with its one pcurve, away from the period's bound) is valid, and is read: a cylinder
+    /// face over u in [0.5, 2.5] cut by a slit along u = 1.5 from its bottom halfway up.
+    /// </summary>
+    [Fact]
+    public void A_slit_is_read()
+    {
+        var cylinder = new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5);
+        var builder = new BrepBuilder();
+        Face face = new();
+        builder.MakeFace(ref face, cylinder, 1e-7);
+        Vertex V(double u, double v) => TestShapes.Vertex(cylinder.Value(u, v));
+        Vertex a = V(0.5, 0), m = V(1.5, 0), b = V(2.5, 0), c = V(2.5, 6), d = V(0.5, 6), tip = V(1.5, 3);
+        Edge Along(double v, double u1, double u2, Vertex from, Vertex to)
+        {
+            Edge e = TestShapes.Edge(cylinder.VIso(v), u1, u2, from, to);
+            builder.UpdateEdge(e, new LineCurve2D(new Point2D(0, v), new Direction2D(1, 0)), face, 1e-7);
+            return e;
+        }
+        Edge Up(double u, double v1, double v2, Vertex from, Vertex to)
+        {
+            Edge e = TestShapes.Edge(cylinder.UIso(u), v1, v2, from, to);
+            builder.UpdateEdge(e, new LineCurve2D(new Point2D(u, 0), new Direction2D(0, 1)), face, 1e-7);
+            return e;
+        }
+        Edge left = Along(0, 0.5, 1.5, a, m), right = Along(0, 1.5, 2.5, m, b), side = Up(2.5, 0, 6, b, c), top = Along(6, 0.5, 2.5, d, c);
+        Edge back = Up(0.5, 0, 6, a, d), slit = Up(1.5, 0, 3, m, tip);
+        Wire wire = new();
+        builder.MakeWire(ref wire);
+        foreach (Edge e in new[] { left, slit, slit.Reversed(), right, side, top.Reversed(), back.Reversed() })
+        {
+            builder.Add(wire, e);
+        }
+        wire.Closed(true);
+        builder.Add(face, wire);
+        Assert.False(BrepTools.HasUnreadEdge(TestShapes.Frozen(face)));
     }
 
     /// <summary>
