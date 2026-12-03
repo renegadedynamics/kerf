@@ -379,6 +379,67 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Assert.False(ProvedBoxes.Within(ProvedBoxes.Enclosing(damaged, limit), limit), "The damaged face passed the size check");
     }
 
+    // The review's meridian of round 3: degree 2 on [0, 1], x = 20 − 10 (v − 1.15)², greatest past its knots
+    private static BSplineCurve3D PeakedMeridian() =>
+        new([new Point3D(6.775, 0, 0), new Point3D(18.275, 0, 2), new Point3D(19.775, 0, 4)], [0, 1], [3, 3], 2);
+
+    private static Surface Turned(Curve3D meridian) => new RevolutionSurface(meridian, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
+
+    /// <summary>
+    /// The review's fourth case: the same meridian offset by 0.5 in its plane (an offset curve, plain or trimmed), and a
+    /// nesting of trims and offsets three deep, turned about z. The face's arch runs past the knots, where the offset reaches
+    /// x = 19.5; a list of the kinds that continue didn't know an offset curve, and the optimal box stopped at 19.3857. A
+    /// sweep of anything but an analytic curve is now taken to continue, so the arch is projected.
+    /// </summary>
+    [Theory]
+    [InlineData("offset")]
+    [InlineData("trimmed offset")]
+    [InlineData("nested")]
+    public void A_revolution_of_a_wrapped_spline_meridian_is_bounded_where_it_continues(string wrapping)
+    {
+        var direction = new Direction3D(0, 1, 0);
+        Curve3D meridian = wrapping switch
+        {
+            "offset" => new OffsetCurve3D(PeakedMeridian(), 0.5, direction),
+            "trimmed offset" => new TrimmedCurve3D(new OffsetCurve3D(PeakedMeridian(), 0.5, direction), 0.1, 0.9),
+            _ => new TrimmedCurve3D(new OffsetCurve3D(new TrimmedCurve3D(new OffsetCurve3D(PeakedMeridian(), 0.25, direction), 0.05, 0.95), 0.25, direction), 0.1, 0.9),
+        };
+        Surface surface = Turned(meridian);
+        var r = (-0.3, 0.3, 0.2, 0.8);
+        BoundingBox truth = Truth(ArchedFace(surface, r, Side.VHigh, 1.1, damaged: false));
+        Assert.True(truth.Max.X >= 19.4999, $"The reference misses the peak: {truth.Max.X}");
+        Face damaged = ArchedFace(surface, r, Side.VHigh, 1.1, damaged: true);
+        foreach (var (name, box) in new[] { ("optimal", damaged.BoundingBox(optimal: true)), ("loose", damaged.BoundingBox()) })
+        {
+            output.WriteLine($"{wrapping} {name}: max x {box.Max.X:R}, short by {Short(box, truth):G3}");
+            Assert.True(Short(box, truth) <= 1e-9, $"The damaged face's {name} box is short of it by {Short(box, truth):G4}");
+            Assert.False(box.IsInfinite, $"The damaged face's {name} box is infinite");
+        }
+    }
+
+    /// <summary>
+    /// Which kinds are taken not to reach past their range is a list (BrepTools.Beneath); any other is projected. Shown by an
+    /// arch whose 3D curve is off the surface (0.1, at a tolerance of 1e-7), which no projection verifies: on a kind not on
+    /// the list (a turned offset spline) both boxes are the whole space; on one on it (a sphere, whose whole range holds any
+    /// face of it) they are finite and hold that curve.
+    /// </summary>
+    [Fact]
+    public void A_kind_not_listed_as_bounded_by_its_range_is_projected()
+    {
+        Surface unlisted = Turned(new OffsetCurve3D(PeakedMeridian(), 0.5, new Direction3D(0, 1, 0)));
+        Face off = ArchedFace(unlisted, (-0.3, 0.3, 0.2, 0.8), Side.VHigh, 0.3, damaged: true, curveOn: new OffsetSurface(unlisted, 0.1));
+        Assert.True(off.BoundingBox().IsInfinite, "The unlisted kind's loose box is finite: its edge wasn't projected");
+        Assert.True(off.BoundingBox(optimal: true).IsInfinite, "The unlisted kind's optimal box is finite: its edge wasn't projected");
+        Surface sphere = Make(Kind.Sphere);
+        Face listed = ArchedFace(sphere, Rectangle(Kind.Sphere), Side.UHigh, 0.3, damaged: true, curveOn: new OffsetSurface(sphere, 0.1));
+        var (_, curves, _) = Reference(ArchedFace(sphere, Rectangle(Kind.Sphere), Side.UHigh, 0.3, damaged: false, curveOn: new OffsetSurface(sphere, 0.1)));
+        foreach (BoundingBox box in new[] { listed.BoundingBox(), listed.BoundingBox(optimal: true) })
+        {
+            Assert.False(box.IsInfinite, "The sphere's box is infinite");
+            Assert.True(Short(box, curves) <= 1e-9, "The sphere's box is short of its 3D curves");
+        }
+    }
+
     /// <summary>
     /// A valid face whose pcurves overshoot its surface's trimmed meridian, as STEP files' often do: the revolution of a circle
     /// trimmed to [0.3, 1], its face out to v = 0.25. A revolution's box clamped its range to the trim, as OCCT's does, and
@@ -443,13 +504,17 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
 
     /// <summary>
     /// A seam stored with one pcurve where it needs two (met both ways round on a closed surface, not closed on it) is an edge
-    /// the face can't read; with its two it is read. The band's circles are whole, or cut into 20 arcs each, which aren't
-    /// on the period's bound and so aren't taken for seams.
+    /// the face can't read; with its two it is read. The band starts at u = 0, 1 or √2, its seam there (a seam is at an end
+    /// of the period-wide span the face's pcurves reach, wherever it starts); its circles are whole, or cut into 20 arcs.
     /// </summary>
     [Theory]
-    [InlineData(1)]
-    [InlineData(20)]
-    public void A_seam_with_one_pcurve_is_an_edge_that_cant_be_read(int pieces)
+    [InlineData(1, 0.0)]
+    [InlineData(20, 0.0)]
+    [InlineData(1, 1.0)]
+    [InlineData(20, 1.0)]
+    [InlineData(1, 1.4142135623730951)]
+    [InlineData(20, 1.4142135623730951)]
+    public void A_seam_with_one_pcurve_is_an_edge_that_cant_be_read(int pieces, double start)
     {
         Face Band(bool two)
         {
@@ -457,17 +522,18 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             var builder = new BrepBuilder();
             Face face = new();
             builder.MakeFace(ref face, cylinder, 1e-7);
-            Vertex[] low = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(2 * Math.PI * k / pieces, 0)))];
-            Vertex[] high = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(2 * Math.PI * k / pieces, 6)))];
+            double U(int k) => start + 2 * Math.PI * k / pieces;
+            Vertex[] low = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(U(k), 0)))];
+            Vertex[] high = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(U(k), 6)))];
             Edge[] Circle(double v, Vertex[] at) => [.. Enumerable.Range(0, pieces).Select(k =>
             {
-                Edge arc = TestShapes.Edge(cylinder.VIso(v), 2 * Math.PI * k / pieces, 2 * Math.PI * (k + 1) / pieces, at[k], at[(k + 1) % pieces]);
+                Edge arc = TestShapes.Edge(cylinder.VIso(v), U(k), U(k + 1), at[k], at[(k + 1) % pieces]);
                 builder.UpdateEdge(arc, new LineCurve2D(new Point2D(0, v), new Direction2D(1, 0)), face, 1e-7);
                 return arc;
             })];
             Edge[] bottom = Circle(0, low), top = Circle(6, high);
-            Edge seam = TestShapes.Edge(cylinder.UIso(0), 0, 6, low[0], high[0]);
-            Curve2D right = new LineCurve2D(new Point2D(2 * Math.PI, 0), new Direction2D(0, 1)), left = new LineCurve2D(new Point2D(0, 0), new Direction2D(0, 1));
+            Edge seam = TestShapes.Edge(cylinder.UIso(start), 0, 6, low[0], high[0]);
+            Curve2D right = new LineCurve2D(new Point2D(start + 2 * Math.PI, 0), new Direction2D(0, 1)), left = new LineCurve2D(new Point2D(start, 0), new Direction2D(0, 1));
             if (two)
             {
                 builder.UpdateEdge(seam, right, left, face, 1e-7);
