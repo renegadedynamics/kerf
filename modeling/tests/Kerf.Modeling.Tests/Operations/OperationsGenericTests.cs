@@ -79,7 +79,7 @@ public class OperationsGenericTests
     [Fact]
     public void BoundingBoxToSketch()
     {
-        var box = BoundingBox(new Circle(10).Faces());
+        var box = BoundingBox(new Circle(10).Faces()).Value;
         Check.Is<Compound>(box);
         Check.AlmostEqual(400, box.Area, 5);
         // The ears of mickey: the top corners of the box
@@ -94,11 +94,11 @@ public class OperationsGenericTests
     public void BoundingBoxToPart()
     {
         var sphere = new Sphere(1);
-        var box = BoundingBox(sphere.Solids());
+        var box = BoundingBox(sphere.Solids()).Value;
         Check.Is<Compound>(box);
         Check.AlmostEqual(8, box.Volume, 5);
         // Vertices have no box
-        Check.AlmostEqual(0, BoundingBox(sphere.Vertices()).Volume, 5);
+        Check.AlmostEqual(0, BoundingBox(sphere.Vertices()).Value.Volume, 5);
     }
 
     // ---- ChamferTests ----

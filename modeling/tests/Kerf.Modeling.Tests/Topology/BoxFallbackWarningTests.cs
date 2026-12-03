@@ -7,7 +7,7 @@ using Ops = Kerf.Modeling.Operations;
 /// Decision 12701: a box that is the whole space where its face is finite is never silent. A rational patch continued past
 /// its knots through a zero of its weight is bounded by nothing finite, so its face's box is the whole space; <c>Bounds()</c>
 /// raises the kernel's <c>measurement.box-fallback</c>, and <c>BoundingBox</c>, which would build a solid from it, fails
-/// rather than build one 2e100 across.
+/// with <c>modeling.box-not-finite</c> rather than build one 2e100 across.
 /// </summary>
 public class BoxFallbackWarningTests
 {
@@ -36,10 +36,15 @@ public class BoxFallbackWarningTests
         }
     }
 
+    // A valid shape whose box fell back to the whole space: a failure with a code, not misuse
     [Fact]
     public void A_box_solid_isnt_built_from_a_whole_box()
     {
-        var error = Assert.Throws<ArgumentException>(() => Ops.BoundingBox(PastAZeroWeight()));
-        Assert.Contains("box is unbounded", error.Message);
+        Shape face = PastAZeroWeight();
+        Result<ModelShape> box = Ops.BoundingBox(face);
+        Assert.True(box.IsFailure);
+        Diagnostic error = Assert.Single(box.Diagnostics);
+        Assert.Equal(ModelingDiagnostics.BoxNotFinite, error.Code);
+        Assert.Contains("fell back to the whole space", error.Message);
     }
 }

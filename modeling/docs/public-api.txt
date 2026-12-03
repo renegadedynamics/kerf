@@ -860,6 +860,7 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T op_Multiply<T>(Location location, T s) where T : ModelShape
   public static T op_Multiply<T>(Plane plane, T s) where T : ModelShape
 public static class Kerf.Modeling.ModelingDiagnostics
+  public static DiagnosticCode BoxNotFinite { get; }
   public static DiagnosticCode ChamferFailed { get; }
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode CurvesEncloseNothing { get; }
@@ -935,11 +936,6 @@ public static class Kerf.Modeling.Operations
   public static IReadOnlyList<Point3D> ProjectPoints(IEnumerable<Vertex> points, Plane workplane)
   public static IReadOnlyList<Point3D> ProjectPoints(Point3D point, Plane workplane)
   public static IReadOnlyList<Point3D> ProjectPoints(Vertex point, Plane workplane)
-  public static ModelShape BoundingBox(IEnumerable<Shape> objects)
-  public static ModelShape BoundingBox(Part obj)
-  public static ModelShape BoundingBox(Shape obj)
-  public static ModelShape BoundingBox(Sketch obj)
-  public static ModelShape BoundingBox<T>(IEnumerable<T> objects) where T : IShape
   public static ModelShape Mirror(IEnumerable<Shape> objects, Plane? about = default)
   public static ModelShape Mirror(Shape obj, Plane? about = default)
   public static ModelShape Mirror<T>(IEnumerable<T> objects, Plane? about = default) where T : IShape
@@ -1002,6 +998,11 @@ public static class Kerf.Modeling.Operations
   public static Result<Curve> Split(Curve obj, Plane? bisectBy = default, Keep keep = Keep.Top)
   public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, Operations.LoftOptions? options = default)
   public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, Operations.LoftOptions? options = default) where T : IShape
+  public static Result<ModelShape> BoundingBox(IEnumerable<Shape> objects)
+  public static Result<ModelShape> BoundingBox(Part obj)
+  public static Result<ModelShape> BoundingBox(Shape obj)
+  public static Result<ModelShape> BoundingBox(Sketch obj)
+  public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> objects) where T : IShape
   public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? length2 = default, double? angle = default, Edge? reference = default)
   public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? length2 = default, double? angle = default, Edge? reference = default)
   public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius)

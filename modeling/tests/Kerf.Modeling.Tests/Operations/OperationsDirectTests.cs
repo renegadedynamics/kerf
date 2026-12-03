@@ -17,7 +17,7 @@ public class OperationsDirectTests
     public void The_bounding_box_of_a_list_of_solids_is_each_ones_box()
     {
         Solid a = Cube().Moved(new Location(new Point3D(10, 0, 0)));
-        var box = BoundingBox(new List<Shape> { a });
+        var box = BoundingBox(new List<Shape> { a }).Value;
         Assert.IsType<Part>(box);
         Assert.Equal(8, box.Volume, 7);
         Check.Near(new Point3D(10, 0, 0), box.Bounds().Min);
@@ -26,15 +26,15 @@ public class OperationsDirectTests
     [Fact]
     public void The_bounding_box_of_a_sphere_contains_it_and_touches_it()
     {
-        var box = BoundingBox(new List<Shape> { (Shape)new Sphere(2) });
+        var box = BoundingBox(new List<Shape> { (Shape)new Sphere(2) }).Value;
         Assert.Equal(64, box.Volume, 3);
     }
 
     [Fact]
     public void The_bounding_box_of_nothing_is_empty()
     {
-        Assert.True(BoundingBox(new List<Shape>()).IsEmpty);
-        Assert.True(BoundingBox(new List<Shape> { default(Compound) }.Where(s => false)).IsEmpty);
+        Assert.True(BoundingBox(new List<Shape>()).Value.IsEmpty);
+        Assert.True(BoundingBox(new List<Shape> { default(Compound) }.Where(s => false)).Value.IsEmpty);
         Assert.Throws<ArgumentNullException>(() => BoundingBox((IEnumerable<Shape>)null!));
     }
 
@@ -43,7 +43,7 @@ public class OperationsDirectTests
     {
         // on the plane the sketch is on, not on the world's XY
         Face f = Face.MakeRect(2, 4, Plane.XY.Offset(5));
-        var box = BoundingBox(new List<Shape> { f });
+        var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
         Assert.Equal(5, box.Bounds().Min.Z, 7);
         Assert.Equal(5, box.Bounds().Max.Z, 7);
@@ -53,7 +53,7 @@ public class OperationsDirectTests
     public void The_bounding_box_of_a_sketch_out_of_XY_is_a_rectangle_in_its_plane()
     {
         Face f = Face.MakeRect(2, 4, Plane.XZ);
-        var box = BoundingBox(new List<Shape> { f });
+        var box = BoundingBox(new List<Shape> { f }).Value;
         Assert.Equal(8, box.Area, 7);
         Assert.Equal(0, box.Bounds().Size.Y, 7);
     }
@@ -65,14 +65,14 @@ public class OperationsDirectTests
         Assert.Throws<ArgumentException>(() => BoundingBox(new List<Shape> { line }));
         // a curve with extent along every axis is boxed
         Edge slanted = Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(1, 2, 3));
-        Assert.Equal(6, BoundingBox(new List<Shape> { slanted }).Volume, 6);
+        Assert.Equal(6, BoundingBox(new List<Shape> { slanted }).Value.Volume, 6);
     }
 
     [Fact]
     public void The_bounding_box_of_a_tilted_sketch_is_a_solid_with_its_depth()
     {
         Face tilted = Face.MakeRect(2, 2, new Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1)));
-        var box = BoundingBox(new List<Shape> { tilted });
+        var box = BoundingBox(new List<Shape> { tilted }).Value;
         Assert.IsType<Part>(box);
         Assert.Equal(2 * 2 * Math.Sqrt(0.5) * 2 * Math.Sqrt(0.5), box.Volume, 6);
     }

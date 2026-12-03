@@ -20,10 +20,14 @@ public static partial class Operations
     /// The bounding boxes of the objects: as rectangular faces (a Sketch) where they are when every object is 2D and flat
     /// along one of the world's axes, otherwise as boxes (a Part), vertices being skipped. No objects give an empty Sketch.
     /// </summary>
+    /// <returns>
+    /// The boxes; or a failure with <see cref="ModelingDiagnostics.BoxNotFinite"/>, naming the object, where an object's box
+    /// fell back to the whole space (a face where no finite bound could be proved, which <c>Bounds()</c> warns of): a valid
+    /// shape can have one, so it is a failure a caller should expect, not misuse (kernel decision 12701).
+    /// </returns>
     /// <exception cref="ArgumentException">An object that needs a box has no extent along an axis, as a straight edge has none;
-    /// or its box isn't finite (an unbounded face, or one whose box fell back to the whole space, which <c>Bounds()</c> warns
-    /// of with <c>measurement.box-fallback</c>).</exception>
-    public static ModelShape BoundingBox(IEnumerable<Shape> objects)
+    /// or its geometry is unbounded (a face on a whole plane), whose box is infinite by what it is.</exception>
+    public static Result<ModelShape> BoundingBox(IEnumerable<Shape> objects)
     {
         // Phase 5: in builder mode the objects default to the builder's object and the boxes are combined with mode
         if (objects is null)
@@ -33,12 +37,20 @@ public static partial class Operations
         if (objectList.Count > 0 && objectList.All(o => o.IsEmpty))
             return NothingOf(objectList[0].Dim);
 
-        // A box that isn't finite builds no box (decision 12701): a solid 2e100 across would stand for "anywhere" as if it
-        // were a measured extent, and be quietly wrong as a shape, so it fails, saying why
+        // A box that isn't finite builds no box (kernel decision 12701): a solid 2e100 across would stand for "anywhere" as if
+        // it were a measured extent. Where a face's box fell back to the whole space (said by the kernel's warning) that is a
+        // failure of a valid shape; where the geometry itself is unbounded it is misuse
         foreach (var obj in objectList)
         {
-            if (!obj.IsEmpty && !obj.TryAs<Vertex>(out _) && !IsFinite(obj.Bounds()))
-                throw new ArgumentException($"A box needs a finite extent, and this {obj.ShapeType}'s box is unbounded: its geometry is infinite, or its box fell back to the whole space where no finite bound could be proved.");
+            if (obj.IsEmpty || obj.TryAs<Vertex>(out _))
+                continue;
+            using var said = Warnings.Capture();
+            if (IsFinite(obj.Bounds()))
+                continue;
+            if (said.Diagnostics.Any(d => d.Code == global::Kerf.Measurement.MeasureOperations.BoxFallback))
+                return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotFinite,
+                    $"This {obj.ShapeType}'s box isn't finite: a face's box fell back to the whole space, where no finite bound could be proved, so no box can be built of it.").WithShapes(obj));
+            throw new ArgumentException($"A box needs a finite extent, and this {obj.ShapeType}'s geometry is unbounded.");
         }
 
         if (objectList.All(o => o.Dim == 2 && IsFlat(o.Bounds())))
@@ -77,16 +89,16 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="BoundingBox(IEnumerable{Shape})"/>
-    public static ModelShape BoundingBox(Shape obj) => BoundingBox([obj]);
+    public static Result<ModelShape> BoundingBox(Shape obj) => BoundingBox([obj]);
 
     /// <inheritdoc cref="BoundingBox(Shape)"/>
-    public static ModelShape BoundingBox(Part obj) => obj.IsEmpty ? new Part() : BoundingBox([obj.Shape]);
+    public static Result<ModelShape> BoundingBox(Part obj) => obj.IsEmpty ? new Part() : BoundingBox([obj.Shape]);
 
     /// <inheritdoc cref="BoundingBox(Shape)"/>
-    public static ModelShape BoundingBox(Sketch obj) => obj.IsEmpty ? new Sketch() : BoundingBox([obj.Shape]);
+    public static Result<ModelShape> BoundingBox(Sketch obj) => obj.IsEmpty ? new Sketch() : BoundingBox([obj.Shape]);
 
     /// <inheritdoc cref="BoundingBox(IEnumerable{Shape})"/>
-    public static ModelShape BoundingBox<T>(IEnumerable<T> objects) where T : IShape => BoundingBox(Shapes(objects));
+    public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> objects) where T : IShape => BoundingBox(Shapes(objects));
 
     /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Plane?)"/>
     public static ModelShape Mirror<T>(IEnumerable<T> objects, Plane? about = null) where T : IShape => MirrorCore(Shapes(objects), Given(objects), about);
