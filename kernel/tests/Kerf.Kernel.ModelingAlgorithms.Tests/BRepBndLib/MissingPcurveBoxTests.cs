@@ -506,41 +506,55 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     /// A seam stored with one pcurve where it needs two (met both ways round on a closed surface, not closed on it) is an edge
     /// the face can't read; with its two it is read. The band starts at u = 0, 1 or √2, its seam there (a seam is at an end
     /// of the period-wide span the face's pcurves reach, wherever it starts); its circles are whole, or cut into 20 arcs.
+    /// Decision 12701: the arcs' pcurves may carry STEP's noise, the last ending 1e-7 short of the period or past it (by 1e-7
+    /// or 1e-4), and the seam's own pcurve 1e-7 off an iso-line; the seam was missed by OCCT's exact test of the span against
+    /// the period (to 1e-9 of it), so a face with one pcurve on its seam was read.
     /// </summary>
     [Theory]
-    [InlineData(1, 0.0)]
-    [InlineData(20, 0.0)]
-    [InlineData(1, 1.0)]
-    [InlineData(20, 1.0)]
-    [InlineData(1, 1.4142135623730951)]
-    [InlineData(20, 1.4142135623730951)]
-    public void A_seam_with_one_pcurve_is_an_edge_that_cant_be_read(int pieces, double start)
+    [InlineData(1, 0.0, 0.0)]
+    [InlineData(20, 0.0, 0.0)]
+    [InlineData(1, 1.0, 0.0)]
+    [InlineData(20, 1.0, 0.0)]
+    [InlineData(1, 1.4142135623730951, 0.0)]
+    [InlineData(20, 1.4142135623730951, 0.0)]
+    [InlineData(20, 0.0, -1e-7)]
+    [InlineData(20, 1.0, -1e-7)]
+    [InlineData(20, 0.0, 1e-7)]
+    [InlineData(20, 1.4142135623730951, 1e-7)]
+    [InlineData(20, 0.0, 1e-4)]
+    [InlineData(1, 1.0, 1e-4)]
+    public void A_seam_with_one_pcurve_is_an_edge_that_cant_be_read(int pieces, double start, double noise)
     {
         Face Band(bool two)
         {
             var cylinder = new CylindricalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5);
             var builder = new BrepBuilder();
+            // The noise is within the edges' tolerance, as a file's is
+            double tol = noise == 0 ? 1e-7 : 1e-6 + 10 * 5 * Math.Abs(noise);
             Face face = new();
             builder.MakeFace(ref face, cylinder, 1e-7);
-            double U(int k) => start + 2 * Math.PI * k / pieces;
+            // The last arc's end carries the noise
+            double U(int k) => start + 2 * Math.PI * k / pieces + (k == pieces ? noise : 0);
             Vertex[] low = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(U(k), 0)))];
             Vertex[] high = [.. Enumerable.Range(0, pieces).Select(k => TestShapes.Vertex(cylinder.Value(U(k), 6)))];
             Edge[] Circle(double v, Vertex[] at) => [.. Enumerable.Range(0, pieces).Select(k =>
             {
                 Edge arc = TestShapes.Edge(cylinder.VIso(v), U(k), U(k + 1), at[k], at[(k + 1) % pieces]);
-                builder.UpdateEdge(arc, new LineCurve2D(new Point2D(0, v), new Direction2D(1, 0)), face, 1e-7);
+                builder.UpdateEdge(arc, new LineCurve2D(new Point2D(0, v), new Direction2D(1, 0)), face, tol);
                 return arc;
             })];
             Edge[] bottom = Circle(0, low), top = Circle(6, high);
             Edge seam = TestShapes.Edge(cylinder.UIso(start), 0, 6, low[0], high[0]);
-            Curve2D right = new LineCurve2D(new Point2D(start + 2 * Math.PI, 0), new Direction2D(0, 1)), left = new LineCurve2D(new Point2D(start, 0), new Direction2D(0, 1));
+            // With noise, the seam's pcurve leans by 1e-7 over its length: an iso-line only to that noise
+            Direction2D up = noise == 0 ? new Direction2D(0, 1) : new Direction2D(1e-7 / 6, 1);
+            Curve2D right = new LineCurve2D(new Point2D(start + 2 * Math.PI, 0), up), left = new LineCurve2D(new Point2D(start, 0), up);
             if (two)
             {
-                builder.UpdateEdge(seam, right, left, face, 1e-7);
+                builder.UpdateEdge(seam, right, left, face, tol);
             }
             else
             {
-                builder.UpdateEdge(seam, left, face, 1e-7);
+                builder.UpdateEdge(seam, left, face, tol);
             }
             Wire wire = new();
             builder.MakeWire(ref wire);

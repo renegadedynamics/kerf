@@ -132,7 +132,7 @@ internal static partial class BrepTools
                 {
                     return true;
                 }
-                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && IsoLine(pcurve, t1, t2, periodicU, periodicV, out bool alongV, out double at))
+                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && IsoLine(pcurve, t1, t2, s, out bool alongV, out double at))
                 {
                     open ??= System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Rent(16);
                     if (count == open.Length)
@@ -171,23 +171,28 @@ internal static partial class BrepTools
         }
     }
 
-    // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the parametric tolerance),
-    // and of which (alongV: v is constant) and at what value
-    private static bool IsoLine(Curve2D pcurve, double t1, double t2, bool periodicU, bool periodicV, out bool alongV, out double at)
+    // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the seam's noise), and of
+    // which (alongV: v is constant) and at what value. Kerf (decision 12701): to a millionth of the period, as STEP files'
+    // seams carry noise of 1e-7 where PConfusion (1e-9) was asked; nothing that size apart is a slit's pair
+    private static bool IsoLine(Curve2D pcurve, double t1, double t2, Surface s, out bool alongV, out double at)
     {
         Point2D a = pcurve.Value(t1), b = pcurve.Value(t2);
-        double tol = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        double pconfusion = global::Kerf.Engine.Foundation.Precision.PConfusion();
         (alongV, at) = (false, a.X);
-        if (periodicU && Math.Abs(a.X - b.X) <= tol)
+        if (s.IsUPeriodic && Math.Abs(a.X - b.X) <= Math.Max(pconfusion, 1e-6 * s.UPeriod))
         {
             return true;
         }
         (alongV, at) = (true, a.Y);
-        return periodicV && Math.Abs(a.Y - b.Y) <= tol;
+        return s.IsVPeriodic && Math.Abs(a.Y - b.Y) <= Math.Max(pconfusion, 1e-6 * s.VPeriod);
     }
 
-    // Whether the face's pcurves reach a whole period in the iso-line's periodic direction and the iso-line lies at one end
-    // of that span, where a seam lies; a slit lies inside it
+    // Whether the face's pcurves reach a whole period in the iso-line's periodic direction and the iso-line lies in one of
+    // the span's end bands, where a seam lies; a slit lies inside the span, between them. Kerf (decision 12701): the span may
+    // fall short of the period by the seam's noise, or overshoot it (neighbouring arcs' pcurves ending at 2π − 1e-7, or
+    // past 2π), so it covers a period to a tolerance, and the end bands are the period's width in from each end, to that
+    // tolerance: the larger of the edges' tolerances as parameters (the surface's resolution) and a millionth of the period.
+    // OCCT's exact |high − low − period| missed a seam whose arcs carried STEP's noise, so its face was read
     private static bool AtSpanEnd(in Face f, Surface s, bool alongV, double at)
     {
         if (!PcurvesReach(f, out double u1, out double u2, out double v1, out double v2))
@@ -196,8 +201,19 @@ internal static partial class BrepTools
         }
         double period = alongV ? s.VPeriod : s.UPeriod;
         (double low, double high) = alongV ? (v1, v2) : (u1, u2);
-        double tol = Math.Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), 1e-9 * period);
-        return Math.Abs(high - low - period) <= tol && (Math.Abs(at - low) <= tol || Math.Abs(at - high) <= tol);
+        double edges = 0;
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            edges = Math.Max(edges, Tool.Tolerance(ShapeCasts.Edge(ex.Current())));
+        }
+        var adaptor = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(s);
+        double resolution = alongV ? adaptor.VResolution(edges) : adaptor.UResolution(edges);
+        double tol = Math.Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), Math.Max(resolution, 1e-6 * period));
+        if (!(high - low >= period - tol))
+        {
+            return false;
+        }
+        return (at >= low - tol && at <= high - period + tol) || (at >= low + period - tol && at <= high + tol);
     }
 
     /// <summary>
