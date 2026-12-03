@@ -420,4 +420,19 @@ public class Extrema_SurfacePSTests
         Assert.Equal(aP, aP.WithIndices(3, 5));
         Assert.Contains(", Face, ", aP.ToString(), StringComparison.Ordinal);
     }
+
+    // Decision 12701: a grid evaluator gives an empty grid where a point can't be evaluated, and GenExtPS returned with its
+    // samples unfilled, so a projection ran over default points without a word. A revolution of an offset of a curve that
+    // stands still over its first span (a cubic B-spline whose first four poles are one point, C2 but of zero speed there),
+    // whose normal isn't defined over that whole band, so every grid meets it: the search refuses, an undefined value
+    [Fact]
+    public void GenExtPS_refuses_a_grid_it_cant_evaluate()
+    {
+        var still = new BSplineCurve3D([new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(1, 0, 1), new Point3D(2, 0, 0)],
+                                       [0, 1, 2, 3], [4, 1, 1, 4], 3);
+        var surface = new SurfaceAdaptor(new RevolutionSurface(new OffsetCurve3D(still, 0.1, new Direction3D(0, 1, 0)),
+                                                               new Axis3D(new Point3D(-5, 0, 0), new Direction3D(0, 0, 1))));
+        Exception e = Assert.ThrowsAny<Exception>(() => new GenExtPS(new Point3D(0, 0, 5), surface, 10, 10, 0, 6, 0, 3, 1e-9, 1e-9));
+        Assert.IsType<Kerf.Engine.Geometry.Objects.UndefinedValue3DException>(Kerf.Engine.Foundation.Refusal.Unwrapped(e));
+    }
 }
