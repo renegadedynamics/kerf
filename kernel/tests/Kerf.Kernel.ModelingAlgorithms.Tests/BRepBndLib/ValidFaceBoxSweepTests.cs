@@ -1,10 +1,12 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using Kerf.Engine;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Geometry.Library;
+using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -51,11 +53,12 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// be shown to leave a face's boxes as they were; KERF_BOX_ONLY=a|b runs only the cases whose names hold one of those.
 /// </para>
 /// </remarks>
-public class ValidFaceBoxSweepTests(ITestOutputHelper output)
+public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
 {
     /// <summary>A face of the sweep: its surface, the rectangle of parameters it starts from, which side (0 v low, 1 u high,
     /// 2 v high, 3 u low, as <see cref="FaceBoundaryBoxTests.Side"/>) is arched out and by what share of the span across it.</summary>
-    internal sealed record SweepCase(string Name, Func<Surface> Make, (double U1, double U2, double V1, double V2) Rect, int Arched, double Share);
+    internal sealed record SweepCase(string Name, Func<Surface> Make, (double U1, double U2, double V1, double V2) Rect, int Arched, double Share,
+                                     Placement? Move = null);
 
     /// <summary>
     /// Cases short or throwing today, by name and box: each fix takes its own off (decision 12701), so a case closed or a new
@@ -63,6 +66,12 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
     /// </summary>
     internal static readonly HashSet<string> KnownShort = new(StringComparer.Ordinal)
     {
+        // Not the box's fault: the offset hyperbola meets its vertex's centre of curvature, so the section's speed is zero at
+        // u = 0 and the offset's normal there is read from higher derivatives (CSLib), whose sign doesn't follow the side.
+        // The surface lies at x = 14.7 on both sides (at u = -1e-7, 0 and 1e-4), but at u = 1e-7 it is evaluated at 14.3,
+        // on the other sheet, 0.4 off it; the truth samples that point, which the box (14.61, the face's least x elsewhere)
+        // rightly doesn't hold. The evaluation is the kernel's to mend, a lane of its own (decision 12701)
+        "offset extrusion of offset hyperbola, inside, offset negated: optimal",
     };
 
     private static readonly CoordinateSystem Frame = new(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));
@@ -123,15 +132,16 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
     }
 
     /// <summary>Every kind, with its wrappers, by name.</summary>
-    internal static IEnumerable<(string Name, Func<Surface> Make)> Kinds()
+    /// <remarks>Offsets by <paramref name="sign"/> times their distance: −1 gives every offset the other way round.</remarks>
+    internal static IEnumerable<(string Name, Func<Surface> Make)> Kinds(double sign = 1)
     {
         foreach (var (name, make) in Bases)
         {
             yield return (name, make);
             yield return ($"trimmed {name}", () => TrimOf(make()));
-            yield return ($"offset {name}", () => new OffsetSurface(make(), 0.5));
-            yield return ($"trimmed offset {name}", () => TrimOf(new OffsetSurface(make(), 0.5)));
-            yield return ($"offset trimmed {name}", () => new OffsetSurface(TrimOf(make()), 0.5));
+            yield return ($"offset {name}", () => new OffsetSurface(make(), 0.5 * sign));
+            yield return ($"trimmed offset {name}", () => TrimOf(new OffsetSurface(make(), 0.5 * sign)));
+            yield return ($"offset trimmed {name}", () => new OffsetSurface(TrimOf(make()), 0.5 * sign));
         }
         foreach (var (name, make) in Curves)
         {
@@ -139,63 +149,117 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
             [
                 (name, make),
                 ($"trimmed {name}", () => TrimOf(make())),
-                ($"offset {name}", () => new OffsetCurve3D(make(), 0.5, InPlane)),
-                ($"trimmed offset {name}", () => TrimOf(new OffsetCurve3D(make(), 0.5, InPlane))),
+                ($"offset {name}", () => new OffsetCurve3D(make(), 0.5 * sign, InPlane)),
+                ($"trimmed offset {name}", () => TrimOf(new OffsetCurve3D(make(), 0.5 * sign, InPlane))),
             ];
             foreach (var (curveName, curve) in wrapped)
             {
                 Func<Surface> rev = () => new RevolutionSurface(curve(), AxisZ);
                 Func<Surface> ext = () => new ExtrusionSurface(curve(), new Direction3D(0, 0.3, 1));
                 yield return ($"revolution of {curveName}", rev);
-                yield return ($"offset revolution of {curveName}", () => new OffsetSurface(rev(), 0.2));
+                yield return ($"offset revolution of {curveName}", () => new OffsetSurface(rev(), 0.2 * sign));
                 yield return ($"extrusion of {curveName}", ext);
-                yield return ($"offset extrusion of {curveName}", () => new OffsetSurface(ext(), 0.2));
+                yield return ($"offset extrusion of {curveName}", () => new OffsetSurface(ext(), 0.2 * sign));
             }
         }
         // An offset of a trimmed curve: its range the trim's, though it is evaluated on past it, a wrapper the other kinds
         // don't nest this way round
         foreach (var (name, make) in Curves.Where(c => c.Name is "circle" or "spline"))
         {
-            yield return ($"revolution of offset trimmed {name}", () => new RevolutionSurface(new OffsetCurve3D(TrimOf(make()), 0.5, InPlane), AxisZ));
-            yield return ($"extrusion of offset trimmed {name}", () => new ExtrusionSurface(new OffsetCurve3D(TrimOf(make()), 0.5, InPlane), new Direction3D(0, 0.3, 1)));
+            yield return ($"revolution of offset trimmed {name}", () => new RevolutionSurface(new OffsetCurve3D(TrimOf(make()), 0.5 * sign, InPlane), AxisZ));
+            yield return ($"extrusion of offset trimmed {name}", () => new ExtrusionSurface(new OffsetCurve3D(TrimOf(make()), 0.5 * sign, InPlane), new Direction3D(0, 0.3, 1)));
         }
     }
 
-    /// <summary>Every case: each kind's faces, then the special cases.</summary>
+    /// <summary>
+    /// Every case: each kind's faces, each with its frame's variants (below), then the special cases.
+    /// </summary>
     internal static IEnumerable<SweepCase> Cases()
     {
+        var negative = Kinds(-1).ToDictionary(k => k.Name, k => k.Make);
         foreach (var (name, make) in Kinds())
         {
-            Surface s = make();
-            s.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
-            (double, double) Inside(double a, double b, bool periodic) =>
-                periodic ? (0.3, 1.5) : Finite(a, b) ? (a + 0.3 * (b - a), a + 0.7 * (b - a)) : (-1, 1);
-            var (iu1, iu2) = Inside(u1, u2, s.IsUPeriodic);
-            var (iv1, iv2) = Inside(v1, v2, s.IsVPeriodic);
-            // Arched out by 0.3 of the span: its peak, 0.75 of that, stays inside a finite range's middle
-            yield return new SweepCase($"{name}, inside", make, (iu1, iu2, iv1, iv2), 2, 0.3);
-            // Past each finite end that isn't periodic: the rectangle 0.1 to 0.4 of the range in from it, arched 0.9 of its width
-            // out, so it reaches 0.1 of the range past the end
-            foreach (bool alongU in new[] { true, false })
+            int index = 0;
+            foreach (SweepCase face in FacesOf(name, make))
             {
-                (double a, double b, bool periodic) = alongU ? (u1, u2, s.IsUPeriodic) : (v1, v2, s.IsVPeriodic);
-                if (periodic || !Finite(a, b))
+                yield return face;
+                // The frame's variants of the face inside and the first past an end: its surface's parameters reversed in u
+                // and in v (an indirect frame), mirrored, and the face moved by a rotation and a translation; and an offset
+                // kind's distances the other way round
+                if (index++ < 2)
                 {
-                    continue;
-                }
-                double w = b - a;
-                foreach (bool high in new[] { false, true })
-                {
-                    var (t1, t2) = high ? (b - 0.4 * w, b - 0.1 * w) : (a + 0.1 * w, a + 0.4 * w);
-                    var rect = alongU ? (t1, t2, iv1, iv2) : (iu1, iu2, t1, t2);
-                    int side = alongU ? (high ? 1 : 3) : (high ? 2 : 0);
-                    yield return new SweepCase($"{name}, past {(alongU ? "u" : "v")} {(high ? "high" : "low")}", make, rect, side, 0.9);
+                    foreach (SweepCase variant in Variants(face))
+                    {
+                        yield return variant;
+                    }
+                    if (name.Contains("offset", StringComparison.Ordinal))
+                    {
+                        yield return face with { Name = face.Name + ", offset negated", Make = negative[name] };
+                    }
                 }
             }
         }
         foreach (SweepCase special in Specials())
         {
             yield return special;
+        }
+    }
+
+    // The frame's variants of a face, each named after it
+    private static IEnumerable<SweepCase> Variants(SweepCase c)
+    {
+        Surface s = c.Make();
+        var (u1, u2, v1, v2) = c.Rect;
+        // Reversed in u: the rectangle's u ends mapped and swapped, an arch on a u side moved to the other u side
+        yield return c with
+        {
+            Name = c.Name + ", u reversed", Make = () => c.Make().UReversed(),
+            Rect = (s.UReversedParameter(u2), s.UReversedParameter(u1), v1, v2), Arched = c.Arched switch { 1 => 3, 3 => 1, var a => a },
+        };
+        yield return c with
+        {
+            Name = c.Name + ", v reversed", Make = () => c.Make().VReversed(),
+            Rect = (u1, u2, s.VReversedParameter(v2), s.VReversedParameter(v1)), Arched = c.Arched switch { 0 => 2, 2 => 0, var a => a },
+        };
+        yield return c with { Name = c.Name + ", mirrored", Make = () => (Surface)c.Make().Transformed(Mirror) };
+        yield return c with { Name = c.Name + ", located", Move = Located };
+    }
+
+    // A mirror in a plane leaning across every axis, and a placement turning and moving a face
+    private static readonly Transform3D Mirror =
+        Transform3D.Mirror(new Frame3D(new Point3D(0.5, -1, 2), new Direction3D(0.3, 0.2, 1), new Direction3D(1, 0, -0.3)));
+
+    private static readonly Placement Located =
+        new(new Transform3D().WithRotation(new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 1, 0.3)), 0.7).WithTranslation(new Vector3D(17, -4, 9)));
+
+    // One kind's faces: one inside its bounds, and one past each finite end of each direction that isn't periodic
+    private static IEnumerable<SweepCase> FacesOf(string name, Func<Surface> make)
+    {
+        Surface s = make();
+        s.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        (double, double) Inside(double a, double b, bool periodic) =>
+            periodic ? (0.3, 1.5) : Finite(a, b) ? (a + 0.3 * (b - a), a + 0.7 * (b - a)) : (-1, 1);
+        var (iu1, iu2) = Inside(u1, u2, s.IsUPeriodic);
+        var (iv1, iv2) = Inside(v1, v2, s.IsVPeriodic);
+        // Arched out by 0.3 of the span: its peak, 0.75 of that, stays inside a finite range's middle
+        yield return new SweepCase($"{name}, inside", make, (iu1, iu2, iv1, iv2), 2, 0.3);
+        // Past each finite end that isn't periodic: the rectangle 0.1 to 0.4 of the range in from it, arched 0.9 of its width
+        // out, so it reaches 0.1 of the range past the end
+        foreach (bool alongU in new[] { true, false })
+        {
+            (double a, double b, bool periodic) = alongU ? (u1, u2, s.IsUPeriodic) : (v1, v2, s.IsVPeriodic);
+            if (periodic || !Finite(a, b))
+            {
+                continue;
+            }
+            double w = b - a;
+            foreach (bool high in new[] { false, true })
+            {
+                var (t1, t2) = high ? (b - 0.4 * w, b - 0.1 * w) : (a + 0.1 * w, a + 0.4 * w);
+                var rect = alongU ? (t1, t2, iv1, iv2) : (iu1, iu2, t1, t2);
+                int side = alongU ? (high ? 1 : 3) : (high ? 2 : 0);
+                yield return new SweepCase($"{name}, past {(alongU ? "u" : "v")} {(high ? "high" : "low")}", make, rect, side, 0.9);
+            }
         }
     }
 
@@ -206,6 +270,32 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
     {
         yield return new SweepCase("item 1: offset bspline cut", () => new OffsetSurface(KnotOverhangBoxTests.Make(KnotOverhangBoxTests.Kind.Open), 0.5),
                                    (0.6, 2.2, 0.6, 2.2), 2, 0.3);
+        // The review's offsets of a sphere and a torus reversed in u, whose frames are indirect so their offset radius is
+        // R − d: a closed form reading R + d cut the sphere's x 1.47 short and the torus's 0.49 (decision 12701)
+        var axisFrame = new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
+        yield return new SweepCase("offset 2 of a sphere of radius 10, u reversed", () => new OffsetSurface(new SphericalSurface(axisFrame, 10), 2).UReversed(),
+                                   (Math.PI - 0.5, Math.PI + 0.5, -0.5, 0.5), -1, 0);
+        yield return new SweepCase("offset 1 of a torus of radii 10 and 3, u reversed", () => new OffsetSurface(new ToroidalSurface(axisFrame, 10, 3), 1).UReversed(),
+                                   (Math.PI - 0.5, Math.PI + 0.5, -0.5, 0.5), -1, 0);
+        // Offsets of a cone across its apex (v = -5 / sin 0.3 = -16.92), off it on its reference nappe, and past it on the
+        // other. As made, an offset cone is evaluated as the cone it is equivalent to, one sheet straight through the apex;
+        // reversed or mirrored, that representation is dropped (as OCCT drops it) and it is evaluated by its normal, which
+        // turns over at the apex, so it is torn there as a turned line's offset is, and on the far nappe it is the other
+        // sheet, 2d from the equivalent's: the frame's variants sweep both readings
+        foreach (double offset in new[] { 0.5, -0.5 })
+        {
+            Func<Surface> cone = () => new OffsetSurface(new ConicalSurface(axisFrame, 0.3, 5), offset);
+            foreach (var (where, rect) in new[] { ("across its apex", (0.3, 1.5, -18.0123, -16.0123)), ("off its apex", (0.3, 1.5, -15.0, -13.0)),
+                                                  ("past its apex", (0.3, 1.5, -21.0, -19.0)) })
+            {
+                var face = new SweepCase(FormattableString.Invariant($"offset {offset} of a cone{(where == "across its apex" ? " " : ", ")}{where}"), cone, rect, -1, 0);
+                yield return face;
+                foreach (SweepCase variant in Variants(face))
+                {
+                    yield return variant;
+                }
+            }
+        }
         foreach (double slope in new[] { 1.0, -1.0 })
         {
             foreach (double offset in new[] { 0.3, -0.3, 1.0, -1.0 })
@@ -236,7 +326,7 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
     /// its peak 0.75 of the share). Each side's 3D curve is interpolated through 201 points of its pcurve's image (a point
     /// where the surface can't be evaluated left out), its tolerance half as much again as their largest distance apart.
     /// </summary>
-    internal static Face Make(Surface surface, (double U1, double U2, double V1, double V2) r, int arched, double share)
+    internal static Face Make(Surface surface, (double U1, double U2, double V1, double V2) r, int arched, double share, Placement? move = null)
     {
         var builder = new BrepBuilder();
         Point2D[] corners = [new(r.U1, r.V1), new(r.U2, r.V1), new(r.U2, r.V2), new(r.U1, r.V2)];
@@ -298,7 +388,8 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
         }
         wire.Closed(true);
         builder.Add(face, wire);
-        return TestShapes.Frozen(face);
+        face = TestShapes.Frozen(face);
+        return move is { } placement ? ShapeCasts.Face(face.Moved(placement)) : face;
     }
 
     // The surface's point, or null where it isn't defined (an offset at a point whose normal isn't)
@@ -359,7 +450,12 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
     /// </summary>
     internal static (double[] Reach, double[] Curves, double[] CurvesWithin, double EdgeBound, double InsideBound) Truth(Face face, Func<double, double, bool> region)
     {
-        Surface surface = Tool.Surface(face, out _)!;
+        // The face's and its edges' geometry where they lie: moved by their locations (a located face's)
+        Surface surface = Tool.Surface(face, out Placement placed)!;
+        if (!placed.IsIdentity)
+        {
+            surface = (Surface)surface.Transformed(placed.Transformation);
+        }
         double[] Empty() => [double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity];
         double[] reach = Empty(), curves = Empty(), within = Empty();
         Action<Point3D> Into(double[] into, double less) => p =>
@@ -371,16 +467,23 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
             }
         };
         Action<Point3D> add = Into(reach, 0);
-        double edgeBound = 0;
         double u1 = double.MaxValue, u2 = double.MinValue, v1 = double.MaxValue, v2 = double.MinValue;
+        var onSurface = new List<(double[]?[] Samples, Func<double, Point3D?> Eval, double A, double B)>();
+        var onCurves = new List<(double[]?[] Samples, Func<double, Point3D?> Eval, double A, double B, Action<Point3D> Add)>();
         foreach (Edge edge in face.AllEdges())
         {
             Curve2D pcurve = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
-            Curve3D curve = Tool.Curve(edge, out _, out double cf, out double cl)!;
+            Curve3D curve = Tool.Curve(edge, out Placement curvePlaced, out double cf, out double cl)!;
+            if (!curvePlaced.IsIdentity)
+            {
+                curve = (Curve3D)curve.Transformed(curvePlaced.Transformation);
+            }
             double tolerance = Tool.Tolerance(edge);
-            edgeBound = Math.Max(edgeBound, AlongCurve(t => Value(surface, pcurve.Value(t)), f, l, add));
+            Func<double, Point3D?> image = t => Value(surface, pcurve.Value(t)), along = t => curve.Value(t);
+            onSurface.Add((AlongCurve(image, f, l, add), image, f, l));
             Action<Point3D> exact = Into(curves, 0), less = Into(within, tolerance);
-            edgeBound = Math.Max(edgeBound, AlongCurve(t => curve.Value(t), cf, cl, p => { exact(p); less(p); }));
+            Action<Point3D> both = p => { exact(p); less(p); };
+            onCurves.Add((AlongCurve(along, cf, cl, both), along, cf, cl, both));
             for (int i = 0; i <= 200; i++)
             {
                 Point2D q = pcurve.Value(f + (l - f) * i / 200);
@@ -388,15 +491,79 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
             }
         }
         double insideBound = Inside(surface, region, u1, u2, v1, v2, reach, add);
+        // What the edges' samples may miss, against what was found in the end
+        double edgeBound = Math.Max(onSurface.Max(c => Unseen(c.Samples, c.Eval, c.A, c.B, reach, add)),
+                                    onCurves.Max(c => Unseen(c.Samples, c.Eval, c.A, c.B, curves, c.Add)));
         return (reach, curves, within, edgeBound, insideBound);
     }
 
-    // 20,001 points along a curve, every local extreme of each coordinate among them refined by golden section; the bound is
-    // an eighth of the largest second difference (a coordinate turning twice between samples rises above them by at most that)
-    private static double AlongCurve(Func<double, Point3D?> eval, double a, double b, Action<Point3D> add)
+    // How far a point between two of a curve's samples may pass the reach found: over each interval, the larger sample plus an
+    // eighth of the largest second difference at its ends (the most a smooth coordinate rises above the chord between them),
+    // less the reach. Only intervals near an extreme can pass it; each that does is sampled again 64 times finer (its points
+    // added to the reach) and bounded the same way over its own pieces, so the bound is what is left after that
+    private static double Unseen(double[]?[] c, Func<double, Point3D?> eval, double a, double b, double[] reach, Action<Point3D> add)
+    {
+        double worst = 0;
+        int n = c.Length - 1;
+        for (int i = 0; i < n; i++)
+        {
+            if (Excess(c, i, reach) <= 0)
+            {
+                continue;
+            }
+            // Finer over the interval, with a sample either side for the second differences at its ends. Those two aren't
+            // added to the reach: at the curve's ends they lie past it (past the face's corner, 8e-6 out on a sphere of
+            // radius 12), and a point off the face mustn't count as one the box should hold
+            const int m = 64;
+            double t0 = a + (b - a) * i / n, dt = (b - a) / n / m;
+            var fine = new double[]?[m + 3];
+            for (int j = 0; j <= m + 2; j++)
+            {
+                if (eval(t0 + dt * (j - 1)) is { } p)
+                {
+                    fine[j] = [p.X, p.Y, p.Z];
+                    if (j is >= 1 and <= m + 1)
+                    {
+                        add(p);
+                    }
+                }
+            }
+            for (int j = 1; j <= m; j++)
+            {
+                worst = Math.Max(worst, Excess(fine, j, reach));
+            }
+        }
+        return worst;
+    }
+
+    // How far a point in the interval [i, i + 1] of the samples may pass the reach (0 or less where it can't)
+    private static double Excess(double[]?[] c, int i, double[] reach)
+    {
+        int n = c.Length - 1;
+        if (c[i] is not { } a || c[i + 1] is not { } b)
+        {
+            return 0;
+        }
+        double D2(int j, int k) => j <= 0 || j >= n || c[j - 1] is null || c[j] is null || c[j + 1] is null
+            ? 0 : Math.Abs(c[j - 1]![k] - 2 * c[j]![k] + c[j + 1]![k]);
+        double worst = double.NegativeInfinity;
+        for (int k = 0; k < 3; k++)
+        {
+            double rise = Math.Max(D2(i, k), D2(i + 1, k)) / 8;
+            foreach (int sign in new[] { -1, 1 })
+            {
+                worst = Math.Max(worst, Math.Max(sign * a[k], sign * b[k]) + rise - reach[sign > 0 ? 3 + k : k]);
+            }
+        }
+        return worst;
+    }
+
+    // 20,001 points along a curve, every local extreme of each coordinate among them refined by golden section; returns the
+    // samples (null where the curve can't be evaluated), for the bound of what they may miss (Unseen)
+    private static double[]?[] AlongCurve(Func<double, Point3D?> eval, double a, double b, Action<Point3D> add)
     {
         const int n = 20000;
-        var c = new double[n + 1][];
+        var c = new double[]?[n + 1];
         for (int i = 0; i <= n; i++)
         {
             if (eval(a + (b - a) * i / n) is { } p)
@@ -405,7 +572,6 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
                 add(p);
             }
         }
-        double bound = 0;
         for (int i = 1; i < n; i++)
         {
             if (c[i - 1] is null || c[i] is null || c[i + 1] is null)
@@ -414,13 +580,11 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
             }
             for (int k = 0; k < 3; k++)
             {
-                double d2 = c[i - 1][k] - 2 * c[i][k] + c[i + 1][k];
-                bound = Math.Max(bound, Math.Abs(d2) / 8);
                 foreach (int sign in new[] { -1, 1 })
                 {
                     // A local extreme among the samples, not inside a plateau (a coordinate constant along the curve has
                     // nothing between its samples to find)
-                    double here = sign * c[i][k], before = sign * c[i - 1][k], after = sign * c[i + 1][k];
+                    double here = sign * c[i]![k], before = sign * c[i - 1]![k], after = sign * c[i + 1]![k];
                     if (here >= before && here >= after && (here > before || here > after))
                     {
                         Golden(t => eval(t) is { } q ? sign * Coordinate(q, k) : double.NegativeInfinity, a + (b - a) * (i - 1) / n, a + (b - a) * (i + 1) / n, eval, add);
@@ -428,7 +592,7 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
                 }
             }
         }
-        return bound;
+        return c;
     }
 
     private static double Coordinate(Point3D p, int k) => k == 0 ? p.X : k == 1 ? p.Y : p.Z;
@@ -669,76 +833,95 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Every valid face's loose and optimal boxes hold its sampled points, or a box query fails; the cases short today are
-    /// listed by name (<see cref="KnownShort"/>), and one closed or newly short fails.
+    /// The cases run by default: one face of each family of surfaces, each in a frame's variant in turn, past an end as well
+    /// as inside, and the special cases (decision 12701's review: under 20 s). KERF_BOX_SWEEP=4 runs every fourth case of
+    /// them all, KERF_BOX_SWEEP=1 every one.
+    /// </summary>
+    internal static readonly string[] Smoke =
+    [
+        "plane, inside", "cylinder, inside, u reversed", "cone, inside, v reversed", "sphere, inside, mirrored", "torus, inside, located",
+        "offset bspline, inside, offset negated", "rational bspline, inside", "periodic bspline, inside, u reversed", "bezier, inside, v reversed",
+        "rational bezier, inside, mirrored", "trimmed cylinder, past v high", "offset sphere, past v high",
+        "revolution of line, inside, located", "extrusion of line, inside", "revolution of skew line, inside, u reversed",
+        "extrusion of skew line, inside, v reversed", "revolution of circle, inside, mirrored", "extrusion of circle, inside, located",
+        "offset revolution of ellipse, inside, offset negated", "extrusion of ellipse, inside", "revolution of parabola, inside, u reversed",
+        "extrusion of parabola, inside, v reversed", "revolution of hyperbola, inside, mirrored", "extrusion of hyperbola, inside, located",
+        "revolution of spline, past v high", "extrusion of trimmed spline, past u high", "revolution of rational spline, inside, u reversed",
+        "offset extrusion of rational spline, inside, offset negated", "revolution of bezier curve, inside, v reversed",
+        "extrusion of bezier curve, inside, mirrored", "revolution of offset trimmed circle, past v high",
+        "item 1: offset bspline cut", "offset 2 of a sphere of radius 10, u reversed", "offset 1 of a torus of radii 10 and 3, u reversed",
+        "offset -1 of a turned line of slope 1 across the axis", "offset 0.5 of a cone across its apex", "offset -0.5 of a cone across its apex, u reversed", "offset 0.5 of a cone, past its apex, v reversed", "offset 0.1 of an extrusion of a cusp",
+        "offset 0.1 of a circle extruded in its plane",
+    ];
+
+    /// <summary>
+    /// Every valid face's loose and optimal boxes hold its sampled points; neither throws, nor is the whole space but where no finite enclosure is proved, listed so with why (<see cref="KnownWhole"/>); the optimal
+    /// box lies within the loose box (within the edges' tolerance, as a loose box holds the edges' 3D curves only so); and the
+    /// optimal box is no looser than the ceiling recorded for its case (<see cref="Ceilings"/>, today's figures, so a change
+    /// may only tighten it). A case whose sampling may miss more than the comparison's slack (its bound, in the remarks
+    /// above) can't be judged short or not: those are listed by name with why (<see cref="Unjudged"/>), never passed
+    /// silently. The cases short today are listed by name (<see cref="KnownShort"/>); one closed or newly short fails.
     /// </summary>
     [Fact]
     public void Every_valid_faces_boxes_hold_it()
     {
-        int stride = Environment.GetEnvironmentVariable("KERF_BOX_SWEEP") == "1" ? 1 : 4, index = 0;
+        string? mode = Environment.GetEnvironmentVariable("KERF_BOX_SWEEP");
+        int stride = mode == "1" ? 1 : 4, index = 0;
+        var smoke = new HashSet<string>(Smoke, StringComparer.Ordinal);
         string? dumpPath = Environment.GetEnvironmentVariable("KERF_BOX_DUMP");
+        string? ceilingsPath = Environment.GetEnvironmentVariable("KERF_BOX_CEILINGS");
         var dump = new List<string>();
+        var measured = new List<string>();
         var shortNow = new SortedSet<string>(StringComparer.Ordinal);
+        var unjudgedNow = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var wholeNow = new SortedSet<string>(StringComparer.Ordinal);
         var ran = new HashSet<string>(StringComparer.Ordinal);
         var unexpected = new List<string>();
         double worstEdgeBound = 0, worstInsideBound = 0;
         string worstEdgeCase = "", worstInsideCase = "";
+        var chosen = new List<SweepCase>();
         foreach (SweepCase c in Cases())
         {
-            if (index++ % stride != 0 || (Environment.GetEnvironmentVariable("KERF_BOX_ONLY") is { Length: > 0 } only && !only.Split('|').Any(o => c.Name.Contains(o, StringComparison.Ordinal))))
+            bool take = mode is "1" or "4" ? index++ % stride == 0 : smoke.Contains(c.Name);
+            if (take && !(Environment.GetEnvironmentVariable("KERF_BOX_ONLY") is { Length: > 0 } only && !only.Split('|').Any(o => c.Name.Contains(o, StringComparison.Ordinal))))
             {
-                continue;
+                chosen.Add(c);
             }
-            ran.Add(c.Name);
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            Face face;
-            try
+        }
+        // Four cases at a time (the runner's own thread cap): nearly all the time is the truth's sampling, a case's own, so
+        // the default run stays short. They are handed out one at a time from the last, the specials, the slowest (a cusp's
+        // edges take seconds), so none starts once the rest are done. Each case's findings are kept apart and gathered in
+        // the cases' order, so the output doesn't depend on which finished first
+        var judgements = new Judgement[chosen.Count];
+        Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, chosen.Count).Reverse(), EnumerablePartitionerOptions.NoBuffering),
+                         new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => judgements[i] = Judge(chosen[i]));
+        foreach (Judgement j in judgements)
+        {
+            ran.Add(j.Name);
+            unexpected.AddRange(j.Unexpected);
+            dump.AddRange(j.Dump);
+            measured.AddRange(j.Measured);
+            shortNow.UnionWith(j.Short);
+            wholeNow.UnionWith(j.Whole);
+            if (j.Unjudged is { } why)
             {
-                face = Make(c.Make(), c.Rect, c.Arched, c.Share);
+                unjudgedNow[j.Name] = why;
             }
-            catch (Exception ex)
+            foreach (string line in j.Output)
             {
-                unexpected.Add($"{c.Name}: the face couldn't be made ({ex.GetType().Name}: {ex.Message})");
-                continue;
+                output.WriteLine(line);
             }
-            Assert.False(BrepTools.HasUnreadEdge(face), $"{c.Name}: the sweep's faces are all valid");
-            long made = clock.ElapsedMilliseconds;
-            var (surfaceReach, curves, within, edgeBound, insideBound) = Truth(face, Region(c));
-            double[] reach = [.. surfaceReach.Zip(curves, Math.Max)], looseReach = [.. surfaceReach.Zip(within, Math.Max)];
-            long truthAt = clock.ElapsedMilliseconds;
-            if (edgeBound > worstEdgeBound)
+            if (j.EdgeBound > worstEdgeBound)
             {
-                (worstEdgeBound, worstEdgeCase) = (edgeBound, c.Name);
+                (worstEdgeBound, worstEdgeCase) = (j.EdgeBound, j.Name);
             }
-            if (insideBound > worstInsideBound)
+            if (j.InsideBound > worstInsideBound)
             {
-                (worstInsideBound, worstInsideCase) = (insideBound, c.Name);
+                (worstInsideBound, worstInsideCase) = (j.InsideBound, j.Name);
             }
-            double size = Math.Sqrt(Enumerable.Range(0, 3).Sum(k => (reach[3 + k] + reach[k]) * (reach[3 + k] + reach[k])));
-            double slack = 1e-9 * Math.Max(1, size);
-            foreach (bool optimal in new[] { false, true })
+            if (j.Log is not null && Environment.GetEnvironmentVariable("KERF_BOX_LOG") is { } log)
             {
-                string which = optimal ? "optimal" : "loose";
-                Box box = Box(face, optimal, out string? error);
-                string key = $"{c.Name}: {which}";
-                if (error is not null)
-                {
-                    shortNow.Add(key);
-                    output.WriteLine($"{key} threw {error}");
-                    dump.Add($"{key}|threw");
-                    continue;
-                }
-                dump.Add($"{key}|{Bits(box)}");
-                double shortBy = Short(box, optimal ? reach : looseReach);
-                if (shortBy > slack)
-                {
-                    shortNow.Add(key);
-                    output.WriteLine(FormattableString.Invariant($"{key} short by {shortBy:G4} ({Side(box, optimal ? reach : looseReach)}; box {Bits(box)})"));
-                }
-            }
-            if (Environment.GetEnvironmentVariable("KERF_BOX_LOG") is { } log)
-            {
-                File.AppendAllText(log, FormattableString.Invariant($"{clock.ElapsedMilliseconds,6} ms (made {made}, truth {truthAt - made}; bounds {edgeBound:G2} {insideBound:G2})  {c.Name}\n"));
+                File.AppendAllText(log, j.Log);
             }
         }
         if (dumpPath is not null)
@@ -750,16 +933,163 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
             }
             File.WriteAllLines(dumpPath, dump);
         }
-        output.WriteLine(FormattableString.Invariant($"{ran.Count} cases; the sampling's bound along the edges at most {worstEdgeBound:G3} ({worstEdgeCase}), inside {worstInsideBound:G3} ({worstInsideCase})"));
+        if (ceilingsPath is not null)
+        {
+            File.WriteAllLines(ceilingsPath, measured);
+            File.WriteAllLines(ceilingsPath + ".unjudged", unjudgedNow.Select(u => $"{u.Key}\t{u.Value}"));
+            File.WriteAllLines(ceilingsPath + ".whole", wholeNow);
+        }
+        output.WriteLine(FormattableString.Invariant($"{ran.Count} cases ({unjudgedNow.Count} unjudged); the sampling's bound along the edges at most {worstEdgeBound:G3} ({worstEdgeCase}), inside {worstInsideBound:G3} ({worstInsideCase})"));
+        foreach (var (name, why) in unjudgedNow)
+        {
+            output.WriteLine($"unjudged: {name} ({why})");
+            if (!Unjudged.ContainsKey(name))
+            {
+                unexpected.Add($"{name}: can't be judged ({why}), and isn't listed as unjudged");
+            }
+        }
+        foreach (string name in Unjudged.Keys.Where(n => ran.Contains(n) && !unjudgedNow.ContainsKey(n)))
+        {
+            unexpected.Add($"{name}: listed as unjudged, but is judged now (take it off the list)");
+        }
+        foreach (string key in wholeNow.Where(k => !KnownWhole.ContainsKey(k)))
+        {
+            unexpected.Add($"{key}: the whole space, and not listed as whole");
+        }
+        foreach (string key in KnownWhole.Keys.Where(k => ran.Contains(k[..k.LastIndexOf(':')]) && !wholeNow.Contains(k)))
+        {
+            unexpected.Add($"{key}: listed as whole, but finite now (take it off the list)");
+        }
         foreach (string key in KnownShort.Where(k => ran.Contains(k[..k.LastIndexOf(':')]) && !shortNow.Contains(k)))
         {
             unexpected.Add($"{key}: listed as short, but holds now (take it off the list)");
         }
         foreach (string key in shortNow.Where(k => !KnownShort.Contains(k)))
         {
-            unexpected.Add($"{key}: short or threw, and not listed");
+            unexpected.Add($"{key}: short, whole or threw, and not listed");
         }
         Assert.True(unexpected.Count == 0, string.Join("\n", unexpected));
+    }
+
+    // What one case found: what the sweep gathers from it, in the cases' order
+    private sealed record Judgement(string Name)
+    {
+        public List<string> Unexpected { get; } = [];
+        public List<string> Dump { get; } = [];
+        public List<string> Measured { get; } = [];
+        public List<string> Short { get; } = [];
+        public List<string> Whole { get; } = [];
+        public List<string> Output { get; } = [];
+        public string? Unjudged { get; set; }
+        public double EdgeBound { get; set; }
+        public double InsideBound { get; set; }
+        public string? Log { get; set; }
+    }
+
+    // A case's face made, its truth sampled and its two boxes judged against it
+    private static Judgement Judge(SweepCase c)
+    {
+        var j = new Judgement(c.Name);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Face face;
+        try
+        {
+            face = Make(c.Make(), c.Rect, c.Arched, c.Share, c.Move);
+        }
+        catch (Exception ex)
+        {
+            j.Unexpected.Add($"{c.Name}: the face couldn't be made ({ex.GetType().Name}: {ex.Message})");
+            return j;
+        }
+        if (BrepTools.HasUnreadEdge(face))
+        {
+            j.Unexpected.Add($"{c.Name}: the sweep's faces are all valid, but this one has an edge its box can't read");
+            return j;
+        }
+        long made = clock.ElapsedMilliseconds;
+        var (surfaceReach, curves, within, edgeBound, insideBound) = Truth(face, Region(c));
+        double[] reach = [.. surfaceReach.Zip(curves, Math.Max)], looseReach = [.. surfaceReach.Zip(within, Math.Max)];
+        long truthAt = clock.ElapsedMilliseconds;
+        (j.EdgeBound, j.InsideBound) = (edgeBound, insideBound);
+        double size = Math.Sqrt(Enumerable.Range(0, 3).Sum(k => (reach[3 + k] + reach[k]) * (reach[3 + k] + reach[k])));
+        double slack = 1e-9 * Math.Max(1, size);
+        bool judged = edgeBound <= slack && insideBound <= slack;
+        if (!judged)
+        {
+            j.Unjudged = FormattableString.Invariant($"the sampling may miss {Math.Max(edgeBound, insideBound):G2} {(edgeBound > insideBound ? "along the edges" : "inside")}");
+        }
+        var boxes = new Box[2];
+        foreach (bool optimal in new[] { false, true })
+        {
+            string which = optimal ? "optimal" : "loose";
+            Box box = Box(face, optimal, out string? error);
+            string key = $"{c.Name}: {which}";
+            if (error is not null)
+            {
+                j.Short.Add(key);
+                j.Output.Add($"{key} threw {error}");
+                j.Dump.Add($"{key}|threw");
+                continue;
+            }
+            boxes[optimal ? 1 : 0] = box;
+            j.Dump.Add($"{key}|{Bits(box)}");
+            if (box.IsWhole)
+            {
+                // Only where no finite enclosure is proved, and listed so with why (KnownWhole)
+                j.Whole.Add(key);
+                continue;
+            }
+            // A case that can't be judged to the slack is still judged to what its sampling may miss: short by more is short
+            double shortBy = Short(box, optimal ? reach : looseReach);
+            if (shortBy > (judged ? slack : slack + Math.Max(edgeBound, insideBound)))
+            {
+                j.Short.Add(key);
+                j.Output.Add(FormattableString.Invariant($"{key} short by {shortBy:G4} ({Side(box, optimal ? reach : looseReach)}; box {Bits(box)})"));
+            }
+        }
+        if (!boxes[0].IsVoid && !boxes[1].IsVoid && !boxes[0].IsWhole && !boxes[1].IsWhole)
+        {
+            // The optimal box within the loose box, but for the edges' tolerance, which the loose box takes the 3D curves
+            // within, and for the optimal search's own widening (its sampled deflection and Confusion, OCCT's: 1.4e-6 at
+            // a size of 20 the most seen, on a revolution, whose loose box is exact), within 1e-7 of the size
+            double edges = face.AllEdges().Max(e => Tool.Tolerance(e));
+            double past = Past(boxes[1], boxes[0]);
+            if (past > slack + edges + 1e-7 * Math.Max(1, size))
+            {
+                j.Unexpected.Add(FormattableString.Invariant($"{c.Name}: the optimal box passes the loose box by {past:G4}"));
+            }
+            // No looser than the ceiling recorded
+            double growth = -Short(boxes[1], reach);
+            j.Measured.Add(FormattableString.Invariant($"{c.Name}\t{growth:R}"));
+            if (!Ceilings.TryGetValue(c.Name, out double ceiling))
+            {
+                j.Unexpected.Add(FormattableString.Invariant($"{c.Name}: no ceiling recorded for its optimal box's growth, {growth:G4}"));
+            }
+            else if (growth > ceiling + slack)
+            {
+                j.Unexpected.Add(FormattableString.Invariant($"{c.Name}: the optimal box is looser than its ceiling, {growth:G6} past the face where {ceiling:G6} is recorded"));
+            }
+        }
+        j.Log = FormattableString.Invariant($"{clock.ElapsedMilliseconds,6} ms (made {made}, truth {truthAt - made}; bounds {edgeBound:G2} {insideBound:G2})  {c.Name}\n");
+        return j;
+    }
+
+    /// <summary>Every case the default run names is one of the sweep's.</summary>
+    [Fact]
+    public void The_default_runs_cases_are_the_sweeps()
+    {
+        var names = Cases().Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+        string[] missing = [.. Smoke.Where(n => !names.Contains(n)), .. Ceilings.Keys.Where(n => !names.Contains(n)), .. Unjudged.Keys.Where(n => !names.Contains(n)),
+                            .. KnownWhole.Keys.Select(k => k[..k.LastIndexOf(':')]).Where(n => !names.Contains(n))];
+        Assert.True(missing.Length == 0, "Not cases of the sweep: " + string.Join("; ", missing));
+    }
+
+    // How far the first box passes the second on its worst side (positive), or lies within it
+    private static double Past(Box inner, Box outer)
+    {
+        inner.Get(out double a0, out double b0, out double c0, out double a1, out double b1, out double c1);
+        outer.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        return new[] { x0 - a0, y0 - b0, z0 - c0, a1 - x1, b1 - y1, c1 - z1 }.Max();
     }
 
     // A box of the face, or why there is none
