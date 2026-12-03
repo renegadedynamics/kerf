@@ -153,6 +153,17 @@ public class OtherAnswerTests
     }
 
     [Fact]
+    public void The_count_allows_for_the_factor_s_rounding()
+    {
+        // 100 independent rows, J·Jᵀ = I: every singular value is 1. Shifted by 1 − 10⁻¹⁰, every pivot is 10⁻¹⁰, but the
+        // factor's rounding could be 4m²·u·101 ≈ 4.5 × 10⁻¹⁰, so the count can't say none is under: no factor
+        int[][] variables = [.. Enumerable.Range(0, 100).Select(i => new[] { i })];
+        double[][] values = [.. Enumerable.Range(0, 100).Select(_ => new[] { 1.0 })];
+        Assert.Null(Diagnostics.GramFactor.Factor(100, variables, values, 1 - 1e-10, true, out _));
+        Assert.NotNull(Diagnostics.GramFactor.Factor(100, variables, values, 1 - 1e-8, true, out _));
+    }
+
+    [Fact]
     public void A_factor_that_grows_too_much_is_no_factor()
     {
         // J·Jᵀ − 1·I = [[1e-10, 1], [1, 1]] (rows (√(1 + 1e-10), 0) and (1, 1)): unpivoted, its first pivot is 1e-10 and

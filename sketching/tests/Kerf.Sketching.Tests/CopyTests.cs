@@ -335,17 +335,17 @@ public class CopyTests
     [Fact]
     public void The_search_for_a_conflict_counts_an_offset_past_the_centre_as_failing()
     {
-        // An arc of radius 3, its copy offset 4 inwards and dimensioned 2
-        var result = new ConstrainedSketch().Point("o", new(0, 0)).Fix("fo", "o").Arc("a", new(0, 0), new(3, 0), new(0, 3))
+        // An arc drawn of radius 5, its copy offset 4 inwards drawn of radius 1; the arc dimensioned 3 and the copy 1.5
+        var result = new ConstrainedSketch().Point("o", new(0, 0)).Fix("fo", "o").Arc("a", new(0, 0), new(5, 0), new(0, 5))
             .Coincident("k", "a.center", "o").Radius("r", "a", 3).Arc("c", new(0, 0), new(1, 0), new(0, 1)).Offset("off", "c", "a", 4)
-            .Radius("rc", "c", 2).Solve();
-        // Not converged (a copy of radius 2 can't be 4 in from a radius of 3). The search counts a subset whose offset passes
-        // its centre as failing, judged by the subset's own offsets: the offset alone, solved from the drawing (radius 3),
-        // passes the centre, so it is the fewest the solver can't meet, though a radius over 4 would hold it
+            .Radius("rc", "c", 1.5).Solve();
+        // Not converged. A radius of 3 can't be offset 4 inwards, whatever the copy's radius: the search counts the subset of
+        // those two, whose solve passes the centre, as failing, and names them, the fewest. Counted as holding, the three
+        // together were certified instead, a set one larger than needed
         Assert.False(result.IsSuccess);
         Assert.Equal(SketchCodes.NotConverged, result.Error!.Code);
         var suspected = Assert.Single(result.Diagnostics, i => i.Code == SketchCodes.SuspectedConflict);
-        Assert.Equal(["off"], suspected.Ids.AsEnumerable());
+        Assert.Equal(["off", "r"], suspected.Ids.AsEnumerable());
     }
 
     [Fact]
