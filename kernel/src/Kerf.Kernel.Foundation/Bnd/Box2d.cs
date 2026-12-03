@@ -54,7 +54,29 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
 
     // Mutators (internal: see docs/translation-rules.md)
 
-    internal void SetWhole() => _flags = WholeMask;
+    /// <summary>
+    /// Opens the sides asked, saying why: the one way a box is opened (<see cref="BoxOpening"/>, decision 12701). A fallback
+    /// is reported as it is made, so a box that is the whole space, or open on a side, where its thing is finite is never silent.
+    /// </summary>
+    internal void Open(BoxSides sides, BoxOpening because)
+    {
+        because.Report();
+        int mask = ((sides & BoxSides.XMin) != 0 ? XminMask : 0) | ((sides & BoxSides.XMax) != 0 ? XmaxMask : 0)
+                   | ((sides & BoxSides.YMin) != 0 ? YminMask : 0) | ((sides & BoxSides.YMax) != 0 ? YmaxMask : 0);
+        if ((sides & (BoxSides.XMin | BoxSides.XMax | BoxSides.YMin | BoxSides.YMax)) == (BoxSides.XMin | BoxSides.XMax | BoxSides.YMin | BoxSides.YMax))
+        {
+            MadeWhole();
+            return;
+        }
+        Opened(mask);
+    }
+
+    // The sides' bits set (OCCT's Open*: a void box stays void), and the whole space (OCCT's SetWhole): by Open alone, and
+    // where a box carries openness it already has (a join, a transform) or bounds a half-line (a direction), unbounded by
+    // its nature
+    private void Opened(int mask) => _flags |= mask;
+
+    private void MadeWhole() => _flags = WholeMask;
 
     internal void SetVoid()
     {
@@ -152,14 +174,6 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
 
     internal void Enlarge(double tol) => _gap = Max(_gap, Math.Abs(tol));
 
-    internal void OpenXmin() => _flags |= XminMask;
-
-    internal void OpenXmax() => _flags |= XmaxMask;
-
-    internal void OpenYmin() => _flags |= YminMask;
-
-    internal void OpenYmax() => _flags |= YmaxMask;
-
     // NCollection_UBTree/EBTree<..., Bnd_Box2d> (IMeshData::BndBox2dTree)
     void ISpatialTreeBox<Box2d>.Add(in Box2d other) => Add(other);
 
@@ -175,7 +189,7 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
         }
         else if (other.IsWhole)
         {
-            SetWhole();
+            MadeWhole();
         }
         else if (IsVoid)
         {
@@ -187,7 +201,7 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
             {
                 if (other.IsOpenXmin)
                 {
-                    OpenXmin();
+                    Opened(XminMask);
                 }
                 else if (_xmin > other._xmin)
                 {
@@ -199,7 +213,7 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
             {
                 if (other.IsOpenXmax)
                 {
-                    OpenXmax();
+                    Opened(XmaxMask);
                 }
                 else if (_xmax < other._xmax)
                 {
@@ -211,7 +225,7 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
             {
                 if (other.IsOpenYmin)
                 {
-                    OpenYmin();
+                    Opened(YminMask);
                 }
                 else if (_ymin > other._ymin)
                 {
@@ -223,7 +237,7 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
             {
                 if (other.IsOpenYmax)
                 {
-                    OpenYmax();
+                    Opened(YmaxMask);
                 }
                 else if (_ymax < other._ymax)
                 {
@@ -250,20 +264,20 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
 
         if (dx < -RealEpsilon())
         {
-            OpenXmin();
+            Opened(XminMask);
         }
         else if (dx > RealEpsilon())
         {
-            OpenXmax();
+            Opened(XmaxMask);
         }
 
         if (dy < -RealEpsilon())
         {
-            OpenYmin();
+            Opened(YminMask);
         }
         else if (dy > RealEpsilon())
         {
-            OpenYmax();
+            Opened(YmaxMask);
         }
     }
 
@@ -289,10 +303,10 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
     }
 
     /// <summary>This box made infinite in all directions (its finite bounds are kept, as in OCCT).</summary>
-    public readonly Box2d WithWhole()
+    public readonly Box2d WithWhole(BoxOpening because)
     {
         Box2d copy = this;
-        copy.SetWhole();
+        copy.Open(BoxSides.Whole, because);
         return copy;
     }
 
@@ -326,31 +340,31 @@ internal partial struct Box2d : IEquatable<Box2d>, ISpatialTreeBox<Box2d>
         return copy;
     }
 
-    public readonly Box2d OpenedXmin()
+    public readonly Box2d OpenedXmin(BoxOpening because)
     {
         Box2d copy = this;
-        copy.OpenXmin();
+        copy.Open(BoxSides.XMin, because);
         return copy;
     }
 
-    public readonly Box2d OpenedXmax()
+    public readonly Box2d OpenedXmax(BoxOpening because)
     {
         Box2d copy = this;
-        copy.OpenXmax();
+        copy.Open(BoxSides.XMax, because);
         return copy;
     }
 
-    public readonly Box2d OpenedYmin()
+    public readonly Box2d OpenedYmin(BoxOpening because)
     {
         Box2d copy = this;
-        copy.OpenYmin();
+        copy.Open(BoxSides.YMin, because);
         return copy;
     }
 
-    public readonly Box2d OpenedYmax()
+    public readonly Box2d OpenedYmax(BoxOpening because)
     {
         Box2d copy = this;
-        copy.OpenYmax();
+        copy.Open(BoxSides.YMax, because);
         return copy;
     }
 

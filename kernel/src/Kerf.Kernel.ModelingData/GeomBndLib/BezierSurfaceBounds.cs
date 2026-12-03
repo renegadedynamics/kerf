@@ -87,7 +87,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         {
             return hull;
         }
-        box.SetWhole();
+        box.Open(BoxSides.Whole, BoxOpening.Fallback("a continuation past its knots through a zero of its weight, which no finite box holds"));
         return box;
     }
 
@@ -282,7 +282,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         }
 
         SurfaceGrid evaluator = new(aGASurf);
-        NCollection_Array2<Point3D> fineGrid = evaluator.EvaluateGrid(uParams, vParams);
+        NCollection_Array2<Point3D> fineGrid = OtherSurfaceBounds.Evaluated(evaluator.EvaluateGrid(uParams, vParams));
 
         NCollection_Array2<Xyz> pnts = new(1, nbUSamples, 1, nbVSamples);
         for (int i = 1; i <= nbUSamples; i++)

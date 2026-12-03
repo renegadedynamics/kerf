@@ -123,10 +123,10 @@ internal sealed class Hyperbola2dBounds : Curve2dBounds.ICurve2dEvaluator
             {
                 throw new FailureException("GeomBndLib_Hyperbola2d::Box - bad parameter");
             }
-            box.OpenXmin();
-            box.OpenYmin();
-            box.OpenXmax();
-            box.OpenYmax();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         else
         {

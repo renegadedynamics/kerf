@@ -34,7 +34,7 @@ internal sealed class OffsetSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
     /// <summary>Compute bounding box for surface patch [theUMin, theUMax] x [theVMin, theVMax].</summary>
     public Box Box(double uMin, double uMax, double vMin, double vMax, double tol)
     {
-        Surface? equiv = _geom.Surface();
+        Surface? equiv = Equivalent(vMin, vMax);
         if (equiv is not null)
         {
             SurfaceBounds surfEval0 = new(equiv);
@@ -66,7 +66,7 @@ internal sealed class OffsetSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
     public Box BoxOptimal(double uMin, double uMax, double vMin, double vMax, double tol)
     {
         // Try the analytic equivalent surface first (e.g. offset plane -> plane).
-        Surface? equiv = _geom.Surface();
+        Surface? equiv = Equivalent(vMin, vMax);
         if (equiv is not null)
         {
             SurfaceBounds surfEval = new(equiv);
@@ -75,10 +75,43 @@ internal sealed class OffsetSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 return surfEval.BoxOptimal(uMin, uMax, vMin, vMax, tol);
             }
         }
+        else if (_geom.Surface() is ConicalSurface)
+        {
+            // Kerf: an offset cone past its reference nappe, which the adaptor's search would read as the equivalent cone
+            // alone (below): the bound that holds both sheets
+            return Box(uMin, uMax, vMin, vMax, tol);
+        }
 
         // Sample the actual offset surface directly for a tight bounding box.
         SurfaceAdaptor adaptor = new(_geom);
         OtherSurfaceBounds other = new(adaptor);
         return other.BoxOptimal(uMin, uMax, vMin, vMax, tol);
+    }
+
+    // Kerf (decision 12701): the equivalent surface, where it is the offset over the range. An offset cone's (OCCT's
+    // Surface()) is the cone its reference nappe moves to, R + d·cos α about an apex moved along the axis; past the apex,
+    // on the other nappe, the offset's own normal turns over and the offset moves the other way, so there the equivalent
+    // is the wrong sheet, 2d from the offset as its general formula evaluates it. Which one a face is depends on its
+    // history (as made, the surface evaluates through the equivalent; reversed or transformed, through the formula, as
+    // OCCT drops the representation then), so a range that reaches past the apex has no equivalent here, and is bounded
+    // by the basis grown by the offset, which holds both
+    private Surface? Equivalent(double vMin, double vMax)
+    {
+        Surface? equiv = _geom.Surface();
+        if (equiv is not ConicalSurface)
+        {
+            return equiv;
+        }
+        Surface basis = _geom.BasisSurface;
+        while (basis is TrimmedSurface trimmed)
+        {
+            basis = trimmed.BasisSurface;
+        }
+        if (basis is not ConicalSurface cone)
+        {
+            return null;
+        }
+        double sin = Math.Sin(cone.SemiAngle);
+        return cone.RefRadius + vMin * sin >= 0 && cone.RefRadius + vMax * sin >= 0 ? equiv : null;
     }
 }

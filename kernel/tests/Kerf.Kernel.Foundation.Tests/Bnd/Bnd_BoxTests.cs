@@ -196,8 +196,8 @@ public class Bnd_BoxTest
     {
         Box aBox = new();
         aBox.Update(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
-        aBox.OpenXmax();
-        aBox.OpenYmin();
+        aBox.Open(BoxSides.XMax, BoxOpening.Unbounded);
+        aBox.Open(BoxSides.YMin, BoxOpening.Unbounded);
 
         Point3D aCornerMin = aBox.CornerMin();
         Point3D aCornerMax = aBox.CornerMax();
@@ -239,11 +239,11 @@ public class Bnd_BoxTest
     {
         Box aBox = new();
         aBox.Update(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
-        aBox.OpenXmin();
+        aBox.Open(BoxSides.XMin, BoxOpening.Unbounded);
 
         Assert.False(aBox.IsXThin(0.1), "Open dimension should not be considered thin");
 
-        aBox.SetWhole();
+        aBox.Open(BoxSides.Whole, BoxOpening.Unbounded);
         Assert.False(aBox.IsXThin(0.1), "Whole box should not be considered thin");
         Assert.False(aBox.IsThin(0.1), "Whole box should not be considered thin");
     }
@@ -456,7 +456,7 @@ public class Bnd_BoxTest
     public void IsOutWholeBox()
     {
         Box aWholeBox = new();
-        aWholeBox.SetWhole();
+        aWholeBox.Open(BoxSides.Whole, BoxOpening.Unbounded);
 
         Point3D anAnyPnt = new(1000.0, 2000.0, 3000.0);
 
@@ -543,15 +543,15 @@ public class Bnd_BoxTest
 
         Assert.False(aBox.IsOpen, "Initially box should not be open");
 
-        aBox.OpenXmin();
+        aBox.Open(BoxSides.XMin, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenXmin, "OpenXmin should make Xmin open");
         Assert.True(aBox.IsOpen, "Box with any open side should be considered open");
 
-        aBox.OpenXmax();
-        aBox.OpenYmin();
-        aBox.OpenYmax();
-        aBox.OpenZmin();
-        aBox.OpenZmax();
+        aBox.Open(BoxSides.XMax, BoxOpening.Unbounded);
+        aBox.Open(BoxSides.YMin, BoxOpening.Unbounded);
+        aBox.Open(BoxSides.YMax, BoxOpening.Unbounded);
+        aBox.Open(BoxSides.ZMin, BoxOpening.Unbounded);
+        aBox.Open(BoxSides.ZMax, BoxOpening.Unbounded);
 
         Assert.True(aBox.IsOpenXmax, "All directions should be openable");
         Assert.True(aBox.IsOpenYmin, "All directions should be openable");
@@ -569,7 +569,7 @@ public class Bnd_BoxTest
         Assert.True(aBox.IsVoid, "Default box should be void");
         Assert.False(aBox.IsWhole, "Default box should not be whole");
 
-        aBox.SetWhole();
+        aBox.Open(BoxSides.Whole, BoxOpening.Unbounded);
         Assert.False(aBox.IsVoid, "Whole box should not be void");
         Assert.True(aBox.IsWhole, "SetWhole should make box whole");
 
@@ -608,7 +608,7 @@ public class Bnd_BoxTest
     {
         Box aBox = new();
         aBox.Update(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
-        aBox.OpenXmax();
+        aBox.Open(BoxSides.XMax, BoxOpening.Unbounded);
 
         Transform3D aRotation = new Transform3D().WithRotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(Direction3D.D.Z)), M_PI / 2);
 
@@ -641,7 +641,7 @@ public class Bnd_BoxTest
         aBox.SetVoid();
         Assert.True(aBox.IsVoid, "SetVoid should make box void");
 
-        aBox.SetWhole();
+        aBox.Open(BoxSides.Whole, BoxOpening.Unbounded);
         Assert.True(aBox.IsWhole, "SetWhole should make box whole");
         Assert.False(aBox.IsVoid, "Whole box should not be void");
     }
@@ -653,22 +653,22 @@ public class Bnd_BoxTest
         aBox.Update(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
 
         // Test individual open operations
-        aBox.OpenXmin();
+        aBox.Open(BoxSides.XMin, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenXmin, "OpenXmin should work");
 
-        aBox.OpenXmax();
+        aBox.Open(BoxSides.XMax, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenXmax, "OpenXmax should work");
 
-        aBox.OpenYmin();
+        aBox.Open(BoxSides.YMin, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenYmin, "OpenYmin should work");
 
-        aBox.OpenYmax();
+        aBox.Open(BoxSides.YMax, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenYmax, "OpenYmax should work");
 
-        aBox.OpenZmin();
+        aBox.Open(BoxSides.ZMin, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenZmin, "OpenZmin should work");
 
-        aBox.OpenZmax();
+        aBox.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenZmax, "OpenZmax should work");
     }
 

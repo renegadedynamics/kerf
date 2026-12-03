@@ -219,7 +219,7 @@ public class BndBoxOracleTests(ITestOutputHelper output)
         if (aKind == 1)
         {
             aNative.SetWhole();
-            aBox.SetWhole();
+            aBox.Open(BoxSides.Whole, BoxOpening.Unbounded);
         }
         else if (theOracle.Real(0, 1) < theOpenProbability)
         {

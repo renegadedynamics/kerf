@@ -35,6 +35,13 @@ public static class ModelingDiagnostics
     /// <summary>A warning from a sweep, such as which frame it fell back on: <c>modeling.sweep-warning</c>.</summary>
     public static DiagnosticCode SweepWarning { get; } = new("modeling.sweep-warning");
 
+    /// <summary>
+    /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
+    /// the whole space where no finite bound could be proved, which <c>Bounds()</c> warns of with the kernel's
+    /// <c>measurement.box-fallback</c> (kernel decision 12701). The shape is the diagnostic's: <c>modeling.box-not-finite</c>.
+    /// </summary>
+    public static DiagnosticCode BoxNotFinite { get; } = new("modeling.box-not-finite");
+
     /// <summary>An offset couldn't be built: <c>modeling.offset-failed</c>.</summary>
     public static DiagnosticCode OffsetFailed { get; } = new("modeling.offset-failed");
 

@@ -551,7 +551,7 @@ internal class BuilderSolid : BuilderArea
                 _areas.Append(solid);
                 // Make an infinite box for the hole
                 Box box = new();
-                box.SetWhole();
+                box.Open(BoxSides.Whole, BoxOpening.Everything);
                 _boxes[solid] = box;
             }
 

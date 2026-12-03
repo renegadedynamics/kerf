@@ -2510,6 +2510,7 @@ public sealed record Kerf.Measurement.MassProperties : IEquatable<MassProperties
   public double MomentOfInertia(in Axis3D axis)
   public double RadiusOfGyration(in Axis3D axis)
 public static class Kerf.Measurement.MeasureOperations
+  public static DiagnosticCode BoxFallback { get; }
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode DistanceFailed { get; }
   public static DiagnosticCode DistanceUnproven { get; }
@@ -2523,6 +2524,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static MassProperties MassProperties<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static OrientedBox OrientedBox<TShape>(this TShape shape, bool optimal = false) where TShape : struct, IShape<TShape>
   public static Point3D CentreOfArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
+  public static Result<BoundingBox> CheckedBoundingBox<TShape>(this TShape shape, bool optimal = false, bool useTriangulation = false) where TShape : struct, IShape<TShape>
   public static Result<DistanceResult> Distance<TShape, TOther>(this TShape shape, TOther other, DistanceOptions? options = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
   public static Result<MassProperties> Measure<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<bool> IsOnFace<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>

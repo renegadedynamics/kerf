@@ -1584,7 +1584,7 @@ internal static partial class BuilderTools
                 {
                     if (AlgoTools.IsInvertedSolid(solid))
                     {
-                        box.SetWhole();
+                        box.Open(BoxSides.Whole, BoxOpening.Everything);
                     }
                 }
                 fip.SetBoxS(box);
