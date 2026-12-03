@@ -323,7 +323,7 @@ internal static class ProvedBounds
     }
 
     /// <summary>
-    /// The query's budget by default: a few hundred pieces for all its sides, a tenth of a box's, and on an offset, whose
+    /// The query's budget by default: a few hundred pieces shared equally by its sides, a tenth of a box's, and on an offset, whose
     /// pieces each bound their normals, a few dozen. It decides the sides of a face's box, and a side undecided is left uncut,
     /// larger, never short; a full search for each side cost the sweep's faces up to 400 times their box (an offset of a
     /// rational Bézier patch, 21 s).
@@ -366,6 +366,10 @@ internal static class ProvedBounds
             return proved;
         }
         double grow = allowance + 4 * Unit * scale;
+        // Each side asked has an equal share of the budget, counted by the pieces it asks for, made or already made by a
+        // side before it: so no side can spend another's, and what a side proves doesn't hang on the order they're asked in
+        int asked = bounds.Count(b => !double.IsNaN(b) && !double.IsInfinity(b));
+        int share = asked == 0 ? 0 : budget.MaxPieces / asked;
         // The pieces' corners inside the range: where creases cross, or a crease's function kinks at a knot across it, an
         // extreme may sit at a corner though every piece and crease row about it is one-signed. Each corner is a point of the
         // surface (the patch's corner coefficient), so it is bounded by its own value; a corner whose offset normal isn't
@@ -394,6 +398,7 @@ internal static class ProvedBounds
             }
             proved[side] = true;
             var stack = new Stack<SearchItem>(items);
+            int spent = 0;
             while (stack.Count > 0)
             {
                 SearchItem item = stack.Pop();
@@ -401,7 +406,8 @@ internal static class ProvedBounds
                 {
                     continue;
                 }
-                if (item.Children(context) is not { } children)
+                spent += 2;
+                if (spent > share || item.Children(context) is not { } children)
                 {
                     proved[side] = false;
                     break;
