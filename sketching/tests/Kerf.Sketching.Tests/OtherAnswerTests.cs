@@ -1,3 +1,4 @@
+using Kerf.Sketching.Diagnostics;
 using static Kerf.Sketching.Tests.TestSupport;
 
 namespace Kerf.Sketching.Tests;
@@ -127,14 +128,64 @@ public class OtherAnswerTests
     }
 
     [Fact]
-    public void With_freedoms_the_bound_is_twice_as_strict()
+    public void With_freedoms_no_other_sheet_comes_within_the_distance_at_three_halves()
     {
-        // The radius free: one freedom. 5.00001 mm from the start (answers 0.02 apart), asked about 0.01: with no freedoms
-        // the least singular value 0.001414 passes L·d/2 = 0.0010, but with freedoms it must pass L·d = 0.0020
-        Assert.Empty(Solve(Hole(5.00001, 1), 0.01).Value.Issues);
-        var free = Solve(Hole(5.00001, 1).Remove("r"), 0.01).Value;
+        // The radius free: one freedom. 5.00001 mm from the start (least singular value 0.001414), L about 0.2. Asked about
+        // 0.006: with no freedoms L·d/2 = 0.0006 passes; with freedoms L·3d/2 = 0.0018 doesn't (L·d = 0.0012 would have);
+        // asked about 0.004, L·3d/2 = 0.0012 passes, and no other sheet of answers comes within it
+        Assert.Empty(Solve(Hole(5.00001, 1), 0.006).Value.Issues);
+        var free = Solve(Hole(5.00001, 1).Remove("r"), 0.006).Value;
         Assert.Equal(1, free.DegreesOfFreedom);
         Assert.Contains(free.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        Assert.Empty(Solve(Hole(5.00001, 1).Remove("r"), 0.004).Value.Issues);
+    }
+
+    // A line from a fixed start to an end held by linear distances from a fixed point: the line can move as far as any
+    // bound over the ball knows, so a point-from-line or an offset row reading it has curvature there
+    private static ConstrainedSketch MovingLine() => new ConstrainedSketch().Point("q", new(0, 0)).Fix("fq", "q")
+        .Line("l", new(0, 0), new(10, 0.5)).Fix("fs", "l.start")
+        .HorizontalDistance("hx", "q", "l.end", 10).VerticalDistance("vy", "q", "l.end", 1);
+
+    [Fact]
+    public void A_point_on_a_line_that_moves_is_judged_by_the_line_s_curvature()
+    {
+        // Every other row is linear: only 'on''s bound (≈ 1.2 over 3 mm) stands between the count and silence
+        var sketch = MovingLine().Point("p", new(5, 0.6)).On("on", "p", "l").HorizontalDistance("hp", "q", "p", 5);
+        var issue = Assert.Single(Solve(sketch, 3).Value.Issues);
+        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        Assert.Contains("on", issue.Ids);
+        Assert.Empty(Solve(sketch, 0.1).Value.Issues);
+    }
+
+    [Fact]
+    public void An_offset_of_a_line_that_moves_is_judged_by_its_normal_s_curvature()
+    {
+        // The copy 8 to the left of a line that moves: only the offset's unit terms have curvature
+        double nx = -1 / Math.Sqrt(101), ny = 10 / Math.Sqrt(101);
+        var sketch = MovingLine().Line("c", new(8 * nx + 0.1, 8 * ny), new(10 + 8 * nx, 1 + 8 * ny - 0.1)).Offset("o", "c", "l", 8);
+        var issue = Assert.Single(Solve(sketch, 3).Value.Issues);
+        Assert.Equal(SketchCodes.OtherAnswerNear, issue.Code);
+        Assert.Empty(Solve(sketch, 0.1).Value.Issues);
+    }
+
+    [Fact]
+    public void The_answer_met_within_the_tolerance_is_allowed_for()
+    {
+        // L over a radius R as a distance row 5 from its fixed end has it, 1/(5 − R); asked about 0.01, no freedoms
+        static double L(double radius) => 1 / (5 - radius);
+        double exact = OtherAnswers.Threshold(L, 0.01, 0, 0, false);
+        Near(0.5 * 0.01 / 4.99, exact, 1e-15);
+
+        // A residual of 10⁻⁷ mm puts the exact answer up to ε = 2·10⁻⁷/0.001002 ≈ 0.0002 away: the threshold rises by
+        // about L·ε, so a least singular value of 0.00103 proves nothing more
+        double met = OtherAnswers.Threshold(L, 0.01, 0, 1e-7, false);
+        Assert.True(met > 0.00103 && exact < 0.00103, $"{met:R} and {exact:R}");
+
+        // Held variables met within the tolerance move it too; with freedoms it is three times as strict; and where the
+        // residual is too large for Kantorovich's theorem to place the exact answer, nothing is proved
+        Assert.True(OtherAnswers.Threshold(L, 0.01, 1e-4, 0, false) > exact + 0.9 * 1e-4 / 4.99);
+        Near(3 * exact, OtherAnswers.Threshold(L, 0.01, 0, 0, true), 1e-15);
+        Assert.True(double.IsNaN(OtherAnswers.Threshold(L, 0.01, 0, 1e-3, false)));
     }
 
     [Fact]
@@ -159,8 +210,8 @@ public class OtherAnswerTests
         // factor's rounding could be 4m²·u·101 ≈ 4.5 × 10⁻¹⁰, so the count can't say none is under: no factor
         int[][] variables = [.. Enumerable.Range(0, 100).Select(i => new[] { i })];
         double[][] values = [.. Enumerable.Range(0, 100).Select(_ => new[] { 1.0 })];
-        Assert.Null(Diagnostics.GramFactor.Factor(100, variables, values, 1 - 1e-10, true, out _));
-        Assert.NotNull(Diagnostics.GramFactor.Factor(100, variables, values, 1 - 1e-8, true, out _));
+        Assert.Null(GramFactor.Factor(100, variables, values, 1 - 1e-10, true, out _));
+        Assert.NotNull(GramFactor.Factor(100, variables, values, 1 - 1e-8, true, out _));
     }
 
     [Fact]
@@ -170,8 +221,8 @@ public class OtherAnswerTests
         // its factor grows to 1e10, whose signs can't be read, so it rules nothing out
         int[][] variables = [[0, 1], [0, 1]];
         double[][] values = [[Math.Sqrt(1 + 1e-10), 0], [1, 1]];
-        Assert.Null(Diagnostics.GramFactor.Factor(2, variables, values, 1, false, out _));
-        Assert.NotNull(Diagnostics.GramFactor.Factor(2, variables, values, 0, false, out _));
+        Assert.Null(GramFactor.Factor(2, variables, values, 1, false, out _));
+        Assert.NotNull(GramFactor.Factor(2, variables, values, 0, false, out _));
     }
 
     [Fact]

@@ -371,18 +371,23 @@ answer within d. **With the option off (0, the default), nothing is said about o
   answer), every variable a row holds alone (a fix, a dimensioned radius) taken out as a constant. L bounds how fast J
   can change anywhere within d of the solution: each row's Hessian is bounded over that whole ball, term by term (below),
   and L = √(max over variables of Σ Bᵢ² over the rows reading it), so ‖J(y) − J(x)‖ ≤ L·|y − x| for every y within d.
-  - With no freedoms: if every singular value of J is more than L·d/2, the mean of J along the segment to any point
-    within d differs from J by less than that, so stays invertible, and r(y) = r(x) + J̄·(y − x) ≠ 0: no other answer
-    within d.
-  - With freedoms: if every one is more than L·d, J restricted to the directions the rows hold stays invertible over the
-    whole ball, so no two answers within d differ only in those directions: the answers within d are one graph over the
-    free directions. That is what is claimed, no more.
+  - The answer is met only within the tolerance, so the exact answer x* is placed first: the variables held set exactly
+    (x'), and by Kantorovich's theorem from x' (its form for a Jacobian of full row rank where there are freedoms) the
+    rest within ε = 2|r(x')|/s₀ of it, valid where L·|r(x')| ≤ ½s₀², s₀ = c·L(d)·d. So x* is within δ₀ = |x' − x| + ε
+    of x; L is taken over the ball of radius d + δ₀.
+  - With no freedoms (c = ½): if every singular value of J is more than L·(d/2 + δ₀), the mean of J along the segment
+    from x* to any point within d differs from J(x) by less than that, so stays invertible, and r(y) = J̄·(y − x*) ≠ 0:
+    no other answer within d.
+  - With freedoms (c = 3/2): if every one is more than L·(3d/2 + δ₀), no other sheet of answers comes within d. At the
+    point y of another sheet nearest x*, δ = x* − y is normal to the sheet, so in the rows of J(y);
+    0 = r(x*) − r(y) = J(y)·δ + R with |R| ≤ ½L|δ|², while |J(y)·δ| ≥ (σ − L·(d + δ₀))·|δ| (Weyl), which is more. So
+    every answer within d is on x*'s own sheet: no other answer within d, as with no freedoms.
 - **Every term's curvature, bounded over the ball.** A term is a function of one or two derived vectors u and v,
   combinations of points; moving the variables by δ moves each by at most ‖C‖·|δ|, ‖C‖ the root of the larger axis's sum
   of squared coefficients over the variables not held. So within d, |v| ≥ |v₀| − ‖C_v‖·d and |u| ≤ |u₀| + ‖C_u‖·d.
   - A distance c·|v|: its Hessian is c(I − v̂v̂ᵀ)/|v|, bounded by |c|·‖C_v‖²/|v|min.
   - A point from a line, an angle (a parallel, perpendicular, angle, sweep, tangency at ends) and a bisector are
-    uᵀMv/|v| with ‖M‖ = 1: h_uv = M/|v| − (Mv)vᵀ/|v|³, at most 2/|v|; h_vv at most 4|u|/|v|²; h_uu = 0. Bounded by
+    uᵀMv/|v| with ‖M‖ = 1 (an angle's √(c² + s²) = 1): h_uv = M/|v| − (Mv)vᵀ/|v|³, at most 2/|v|; h_vv at most 4|u|/|v|²; h_uu = 0. Bounded by
     2‖C_u‖‖C_v‖·2/|v|min + ‖C_v‖²·4|u|max/|v|min².
   - An offset's unit term c·dot(w, v)/|v|: at most 4|c|/|v|², so 4|c|·‖C_v‖²/|v|min².
   - A point on a spline, and an ellipse's terms, have no bound worked out: unless every variable they read is held, it
@@ -391,9 +396,11 @@ answer within d. **With the option off (0, the default), nothing is said about o
 - **The singular values are counted, never estimated.** An estimate by iteration is an upper bound, which errs towards
   "far". The LDLᵀ of J·Jᵀ − s²I (the rows' minimum-degree order, no pivoting) has every pivot positive exactly when every
   singular value is more than s. Its rounding is allowed for: the factor is exact for a matrix within
-  ‖ΔA‖ ≤ 3m²·u·(1 + growth)·scale (Higham, *Accuracy and Stability of Numerical Algorithms*, theorem 9.3, as for LU; the
-  growth, max over k of |Dₖ|·(1 + Σᵢ Lᵢₖ²), bounds |L|·|D|·|L|ᵀ elementwise), so the shift is raised by
-  4m²·u·101·scale, and a factor whose growth passes 100 times the largest diagonal is no factor: nothing is ruled out.
+  |ΔA| ≤ γ₃ₘ·(|A| + |L|·|D|·|L|ᵀ) (Higham, *Accuracy and Stability of Numerical Algorithms*, theorem 9.3, as for LU).
+  Silence is read only from a definite factor, every pivot positive, whose |L|·D·|L|ᵀ is at most the scale elementwise,
+  so ‖ΔA‖₂ ≤ 3m²·u·2·scale, and the shift is raised by 4m²·u·101·scale; an indefinite factor's error is bounded only by
+  about m times its growth, max over k of |Dₖ|·(1 + Σᵢ Lᵢₖ²), and one whose growth passes 100 times the largest
+  diagonal is no factor.
   Pivoting (Bunch–Kaufman) would bound the growth but break the sparse pattern and the fixed order; tracking it keeps
   both and rules nothing out where it fails.
 - **Where it isn't ruled out**, the warning says so, with a guide to where another answer may be: the weakest combination
@@ -412,7 +419,7 @@ answer within d. **With the option off (0, the default), nothing is said about o
   2a apart), the least singular value is about a/(R√2) and L = 1/(R − d), so at 0.01 mm 5.000001 mm from the edge's start
   (0.0063 apart) is warned and 5.00001 (0.02 apart) isn't; answers under about 1.4·d apart are always warned. It isn't
   given where `sketching.ambiguous` already names the same constraints.
-- **What it can't prove:** a long flexible chain or profile has singular values well under L·d/2 though nothing else is
+- **What it can't prove:** a long flexible chain or profile has singular values well under L·(d/2 + δ₀) though nothing else is
   near (its weak directions barely bend its equations), and the proof above doesn't reach them: they are warned. Of
   Swarf's timing sketches at 0.01 mm, those of 10 entities and every grid are silent; the chains of 50 and 200 (least
   singular values about 0.0011 and 0.00007, where about 0.0034 is needed) and the profiles of 50 and 200 (about 0.00014

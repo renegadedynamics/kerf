@@ -18,7 +18,9 @@
   handle.
 - **Another answer near: `SketchSolveOptions.OtherAnswerWithin`** (Swarf's request 24; decisions 12807 to 12809). Set
   to a distance in millimetres, a success says nothing more only where it is proved that no other answer lies within it
-  (from a bound on the equations' curvature over the whole distance and a count of J·Jᵀ's eigenvalues under it); else it
+  (from a bound on the equations' curvature over the whole distance, the exact answer placed from the one met within the
+  tolerance, and a count of J·Jᵀ's eigenvalues under the bound; with freedoms, that no other sheet of answers comes
+  within it); else it
   carries the warning `sketching.other-answer-near` (`SketchCodes.OtherAnswerNear`): another answer lies within it, found
   or estimated; or one can't be ruled out, with the one found or estimated further away; or it can't be judged (a point
   on a spline, an ellipse, a length the distance could bring to zero). Its ids are the constraints that only just tell

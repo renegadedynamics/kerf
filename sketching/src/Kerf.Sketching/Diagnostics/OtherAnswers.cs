@@ -13,10 +13,10 @@ namespace Kerf.Sketching.Diagnostics;
 /// fix, a dimensioned radius) a constant. L bounds how fast J changes anywhere within d of the solution: each row's
 /// Hessian bounded over that whole ball from its own kind of term (<see cref="RowBound"/>), and
 /// L = √(max over variables of Σ Bᵢ² over the rows reading it), so ‖J(y) − J(x)‖ ≤ L·|y − x| there.</item>
-/// <item>With no freedoms, if every singular value of J is more than L·d/2, the mean of J along the way to any point within
-/// d stays invertible, and no other answer lies within d. With freedoms, if every one is more than L·d, J restricted to
-/// the directions the rows hold stays invertible over the ball, so the answers within d are one graph over the free
-/// directions: no two differ only in the directions the rows hold.</item>
+/// <item>The answer is met only within the tolerance: the exact one lies within δ₀ of it (<see cref="Threshold"/>). With no
+/// freedoms, if every singular value of J is more than L·(d/2 + δ₀), the mean of J along the way from the exact answer to
+/// any point within d stays invertible, and no other answer lies within d. With freedoms, if every one is more than
+/// L·(3d/2 + δ₀), no other sheet of answers comes within d: every answer within d is on the exact answer's own sheet.</item>
 /// <item>That every singular value is more than s is a count, never an estimate (an estimate errs towards "far"): the
 /// LDLᵀ of J·Jᵀ − (s² + its rounding)·I has no pivot that isn't positive, and its growth is small enough for its signs
 /// to be read (<see cref="GramFactor"/>).</item>
@@ -51,13 +51,19 @@ internal static class OtherAnswers
         // are taken out, and the other rows read the rest
         var pinned = new bool[n];
         var kept = new List<int>();
+        var pins = new List<int>();
         foreach (int i in accepted)
         {
             var row = system.Rows[i];
             if (row.T2.Kind == TermKind.None && row.T1.Kind == TermKind.Linear && row.T1.I1 < 0 && row.T1.I2 < 0 && !pinned[row.T1.I0])
+            {
                 pinned[row.T1.I0] = true;
+                pins.Add(i);
+            }
             else
+            {
                 kept.Add(i);
+            }
         }
 
         int a = kept.Count;
@@ -71,7 +77,6 @@ internal static class OtherAnswers
         bool freedoms = free > a;
         var variables = new int[a][];
         var values = new double[a][];
-        var bound = new double[n];
         for (int k = 0; k < a; k++)
         {
             int i = kept[k];
@@ -80,23 +85,56 @@ internal static class OtherAnswers
             int[] keep = [.. Enumerable.Range(0, all.Length).Where(t => !pinned[all[t]])];
             variables[k] = [.. keep.Select(t => all[t])];
             values[k] = [.. keep.Select(t => row[t])];
-
-            // How far the row's gradient can turn anywhere within d: its Hessian bounded over the ball
-            double b = RowBound(system.Rows[i], x, pinned, within, out string? why);
-            if (why is not null)
-                return CantJudge(within, [system.Owners[system.Rows[i].Owner]], why);
-            foreach (int v in variables[k])
-                bound[v] += b * b;
         }
 
-        double most = 0;
-        foreach (double b in bound)
-            most = Math.Max(most, b);
-        double lipschitz = Math.Sqrt(most);
+        // The answer is met only within the tolerance. The exact one has the variables held exactly where their rows hold
+        // them (x'), and, by Kantorovich's theorem from x', the rest within ε of x': so within δ₀ = |x' − x| + ε of x
+        var snapped = (double[])x.Clone();
+        foreach (int i in pins)
+            snapped[system.Rows[i].T1.I0] = -system.Rows[i].Constant / system.Rows[i].T1.D0;
+
+        double pinShift = 0, residual = 0;
+        for (int j = 0; j < n; j++)
+            pinShift += (snapped[j] - x[j]) * (snapped[j] - x[j]);
+        foreach (int i in kept)
+        {
+            double r = Equations.Evaluate(system.Rows[i], snapped, []);
+            residual += r * r;
+        }
+
+        // How fast J can change within a radius of x: every row's Hessian bounded over that ball
+        string? why = null;
+        string owner = "";
+        double Lipschitz(double radius)
+        {
+            var bound = new double[n];
+            for (int k = 0; k < a; k++)
+            {
+                int i = kept[k];
+                double b = RowBound(system.Rows[i], x, pinned, radius, out string? reason);
+                if (reason is not null)
+                {
+                    why ??= reason;
+                    owner = system.Owners[system.Rows[i].Owner];
+                    return double.NaN;
+                }
+
+                foreach (int v in variables[k])
+                    bound[v] += b * b;
+            }
+
+            double most = 0;
+            foreach (double b in bound)
+                most = Math.Max(most, b);
+            return Math.Sqrt(most);
+        }
+
+        double s = Threshold(Lipschitz, within, Math.Sqrt(pinShift), Math.Sqrt(residual), freedoms);
+        if (why is not null)
+            return CantJudge(within, [owner], why);
 
         // Every singular value more than s, by a count: none within d
-        double s = (freedoms ? 1.0 : 0.5) * lipschitz * within;
-        if (GramFactor.Factor(n, variables, values, s * s, true, out _) is not null)
+        if (!double.IsNaN(s) && GramFactor.Factor(n, variables, values, s * s, true, out _) is not null)
             return null;
 
         // Not ruled out: the weakest combination of the rows, by inverse iteration on J·Jᵀ from fixed weights, and the
@@ -135,7 +173,9 @@ internal static class OtherAnswers
         string[] rows = Named(context, kept, weights);
         string[] entities = Moved(context, direction);
         if (rows.Length > 0 && said.Any(w => w.Code == SketchCodes.Ambiguous && rows.All(w.Ids.Contains)))
-            return null;   // 17F's warning already names them, loudly: the tolerance's case of the same thing
+            return null;   // 17F's warning already names every one of them as only just holding together: the same near
+                           // dependency, warned loudly. Containment, not equality: 17F names the whole group it tested
+                           // (with its fixes), of which the weakest combination's rows are part
 
         // Along the direction the combination is σ·t + ½q·t², q = Σ aₖ·wᵀHₖw
         double curvature = 0;
@@ -175,6 +215,40 @@ internal static class OtherAnswers
         found = Math.Sqrt(found);
         bool reached = MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance && found > 10 * ConstrainedSketch.Tolerance;
         return Near(within, rows, entities, reached ? found : estimate, reached);
+    }
+
+    /// <summary>
+    /// The least singular value of J that proves no other answer within <paramref name="within"/> (d) of the exact answer;
+    /// NaN where nothing can be proved. <paramref name="lipschitz"/> gives L over the ball of a radius about the answer met,
+    /// x; the exact answer lies within δ₀ = <paramref name="pinShift"/> + ε of x, ε = 2|r'|/s₀ by Kantorovich's theorem
+    /// from x' (the held variables exact, <paramref name="residual"/> |r'| there; with freedoms, its form for a Jacobian of
+    /// full row rank), valid as h = L·|r'|/s₀² ≤ ½, s₀ = c·L(d)·d being at most the final s less L·|x' − x|.
+    /// <list type="bullet">
+    /// <item>No freedoms, c = ½: any other answer y within d of the exact answer x* has r(y) − r(x*) = J̄·(y − x*), J̄
+    /// the mean of J along the segment, every point of which is within δ₀ + t·d of x, so ‖J̄ − J(x)‖ ≤ L·(δ₀ + d/2):
+    /// σ > L·(d/2 + δ₀) makes J̄ invertible, and y = x*.</item>
+    /// <item>Freedoms, c = 3/2: take y the point of another sheet of answers nearest x*, within d. Then δ = x* − y is
+    /// normal to that sheet at y, in the rows of J(y); r(x*) − r(y) = J(y)·δ + R with |R| ≤ ½L|δ|², and
+    /// |J(y)·δ| ≥ (σ − L·|y − x|)·|δ| ≥ (σ − L·(d + δ₀))·|δ| (Weyl). σ > L·(3d/2 + δ₀) makes that more than |R|: no other
+    /// sheet within d.</item>
+    /// </list>
+    /// L is over the ball of radius d + δ₀, which holds every point used.
+    /// </summary>
+    internal static double Threshold(Func<double, double> lipschitz, double within, double pinShift, double residual, bool freedoms)
+    {
+        double c = freedoms ? 1.5 : 0.5;
+        double near = lipschitz(within);
+        if (double.IsNaN(near))
+            return double.NaN;
+        double first = c * near * within;
+        if (first == 0)
+            return 0;   // linear over the ball: J is J(x) everywhere, and one singular value over 0 proves it
+        double epsilon = 2 * residual / first;
+        double reach = pinShift + epsilon;
+        double far = lipschitz(within + reach);
+        if (double.IsNaN(far) || !(far * residual <= 0.5 * first * first))
+            return double.NaN;
+        return far * (c * within + reach);
     }
 
     /// <summary>

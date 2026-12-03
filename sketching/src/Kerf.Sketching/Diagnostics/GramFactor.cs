@@ -11,10 +11,13 @@ namespace Kerf.Sketching.Diagnostics;
 /// So the growth is tracked, max over k of |Dₖ|·(1 + Σᵢ Lᵢₖ²) (the diagonal of |L|·|D|·|L|ᵀ), and a factor whose growth
 /// passes <see cref="MostGrowth"/> times the largest diagonal of J·Jᵀ, "scale", is no factor: nothing is read from it.
 /// The computed factor is exact for J·Jᵀ + ΔA with |ΔA| ≤ γ₃ₘ·(|A| + |L|·|D|·|L|ᵀ) elementwise (Higham, <i>Accuracy and
-/// Stability of Numerical Algorithms</i>, 2nd ed., theorem 9.3, as for LU), each element of |L|·|D|·|L|ᵀ at most the
-/// growth by Cauchy–Schwarz, so ‖ΔA‖₂ ≤ m·3m·u·(1 + growth)·scale; the shift is raised by 4m²·u·(1 + most)·scale before
-/// the count, so a count of none is none for the exact matrix too. Pivoting (Bunch–Kaufman) would bound the growth but
-/// break the sparse pattern and the fixed order; tracking it keeps both and rules nothing out where it fails.</para>
+/// Stability of Numerical Algorithms</i>, 2nd ed., theorem 9.3, as for LU). The allowance rests on the factor being
+/// definite, every pivot positive, as every count that gives silence asks (<c>definite</c>): then |L|·D·|L|ᵀ's elements
+/// are at most √(aᵢᵢ·aⱼⱼ) of the factored matrix by Cauchy–Schwarz, at most the scale, so ‖ΔA‖₂ ≤ m·3m·u·2·scale, within the
+/// 4m²·u·(1 + most)·scale the shift is raised by before the count: a count of none is none for the exact matrix too. For
+/// an indefinite factor the elements are bounded only by the growth, and ‖ΔA‖₂ by about m times that; its signs are
+/// read only for a count that rules nothing out. Pivoting (Bunch–Kaufman) would bound the growth but break the sparse
+/// pattern and the fixed order; tracking it keeps both and rules nothing out where it fails.</para>
 /// </summary>
 internal sealed class GramFactor
 {
