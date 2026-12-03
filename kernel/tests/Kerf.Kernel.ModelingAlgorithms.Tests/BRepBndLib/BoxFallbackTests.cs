@@ -87,13 +87,13 @@ public class BoxFallbackTests
 
     // A surface the loose box can only sample (a kind the bounds don't know), which can't be evaluated over a disc in the
     // middle of its range: the sampler meets it, and the face has no box at all
-    private sealed class HoledSurface : Surface
+    private sealed class HoledSurface(double shift = 0) : Surface
     {
         private static bool InHole(double u, double v) => (u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5) < 0.15 * 0.15;
 
         protected internal override void Transform(in Transform3D T) => throw new NotSupportedException();
 
-        public override Geometry3D Copy() => new HoledSurface();
+        public override Geometry3D Copy() => new HoledSurface(shift);
 
         protected internal override void UReverse() => throw new NotSupportedException();
 
@@ -124,7 +124,7 @@ public class BoxFallbackTests
         internal override bool IsCNv(int N) => true;
 
         internal override Point3D EvalD0(double U, double V) =>
-            InHole(U, V) ? throw new Kerf.Engine.Geometry.Objects.UndefinedValue3DException("HoledSurface") : new Point3D(U, V, 0.2 * U * V);
+            InHole(U, V) ? throw new Kerf.Engine.Geometry.Objects.UndefinedValue3DException("HoledSurface") : new Point3D(U + shift, V + shift, 0.2 * U * V + shift);
 
         internal override ResD1 EvalD1(double U, double V) =>
             new() { Point = EvalD0(U, V), D1U = new Vector3D(1, 0, 0.2 * V), D1V = new Vector3D(0, 1, 0.2 * U) };
@@ -177,25 +177,60 @@ public class BoxFallbackTests
         }
     }
 
-    // Every box holds every face of its shape, none left out: a shape of the faces that fall back, beside faces that don't,
-    // holds each one's own box, loose and optimal
+    // Every box holds every face of its shape, none left out (the review's rounds 3 and 4): a shape of the faces that fall
+    // back, one of which has no finite box at all and lies far from the rest, beside faces that don't, holds points sampled
+    // on every face, loose and optimal; and with that face in it, the shape's box is the whole space. A face left out of
+    // its shape's box fails both
     [Fact]
     public void A_shapes_box_holds_every_face()
     {
-        Face sphere = ValidFaceBoxSweepTests.Make(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
-                                                  (0.3, 1.5, -0.5, 0.5), 2, 0.3);
-        Shape[] faces = [sphere, AcrossTheApex(), OffTheApex(), OverTheCusp()];
+        var axis = new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));
+        var turned = new RevolutionSurface(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, -1)), new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)));
+        var cusp = new RevolutionSurface(new OffsetCurve3D(new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(1, 0, 1), new Point3D(0, 0, 1), new Point3D(1, 0, 0)]),
+                                                           0.1, new Direction3D(0, 1, 0)),
+                                         new Axis3D(new Point3D(-5, 0, 0), new Direction3D(0, 0, 1)));
+        // The face with no finite box lies 50 off along each axis, beyond every other face, so a box leaving it out is short
+        (Surface Surface, (double U1, double U2, double V1, double V2) Rect)[] made =
+        [
+            (new SphericalSurface(axis, 5), (0.3, 1.5, -0.5, 0.5)),
+            (new OffsetSurface(turned, 1), (-0.5, 0.5, -0.5877, 0.4123)),
+            (new OffsetSurface(turned, 1), (0.3, 1.2, 0.4123, 1.4123)),
+            (cusp, (0.3, 1.5, 0.25, 0.75)),
+            (new HoledSurface(50), (0.1, 0.9, 0.1, 0.9)),
+        ];
+        var faces = new List<Shape>();
+        var points = new List<Point3D>();
+        foreach (var (surface, r) in made)
+        {
+            faces.Add(ValidFaceBoxSweepTests.Make(surface, r, -1, 0));
+            // The face's own points, over the rectangle it is made on, where the surface can be evaluated
+            for (int i = 0; i <= 20; i++)
+            {
+                for (int j = 0; j <= 20; j++)
+                {
+                    try
+                    {
+                        Point3D p = surface.Value(r.U1 + (r.U2 - r.U1) * i / 20, r.V1 + (r.V2 - r.V1) * j / 20);
+                        points.Add(p);
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or Kerf.Engine.Foundation.DomainErrorException)
+                    {
+                        // A point where the surface isn't defined (the apex, the cusp, the hole) is no point of the face
+                    }
+                }
+            }
+        }
         var shape = Compound.Create(faces);
         foreach (bool optimal in new[] { false, true })
         {
-            BoundingBox whole = shape.BoundingBox(optimal);
-            Assert.False(whole.IsInfinite);
-            foreach (Shape face in faces)
+            Result<BoundingBox> box = shape.CheckedBoundingBox(optimal);
+            Assert.True(box.Value.IsInfinite, $"optimal {optimal}: a face falls back to the whole space, and the shape's box is finite, {box.Value.Min} to {box.Value.Max}");
+            Assert.Contains(box.Diagnostics, d => d.Code == MeasureOperations.BoxFallback);
+            foreach (Point3D p in points)
             {
-                BoundingBox own = face.BoundingBox(optimal);
-                bool holds = own.Min.X >= whole.Min.X - 1e-9 && own.Min.Y >= whole.Min.Y - 1e-9 && own.Min.Z >= whole.Min.Z - 1e-9
-                             && own.Max.X <= whole.Max.X + 1e-9 && own.Max.Y <= whole.Max.Y + 1e-9 && own.Max.Z <= whole.Max.Z + 1e-9;
-                Assert.True(holds, $"optimal {optimal}: the shape's box {whole.Min} to {whole.Max} doesn't hold a face's, {own.Min} to {own.Max}");
+                Assert.True(p.X >= box.Value.Min.X - 1e-7 && p.Y >= box.Value.Min.Y - 1e-7 && p.Z >= box.Value.Min.Z - 1e-7
+                            && p.X <= box.Value.Max.X + 1e-7 && p.Y <= box.Value.Max.Y + 1e-7 && p.Z <= box.Value.Max.Z + 1e-7,
+                            $"optimal {optimal}: the shape's box {box.Value.Min} to {box.Value.Max} doesn't hold the face's point {p}");
             }
         }
     }
