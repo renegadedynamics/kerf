@@ -396,6 +396,122 @@ public sealed partial class ConstrainedSketch
         return WithConstraint(id, SketchConstraintKind.Fix, [point], anchor: new SketchPoint(point, at));
     }
 
+    // ---- Copies: an entity held as an image of another (Swarf's request 36) ----
+
+    /// <summary>
+    /// A sketch where <paramref name="copy"/> is held as <paramref name="original"/> moved <paramref name="k"/> times the
+    /// vector of the line <paramref name="step"/>, from its start to its end: every point of the copy is the same point of
+    /// the original so moved, a radius (or an ellipse's minor radius) the same. The copy's own equations (an arc's equal
+    /// radii, an elliptical arc's ends on its ellipse) follow from the original's, so its coordinates are held exactly and
+    /// it adds no freedom; the step line is an ordinary line, whose length and direction may be dimensioned or left to the
+    /// solve, so that dimensioning a copy can set the spacing. Copies of one pattern share one step line, with k = 1, 2, ….
+    /// </summary>
+    /// <exception cref="ArgumentException">The copy and original are the same entity or of different kinds (a spline of
+    /// another degree or count of control points), the copy is reference geometry or already another constraint's copy,
+    /// the original is (through copies) a copy of the copy, <paramref name="step"/> isn't a line, or <paramref name="k"/> is 0.</exception>
+    public ConstrainedSketch Translated(string id, string copy, string original, string step, int k)
+    {
+        CheckCopy(copy, original, k);
+        ResolveEntity<SketchLine>(step, nameof(step), "a line");
+        return WithConstraint(id, SketchConstraintKind.Translated, [copy, original, step], multiplier: k);
+    }
+
+    /// <summary>
+    /// A sketch where <paramref name="copy"/> is held as <paramref name="original"/> turned <paramref name="k"/> times
+    /// <paramref name="degrees"/> (counter-clockwise) about the point <paramref name="center"/>, as <see cref="Translated"/>
+    /// holds a moved copy. The angle is a fixed value, which the solve never changes (<see cref="WithValue"/> changes it): a
+    /// dimension on a copy that would need it to change is a conflict or a redundancy naming this constraint, as any
+    /// constraint's is.
+    /// </summary>
+    /// <exception cref="ArgumentException">As for <see cref="Translated"/>; or <paramref name="center"/> isn't a point.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="degrees"/> isn't finite, or k times it is a whole number of turns (the copy would lie on its original).</exception>
+    public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int k)
+    {
+        CheckCopy(copy, original, k);
+        ResolvePoint(center, nameof(center));
+        CheckTurn(degrees, k, nameof(degrees));
+        return WithConstraint(id, SketchConstraintKind.Rotated, [copy, original, center], degrees, multiplier: k);
+    }
+
+    /// <summary>
+    /// A sketch where the line, circle or arc <paramref name="copy"/> is held as the offset of <paramref name="original"/>
+    /// by <paramref name="distance"/> mm to its left as it runs (a line from its start to its end, a circle or arc
+    /// counter-clockwise), negative to its right: a line parallel at that distance, a circle or arc concentric with its
+    /// radius less the distance. So a positive distance shrinks a circle or arc, and takes a counter-clockwise loop inwards.
+    /// With <see cref="SketchOffsetEnds.Moved"/>, each end of the copy is the original's end moved along its normal there:
+    /// the copy adds no freedom, and the copies of curves meeting smoothly meet with no constraint. An end that
+    /// <c>Meets</c> is held only on the offset curve, with one freedom along it, for a <see cref="Coincident"/> with a
+    /// neighbour's copy at a corner. The distance is a fixed value, as <see cref="Rotated"/>'s angle is. An offset of an
+    /// arc or circle by its radius or more fails the solve, <see cref="SketchCodes.Degenerate"/>, naming this constraint
+    /// and the copy.
+    /// </summary>
+    /// <exception cref="ArgumentException">As for <see cref="Translated"/>; or the entities aren't lines, circles or arcs
+    /// (an offset of an ellipse or a spline is neither), or a circle is given ends other than <see cref="SketchOffsetEnds.Moved"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="distance"/> isn't finite.</exception>
+    public ConstrainedSketch Offset(string id, string copy, string original, double distance, SketchOffsetEnds ends = SketchOffsetEnds.Moved)
+    {
+        CheckCopy(copy, original, 1);
+        var entity = ResolveEntity(original, nameof(original));
+        if (entity is not (SketchLine or SketchCircle or SketchArc))
+            throw new ArgumentException($"'{original}' is {KindName(entity)}; an offset is of a line, a circle or an arc (an ellipse's or a spline's offset is neither).", nameof(original));
+        if (!double.IsFinite(distance))
+            throw new ArgumentOutOfRangeException(nameof(distance), distance, "An offset's distance must be finite.");
+        if (!Enum.IsDefined(ends))
+            throw new ArgumentOutOfRangeException(nameof(ends), ends, "Not one of SketchOffsetEnds.");
+        if (entity is SketchCircle && ends != SketchOffsetEnds.Moved)
+            throw new ArgumentException($"'{original}' is a circle, which has no ends.", nameof(ends));
+        return WithConstraint(id, SketchConstraintKind.Offset, [copy, original], distance, ends: ends);
+    }
+
+    // A turn of k times the angle that is a whole number of turns puts the copy on its original, as k = 0 would
+    private static void CheckTurn(double degrees, int k, string parameter)
+    {
+        if (!double.IsFinite(degrees))
+            throw new ArgumentOutOfRangeException(parameter, degrees, "An angle must be finite.");
+        if (Math.IEEERemainder(k * degrees, 360.0) == 0)
+            throw new ArgumentOutOfRangeException(parameter, degrees,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{k} times {degrees}° is a whole number of turns: the copy would lie on its original."));
+    }
+
+    // The checks every image constraint makes of its copy and original
+    private void CheckCopy(string copy, string original, int k)
+    {
+        var a = ResolveEntity(copy, nameof(copy));
+        var b = ResolveEntity(original, nameof(original));
+        if (copy == original)
+            throw new ArgumentException($"An entity can't be a copy of itself ('{copy}').", nameof(original));
+        if (a.GetType() != b.GetType())
+            throw new ArgumentException($"'{copy}' is {KindName(a)} and '{original}' {KindName(b)}: a copy is of the same kind as its original.", nameof(original));
+        if (a is SketchSpline sa && b is SketchSpline sb && (sa.Degree != sb.Degree || sa.ControlPoints.Length != sb.ControlPoints.Length))
+            throw new ArgumentException($"'{copy}' and '{original}' are splines of different degrees or counts of control points: a copy has its original's.", nameof(original));
+        if (a.IsReference)
+            throw new ArgumentException($"'{copy}' is reference geometry, which is fixed where it is; a copy is held by its original.", nameof(copy));
+        if (k == 0)
+            throw new ArgumentOutOfRangeException(nameof(k), k, "A copy is a whole number of steps or turns from its original, not 0 (it would lie on it).");
+        if (CopiedBy(copy) is { } holder)
+            throw new ArgumentException($"'{copy}' is already a copy, held by '{holder.Id}'; an entity is the copy of one constraint at most.", nameof(copy));
+        // Following the original back through its own originals must never reach the copy: a cycle would leave every arc in it
+        // without its own equation, and nothing holding its radii equal
+        for (string at = original; CopiedBy(at) is { } up;)
+        {
+            at = up.References[1];
+            if (at == copy)
+                throw new ArgumentException($"'{original}' is itself, through copies, a copy of '{copy}': a copy can't be its own original's original.", nameof(original));
+        }
+    }
+
+    // The image constraint holding 'entity' as its copy, if any
+    internal SketchConstraint? CopiedBy(string entity)
+    {
+        foreach (var constraint in Constraints)
+        {
+            if (constraint.IsImage && constraint.References[0] == entity)
+                return constraint;
+        }
+
+        return null;
+    }
+
     // ---- Dimensions: with a value they drive; without one they are driven and only measure ----
 
     /// <summary>
@@ -527,14 +643,24 @@ public sealed partial class ConstrainedSketch
         return Replace(entity, entity.With(c[..count]));
     }
 
-    /// <summary>A sketch where the dimension <paramref name="id"/> drives, with the value <paramref name="value"/>.</summary>
+    /// <summary>
+    /// A sketch where the dimension <paramref name="id"/> drives, with the value <paramref name="value"/>; or where the
+    /// <see cref="Rotated"/> or <see cref="Offset"/> <paramref name="id"/> has that angle or distance.
+    /// </summary>
     public ConstrainedSketch WithValue(string id, double value)
     {
         var constraint = Constraint(id);
-        if (!constraint.IsDimension)
+        if (!constraint.IsDimension && constraint.Kind is not (SketchConstraintKind.Rotated or SketchConstraintKind.Offset))
             throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
         switch (constraint.Kind)
         {
+            case SketchConstraintKind.Rotated:
+                CheckTurn(value, constraint.Multiplier, nameof(value));
+                break;
+            case SketchConstraintKind.Offset:
+                if (!double.IsFinite(value))
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "An offset's distance must be finite.");
+                break;
             case SketchConstraintKind.Angle:
                 if (!double.IsFinite(value))
                     throw new ArgumentOutOfRangeException(nameof(value), value, "An angle must be finite.");
@@ -790,9 +916,10 @@ public sealed partial class ConstrainedSketch
         new(Plane, Entities.Add(entity), Constraints, _entityById.Add(entity.Id, entity), _constraintById);
 
     private ConstrainedSketch WithConstraint(string id, SketchConstraintKind kind, ImmutableArray<string> references, double? value = null,
-                                             bool isDriven = false, bool withinEnds = false, SketchEntity? anchor = null)
+                                             bool isDriven = false, bool withinEnds = false, SketchEntity? anchor = null,
+                                             int multiplier = 0, SketchOffsetEnds ends = SketchOffsetEnds.Moved)
     {
-        var constraint = new SketchConstraint(CheckNewId(id), kind, references, value, isDriven, withinEnds, anchor);
+        var constraint = new SketchConstraint(CheckNewId(id), kind, references, value, isDriven, withinEnds, anchor, multiplier, ends);
         return new(Plane, Entities, Constraints.Add(constraint), _entityById, _constraintById.Add(id, constraint));
     }
 

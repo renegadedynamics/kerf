@@ -62,6 +62,23 @@ internal sealed record AngleLine(string Id, int Start, double Drawn, bool Sized,
 /// <summary>A tangency between curves written as a distance (no point in common by the constraints), as drawn: outside each other or not.</summary>
 internal readonly record struct CurveTangent(int Owner, string First, string Second, bool Outside);
 
+/// <summary>
+/// An offset of an arc or circle (Swarf's request 36), whose copy is turned inside out where the distance reaches the
+/// original's radius: the constraint's owner, the copy's and original's ids, the original's centre index and its rim (a
+/// circle's radius variable, or an arc's start), and the distance. Checked after the solve, as no row can say it.
+/// </summary>
+internal readonly record struct OffsetRadius(int Owner, string Copy, string Original, int Center, int Rim, bool IsCircle, double Distance)
+{
+    /// <summary>The original's radius less the distance, at <paramref name="x"/>: the copy's radius, while it is positive.</summary>
+    public double Left(ReadOnlySpan<double> x)
+    {
+        if (IsCircle)
+            return x[Rim] - Distance;
+        double dx = x[Rim] - x[Center], dy = x[Rim + 1] - x[Center + 1];
+        return Math.Sqrt(dx * dx + dy * dy) - Distance;
+    }
+}
+
 internal readonly record struct Check(int Owner, CheckKind Kind, int I0, int I1, int I2, int I3 = -1, double C = 0, double S = 0, int I4 = -1, int I5 = -1);
 
 /// <summary>
@@ -80,6 +97,8 @@ internal sealed class SketchSystem
     private readonly List<Check> _checks = [];
     private readonly List<CurveTangent> _curveTangents = [];
     private readonly List<ChosenSide> _chosenSides = [];
+    private readonly List<OffsetRadius> _offsetRadii = [];
+    private readonly HashSet<string> _copies = new(StringComparer.Ordinal);                  // membership only: entities an image constraint holds
     private readonly int[] _together;                                                        // each point's class of points held together, by x index
     private readonly Dictionary<string, List<int>> _heldOn = new(StringComparer.Ordinal);   // lookup only: the points held on each curve, by x index
     private readonly Dictionary<string, int> _parameters;                                    // lookup only: each On a spline's parameter, by the constraint's id
@@ -144,6 +163,11 @@ internal sealed class SketchSystem
         // Which points are held together, and which are held on which curves, for tangency (unit 17E)
         var driving = sketch.Constraints.Where(k => !k.IsDriven).OrderBy(k => k.Id, StringComparer.Ordinal).ToArray();
         Together(driving);
+        foreach (var k in driving)
+        {
+            if (k.IsImage)
+                _copies.Add(k.References[0]);
+        }
 
         foreach (var constraint in driving)
             AddConstraint(constraint);
@@ -155,6 +179,11 @@ internal sealed class SketchSystem
             // search for a conflict leaves them out (decision 2600)
             if (e.IsReference)
                 AddFix(Owner(e.Id), e.Id, e);
+
+            // A copy's own equations follow from its original's, which the image keeps: its constraint holds every one of
+            // its coordinates instead, so it adds no freedom (Swarf's request 36)
+            if (_copies.Contains(e.Id))
+                continue;
 
             if (e is SketchArc)
             {
@@ -178,6 +207,7 @@ internal sealed class SketchSystem
         Checks = [.. _checks];
         CurveTangents = [.. _curveTangents];
         ChosenSides = [.. _chosenSides];
+        OffsetRadii = [.. _offsetRadii];
         AngleLines = FindAngleLines(sketch, driving);
     }
 
@@ -294,6 +324,9 @@ internal sealed class SketchSystem
 
     /// <summary>The constraints whose side the solve chose, drawn on neither, in the rows' order (Swarf's request 25).</summary>
     public ChosenSide[] ChosenSides { get; }
+
+    /// <summary>The offsets of arcs and circles, checked after the solve for a copy turned inside out.</summary>
+    public OffsetRadius[] OffsetRadii { get; }
 
     public int Offset(string entityId) => _offsets[entityId];
 
@@ -636,6 +669,124 @@ internal sealed class SketchSystem
             case SketchConstraintKind.MinorRadius:
                 Add(owner, Term.Linear(Minor(refs[0]), 1), -k.Value!.Value);
                 break;
+
+            case SketchConstraintKind.Translated:
+                AddTranslated(owner, refs[0], refs[1], refs[2], k.Multiplier);
+                break;
+
+            case SketchConstraintKind.Rotated:
+                AddRotated(owner, refs[0], refs[1], P(refs[2]), k.Value!.Value, k.Multiplier);
+                break;
+
+            case SketchConstraintKind.Offset:
+                AddOffset(owner, refs[0], refs[1], k.Value!.Value, k.Ends);
+                break;
+        }
+    }
+
+    // ---- Copies (Swarf's request 36): one row for each of the copy's coordinates ----
+
+    // Every point of the copy is the same point of the original moved k times the step line's vector: P − P₀ − k·(E − S) = 0,
+    // and a radius the same
+    private void AddTranslated(int owner, string copy, string original, string step, int k)
+    {
+        int c = _offsets[copy], o = _offsets[original];
+        var (s, e) = L(step);
+        var entity = EntityOf(copy);
+        for (int i = 0; i < entity.PointNames.Length; i++)
+        {
+            for (int axis = 0; axis < 2; axis++)
+                Add(owner, Term.Linear(c + 2 * i + axis, 1, o + 2 * i + axis, -1), Term.Linear(e + axis, -k, s + axis, k));
+        }
+
+        AddScalar(owner, entity, c, o);
+    }
+
+    // Every point of the copy is the same point of the original turned k times the angle about the centre C:
+    // P − C − R(k·θ)(P₀ − C) = 0, linear, cos and sin of k·θ worked out once from the value by Kerf's own angles
+    private void AddRotated(int owner, string copy, string original, int center, double degrees, int k)
+    {
+        int c = _offsets[copy], o = _offsets[original];
+        var (cos, sin) = KerfAngles.CosSinDegrees(Math.IEEERemainder(k * degrees, 360.0));
+        var entity = EntityOf(copy);
+        for (int i = 0; i < entity.PointNames.Length; i++)
+        {
+            int p = c + 2 * i, q = o + 2 * i;
+            // x: P.x − cos·Q.x + sin·Q.y − (1 − cos)·C.x − sin·C.y; y: P.y − sin·Q.x − cos·Q.y + sin·C.x − (1 − cos)·C.y
+            Add(owner, Term.Linear(p, 1, q, -cos, q + 1, sin), Term.Linear(center, -(1 - cos), center + 1, -sin));
+            Add(owner, Term.Linear(p + 1, 1, q, -sin, q + 1, -cos), Term.Linear(center, sin, center + 1, -(1 - cos)));
+        }
+
+        AddScalar(owner, entity, c, o);
+    }
+
+    // A circle's radius or an ellipse's minor radius the same as the original's
+    private void AddScalar(int owner, SketchEntity entity, int c, int o)
+    {
+        if (entity.ScalarCount == 0)
+            return;
+        int r = 2 * entity.PointNames.Length;
+        Add(owner, Term.Linear(c + r, 1, o + r, -1));
+    }
+
+    // The offset of a line, circle or arc by d to its left as it runs: a line's ends moved along its left normal n,
+    // P − P₀ − d·n = 0; a circle's or arc's centre the same and its radius r₀ − d, an arc's ends moved towards its centre,
+    // P − P₀ + d·(P₀ − C₀)/|P₀ − C₀| = 0. An end that meets a neighbour is held only on the offset curve
+    private void AddOffset(int owner, string copy, string original, double d, SketchOffsetEnds ends)
+    {
+        int c = _offsets[copy], o = _offsets[original];
+        bool startMeets = ends is SketchOffsetEnds.StartMeets or SketchOffsetEnds.BothMeet;
+        bool endMeets = ends is SketchOffsetEnds.EndMeets or SketchOffsetEnds.BothMeet;
+        switch (EntityOf(original))
+        {
+            case SketchLine:
+            {
+                for (int end = 0; end < 2; end++)
+                {
+                    int p = c + 2 * end, q = o + 2 * end;
+                    if (end == 0 ? startMeets : endMeets)
+                    {
+                        // On the line d to the left of the original's: its signed distance from it, less d
+                        Add(owner, Term.PointLine(p, o, o + 2), -d);
+                        continue;
+                    }
+
+                    // n = (−u_y, u_x)/|u|, u = E₀ − S₀: its x is dot((0, −1), u)/|u|, its y dot((1, 0), u)/|u|
+                    Add(owner, Term.Linear(p, 1, q, -1), Term.Unit(o, o + 2, -d, 0, -1));
+                    Add(owner, Term.Linear(p + 1, 1, q + 1, -1), Term.Unit(o, o + 2, -d, 1, 0));
+                }
+
+                break;
+            }
+
+            case SketchCircle:
+                Add(owner, Term.Linear(c, 1, o, -1));
+                Add(owner, Term.Linear(c + 1, 1, o + 1, -1));
+                Add(owner, Term.Linear(c + 2, 1, o + 2, -1), d);
+                _offsetRadii.Add(new OffsetRadius(owner, copy, original, o, o + 2, true, d));
+                break;
+
+            default:
+            {
+                Add(owner, Term.Linear(c, 1, o, -1));
+                Add(owner, Term.Linear(c + 1, 1, o + 1, -1));
+                for (int end = 0; end < 2; end++)
+                {
+                    int p = c + 2 + 2 * end, q = o + 2 + 2 * end;
+                    if (end == 0 ? startMeets : endMeets)
+                    {
+                        // On the circle of radius r₀ − d about the centre: |P − C| − |P₀ − C₀| + d = 0
+                        Add(owner, Term.Distance(c, p), Term.Distance(o, q, -1), d);
+                        continue;
+                    }
+
+                    Add(owner, Term.Linear(p, 1, q, -1), Term.Unit(o, q, d, 1, 0));
+                    Add(owner, Term.Linear(p + 1, 1, q + 1, -1), Term.Unit(o, q, d, 0, 1));
+                }
+
+                _offsetRadii.Add(new OffsetRadius(owner, copy, original, o, o + 2, false, d));
+                break;
+            }
         }
     }
 

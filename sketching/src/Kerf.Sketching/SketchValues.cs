@@ -23,13 +23,16 @@ public static class SketchValues
     /// <summary>
     /// On <c>sketching.ambiguous</c>: how far, in millimetres, the positions where the curves touch may be from where they
     /// truly touch, the equations being met only within the tolerance there. Carried where it can be judged (not where the
-    /// constraints cross, whose warning says it can't).
+    /// constraints cross, whose warning says it can't). On <c>sketching.other-answer-near</c>: the distance asked
+    /// (<see cref="SketchSolveOptions.OtherAnswerWithin"/>).
     /// </summary>
     public const string Within = "within";
 
     /// <summary>
     /// On <c>sketching.ambiguous</c> for two tangencies touching one curve at the same point: how far apart, in millimetres,
-    /// the two touching points were found.
+    /// the two touching points were found. On <c>sketching.other-answer-near</c>: how far, in millimetres, the nearest other
+    /// answer is (the distance between the two answers' coordinates), found by solving there or estimated to second order
+    /// (<see cref="Found"/> says which); absent where no estimate can be made.
     /// </summary>
     public const string Apart = "apart";
 
@@ -44,4 +47,10 @@ public static class SketchValues
 
     /// <summary>On <c>sketching.line-shrunk</c>: the line's length as solved, in millimetres.</summary>
     public const string Length = "length";
+
+    /// <summary>
+    /// On <c>sketching.other-answer-near</c>, with <see cref="Apart"/>: 1 where the other answer was found by solving from
+    /// where the estimate put it (<see cref="Apart"/> is then measured), 0 where it is the second-order estimate.
+    /// </summary>
+    public const string Found = "found";
 }

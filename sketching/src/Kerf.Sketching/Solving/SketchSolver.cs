@@ -26,11 +26,11 @@ internal static partial class SketchSolver
     /// </summary>
     internal const double RankTolerance = 1e-10;
 
-    public static Result<SketchSolution> Solve(ConstrainedSketch sketch, DiagnosticsDepth depth = DiagnosticsDepth.Full)
+    public static Result<SketchSolution> Solve(ConstrainedSketch sketch, DiagnosticsDepth depth = DiagnosticsDepth.Full, double otherAnswerWithin = 0)
     {
         var system = new SketchSystem(sketch);
         var outcome = Run(system, system.Start);
-        return Assemble(system, outcome, depth);
+        return Assemble(system, outcome, depth, otherAnswerWithin);
     }
 
     /// <summary>
@@ -523,7 +523,7 @@ internal static partial class SketchSolver
 
     // ---- The result ----
 
-    private static Result<SketchSolution> Assemble(SketchSystem system, Outcome outcome, DiagnosticsDepth depth)
+    private static Result<SketchSolution> Assemble(SketchSystem system, Outcome outcome, DiagnosticsDepth depth, double otherAnswerWithin = 0)
     {
         outcome = Pinned(system, outcome);
 
@@ -560,7 +560,7 @@ internal static partial class SketchSolver
         }
 
         // 17B's diagnostics (sketching/docs/diagnostics.md): freedom, redundancy and flips; a conflict named on failure
-        var diagnosis = SketchDiagnostics.Analyse(system, outcome, solved, Diagnose(system, outcome, largest, solved), depth);
+        var diagnosis = SketchDiagnostics.Analyse(system, outcome, solved, Diagnose(system, outcome, largest, solved), depth, otherAnswerWithin);
         var error = diagnosis.Error;
         // A side the solve chose, and a line it shrank to meet an angle, are said only where the solve diagnoses, as every
         // warning but a projection's is (SketchSolveOptions.Diagnose)
@@ -681,6 +681,27 @@ internal static partial class SketchSolver
             string message = $"The sketch didn't converge: after {outcome.Steps} steps {far.Length} of its constraints were still more than "
                              + $"{Mm(ConstrainedSketch.Tolerance)} from holding, the furthest {named}{more}.";
             return Issue.Error(SketchCodes.NotConverged, message, far.Select(k => system.Owners[k]));
+        }
+
+        // An offset of an arc or circle by its radius or more: the rows hold there too, its copy's points through the centre
+        // and out the other side, so it is said here, naming the offset and its copy, before the copy is found collapsed
+        // (Swarf's request 36)
+        var inside = new List<OffsetRadius>();
+        foreach (var offset in system.OffsetRadii)
+        {
+            if (!(offset.Left(outcome.X) > ConstrainedSketch.Tolerance))
+                inside.Add(offset);
+        }
+
+        if (inside.Count > 0)
+        {
+            string message = "An offset reaches its original's centre: " + string.Join("; ", inside.Select(f =>
+            {
+                double radius = f.Left(outcome.X) + f.Distance;
+                return $"'{system.Owners[f.Owner]}' offsets '{f.Original}' by {Mm(f.Distance)} towards its centre, but its radius is {Mm(radius)}, "
+                       + $"so its copy '{f.Copy}' would pass through the centre";
+            })) + ". Make the offset less than the radius, or offset the other way.";
+            return Issue.Error(SketchCodes.Degenerate, message, inside.SelectMany(f => new[] { system.Owners[f.Owner], f.Copy, f.Original }).Distinct());
         }
 
         // Collapsed geometry, in the sketch's order: of no length, or a line an angle reads shrunk too short to hold it
