@@ -683,6 +683,27 @@ internal static partial class SketchSolver
             return Issue.Error(SketchCodes.NotConverged, message, far.Select(k => system.Owners[k]));
         }
 
+        // An offset of an arc or circle by its radius or more: the rows hold there too, its copy's points through the centre
+        // and out the other side, so it is said here, naming the offset and its copy, before the copy is found collapsed
+        // (Swarf's request 36)
+        var inside = new List<OffsetRadius>();
+        foreach (var offset in system.OffsetRadii)
+        {
+            if (!(offset.Left(outcome.X) > ConstrainedSketch.Tolerance))
+                inside.Add(offset);
+        }
+
+        if (inside.Count > 0)
+        {
+            string message = "An offset reaches its original's centre: " + string.Join("; ", inside.Select(f =>
+            {
+                double radius = f.Left(outcome.X) + f.Distance;
+                return $"'{system.Owners[f.Owner]}' offsets '{f.Original}' by {Mm(f.Distance)} towards its centre, but its radius is {Mm(radius)}, "
+                       + $"so its copy '{f.Copy}' would pass through the centre";
+            })) + ". Make the offset less than the radius, or offset the other way.";
+            return Issue.Error(SketchCodes.Degenerate, message, inside.SelectMany(f => new[] { system.Owners[f.Owner], f.Copy, f.Original }).Distinct());
+        }
+
         // Collapsed geometry, in the sketch's order: of no length, or a line an angle reads shrunk too short to hold it
         // (unit K4: at 10⁻⁷ mm a line meets any angle, so a contradiction of angles solved)
         var shrunk = new Dictionary<string, (AngleLine Line, double Length)>(StringComparer.Ordinal);   // lookup only

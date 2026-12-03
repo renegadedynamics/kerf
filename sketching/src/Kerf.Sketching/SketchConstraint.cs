@@ -73,6 +73,44 @@ public enum SketchConstraintKind
 
     /// <summary>A dimension: an ellipse's or elliptical arc's minor radius.</summary>
     MinorRadius,
+
+    /// <summary>
+    /// An entity held as a copy of another moved by a whole number of steps: every point of the copy is the same point of
+    /// the original moved by <see cref="SketchConstraint.Multiplier"/> times a line's vector, from its start to its end
+    /// (<see cref="ConstrainedSketch.Translated"/>).
+    /// </summary>
+    Translated,
+
+    /// <summary>
+    /// An entity held as a copy of another turned about a point by a whole number of times a fixed angle
+    /// (<see cref="SketchConstraint.Value"/>, degrees; <see cref="ConstrainedSketch.Rotated"/>).
+    /// </summary>
+    Rotated,
+
+    /// <summary>
+    /// A line, circle or arc held as the offset of another by a fixed distance (<see cref="SketchConstraint.Value"/>, mm),
+    /// to the left as the original runs (<see cref="ConstrainedSketch.Offset"/>).
+    /// </summary>
+    Offset,
+}
+
+/// <summary>
+/// Where an offset copy's ends are (<see cref="ConstrainedSketch.Offset"/>): each the original's end moved along its
+/// normal there, or only on the offset curve, to meet a neighbour's copy.
+/// </summary>
+public enum SketchOffsetEnds
+{
+    /// <summary>Both ends moved along the original's normal at its ends: the copy adds no freedom, and copies of curves meeting smoothly meet.</summary>
+    Moved,
+
+    /// <summary>The start only on the offset curve, free along it (one freedom, for a <see cref="ConstrainedSketch.Coincident"/> with a neighbour's copy); the end moved.</summary>
+    StartMeets,
+
+    /// <summary>The end only on the offset curve, free along it; the start moved.</summary>
+    EndMeets,
+
+    /// <summary>Both ends only on the offset curve, each free along it.</summary>
+    BothMeet,
 }
 
 /// <summary>
@@ -83,7 +121,8 @@ public enum SketchConstraintKind
 public sealed record SketchConstraint
 {
     internal SketchConstraint(string id, SketchConstraintKind kind, ImmutableArray<string> references, double? value = null,
-                              bool isDriven = false, bool withinEnds = false, SketchEntity? anchor = null)
+                              bool isDriven = false, bool withinEnds = false, SketchEntity? anchor = null, int multiplier = 0,
+                              SketchOffsetEnds ends = SketchOffsetEnds.Moved)
     {
         Id = id;
         Kind = kind;
@@ -92,6 +131,8 @@ public sealed record SketchConstraint
         IsDriven = isDriven;
         WithinEnds = withinEnds;
         Anchor = anchor;
+        Multiplier = multiplier;
+        Ends = ends;
     }
 
     /// <summary>The id the caller gave it: unique in its sketch among entities and constraints, with no '.'.</summary>
@@ -103,14 +144,27 @@ public sealed record SketchConstraint
     /// <summary>The entities and points it concerns, by id (<c>"bottom"</c>, <c>"bottom.start"</c>), in the order given.</summary>
     public ImmutableArray<string> References { get; }
 
-    /// <summary>A driving dimension's value (millimetres, or degrees for <see cref="SketchConstraintKind.Angle"/> and <see cref="SketchConstraintKind.Sweep"/>); null otherwise.</summary>
+    /// <summary>
+    /// A driving dimension's value (millimetres, or degrees for <see cref="SketchConstraintKind.Angle"/> and
+    /// <see cref="SketchConstraintKind.Sweep"/>); a <see cref="SketchConstraintKind.Rotated"/>'s angle (degrees) or an
+    /// <see cref="SketchConstraintKind.Offset"/>'s distance (millimetres), fixed values the solve never moves; null otherwise.
+    /// </summary>
     public double? Value { get; }
 
     /// <summary>Whether it is a dimension driven by the geometry: it measures and doesn't constrain.</summary>
     public bool IsDriven { get; }
 
     /// <summary>Whether it is a dimension.</summary>
-    public bool IsDimension => Kind >= SketchConstraintKind.Distance;
+    public bool IsDimension => Kind is >= SketchConstraintKind.Distance and <= SketchConstraintKind.MinorRadius;
+
+    /// <summary>Whether it holds an entity as a copy of another (<see cref="SketchConstraintKind.Translated"/>, <see cref="SketchConstraintKind.Rotated"/>, <see cref="SketchConstraintKind.Offset"/>): its first reference the copy, its second the original.</summary>
+    public bool IsImage => Kind is SketchConstraintKind.Translated or SketchConstraintKind.Rotated or SketchConstraintKind.Offset;
+
+    /// <summary>For <see cref="SketchConstraintKind.Translated"/> and <see cref="SketchConstraintKind.Rotated"/>: how many steps or turns the copy is from its original, a whole number, never 0, negative the other way; 0 otherwise.</summary>
+    public int Multiplier { get; }
+
+    /// <summary>For <see cref="SketchConstraintKind.Offset"/>: where the copy's ends are; <see cref="SketchOffsetEnds.Moved"/> otherwise.</summary>
+    public SketchOffsetEnds Ends { get; }
 
     /// <summary>For <see cref="SketchConstraintKind.On"/>: whether the point must also lie between the line's or arc's ends.</summary>
     public bool WithinEnds { get; }
@@ -124,7 +178,8 @@ public sealed record SketchConstraint
     /// <inheritdoc/>
     public bool Equals(SketchConstraint? other) =>
         other is not null && Id == other.Id && Kind == other.Kind && References.SequenceEqual(other.References)
-        && Nullable.Equals(Value, other.Value) && IsDriven == other.IsDriven && WithinEnds == other.WithinEnds && Equals(Anchor, other.Anchor);
+        && Nullable.Equals(Value, other.Value) && IsDriven == other.IsDriven && WithinEnds == other.WithinEnds && Equals(Anchor, other.Anchor)
+        && Multiplier == other.Multiplier && Ends == other.Ends;
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -138,8 +193,10 @@ public sealed record SketchConstraint
         hash.Add(IsDriven);
         hash.Add(WithinEnds);
         hash.Add(Anchor);
+        hash.Add(Multiplier);
+        hash.Add(Ends);
         return hash.ToHashCode();
     }
 
-    internal SketchConstraint WithValue(double? value, bool isDriven) => new(Id, Kind, References, value, isDriven, WithinEnds, Anchor);
+    internal SketchConstraint WithValue(double? value, bool isDriven) => new(Id, Kind, References, value, isDriven, WithinEnds, Anchor, Multiplier, Ends);
 }

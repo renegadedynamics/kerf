@@ -34,6 +34,13 @@ internal enum TermKind : byte
     SplinePoint,
 
     /// <summary>
+    /// c·dot(w, B − A)/|B − A|: one component of the unit vector from A to B, or of it turned a quarter (an offset's normal
+    /// along a line, or its radial direction on an arc; Swarf's request 36). A at <c>I0</c>, B at <c>I1</c>; c in <c>D0</c>,
+    /// the fixed unit vector w in <c>D1</c>, <c>D2</c>.
+    /// </summary>
+    Unit,
+
+    /// <summary>
     /// A point on an ellipse (unit 19D1): |P'| − a, P' the point in the ellipse's frame stretched to a circle of radius a.
     /// P at <c>I0</c>; the ellipse's centre at <c>I1</c> (its major axis's end following), its minor radius at <c>I2</c>.
     /// </summary>
@@ -81,7 +88,9 @@ internal readonly record struct Term(TermKind Kind, int I0 = -1, int I1 = -1, in
 
     public static Term Bisector(int p, int s, int e) => new(TermKind.Bisector, p, s, e);
 
-    public static Term SplinePoint(int first, int count, int degree, int parameter, double c = 1) => new(TermKind.SplinePoint, first, count, degree, parameter, c);
+    public static Term Unit(int a, int b, double c, double wx, double wy) => new(TermKind.Unit, a, b, D0: c, D1: wx, D2: wy);
+
+        public static Term SplinePoint(int first, int count, int degree, int parameter, double c = 1) => new(TermKind.SplinePoint, first, count, degree, parameter, c);
 
     // An ellipse is given by its centre's index c (its major axis's end at c + 2) and its minor radius's index b; where a
     // term has no index left for b, it keeps b − c, a small whole number, exactly, in a coefficient (so a term stays four
@@ -277,6 +286,29 @@ internal static partial class Equations
 
             case TermKind.SplinePoint:
                 return SplineTerm(t, x, g);
+
+            case TermKind.Unit:
+            {
+                int a = t.I0, b = t.I1;
+                double vx = x[b] - x[a], vy = x[b + 1] - x[a + 1];
+                double length = Math.Sqrt(vx * vx + vy * vy);
+                if (length == 0)
+                    return 0;   // no direction: as for PointLine
+                double c = t.D0, wx = t.D1, wy = t.D2;
+                double dot = wx * vx + wy * vy;
+                if (d)
+                {
+                    // value = c·dot(w, v)/|v|; ∂/∂v = c·(w/|v| − dot·v/|v|³), B gets it and A its opposite
+                    double l3 = length * length * length;
+                    double gx = c * (wx / length - dot * vx / l3), gy = c * (wy / length - dot * vy / l3);
+                    g[b] += gx;
+                    g[b + 1] += gy;
+                    g[a] -= gx;
+                    g[a + 1] -= gy;
+                }
+
+                return c * dot / length;
+            }
 
             case >= TermKind.EllipseOn:
                 return EllipseTerm(t, x, g);

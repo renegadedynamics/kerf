@@ -432,6 +432,9 @@ internal static class SketchDiagnostics
                 case TermKind.Bisector:
                     Length(x, t.I1, t.I2, ref rho);
                     break;
+                case TermKind.Unit:
+                    Length(x, t.I0, t.I1, ref rho);
+                    break;
                 case TermKind.EllipseOn:
                     Ellipse(x, t.I1, t.I2, ref rho);
                     break;
@@ -906,6 +909,12 @@ internal static class SketchDiagnostics
 
     private static bool Collapsed(SketchSystem system, double[] x)
     {
+        foreach (var offset in system.OffsetRadii)
+        {
+            if (!(offset.Left(x) > ConstrainedSketch.Tolerance))
+                return true;
+        }
+
         foreach (var e in system.Entities)
         {
             int o = system.Offset(e.Id);
