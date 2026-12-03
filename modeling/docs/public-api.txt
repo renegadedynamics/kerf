@@ -1051,6 +1051,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> MakeSphere(double radius, double arcSize1 = -90, double arcSize2 = 90, double arcSize3 = 360, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeTorus(double majorRadius, double minorRadius, double minorStartAngle = 0, double minorEndAngle = 360, double majorAngle = 360, Rotation? rotation = default, Alignment? align = default)
   public static Result<Part> MakeWedge(double xSize, double ySize, double zSize, double xMin, double zMin, double xMax, double zMax, Rotation? rotation = default, Alignment? align = default)
+  public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = default)
   public static Result<Part> Offset(Part obj, double amount, Operations.OffsetOptions? options = default)
   public static Result<Part> Revolve(IEnumerable<Shape> profiles, Axis? axis = default, double revolutionArc = 360, bool clean = true)
   public static Result<Part> Revolve(IShape profile, Axis? axis = default, double revolutionArc = 360, bool clean = true)

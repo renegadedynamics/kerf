@@ -37,6 +37,9 @@ public static partial class ShapeExtensions
     {
         if (TopoUtil.IsNothing(s))
             return 0.0;
+        // A mesh's volume is the one its triangles enclose, or none at all where they don't close (Swarf's request 38)
+        if (Meshes.Of(s) is { } mesh)
+            return Meshes.Measure(mesh, Kerf.Measurement.Dimension.Volume).Mass;
         return s.Type switch
         {
             ShapeType.Vertex or ShapeType.Edge or ShapeType.Wire or ShapeType.Face => 0.0,
@@ -49,6 +52,9 @@ public static partial class ShapeExtensions
     private static Point3D CenterOfShape(Shape s)
     {
         s.NeedsGeometry("center");
+        // A mesh's centre is its volume's, as a solid's is
+        if (Meshes.Of(s) is { } mesh)
+            return Meshes.Measure(mesh, Kerf.Measurement.Dimension.Volume).CentreOfMass;
         return s.Type switch
         {
             ShapeType.Vertex => ((Vertex)s).CenterOfVertex(),
@@ -65,6 +71,8 @@ public static partial class ShapeExtensions
     {
         if (TopoUtil.IsNothing(s))
             s.NeedsGeometry("center");
+        if (Meshes.Of(s) is { } mesh)
+            return centerOf == CenterOf.BoundingBox ? s.Bounds().Center() : Meshes.Measure(mesh, Kerf.Measurement.Dimension.Volume).CentreOfMass;
         return (s.Type, centerOf) switch
         {
             (ShapeType.Vertex, _) => ((Vertex)s).CenterOfVertex(),

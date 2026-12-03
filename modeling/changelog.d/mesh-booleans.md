@@ -1,0 +1,10 @@
+- **An STL is cut, joined and measured as a solid is** (Swarf's request 38; the kernel's decisions 3800 to 3805). A
+  shape of mesh-only faces (what `ImportStl` gives) takes part in `Cut`, `Fuse`, `Intersect` and the algebra's
+  `Add`, `Subtract` and `Common` (and their operators) as the solid its triangles bound, made by the kernel's
+  `TriangleMesh.ToSolid` with its flat triangles merged; one that bounds none fails the operation with the kernel's
+  code (`mesh.open`, `mesh.non-manifold`, `mesh.non-orientable`, `mesh.degenerate`, `mesh.self-intersecting`,
+  `mesh.limit-exceeded`), and triangles turned round to face out are warned of (`mesh.flipped`, `mesh.inside-out`) in
+  the operation's `Result`. New: `Operations.MeshToSolid(IShape, MeshSolidOptions?)`, the solid as a `Part`, to keep.
+  **A behaviour change:** a mesh's `Volume` is the volume its triangles enclose (a 10 × 20 × 30 box's STL: 6000), and
+  `Center()` its centre, where they were 0 and the face's; a mesh that doesn't close has no volume, and `Volume` throws
+  `ModelingException` with `mesh.open` rather than give 0. `Area` is the triangles' whether it closes or not.
