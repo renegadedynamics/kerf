@@ -123,6 +123,11 @@ internal static partial class BrepTools
         bool periodicU = s.IsUPeriodic, periodicV = s.IsVPeriodic;
         (Edge Edge, bool AlongV, double At)[]? open = null;
         int count = 0;
+        // One tolerance for a seam, the same for telling an iso-line and for the span's ends (SeamTolerance), worked once
+        double tolU = double.NaN, tolV = double.NaN;
+        Face face = f;
+        double TolU() => double.IsNaN(tolU) ? tolU = SeamTolerance(face, s, alongV: false) : tolU;
+        double TolV() => double.IsNaN(tolV) ? tolV = SeamTolerance(face, s, alongV: true) : tolV;
         try
         {
             for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
@@ -132,7 +137,7 @@ internal static partial class BrepTools
                 {
                     return true;
                 }
-                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && IsoLine(pcurve, t1, t2, s, out bool alongV, out double at))
+                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && IsoLine(pcurve, t1, t2, s, TolU, TolV, out bool alongV, out double at))
                 {
                     open ??= System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Rent(16);
                     if (count == open.Length)
@@ -154,7 +159,7 @@ internal static partial class BrepTools
                 for (int j = i + 1; j < count; j++)
                 {
                     if (open![i].Edge.IsSame(open[j].Edge) && open[i].Edge.Orientation != open[j].Edge.Orientation
-                        && AtSpanEnd(f, s, open[i].AlongV, open[i].At))
+                        && AtSpanEnd(f, s, open[i].AlongV, open[i].At, open[i].AlongV ? TolV() : TolU()))
                     {
                         return true;
                     }
@@ -171,36 +176,26 @@ internal static partial class BrepTools
         }
     }
 
-    // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the seam's noise), and of
-    // which (alongV: v is constant) and at what value. Kerf (decision 12701): to a millionth of the period, as STEP files'
-    // seams carry noise of 1e-7 where PConfusion (1e-9) was asked; nothing that size apart is a slit's pair
-    private static bool IsoLine(Curve2D pcurve, double t1, double t2, Surface s, out bool alongV, out double at)
+    // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the seam's tolerance), and
+    // of which (alongV: v is constant) and at what value. Kerf (decision 12701): to the seam's tolerance (SeamTolerance), as
+    // STEP files' seams carry noise of 1e-7 where PConfusion (1e-9) was asked
+    private static bool IsoLine(Curve2D pcurve, double t1, double t2, Surface s, Func<double> tolU, Func<double> tolV, out bool alongV, out double at)
     {
         Point2D a = pcurve.Value(t1), b = pcurve.Value(t2);
-        double pconfusion = global::Kerf.Engine.Foundation.Precision.PConfusion();
         (alongV, at) = (false, a.X);
-        if (s.IsUPeriodic && Math.Abs(a.X - b.X) <= Math.Max(pconfusion, 1e-6 * s.UPeriod))
+        if (s.IsUPeriodic && Math.Abs(a.X - b.X) <= tolU())
         {
             return true;
         }
         (alongV, at) = (true, a.Y);
-        return s.IsVPeriodic && Math.Abs(a.Y - b.Y) <= Math.Max(pconfusion, 1e-6 * s.VPeriod);
+        return s.IsVPeriodic && Math.Abs(a.Y - b.Y) <= tolV();
     }
 
-    // Whether the face's pcurves reach a whole period in the iso-line's periodic direction and the iso-line lies in one of
-    // the span's end bands, where a seam lies; a slit lies inside the span, between them. Kerf (decision 12701): the span may
-    // fall short of the period by the seam's noise, or overshoot it (neighbouring arcs' pcurves ending at 2π − 1e-7, or
-    // past 2π), so it covers a period to a tolerance, and the end bands are the period's width in from each end, to that
-    // tolerance: the larger of the edges' tolerances as parameters (the surface's resolution) and a millionth of the period.
-    // OCCT's exact |high − low − period| missed a seam whose arcs carried STEP's noise, so its face was read
-    private static bool AtSpanEnd(in Face f, Surface s, bool alongV, double at)
+    // The one tolerance of a seam in a periodic direction (decision 12701): the larger of the face's edges' tolerances as a
+    // parameter (the surface's resolution), a millionth of the period, and PConfusion. Both the iso-line's test and the
+    // span's ends read it, so they can't disagree
+    private static double SeamTolerance(in Face f, Surface s, bool alongV)
     {
-        if (!PcurvesReach(f, out double u1, out double u2, out double v1, out double v2))
-        {
-            return false;
-        }
-        double period = alongV ? s.VPeriod : s.UPeriod;
-        (double low, double high) = alongV ? (v1, v2) : (u1, u2);
         double edges = 0;
         for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
         {
@@ -208,12 +203,29 @@ internal static partial class BrepTools
         }
         var adaptor = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(s);
         double resolution = alongV ? adaptor.VResolution(edges) : adaptor.UResolution(edges);
-        double tol = Math.Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), Math.Max(resolution, 1e-6 * period));
-        if (!(high - low >= period - tol))
+        double period = alongV ? s.VPeriod : s.UPeriod;
+        return Math.Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), Math.Max(resolution, 1e-6 * period));
+    }
+
+    // Whether the face's pcurves span a period in the iso-line's periodic direction, to the seam's tolerance, and the
+    // iso-line lies at either end of that span, to it too, where a seam lies; a slit lies inside the span. Kerf (decision
+    // 12701): the span may fall short of the period by the seam's noise (neighbouring arcs' pcurves ending at 2π − 1e-7) or
+    // overshoot it by as much, but no more: a face reaching further than a period by more (2π + 1) has no seam there, and a
+    // slit inside it stays a slit. OCCT's exact |high − low − period| missed a seam whose arcs carried STEP's noise, so its
+    // face was read
+    private static bool AtSpanEnd(in Face f, Surface s, bool alongV, double at, double tol)
+    {
+        if (!PcurvesReach(f, out double u1, out double u2, out double v1, out double v2))
         {
             return false;
         }
-        return (at >= low - tol && at <= high - period + tol) || (at >= low + period - tol && at <= high + tol);
+        double period = alongV ? s.VPeriod : s.UPeriod;
+        (double low, double high) = alongV ? (v1, v2) : (u1, u2);
+        if (!(Math.Abs(high - low - period) <= tol))
+        {
+            return false;
+        }
+        return Math.Abs(at - low) <= 2 * tol || Math.Abs(at - high) <= 2 * tol;
     }
 
     /// <summary>
