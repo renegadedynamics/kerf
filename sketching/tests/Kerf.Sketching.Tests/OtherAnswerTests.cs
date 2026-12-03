@@ -181,6 +181,10 @@ public class OtherAnswerTests
         double met = OtherAnswers.Threshold(L, 0.01, 0, 1e-7, false);
         Assert.True(met > 0.00103 && exact < 0.00103, $"{met:R} and {exact:R}");
 
+        // Exactly L over the ball of radius d + ε, times d/2 + ε: the ball grows with ε as well as the threshold
+        double epsilon = 2e-7 / exact;
+        Near(L(0.01 + epsilon) * (0.005 + epsilon), met, 1e-18);
+
         // Held variables met within the tolerance move it too; with freedoms it is three times as strict; and where the
         // residual is too large for Kantorovich's theorem to place the exact answer, nothing is proved
         Assert.True(OtherAnswers.Threshold(L, 0.01, 1e-4, 0, false) > exact + 0.9 * 1e-4 / 4.99);
