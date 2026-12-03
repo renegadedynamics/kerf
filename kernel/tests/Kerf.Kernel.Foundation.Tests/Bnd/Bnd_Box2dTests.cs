@@ -33,7 +33,7 @@ public class Bnd_Box2dTest
     public void SetWhole()
     {
         Box2d aBox = new();
-        aBox.SetWhole();
+        aBox.Open(BoxSides.Whole, BoxOpening.Unbounded);
         Assert.True(aBox.IsWhole);
         Assert.False(aBox.IsVoid);
     }
@@ -210,9 +210,9 @@ public class Bnd_Box2dTest
         Assert.False(aBox.IsOpenYmin);
         Assert.False(aBox.IsOpenYmax);
 
-        aBox.OpenXmin();
+        aBox.Open(BoxSides.XMin, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenXmin);
-        aBox.OpenYmax();
+        aBox.Open(BoxSides.YMax, BoxOpening.Unbounded);
         Assert.True(aBox.IsOpenYmax);
         Assert.False(aBox.IsWhole);
     }
@@ -299,7 +299,7 @@ public class Bnd_Box2dTest
         Box2d aBox = new();
         aBox.Update(0.0, 0.0, 10.0, 10.0);
         Box2d aWhole = new();
-        aWhole.SetWhole();
+        aWhole.Open(BoxSides.Whole, BoxOpening.Unbounded);
         Assert.False(aBox.IsOut(aWhole));
         Assert.False(aWhole.IsOut(aBox));
     }
@@ -309,7 +309,7 @@ public class Bnd_Box2dTest
     {
         Box2d aBox1 = new();
         aBox1.Update(0.0, 0.0, 10.0, 10.0);
-        aBox1.OpenXmin(); // extends to -infinity in X
+        aBox1.Open(BoxSides.XMin, BoxOpening.Unbounded); // extends to -infinity in X
 
         Box2d aBox2 = new();
         aBox2.Update(-100.0, 0.0, -50.0, 10.0);

@@ -431,7 +431,7 @@ public class EmptyShapeOperationsTests
             ("make_face", () => Ops.MakeFace(new Curve()).Value, typeof(Sketch)),
             ("make_hull", () => Ops.MakeHull(new Curve().Edges()).Value, typeof(Sketch)),
             ("trace", () => Ops.Trace(new Curve(), 1).Value, typeof(Sketch)),
-            ("bounding_box", () => Ops.BoundingBox(new Part()), typeof(Part)),
+            ("bounding_box", () => Ops.BoundingBox(new Part()).Value, typeof(Part)),
         ];
         foreach (var (name, operation, cls) in cases)
         {

@@ -60,12 +60,12 @@ internal sealed class ParabolaBounds : CurveBounds.ICurveEvaluator
             {
                 throw new FailureException("GeomBndLib_Parabola::Box - bad parameter");
             }
-            box.OpenXmin();
-            box.OpenYmin();
-            box.OpenZmin();
-            box.OpenXmax();
-            box.OpenYmax();
-            box.OpenZmax();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
         else
         {

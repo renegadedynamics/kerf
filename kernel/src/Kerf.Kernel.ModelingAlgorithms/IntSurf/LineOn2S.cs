@@ -41,9 +41,9 @@ internal class LineOn2S : Transient
         _buv1 = new Box2d();
         _buv2 = new Box2d();
         _bxyz = new Box();
-        _buv1.SetWhole();
-        _buv2.SetWhole();
-        _bxyz.SetWhole();
+        _buv1.Open(BoxSides.Whole, BoxOpening.Everything);
+        _buv2.Open(BoxSides.Whole, BoxOpening.Everything);
+        _bxyz.Open(BoxSides.Whole, BoxOpening.Everything);
     }
 
     /// <summary>Adds a point at the end of the line.</summary>
@@ -92,18 +92,18 @@ internal class LineOn2S : Transient
     public void Value(int index, in PntOn2S p)
     {
         _seq[index] = p;
-        _buv1.SetWhole();
-        _buv2.SetWhole();
-        _bxyz.SetWhole();
+        _buv1.Open(BoxSides.Whole, BoxOpening.Everything);
+        _buv2.Open(BoxSides.Whole, BoxOpening.Everything);
+        _bxyz.Open(BoxSides.Whole, BoxOpening.Everything);
     }
 
     /// <summary>Sets the 3D point of the point of range <paramref name="index"/>.</summary>
     public void SetPoint(int index, in Point3D pnt)
     {
         _seq[index].SetValue(pnt);
-        _buv1.SetWhole();
-        _buv2.SetWhole();
-        _bxyz.SetWhole();
+        _buv1.Open(BoxSides.Whole, BoxOpening.Everything);
+        _buv2.Open(BoxSides.Whole, BoxOpening.Everything);
+        _bxyz.Open(BoxSides.Whole, BoxOpening.Everything);
     }
 
     /// <summary>Sets the parameters on one of the surfaces of the point of range <paramref name="index"/>.</summary>
@@ -124,9 +124,9 @@ internal class LineOn2S : Transient
     public void Clear()
     {
         _seq.Clear();
-        _buv1.SetWhole();
-        _buv2.SetWhole();
-        _bxyz.SetWhole();
+        _buv1.Open(BoxSides.Whole, BoxOpening.Everything);
+        _buv2.Open(BoxSides.Whole, BoxOpening.Everything);
+        _bxyz.Open(BoxSides.Whole, BoxOpening.Everything);
     }
 
     /// <summary>Inserts a point before <paramref name="index"/>, or appends it if the index is past the end.</summary>
@@ -160,9 +160,9 @@ internal class LineOn2S : Transient
     public void RemovePoint(int index)
     {
         _seq.Remove(index);
-        _buv1.SetWhole();
-        _buv2.SetWhole();
-        _bxyz.SetWhole();
+        _buv1.Open(BoxSides.Whole, BoxOpening.Everything);
+        _buv2.Open(BoxSides.Whole, BoxOpening.Everything);
+        _bxyz.Open(BoxSides.Whole, BoxOpening.Everything);
     }
 
     /// <summary>True if <paramref name="p"/> is out of the box of the parameters on the first surface.</summary>

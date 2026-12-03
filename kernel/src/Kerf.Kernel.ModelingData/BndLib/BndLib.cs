@@ -245,40 +245,40 @@ internal static class BndLib
         {
             if (v.X > 0.0)
             {
-                b.OpenXmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenXmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
             }
         }
         else if (v.IsParallel(Constants.DY(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (v.Y > 0.0)
             {
-                b.OpenYmin();
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenYmax();
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
         }
         else if (v.IsParallel(Constants.DZ(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (v.Z > 0.0)
             {
-                b.OpenZmin();
+                b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenZmax();
+                b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
         }
         else
         {
-            b.OpenXmin();
-            b.OpenYmin();
-            b.OpenZmin();
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
         }
     }
 
@@ -292,40 +292,40 @@ internal static class BndLib
         {
             if (v.X > 0.0)
             {
-                b.OpenXmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenXmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
             }
         }
         else if (v.IsParallel(Constants.DY(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (v.Y > 0.0)
             {
-                b.OpenYmax();
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenYmin();
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
         }
         else if (v.IsParallel(Constants.DZ(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (v.Z > 0.0)
             {
-                b.OpenZmax();
+                b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenZmin();
+                b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
         }
         else
         {
-            b.OpenXmax();
-            b.OpenYmax();
-            b.OpenZmax();
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
     }
 
@@ -333,27 +333,27 @@ internal static class BndLib
     {
         if (v.IsParallel(Constants.DX(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            b.OpenXmax();
-            b.OpenXmin();
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
         }
         else if (v.IsParallel(Constants.DY(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            b.OpenYmax();
-            b.OpenYmin();
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         else if (v.IsParallel(Constants.DZ(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            b.OpenZmax();
-            b.OpenZmin();
+            b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
         }
         else
         {
-            b.OpenXmin();
-            b.OpenYmin();
-            b.OpenZmin();
-            b.OpenXmax();
-            b.OpenYmax();
-            b.OpenZmax();
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
     }
 
@@ -367,28 +367,28 @@ internal static class BndLib
         {
             if (v.X > 0.0)
             {
-                b.OpenXmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenXmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
             }
         }
         else if (v.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (v.Y > 0.0)
             {
-                b.OpenYmin();
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenYmax();
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
         }
         else
         {
-            b.OpenXmin();
-            b.OpenYmin();
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
     }
 
@@ -402,28 +402,28 @@ internal static class BndLib
         {
             if (v.X > 0.0)
             {
-                b.OpenXmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenXmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
             }
         }
         else if (v.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
             if (v.Y > 0.0)
             {
-                b.OpenYmax();
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             else
             {
-                b.OpenYmin();
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
         }
         else
         {
-            b.OpenXmax();
-            b.OpenYmax();
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
     }
 
@@ -431,20 +431,20 @@ internal static class BndLib
     {
         if (v.IsParallel(Constants.DX2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            b.OpenXmax();
-            b.OpenXmin();
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
         }
         else if (v.IsParallel(Constants.DY2d(), global::Kerf.Engine.Foundation.Precision.Angular()))
         {
-            b.OpenYmax();
-            b.OpenYmin();
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         else
         {
-            b.OpenXmin();
-            b.OpenYmin();
-            b.OpenXmax();
-            b.OpenYmax();
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
     }
 
@@ -954,25 +954,25 @@ internal static class BndLib
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
-                b.OpenXmax();
-                b.OpenYmax();
-                b.OpenZmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
             else
             {
                 b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p2, p));
             }
-            b.OpenXmin();
-            b.OpenYmin();
-            b.OpenZmin();
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
         }
         else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p1))
         {
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(p2))
             {
-                b.OpenXmin();
-                b.OpenYmin();
-                b.OpenZmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
@@ -982,24 +982,24 @@ internal static class BndLib
             {
                 b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p2, p));
             }
-            b.OpenXmax();
-            b.OpenYmax();
-            b.OpenZmax();
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
         else
         {
             b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p1, p));
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(p2))
             {
-                b.OpenXmin();
-                b.OpenYmin();
-                b.OpenZmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
-                b.OpenXmax();
-                b.OpenYmax();
-                b.OpenZmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
             else
             {
@@ -1022,22 +1022,22 @@ internal static class BndLib
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
-                b.OpenXmax();
-                b.OpenYmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             else
             {
                 b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p2, p));
             }
-            b.OpenXmin();
-            b.OpenYmin();
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p1))
         {
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(p2))
             {
-                b.OpenXmin();
-                b.OpenYmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
@@ -1047,21 +1047,21 @@ internal static class BndLib
             {
                 b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p2, p));
             }
-            b.OpenXmax();
-            b.OpenYmax();
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         else
         {
             b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p1, p));
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(p2))
             {
-                b.OpenXmin();
-                b.OpenYmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
-                b.OpenXmax();
-                b.OpenYmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             else
             {
@@ -1087,25 +1087,25 @@ internal static class BndLib
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
-                b.OpenXmax();
-                b.OpenYmax();
-                b.OpenZmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
             else
             {
                 b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p2, h));
             }
-            b.OpenXmin();
-            b.OpenYmin();
-            b.OpenZmin();
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
         }
         else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p1))
         {
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(p2))
             {
-                b.OpenXmin();
-                b.OpenYmin();
-                b.OpenZmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
@@ -1115,24 +1115,24 @@ internal static class BndLib
             {
                 b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p2, h));
             }
-            b.OpenXmax();
-            b.OpenYmax();
-            b.OpenZmax();
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
         }
         else
         {
             b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p1, h));
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(p2))
             {
-                b.OpenXmin();
-                b.OpenYmin();
-                b.OpenZmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
-                b.OpenXmax();
-                b.OpenYmax();
-                b.OpenZmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
             else
             {
@@ -1157,22 +1157,22 @@ internal static class BndLib
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
-                b.OpenXmax();
-                b.OpenYmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             else
             {
                 b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p2, h));
             }
-            b.OpenXmin();
-            b.OpenYmin();
+            b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMin, BoxOpening.Unbounded);
         }
         else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p1))
         {
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(p2))
             {
-                b.OpenXmin();
-                b.OpenYmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
@@ -1182,21 +1182,21 @@ internal static class BndLib
             {
                 b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p2, h));
             }
-            b.OpenXmax();
-            b.OpenYmax();
+            b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            b.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         else
         {
             b.Add(global::Kerf.Engine.Geometry.ElCLib.Value(p1, h));
             if (global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(p2))
             {
-                b.OpenXmin();
-                b.OpenYmin();
+                b.Open(BoxSides.XMin, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             else if (global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(p2))
             {
-                b.OpenXmax();
-                b.OpenYmax();
+                b.Open(BoxSides.XMax, BoxOpening.Unbounded);
+                b.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             else
             {

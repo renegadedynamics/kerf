@@ -182,12 +182,12 @@ public class PublicMemberCheckedTests
     public void The_bounding_box_operation_on_a_shape_and_a_sketch()
     {
         Shape box = Solid.MakeBox(1, 2, 3).AsShape();
-        Assert.Equal(6.0, ((Part)BoundingBox(box)).Volume, 9);
+        Assert.Equal(6.0, ((Part)BoundingBox(box).Value).Volume, 9);
 
         // a circle of radius 2's box: a square of side 4
         Sketch sketch = new Circle(2);
-        Assert.Equal(16.0, ((Sketch)BoundingBox(sketch)).Area, 6);
-        Assert.True(((Sketch)BoundingBox(new Sketch())).IsEmpty);
+        Assert.Equal(16.0, ((Sketch)BoundingBox(sketch).Value).Area, 6);
+        Assert.True(((Sketch)BoundingBox(new Sketch()).Value).IsEmpty);
     }
 
     [Fact]

@@ -108,27 +108,27 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
             // Propagate curve openness: open directions remain open after revolution.
             if (curveBox.IsOpenXmin)
             {
-                box.OpenXmin();
+                box.Open(BoxSides.XMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenXmax)
             {
-                box.OpenXmax();
+                box.Open(BoxSides.XMax, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenYmin)
             {
-                box.OpenYmin();
+                box.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenYmax)
             {
-                box.OpenYmax();
+                box.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenZmin)
             {
-                box.OpenZmin();
+                box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenZmax)
             {
-                box.OpenZmax();
+                box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
             box.Enlarge(tol);
             return box;
@@ -144,31 +144,9 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         return box;
     }
 
-    // Kerf (decision 12602): whether the curve runs on past its range as itself (decision 12501): a B-spline or Bézier
-    // curve, or an offset of one, whose parameters are its basis's (beneath any trims). An offset of a spline meridian was
-    // clamped to its range, cutting off the continuation a face past its knots reaches (0.114 short)
-    private static bool Continued(Curve3D curve)
-    {
-        while (true)
-        {
-            if (curve is TrimmedCurve3D trimmed)
-            {
-                curve = trimmed.BasisCurve;
-            }
-            else if (curve is OffsetCurve3D offset)
-            {
-                curve = offset.BasisCurve;
-            }
-            else
-            {
-                return curve is BSplineCurve3D or BezierCurve3D;
-            }
-        }
-    }
-
     // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, and a face's meridian may run past it: a valid face's
     // pcurves often overshoot a trimmed curve in a STEP file, and a face with an edge it can't read is taken over its
-    // surface's whole range. So the box reads the curve beneath the trim, and clamps to that curve's own range: a trimmed
+    // surface's whole range. So the box reads the curve beneath the trim, never clamped to any range (decision 12701): a trimmed
     // curve's parameters are its basis's, so a range within the trim is boxed as before, and one past it isn't cut short
     private static Curve3D Untrimmed(Curve3D curve)
     {
@@ -179,40 +157,19 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         return curve;
     }
 
-    /// <summary>Clamps the V range to the basis curve's bounds, as both of OCCT's methods do inline.</summary>
-    /// <remarks>Kerf (decision 12501): not a B-spline's or Bézier's, whose range past its knots is the curve continued, which
-    /// its box now bounds; clamping it dropped that part of the surface.</remarks>
-    private static void ClampVRange(Curve3D aBasisCurve, double vMin, double vMax, out double aVMin, out double aVMax)
+    /// <summary>The V range, an infinite end taken as the basis curve's own; never clamped to the curve's range.</summary>
+    /// <remarks>Kerf (decision 12701): OCCT clamps the range to a non-periodic curve's bounds, as both of its methods do inline,
+    /// but every curve is evaluated on past its range as itself (a B-spline or Bézier continued past its knots, decision
+    /// 12501; a trimmed curve as its basis; an offset as its basis's offset), and a face's meridian may run there. A list of
+    /// the curves that continue missed an offset of a trimmed conic, clamping a face past it; no curve stops at its bounds,
+    /// so there is no list.</remarks>
+    private static void VRange(Curve3D aBasisCurve, double vMin, double vMax, out double aVMin, out double aVMax)
     {
-        double vFirst = aBasisCurve.FirstParameter;
-        double vLast = aBasisCurve.LastParameter;
-        // An infinite end maps to the curve's own (beneath any trim: its basis's, which may be ±∞ itself)
-        aVMin = global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMin) ? vFirst : vMin;
-        aVMax = global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax) ? vLast : vMax;
-        if (!aBasisCurve.IsPeriodic && !Continued(aBasisCurve))
+        aVMin = global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMin) ? aBasisCurve.FirstParameter : vMin;
+        aVMax = global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax) ? aBasisCurve.LastParameter : vMax;
+        if (aVMin > aVMax)
         {
-            if (aVMin < vFirst)
-            {
-                aVMin = vFirst;
-            }
-            else if (aVMin > vLast)
-            {
-                aVMin = vLast;
-            }
-            if (aVMax < vFirst)
-            {
-                aVMax = vFirst;
-            }
-            else if (aVMax > vLast)
-            {
-                aVMax = vLast;
-            }
-            if (aVMin > aVMax)
-            {
-                double tmp = aVMin;
-                aVMin = aVMax;
-                aVMax = tmp;
-            }
+            (aVMin, aVMax) = (aVMax, aVMin);
         }
     }
 
@@ -233,8 +190,7 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
             Point3D origin = axis.Location;
             Direction3D axisDir = axis.Direction;
 
-            // Clamp V range to basis curve bounds.
-            ClampVRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
+            VRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
 
             // Compute the basis curve bounding box, then revolve all 8 corners around the axis.
             CurveBounds curveEval = new(basisCurve);
@@ -274,8 +230,7 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
             Point3D origin = axis.Location;
             Direction3D axisDir = axis.Direction;
 
-            // Clamp V range to basis curve bounds.
-            ClampVRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
+            VRange(basisCurve, vMin, vMax, out double aVMin, out double aVMax);
 
             // Use the tight basis curve box for a more precise result.
             CurveBounds curveEval = new(basisCurve);

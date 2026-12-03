@@ -49,7 +49,7 @@ internal sealed class OtherSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
 
         // OCCT samples the grid without enlarging the box by a deflection estimate (occt-issues.md).
         SurfaceGrid evaluator = new(surf);
-        NCollection_Array2<Point3D> grid = evaluator.EvaluateGrid(uParams, vParams);
+        NCollection_Array2<Point3D> grid = Evaluated(evaluator.EvaluateGrid(uParams, vParams));
         for (int i = grid.LowerRow(); i <= grid.UpperRow(); i++)
         {
             for (int j = grid.LowerCol(); j <= grid.UpperCol(); j++)
@@ -97,7 +97,7 @@ internal sealed class OtherSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         }
 
         SurfaceGrid evaluator = new(surf);
-        NCollection_Array2<Point3D> fineGrid = evaluator.EvaluateGrid(uParams, vParams);
+        NCollection_Array2<Point3D> fineGrid = Evaluated(evaluator.EvaluateGrid(uParams, vParams));
 
         NCollection_Array2<Xyz> pnts = new(1, nu, 1, nv);
         for (int i = 1; i <= nu; i++)
@@ -222,4 +222,16 @@ internal sealed class OtherSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         box.Enlarge(eps);
         return box;
     }
+
+    /// <summary>
+    /// The grid evaluated, or an undefined value where it couldn't be: a grid evaluator returns an empty grid where a point
+    /// can't be evaluated (OCCT's contract, an offset curve where its normal isn't defined), which a box read as no points,
+    /// and so left the face out of its shape's box, or indexed past (decision 12701). Thrown, it is the undefined value the
+    /// box's callers fall back from, face by face, and say.
+    /// </summary>
+    internal static NCollection_Array2<Point3D> Evaluated(NCollection_Array2<Point3D> grid) =>
+        grid.IsEmpty()
+            ? throw global::Kerf.Engine.Foundation.Refusal.State(
+                new global::Kerf.Engine.Geometry.Objects.UndefinedValue3DException("a surface's grid of points couldn't be evaluated"))
+            : grid;
 }

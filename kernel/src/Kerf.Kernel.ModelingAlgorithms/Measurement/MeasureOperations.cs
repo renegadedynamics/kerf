@@ -43,6 +43,14 @@ public static class MeasureOperations
     public static DiagnosticCode DistanceUnproven { get; } = new("measurement.distance-unproven");
 
     /// <summary>
+    /// The code of a box held by a coarser enclosure: <c>measurement.box-fallback</c> (decision 12701), a warning
+    /// (the shapes' <c>CheckedBoundingBox</c>) where a face's surface couldn't be evaluated where the box's
+    /// search reads it (an offset whose normal isn't defined there), so the face is held by its loose box or the whole
+    /// space; its value <c>faces</c> counts them.
+    /// </summary>
+    public static DiagnosticCode BoxFallback { get; } = BoxFallbacks.Code;
+
+    /// <summary>
     /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
     /// <c>measurement.unconfirmed</c> (decision 2460). The message names the face and why.
     /// </summary>
@@ -144,6 +152,18 @@ public static class MeasureOperations
             }
 
             return ToBoundingBox(box);
+        }
+
+        /// <summary>
+        /// <see cref="BoundingBox"/> as a result, with the warning <see cref="BoxFallback"/> where a face's surface couldn't
+        /// be evaluated where the box's search reads it, so the box holds that face by a coarser enclosure (decision 12701).
+        /// </summary>
+        /// <exception cref="ArgumentException">The shape is null.</exception>
+        public Result<BoundingBox> CheckedBoundingBox(bool optimal = false, bool useTriangulation = false)
+        {
+            using BoxFallbacks.Scope fallbacks = BoxFallbacks.Watch();
+            BoundingBox box = shape.BoundingBox(optimal, useTriangulation);
+            return fallbacks.Recorded.Warning() is { } warning ? Result<BoundingBox>.Success(box, [warning]) : box;
         }
 
         /// <summary>

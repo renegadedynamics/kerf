@@ -14,7 +14,8 @@ public static partial class ShapeExtensions
     {
         if (shape.IsEmpty)
             return BoundingBox.Empty;
-        var box = shape.BoundingBox(optimal);
+        // The kernel's warning measurement.box-fallback, where a face is held by a coarser enclosure (decision 12701), raised
+        var box = Failures.GetWarned(shape.CheckedBoundingBox(optimal), () => "bounding box");
         return box.IsEmpty ? shape.BoundingBox(optimal: false, useTriangulation: true) : box;
     }
 
@@ -193,7 +194,9 @@ public static partial class ShapeExtensions
         /// <summary>
         /// A box aligned with the axes containing this shape: tight unless <paramref name="optimal"/> is false, falling back
         /// on a mesh for a shape with no geometry to bound, and empty for an empty shape. The kernel's <c>BoundingBox()</c>
-        /// is the fast, loose one, and doesn't fall back.
+        /// is the fast, loose one, and doesn't fall back. Where a face's surface couldn't be evaluated where the box reads
+        /// it, so the box holds that face by a coarser enclosure, the kernel's warning <c>measurement.box-fallback</c> is
+        /// raised (<see cref="Warnings"/>).
         /// </summary>
         public BoundingBox Bounds(bool optimal = true) => BoxOf(self.AsShape(), optimal);
 

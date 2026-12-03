@@ -76,7 +76,7 @@ internal sealed class BSplineSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
                 if (!(w > 0) || !double.IsFinite(x + y + z + w))
                 {
                     // A continued weight not positive: the hull proves nothing, so the box is the whole space, never short
-                    box.SetWhole();
+                    box.Open(BoxSides.Whole, BoxOpening.Fallback("a continuation past its knots through a zero of its weight, which no finite box holds"));
                     return box;
                 }
                 var pole = new Point3D(x / w, y / w, z / w);

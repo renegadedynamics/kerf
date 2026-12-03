@@ -54,6 +54,8 @@ internal static class EngineOperation
         var indicator = new ProgressIndicator(cancellationToken, progress);
         // The approximations OCCT's routines keep past their tolerance, with no exact form to fall back on (decision 11303)
         using InexactFits.Scope fits = InexactFits.Watch();
+        // The faces whose boxes fell back to a coarser enclosure, their surface not evaluable where read (decision 12701)
+        using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
         EngineOutcome outcome;
         try
         {
@@ -109,6 +111,10 @@ internal static class EngineOperation
         if (Inexact(fits.Recorded) is { } inexact)
         {
             warnings = [.. warnings, inexact];
+        }
+        if (boxes.Recorded.Warning() is { } coarse)
+        {
+            warnings = [.. warnings, coarse];
         }
         var built = new Built<TShape>(typed, ShapeHistory.FromEngine(outcome.History));
         return checkedAs is not null && ((outcome.Valid ? null : Validity.Problem(shape, checkedAs)) ?? alsoCheck?.Invoke(shape)) is { } problem

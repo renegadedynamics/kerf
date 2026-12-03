@@ -123,6 +123,11 @@ internal static partial class BrepTools
         bool periodicU = s.IsUPeriodic, periodicV = s.IsVPeriodic;
         (Edge Edge, bool AlongV, double At)[]? open = null;
         int count = 0;
+        // One tolerance for a seam, the same for telling an iso-line and for the span's ends (SeamTolerance), worked once
+        double tolU = double.NaN, tolV = double.NaN;
+        Face face = f;
+        double TolU() => double.IsNaN(tolU) ? tolU = SeamTolerance(face, s, alongV: false) : tolU;
+        double TolV() => double.IsNaN(tolV) ? tolV = SeamTolerance(face, s, alongV: true) : tolV;
         try
         {
             for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
@@ -132,7 +137,7 @@ internal static partial class BrepTools
                 {
                     return true;
                 }
-                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && IsoLine(pcurve, t1, t2, periodicU, periodicV, out bool alongV, out double at))
+                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && IsoLine(pcurve, t1, t2, s, TolU, TolV, out bool alongV, out double at))
                 {
                     open ??= System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Rent(16);
                     if (count == open.Length)
@@ -154,7 +159,7 @@ internal static partial class BrepTools
                 for (int j = i + 1; j < count; j++)
                 {
                     if (open![i].Edge.IsSame(open[j].Edge) && open[i].Edge.Orientation != open[j].Edge.Orientation
-                        && AtSpanEnd(f, s, open[i].AlongV, open[i].At))
+                        && AtSpanEnd(f, s, open[i].AlongV, open[i].At, open[i].AlongV ? TolV() : TolU()))
                     {
                         return true;
                     }
@@ -171,24 +176,44 @@ internal static partial class BrepTools
         }
     }
 
-    // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the parametric tolerance),
-    // and of which (alongV: v is constant) and at what value
-    private static bool IsoLine(Curve2D pcurve, double t1, double t2, bool periodicU, bool periodicV, out bool alongV, out double at)
+    // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the seam's tolerance), and
+    // of which (alongV: v is constant) and at what value. Kerf (decision 12701): to the seam's tolerance (SeamTolerance), as
+    // STEP files' seams carry noise of 1e-7 where PConfusion (1e-9) was asked
+    private static bool IsoLine(Curve2D pcurve, double t1, double t2, Surface s, Func<double> tolU, Func<double> tolV, out bool alongV, out double at)
     {
         Point2D a = pcurve.Value(t1), b = pcurve.Value(t2);
-        double tol = global::Kerf.Engine.Foundation.Precision.PConfusion();
         (alongV, at) = (false, a.X);
-        if (periodicU && Math.Abs(a.X - b.X) <= tol)
+        if (s.IsUPeriodic && Math.Abs(a.X - b.X) <= tolU())
         {
             return true;
         }
         (alongV, at) = (true, a.Y);
-        return periodicV && Math.Abs(a.Y - b.Y) <= tol;
+        return s.IsVPeriodic && Math.Abs(a.Y - b.Y) <= tolV();
     }
 
-    // Whether the face's pcurves reach a whole period in the iso-line's periodic direction and the iso-line lies at one end
-    // of that span, where a seam lies; a slit lies inside it
-    private static bool AtSpanEnd(in Face f, Surface s, bool alongV, double at)
+    // The one tolerance of a seam in a periodic direction (decision 12701): the larger of the face's edges' tolerances as a
+    // parameter (the surface's resolution), a millionth of the period, and PConfusion. Both the iso-line's test and the
+    // span's ends read it, so they can't disagree
+    private static double SeamTolerance(in Face f, Surface s, bool alongV)
+    {
+        double edges = 0;
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            edges = Math.Max(edges, Tool.Tolerance(ShapeCasts.Edge(ex.Current())));
+        }
+        var adaptor = new global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor(s);
+        double resolution = alongV ? adaptor.VResolution(edges) : adaptor.UResolution(edges);
+        double period = alongV ? s.VPeriod : s.UPeriod;
+        return Math.Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), Math.Max(resolution, 1e-6 * period));
+    }
+
+    // Whether the face's pcurves span a period in the iso-line's periodic direction, to the seam's tolerance, and the
+    // iso-line lies at either end of that span, to it too, where a seam lies; a slit lies inside the span. Kerf (decision
+    // 12701): the span may fall short of the period by the seam's noise (neighbouring arcs' pcurves ending at 2π − 1e-7) or
+    // overshoot it by as much, but no more: a face reaching further than a period by more (2π + 1) has no seam there, and a
+    // slit inside it stays a slit. OCCT's exact |high − low − period| missed a seam whose arcs carried STEP's noise, so its
+    // face was read
+    private static bool AtSpanEnd(in Face f, Surface s, bool alongV, double at, double tol)
     {
         if (!PcurvesReach(f, out double u1, out double u2, out double v1, out double v2))
         {
@@ -196,8 +221,11 @@ internal static partial class BrepTools
         }
         double period = alongV ? s.VPeriod : s.UPeriod;
         (double low, double high) = alongV ? (v1, v2) : (u1, u2);
-        double tol = Math.Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), 1e-9 * period);
-        return Math.Abs(high - low - period) <= tol && (Math.Abs(at - low) <= tol || Math.Abs(at - high) <= tol);
+        if (!(Math.Abs(high - low - period) <= tol))
+        {
+            return false;
+        }
+        return Math.Abs(at - low) <= 2 * tol || Math.Abs(at - high) <= 2 * tol;
     }
 
     /// <summary>
@@ -255,8 +283,8 @@ internal static partial class BrepTools
     // with any trims and offsets over them, as the range is then their whole period or line. Every other kind, wrapper or
     // nesting, and any kind added later, is taken to continue, so its unread edges are projected, which verifies or gives
     // the whole space: safe and loud. A list of the ones that continue missed a wrapper three times (a swept surface's
-    // trimmed curve, then an offset curve), each leaving a face's box short without a word. KnotContinuation.Continues,
-    // which valid faces read, is unchanged (decision 12501)
+    // trimmed curve, then an offset curve), each leaving a face's box short without a word. A valid face reads no list at
+    // all: its range is its pcurves' reach, whatever the kind (decision 12701)
     private static bool Beneath(Surface s, out double u1, out double u2, out double v1, out double v2)
     {
         while (true)
@@ -584,11 +612,13 @@ internal static partial class BrepTools
             s = st.BasisSurface;
         }
 
-        // Kerf (decision 12501): for the boxes, a spline surface's range past its knots is the surface continued there, so
-        // a pcurve that reaches past them is kept as it reaches. Its box above is its poles' hull, which may straddle a
-        // bound the pcurve itself doesn't pass; whether it does is read from its proved box, and where it doesn't, the
-        // bound clips it as before
-        bool continued = reached && global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.Continues(s);
+        // Kerf (decisions 12501 and 12701): for the boxes, a surface's range past its bounds is the surface evaluated
+        // there (a spline continued past its knots, a trimmed surface or curve as its basis, an offset as its basis's
+        // offset), so a pcurve that reaches past them is kept as it reaches, whatever the kind: no surface stops at its
+        // bounds, so there is no list of those that continue, which missed a wrapper four times. Its box above is its
+        // poles' hull, which may straddle a bound the pcurve itself doesn't pass; whether it does is read from its proved
+        // box, and where it doesn't, the bound clips it as before
+        bool continued = reached;
         double[]? reach = null;
         double[] Reach() => reach ??= PcurveReach(c2D, t1, t2, Math.Max(Math.Max(Math.Abs(umin), Math.Abs(umax)), Math.Max(Math.Abs(vmin), Math.Abs(vmax)))) ?? [xmin, ymin, xmax, ymax, 0];
         // Past a bound only where the reach passes it by more than the proof's own rounding allowance: a pcurve that only

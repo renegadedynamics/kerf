@@ -155,9 +155,9 @@ public class SeamBoxTests(ITestOutputHelper output)
     // Decision 12405: an offset of a ruled surface isn't bounded by its edges. The offset by 0.3 of a periodic cubic surface
     // ruled across (degree 1 over one span in V), weights 0.01 to 100, over u from −0.6 to 0.6: bounded by its edges alone,
     // as its basis may be, its optimal box was 0.167 short in y. Its loose box holds it; its optimal box is now the surface's
-    // over its parameters, which holds it, cut back by AdjustFaceBox to its edges, which here falls 0.167 short again:
-    // decision 12403's known gap, left to K-40b. So the test asserts the path: the box AdjustFaceBox cut, not a box of the
-    // edges alone, and the surface's own optimal box holding the face
+    // over its parameters, which holds it. AdjustFaceBox cut it back to its edges, 0.167 short again (decision 12403's gap);
+    // it now cuts a side only on proof that no interior critical point lies beyond the edges (decision 12701), so the box
+    // holds the face
     [Fact]
     public void An_offset_of_a_ruled_surface_is_not_bounded_by_its_edges_alone()
     {
@@ -190,10 +190,8 @@ public class SeamBoxTests(ITestOutputHelper output)
         Box whole = new SurfaceBounds(offset).BoxOptimal(u.Min, u.Max, v.Min, v.Max, 0);
         output.WriteLine($"optimal {optimal.Min} .. {optimal.Max} (cut by AdjustFaceBox: {cut}); surface's {whole.CornerMin()} .. {whole.CornerMax()}; points {sampled.Min} .. {sampled.Max}");
         Assert.True(Short(new BoundingBox(whole.CornerMin(), whole.CornerMax()), sampled, slack) <= 0, "the surface's own optimal box misses the face");
-        Assert.True(Short(optimal, sampled, slack) <= 0 || cut,
-                    $"the optimal box {optimal.Min} .. {optimal.Max} misses points {sampled.Min} .. {sampled.Max}, and AdjustFaceBox didn't cut it: a box of the edges alone (decision 12405)");
-        // The gap's shortfall today is 0.167: one further is a worse cut, to be looked at
-        Assert.True(Short(optimal, sampled, 0) <= 0.17, $"the optimal box falls {Short(optimal, sampled, 0):G3} short, past the known 0.167");
+        Assert.True(Short(optimal, sampled, slack) <= 0,
+                    $"the optimal box {optimal.Min} .. {optimal.Max} misses points {sampled.Min} .. {sampled.Max} (cut by AdjustFaceBox: {cut})");
     }
 
     // The sweep: every box of every face and edge below holds a dense sample of it (to rounding). Splines periodic in U, in V
@@ -206,9 +204,10 @@ public class SeamBoxTests(ITestOutputHelper output)
     // them all. Rational weights run from 0.01 to 100, their logarithms even. Before K-40's fixes (at weights 0.3 to 4) 1400 of
     // the 4880 boxes fell short: 1256 loose ones, every one over a range past the stored period and every Bézier part's, by
     // up to 1.5, and 144 faces' optimal boxes, by up to 10.4. Now no loose, geometric or edge box falls short; two gaps of
-    // the optimal boxes are left to K-40b and pinned case by case (SeamBoxKnownGaps): faces' boxes cut back by
-    // AdjustFaceBox (decision 12403), told by the path that made them, and optimal searches short at extreme weights
-    // (decision 12406). Any other short box fails, and so does a gap closed or a new case in it
+    // the optimal boxes are pinned case by case (SeamBoxKnownGaps): faces' boxes cut back by AdjustFaceBox, told by the path
+    // that made them (decision 12403's 118, closed by decision 12701 but for one whose boundary's search falls short), and
+    // optimal searches short at extreme weights (decision 12406). Any other short box fails, and so does a gap closed or a
+    // new case in it
     [Fact]
     public void Every_spline_box_holds_its_points()
     {

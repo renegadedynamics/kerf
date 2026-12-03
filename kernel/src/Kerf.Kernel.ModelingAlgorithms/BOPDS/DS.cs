@@ -1287,14 +1287,14 @@ internal class DS
 
         if (isOpenBox)
         {
-            box.SetWhole();
+            box.Open(BoxSides.Whole, BoxOpening.Everything);
         }
         else if (checkInverted)
         {
             Solid solid = ShapeCasts.Solid(shapeInfo.Shape());
             if (AlgoTools.IsInvertedSolid(solid))
             {
-                box.SetWhole();
+                box.Open(BoxSides.Whole, BoxOpening.Everything);
             }
         }
     }
