@@ -669,11 +669,13 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0, 0, 1))),
                                                     new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 0.2),
         ];
-        // Offsets the predicate must not take: a turned line's across the axis, torn along its rulings at the apex, and a turned
-        // skew line's (a hyperboloid's), neither ruled (shown below)
+        // Offsets the predicate must not take: a turned line's across the axis, torn along its rulings at the apex; a cone's
+        // reversed, which is evaluated by its normal (its equivalent cone's representation dropped, as OCCT drops it) and so
+        // torn at the apex the same way (as made, it is evaluated as that cone, ruled through the apex, and is above); and a
+        // turned skew line's (a hyperboloid's): none ruled (shown below)
         Surface[] unruled =
         [
-            new OffsetSurface(crossing, 0.2),
+            new OffsetSurface(crossing, 0.2), new OffsetSurface(sharp, 0.2).UReversed(),
             new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0.3, 1, 1))),
                                                     new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 0.5),
         ];

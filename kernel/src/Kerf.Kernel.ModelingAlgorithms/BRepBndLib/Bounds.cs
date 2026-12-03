@@ -438,11 +438,11 @@ internal static partial class Bounds
     private static bool AddCurvedFaceOptimal(Face f, FaceSurfaceAdaptor bs, EdgeCurveAdaptor bc, ref Box b, bool useShapeTolerance)
     {
         // Kerf (decision 12701): an offset of a turned line or a cone whose apex isn't proved off the face can't be evaluated
-        // there, its normal undefined: decided before any search (which ran seconds into the apex before failing), the face
-        // takes its loose box, said
+        // there, its normal undefined, and an offset cone's far nappe is read two ways (ApexOf): decided before any search
+        // (which ran seconds into the apex before failing), the face takes its loose box, said
         if (ApexMayBeIn(f))
         {
-            Join(LooseOrWhole(f), ref b);
+            Join(LooseOrWhole(f, "an offset of a turned line or a cone whose apex isn't proved off the face"), ref b);
             return false;
         }
         bool cut = false;
@@ -517,9 +517,9 @@ internal static partial class Bounds
     // boundary reading asks (an offset where its normal isn't defined: a turned line's apex, a section's cusp), this face's
     // optimal box is its loose box, which reads the surface's kind and not its points (an offset's basis grown by the
     // distance), so holds it; and where that can't be had either, the whole space. Either is said (BoxFallbacks)
-    private static Box LooseOrWhole(in Face f)
+    private static Box LooseOrWhole(in Face f, string why = "an offset whose normal isn't defined where read")
     {
-        BoxFallbacks.Report("an offset whose normal isn't defined where read");
+        BoxFallbacks.Report(why);
         Box loose = new();
         Add(f, ref loose, false);
         return loose;
@@ -909,7 +909,7 @@ internal static partial class Bounds
                 }
                 if (TurnedLine(basis, out Axis3D line, out Axis3D axis))
                 {
-                    return ApexOf(line, axis, f, faceKnown) is Apex.None or Apex.Off;
+                    return ApexOf(basis, line, axis, f, faceKnown) is Apex.None or Apex.Off;
                 }
                 return basis is PlaneSurface or CylindricalSurface or ExtrusionSurface;
             }
@@ -977,8 +977,11 @@ internal static partial class Bounds
     // its normal undefined there: ruled only where the face's pcurves are proved to stay off the apex's parameter, by a
     // margin, and evaluable there too. A line parallel to the axis turns into a cylinder; one skew to it into a hyperboloid,
     // whose offset isn't ruled. Coplanarity is read to rounding: a line skew by less is taken as meeting the axis, at the point
-    // nearest it. One reading, for the ruled predicate and for whether the face can be evaluated at all
-    private static Apex ApexOf(in Axis3D line, in Axis3D axis, in Face f, bool faceKnown)
+    // nearest it. One reading, for the ruled predicate and for whether the face can be evaluated at all. A cone's face off
+    // the apex but on its far nappe isn't taken either: an offset cone has two readings there, the equivalent cone (which
+    // the adaptor reads, and the surface as made) and its general formula (the surface reversed or transformed), on
+    // opposite sides of the basis, so its boundary read one way needn't bound it read the other; its loose box holds both
+    private static Apex ApexOf(Surface basis, in Axis3D line, in Axis3D axis, in Face f, bool faceKnown)
     {
         Vector3D d = new(line.Direction), a = new(axis.Direction), w = new(axis.Location, line.Location);
         Vector3D n = d.Crossed(a);
@@ -1000,7 +1003,11 @@ internal static partial class Bounds
         double dd = d.Dot(d), da = d.Dot(a), wd = w.Dot(d), wa = w.Dot(a);
         double t0 = (da * wa - wd) / (dd - da * da);
         double margin = 1e-6 * Math.Max(1, Math.Max(Math.Abs(v1), Math.Abs(v2)));
-        return t0 < v1 - margin || t0 > v2 + margin ? Apex.Off : Apex.Maybe;
+        if (!(t0 < v1 - margin || t0 > v2 + margin))
+        {
+            return Apex.Maybe;
+        }
+        return basis is ConicalSurface cone && cone.RefRadius + 0.5 * (v1 + v2) * Math.Sin(cone.SemiAngle) < 0 ? Apex.Maybe : Apex.Off;
     }
 
     // Whether the face lies on an offset of a turned line or a cone whose apex it may reach, where the offset can't be
@@ -1017,7 +1024,7 @@ internal static partial class Bounds
         {
             basis = Untrimmed(inner.BasisSurface);
         }
-        return TurnedLine(basis, out Axis3D line, out Axis3D axis) && ApexOf(line, axis, f, faceKnown: true) == Apex.Maybe;
+        return TurnedLine(basis, out Axis3D line, out Axis3D axis) && ApexOf(basis, line, axis, f, faceKnown: true) == Apex.Maybe;
     }
 
     // The range the face's pcurves reach, where every pcurve's box is proved (a line, conic, Bézier or B-spline pcurve)
