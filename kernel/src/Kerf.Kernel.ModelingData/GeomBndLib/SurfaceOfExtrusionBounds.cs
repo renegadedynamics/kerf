@@ -143,12 +143,47 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
+    // Kerf (decision 12602): whether the curve runs on past its range as itself (decision 12501): a B-spline or Bézier
+    // curve, or an offset of one, whose parameters are its basis's (beneath any trims). An offset of a spline meridian was
+    // clamped to its range, cutting off the continuation a face past its knots reaches (0.114 short)
+    private static bool Continued(Curve3D curve)
+    {
+        while (true)
+        {
+            if (curve is TrimmedCurve3D trimmed)
+            {
+                curve = trimmed.BasisCurve;
+            }
+            else if (curve is OffsetCurve3D offset)
+            {
+                curve = offset.BasisCurve;
+            }
+            else
+            {
+                return curve is BSplineCurve3D or BezierCurve3D;
+            }
+        }
+    }
+
+    // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, and a face's section may run past it: a valid face's
+    // pcurves often overshoot a trimmed curve in a STEP file, and a face with an edge it can't read is taken over its
+    // surface's whole range. So the box reads the curve beneath the trim, and clamps to that curve's own range: a trimmed
+    // curve's parameters are its basis's, so a range within the trim is boxed as before, and one past it isn't cut short
+    private static Curve3D Untrimmed(Curve3D curve)
+    {
+        while (curve is TrimmedCurve3D trimmed)
+        {
+            curve = trimmed.BasisCurve;
+        }
+        return curve;
+    }
+
     /// <summary>Clamps [theU1, theU2] to a non-periodic basis curve's range, as both of OCCT's methods do inline.</summary>
     /// <remarks>Kerf (decision 12501): not a B-spline's or Bézier's, whose range past its knots is the curve continued, which
     /// its box now bounds; clamping it dropped that part of the surface.</remarks>
     private static void ClampCurveRange(Curve3D aBasisCurve, ref double aCurveU1, ref double aCurveU2)
     {
-        if (!aBasisCurve.IsPeriodic && aBasisCurve is not (BSplineCurve3D or BezierCurve3D))
+        if (!aBasisCurve.IsPeriodic && !Continued(aBasisCurve))
         {
             double first = aBasisCurve.FirstParameter;
             double last = aBasisCurve.LastParameter;
@@ -190,7 +225,7 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         try
         {
             // P(U, V) = BasisCurve(U) + V * Direction
-            Curve3D basisCurve = _geom.BasisCurve;
+            Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Direction3D dir = _geom.Direction;
             Xyz dirXYZ = dir.XYZ();
 
@@ -231,7 +266,7 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         try
         {
             // Use the tight basis curve box for a more precise result.
-            Curve3D basisCurve = _geom.BasisCurve;
+            Curve3D basisCurve = Untrimmed(_geom.BasisCurve);
             Direction3D dir = _geom.Direction;
             Xyz dirXYZ = dir.XYZ();
 

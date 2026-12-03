@@ -171,6 +171,65 @@ public class AnalyticLooseBoxTests(ITestOutputHelper output)
         output.WriteLine($"worst short {worstShort:G3} of the size ({where}); loosest {worstLoose:G3} of the size");
     }
 
+    /// <summary>
+    /// Decision 12602: a torus patch's optimal box (worked out from where each coordinate is extreme, unit 11E) holds the
+    /// patch, over the same tori, frames and ranges as the loose box, far from zero too: finding where an extreme falls by
+    /// ElCLib.InPeriod, whose period is (u1 + 2π) − u1 rounded at u1's size, drifted there as the loose boxes did (0.39
+    /// short over u in [1e12, 1e12 + 0.5] at radii 10 and 3), until the range was moved into a turn by the one rule.
+    /// </summary>
+    [Fact]
+    public void A_toruss_optimal_box_holds_every_patch_of_it_far_from_zero_too()
+    {
+        double worstShort = double.NegativeInfinity, worstLoose = 0;
+        string where = "", loosest = "";
+        foreach (var (major, minor, scale) in Tori)
+        {
+            var centre = new Point3D(1 * scale, -2 * scale, 3 * scale);
+            double size = (major + minor + 4) * scale;
+            foreach (var f in Frames())
+            {
+                var torus = new ToroidalSurface(Frame(centre, f.Tilt, f.Turn, f.Spin), major * scale, minor * scale);
+                foreach (var r in TorusRanges)
+                {
+                    // Tolerance 0: the box is grown by Confusion alone
+                    double[] sides = Sides(new SurfaceBounds(torus).BoxOptimal(r.U1, r.U2, r.V1, r.V2, 0));
+                    double[] reach = Extremes(torus, r.U1, r.U2, r.V1, r.V2);
+                    if (Math.Abs(r.U2 - r.U1) >= 2 * Math.PI && Math.Abs(r.V2 - r.V1) >= 2 * Math.PI)
+                    {
+                        // The whole torus, whose extremes the grid finds only to its cells: the closed form
+                        CoordinateSystem frame = Frame(centre, f.Tilt, f.Turn, f.Spin);
+                        double[] axis = [frame.Direction.X, frame.Direction.Y, frame.Direction.Z], at = [centre.X, centre.Y, centre.Z];
+                        for (int k = 0; k < 6; k++)
+                        {
+                            double a = axis[k % 3], c = at[k % 3];
+                            double extent = major * scale * Math.Sqrt(Math.Max(0, 1 - a * a)) + minor * scale;
+                            reach[k] = Math.Max(reach[k], k < 3 ? extent - c : c + extent);
+                        }
+                    }
+                    double shortBy = Enumerable.Range(0, 6).Max(k => reach[k] - sides[k]) / size;
+                    double looseBy = Enumerable.Range(0, 6).Max(k => sides[k] - reach[k]) / size;
+                    if (shortBy > worstShort)
+                    {
+                        (worstShort, where) = (shortBy, $"{major}/{minor} ×{scale} {f} {r.Name}");
+                    }
+                    if (looseBy > worstLoose)
+                    {
+                        (worstLoose, loosest) = (looseBy, $"{major}/{minor} ×{scale} {f} {r.Name}");
+                    }
+                    Assert.True(shortBy <= 1e-12, $"torus {major}/{minor} ×{scale}, frame {f}, {r.Name}: the optimal box is short by {shortBy * size:G4}");
+                    // Every point the box is made of lies on the patch, so it is larger only by Confusion and, far from zero,
+                    // by the move into a turn's widening (8e-16 of the angle each way, decision 12601, at most twice that times
+                    // the radii); the grid can miss the extreme it refines towards where two lie close (6e-4 seen over part of
+                    // u), so it is held to a thousandth of the size here, which a box that wasn't moved into a turn passes too
+                    double reachAngle = Math.Max(Math.Max(Math.Abs(r.U1), Math.Abs(r.U2)), Math.Max(Math.Abs(r.V1), Math.Abs(r.V2)));
+                    double allowed = 1e-7 + (reachAngle > 2 * Math.PI ? 2 * 8e-16 * reachAngle * (major + minor) * scale : 0) + 1e-3 * size;
+                    Assert.True(looseBy * size <= allowed, $"torus {major}/{minor} ×{scale}, frame {f}, {r.Name}: the optimal box is larger than the patch by {looseBy * size:G4}");
+                }
+            }
+        }
+        output.WriteLine($"worst short {worstShort:G3} of the size ({where}); loosest {worstLoose:G3} of the size ({loosest})");
+    }
+
     [Fact]
     public void A_spheres_loose_box_holds_every_patch_of_it_past_its_poles_too()
     {

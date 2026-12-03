@@ -43,14 +43,16 @@ internal sealed class SplinePatches
     public Patch[] Patches { get; }
 
     /// <summary>
-    /// The face's surface as patches over its parameter box, or null where it isn't a B-spline or Bézier surface, or its box
-    /// isn't inside the surface's own range, or the surface can't be cut into patches there.
+    /// The face's surface as patches over its parameter box, or null where it isn't a B-spline or Bézier surface, an edge has
+    /// no pcurve on it, or its box isn't inside the surface's own range, or the surface can't be cut into patches there.
     /// </summary>
     public static SplinePatches? Of(in Face face)
     {
         Surface? surface = Tool.Surface(face, out Placement location);
         Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
-        if (basis is not (BSplineSurface or BezierSurface))
+        // Kerf (decision 12602): nor where an edge has no pcurve, whose part of the face no range read from the others need
+        // hold, and whose face no classifier reads rightly: no proof
+        if (basis is not (BSplineSurface or BezierSurface) || BrepTools.HasUnreadEdge(face))
         {
             return null;
         }

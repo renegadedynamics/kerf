@@ -4,6 +4,7 @@ using Kerf.Engine;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Conversion;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -44,7 +45,10 @@ namespace Kerf.Offsets;
 /// largest tolerance of the face, its edges and vertices. A piece halved <see cref="Deepest"/> times stops with its hull's
 /// box; a face whose pieces pass <see cref="MostPieces"/> keeps its loose box, which refuses as the check always did. The
 /// box is an enclosure as far as the loose boxes are: those of B-spline and Bézier faces, analytic surfaces and planes are;
-/// a face the kernel bounds by sampling (a surface it has no other bound for) is as it always was.
+/// a face the kernel bounds by sampling (a surface it has no other bound for) is as it always was. A face with an edge it
+/// can't read (decision 12602) is accepted by its surface's kind alone, conservatively, where its loose box encloses it (a
+/// ruled surface bounded by its edges, an untrimmed sphere, torus or offset sphere); for any other the box returned reaches
+/// past every limit.
 /// </para>
 /// </remarks>
 internal static class ProvedBoxes
@@ -69,6 +73,21 @@ internal static class ProvedBoxes
         var box = BoundingBox.Empty;
         foreach (Face face in shape.AllFaces())
         {
+            // Kerf (decision 12602): a face with an edge it can't read is accepted by its kind alone, conservatively, only
+            // where its loose box is an enclosure (EnclosesUnread), and then by that box alone: its range of parameters is
+            // sampled where it is known at all, so no refinement over it is a proof. Any other is unproven, so the box
+            // returned reaches past every limit, refusing the result loudly
+            if (BrepTools.HasUnreadEdge(face))
+            {
+                BoundingBox enclosure = face.BoundingBox();
+                if (!EnclosesUnread(face) || !Within(enclosure, limit))
+                {
+                    double far = global::Kerf.Engine.Foundation.Precision.Infinite();
+                    return box.Union(enclosure).Union(new BoundingBox(new Point3D(-far, -far, -far), new Point3D(far, far, far)));
+                }
+                box = box.Union(enclosure);
+                continue;
+            }
             BoundingBox loose = face.BoundingBox();
             if (Within(loose, limit))
             {
@@ -94,6 +113,22 @@ internal static class ProvedBoxes
             box = box.Union(vertices.Current().BoundingBox());
         }
         return box;
+    }
+
+    // Whether a face with an edge it can't read has a loose box that encloses it, by its surface's kind (decision 12602): a
+    // surface ruled along a parameter (Bounds.EdgesBoundUnread: the faces CanUseEdges takes but an offset turned line),
+    // bounded by its edges and the other pcurves'
+    // reach; or an untrimmed sphere, torus or offset of an untrimmed sphere, bounded over its whole range. Every other kind is refused: a trimmed surface or a swept trimmed
+    // curve is evaluated on past its trim, and a spline continued past its knots is held only as far as a projection found
+    private static bool EnclosesUnread(in Face face)
+    {
+        Surface? surface = Tool.Surface(face);
+        var adaptor = new FaceSurfaceAdaptor(face, false);
+        if (Kerf.Engine.Measurement.Bounds.EdgesBoundUnread(adaptor))
+        {
+            return true;
+        }
+        return surface is SphericalSurface or ToroidalSurface || (surface is OffsetSurface { BasisSurface: SphericalSurface });
     }
 
     /// <summary>Whether <paramref name="box"/> lies inside <paramref name="limit"/>.</summary>
