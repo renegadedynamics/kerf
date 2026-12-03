@@ -20,6 +20,9 @@
   where that can't be had. Each such face is reported by the warning `measurement.box-fallback`: on the new
   `CheckedBoundingBox()` (a `Result<BoundingBox>`, `MeasureOperations.BoxFallback` its code), on modeling's `Bounds()`,
   and on every engine operation's result. Only an undefined value or derivative falls back; any other failure throws.
+  A box that is the whole space where its face is finite (a spline continued through a zero of its weight) is reported
+  the same way; it was silent. A face whose box can't be had at all is left out of its shape's box, which keeps its
+  other faces and says it may not hold that one, where the whole shape's box was the whole space.
 - **An offset cone's box holds it past its apex** (decision 12701). Past the apex an offset cone is evaluated two ways,
   2d apart: through its equivalent cone as made, and through its normal once reversed or transformed. Its boxes held
   only the first, and a reversed offset cone's face across its apex was 0.84 short; a range past the apex is now bounded
