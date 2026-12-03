@@ -64,18 +64,8 @@ public class ValidFaceBoxSweepTests(ITestOutputHelper output)
     internal static readonly HashSet<string> KnownShort = new(StringComparer.Ordinal)
     {
         "item 1: offset bspline cut: optimal",
-        "offset -0.3 of a turned line of slope -1 across the axis: optimal",
-        "offset -0.3 of a turned line of slope 1 across the axis: optimal",
-        "offset -1 of a turned line of slope -1 across the axis: optimal",
-        "offset -1 of a turned line of slope 1 across the axis: optimal",
-        "offset 0.3 of a turned line of slope -1 across the axis: optimal",
-        "offset 0.3 of a turned line of slope 1 across the axis: optimal",
-        "offset 1 of a turned line of slope -1 across the axis: optimal",
-        "offset 1 of a turned line of slope 1 across the axis: optimal",
         "offset revolution of hyperbola, inside: optimal",
         "offset revolution of offset hyperbola, inside: optimal",
-        "offset revolution of offset parabola, inside: optimal",
-        "offset revolution of parabola, inside: optimal",
     };
 
     private static readonly CoordinateSystem Frame = new(new Point3D(1, 2, 3), new Direction3D(0.2, 0.1, 1), new Direction3D(1, 0, -0.2));

@@ -615,16 +615,17 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// A face OCCT bounds by its edges (<c>CanUseEdges</c>) is so bounded because its surface is ruled by straight lines
-    /// along one of its parameters: a coordinate is then monotone along each ruling (affine in the position along it, its
-    /// parameter's map to that position monotone, a rational ruled spline's too), so its extreme over any region lies on
-    /// the region's boundary, which the edges are. The damaged face's loose box relies on it too (decision 12602). Every kind
-    /// of surface is tried, cones and a turned line across their apex among them, and wherever CanUseEdges takes one, its
-    /// points three apart along one direction must be in line everywhere: so a kind taken without being ruled fails here.
-    /// Offsets of those are tried too: an offset cone is evaluated as the cone it is, ruled across its apex as well; an offset
-    /// of a turned line isn't, being two pieces moved opposite ways where its line crosses the axis and its normal turns
-    /// over, so a face of one with an edge it can't read takes its whole range instead (<c>Bounds.EdgesBoundUnread</c>),
-    /// and this shows why.
+    /// A face bounded by its edges (<c>Bounds.EdgesBound</c>, OCCT's <c>CanUseEdges</c> made exact, decision 12701) is so
+    /// bounded because its surface is ruled by straight lines along one of its parameters: a coordinate is then monotone along
+    /// each ruling (affine in the position along it, its parameter's map to that position monotone, a rational ruled
+    /// spline's too), so its extreme over any region lies on the region's boundary, which the edges are. Every kind of
+    /// surface is tried, cones and a turned line across their apex among them, and wherever the predicate takes one (for any
+    /// face of it), its points three apart along one direction must be in line everywhere: so a kind taken without being
+    /// ruled fails here. Offsets of those are tried too: an offset cone is evaluated as the cone it is, ruled across its apex
+    /// as well; an offset of a turned line meeting its axis is two pieces moved opposite ways across the apex, breaking its
+    /// rulings, and an offset of a turned skew line (a hyperboloid) isn't ruled at all: neither is taken, and each is shown
+    /// not ruled. An offset of an extrusion whose section has a cusp or runs along the extrusion is torn across its rulings,
+    /// each still a whole line: it is taken, and shown ruled and torn.
     /// </summary>
     [Fact]
     public void Every_surface_bounded_by_its_edges_is_ruled()
@@ -647,6 +648,26 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
             new OffsetSurface(new CylindricalSurface(frame, 5), 0.5), new OffsetSurface(new ConicalSurface(frame, 0.3, 5), 0.5),
             new OffsetSurface(Make(Kind.Extrusion), 0.5), Make(Kind.OffsetOpen), new OffsetSurface(ruled, 0.5), sharp, crossing,
             new OffsetSurface(sharp, 0.2), new OffsetSurface(crossing, 0.2),
+            new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0, 0, 1))),
+                                                    new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 0.2),
+        ];
+        // Offsets the predicate must not take: a turned line's across the axis, torn along its rulings at the apex, and a turned
+        // skew line's (a hyperboloid's), neither ruled (shown below)
+        Surface[] unruled =
+        [
+            new OffsetSurface(crossing, 0.2),
+            new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Axis3D(new Point3D(4, 0, 0), new Direction3D(0.3, 1, 1))),
+                                                    new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 0.5),
+        ];
+        // Offsets of extrusions torn across their rulings (a section with a cusp at u = 1/2, a circle in the extrusion's plane
+        // whose tangent runs along it at u = π/2): taken, as each ruling stays a whole line (shown below), though the surface
+        // jumps across the tear
+        (Surface Surface, double TornAt)[] torn =
+        [
+            (new OffsetSurface(new ExtrusionSurface(new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(1, 0, 1), new Point3D(0, 0, 1), new Point3D(1, 0, 0)]),
+                                                    new Direction3D(0, 1, 0)), 0.1), 0.5),
+            (new OffsetSurface(new ExtrusionSurface(new CircleCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, -1, 0), new Direction3D(1, 0, 0)), 2),
+                                                    new Direction3D(1, 0, 0)), 0.1), Math.PI / 2),
         ];
         var kinds = new HashSet<SurfaceKind>();
         int bounded = 0;
@@ -654,42 +675,59 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         {
             var adaptor = new SurfaceAdaptor(surface);
             kinds.Add(adaptor.GetType());
-            if (!Kerf.Engine.Measurement.Bounds.CanUseEdges(adaptor))
+            if (!Kerf.Engine.Measurement.Bounds.EdgesBound(surface))
             {
                 continue;
             }
             bounded++;
-            bool unruled = !Kerf.Engine.Measurement.Bounds.EdgesBoundUnread(adaptor);
-            surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
-            (u1, u2) = (Math.Max(u1, -3), Math.Min(u2, 3));
-            (v1, v2) = (Math.Max(v1, -3), Math.Min(v2, 3));
-            bool InLine(bool alongU)
+            Assert.True(InLine(surface, true) || InLine(surface, false), $"{surface.GetType().Name} ({adaptor.GetType()}) is bounded by its edges but isn't ruled by straight lines along either parameter");
+        }
+        foreach (Surface surface in unruled)
+        {
+            Assert.False(Kerf.Engine.Measurement.Bounds.EdgesBound(surface), $"{surface.GetType().Name} was taken as bounded by its edges");
+            Assert.False(InLine(surface, true) || InLine(surface, false), $"{surface.GetType().Name}, not taken, is ruled after all");
+        }
+        foreach (var (surface, tornAt) in torn)
+        {
+            Assert.True(Kerf.Engine.Measurement.Bounds.EdgesBound(surface), "An offset extrusion torn across its rulings wasn't taken");
+            Assert.True(InLine(surface, false), "An offset extrusion's rulings aren't straight");
+            double jump = surface.Value(tornAt - 1e-6, 0).DistanceTo(surface.Value(tornAt + 1e-6, 0));
+            Assert.True(jump > 0.1, $"The offset extrusion isn't torn at u = {tornAt}: {jump}");
+        }
+        output.WriteLine($"{bounded} of {surfaces.Length} surfaces bounded by their edges, all ruled; {unruled.Length} offsets not taken, none ruled; {torn.Length} torn ones taken");
+        Assert.Equal(Enum.GetValues<SurfaceKind>().Length - 1, kinds.Count(k => k != SurfaceKind.OtherSurface));
+    }
+
+    // Whether the surface's points three apart along one direction are in line, at 64 random places over its range clipped
+    // to [-3, 3] (a point where the surface can't be evaluated, an offset's apex, is passed over)
+    private static bool InLine(Surface surface, bool alongU)
+    {
+        surface.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        (u1, u2) = (Math.Max(u1, -3), Math.Min(u2, 3));
+        (v1, v2) = (Math.Max(v1, -3), Math.Min(v2, 3));
+        var rng = new Random(12602);
+        for (int i = 0; i < 64; i++)
+        {
+            double u = u1 + (u2 - u1) * rng.NextDouble(), v = v1 + (v2 - v1) * rng.NextDouble();
+            double h = 0.25 * (alongU ? u2 - u1 : v2 - v1) * rng.NextDouble();
+            double a = Math.Max(alongU ? u1 : v1, (alongU ? u : v) - h), c = Math.Min(alongU ? u2 : v2, (alongU ? u : v) + h);
+            Point3D pa, pb, pc;
+            try
             {
-                var rng = new Random(12602);
-                for (int i = 0; i < 64; i++)
-                {
-                    double u = u1 + (u2 - u1) * rng.NextDouble(), v = v1 + (v2 - v1) * rng.NextDouble();
-                    double h = 0.25 * (alongU ? u2 - u1 : v2 - v1) * rng.NextDouble();
-                    double a = Math.Max(alongU ? u1 : v1, (alongU ? u : v) - h), c = Math.Min(alongU ? u2 : v2, (alongU ? u : v) + h);
-                    Point3D pa = alongU ? surface.Value(a, v) : surface.Value(u, a);
-                    Point3D pb = surface.Value(u, v);
-                    Point3D pc = alongU ? surface.Value(c, v) : surface.Value(u, c);
-                    Vector3D ab = new(pa, pb), ac = new(pa, pc);
-                    if (ab.Crossed(ac).Magnitude > 1e-9 * Math.Max(1e-300, ab.Magnitude * ac.Magnitude) + 1e-12)
-                    {
-                        return false;
-                    }
-                }
-                return true;
+                pa = alongU ? surface.Value(a, v) : surface.Value(u, a);
+                pb = surface.Value(u, v);
+                pc = alongU ? surface.Value(c, v) : surface.Value(u, c);
             }
-            if (unruled)
+            catch (InvalidOperationException)
             {
-                Assert.False(InLine(true) || InLine(false), $"{surface.GetType().Name}: an offset turned line across its axis was ruled");
                 continue;
             }
-            Assert.True(InLine(true) || InLine(false), $"{surface.GetType().Name} ({adaptor.GetType()}) is bounded by its edges but isn't ruled by straight lines along either parameter");
+            Vector3D ab = new(pa, pb), ac = new(pa, pc);
+            if (ab.Crossed(ac).Magnitude > 1e-9 * Math.Max(1e-300, ab.Magnitude * ac.Magnitude) + 1e-12)
+            {
+                return false;
+            }
         }
-        output.WriteLine($"{bounded} of {surfaces.Length} surfaces bounded by their edges, all ruled");
-        Assert.Equal(Enum.GetValues<SurfaceKind>().Length - 1, kinds.Count(k => k != SurfaceKind.OtherSurface));
+        return true;
     }
 }

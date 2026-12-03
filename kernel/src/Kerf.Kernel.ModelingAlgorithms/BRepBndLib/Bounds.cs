@@ -63,57 +63,66 @@ internal static partial class Bounds
             {
                 if (gs is not null)
                 {
-                    bs ??= new FaceSurfaceAdaptor();
-                    bs.Initialize(f, false);
-                    if (bs.GetType() != Plane && BrepTools.HasUnreadEdge(f))
+                    // Kerf (decision 12701): a box query returns a box. A surface that can't be evaluated somewhere over the face
+                    // (an offset where its normal isn't defined) is bounded by nothing finite that is proved: the whole space
+                    try
                     {
-                        // Kerf (decision 12602): an edge with no pcurve bounds the face by its 3D curve alone
-                        bc ??= new EdgeCurveAdaptor();
-                        AddUnreadFace(f, bs, bc, ref b);
-                    }
-                    else if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f, out double reachV1, out double reachV2))
-                    {
-                        // Kerf (decisions 12505 and 12601): a face whose pcurves run past a pole (|v| > π/2) is there the
-                        // sphere on the far side of the pole, which the face's range, clipped to the poles, leaves out; the
-                        // sphere's box over the range they reach holds it (SpherePatches). An offset sphere's face reaches
-                        // the same rule through its equivalent sphere (FaceBoundaryBoxTests' OffsetSpherePastPole)
-                        bs.Initialize(f);
-                        AddSurface.Add(bs, bs.FirstUParameter(), bs.LastUParameter(), reachV1, reachV2, Tool.Tolerance(f), ref b);
-                    }
-                    else if (bs.GetType() != Plane)
-                    {
-                        // Kerf (decisions 12501 and 12701): over the range the face's pcurves reach, which past the surface's
-                        // bounds is the surface evaluated there (a spline continued past its knots, a trim's basis, a swept
-                        // curve's continuation), whatever the kind; the adaptor's range clips a pcurve straddling a bound back
-                        // to it, as OCCT's does, which fell short of the face (by up to 0.72 on an extrusion of a trimmed
-                        // spline). A list of the kinds that continue missed a wrapper four times, so there is none
-                        bs.Initialize(f);
-                        AddReachedFace(f, bs, Tool.Tolerance(f), ref b);
-                    }
-                    else
-                    {
-                        // on travaille directement sur les courbes 3d.
-                        var ex2 = new Explorer(f, ShapeType.Edge);
-                        if (!ex2.More())
+                        bs ??= new FaceSurfaceAdaptor();
+                        bs.Initialize(f, false);
+                        if (bs.GetType() != Plane && BrepTools.HasUnreadEdge(f))
                         {
+                            // Kerf (decision 12602): an edge with no pcurve bounds the face by its 3D curve alone
+                            bc ??= new EdgeCurveAdaptor();
+                            AddUnreadFace(f, bs, bc, ref b);
+                        }
+                        else if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f, out double reachV1, out double reachV2))
+                        {
+                            // Kerf (decisions 12505 and 12601): a face whose pcurves run past a pole (|v| > π/2) is there the
+                            // sphere on the far side of the pole, which the face's range, clipped to the poles, leaves out; the
+                            // sphere's box over the range they reach holds it (SpherePatches). An offset sphere's face reaches
+                            // the same rule through its equivalent sphere (FaceBoundaryBoxTests' OffsetSpherePastPole)
                             bs.Initialize(f);
-                            AddSurface.Add(bs, Tool.Tolerance(f), ref b);
+                            AddSurface.Add(bs, bs.FirstUParameter(), bs.LastUParameter(), reachV1, reachV2, Tool.Tolerance(f), ref b);
+                        }
+                        else if (bs.GetType() != Plane)
+                        {
+                            // Kerf (decisions 12501 and 12701): over the range the face's pcurves reach, which past the surface's
+                            // bounds is the surface evaluated there (a spline continued past its knots, a trim's basis, a swept
+                            // curve's continuation), whatever the kind; the adaptor's range clips a pcurve straddling a bound back
+                            // to it, as OCCT's does, which fell short of the face (by up to 0.72 on an extrusion of a trimmed
+                            // spline). A list of the kinds that continue missed a wrapper four times, so there is none
+                            bs.Initialize(f);
+                            AddReachedFace(f, bs, Tool.Tolerance(f), ref b);
                         }
                         else
                         {
-                            for (; ex2.More(); ex2.Next())
+                            // on travaille directement sur les courbes 3d.
+                            var ex2 = new Explorer(f, ShapeType.Edge);
+                            if (!ex2.More())
                             {
-                                Edge edge = ShapeCasts.Edge(ex2.Current());
-                                if (Tool.IsGeometric(edge))
-                                {
-                                    bc ??= new EdgeCurveAdaptor();
-                                    bc.Initialize(edge);
-                                    Add3dCurve.Add(bc, Tool.Tolerance(edge), ref b);
-                                }
+                                bs.Initialize(f);
+                                AddSurface.Add(bs, Tool.Tolerance(f), ref b);
                             }
+                            else
+                            {
+                                for (; ex2.More(); ex2.Next())
+                                {
+                                    Edge edge = ShapeCasts.Edge(ex2.Current());
+                                    if (Tool.IsGeometric(edge))
+                                    {
+                                        bc ??= new EdgeCurveAdaptor();
+                                        bc.Initialize(edge);
+                                        Add3dCurve.Add(bc, Tool.Tolerance(edge), ref b);
+                                    }
+                                }
 
-                            b.Enlarge(Tool.Tolerance(f));
+                                b.Enlarge(Tool.Tolerance(f));
+                            }
                         }
+                    }
+                    catch (global::Kerf.Engine.Foundation.DomainErrorException)
+                    {
+                        b.SetWhole();
                     }
                 }
             }
@@ -282,7 +291,7 @@ internal static partial class Bounds
                 if (gs is not null)
                 {
                     bs.Initialize(f, false);
-                    if (CanUseEdges(bs) && (EdgesBoundUnread(bs) || !BrepTools.HasUnreadEdge(f)))
+                    if (EdgesBound(f))
                     {
                         var ex2 = new Explorer(f, ShapeType.Edge);
                         if (!ex2.More())
@@ -295,7 +304,14 @@ internal static partial class Bounds
                         {
                             // Kerf (decision 12505): the face's boundary read both ways, an edge left out only where the
                             // box so far is proved to hold it
-                            AddBoundaryOptimal(f, bs, bc, useShapeTolerance, b, Reading.CurvesAsOcct, ref locBox);
+                            try
+                            {
+                                AddBoundaryOptimal(f, bs, bc, useShapeTolerance, b, Reading.CurvesAsOcct, ref locBox);
+                            }
+                            catch (global::Kerf.Engine.Foundation.DomainErrorException)
+                            {
+                                locBox = LooseOrWhole(f);
+                            }
                         }
                     }
                     else
@@ -320,14 +336,16 @@ internal static partial class Bounds
             }
         }
 
-        foreach (Face f in analytic ?? [])
+        foreach (Face f in (analytic ?? []).Concat(searched ?? []))
         {
-            cuts += AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance) ? 1 : 0;
-        }
-
-        foreach (Face f in searched ?? [])
-        {
-            cuts += AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance) ? 1 : 0;
+            try
+            {
+                cuts += AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance) ? 1 : 0;
+            }
+            catch (global::Kerf.Engine.Foundation.DomainErrorException)
+            {
+                Join(LooseOrWhole(f), ref b);
+            }
         }
 
         // Add the edges not in faces
@@ -484,6 +502,17 @@ internal static partial class Bounds
         }
         Join(boundary, ref b);
         return cut;
+    }
+
+    // Kerf (decision 12701): a box query returns a box. Where a face's surface can't be evaluated at a point the search or a
+    // boundary reading asks (an offset where its normal isn't defined: a turned line's apex, a section's cusp), the face's
+    // optimal box is its loose box, which reads the surface's kind and not its points (an offset's basis grown by the
+    // distance), so holds it; and where that can't be had either, the whole space
+    private static Box LooseOrWhole(in Face f)
+    {
+        Box loose = new();
+        Add(f, ref loose, false);
+        return loose;
     }
 
     private static void Join(in Box box, ref Box b)
@@ -676,7 +705,7 @@ internal static partial class Bounds
     // (a sphere's face 2.6 short, a spline's 19). A damaged shape's 3D curves are trusted to lie within their tolerance of
     // the face's true boundary, as everywhere the boxes read them: one further off (a cylinder's arch drawn at radius 9 on
     // radius 10, at a tolerance of 1e-7) leaves the box short by as much. Where the surface is ruled by straight lines along
-    // one parameter (the faces CanUseEdges takes), a coordinate is monotone along each ruling, so its extreme over any region
+    // one parameter (EdgesBound, which then takes no offset turned line meeting its axis), a coordinate is monotone along each ruling, so its extreme over any region
     // lies on the region's boundary: the other pcurves' images, held by the surface over the range they reach, and the
     // unread edges, within their tolerance of their 3D curves (an offset cone is evaluated as the cone it is, ruled across
     // its apex too). Any other surface, and an offset of a turned line, whose normal turns over where the line crosses the
@@ -687,7 +716,7 @@ internal static partial class Bounds
     {
         double tol = Tool.Tolerance(f);
         double u1, u2, v1, v2;
-        if (EdgesBoundUnread(bs))
+        if (EdgesBound(f))
         {
             if (BrepTools.PcurvesReach(f, out u1, out u2, out v1, out v2))
             {
@@ -717,12 +746,6 @@ internal static partial class Bounds
             }
         }
     }
-
-    // Kerf (decision 12602): whether a face of this surface with an edge it can't read is bounded by its edges: the surfaces
-    // CanUseEdges takes, ruled along a parameter, but an offset of a turned line, which across the axis is two pieces moved
-    // opposite ways (Every_surface_bounded_by_its_edges_is_ruled shows it), and a face whose region is unknown may cross it
-    internal static bool EdgesBoundUnread(SurfaceAdaptorBase bs) =>
-        CanUseEdges(bs) && !(bs.GetType() == SurfaceKind.OffsetSurface && bs.BasisSurface().GetType() == SurfaceOfRevolution);
 
     // Whether a sphere's face has a pcurve reaching past a pole by more than the parametric tolerance (its loose 2D box,
     // which for a line, conic or spline holds it), and the range of v its pcurves reach: the face's range is clipped to
@@ -814,43 +837,147 @@ internal static partial class Bounds
         return ixmin >= xmin && iymin >= ymin && izmin >= zmin && ixmax <= xmax && iymax <= ymax && izmax <= zmax;
     }
 
-    // Defines whether the box of the face can be found from the boxes of its edges only
-    internal static bool CanUseEdges(SurfaceAdaptorBase bs)
+    /// <summary>
+    /// Whether the face's box can be found from its boundary alone: its surface is ruled by straight lines along one parameter
+    /// over the face, so a coordinate is monotone along each ruling and its extreme over the face lies on the face's boundary
+    /// (decision 12701). OCCT's <c>CanUseEdges</c>, made exact: planes, cylinders, cones, extrusions, turned lines and ruled
+    /// splines; an offset only where each ruling stays a whole straight line, which needs its basis developable (its normal
+    /// constant along each ruling).
+    /// </summary>
+    /// <remarks>
+    /// An offset of a plane, cylinder or cone is one of the same kind (an offset cone is evaluated as the cone it is, across
+    /// its apex too). An offset of an extrusion moves each ruling by the section's normal, constant along it, so each stays a
+    /// whole line: where the section has a cusp, or runs along the extrusion, the normal turns over and the offset is torn
+    /// across the rulings, two pieces side by side, but no ruling is broken, so the extreme over the face still lies on its
+    /// boundary, whose pcurves' images are read on both sides of the tear. An offset of a turned line meeting the axis is an
+    /// offset cone torn along its rulings at the apex, each ruling broken in two moved opposite ways, so an extreme may lie
+    /// on the tear inside the face: it is taken only where the face's pcurves are proved to stay off the apex's parameter (a
+    /// face with an edge it can't read has no such proof); where the line is parallel to the axis it is a cylinder; where it
+    /// is skew to the axis the surface is a hyperboloid, ruled but not developable, whose offset isn't ruled at all. Two
+    /// predicates (one for valid faces, one for faces with an edge they can't read) disagreed on the offset turned line; they
+    /// are one now.
+    /// </remarks>
+    internal static bool EdgesBound(in Face f)
     {
-        SurfaceKind st = bs.GetType();
-        if (st == Plane || st == SurfaceKind.Cylinder || st == SurfaceKind.Cone
-            || st == SurfaceOfExtrusion)
-        {
-            return true;
-        }
-        else if (st == SurfaceOfRevolution)
-        {
-            CurveAdaptorBase bc = bs.BasisCurve();
-            return bc.GetType() == Line;
-        }
-        else if (st == SurfaceKind.OffsetSurface)
-        {
-            // Kerf (K-40, decision 12405): only where the offset is a surface of the same kind, bounded by its edges as
-            // its basis is (a plane, cylinder, cone, extrusion or turned line moved along its normal). OCCT asks the basis
-            // whatever it is, but the offset of a ruled B-spline or Bézier isn't ruled: its normal turns along the rulings,
-            // so it bulges past its edges (a face across a periodic one's seam by 0.17)
-            SurfaceAdaptorBase s = bs.BasisSurface();
-            SurfaceKind basis = s.GetType();
-            return basis != SurfaceKind.BSplineSurface && basis != SurfaceKind.BezierSurface && CanUseEdges(s);
-        }
-        else if (st == SurfaceKind.BSplineSurface)
-        {
-            global::Kerf.Geometry.BSplineSurface bSpl = bs.BSpline();
-            return (bSpl.UDegree == 1 && bSpl.UKnotCount == 2)
-                   || (bSpl.VDegree == 1 && bSpl.VKnotCount == 2);
-        }
-        else if (st == SurfaceKind.BezierSurface)
-        {
-            global::Kerf.Geometry.BezierSurface bz = bs.Bezier();
-            return (bz.UDegree == 1) || (bz.VDegree == 1);
-        }
+        Surface? s = Tool.Surface(f, out _);
+        return s is not null && EdgesBound(s, f, faceKnown: true);
+    }
 
-        return false;
+    /// <summary>As <see cref="EdgesBound(in Face)"/> for any face of the surface: an offset turned line meeting its axis isn't.</summary>
+    internal static bool EdgesBound(Surface s) => EdgesBound(s, default, faceKnown: false);
+
+    private static bool EdgesBound(Surface s, in Face f, bool faceKnown)
+    {
+        s = Untrimmed(s);
+        switch (s)
+        {
+            case PlaneSurface or CylindricalSurface or ConicalSurface or ExtrusionSurface:
+                return true;
+            case RevolutionSurface revolution:
+                return Untrimmed(revolution.BasisCurve) is LineCurve3D;
+            case global::Kerf.Geometry.BSplineSurface spline:
+                return (spline.UDegree == 1 && spline.UKnotCount == 2) || (spline.VDegree == 1 && spline.VKnotCount == 2);
+            case global::Kerf.Geometry.BezierSurface bezier:
+                return bezier.UDegree == 1 || bezier.VDegree == 1;
+            case OffsetSurface offset:
+            {
+                Surface basis = offset.BasisSurface;
+                while (true)
+                {
+                    basis = Untrimmed(basis);
+                    if (basis is OffsetSurface inner)
+                    {
+                        basis = inner.BasisSurface;
+                        continue;
+                    }
+                    break;
+                }
+                return basis switch
+                {
+                    PlaneSurface or CylindricalSurface or ConicalSurface => true,
+                    ExtrusionSurface => true,
+                    RevolutionSurface revolution when Untrimmed(revolution.BasisCurve) is LineCurve3D line
+                        => TurnedLineOffsetRuled(line.Position, revolution.Axis, f, faceKnown),
+                    _ => false,
+                };
+            }
+            default:
+                return false;
+        }
+    }
+
+    private static Surface Untrimmed(Surface s)
+    {
+        while (s is TrimmedSurface trimmed)
+        {
+            s = trimmed.BasisSurface;
+        }
+        return s;
+    }
+
+    private static Curve3D Untrimmed(Curve3D c)
+    {
+        while (c is TrimmedCurve3D trimmed)
+        {
+            c = trimmed.BasisCurve;
+        }
+        return c;
+    }
+
+    // Whether the offset of a turned line is ruled over the face: the line parallel to the axis (a cylinder); or meeting it
+    // (an offset cone, two pieces across the apex) with the face's pcurves proved to stay off the apex's parameter by a
+    // margin. A line skew to the axis turns into a hyperboloid, whose offset isn't ruled. Coplanarity is read to rounding: a
+    // line skew by less is taken as meeting the axis, at the point nearest it
+    private static bool TurnedLineOffsetRuled(in Axis3D line, in Axis3D axis, in Face f, bool faceKnown)
+    {
+        Vector3D d = new(line.Direction), a = new(axis.Direction), w = new(axis.Location, line.Location);
+        Vector3D n = d.Crossed(a);
+        double scale = Math.Max(1, w.Magnitude);
+        if (n.Magnitude <= 1e-12)
+        {
+            // Parallel: a cylinder, unless the line is the axis itself
+            return w.Crossed(a).Magnitude > 1e-9 * scale;
+        }
+        if (Math.Abs(w.Dot(n)) > 1e-12 * scale * n.Magnitude)
+        {
+            return false;
+        }
+        if (!faceKnown || BrepTools.HasUnreadEdge(f) || !ProvedReach(f, out _, out _, out double v1, out double v2))
+        {
+            return false;
+        }
+        // The line's parameter nearest the axis: where w + t·d is closest to the axis line
+        double dd = d.Dot(d), da = d.Dot(a), wd = w.Dot(d), wa = w.Dot(a);
+        double t0 = (da * wa - wd) / (dd - da * da);
+        double margin = 1e-6 * Math.Max(1, Math.Max(Math.Abs(v1), Math.Abs(v2)));
+        return t0 < v1 - margin || t0 > v2 + margin;
+    }
+
+    // The range the face's pcurves reach, where every pcurve's box is proved (a line, conic, Bézier or B-spline pcurve)
+    internal static bool ProvedReach(in Face f, out double u1, out double u2, out double v1, out double v2)
+    {
+        (u1, u2, v1, v2) = (double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity);
+        Face face = f;
+        face.Orient(Forward);
+        bool any = false;
+        for (var ex = new Explorer(face, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            Curve2D? c = Tool.CurveOnSurface(ShapeCasts.Edge(ex.Current()), face, out double t1, out double t2);
+            if (c is null)
+            {
+                return false;
+            }
+            Box2d uv = new();
+            Add2dCurve.Add(c, t1, t2, 0.0, ref uv, out bool proved);
+            if (!proved || uv.IsVoid)
+            {
+                return false;
+            }
+            uv.Get(out double a1, out double b1, out double a2, out double b2);
+            (u1, u2, v1, v2) = (Math.Min(u1, a1), Math.Max(u2, a2), Math.Min(v1, b1), Math.Max(v2, b2));
+            any = true;
+        }
+        return any;
     }
 
     private static void FindExactUVBounds(in Face ff,

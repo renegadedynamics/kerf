@@ -4,7 +4,6 @@ using Kerf.Engine;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Conversion;
 using Kerf.Engine.Topology;
-using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -116,15 +115,14 @@ internal static class ProvedBoxes
     }
 
     // Whether a face with an edge it can't read has a loose box that encloses it, by its surface's kind (decision 12602): a
-    // surface ruled along a parameter (Bounds.EdgesBoundUnread: the faces CanUseEdges takes but an offset turned line),
+    // surface ruled along a parameter over the face (Bounds.EdgesBound, decision 12701),
     // bounded by its edges and the other pcurves'
     // reach; or an untrimmed sphere, torus or offset of an untrimmed sphere, bounded over its whole range. Every other kind is refused: a trimmed surface or a swept trimmed
     // curve is evaluated on past its trim, and a spline continued past its knots is held only as far as a projection found
     private static bool EnclosesUnread(in Face face)
     {
         Surface? surface = Tool.Surface(face);
-        var adaptor = new FaceSurfaceAdaptor(face, false);
-        if (Kerf.Engine.Measurement.Bounds.EdgesBoundUnread(adaptor))
+        if (Kerf.Engine.Measurement.Bounds.EdgesBound(face))
         {
             return true;
         }
