@@ -1,0 +1,731 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Globalization;
+using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Meshing;
+
+/// <summary>The codes of what keeps a mesh from bounding a solid, and of what was turned round to make it (decision 3802).</summary>
+public static class MeshDiagnostics
+{
+    /// <summary>An error: an edge with one triangle, a hole in the surface: <c>mesh.open</c>, with <c>count</c> and the first <c>triangle</c> (from 1).</summary>
+    public static DiagnosticCode Open { get; } = new("mesh.open");
+
+    /// <summary>An error: an edge of more than two triangles, or a point whose triangles make more than one fan:
+    /// <c>mesh.non-manifold</c>, with <c>count</c> and the first <c>triangle</c> or <c>point</c>.</summary>
+    public static DiagnosticCode NonManifold { get; } = new("mesh.non-manifold");
+
+    /// <summary>An error: the triangles can't all be wound one way (a surface with one side): <c>mesh.non-orientable</c>.</summary>
+    public static DiagnosticCode NonOrientable { get; } = new("mesh.non-orientable");
+
+    /// <summary>A warning: triangles wound against their neighbours, turned round: <c>mesh.flipped</c>, with <c>count</c>
+    /// and the first <c>triangle</c>.</summary>
+    public static DiagnosticCode Flipped { get; } = new("mesh.flipped");
+
+    /// <summary>A warning: a closed piece whose every triangle faced in, turned round: <c>mesh.inside-out</c>, with
+    /// <c>count</c> (pieces) and a <c>triangle</c> of the first.</summary>
+    public static DiagnosticCode InsideOut { get; } = new("mesh.inside-out");
+
+    /// <summary>An error: a triangle of no area (corners at one place or in a line, exactly), or one that would be a
+    /// face narrower than the tolerance: <c>mesh.degenerate</c>, with <c>count</c> and the first <c>triangle</c>.</summary>
+    public static DiagnosticCode Degenerate { get; } = new("mesh.degenerate");
+
+    /// <summary>An error: triangles that cross or touch where they share no edge: <c>mesh.self-intersecting</c>, with
+    /// <c>count</c> (up to 1,000) and the first pair, <c>triangle</c> and <c>other</c>.</summary>
+    public static DiagnosticCode SelfIntersecting { get; } = new("mesh.self-intersecting");
+
+    /// <summary>An error: the solid would take more memory than <see cref="MeshSolidOptions.MemoryLimit"/>:
+    /// <c>mesh.limit-exceeded</c>, with <c>faces</c>, the <c>estimate</c> and the <c>limit</c> in bytes.</summary>
+    public static DiagnosticCode LimitExceeded { get; } = new("mesh.limit-exceeded");
+}
+
+/// <summary>How <see cref="TriangleMesh.ToSolid"/> makes a solid of a mesh.</summary>
+public sealed record MeshSolidOptions
+{
+    /// <summary>The options by default: the mesh's own planar tolerance, and a gibibyte at most.</summary>
+    public static MeshSolidOptions Default { get; } = new();
+
+    /// <summary>
+    /// How far a corner may be from the plane of the face its triangle is merged into, in the mesh's units: null for the
+    /// mesh's own (<see cref="TriangleMesh.PlanarTolerance"/>), 0 to merge nothing (a face for each triangle). The
+    /// solid's vertices and edges carry the distance they are off their faces' planes as their tolerances, so it is
+    /// valid by Kerf's own check, and its volume is the mesh's to within the merged faces' area times the tolerance.
+    /// </summary>
+    public double? PlanarTolerance { get; init; }
+
+    /// <summary>
+    /// The most memory the solid may take, in bytes, by an estimate of about 2.1 KB for each face of one triangle
+    /// (measured: 214 MB for 99,904; a merged face costs more for its longer boundary): a gibibyte by default, about
+    /// 500,000 such faces, so a model of that size leaves a 16 GB machine room for its Booleans.
+    /// </summary>
+    public long MemoryLimit { get; init; } = 1L << 30;
+}
+
+public sealed partial class TriangleMesh
+{
+    // The bytes a solid's face, edge and vertex take, roughly (decision 3804): a face of one triangle with its share of
+    // three edges and of three vertices came to 2,145 bytes held in a sphere of 99,904 faces
+    private const long FaceBytes = 900, EdgeBytes = 700, VertexBytes = 200;
+
+    private MeshAnalysis? _analysis;
+
+    /// <summary>The mesh as a closed surface, worked out once (the mesh never changes, so it may be shared).</summary>
+    internal MeshAnalysis Analysis(CancellationToken cancellationToken = default)
+    {
+        if (Volatile.Read(ref _analysis) is { } known)
+        {
+            return known;
+        }
+
+        var made = MeshAnalysis.Of(_positions, _corners, cancellationToken);
+        return Interlocked.CompareExchange(ref _analysis, made, null) ?? made;
+    }
+
+    /// <summary>
+    /// The distance by which a corner may be off the plane of a face its triangle is merged into, by default (decision
+    /// 3801): four units of single precision at the mesh's largest coordinate, 2^-22 times it, and at least Kerf's 1e-7.
+    /// An STL holds its corners in single precision, so corners of one flat face are off its plane by up to about a
+    /// unit there, and no finer distance means anything in its numbers; a mesh in double precision merges at no more
+    /// than that either.
+    /// </summary>
+    public double PlanarTolerance
+    {
+        get
+        {
+            double largest = 0;
+            foreach (double x in _positions)
+            {
+                largest = Math.Max(largest, Math.Abs(x));
+            }
+
+            return Math.Max(Tolerances.Confusion, Math.ScaleB(largest, -22));
+        }
+    }
+
+    /// <summary>
+    /// The solid these triangles bound (Swarf's request 38, decisions 3801 to 3804): its faces flat, each the triangles
+    /// in one plane to within <see cref="MeshSolidOptions.PlanarTolerance"/> merged, its edges straight, shared by the
+    /// faces on either side as the triangles share them, so nothing is sewn. Points are one where their numbers are
+    /// equal, and only then. Several pieces are several solids (a compound), a piece inside another facing in its cavity.
+    /// </summary>
+    /// <returns>
+    /// The solid (or a compound of solids), checked valid by Kerf's own check, with the warnings <c>mesh.flipped</c> and
+    /// <c>mesh.inside-out</c> where triangles were turned round to face out; or a failure: <c>mesh.open</c>,
+    /// <c>mesh.non-manifold</c>, <c>mesh.non-orientable</c>, <c>mesh.degenerate</c>, <c>mesh.self-intersecting</c> (every
+    /// pair of triangles is checked, exactly, every time) or <c>mesh.limit-exceeded</c>; <c>result.invalid</c> would be a
+    /// fault of this code, as every mesh that passes the checks should build.
+    /// </returns>
+    public Result<Shape> ToSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        options ??= MeshSolidOptions.Default;
+        // The solid by default is kept, as the mesh never changes: a mesh cut again isn't made a solid again
+        if (options == MeshSolidOptions.Default)
+        {
+            if (Volatile.Read(ref _solid) is { } kept)
+            {
+                return kept.Value;
+            }
+
+            var made = new System.Runtime.CompilerServices.StrongBox<Result<Shape>>(Solid(options, cancellationToken));
+            return (Interlocked.CompareExchange(ref _solid, made, null) ?? made).Value;
+        }
+
+        return Solid(options, cancellationToken);
+    }
+
+    // A result is a value, so it is kept in a box that can be swapped in once
+    private System.Runtime.CompilerServices.StrongBox<Result<Shape>>? _solid;
+
+    private Result<Shape> Solid(MeshSolidOptions options, CancellationToken cancellationToken)
+    {
+        double tolerance = options.PlanarTolerance ?? PlanarTolerance;
+        if (!(tolerance >= 0) || double.IsInfinity(tolerance))
+        {
+            throw new KernelArgumentOutOfRangeException(nameof(options), tolerance, "The planar tolerance is a distance of 0 or more.");
+        }
+
+        MeshAnalysis analysis = Analysis(cancellationToken);
+        if (!analysis.IsSound)
+        {
+            return Result<Shape>.Failure([.. analysis.Errors]);
+        }
+
+        var faces = MeshFaces.Merge(analysis, tolerance);
+        if (faces.Narrow is { } narrow)
+        {
+            return Result<Shape>.Failure(Diagnostic.Error(MeshDiagnostics.Degenerate, string.Create(CultureInfo.InvariantCulture,
+                    $"Triangle {narrow + 1} is narrower than Kerf's tolerance (1e-7) and lies in no plane with its neighbours, so it can't be a face of its own.")).WithValue("count", 1).WithValue("triangle", narrow + 1));
+        }
+
+        long estimate = FaceBytes * faces.Count + EdgeBytes * faces.EdgeCount + VertexBytes * faces.VertexCount;
+        if (estimate > options.MemoryLimit)
+        {
+            return Result<Shape>.Failure(Diagnostic.Error(MeshDiagnostics.LimitExceeded, string.Create(CultureInfo.InvariantCulture,
+                    $"The solid would have {faces.Count} faces and take about {estimate / 1e6:F0} MB, past the limit of {options.MemoryLimit / 1e6:F0} MB (MeshSolidOptions.MemoryLimit): its flat faces are merged already, so the mesh has too many triangles off any plane to model with. Simplify it, or raise the limit where the memory is there."))
+                .WithValue("faces", faces.Count).WithValue("estimate", estimate).WithValue(DiagnosticValue.Limit, options.MemoryLimit));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        Shape solid;
+        try
+        {
+            solid = faces.Build(analysis);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e))
+        {
+            return Result<Shape>.Failure(Diagnostic.Error(DiagnosticCode.InvalidResult, $"The solid of the mesh couldn't be built: {e.Message}"));
+        }
+        catch (MeshFaces.TooShortException e)
+        {
+            return Result<Shape>.Failure(Diagnostic.Error(MeshDiagnostics.Degenerate, string.Create(CultureInfo.InvariantCulture,
+                    $"An edge from point {e.From} to point {e.To} is shorter than Kerf's tolerance (1e-7), so it can't be an edge of the solid.")).WithValue("count", 1));
+        }
+
+        // Never valid by luck: the solid is checked as every operation's result is, and its volume against the mesh's
+        if (Validity.Problem(solid, "The solid of the mesh") is { } problem)
+        {
+            return Result<Shape>.Failure(problem);
+        }
+
+
+        double meshVolume = MeshMeasures.Of(analysis.Points, analysis.Triangles, Dimension.Volume).Mass;
+        double solidVolume = MeasureOperations.VolumeOrNaN(solid, new MassOptions { Tolerance = 1e-9 });
+        double allowed = faces.Slack + 1e-9 * Math.Abs(meshVolume);
+        if (!(Math.Abs(solidVolume - meshVolume) <= allowed))
+        {
+            return Result<Shape>.Failure(Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"The solid of the mesh encloses {solidVolume:G10} where its triangles enclose {meshVolume:G10}, more than the {allowed:G3} its merged faces allow, so it isn't the mesh.")));
+        }
+
+        return Result<Shape>.Success(solid, [.. analysis.Warnings]);
+    }
+}
+
+/// <summary>
+/// A sound mesh's triangles grouped into flat faces (decision 3801), and the solid made of them: each face the triangles
+/// joined to its largest across edges whose corners all lie within the tolerance of its plane and which face its way.
+/// </summary>
+internal sealed class MeshFaces
+{
+    private readonly List<Region> _faces = [];
+    private readonly int[] _faceOf;
+    private readonly double[] _points;
+
+    /// <summary>A face: its plane (a point and unit normal), its triangles, its boundary's loops (point indices, the
+    /// outer first, anticlockwise about the normal), and how far its farthest corner is from its plane.</summary>
+    internal sealed record Region(double[] Origin, double[] Normal, List<int> Triangles, List<int[]> Loops, double Deviation);
+
+    internal sealed class TooShortException(int from, int to) : Exception
+    {
+        public int From { get; } = from;
+
+        public int To { get; } = to;
+    }
+
+    public int Count => _faces.Count;
+
+    public int EdgeCount { get; private set; }
+
+    public int VertexCount { get; private set; }
+
+    /// <summary>The most the solid's volume may differ from the mesh's: each merged face's area times its deviation.</summary>
+    public double Slack { get; private set; }
+
+    /// <summary>A triangle narrower than the tolerance that must be a face of its own, or null.</summary>
+    public int? Narrow { get; private set; }
+
+    // The largest coordinate, for the rounding a distance computed at it may carry
+    private readonly double _scale;
+
+    private MeshFaces(double[] points, int triangles)
+    {
+        _points = points;
+        foreach (double x in points)
+        {
+            _scale = Math.Max(_scale, Math.Abs(x));
+        }
+
+        _faceOf = new int[triangles];
+        Array.Fill(_faceOf, -1);
+    }
+
+    public static MeshFaces Merge(MeshAnalysis analysis, double tolerance)
+    {
+        double[] p = analysis.Points;
+        int[] tri = analysis.Triangles;
+        int n = tri.Length / 3;
+        var faces = new MeshFaces(p, n);
+        var normals = new double[3 * n];
+        var areas = new double[n];
+        for (int t = 0; t < n; t++)
+        {
+            (areas[t], normals[3 * t], normals[3 * t + 1], normals[3 * t + 2]) = Normal(p, tri, t);
+        }
+
+        // Seeds largest first, so a face's plane is its best-determined triangle's; ties by index, the same each run
+        var order = new int[n];
+        for (int t = 0; t < n; t++)
+        {
+            order[t] = t;
+        }
+
+        Array.Sort(order, (a, b) => areas[a] != areas[b] ? areas[b].CompareTo(areas[a]) : a.CompareTo(b));
+        var queue = new Queue<int>();
+        var region = new List<int>();
+        foreach (int seed in order)
+        {
+            if (faces._faceOf[seed] >= 0)
+            {
+                continue;
+            }
+
+            double[] origin = [p[3 * tri[3 * seed]], p[3 * tri[3 * seed] + 1], p[3 * tri[3 * seed] + 2]];
+            double[] normal = [normals[3 * seed], normals[3 * seed + 1], normals[3 * seed + 2]];
+            int id = faces._faces.Count;
+            region.Clear();
+            region.Add(seed);
+            faces._faceOf[seed] = id;
+            if (tolerance > 0)
+            {
+                queue.Enqueue(seed);
+                while (queue.Count > 0)
+                {
+                    int t = queue.Dequeue();
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int u = analysis.Twin[3 * t + k] / 3;
+                        if (faces._faceOf[u] >= 0 || normal[0] * normals[3 * u] + normal[1] * normals[3 * u + 1] + normal[2] * normals[3 * u + 2] <= 0
+                            || Off(p, tri, u, origin, normal) > tolerance)
+                        {
+                            continue;
+                        }
+
+                        faces._faceOf[u] = id;
+                        region.Add(u);
+                        queue.Enqueue(u);
+                    }
+                }
+            }
+
+            if (region.Count > 1 && Loops(faces, analysis, region, id, origin, normal) is { } loops)
+            {
+                double deviation = 0;
+                foreach (int t in region)
+                {
+                    deviation = Math.Max(deviation, Off(p, tri, t, origin, normal));
+                }
+
+                double area = 0;
+                foreach (int t in region)
+                {
+                    area += areas[t];
+                }
+
+                faces.Slack += area * deviation;
+                faces._faces.Add(new Region(origin, normal, [.. region], loops, deviation));
+                continue;
+            }
+
+            // A region whose boundary can't be one face (it touches itself at a point, or isn't one outline with holes
+            // in it) is left as its triangles, each a face: valid, only less merged
+            foreach (int t in region)
+            {
+                faces._faceOf[t] = -1;
+            }
+
+            foreach (int t in region)
+            {
+                faces._faceOf[t] = faces._faces.Count;
+                double[] o = [p[3 * tri[3 * t]], p[3 * tri[3 * t] + 1], p[3 * tri[3 * t] + 2]];
+                double[] nn = [normals[3 * t], normals[3 * t + 1], normals[3 * t + 2]];
+                faces._faces.Add(new Region(o, nn, [t], [[tri[3 * t], tri[3 * t + 1], tri[3 * t + 2]]], Off(p, tri, t, o, nn)));
+                // A face narrower than the tolerance has edges within it of each other: no face can be made of it
+                if (2 * areas[t] / Longest(p, tri, t) <= Tolerances.Confusion && faces.Narrow is null)
+                {
+                    faces.Narrow = t;
+                }
+            }
+        }
+
+        // The solid's edges join different faces; its vertices are the loops' points
+        var vertices = new HashSet<int>();
+        int boundaryHalfEdges = 0;
+        foreach (Region face in faces._faces)
+        {
+            foreach (int[] loop in face.Loops)
+            {
+                boundaryHalfEdges += loop.Length;
+                vertices.UnionWith(loop);
+            }
+        }
+
+        faces.EdgeCount = boundaryHalfEdges / 2;
+        faces.VertexCount = vertices.Count;
+        return faces;
+    }
+
+    /// <summary>The triangle's area and unit normal, from the two sides at its corner opposite its longest side.</summary>
+    private static (double Area, double X, double Y, double Z) Normal(double[] p, int[] tri, int t)
+    {
+        int a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2];
+        double ab = Distance2(p, a, b), bc = Distance2(p, b, c), ca = Distance2(p, c, a);
+        // The corner opposite the longest side, its two sides taken in the triangle's winding
+        (int o, int x, int y) = ab >= bc && ab >= ca ? (c, a, b) : bc >= ca ? (a, b, c) : (b, c, a);
+        double ux = p[3 * x] - p[3 * o], uy = p[3 * x + 1] - p[3 * o + 1], uz = p[3 * x + 2] - p[3 * o + 2];
+        double vx = p[3 * y] - p[3 * o], vy = p[3 * y + 1] - p[3 * o + 1], vz = p[3 * y + 2] - p[3 * o + 2];
+        double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        double length = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+        return length > 0 ? (0.5 * length, nx / length, ny / length, nz / length) : (0, 0, 0, 0);
+    }
+
+    private static double Distance2(double[] p, int a, int b)
+    {
+        double dx = p[3 * a] - p[3 * b], dy = p[3 * a + 1] - p[3 * b + 1], dz = p[3 * a + 2] - p[3 * b + 2];
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private static double Longest(double[] p, int[] tri, int t) =>
+        Math.Sqrt(Math.Max(Distance2(p, tri[3 * t], tri[3 * t + 1]), Math.Max(Distance2(p, tri[3 * t + 1], tri[3 * t + 2]), Distance2(p, tri[3 * t + 2], tri[3 * t]))));
+
+    private static double Off(double[] p, int point, double[] origin, double[] normal) =>
+        Math.Abs((p[3 * point] - origin[0]) * normal[0] + (p[3 * point + 1] - origin[1]) * normal[1] + (p[3 * point + 2] - origin[2]) * normal[2]);
+
+    private static double Off(double[] p, int[] tri, int t, double[] origin, double[] normal) =>
+        Math.Max(Off(p, tri[3 * t], origin, normal), Math.Max(Off(p, tri[3 * t + 1], origin, normal), Off(p, tri[3 * t + 2], origin, normal)));
+
+    /// <summary>
+    /// The loops bounding a region, the outer first: null where it touches itself at a point or isn't one outline
+    /// (anticlockwise about the normal) round holes (clockwise).
+    /// </summary>
+    private static List<int[]>? Loops(MeshFaces faces, MeshAnalysis analysis, List<int> region, int id, double[] origin, double[] normal)
+    {
+        int[] tri = analysis.Triangles;
+        var from = new Dictionary<int, int>();
+        foreach (int t in region)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                int h = 3 * t + k;
+                if (faces._faceOf[analysis.Twin[h] / 3] == id)
+                {
+                    continue;
+                }
+
+                if (!from.TryAdd(tri[h], h))
+                {
+                    return null;
+                }
+            }
+        }
+
+        var loops = new List<int[]>();
+        var used = new HashSet<int>();
+        int outer = -1;
+        // Started from the least half-edge of each loop, so the loops come in the same order each run
+        var starts = from.Values.ToList();
+        starts.Sort();
+        foreach (int start in starts)
+        {
+            if (used.Contains(start))
+            {
+                continue;
+            }
+
+            var loop = new List<int>();
+            for (int h = start; used.Add(h);)
+            {
+                loop.Add(tri[h]);
+                int end = tri[h - h % 3 + (h % 3 + 1) % 3];
+                if (!from.TryGetValue(end, out h))
+                {
+                    return null;
+                }
+            }
+
+            double area = Area(faces._points, loop, origin, normal);
+            if (area > 0)
+            {
+                if (outer >= 0)
+                {
+                    return null;
+                }
+
+                outer = loops.Count;
+            }
+
+            loops.Add([.. loop]);
+        }
+
+        if (outer < 0 || used.Count != from.Count)
+        {
+            return null;
+        }
+
+        (loops[0], loops[outer]) = (loops[outer], loops[0]);
+        return loops;
+    }
+
+    // The loop's area about the normal (Newell), positive where it runs anticlockwise
+    private static double Area(double[] p, List<int> loop, double[] origin, double[] normal)
+    {
+        double sx = 0, sy = 0, sz = 0;
+        for (int i = 0; i < loop.Count; i++)
+        {
+            int a = loop[i], b = loop[(i + 1) % loop.Count];
+            double ax = p[3 * a] - origin[0], ay = p[3 * a + 1] - origin[1], az = p[3 * a + 2] - origin[2];
+            double bx = p[3 * b] - origin[0], by = p[3 * b + 1] - origin[1], bz = p[3 * b + 2] - origin[2];
+            sx += ay * bz - az * by;
+            sy += az * bx - ax * bz;
+            sz += ax * by - ay * bx;
+        }
+
+        return 0.5 * (sx * normal[0] + sy * normal[1] + sz * normal[2]);
+    }
+
+    /// <summary>
+    /// The solid of the faces: a vertex for each loop point, its tolerance its distance from the planes of the faces it
+    /// bounds (at least 1e-7); a straight edge for each pair of points next to each other on a loop, shared by the two
+    /// faces, its tolerance the larger of its ends' distances from both planes (a line is no further from a plane than
+    /// its ends); each face on its plane; a shell for each piece, a solid for each outer one with its cavities.
+    /// </summary>
+    public Shape Build(MeshAnalysis analysis)
+    {
+        double[] p = _points;
+        // Each point's distance from the planes of its faces, as its tolerance must hold it
+        var off = new Dictionary<int, double>();
+        foreach (Region face in _faces)
+        {
+            foreach (int[] loop in face.Loops)
+            {
+                foreach (int v in loop)
+                {
+                    double d = Off(p, v, face.Origin, face.Normal);
+                    off[v] = off.TryGetValue(v, out double known) ? Math.Max(known, d) : d;
+                }
+            }
+        }
+
+        var builder = new BrepBuilder();
+        var vertices = new Dictionary<int, Vertex>();
+        // Keyed by the two points as a pair: a long of both would hash as their exclusive or, which collides for neighbours
+        var edges = new Dictionary<(int, int), Edge>();
+        var edgeTolerance = new Dictionary<(int, int), double>();
+        // An edge's tolerance from both its faces: its ends' largest distance from either plane
+        foreach (Region face in _faces)
+        {
+            foreach (int[] loop in face.Loops)
+            {
+                for (int i = 0; i < loop.Length; i++)
+                {
+                    int a = loop[i], b = loop[(i + 1) % loop.Length];
+                    var key = (Math.Min(a, b), Math.Max(a, b));
+                    double d = Math.Max(Off(p, a, face.Origin, face.Normal), Off(p, b, face.Origin, face.Normal));
+                    edgeTolerance[key] = edgeTolerance.TryGetValue(key, out double known) ? Math.Max(known, d) : d;
+                }
+            }
+        }
+
+        var vertexTolerance = new Dictionary<int, double>();
+        foreach (var ((a, b), d) in edgeTolerance)
+        {
+            vertexTolerance[a] = Math.Max(vertexTolerance.GetValueOrDefault(a), d);
+            vertexTolerance[b] = Math.Max(vertexTolerance.GetValueOrDefault(b), d);
+        }
+
+        Vertex VertexAt(int v)
+        {
+            if (vertices.TryGetValue(v, out Vertex made))
+            {
+                return made;
+            }
+
+            var vertex = new Vertex();
+            builder.MakeVertex(ref vertex, new Point3D(p[3 * v], p[3 * v + 1], p[3 * v + 2]), Honest(Math.Max(off[v], vertexTolerance[v])));
+            vertex.TShape()!.FreezeGraph();
+            return vertices[v] = vertex;
+        }
+
+        var shellFaces = new Dictionary<int, List<Shape>>();
+        foreach (Region face in _faces)
+        {
+            var wires = new List<Wire>();
+            foreach (int[] loop in face.Loops)
+            {
+                var wireEdges = new List<Shape>(loop.Length);
+                for (int i = 0; i < loop.Length; i++)
+                {
+                    int a = loop[i], b = loop[(i + 1) % loop.Length];
+                    var key = (Math.Min(a, b), Math.Max(a, b));
+                    if (!edges.TryGetValue(key, out Edge edge))
+                    {
+                        var maker = new MakeEdge(VertexAt(Math.Min(a, b)), VertexAt(Math.Max(a, b)));
+                        if (!maker.IsDone)
+                        {
+                            throw new TooShortException(Math.Min(a, b), Math.Max(a, b));
+                        }
+
+                        // Taken before it is frozen, so its tolerance can be set, then frozen as a maker's edge is
+                        edge = ShapeCasts.Edge(maker.InternalShape());
+                        builder.UpdateEdge(edge, Honest(edgeTolerance[key]));
+                        edge.TShape()!.FreezeGraph();
+                        edges[key] = edge;
+                    }
+
+                    wireEdges.Add(a < b ? edge : edge.Reversed());
+                }
+
+                wires.Add(Builder.MakeWire(wireEdges));
+            }
+
+            var plane = new Plane3D(new Point3D(face.Origin[0], face.Origin[1], face.Origin[2]), new Direction3D(face.Normal[0], face.Normal[1], face.Normal[2]));
+            // The outline runs as given: OCCT's check of which side is inside can misjudge a thin face near its plane
+            var maker2 = new MakeFace(plane, wires[0], inside: false);
+            for (int i = 1; i < wires.Count && maker2.IsDone; i++)
+            {
+                maker2.Add(wires[i]);
+            }
+
+            if (!maker2.IsDone)
+            {
+                throw new InvalidOperationException("A face of the mesh's solid couldn't be made on its plane.");
+            }
+
+            int piece = analysis.Piece[face.Triangles[0]];
+            if (!shellFaces.TryGetValue(piece, out var list))
+            {
+                shellFaces[piece] = list = [];
+            }
+
+            list.Add(maker2.Face());
+        }
+
+
+        // A solid for each outer piece (an even depth), its cavities (an odd depth, inside it) with it
+        var depth = new int[analysis.Parent.Length];
+        for (int k = 0; k < depth.Length; k++)
+        {
+            for (int up = analysis.Parent[k]; up >= 0; up = analysis.Parent[up])
+            {
+                depth[k]++;
+            }
+        }
+
+        var solids = new List<Shape>();
+        for (int k = 0; k < depth.Length; k++)
+        {
+            if (depth[k] % 2 != 0)
+            {
+                continue;
+            }
+
+            var solid = new MakeSolid();
+            solid.Add(Builder.MakeShell(shellFaces[k]));
+            for (int c = 0; c < depth.Length; c++)
+            {
+                if (analysis.Parent[c] == k && depth[c] % 2 == 1)
+                {
+                    solid.Add(Builder.MakeShell(shellFaces[c]));
+                }
+            }
+
+            if (!solid.IsDone)
+            {
+                throw new InvalidOperationException("The mesh's solid couldn't be made of its shells.");
+            }
+
+            solids.Add(solid.Solid());
+        }
+
+        return solids.Count == 1 ? solids[0] : Builder.MakeCompound(solids);
+    }
+
+    // A distance as a tolerance: at least Kerf's, and a little over the distance as computed, so the check (which
+    // computes it again its own way) can't find it a rounding past (decision 3801)
+    private double Honest(double distance) => Math.Max(Tolerances.Confusion, distance * (1 + 1e-6) + 1e-15 * _scale);
+}
+
+public sealed partial class TriangleMesh
+{
+    // The mesh of a mesh-only face, kept with the face's data (which never changes) for as long as the face lives, so a
+    // mesh measured or cut again isn't checked again: keyed by its placement and orientation as last asked
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TShape, Kept> Remembered = new();
+
+    private sealed record Kept(Transform3D Placement, Orientation Orientation, TriangleMesh Mesh);
+
+    /// <summary>
+    /// The triangles of a shape made of mesh-only faces alone (faces holding triangles and no surface, as
+    /// <see cref="ToFace"/> and the STL and glTF readers give), placed and wound to face as the faces do; null for any
+    /// other shape, or one with no triangle. The same mesh, its checks done once, for the same face placed the same way.
+    /// </summary>
+    public static TriangleMesh? Of(Shape shape)
+    {
+        if (shape.IsNull)
+        {
+            return null;
+        }
+
+        int faces = 0;
+        Face single = default;
+        for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            if (Tool.Surface(face, out _) is not null || Tool.Triangulation(face, out _) is not { TriangleCount: > 0 })
+            {
+                return null;
+            }
+
+            faces++;
+            single = face;
+        }
+
+        // Anything else in the shape (an edge, a vertex) makes it something other than a mesh
+        if (faces == 0 || new Explorer(shape, ShapeType.Edge).More() || new Explorer(shape, ShapeType.Vertex).More())
+        {
+            return null;
+        }
+
+        if (faces > 1)
+        {
+            return FromMeshOnlyShape(shape, out _, out _);
+        }
+
+        Tool.Triangulation(single, out Placement location);
+        Transform3D placement = location.Transformation;
+        if (single.TShape() is { } data && Remembered.TryGetValue(data, out Kept? kept) && kept.Placement.Equals(placement)
+            && kept.Orientation == single.Orientation)
+        {
+            return kept.Mesh;
+        }
+
+        TriangleMesh? mesh = FromMeshOnlyShape(single, out _, out _);
+        if (mesh is not null && single.TShape() is { } key)
+        {
+            Remembered.AddOrUpdate(key, new Kept(placement, single.Orientation, mesh));
+        }
+
+        return mesh;
+    }
+
+    /// <summary>
+    /// The engine's properties of the triangles' area, or of the volume they enclose, for the shapes' measures; a volume
+    /// of a mesh that doesn't bound one throws, carrying the first reason.
+    /// </summary>
+    internal Kerf.Engine.Measurement.Properties PropertiesOf(Dimension dimension)
+    {
+        if (dimension == Dimension.Area)
+        {
+            return MeshMeasures.PropertiesOf(_positions, _corners, dimension, out _);
+        }
+
+        MeshAnalysis analysis = Analysis();
+        return analysis.IsSound
+            ? MeshMeasures.PropertiesOf(analysis.Points, analysis.Triangles, dimension, out _)
+            : throw new UnconfirmedMeasureException(analysis.Errors[0]);
+    }
+}

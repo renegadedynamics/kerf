@@ -22,7 +22,7 @@ namespace Kerf.Meshing;
 /// them. The mesh never changes, so it may be shared between threads; it is compared by reference.
 /// </para>
 /// </remarks>
-public sealed class TriangleMesh
+public sealed partial class TriangleMesh
 {
     private readonly double[] _positions;
     private readonly int[] _corners;

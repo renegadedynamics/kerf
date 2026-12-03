@@ -9,6 +9,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
+using Kerf.Meshing;
 using Kerf.Topology;
 
 namespace Kerf.Measurement;
@@ -121,6 +122,12 @@ public static class MeasureOperations
         public Result<MassProperties> Measure(Dimension dimension, MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
+            // A mesh's measure carries what its checks turned round (decision 3805)
+            if (dimension != Dimension.Length && TriangleMesh.Of(s) is { } mesh)
+            {
+                return mesh.Measure(dimension);
+            }
+
             try
             {
                 return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
@@ -141,6 +148,8 @@ public static class MeasureOperations
         public BoundingBox BoundingBox(bool optimal = false, bool useTriangulation = false)
         {
             Shape s = NotNull(shape.AsShape());
+            // A mesh has nothing but its triangles to bound (decision 3805)
+            useTriangulation |= TriangleMesh.Of(s) is not null;
             var box = new Box();
             if (optimal)
             {
@@ -391,6 +400,12 @@ public static class MeasureOperations
 
     private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false)
     {
+        // A mesh's triangles are measured as they are, in closed form, never integrated (decision 3805)
+        if (dimension != Dimension.Length && TriangleMesh.Of(shape) is { } mesh)
+        {
+            return mesh.PropertiesOf(dimension);
+        }
+
         options ??= MassOptions.Default;
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options.ParallelVolumes);
         var props = new Properties();
@@ -485,7 +500,7 @@ public static class MeasureOperations
         }
     }
 
-    private static MassProperties ToMassProperties(Properties props, Dimension dimension)
+    internal static MassProperties ToMassProperties(Properties props, Dimension dimension)
     {
         double mass = props.Mass();
         Point3D centre = props.CentreOfMass();
