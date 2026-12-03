@@ -7,7 +7,6 @@ using Kerf.Engine.Extrema;
 using Kerf.Engine.Geometry;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Bounds;
-using Kerf.Engine.Geometry.Bounds.Computation;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -72,13 +71,6 @@ internal static partial class Bounds
                         bc ??= new EdgeCurveAdaptor();
                         AddUnreadFace(f, bs, bc, ref b);
                     }
-                    else if (bs.GetType() != Plane && KnotContinuation.Continues(gs))
-                    {
-                        // Kerf (decision 12501): over the range the face's pcurves reach, which past a spline's knots is the
-                        // surface continued; the adaptor's range clips a pcurve straddling a knot back to it
-                        bs.Initialize(f);
-                        AddContinuedFace(f, bs, Tool.Tolerance(f), ref b);
-                    }
                     else if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f, out double reachV1, out double reachV2))
                     {
                         // Kerf (decisions 12505 and 12601): a face whose pcurves run past a pole (|v| > π/2) is there the
@@ -90,8 +82,13 @@ internal static partial class Bounds
                     }
                     else if (bs.GetType() != Plane)
                     {
+                        // Kerf (decisions 12501 and 12701): over the range the face's pcurves reach, which past the surface's
+                        // bounds is the surface evaluated there (a spline continued past its knots, a trim's basis, a swept
+                        // curve's continuation), whatever the kind; the adaptor's range clips a pcurve straddling a bound back
+                        // to it, as OCCT's does, which fell short of the face (by up to 0.72 on an extrusion of a trimmed
+                        // spline). A list of the kinds that continue missed a wrapper four times, so there is none
                         bs.Initialize(f);
-                        AddSurface.Add(bs, Tool.Tolerance(f), ref b);
+                        AddReachedFace(f, bs, Tool.Tolerance(f), ref b);
                     }
                     else
                     {
@@ -443,7 +440,7 @@ internal static partial class Bounds
             FindExactUVBounds(f, out umin, out umax, out vmin, out vmax, tol, out isNaturalRestriction);
         }
         bool held = false;
-        if (bs.GetType() is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface || PastContinuedBounds(f, umin, umax, vmin, vmax))
+        if (bs.GetType() is SurfaceKind.BSplineSurface or SurfaceKind.BezierSurface || PastBounds(f, umin, umax, vmin, vmax))
         {
             // Searching only ever enlarges the box by the larger of the tolerance and Confusion
             Box hull = new();
@@ -647,11 +644,11 @@ internal static partial class Bounds
         return loose;
     }
 
-    // The loose box of a face on a spline continued past its bounds (decision 12501), over the range its pcurves reach.
+    // The loose box of a face over the range its pcurves reach, past its surface's bounds too (decisions 12501 and 12701).
     // Kerf (decision 12503): where the pcurves reach further than OCCT reads them only through their own ranges' rounding
     // past their knots, and the surface over that sliver is proved within half the growth of the box over the range OCCT
     // reads, the face is bounded over OCCT's range, its box bit for bit OCCT's; the surface's own box takes the other half
-    private static void AddContinuedFace(in Face f, FaceSurfaceAdaptor bs, double tol, ref Box b)
+    private static void AddReachedFace(in Face f, FaceSurfaceAdaptor bs, double tol, ref Box b)
     {
         BrepTools.ReachedUVBounds(f, out double u1, out double u2, out double v1, out double v2);
         BrepTools.ReachedUVBounds(f, out double c1, out double c2, out double d1, out double d2, roundingOnKnot: true);
@@ -792,15 +789,15 @@ internal static partial class Bounds
         return true;
     }
 
-    // Whether a face's range reaches past its surface's bounds where the surface is a spline continued (decision 12501)
-    private static bool PastContinuedBounds(in Face f, double umin, double umax, double vmin, double vmax)
+    // Whether a face's range reaches past its surface's bounds, where the surface is evaluated on (decisions 12501 and 12701)
+    private static bool PastBounds(in Face f, double umin, double umax, double vmin, double vmax)
     {
         Surface? s = Tool.Surface(f, out _);
-        if (!KnotContinuation.Continues(s))
+        if (s is null)
         {
             return false;
         }
-        s!.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
+        s.ParameterBounds(out double a1, out double a2, out double b1, out double b2);
         return (!s.IsUPeriodic && (umin < a1 || umax > a2)) || (!s.IsVPeriodic && (vmin < b1 || vmax > b2));
     }
 
@@ -1021,12 +1018,13 @@ internal static partial class Bounds
         //
         Surface s = Tool.Surface(ff, out Placement _)!;
         s.ParameterBounds(out double aUmin, out double aUmax, out double aVmin, out double aVmax);
-        // Kerf (decision 12501): a spline's range past its knots is the surface continued there, which the face's pcurves
-        // may reach and its boxes bound; OCCT clamps it to the knots, so the search, the pole hull's test and AdjustFaceBox
-        // never saw that part of the face. Only the pcurves' own reach is kept past the knots, never the growth by tolUV
-        // above, so a face whose pcurves stay inside them is searched exactly as before
+        // Kerf (decisions 12501 and 12701): a surface's range past its bounds is the surface evaluated there (a spline
+        // continued past its knots, a trim's basis), which the face's pcurves may reach and its boxes bound; OCCT clamps it
+        // to the bounds, so the search, the pole hull's test and AdjustFaceBox never saw that part of the face. Only the
+        // pcurves' own reach is kept past the bounds, never the growth by tolUV above, so a face whose pcurves stay inside
+        // them is searched exactly as before; whatever the surface's kind, as no surface stops at its bounds
         double ru1 = umin, ru2 = umax, rv1 = vmin, rv2 = vmax;
-        if (KnotContinuation.Continues(s) && ((!s.IsUPeriodic && (umin < aUmin || umax > aUmax)) || (!s.IsVPeriodic && (vmin < aVmin || vmax > aVmax))))
+        if (((!s.IsUPeriodic && (umin < aUmin || umax > aUmax)) || (!s.IsVPeriodic && (vmin < aVmin || vmax > aVmax))))
         {
             BrepTools.ReachedUVBounds(f, out ru1, out ru2, out rv1, out rv2);
         }

@@ -255,8 +255,8 @@ internal static partial class BrepTools
     // with any trims and offsets over them, as the range is then their whole period or line. Every other kind, wrapper or
     // nesting, and any kind added later, is taken to continue, so its unread edges are projected, which verifies or gives
     // the whole space: safe and loud. A list of the ones that continue missed a wrapper three times (a swept surface's
-    // trimmed curve, then an offset curve), each leaving a face's box short without a word. KnotContinuation.Continues,
-    // which valid faces read, is unchanged (decision 12501)
+    // trimmed curve, then an offset curve), each leaving a face's box short without a word. A valid face reads no list at
+    // all: its range is its pcurves' reach, whatever the kind (decision 12701)
     private static bool Beneath(Surface s, out double u1, out double u2, out double v1, out double v2)
     {
         while (true)
@@ -584,11 +584,13 @@ internal static partial class BrepTools
             s = st.BasisSurface;
         }
 
-        // Kerf (decision 12501): for the boxes, a spline surface's range past its knots is the surface continued there, so
-        // a pcurve that reaches past them is kept as it reaches. Its box above is its poles' hull, which may straddle a
-        // bound the pcurve itself doesn't pass; whether it does is read from its proved box, and where it doesn't, the
-        // bound clips it as before
-        bool continued = reached && global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.Continues(s);
+        // Kerf (decisions 12501 and 12701): for the boxes, a surface's range past its bounds is the surface evaluated
+        // there (a spline continued past its knots, a trimmed surface or curve as its basis, an offset as its basis's
+        // offset), so a pcurve that reaches past them is kept as it reaches, whatever the kind: no surface stops at its
+        // bounds, so there is no list of those that continue, which missed a wrapper four times. Its box above is its
+        // poles' hull, which may straddle a bound the pcurve itself doesn't pass; whether it does is read from its proved
+        // box, and where it doesn't, the bound clips it as before
+        bool continued = reached;
         double[]? reach = null;
         double[] Reach() => reach ??= PcurveReach(c2D, t1, t2, Math.Max(Math.Max(Math.Abs(umin), Math.Abs(umax)), Math.Max(Math.Abs(vmin), Math.Abs(vmax)))) ?? [xmin, ymin, xmax, ymax, 0];
         // Past a bound only where the reach passes it by more than the proof's own rounding allowance: a pcurve that only

@@ -97,32 +97,6 @@ internal static class KnotContinuation
     }
 
     /// <summary>
-    /// Whether the surface, past its parameter bounds in a non-periodic direction, is a spline continued, which the boxes
-    /// bound (decision 12501): a B-spline or Bézier surface, an offset or trimmed part of one, or a surface of revolution or
-    /// extrusion of a B-spline or Bézier curve (whose bounds in that curve's direction are the curve's).
-    /// </summary>
-    public static bool Continues(Surface? surface)
-    {
-        while (true)
-        {
-            if (surface is TrimmedSurface trimmed)
-            {
-                surface = trimmed.BasisSurface;
-            }
-            else if (surface is OffsetSurface offset)
-            {
-                surface = offset.BasisSurface;
-            }
-            else
-            {
-                break;
-            }
-        }
-        return surface is BSplineSurface or BezierSurface
-               || (surface is RevolutionSurface or ExtrusionSurface && ((SweptSurface)surface).BasisCurve is BSplineCurve3D or BezierCurve3D);
-    }
-
-    /// <summary>
     /// How many units in the last place of the range's size an overhang may be and still be the parameter's own rounding
     /// (decision 12503). A BREP or STEP file writes a range's ends with 15 to 17 significant digits: at 17 a written knot
     /// reads back to the bit, at 15 it is within half a unit of its fifteenth digit, 5e-15 of its size, which is at most 45
