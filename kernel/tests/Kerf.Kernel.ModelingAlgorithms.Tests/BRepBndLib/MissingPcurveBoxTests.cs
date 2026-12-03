@@ -508,7 +508,9 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
     /// of the period-wide span the face's pcurves reach, wherever it starts); its circles are whole, or cut into 20 arcs.
     /// Decision 12701: the arcs' pcurves may carry STEP's noise, the last ending 1e-7 short of the period or past it (by 1e-7
     /// or 1e-4), and the seam's own pcurve 1e-7 off an iso-line; the seam was missed by OCCT's exact test of the span against
-    /// the period (to 1e-9 of it), so a face with one pcurve on its seam was read.
+    /// the period (to 1e-9 of it), so a face with one pcurve on its seam was read. The noise is found as far as the edges'
+    /// tolerance admits it, and here it does: a file whose edges claim less than their noise is read as a slit, a limit the
+    /// decision states.
     /// </summary>
     [Theory]
     [InlineData(1, 0.0, 0.0)]
