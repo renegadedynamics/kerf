@@ -143,9 +143,10 @@ internal sealed class SurfaceOfExtrusionBounds : SurfaceBounds.ISurfaceEvaluator
         return box;
     }
 
-    // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, as a face's section may run (one bounded by an edge
-    // with no pcurve, over its surface's whole range); so the box reads the curve beneath the trim, its own range the clamp.
-    // A trimmed curve's parameters are its basis's, so a range within the trim is boxed as before
+    // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, and a face's section may run past it: a valid face's
+    // pcurves often overshoot a trimmed curve in a STEP file, and a face with an edge it can't read is taken over its
+    // surface's whole range. So the box reads the curve beneath the trim, and clamps to that curve's own range: a trimmed
+    // curve's parameters are its basis's, so a range within the trim is boxed as before, and one past it isn't cut short
     private static Curve3D Untrimmed(Curve3D curve)
     {
         while (curve is TrimmedCurve3D trimmed)

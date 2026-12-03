@@ -144,12 +144,10 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         return box;
     }
 
-    /// <summary>Clamps the V range to the basis curve's bounds, as both of OCCT's methods do inline.</summary>
-    /// <remarks>Kerf (decision 12501): not a B-spline's or Bézier's, whose range past its knots is the curve continued, which
-    /// its box now bounds; clamping it dropped that part of the surface.</remarks>
-    // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, as a face's meridian may run (one bounded by an edge
-    // with no pcurve, over its surface's whole range); so the box reads the curve beneath the trim, its own range the clamp.
-    // A trimmed curve's parameters are its basis's, so a range within the trim is boxed as before
+    // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, and a face's meridian may run past it: a valid face's
+    // pcurves often overshoot a trimmed curve in a STEP file, and a face with an edge it can't read is taken over its
+    // surface's whole range. So the box reads the curve beneath the trim, and clamps to that curve's own range: a trimmed
+    // curve's parameters are its basis's, so a range within the trim is boxed as before, and one past it isn't cut short
     private static Curve3D Untrimmed(Curve3D curve)
     {
         while (curve is TrimmedCurve3D trimmed)
@@ -159,10 +157,14 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         return curve;
     }
 
+    /// <summary>Clamps the V range to the basis curve's bounds, as both of OCCT's methods do inline.</summary>
+    /// <remarks>Kerf (decision 12501): not a B-spline's or Bézier's, whose range past its knots is the curve continued, which
+    /// its box now bounds; clamping it dropped that part of the surface.</remarks>
     private static void ClampVRange(Curve3D aBasisCurve, double vMin, double vMax, out double aVMin, out double aVMax)
     {
         double vFirst = aBasisCurve.FirstParameter;
         double vLast = aBasisCurve.LastParameter;
+        // An infinite end maps to the curve's own (beneath any trim: its basis's, which may be ±∞ itself)
         aVMin = global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMin) ? vFirst : vMin;
         aVMax = global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax) ? vLast : vMax;
         if (!aBasisCurve.IsPeriodic && aBasisCurve is not (BSplineCurve3D or BezierCurve3D))

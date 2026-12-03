@@ -64,6 +64,8 @@ internal static partial class BrepTools
     {
         if (HasUnreadEdge(ff))
         {
+            // No caller reaches this now: the size check takes such a face's loose box alone, the ray proof refuses it first,
+            // and the helicoids' strip has no pcurve to bound by. It is the range for the boxes, for any later reader
             UnreadUVBounds(ff, out uMin, out uMax, out vMin, out vMax);
             return;
         }
@@ -98,8 +100,8 @@ internal static partial class BrepTools
 
     /// <summary>
     /// Whether the face lies on a surface other than a plane and has an edge it can't read (decision 12602): one with no
-    /// pcurve on it, or a seam with one pcurve where it needs two (an edge met both ways round on a closed surface, not
-    /// closed on it, whose one pcurve serves for both sides). A damaged shape's, which the shape check reports
+    /// pcurve on it, or a seam with one pcurve where it needs two (an edge met both ways round on a periodic surface, not
+    /// closed on it, whose one pcurve runs along the period's bound and serves for both sides). A damaged shape's, which the shape check reports
     /// (<c>NoCurveOnSurface</c>). The face's region is then bounded in part by a 3D curve alone, so its parameters' range
     /// read from its pcurves (<see cref="UVBounds(in Face, out double, out double, out double, out double)"/>, OCCT's) can
     /// fall short of it. On a plane an edge's pcurve is made from its 3D curve whenever it is asked for; one with neither
@@ -112,34 +114,73 @@ internal static partial class BrepTools
         {
             return false;
         }
-        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        // A seam needs a pcurve for each side: an edge met both ways round on the face, not closed on it, whose one pcurve
+        // runs along a periodic surface's bound, is one with a pcurve for one side alone. A slit elsewhere, met both ways
+        // round with its one pcurve, is valid and isn't taken; a surface closed but not periodic isn't asked (that would
+        // compare a spline's poles). The few candidates are kept in a pooled array (nothing allocated once it is warm) and
+        // compared in pairs
+        bool periodicU = s.IsUPeriodic, periodicV = s.IsVPeriodic;
+        double u0 = 0, v0 = 0;
+        if (periodicU || periodicV)
         {
-            if (Tool.CurveOnSurfaceToRead(ShapeCasts.Edge(ex.Current()), f, out _, out _) is null)
-            {
-                return true;
-            }
+            s.ParameterBounds(out u0, out _, out v0, out _);
         }
-        // A seam needs a pcurve for each side; only a closed surface has one, so the others are spared the pass over pairs
-        if (s.IsUClosed || s.IsVClosed)
+        Edge[]? open = null;
+        int count = 0;
+        try
         {
             for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
             {
                 Edge e = ShapeCasts.Edge(ex.Current());
-                if (Tool.IsClosed(e, f))
+                if (Tool.CurveOnSurfaceToRead(e, f, out double t1, out double t2) is not { } pcurve)
                 {
-                    continue;
+                    return true;
                 }
-                for (var other = new Explorer(f, ShapeType.Edge); other.More(); other.Next())
+                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && OnPeriodBound(pcurve, t1, t2, s, periodicU, periodicV, u0, v0))
                 {
-                    Shape o = other.Current();
-                    if (o.IsSame(e) && o.Orientation != e.Orientation)
+                    open ??= System.Buffers.ArrayPool<Edge>.Shared.Rent(16);
+                    if (count == open.Length)
+                    {
+                        Edge[] larger = System.Buffers.ArrayPool<Edge>.Shared.Rent(2 * count);
+                        Array.Copy(open, larger, count);
+                        System.Buffers.ArrayPool<Edge>.Shared.Return(open, clearArray: true);
+                        open = larger;
+                    }
+                    open[count++] = e;
+                }
+            }
+            if (count < 2)
+            {
+                return false;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                for (int j = i + 1; j < count; j++)
+                {
+                    if (open![i].IsSame(open[j]) && open[i].Orientation != open[j].Orientation)
                     {
                         return true;
                     }
                 }
             }
+            return false;
         }
-        return false;
+        finally
+        {
+            if (open is not null)
+            {
+                System.Buffers.ArrayPool<Edge>.Shared.Return(open, clearArray: true);
+            }
+        }
+    }
+
+    // Whether a pcurve runs along a periodic surface's bound (both its ends there, to the parametric tolerance), where a seam lies
+    private static bool OnPeriodBound(Curve2D pcurve, double t1, double t2, Surface s, bool periodicU, bool periodicV, double u0, double v0)
+    {
+        Point2D a = pcurve.Value(t1), b = pcurve.Value(t2);
+        double tol = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        bool On(double x, double x0, double period) => Math.Abs(Math.IEEERemainder(x - x0, period)) <= tol;
+        return (periodicU && On(a.X, u0, s.UPeriod) && On(b.X, u0, s.UPeriod)) || (periodicV && On(a.Y, v0, s.VPeriod) && On(b.Y, v0, s.VPeriod));
     }
 
     /// <summary>
@@ -157,7 +198,7 @@ internal static partial class BrepTools
         Face f = ff;
         f.Orient(Forward);
         Surface s = Tool.Surface(f, out Placement placed)!;
-        WholeRange(s, out double a1, out double a2, out double b1, out double b2);
+        bool continues = Beneath(s, out double a1, out double a2, out double b1, out double b2);
         if (PcurvesReach(f, out uMin, out uMax, out vMin, out vMax))
         {
             (uMin, uMax, vMin, vMax) = (Math.Min(uMin, a1), Math.Max(uMax, a2), Math.Min(vMin, b1), Math.Max(vMax, b2));
@@ -166,7 +207,7 @@ internal static partial class BrepTools
         {
             (uMin, uMax, vMin, vMax) = (a1, a2, b1, b2);
         }
-        if (!global::Kerf.Engine.Geometry.Bounds.Computation.KnotContinuation.Continues(s))
+        if (!continues)
         {
             return true;
         }
@@ -179,7 +220,7 @@ internal static partial class BrepTools
             {
                 continue;
             }
-            if (!ProjectedReach(e, s, toSurface, range))
+            if (!ProjectedReach(f, e, s, toSurface, range))
             {
                 return false;
             }
@@ -188,10 +229,14 @@ internal static partial class BrepTools
         return true;
     }
 
-    // A surface's whole range of parameters, through every trim: a trimmed surface's, an offset's and a swept surface's
-    // trimmed curve's. A trimmed surface or curve is evaluated on past its trim, so the trim bounds nothing of a face whose
-    // region is unknown
-    private static void WholeRange(Surface s, out double u1, out double u2, out double v1, out double v2)
+    // Kerf (decision 12602): what lies beneath every trim of a face's surface, as it is evaluated: a trimmed surface's basis,
+    // an offset's basis, and a revolution's or extrusion's curve beneath its trims. Gives that surface's whole range of
+    // parameters, the curve's own range along it for a swept surface, and whether it is continued past its knots (a
+    // non-periodic B-spline or Bézier patch, or a sweep of a B-spline or Bézier curve, decision 12501). One reading answers
+    // both, so they can't disagree: KnotContinuation.Continues, which valid faces read, looks through a trimmed surface and
+    // an offset but not a swept surface's trimmed curve, and a revolution of a trimmed spline meridian was taken for not
+    // continued, its face's box 0.18 short where the meridian continued past its knots
+    private static bool Beneath(Surface s, out double u1, out double u2, out double v1, out double v2)
     {
         while (true)
         {
@@ -209,9 +254,9 @@ internal static partial class BrepTools
             }
         }
         s.ParameterBounds(out u1, out u2, out v1, out v2);
-        if (s is RevolutionSurface or ExtrusionSurface)
+        if (s is SweptSurface swept)
         {
-            Curve3D c = ((SweptSurface)s).BasisCurve;
+            Curve3D c = swept.BasisCurve;
             while (c is TrimmedCurve3D t)
             {
                 c = t.BasisCurve;
@@ -224,14 +269,17 @@ internal static partial class BrepTools
             {
                 (u1, u2) = (c.FirstParameter, c.LastParameter);
             }
+            return c is BSplineCurve3D or BezierCurve3D;
         }
+        return s is BSplineSurface or BezierSurface;
     }
 
     // Projects the edge's 3D curve on the surface (in the surface's own frame) at 129 points along it, each found by Newton's
-    // method on the distance from the last (the first from a grid over the range so far, grown by its span each way), and
-    // verified within the edge's tolerance and Confusion of the curve's point; widens `range` (u min, u max, v min, v max) to
-    // hold them, grown by the largest step between neighbours. False where a point doesn't converge or verify
-    private static bool ProjectedReach(in Edge e, Surface s, in Transform3D toSurface, double[] range)
+    // method on the distance from the last (the first from its vertex's parameters on a neighbouring edge's pcurve, or where
+    // none has one from a grid over the range so far, grown by its span each way), and verified within the edge's tolerance
+    // and Confusion of the curve's point; widens `range` (u min, u max, v min, v max) to hold them, grown by the largest step
+    // between neighbours. False where a point doesn't converge or verify
+    private static bool ProjectedReach(in Face f, in Edge e, Surface s, in Transform3D toSurface, double[] range)
     {
         var curve = new global::Kerf.Engine.Topology.Adaptors.EdgeCurveAdaptor(e);
         double t1 = curve.FirstParameter(), t2 = curve.LastParameter();
@@ -242,7 +290,7 @@ internal static partial class BrepTools
         {
             Point3D p = curve.Value(t1 + (t2 - t1) * i / n).Transformed(toSurface);
             double pu = u, pv = v;
-            if (i == 0 && !Nearest(s, p, range, out u, out v))
+            if (i == 0 && !AtVertex(f, e, curve.Value(t1), out u, out v) && !Nearest(s, p, range, out u, out v))
             {
                 return false;
             }
@@ -261,6 +309,37 @@ internal static partial class BrepTools
         range[2] = Math.Min(range[2], low - stepV);
         range[3] = Math.Max(range[3], high + stepV);
         return true;
+    }
+
+    // The parameters on the face of the edge's vertex at `start` (the one nearer it), read from another edge's pcurve through
+    // that vertex: Newton's start for the first point. False where no other edge through it has a pcurve
+    private static bool AtVertex(in Face f, in Edge e, in Point3D start, out double u, out double v)
+    {
+        (u, v) = (0, 0);
+        Exploration.Vertices(e, out Vertex first, out Vertex last);
+        Vertex vertex = first.IsNull || (!last.IsNull && Tool.Pnt(last).SquareDistanceTo(start) < Tool.Pnt(first).SquareDistanceTo(start)) ? last : first;
+        if (vertex.IsNull)
+        {
+            return false;
+        }
+        for (var ex = new Explorer(f, ShapeType.Edge); ex.More(); ex.Next())
+        {
+            Edge other = ShapeCasts.Edge(ex.Current());
+            if (other.IsSame(e) || Tool.Degenerated(other) || Tool.CurveOnSurfaceToRead(other, f, out _, out _) is not { } pcurve)
+            {
+                continue;
+            }
+            for (var vx = new Explorer(other, ShapeType.Vertex); vx.More(); vx.Next())
+            {
+                if (vx.Current().IsSame(vertex))
+                {
+                    Point2D q = pcurve.Value(Tool.Parameter(ShapeCasts.Vertex(vx.Current()), other, f));
+                    (u, v) = (q.X, q.Y);
+                    return double.IsFinite(u) && double.IsFinite(v);
+                }
+            }
+        }
+        return false;
     }
 
     // The grid point nearest p over the range grown by its span each way, 41 × 41, as Newton's start
