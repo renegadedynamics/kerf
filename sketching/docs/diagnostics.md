@@ -21,6 +21,7 @@ diagnostics, the same ids in the same order and the same numbers to the bit
 | Flipped | `sketching.flipped`, one issue for all the flips | warning |
 | Ambiguous | `sketching.ambiguous`, one issue for each pair of tangencies touching at one point (17E), and one for each set of constraints that only just hold together where curves touch (17F) | warning |
 | A side chosen | `sketching.side-chosen`, one for each distance met on a side nothing was drawn on (K4) | warning |
+| Another answer near | `sketching.other-answer-near`, with `SketchSolveOptions.OtherAnswerWithin` only, one at most (request 24) | warning |
 | A line shrunk | `sketching.line-shrunk`, one for each line shrunk under a quarter of its drawn length to meet an angle drawn far from holding (K4) | warning |
 | Driven dimensions | `SketchSolution.DrivenValues` (17A's) | - |
 
@@ -42,6 +43,7 @@ Read with `Diagnostic.TryGetValue(name, out double value)`, the names in `Sketch
 |---|---|
 | `sketching.redundant` | `equations`, how many the constraint has, and `redundant-equations`, how many of them follow from the others: fewer than all is "partly redundant", and the constraint still takes a freedom away (Swarf's request 17) |
 | `sketching.ambiguous` | `within`, how far the positions where the curves touch may be from where they truly do (not where constraints cross, which can't be judged); for two tangencies at one point, also `apart`, how far apart their touching points are (request 23) |
+| `sketching.other-answer-near` | `within`, the distance asked; where it can be estimated, `apart`, how far the other answer is, and `found`, 1 where a solve from the estimate reached it (so `apart` is measured), 0 where `apart` is the second-order estimate |
 | `sketching.conflicting` | `residual`, how far the constraint named first is from holding where the others hold, or, for a clash of sizes, at the nearest the set comes |
 
 The others carry none; their ids say what they concern.
@@ -353,6 +355,47 @@ tangencies are written at it, the position is exact and nothing is ambiguous (on
 redundant). Only tangencies are looked for: other singular configurations (three points in a line, two distances' rows
 dependent by accident) remain judged to first order, as 17B left them. (17F tests every dependency to second order:
 "Singular configurations", above.)
+
+## Another answer near (Swarf's request 24)
+
+A sketch's equations can have answers close together: a hole 5.000001 mm from an edge's start and 5 mm from the edge has
+two, 0.006 mm apart, and a program following geometry step by step can step onto either with nothing said. Only within
+the tolerance does 17F's `sketching.ambiguous` see it. With **`SketchSolveOptions.OtherAnswerWithin`** set to a distance
+d (Swarf sets 0.01 mm), a success also says, `sketching.other-answer-near`, where the solve can't rule out another
+answer within d. **With the option off (0, the default), nothing is said about other answers beyond
+`sketching.ambiguous`.** It is not judged on a failure, nor with `Diagnose` false.
+
+- **The distance** between two answers is that between their vectors of coordinates (every point's x and y, every
+  radius; a point's parameter on a spline in millimetres, by the spline's speed there): the solver's own measure of
+  nearest. With freedoms left, answers form sheets; another answer is one on another sheet.
+- **The test, to second order.** J is the Jacobian of the rows accepted (a redundant row adds no answer), with variables a
+  row holds alone (a fix, a dimensioned radius) taken out as constants; σ its least singular value; L = √(max over
+  variables of Σ‖Hᵢ‖²_F over the rows reading it), how fast J can change, from the rows' Hessians at the solution. With
+  no freedoms, no other answer lies within d when σ > L·d/2 (J averaged along the way to one stays invertible); with
+  freedoms, the answers within d are one sheet when σ > √2·L·d.
+- **σ isn't estimated.** An estimate by iteration is an upper bound, which errs towards "far". The Cholesky factor of
+  J·Jᵀ − s²I (in the rows' minimum-degree order) exists exactly when every singular value is more than s: so "none
+  within d" is said only where it holds, to second order.
+- **Where it can't be judged:** if d is more than a quarter of the shortest length the rows measure or divide by, the
+  curvature at the solution says too little of the curvature within d; the warning says it can't be judged, with no
+  estimate. So does a point on a spline where the spline doesn't move along its parameter.
+- **Where the test fails**, inverse iteration on J·Jᵀ (eight steps from fixed weights) gives the weakest combination of
+  rows a, and the direction they are weak in, w = Jᵀa/σ; along w the combination is σ·t + ½q·t², q = Σ aᵢ·wᵀHᵢw, whose
+  other root is 2σ/|q| away. With no freedoms the solve is run from there, and if it reaches an answer, the distance is
+  measured (`found` 1). Where q is about 0 (lines crossing at a hair's angle) there's no estimate: another answer can't
+  be ruled out, and the equations are nearly dependent. The warning names the rows' constraints (weights within a tenth
+  of the largest), then the entities w moves:
+
+  > Another answer of the sketch lies 0.006325 mm from this one (found by solving from there), within the 0.01 mm asked:
+  > 'd1' and 'd2' only just tell them apart, so a small change could give the other. Move them further apart, or
+  > dimension the position directly.
+
+- **How sharp:** on the request's case (a point on a circle of radius R and a line, answers 2a apart) σ = a/(R√2) and
+  L = 1/R, so the test warns when the answers are less than √2·d apart: conservative by that factor, never the other way.
+  It isn't given where `sketching.ambiguous` already names the same constraints.
+- **Cost:** one sparse factorisation the size of the diagnostics' basis, and on a warning a second, eight solves with it
+  and one solve of the sketch. Measured in the hand-back of request 24 (OtherAnswerTests; the figures in the changelog
+  fragment's pull request).
 
 ## A side chosen (K4)
 

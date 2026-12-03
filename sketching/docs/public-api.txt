@@ -36,6 +36,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Midpoint(string id, string point, string curve)
   public ConstrainedSketch MinorRadius(string id, string ellipse)
   public ConstrainedSketch MinorRadius(string id, string ellipse, double value)
+  public ConstrainedSketch Offset(string id, string copy, string original, double distance, SketchOffsetEnds ends = SketchOffsetEnds.Moved)
   public ConstrainedSketch On(string id, string point, string curve, bool withinEnds = false)
   public ConstrainedSketch Parallel(string id, string first, string second)
   public ConstrainedSketch Perpendicular(string id, string first, string second)
@@ -48,11 +49,13 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Radius(string id, string curve, double value)
   public ConstrainedSketch Reference(string id)
   public ConstrainedSketch Remove(string id)
+  public ConstrainedSketch Rotated(string id, string copy, string original, string center, double degrees, int k)
   public ConstrainedSketch Spline(string id, IEnumerable<Point2D> controlPoints, int degree = 3)
   public ConstrainedSketch Sweep(string id, string arc)
   public ConstrainedSketch Sweep(string id, string arc, double degrees)
   public ConstrainedSketch Symmetric(string id, string first, string second, string about)
   public ConstrainedSketch Tangent(string id, string first, string second)
+  public ConstrainedSketch Translated(string id, string copy, string original, string step, int k)
   public ConstrainedSketch Vertical(string id, string first, string second)
   public ConstrainedSketch Vertical(string id, string line)
   public ConstrainedSketch VerticalDistance(string id, string first, string second)
@@ -85,6 +88,7 @@ public static class Kerf.Sketching.SketchCodes
   public static DiagnosticCode Flipped { get; }
   public static DiagnosticCode LineShrunk { get; }
   public static DiagnosticCode NotConverged { get; }
+  public static DiagnosticCode OtherAnswerNear { get; }
   public static DiagnosticCode ProjectionDegenerate { get; }
   public static DiagnosticCode Redundant { get; }
   public static DiagnosticCode SideChosen { get; }
@@ -94,10 +98,13 @@ public sealed record Kerf.Sketching.SketchConstraint : IEquatable<SketchConstrai
   public ImmutableArray<string> References { get; }
   public SketchConstraintKind Kind { get; }
   public SketchEntity? Anchor { get; }
+  public SketchOffsetEnds Ends { get; }
   public bool IsDimension { get; }
   public bool IsDriven { get; }
+  public bool IsImage { get; }
   public bool WithinEnds { get; }
   public double? Value { get; }
+  public int Multiplier { get; }
   public string Id { get; }
   public bool Equals(SketchConstraint? other)
   public override int GetHashCode()
@@ -125,6 +132,9 @@ public enum Kerf.Sketching.SketchConstraintKind
   Sweep = 20
   MajorRadius = 21
   MinorRadius = 22
+  Translated = 23
+  Rotated = 24
+  Offset = 25
 public sealed record Kerf.Sketching.SketchDrag : IEquatable<SketchDrag>
   public SketchDrag(string Point, Point2D Target)
   public Point2D Target { get; init; }
@@ -160,6 +170,11 @@ public sealed record Kerf.Sketching.SketchMeasure : IEquatable<SketchMeasure>
   public SketchMeasure(string Id, double Value)
   public double Value { get; init; }
   public string Id { get; init; }
+public enum Kerf.Sketching.SketchOffsetEnds
+  Moved = 0
+  StartMeets = 1
+  EndMeets = 2
+  BothMeet = 3
 public sealed record Kerf.Sketching.SketchPoint : SketchEntity, IEquatable<SketchEntity>, IEquatable<SketchPoint>
   public Point2D Position { get; }
 public sealed record Kerf.Sketching.SketchResidual : IEquatable<SketchResidual>
@@ -189,6 +204,7 @@ public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveO
   public SketchSolveOptions()
   public ImmutableArray<SketchDrag> Drag { get; init; }
   public bool Diagnose { get; init; }
+  public double OtherAnswerWithin { get; init; }
 public sealed record Kerf.Sketching.SketchSpline : SketchEntity, IEquatable<SketchEntity>, IEquatable<SketchSpline>
   public ImmutableArray<Point2D> ControlPoints { get; }
   public ImmutableArray<double> Knots { get; }
@@ -203,6 +219,7 @@ public static class Kerf.Sketching.SketchValues
   public const string Apart = "apart"
   public const string DrawnLength = "drawn-length"
   public const string Equations = "equations"
+  public const string Found = "found"
   public const string Length = "length"
   public const string RedundantEquations = "redundant-equations"
   public const string Residual = "residual"

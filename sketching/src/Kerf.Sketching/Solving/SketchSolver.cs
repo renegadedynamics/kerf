@@ -26,11 +26,11 @@ internal static partial class SketchSolver
     /// </summary>
     internal const double RankTolerance = 1e-10;
 
-    public static Result<SketchSolution> Solve(ConstrainedSketch sketch, DiagnosticsDepth depth = DiagnosticsDepth.Full)
+    public static Result<SketchSolution> Solve(ConstrainedSketch sketch, DiagnosticsDepth depth = DiagnosticsDepth.Full, double otherAnswerWithin = 0)
     {
         var system = new SketchSystem(sketch);
         var outcome = Run(system, system.Start);
-        return Assemble(system, outcome, depth);
+        return Assemble(system, outcome, depth, otherAnswerWithin);
     }
 
     /// <summary>
@@ -523,7 +523,7 @@ internal static partial class SketchSolver
 
     // ---- The result ----
 
-    private static Result<SketchSolution> Assemble(SketchSystem system, Outcome outcome, DiagnosticsDepth depth)
+    private static Result<SketchSolution> Assemble(SketchSystem system, Outcome outcome, DiagnosticsDepth depth, double otherAnswerWithin = 0)
     {
         outcome = Pinned(system, outcome);
 
@@ -560,7 +560,7 @@ internal static partial class SketchSolver
         }
 
         // 17B's diagnostics (sketching/docs/diagnostics.md): freedom, redundancy and flips; a conflict named on failure
-        var diagnosis = SketchDiagnostics.Analyse(system, outcome, solved, Diagnose(system, outcome, largest, solved), depth);
+        var diagnosis = SketchDiagnostics.Analyse(system, outcome, solved, Diagnose(system, outcome, largest, solved), depth, otherAnswerWithin);
         var error = diagnosis.Error;
         // A side the solve chose, and a line it shrank to meet an angle, are said only where the solve diagnoses, as every
         // warning but a projection's is (SketchSolveOptions.Diagnose)

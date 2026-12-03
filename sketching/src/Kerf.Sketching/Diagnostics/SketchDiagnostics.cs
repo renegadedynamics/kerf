@@ -36,7 +36,8 @@ internal static class SketchDiagnostics
 
     private static bool Searches(Diagnostic issue) => issue.Code == SketchCodes.NotConverged || issue.Code == SketchCodes.Degenerate;
 
-    public static Diagnosis Analyse(SketchSystem system, SketchSolver.Outcome outcome, ConstrainedSketch solved, Diagnostic? issue, DiagnosticsDepth depth)
+    public static Diagnosis Analyse(SketchSystem system, SketchSolver.Outcome outcome, ConstrainedSketch solved, Diagnostic? issue, DiagnosticsDepth depth,
+                                    double otherAnswerWithin = 0)
     {
         if (depth == DiagnosticsDepth.None)
             return new Diagnosis(issue, [], -1, []);
@@ -58,6 +59,9 @@ internal static class SketchDiagnostics
         var flipped = Flips(system.Sketch, solved);
         if (flipped is not null)
             warnings.Add(flipped);
+        // Another answer within the distance asked (Swarf's request 24), only where asked
+        if (otherAnswerWithin > 0 && OtherAnswers.Check(context, outcome.X, otherAnswerWithin, warnings) is { } near)
+            warnings.Add(near);
         return new Diagnosis(null, warnings.ToImmutable(), freedom.DegreesOfFreedom, freedom.Free);
     }
 
@@ -405,6 +409,16 @@ internal static class SketchDiagnostics
     /// </summary>
     private static double NearBound(Context context, double[] x)
     {
+        double rho = ShortestLength(context, x);
+        return double.IsPositiveInfinity(rho) ? 0 : Math.Min(NearCap, Math.Sqrt(32 * ConstrainedSketch.Tolerance / rho));
+    }
+
+    /// <summary>
+    /// The shortest length the rows measure or divide by at <paramref name="x"/> (more than the tolerance), the scale over
+    /// which their curvature may change; infinity if none.
+    /// </summary>
+    internal static double ShortestLength(Context context, double[] x)
+    {
         double rho = double.PositiveInfinity;
         foreach (var row in context.System.Rows)
         {
@@ -413,7 +427,7 @@ internal static class SketchDiagnostics
             Shortest(row.T3, x, ref rho);
         }
 
-        return double.IsPositiveInfinity(rho) ? 0 : Math.Min(NearCap, Math.Sqrt(32 * ConstrainedSketch.Tolerance / rho));
+        return rho;
 
         static void Shortest(in Term t, double[] x, ref double rho)
         {

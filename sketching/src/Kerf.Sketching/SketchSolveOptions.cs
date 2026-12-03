@@ -35,4 +35,15 @@ public sealed record SketchSolveOptions
     /// when the drag ends to have them again (sketching/docs/dragging.md).
     /// </summary>
     public bool Diagnose { get; init; } = true;
+
+    /// <summary>
+    /// A distance, in millimetres, within which another answer of the sketch is warned of (Swarf's request 24): where the
+    /// solve can't rule out a second solution of the sketch's equations within it (the distance between the two answers'
+    /// coordinates), a success carries <c>sketching.other-answer-near</c>, with how far the other answer is where that can be
+    /// estimated, or says it can't be judged. Judged to second order, from the equations' curvature at the solution
+    /// (sketching/docs/diagnostics.md, "Another answer near"); it costs a factorisation the size of the diagnostics' own,
+    /// and on a warning a little more. 0, the default, checks nothing: nothing is then said of other answers but
+    /// <c>sketching.ambiguous</c>, at the tolerance. Ignored where <see cref="Diagnose"/> is false and on a failure.
+    /// </summary>
+    public double OtherAnswerWithin { get; init; }
 }
