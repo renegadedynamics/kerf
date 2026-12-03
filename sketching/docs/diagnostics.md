@@ -371,12 +371,13 @@ answer within d. **With the option off (0, the default), nothing is said about o
   answer), every variable a row holds alone (a fix, a dimensioned radius) taken out as a constant. L bounds how fast J
   can change anywhere within d of the solution: each row's Hessian is bounded over that whole ball, term by term (below),
   and L = √(max over variables of Σ Bᵢ² over the rows reading it), so ‖J(y) − J(x)‖ ≤ L·|y − x| for every y within d.
-  - The answer is met only within the tolerance, so the exact answer x* is placed first: the variables held set exactly
-    (x'), and by Kantorovich's theorem from x' (its form for a Jacobian of full row rank where there are freedoms) the
-    rest within ε = 2|r(x')|/s₀ of it, valid where L·|r(x')| ≤ ½s₀², s₀ = c·L(d)·d. So x* is within δ₀ = |x' − x| + ε
-    of x; L is taken over the ball of radius d + δ₀.
+  - The answer is met only within the tolerance, so the exact answer x* is placed first. The variables held are set
+    exactly where their rows hold them (x'), and everything (J, the residual, the bounds over the ball) is worked out at
+    x', the free variables' bounds covering every step from there. By Kantorovich's theorem from x' (its form for a
+    Jacobian of full row rank where there are freedoms) x* is within δ₀ = ε = 2|r(x')|/s₀ of x', valid where
+    L·|r(x')| ≤ ½s₀², s₀ = c·L(d)·d; L is taken over the ball of radius d + δ₀ about x'.
   - With no freedoms (c = ½): if every singular value of J is more than L·(d/2 + δ₀), the mean of J along the segment
-    from x* to any point within d differs from J(x) by less than that, so stays invertible, and r(y) = J̄·(y − x*) ≠ 0:
+    from x* to any point within d differs from J(x') by less than that, so stays invertible, and r(y) = J̄·(y − x*) ≠ 0:
     no other answer within d.
   - With freedoms (c = 3/2): if every one is more than L·(3d/2 + δ₀), no other sheet of answers comes within d. At the
     point y of another sheet nearest x*, δ = x* − y is normal to the sheet, so in the rows of J(y);

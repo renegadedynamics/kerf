@@ -34,7 +34,7 @@ internal static class OtherAnswers
     {
         var system = context.System;
         int n = system.VariableCount;
-        var (_, jacobian) = context.Evaluate(x);
+        var (_, jacobian) = context.Evaluate(x);   // at the answer met, for which rows are accepted; then at x' below
 
         // The rows accepted, as the degrees of freedom take them
         var basis = new RowBasis(n, context.RankTolerance);
@@ -75,6 +75,21 @@ internal static class OtherAnswers
         }
 
         bool freedoms = free > a;
+        // The answer is met only within the tolerance. The exact one has the variables held exactly where their rows hold
+        // them: x' is the answer met with those set so, and everything from here is worked out at x' (J, the residual, the
+        // bounds over the ball), so that by Kantorovich's theorem from x' the exact answer is within ε of it
+        var snapped = (double[])x.Clone();
+        foreach (int i in pins)
+            snapped[system.Rows[i].T1.I0] = -system.Rows[i].Constant / system.Rows[i].T1.D0;
+        x = snapped;
+        jacobian = context.Evaluate(x).J;
+        double residual = 0;
+        foreach (int i in kept)
+        {
+            double r = Equations.Evaluate(system.Rows[i], x, []);
+            residual += r * r;
+        }
+
         var variables = new int[a][];
         var values = new double[a][];
         for (int k = 0; k < a; k++)
@@ -85,21 +100,6 @@ internal static class OtherAnswers
             int[] keep = [.. Enumerable.Range(0, all.Length).Where(t => !pinned[all[t]])];
             variables[k] = [.. keep.Select(t => all[t])];
             values[k] = [.. keep.Select(t => row[t])];
-        }
-
-        // The answer is met only within the tolerance. The exact one has the variables held exactly where their rows hold
-        // them (x'), and, by Kantorovich's theorem from x', the rest within ε of x': so within δ₀ = |x' − x| + ε of x
-        var snapped = (double[])x.Clone();
-        foreach (int i in pins)
-            snapped[system.Rows[i].T1.I0] = -system.Rows[i].Constant / system.Rows[i].T1.D0;
-
-        double pinShift = 0, residual = 0;
-        for (int j = 0; j < n; j++)
-            pinShift += (snapped[j] - x[j]) * (snapped[j] - x[j]);
-        foreach (int i in kept)
-        {
-            double r = Equations.Evaluate(system.Rows[i], snapped, []);
-            residual += r * r;
         }
 
         // How fast J can change within a radius of x: every row's Hessian bounded over that ball
@@ -129,7 +129,7 @@ internal static class OtherAnswers
             return Math.Sqrt(most);
         }
 
-        double s = Threshold(Lipschitz, within, Math.Sqrt(pinShift), Math.Sqrt(residual), freedoms);
+        double s = Threshold(Lipschitz, within, Math.Sqrt(residual), freedoms);
         if (why is not null)
             return CantJudge(within, [owner], why);
 
@@ -219,22 +219,22 @@ internal static class OtherAnswers
 
     /// <summary>
     /// The least singular value of J that proves no other answer within <paramref name="within"/> (d) of the exact answer;
-    /// NaN where nothing can be proved. <paramref name="lipschitz"/> gives L over the ball of a radius about the answer met,
-    /// x; the exact answer lies within δ₀ = <paramref name="pinShift"/> + ε of x, ε = 2|r'|/s₀ by Kantorovich's theorem
-    /// from x' (the held variables exact, <paramref name="residual"/> |r'| there; with freedoms, its form for a Jacobian of
-    /// full row rank), valid as h = L·|r'|/s₀² ≤ ½, s₀ = c·L(d)·d being at most the final s less L·|x' − x|.
+    /// NaN where nothing can be proved. Everything is about x', the answer met with its held variables exact:
+    /// <paramref name="lipschitz"/> gives L over the ball of a radius about x', and the exact answer lies within δ₀ = ε of
+    /// x', ε = 2|r(x')|/s₀ by Kantorovich's theorem from x' (with freedoms, its form for a Jacobian of full row rank),
+    /// valid as h = L·|r(x')|/s₀² ≤ ½, s₀ = c·L(d)·d being at most the final s, which is the least singular value at x'.
     /// <list type="bullet">
     /// <item>No freedoms, c = ½: any other answer y within d of the exact answer x* has r(y) − r(x*) = J̄·(y − x*), J̄
-    /// the mean of J along the segment, every point of which is within δ₀ + t·d of x, so ‖J̄ − J(x)‖ ≤ L·(δ₀ + d/2):
+    /// the mean of J along the segment, every point of which is within δ₀ + t·d of x', so ‖J̄ − J(x')‖ ≤ L·(δ₀ + d/2):
     /// σ > L·(d/2 + δ₀) makes J̄ invertible, and y = x*.</item>
     /// <item>Freedoms, c = 3/2: take y the point of another sheet of answers nearest x*, within d. Then δ = x* − y is
     /// normal to that sheet at y, in the rows of J(y); r(x*) − r(y) = J(y)·δ + R with |R| ≤ ½L|δ|², and
-    /// |J(y)·δ| ≥ (σ − L·|y − x|)·|δ| ≥ (σ − L·(d + δ₀))·|δ| (Weyl). σ > L·(3d/2 + δ₀) makes that more than |R|: no other
+    /// |J(y)·δ| ≥ (σ − L·|y − x'|)·|δ| ≥ (σ − L·(d + δ₀))·|δ| (Weyl). σ > L·(3d/2 + δ₀) makes that more than |R|: no other
     /// sheet within d.</item>
     /// </list>
     /// L is over the ball of radius d + δ₀, which holds every point used.
     /// </summary>
-    internal static double Threshold(Func<double, double> lipschitz, double within, double pinShift, double residual, bool freedoms)
+    internal static double Threshold(Func<double, double> lipschitz, double within, double residual, bool freedoms)
     {
         double c = freedoms ? 1.5 : 0.5;
         double near = lipschitz(within);
@@ -244,7 +244,7 @@ internal static class OtherAnswers
         if (first == 0)
             return 0;   // linear over the ball: J is J(x) everywhere, and one singular value over 0 proves it
         double epsilon = 2 * residual / first;
-        double reach = pinShift + epsilon;
+        double reach = epsilon;
         double far = lipschitz(within + reach);
         if (double.IsNaN(far) || !(far * residual <= 0.5 * first * first))
             return double.NaN;

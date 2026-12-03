@@ -173,23 +173,54 @@ public class OtherAnswerTests
     {
         // L over a radius R as a distance row 5 from its fixed end has it, 1/(5 − R); asked about 0.01, no freedoms
         static double L(double radius) => 1 / (5 - radius);
-        double exact = OtherAnswers.Threshold(L, 0.01, 0, 0, false);
+        double exact = OtherAnswers.Threshold(L, 0.01, 0, false);
         Near(0.5 * 0.01 / 4.99, exact, 1e-15);
 
         // A residual of 10⁻⁷ mm puts the exact answer up to ε = 2·10⁻⁷/0.001002 ≈ 0.0002 away: the threshold rises by
         // about L·ε, so a least singular value of 0.00103 proves nothing more
-        double met = OtherAnswers.Threshold(L, 0.01, 0, 1e-7, false);
+        double met = OtherAnswers.Threshold(L, 0.01, 1e-7, false);
         Assert.True(met > 0.00103 && exact < 0.00103, $"{met:R} and {exact:R}");
 
         // Exactly L over the ball of radius d + ε, times d/2 + ε: the ball grows with ε as well as the threshold
         double epsilon = 2e-7 / exact;
         Near(L(0.01 + epsilon) * (0.005 + epsilon), met, 1e-18);
 
-        // Held variables met within the tolerance move it too; with freedoms it is three times as strict; and where the
+        // With freedoms it is three times as strict; and where the
         // residual is too large for Kantorovich's theorem to place the exact answer, nothing is proved
-        Assert.True(OtherAnswers.Threshold(L, 0.01, 1e-4, 0, false) > exact + 0.9 * 1e-4 / 4.99);
-        Near(3 * exact, OtherAnswers.Threshold(L, 0.01, 0, 0, true), 1e-15);
-        Assert.True(double.IsNaN(OtherAnswers.Threshold(L, 0.01, 0, 1e-3, false)));
+        Near(3 * exact, OtherAnswers.Threshold(L, 0.01, 0, true), 1e-15);
+        Assert.True(double.IsNaN(OtherAnswers.Threshold(L, 0.01, 1e-3, false)));
+    }
+
+    // The hole of the request on an edge moved 10 along x, solved, and its system and diagnostics' context: the answer met,
+    // for Check to be given as it is or off by a known amount
+    private static (SketchDiagnostics.Context Context, double[] X, Solving.SketchSystem System) Met(double fromStart)
+    {
+        var sketch = new ConstrainedSketch().Line("edge", new(10, 0), new(70, 0)).Fix("fe", "edge")
+            .Circle("hole", new(10.5, 5.2), 3).Radius("r", "hole", 3)
+            .Distance("d1", "hole.center", "edge.start", fromStart).Distance("d2", "hole.center", "edge", 5);
+        var system = new Solving.SketchSystem(Solved(sketch).Sketch);
+        return (new SketchDiagnostics.Context(system), (double[])system.Start.Clone(), system);
+    }
+
+    [Fact]
+    public void Check_places_the_exact_answer_from_the_answer_met()
+    {
+        // 5.00001 from the start: least singular value 0.0014142. Asked about 0.01403, the threshold with the answer exact is
+        // 0.0014069, half a per cent under it: silent
+        var (context, x, system) = Met(5.00001);
+        Assert.Null(OtherAnswers.Check(context, x, 0.01403, []));
+
+        // The hole's centre 6·10⁻⁸ mm up, within the tolerance: the residual, about 8.5·10⁻⁸, puts the exact answer up to
+        // ε ≈ 1.2·10⁻⁴ away, which raises the threshold past it: nothing is proved
+        var off = (double[])x.Clone();
+        off[system.Offset("hole") + 1] += 6e-8;
+        Assert.NotNull(OtherAnswers.Check(context, off, 0.01403, []));
+
+        // The edge's fixed start 6·10⁻⁸ up instead: a held variable, set back where its fix holds it (−Constant/D0, its
+        // anchor) before anything is worked out, so nothing changes
+        var held = (double[])x.Clone();
+        held[system.Offset("edge") + 1] += 6e-8;
+        Assert.Null(OtherAnswers.Check(context, held, 0.01403, []));
     }
 
     [Fact]
