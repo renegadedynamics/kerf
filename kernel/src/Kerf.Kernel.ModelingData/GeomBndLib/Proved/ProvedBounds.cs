@@ -323,7 +323,7 @@ internal static class ProvedBounds
     }
 
     /// <summary>
-    /// The query's budget by default: a few hundred pieces shared equally by its sides, a tenth of a box's, and on an offset, whose
+    /// The query's budget by default, for each side asked: a few hundred pieces, a tenth of a box's, and on an offset, whose
     /// pieces each bound their normals, a few dozen. It decides the sides of a face's box, and a side undecided is left uncut,
     /// larger, never short; a full search for each side cost the sweep's faces up to 400 times their box (an offset of a
     /// rational Bézier patch, 21 s).
@@ -357,7 +357,13 @@ internal static class ProvedBounds
         {
             return proved;
         }
-        var context = new SearchContext(3, WholeRegion.Instance, budget, offset);
+        // Each side asked has the whole budget, counted by the pieces it asks for, made or already made by a side before it,
+        // and the pieces made over all of them may reach the sides' budgets together: so no side can spend another's, and
+        // what a side proves doesn't hang on the order they're asked in. (Round 1 split one budget among the sides, which
+        // left an offset's side 8 pieces and its box up to 0.70 looser than a budget of its own proves)
+        int asked = bounds.Count(b => !double.IsNaN(b) && !double.IsInfinity(b));
+        int share = budget.MaxPieces;
+        var context = new SearchContext(3, WholeRegion.Instance, budget with { MaxPieces = budget.MaxPieces * Math.Max(1, asked) }, offset);
         var roots = new List<PatchPiece>();
         var items = new List<SearchItem>();
         if (!Roots(pieces, uShifts, vShifts, uCreases, vCreases, evaluate, u1, u2, v1, v2, offset, budget, sides: false, context, roots, items,
@@ -366,10 +372,6 @@ internal static class ProvedBounds
             return proved;
         }
         double grow = allowance + 4 * Unit * scale;
-        // Each side asked has an equal share of the budget, counted by the pieces it asks for, made or already made by a
-        // side before it: so no side can spend another's, and what a side proves doesn't hang on the order they're asked in
-        int asked = bounds.Count(b => !double.IsNaN(b) && !double.IsInfinity(b));
-        int share = asked == 0 ? 0 : budget.MaxPieces / asked;
         // The pieces' corners inside the range: where creases cross, or a crease's function kinks at a knot across it, an
         // extreme may sit at a corner though every piece and crease row about it is one-signed. Each corner is a point of the
         // surface (the patch's corner coefficient), so it is bounded by its own value; a corner whose offset normal isn't
