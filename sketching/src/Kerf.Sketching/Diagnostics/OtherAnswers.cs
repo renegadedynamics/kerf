@@ -9,17 +9,18 @@ namespace Kerf.Sketching.Diagnostics;
 /// is that between their vectors of coordinates (a point's parameter on a spline taken in millimetres by the spline's
 /// speed there), the solver's own measure of "nearest". Judged to second order, with the curvature at the solution:
 /// <list type="bullet">
-/// <item>J the Jacobian of the rows accepted (a redundant row adds no answer), σ its least singular value, and L a bound on
-/// how fast J changes, √(max over variables of Σ‖Hᵢ‖²_F over the rows reading it): with no freedoms, no other answer lies
-/// within d when σ &gt; L·d/2 (J averaged along the way to it stays invertible); with freedoms, the answers within d form
-/// one sheet when σ &gt; √2·L·d.</item>
-/// <item>σ isn't estimated (an estimate is an upper bound, which errs towards "far"): the Cholesky factor of J·Jᵀ − s²I
-/// exists exactly when every singular value is more than s (<see cref="GramFactor"/>).</item>
+/// <item>J the Jacobian of the rows accepted (a redundant row adds no answer; a variable a row holds alone is a constant),
+/// and L a bound on how fast J changes, √(max over variables of Σ‖Hᵢ‖²_F over the rows reading it): with no singular value
+/// under s = L·d/2 (√2·L·d with freedoms), none lies within d.</item>
+/// <item>The singular values under s are counted, never estimated (an estimate is an upper bound, which errs towards
+/// "far"), by the negative pivots of an LDLᵀ of J·Jᵀ − s²I (<see cref="GramFactor"/>). Where there are a few, their
+/// directions are found and the equations' curvature along them, G, weighed: none lies within d while the least singular
+/// value, bounded from below, is more than ½·G·d plus the strong directions' third-order feedback.</item>
 /// <item>Where d is more than a quarter of the shortest length the rows measure or divide by, the curvature at the solution
 /// says too little of the curvature within d, and it can't be judged: said so.</item>
 /// </list>
-/// Where it can't say "none", it finds the weakest combination of the rows (inverse iteration), the direction it is weak in,
-/// and along it the second root, 2σ/|q| away; with no freedoms, it solves from there to find that answer.
+/// Where it isn't ruled out, the second root along the weakest direction is 2σ/|q| away; with one weak direction and no
+/// freedoms, it solves from there to find that answer.
 /// </summary>
 internal static class OtherAnswers
 {

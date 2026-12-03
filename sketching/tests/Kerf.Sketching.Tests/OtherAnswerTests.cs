@@ -72,6 +72,21 @@ public class OtherAnswerTests
     }
 
     [Fact]
+    public void A_hair_off_touching_is_left_to_the_ambiguous_warning()
+    {
+        // 17F's triangle of sides 10, 5 and 5.0000001, its third corner a hair off flat: the two answers (up and down)
+        // are about 0.002 mm apart, which 17F already warns of; not said twice
+        var sketch = new ConstrainedSketch()
+            .Line("ab", new(0, 0), new(10, 0)).Line("bc", new(10, 0), new(5, 0.7)).Line("ca", new(5, 0.7), new(0, 0))
+            .Coincident("k1", "ab.end", "bc.start").Coincident("k2", "bc.end", "ca.start").Coincident("k3", "ca.end", "ab.start")
+            .Fix("o", "ab").Length("lb", "bc", 5).Length("lc", "ca", 5.0000001);
+        var result = Solve(sketch, 0.01);
+        Assert.True(result.IsSuccess);
+        Assert.Contains(result.Value.Issues, i => i.Code == SketchCodes.Ambiguous);
+        Assert.DoesNotContain(result.Value.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+    }
+
+    [Fact]
     public void Linear_equations_have_one_answer_and_say_nothing()
     {
         // A rectangle of fixed sides: every row linear in what moves

@@ -23,4 +23,6 @@
   found by solving from where a second-order estimate puts it, or the estimate) and `found` (`SketchValues.Found`, new).
   Judged to second order from the equations' curvature at the solution; where the sketch's lengths are under four
   times the distance it says the question can't be judged. 0, the default, checks nothing: nothing is then said of other
-  answers but `sketching.ambiguous`, at the tolerance. It costs a factorisation the size of the diagnostics' own.
+  answers but `sketching.ambiguous`, at the tolerance. Its cost is a few factorisations the size of the
+  diagnostics' own: little on small sketches, up to about twenty times the solve on a 200-entity profile
+  (sketching/docs/diagnostics.md, "Another answer near").

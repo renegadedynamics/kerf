@@ -373,29 +373,44 @@ answer within d. **With the option off (0, the default), nothing is said about o
   variables of Σ‖Hᵢ‖²_F over the rows reading it), how fast J can change, from the rows' Hessians at the solution. With
   no freedoms, no other answer lies within d when σ > L·d/2 (J averaged along the way to one stays invertible); with
   freedoms, the answers within d are one sheet when σ > √2·L·d.
-- **σ isn't estimated.** An estimate by iteration is an upper bound, which errs towards "far". The Cholesky factor of
-  J·Jᵀ − s²I (in the rows' minimum-degree order) exists exactly when every singular value is more than s: so "none
-  within d" is said only where it holds, to second order.
+- **σ isn't estimated.** An estimate by iteration is an upper bound, which errs towards "far". The LDLᵀ factor of
+  J·Jᵀ − s²I (in the rows' minimum-degree order, no pivoting) counts the singular values under s by its negative pivots
+  (Sylvester's law of inertia): none, and "none within d" holds, to second order. A pivot too near zero to read its sign
+  rules nothing out.
+- **The weak directions.** A long flexible chain or profile has singular values under s though nothing else is near: its
+  weak directions barely bend the equations. So where the count is 1 to 64, those weak directions are found (block
+  inverse iteration on J·Jᵀ, six steps, then Rayleigh–Ritz), every other singular value is certified more than τ ≥ s by
+  a second count, the least from below by a factor that exists (J·Jᵀ − (0.9σ̂)²I, else 0.5, else 0.25), and G, the size
+  of the curvature over the weak directions (√ of Σ over rows and pairs of (wᵢᵀHₖwⱼ)²), is worked out. Along them the
+  equations are J·δ + ½H[δ, δ], and the strong directions' answer to the curvature feeds back at most L·G·|δ|³/(2τ): no
+  other answer within d while σ_low > ½·G·d + L·G·d²/(2τ) (2√2 times that with freedoms). More than 64 weak, and nothing
+  is ruled out.
 - **Where it can't be judged:** if d is more than a quarter of the shortest length the rows measure or divide by, the
   curvature at the solution says too little of the curvature within d; the warning says it can't be judged, with no
   estimate. So does a point on a spline where the spline doesn't move along its parameter.
-- **Where the test fails**, inverse iteration on J·Jᵀ (eight steps from fixed weights) gives the weakest combination of
-  rows a, and the direction they are weak in, w = Jᵀa/σ; along w the combination is σ·t + ½q·t², q = Σ aᵢ·wᵀHᵢw, whose
-  other root is 2σ/|q| away. With no freedoms the solve is run from there, and if it reaches an answer, the distance is
-  measured (`found` 1). Where q is about 0 (lines crossing at a hair's angle) there's no estimate: another answer can't
-  be ruled out, and the equations are nearly dependent. The warning names the rows' constraints (weights within a tenth
-  of the largest), then the entities w moves:
+- **Where it isn't ruled out**, along the weakest direction w (the weakest combination of rows a, w = Jᵀa/σ) the
+  combination is σ·t + ½q·t², q = Σ aₖ·wᵀHₖw, whose other root is 2σ/|q| away. With one weak direction and no freedoms the
+  solve is run from there, and if it reaches an answer, the distance is measured (`found` 1). With several weak
+  directions, or q about 0 (lines crossing at a hair's angle), there's no estimate: another answer can't be ruled out,
+  and the equations are nearly dependent. The warning names the weakest combination's constraints (weights within a
+  tenth of the largest), then the entities w moves:
 
   > Another answer of the sketch lies 0.006325 mm from this one (found by solving from there), within the 0.01 mm asked:
   > 'd1' and 'd2' only just tell them apart, so a small change could give the other. Move them further apart, or
   > dimension the position directly.
 
-- **How sharp:** on the request's case (a point on a circle of radius R and a line, answers 2a apart) σ = a/(R√2) and
-  L = 1/R, so the test warns when the answers are less than √2·d apart: conservative by that factor, never the other way.
-  It isn't given where `sketching.ambiguous` already names the same constraints.
-- **Cost:** one sparse factorisation the size of the diagnostics' basis, and on a warning a second, eight solves with it
-  and one solve of the sketch. Measured in the hand-back of request 24 (OtherAnswerTests; the figures in the changelog
-  fragment's pull request).
+- **How sharp:** on the request's case (a point on a circle of radius R and a line, answers 2a apart) the least singular
+  value is a/(R√2) and the curvature 1/R, so the test warns when the answers are less than about 1.6·d apart
+  (conservative by that factor, never the other way): at 0.01 mm, 5.000001 mm from the edge's start (0.0063 apart) is
+  warned and 5.00001 (0.02 apart) isn't. It isn't given where `sketching.ambiguous` already names the same constraints.
+  Swarf's timing sketches (chains, grids and profiles of 10 to 200 entities) and the classic sketches give none at 0.01 mm.
+- **Cost**, measured 3 December 2026 on the owner's laptop (Apple silicon, .NET 10, Release, a warm solve of the solved
+  sketch, medians of 15 interleaved with the option off, **on a loaded machine**; the bytes are exact): the request's
+  hole 0.018 → 0.033 ms, 26 → 50 KB (warned: one more solve); the same hole 6 mm away 0.013 → 0.017 ms, 19 → 26 KB;
+  a chain of 200 1.6 → 6.1 ms, 1.7 → 5.9 MB (one weak direction); a grid of 200 3.0 → 3.7 ms, 1.4 → 2.9 MB (none); a
+  profile of 200, every side equal to the first, 2.4 → 53 ms, 2.2 → 17 MB (27 weak directions, and a row every other
+  shares, whose factor is dense). So a drag frame of a few dozen entities can afford it; a large profile's frames
+  roughly twenty times the cost.
 
 ## A side chosen (K4)
 

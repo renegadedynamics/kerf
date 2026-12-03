@@ -278,6 +278,18 @@ public class CopyTests
     }
 
     [Theory]
+    [InlineData(5.0)]
+    [InlineData(-5.0)]
+    public void A_slanted_line_s_offset_moves_along_its_left_normal(double d)
+    {
+        // From (0, 0) to (3, 4): its left normal is (−0.8, 0.6)
+        var solution = Solved(new ConstrainedSketch().Line("l", new(0, 0), new(3, 4)).Fix("f", "l").Line("c", new(-0.8 * d + 0.2, 0.6 * d), new(3 - 0.8 * d, 4 + 0.6 * d - 0.3))
+            .Offset("o", "c", "l", d));
+        At(solution, "c.start", -0.8 * d, 0.6 * d);
+        At(solution, "c.end", 3 - 0.8 * d, 4 + 0.6 * d);
+    }
+
+    [Theory]
     [InlineData(1.5)]
     [InlineData(-2.0)]
     [InlineData(0.0)]
@@ -398,6 +410,48 @@ public class CopyTests
         Assert.Equal(2, solution.DegreesOfFreedom);
         Near(3, SketchEntity.Distance(solution.Position("c.start"), new(0, 0)));
         Near(3, SketchEntity.Distance(solution.Position("c.end"), new(0, 0)));
+    }
+
+    private struct DenseSink(int n) : Solving.IHessianSink
+    {
+        public double[,] H { get; } = new double[n, n];
+
+        public readonly void Add(int a, int b, double value)
+        {
+            H[a, b] += value;
+            if (a != b)
+                H[b, a] += value;
+        }
+    }
+
+    [Theory]
+    [InlineData(1.0, 0.0)]
+    [InlineData(0.0, -1.0)]
+    [InlineData(0.6, 0.8)]
+    public void The_unit_term_s_derivatives_are_its_own(double wx, double wy)
+    {
+        // The offset's new term, c·dot(w, B − A)/|B − A|: its gradient and Hessian against central differences
+        var row = new Solving.Row(0, Solving.Term.Unit(0, 2, 1.7, wx, wy));
+        double[] x = [0.3, -0.4, 2.9, 1.6];
+        var sink = new DenseSink(4);
+        Solving.Equations.AddHessian(row, 1, x, ref sink);
+        const double h = 1e-6;
+        for (int j = 0; j < 4; j++)
+        {
+            var plus = (double[])x.Clone();
+            var minus = (double[])x.Clone();
+            plus[j] += h;
+            minus[j] -= h;
+            var gp = new double[4];
+            var gm = new double[4];
+            Solving.Equations.Evaluate(row, plus, gp);
+            Solving.Equations.Evaluate(row, minus, gm);
+            var g = new double[4];
+            Solving.Equations.Evaluate(row, x, g);
+            Near((Solving.Equations.Evaluate(row, plus, []) - Solving.Equations.Evaluate(row, minus, [])) / (2 * h), g[j], 1e-7);
+            for (int i = 0; i < 4; i++)
+                Near((gp[i] - gm[i]) / (2 * h), sink.H[i, j], 1e-6);
+        }
     }
 
     // ---- Misuse ----
