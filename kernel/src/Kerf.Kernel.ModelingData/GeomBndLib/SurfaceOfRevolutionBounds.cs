@@ -108,27 +108,27 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
             // Propagate curve openness: open directions remain open after revolution.
             if (curveBox.IsOpenXmin)
             {
-                box.OpenXmin();
+                box.Open(BoxSides.XMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenXmax)
             {
-                box.OpenXmax();
+                box.Open(BoxSides.XMax, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenYmin)
             {
-                box.OpenYmin();
+                box.Open(BoxSides.YMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenYmax)
             {
-                box.OpenYmax();
+                box.Open(BoxSides.YMax, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenZmin)
             {
-                box.OpenZmin();
+                box.Open(BoxSides.ZMin, BoxOpening.Unbounded);
             }
             if (curveBox.IsOpenZmax)
             {
-                box.OpenZmax();
+                box.Open(BoxSides.ZMax, BoxOpening.Unbounded);
             }
             box.Enlarge(tol);
             return box;

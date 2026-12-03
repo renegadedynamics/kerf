@@ -64,4 +64,117 @@ public class BoxFallbackTests
         Assert.Empty(face.CheckedBoundingBox(optimal: true).Diagnostics);
         Assert.Empty(face.CheckedBoundingBox().Diagnostics);
     }
+
+    // A face whose surface's grid of points can't be evaluated: a revolution of an offset of a curve with a cusp, whose
+    // normal isn't defined at the cusp (u = 1/2 of the section), which the optimal box's grid meets. The grid evaluator gives
+    // an empty grid there, which the optimal sampler indexed past (OutOfRangeException, a fault the narrow catch let through)
+    private static Face OverTheCusp() =>
+        ValidFaceBoxSweepTests.Make(new RevolutionSurface(new OffsetCurve3D(new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(1, 0, 1), new Point3D(0, 0, 1), new Point3D(1, 0, 0)]),
+                                                                            0.1, new Direction3D(0, 1, 0)),
+                                                          new Axis3D(new Point3D(-5, 0, 0), new Direction3D(0, 0, 1))),
+                                    (0.3, 1.5, 0.25, 0.75), -1, 0);
+
+    [Fact]
+    public void A_grid_that_cant_be_evaluated_falls_back_to_the_loose_box_and_is_said()
+    {
+        Face face = OverTheCusp();
+        Result<BoundingBox> optimal = face.CheckedBoundingBox(optimal: true);
+        Diagnostic warning = Assert.Single(optimal.Diagnostics);
+        Assert.Equal(MeasureOperations.BoxFallback, warning.Code);
+        Assert.Contains("may be larger than the shape", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(face.BoundingBox(), optimal.Value);
+    }
+
+    // A surface the loose box can only sample (a kind the bounds don't know), which can't be evaluated over a disc in the
+    // middle of its range: the sampler meets it, and the face has no box at all
+    private sealed class HoledSurface : Surface
+    {
+        private static bool InHole(double u, double v) => (u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5) < 0.15 * 0.15;
+
+        protected internal override void Transform(in Transform3D T) => throw new NotSupportedException();
+
+        public override Geometry3D Copy() => new HoledSurface();
+
+        protected internal override void UReverse() => throw new NotSupportedException();
+
+        protected internal override void VReverse() => throw new NotSupportedException();
+
+        public override double UReversedParameter(double U) => 1 - U;
+
+        public override double VReversedParameter(double V) => 1 - V;
+
+        internal override void ParameterBounds(out double U1, out double U2, out double V1, out double V2) => (U1, U2, V1, V2) = (0, 1, 0, 1);
+
+        public override bool IsUClosed => false;
+
+        public override bool IsVClosed => false;
+
+        public override bool IsUPeriodic => false;
+
+        public override bool IsVPeriodic => false;
+
+        public override Curve3D UIso(double U) => throw new NotSupportedException();
+
+        public override Curve3D VIso(double V) => throw new NotSupportedException();
+
+        public override Continuity Continuity => Continuity.CN;
+
+        internal override bool IsCNu(int N) => true;
+
+        internal override bool IsCNv(int N) => true;
+
+        internal override Point3D EvalD0(double U, double V) =>
+            InHole(U, V) ? throw new Kerf.Engine.Geometry.Objects.UndefinedValue3DException("HoledSurface") : new Point3D(U, V, 0.2 * U * V);
+
+        internal override ResD1 EvalD1(double U, double V) =>
+            new() { Point = EvalD0(U, V), D1U = new Vector3D(1, 0, 0.2 * V), D1V = new Vector3D(0, 1, 0.2 * U) };
+
+        internal override ResD2 EvalD2(double U, double V)
+        {
+            ResD1 a = EvalD1(U, V);
+            return new() { Point = a.Point, D1U = a.D1U, D1V = a.D1V, D2U = new Vector3D(0, 0, 0), D2V = new Vector3D(0, 0, 0), D2UV = new Vector3D(0, 0, 0.2) };
+        }
+
+        internal override ResD3 EvalD3(double U, double V)
+        {
+            ResD2 a = EvalD2(U, V);
+            var z = new Vector3D(0, 0, 0);
+            return new() { Point = a.Point, D1U = a.D1U, D1V = a.D1V, D2U = a.D2U, D2V = a.D2V, D2UV = a.D2UV, D3U = z, D3V = z, D3UUV = z, D3UVV = z };
+        }
+
+        internal override Vector3D EvalDN(double U, double V, int Nu, int Nv)
+        {
+            _ = EvalD0(U, V);
+            return (Nu, Nv) switch
+            {
+                (1, 0) => new Vector3D(1, 0, 0.2 * V),
+                (0, 1) => new Vector3D(0, 1, 0.2 * U),
+                (1, 1) => new Vector3D(0, 0, 0.2),
+                _ => new Vector3D(0, 0, 0),
+            };
+        }
+    }
+
+    // The review's case (decision 12701): a hundred faces, one of which has no box. That face is left out of the shape's box,
+    // said, rather than the whole shape's box be the whole space: it holds the other 99, and the warning names one face
+    [Fact]
+    public void A_face_with_no_box_is_left_out_of_its_shapes_box_and_said()
+    {
+        Face good = ValidFaceBoxSweepTests.Make(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
+                                                (0.3, 1.5, -0.5, 0.5), 2, 0.3);
+        var faces = Enumerable.Range(0, 99).Select(k => (Shape)good.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(12 * (k % 10), 12 * (k / 10), 0)))))
+                              .Append(ValidFaceBoxSweepTests.Make(new HoledSurface(), (0.1, 0.9, 0.1, 0.9), -1, 0)).ToList();
+        var hundred = Compound.Create(faces);
+        foreach (bool optimal in new[] { false, true })
+        {
+            Result<BoundingBox> box = hundred.CheckedBoundingBox(optimal);
+            Assert.False(box.Value.IsInfinite, $"optimal {optimal}: the shape's box is the whole space");
+            Diagnostic warning = Assert.Single(box.Diagnostics);
+            Assert.Equal(MeasureOperations.BoxFallback, warning.Code);
+            Assert.StartsWith("The box may not hold the shape: a face left out", warning.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("larger than the shape", warning.Message, StringComparison.Ordinal);
+            Assert.True(warning.TryGetValue("faces", out double count) && count == 1, $"optimal {optimal}: {warning.Message}");
+            Assert.Equal(Compound.Create(faces.Take(99)).BoundingBox(optimal), box.Value);
+        }
+    }
 }

@@ -20,7 +20,9 @@ public static partial class Operations
     /// The bounding boxes of the objects: as rectangular faces (a Sketch) where they are when every object is 2D and flat
     /// along one of the world's axes, otherwise as boxes (a Part), vertices being skipped. No objects give an empty Sketch.
     /// </summary>
-    /// <exception cref="ArgumentException">An object that needs a box has no extent along an axis, as a straight edge has none.</exception>
+    /// <exception cref="ArgumentException">An object that needs a box has no extent along an axis, as a straight edge has none;
+    /// or its box isn't finite (an unbounded face, or one whose box fell back to the whole space, which <c>Bounds()</c> warns
+    /// of with <c>measurement.box-fallback</c>).</exception>
     public static ModelShape BoundingBox(IEnumerable<Shape> objects)
     {
         // Phase 5: in builder mode the objects default to the builder's object and the boxes are combined with mode
@@ -30,6 +32,14 @@ public static partial class Operations
 
         if (objectList.Count > 0 && objectList.All(o => o.IsEmpty))
             return NothingOf(objectList[0].Dim);
+
+        // A box that isn't finite builds no box (decision 12701): a solid 2e100 across would stand for "anywhere" as if it
+        // were a measured extent, and be quietly wrong as a shape, so it fails, saying why
+        foreach (var obj in objectList)
+        {
+            if (!obj.IsEmpty && !obj.TryAs<Vertex>(out _) && !IsFinite(obj.Bounds()))
+                throw new ArgumentException($"A box needs a finite extent, and this {obj.ShapeType}'s box is unbounded: its geometry is infinite, or its box fell back to the whole space where no finite bound could be proved.");
+        }
 
         if (objectList.All(o => o.Dim == 2 && IsFlat(o.Bounds())))
             return new Sketch(objectList.Select(o => (Shape)Face.Make(Wire.MakePolygon(BoundsRectangle(o.Bounds())))).ToList());
@@ -46,6 +56,10 @@ public static partial class Operations
         }
         return new Part(newObjects);
     }
+
+    // Every side finite: an open side reads ±2e100 (Precision::Infinite)
+    private static bool IsFinite(BoundingBox box) =>
+        new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.All(c => double.IsFinite(c) && Math.Abs(c) < 1e99);
 
     private static bool IsFlat(BoundingBox box) =>
         box.Size.X <= Constants.Tolerance || box.Size.Y <= Constants.Tolerance || box.Size.Z <= Constants.Tolerance;

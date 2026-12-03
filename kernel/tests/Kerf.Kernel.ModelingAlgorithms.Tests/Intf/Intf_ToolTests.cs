@@ -182,7 +182,7 @@ public class Intf_ToolTest
         var aTool = new PolygonTool();
 
         Box2d aWhole = new();
-        aWhole.SetWhole();
+        aWhole.Open(BoxSides.Whole, BoxOpening.Unbounded);
         Box2d aResult = new();
         aTool.Lin2dBox(aLin, aWhole, ref aResult);
         Assert.Equal(1, aTool.SegmentCount);

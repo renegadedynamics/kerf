@@ -64,10 +64,10 @@ internal sealed class Parabola2dBounds : Curve2dBounds.ICurve2dEvaluator
             {
                 throw new FailureException("GeomBndLib_Parabola2d::Box - bad parameter");
             }
-            box.OpenXmin();
-            box.OpenYmin();
-            box.OpenXmax();
-            box.OpenYmax();
+            box.Open(BoxSides.XMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMin, BoxOpening.Unbounded);
+            box.Open(BoxSides.XMax, BoxOpening.Unbounded);
+            box.Open(BoxSides.YMax, BoxOpening.Unbounded);
         }
         else
         {

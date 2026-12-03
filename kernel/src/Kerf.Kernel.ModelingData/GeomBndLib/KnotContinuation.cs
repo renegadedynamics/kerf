@@ -240,7 +240,7 @@ internal static class KnotContinuation
                          i => (((BezierCurve2D)basis).Pole(i + 1), ((BezierCurve2D)basis).IsRational ? ((BezierCurve2D)basis).Weight(i + 1) : 1), t1, t2);
         if (ends is null)
         {
-            box.SetWhole();
+            box.Open(BoxSides.Whole, BoxOpening.Fallback("a pcurve continued past its knots through a zero of its weight, whose range no finite box holds"));
             return box;
         }
         foreach (var (_, poles) in ends)

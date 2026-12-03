@@ -74,7 +74,30 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
 
     // Mutators (internal: see docs/translation-rules.md)
 
-    internal void SetWhole() => _flags = WholeMask;
+    /// <summary>
+    /// Opens the sides asked, saying why: the one way a box is opened (<see cref="BoxOpening"/>, decision 12701). A fallback
+    /// is reported as it is made, so a box that is the whole space, or open on a side, where its thing is finite is never silent.
+    /// </summary>
+    internal void Open(BoxSides sides, BoxOpening because)
+    {
+        because.Report();
+        int mask = ((sides & BoxSides.XMin) != 0 ? XminMask : 0) | ((sides & BoxSides.XMax) != 0 ? XmaxMask : 0)
+                   | ((sides & BoxSides.YMin) != 0 ? YminMask : 0) | ((sides & BoxSides.YMax) != 0 ? YmaxMask : 0)
+                   | ((sides & BoxSides.ZMin) != 0 ? ZminMask : 0) | ((sides & BoxSides.ZMax) != 0 ? ZmaxMask : 0);
+        if (sides == BoxSides.Whole)
+        {
+            MadeWhole();
+            return;
+        }
+        Opened(mask);
+    }
+
+    // The sides' bits set (OCCT's Open*: a void box stays void), and the whole space (OCCT's SetWhole): by Open alone, and
+    // where a box carries openness it already has (a join, a transform) or bounds a half-line (a direction), unbounded by
+    // its nature
+    private void Opened(int mask) => _flags |= mask;
+
+    private void MadeWhole() => _flags = WholeMask;
 
     internal void SetVoid()
     {
@@ -150,18 +173,6 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
 
     internal void Enlarge(double tol) => _gap = Max(_gap, Math.Abs(tol));
 
-    internal void OpenXmin() => _flags |= XminMask;
-
-    internal void OpenXmax() => _flags |= XmaxMask;
-
-    internal void OpenYmin() => _flags |= YminMask;
-
-    internal void OpenYmax() => _flags |= YmaxMask;
-
-    internal void OpenZmin() => _flags |= ZminMask;
-
-    internal void OpenZmax() => _flags |= ZmaxMask;
-
     // NCollection_UBTree's bounding-type contract (the tree mutates its own nodes' values through it)
     void ISpatialTreeBox<Box>.Add(in Box other) => Add(other);
 
@@ -185,7 +196,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
         }
         else if (other.IsWhole)
         {
-            SetWhole();
+            MadeWhole();
             return;
         }
 
@@ -193,7 +204,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
         {
             if (other.IsOpenXmin)
             {
-                OpenXmin();
+                Opened(XminMask);
             }
             else if (_xmin > other._xmin)
             {
@@ -205,7 +216,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
         {
             if (other.IsOpenXmax)
             {
-                OpenXmax();
+                Opened(XmaxMask);
             }
             else if (_xmax < other._xmax)
             {
@@ -217,7 +228,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
         {
             if (other.IsOpenYmin)
             {
-                OpenYmin();
+                Opened(YminMask);
             }
             else if (_ymin > other._ymin)
             {
@@ -229,7 +240,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
         {
             if (other.IsOpenYmax)
             {
-                OpenYmax();
+                Opened(YmaxMask);
             }
             else if (_ymax < other._ymax)
             {
@@ -241,7 +252,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
         {
             if (other.IsOpenZmin)
             {
-                OpenZmin();
+                Opened(ZminMask);
             }
             else if (_zmin > other._zmin)
             {
@@ -253,7 +264,7 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
         {
             if (other.IsOpenZmax)
             {
-                OpenZmax();
+                Opened(ZmaxMask);
             }
             else if (_zmax < other._zmax)
             {
@@ -280,29 +291,29 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
 
         if (dx < -RealEpsilon())
         {
-            OpenXmin();
+            Opened(XminMask);
         }
         else if (dx > RealEpsilon())
         {
-            OpenXmax();
+            Opened(XmaxMask);
         }
 
         if (dy < -RealEpsilon())
         {
-            OpenYmin();
+            Opened(YminMask);
         }
         else if (dy > RealEpsilon())
         {
-            OpenYmax();
+            Opened(YmaxMask);
         }
 
         if (dz < -RealEpsilon())
         {
-            OpenZmin();
+            Opened(ZminMask);
         }
         else if (dz > RealEpsilon())
         {
-            OpenZmax();
+            Opened(ZmaxMask);
         }
     }
 
@@ -328,10 +339,10 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
     }
 
     /// <summary>This box made infinite in all directions (its finite bounds are kept, as in OCCT).</summary>
-    public readonly Box WithWhole()
+    public readonly Box WithWhole(BoxOpening because)
     {
         Box copy = this;
-        copy.SetWhole();
+        copy.Open(BoxSides.Whole, because);
         return copy;
     }
 
@@ -368,45 +379,45 @@ internal partial struct Box : IEquatable<Box>, ISpatialTreeBox<Box>
         return copy;
     }
 
-    public readonly Box OpenedXmin()
+    public readonly Box OpenedXmin(BoxOpening because)
     {
         Box copy = this;
-        copy.OpenXmin();
+        copy.Open(BoxSides.XMin, because);
         return copy;
     }
 
-    public readonly Box OpenedXmax()
+    public readonly Box OpenedXmax(BoxOpening because)
     {
         Box copy = this;
-        copy.OpenXmax();
+        copy.Open(BoxSides.XMax, because);
         return copy;
     }
 
-    public readonly Box OpenedYmin()
+    public readonly Box OpenedYmin(BoxOpening because)
     {
         Box copy = this;
-        copy.OpenYmin();
+        copy.Open(BoxSides.YMin, because);
         return copy;
     }
 
-    public readonly Box OpenedYmax()
+    public readonly Box OpenedYmax(BoxOpening because)
     {
         Box copy = this;
-        copy.OpenYmax();
+        copy.Open(BoxSides.YMax, because);
         return copy;
     }
 
-    public readonly Box OpenedZmin()
+    public readonly Box OpenedZmin(BoxOpening because)
     {
         Box copy = this;
-        copy.OpenZmin();
+        copy.Open(BoxSides.ZMin, because);
         return copy;
     }
 
-    public readonly Box OpenedZmax()
+    public readonly Box OpenedZmax(BoxOpening because)
     {
         Box copy = this;
-        copy.OpenZmax();
+        copy.Open(BoxSides.ZMax, because);
         return copy;
     }
 

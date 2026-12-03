@@ -139,7 +139,7 @@ internal sealed class BSplineCurveBounds : CurveBounds.ICurveEvaluator
         Box box = u2 > first && u1 < last ? inside(Math.Max(u1, first), Math.Min(u2, last)) : new Box();
         if (KnotContinuation.CurvePoles(degree, flat, poleCount, pole, u1, u2) is not { } ends)
         {
-            box.SetWhole();
+            box.Open(BoxSides.Whole, BoxOpening.Fallback("a continuation past its knots through a zero of its weight, which no finite box holds"));
             return box;
         }
         // Each end on its knot where its overhang is proved to be rounding the growth holds (decision 12503)

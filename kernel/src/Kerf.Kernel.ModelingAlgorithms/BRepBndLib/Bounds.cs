@@ -61,10 +61,14 @@ internal static partial class Bounds
             {
                 if (gs is not null)
                 {
-                    // Kerf (decision 12701): a box query returns a box. A surface that can't be evaluated where the face's box
-                    // reads it (an offset where its normal isn't defined) is bounded by nothing finite that is proved: this face
-                    // by the whole space, said (BoxFallbacks). Only an undefined value or derivative is caught: any other failure
-                    // is a fault, and throws
+                    // Kerf (decision 12701): each face is bounded alone and joined once bounded. A face whose surface can't be
+                    // evaluated where its box reads it (an offset where its normal isn't defined, a grid of points an offset
+                    // curve's normal breaks) has no box: it is left out, said (BoxFallbacks), rather than the shape's box be the
+                    // whole space, so the shape's box holds its other faces and says it may not hold that one. Only an
+                    // undefined value or derivative is caught: any other failure is a fault, and throws
+                    using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
+                    Box fb = new();
+                    bool leftOut = false;
                     try
                     {
                         bs ??= new FaceSurfaceAdaptor();
@@ -73,7 +77,7 @@ internal static partial class Bounds
                         {
                             // Kerf (decision 12602): an edge with no pcurve bounds the face by its 3D curve alone
                             bc ??= new EdgeCurveAdaptor();
-                            AddUnreadFace(f, bs, bc, ref b);
+                            AddUnreadFace(f, bs, bc, ref fb);
                         }
                         else if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f, out double reachV1, out double reachV2))
                         {
@@ -82,7 +86,7 @@ internal static partial class Bounds
                             // sphere's box over the range they reach holds it (SpherePatches). An offset sphere's face reaches
                             // the same rule through its equivalent sphere (FaceBoundaryBoxTests' OffsetSpherePastPole)
                             bs.Initialize(f);
-                            AddSurface.Add(bs, bs.FirstUParameter(), bs.LastUParameter(), reachV1, reachV2, Tool.Tolerance(f), ref b);
+                            AddSurface.Add(bs, bs.FirstUParameter(), bs.LastUParameter(), reachV1, reachV2, Tool.Tolerance(f), ref fb);
                         }
                         else if (bs.GetType() != Plane)
                         {
@@ -92,7 +96,7 @@ internal static partial class Bounds
                             // to it, as OCCT's does, which fell short of the face (by up to 0.72 on an extrusion of a trimmed
                             // spline). A list of the kinds that continue missed a wrapper four times, so there is none
                             bs.Initialize(f);
-                            AddReachedFace(f, bs, Tool.Tolerance(f), ref b);
+                            AddReachedFace(f, bs, Tool.Tolerance(f), ref fb);
                         }
                         else
                         {
@@ -101,7 +105,7 @@ internal static partial class Bounds
                             if (!ex2.More())
                             {
                                 bs.Initialize(f);
-                                AddSurface.Add(bs, Tool.Tolerance(f), ref b);
+                                AddSurface.Add(bs, Tool.Tolerance(f), ref fb);
                             }
                             else
                             {
@@ -112,18 +116,22 @@ internal static partial class Bounds
                                     {
                                         bc ??= new EdgeCurveAdaptor();
                                         bc.Initialize(edge);
-                                        Add3dCurve.Add(bc, Tool.Tolerance(edge), ref b);
+                                        Add3dCurve.Add(bc, Tool.Tolerance(edge), ref fb);
                                     }
                                 }
 
-                                b.Enlarge(Tool.Tolerance(f));
+                                fb.Enlarge(Tool.Tolerance(f));
                             }
                         }
                     }
                     catch (Exception e) when (IsUndefined(e))
                     {
-                        BoxFallbacks.Report("an offset whose normal isn't defined where read");
-                        b.SetWhole();
+                        fb.Open(BoxSides.Whole, BoxOpening.LeftOut("its surface can't be evaluated where its box reads it"));
+                        leftOut = true;
+                    }
+                    if (!leftOut)
+                    {
+                        b.Add(fb);
                     }
                 }
             }
@@ -277,6 +285,8 @@ internal static partial class Bounds
         for (ex.Init(s, ShapeType.Face); ex.More(); ex.Next())
         {
             Face f = ShapeCasts.Face(ex.Current());
+            // What a face's box reports, however deep, counts the face once (BoxFallbacks)
+            using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
             t = Tool.Triangulation(f, out l);
             Box locBox = new();
             if (useTriangulation && t is not null && t.MinMax(ref locBox, l.Transformation))
@@ -339,6 +349,7 @@ internal static partial class Bounds
 
         foreach (Face f in (analytic ?? []).Concat(searched ?? []))
         {
+            using BoxFallbacks.SubjectScope about = BoxFallbacks.About(f.TShape()!);
             try
             {
                 cuts += AddCurvedFaceOptimal(f, bs, bc, ref b, useShapeTolerance) ? 1 : 0;
@@ -458,7 +469,7 @@ internal static partial class Bounds
         {
             if (!BrepTools.UnreadUVBounds(f, out umin, out umax, out vmin, out vmax))
             {
-                b.SetWhole();
+                b.Open(BoxSides.Whole, BoxOpening.Fallback(UnreadRange));
                 return false;
             }
         }
@@ -475,8 +486,9 @@ internal static partial class Bounds
             if (hull.IsWhole)
             {
                 // Kerf (decision 12501): a continuation through a zero of its weight is bounded by nothing finite, so the
-                // optimal box is the whole space too, where a search of samples would give a finite box short of it
-                b.SetWhole();
+                // optimal box is the whole space too, where a search of samples would give a finite box short of it. The
+                // hull's opening was said where it was made (BoxOpening), so it is joined, not opened again
+                b.Add(hull);
                 return false;
             }
             held = bs.GetType() == SurfaceKind.BSplineSurface && Holds(b, hull);
@@ -517,6 +529,9 @@ internal static partial class Bounds
     // boundary reading asks (an offset where its normal isn't defined: a turned line's apex, a section's cusp), this face's
     // optimal box is its loose box, which reads the surface's kind and not its points (an offset's basis grown by the
     // distance), so holds it; and where that can't be had either, the whole space. Either is said (BoxFallbacks)
+    // Why a face with an edge it can't read is the whole space: the range its pcurves reach isn't proved
+    private const string UnreadRange = "a face with an edge it can't read, whose range in its surface isn't proved";
+
     private static Box LooseOrWhole(in Face f, string why = "an offset whose normal isn't defined where read")
     {
         BoxFallbacks.Report(why);
@@ -525,10 +540,12 @@ internal static partial class Bounds
         return loose;
     }
 
-    // An undefined value or derivative of a curve or surface: a point where an offset's normal isn't defined. Any other
-    // exception from a box is a fault, not a geometry a box can stand back from
+    // An undefined value or derivative of a curve or surface (thrown by the engine, or a public member's refusal holding
+    // it): a point where an offset's normal isn't defined. Any other exception from a box is a fault, not a geometry a box
+    // can stand back from
     private static bool IsUndefined(Exception e) =>
-        e is global::Kerf.Engine.Geometry.Objects.UndefinedValue3DException or global::Kerf.Engine.Geometry.Objects.UndefinedDerivative3DException
+        global::Kerf.Engine.Foundation.Refusal.Unwrapped(e)
+            is global::Kerf.Engine.Geometry.Objects.UndefinedValue3DException or global::Kerf.Engine.Geometry.Objects.UndefinedDerivative3DException
             or global::Kerf.Engine.Geometry.Objects.UndefinedValue2DException or global::Kerf.Engine.Geometry.Objects.UndefinedDerivative2DException;
 
     private static void Join(in Box box, ref Box b)
@@ -742,7 +759,7 @@ internal static partial class Bounds
         {
             if (!BrepTools.UnreadUVBounds(f, out u1, out u2, out v1, out v2))
             {
-                b.SetWhole();
+                b.Open(BoxSides.Whole, BoxOpening.Fallback(UnreadRange));
                 return;
             }
             if (bs.GetType() == SurfaceKind.Sphere && PastThePoles(f, out double reachV1, out double reachV2))
