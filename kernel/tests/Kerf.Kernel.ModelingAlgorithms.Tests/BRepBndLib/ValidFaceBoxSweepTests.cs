@@ -810,6 +810,14 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
         return worst;
     }
 
+    // How far the box passes the reach on its loosest side (Short's opposite, which reads the tightest)
+    private static double Growth(Box box, double[] reach)
+    {
+        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        double[] signed = [-x0, -y0, -z0, x1, y1, z1];
+        return Enumerable.Range(0, 6).Max(k => signed[k] - reach[k]);
+    }
+
     // Which side of the box falls furthest short: -x, -y, -z, +x, +y or +z
     private static string Side(Box box, double[] reach)
     {
@@ -1059,8 +1067,8 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
             {
                 j.Unexpected.Add(FormattableString.Invariant($"{c.Name}: the optimal box passes the loose box by {past:G4}"));
             }
-            // No looser than the ceiling recorded
-            double growth = -Short(boxes[1], reach);
+            // No looser than the ceiling recorded: the most the optimal box passes the face by, over its six sides
+            double growth = Growth(boxes[1], reach);
             j.Measured.Add(FormattableString.Invariant($"{c.Name}\t{growth:R}"));
             if (!Ceilings.TryGetValue(c.Name, out double ceiling))
             {
