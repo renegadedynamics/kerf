@@ -114,18 +114,14 @@ internal static partial class BrepTools
         {
             return false;
         }
-        // A seam needs a pcurve for each side: an edge met both ways round on the face, not closed on it, whose one pcurve
-        // runs along a periodic surface's bound, is one with a pcurve for one side alone. A slit elsewhere, met both ways
-        // round with its one pcurve, is valid and isn't taken; a surface closed but not periodic isn't asked (that would
-        // compare a spline's poles). The few candidates are kept in a pooled array (nothing allocated once it is warm) and
-        // compared in pairs
+        // A seam needs a pcurve for each side: an edge met both ways round on the face, not closed on it, whose one pcurve is
+        // an iso-line of a periodic direction at one end of the period-wide span the face's pcurves reach that way, wherever
+        // that span starts, is one with a pcurve for one side alone. A slit, met both ways round with its one pcurve inside
+        // the span, is valid and isn't taken; a surface closed but not periodic isn't asked (that would compare a spline's
+        // poles). The few iso-line candidates are kept in a pooled array (nothing allocated once it is warm) and compared in
+        // pairs; only a pair found reads the face's span
         bool periodicU = s.IsUPeriodic, periodicV = s.IsVPeriodic;
-        double u0 = 0, v0 = 0;
-        if (periodicU || periodicV)
-        {
-            s.ParameterBounds(out u0, out _, out v0, out _);
-        }
-        Edge[]? open = null;
+        (Edge Edge, bool AlongV, double At)[]? open = null;
         int count = 0;
         try
         {
@@ -136,17 +132,17 @@ internal static partial class BrepTools
                 {
                     return true;
                 }
-                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && OnPeriodBound(pcurve, t1, t2, s, periodicU, periodicV, u0, v0))
+                if ((periodicU || periodicV) && !Tool.IsClosed(e, f) && IsoLine(pcurve, t1, t2, periodicU, periodicV, out bool alongV, out double at))
                 {
-                    open ??= System.Buffers.ArrayPool<Edge>.Shared.Rent(16);
+                    open ??= System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Rent(16);
                     if (count == open.Length)
                     {
-                        Edge[] larger = System.Buffers.ArrayPool<Edge>.Shared.Rent(2 * count);
+                        var larger = System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Rent(2 * count);
                         Array.Copy(open, larger, count);
-                        System.Buffers.ArrayPool<Edge>.Shared.Return(open, clearArray: true);
+                        System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Return(open, clearArray: true);
                         open = larger;
                     }
-                    open[count++] = e;
+                    open[count++] = (e, alongV, at);
                 }
             }
             if (count < 2)
@@ -157,7 +153,8 @@ internal static partial class BrepTools
             {
                 for (int j = i + 1; j < count; j++)
                 {
-                    if (open![i].IsSame(open[j]) && open[i].Orientation != open[j].Orientation)
+                    if (open![i].Edge.IsSame(open[j].Edge) && open[i].Edge.Orientation != open[j].Edge.Orientation
+                        && AtSpanEnd(f, s, open[i].AlongV, open[i].At))
                     {
                         return true;
                     }
@@ -169,18 +166,38 @@ internal static partial class BrepTools
         {
             if (open is not null)
             {
-                System.Buffers.ArrayPool<Edge>.Shared.Return(open, clearArray: true);
+                System.Buffers.ArrayPool<(Edge, bool, double)>.Shared.Return(open, clearArray: true);
             }
         }
     }
 
-    // Whether a pcurve runs along a periodic surface's bound (both its ends there, to the parametric tolerance), where a seam lies
-    private static bool OnPeriodBound(Curve2D pcurve, double t1, double t2, Surface s, bool periodicU, bool periodicV, double u0, double v0)
+    // Whether a pcurve is an iso-line of a periodic direction (both its ends at one value of it, to the parametric tolerance),
+    // and of which (alongV: v is constant) and at what value
+    private static bool IsoLine(Curve2D pcurve, double t1, double t2, bool periodicU, bool periodicV, out bool alongV, out double at)
     {
         Point2D a = pcurve.Value(t1), b = pcurve.Value(t2);
         double tol = global::Kerf.Engine.Foundation.Precision.PConfusion();
-        bool On(double x, double x0, double period) => Math.Abs(Math.IEEERemainder(x - x0, period)) <= tol;
-        return (periodicU && On(a.X, u0, s.UPeriod) && On(b.X, u0, s.UPeriod)) || (periodicV && On(a.Y, v0, s.VPeriod) && On(b.Y, v0, s.VPeriod));
+        (alongV, at) = (false, a.X);
+        if (periodicU && Math.Abs(a.X - b.X) <= tol)
+        {
+            return true;
+        }
+        (alongV, at) = (true, a.Y);
+        return periodicV && Math.Abs(a.Y - b.Y) <= tol;
+    }
+
+    // Whether the face's pcurves reach a whole period in the iso-line's periodic direction and the iso-line lies at one end
+    // of that span, where a seam lies; a slit lies inside it
+    private static bool AtSpanEnd(in Face f, Surface s, bool alongV, double at)
+    {
+        if (!PcurvesReach(f, out double u1, out double u2, out double v1, out double v2))
+        {
+            return false;
+        }
+        double period = alongV ? s.VPeriod : s.UPeriod;
+        (double low, double high) = alongV ? (v1, v2) : (u1, u2);
+        double tol = Math.Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), 1e-9 * period);
+        return Math.Abs(high - low - period) <= tol && (Math.Abs(at - low) <= tol || Math.Abs(at - high) <= tol);
     }
 
     /// <summary>
@@ -230,12 +247,16 @@ internal static partial class BrepTools
     }
 
     // Kerf (decision 12602): what lies beneath every trim of a face's surface, as it is evaluated: a trimmed surface's basis,
-    // an offset's basis, and a revolution's or extrusion's curve beneath its trims. Gives that surface's whole range of
-    // parameters, the curve's own range along it for a swept surface, and whether it is continued past its knots (a
-    // non-periodic B-spline or Bézier patch, or a sweep of a B-spline or Bézier curve, decision 12501). One reading answers
-    // both, so they can't disagree: KnotContinuation.Continues, which valid faces read, looks through a trimmed surface and
-    // an offset but not a swept surface's trimmed curve, and a revolution of a trimmed spline meridian was taken for not
-    // continued, its face's box 0.18 short where the meridian continued past its knots
+    // an offset's basis, and a revolution's or extrusion's curve beneath its trims and offsets (an offset curve's parameters
+    // are its basis's). Gives that surface's whole range of parameters, the curve's own range along it for a swept surface,
+    // and whether a face of it may reach past that range, so the two answers come from one reading and can't disagree. The
+    // answer is no only for a list of kinds known not to: the analytic surfaces (plane, cylinder, cone, sphere, torus), a
+    // B-spline periodic in both directions, and a sweep of an analytic curve (line, circle, ellipse, hyperbola, parabola),
+    // with any trims and offsets over them, as the range is then their whole period or line. Every other kind, wrapper or
+    // nesting, and any kind added later, is taken to continue, so its unread edges are projected, which verifies or gives
+    // the whole space: safe and loud. A list of the ones that continue missed a wrapper three times (a swept surface's
+    // trimmed curve, then an offset curve), each leaving a face's box short without a word. KnotContinuation.Continues,
+    // which valid faces read, is unchanged (decision 12501)
     private static bool Beneath(Surface s, out double u1, out double u2, out double v1, out double v2)
     {
         while (true)
@@ -257,9 +278,20 @@ internal static partial class BrepTools
         if (s is SweptSurface swept)
         {
             Curve3D c = swept.BasisCurve;
-            while (c is TrimmedCurve3D t)
+            while (true)
             {
-                c = t.BasisCurve;
+                if (c is TrimmedCurve3D t)
+                {
+                    c = t.BasisCurve;
+                }
+                else if (c is OffsetCurve3D o)
+                {
+                    c = o.BasisCurve;
+                }
+                else
+                {
+                    break;
+                }
             }
             if (s is RevolutionSurface)
             {
@@ -269,9 +301,10 @@ internal static partial class BrepTools
             {
                 (u1, u2) = (c.FirstParameter, c.LastParameter);
             }
-            return c is BSplineCurve3D or BezierCurve3D;
+            return c is not (LineCurve3D or CircleCurve3D or EllipseCurve3D or HyperbolaCurve3D or ParabolaCurve3D);
         }
-        return s is BSplineSurface or BezierSurface;
+        return s is not (PlaneSurface or CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface)
+               && !(s is BSplineSurface { IsUPeriodic: true, IsVPeriodic: true });
     }
 
     // Projects the edge's 3D curve on the surface (in the surface's own frame) at 129 points along it, each found by Newton's

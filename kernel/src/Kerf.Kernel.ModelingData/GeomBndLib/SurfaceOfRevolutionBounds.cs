@@ -144,6 +144,28 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         return box;
     }
 
+    // Kerf (decision 12602): whether the curve runs on past its range as itself (decision 12501): a B-spline or Bézier
+    // curve, or an offset of one, whose parameters are its basis's (beneath any trims). An offset of a spline meridian was
+    // clamped to its range, cutting off the continuation a face past its knots reaches (0.114 short)
+    private static bool Continued(Curve3D curve)
+    {
+        while (true)
+        {
+            if (curve is TrimmedCurve3D trimmed)
+            {
+                curve = trimmed.BasisCurve;
+            }
+            else if (curve is OffsetCurve3D offset)
+            {
+                curve = offset.BasisCurve;
+            }
+            else
+            {
+                return curve is BSplineCurve3D or BezierCurve3D;
+            }
+        }
+    }
+
     // Kerf (decision 12602): a trimmed curve is evaluated on past its trim, and a face's meridian may run past it: a valid face's
     // pcurves often overshoot a trimmed curve in a STEP file, and a face with an edge it can't read is taken over its
     // surface's whole range. So the box reads the curve beneath the trim, and clamps to that curve's own range: a trimmed
@@ -167,7 +189,7 @@ internal sealed class SurfaceOfRevolutionBounds : SurfaceBounds.ISurfaceEvaluato
         // An infinite end maps to the curve's own (beneath any trim: its basis's, which may be ±∞ itself)
         aVMin = global::Kerf.Engine.Foundation.Precision.IsNegativeInfinite(vMin) ? vFirst : vMin;
         aVMax = global::Kerf.Engine.Foundation.Precision.IsPositiveInfinite(vMax) ? vLast : vMax;
-        if (!aBasisCurve.IsPeriodic && aBasisCurve is not (BSplineCurve3D or BezierCurve3D))
+        if (!aBasisCurve.IsPeriodic && !Continued(aBasisCurve))
         {
             if (aVMin < vFirst)
             {
