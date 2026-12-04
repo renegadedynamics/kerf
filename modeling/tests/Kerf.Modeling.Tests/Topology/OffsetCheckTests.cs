@@ -44,7 +44,7 @@ public class OffsetCheckTests
         // Hollowed through its base, round joins still fail at the apex and are made with mitres (decision 1938); offset whole
         // they now build (decision 6803)
         var cone = Solid.MakeCone(5, 0, 12);
-        var offset = Operations.Offset((Shape)cone, -1, new OffsetOptions { Openings = [.. cone.Faces().Where(GeomType.Plane)] });
+        var offset = Operations.Offset((Shape)cone, -1, new Operations.OffsetOptions { Openings = [.. cone.Faces().Where(GeomType.Plane)] });
 
         Assert.True(offset.IsSuccess, offset.ToString());
         Assert.Equal(163.1548, offset.Value.AsShape().IntegrateVolume(Measured), 0.001);
