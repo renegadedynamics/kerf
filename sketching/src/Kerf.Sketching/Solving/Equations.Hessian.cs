@@ -57,6 +57,10 @@ internal static partial class Equations
                 Point(t.I2, into, ref count);
                 Point(t.I3, into, ref count);
                 break;
+            case TermKind.Unit:
+                Point(t.I0, into, ref count);
+                Point(t.I1, into, ref count);
+                break;
             case TermKind.Bisector:
                 Point(t.I0, into, ref count);
                 Point(t.I1, into, ref count);
@@ -146,6 +150,24 @@ internal static partial class Equations
             case >= TermKind.EllipseOn:
                 EllipseHessian(t, weight, x, ref sink);
                 return;
+
+            case TermKind.Unit:
+            {
+                // c·dot(w, v)/|v|, w fixed: only h_vv, c·(−(w vᵀ + v wᵀ)/|v|³ − N·(I/|v|³ − 3vvᵀ/|v|⁵)), N = dot(w, v)
+                v = new Combination(t.I1, 1, t.I0, -1);
+                double vx = v.Value(x, 0), vy = v.Value(x, 1);
+                double length = Math.Sqrt(vx * vx + vy * vy);
+                if (length == 0)
+                    return;
+                double c = t.D0, wx = t.D1, wy = t.D2;
+                double l3 = length * length * length, l5 = l3 * length * length;
+                double n = wx * vx + wy * vy;
+                h[10] = c * (-(2 * wx * vx) / l3 - n * (1 / l3 - 3 * vx * vx / l5));
+                h[11] = c * (-(wx * vy + vx * wy) / l3 - n * (-3 * vx * vy / l5));
+                h[14] = h[11];
+                h[15] = c * (-(2 * wy * vy) / l3 - n * (1 / l3 - 3 * vy * vy / l5));
+                break;
+            }
 
             case TermKind.Bisector:
             {

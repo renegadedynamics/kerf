@@ -36,7 +36,8 @@ internal static class SketchDiagnostics
 
     private static bool Searches(Diagnostic issue) => issue.Code == SketchCodes.NotConverged || issue.Code == SketchCodes.Degenerate;
 
-    public static Diagnosis Analyse(SketchSystem system, SketchSolver.Outcome outcome, ConstrainedSketch solved, Diagnostic? issue, DiagnosticsDepth depth)
+    public static Diagnosis Analyse(SketchSystem system, SketchSolver.Outcome outcome, ConstrainedSketch solved, Diagnostic? issue, DiagnosticsDepth depth,
+                                    double otherAnswerWithin = 0)
     {
         if (depth == DiagnosticsDepth.None)
             return new Diagnosis(issue, [], -1, []);
@@ -58,6 +59,9 @@ internal static class SketchDiagnostics
         var flipped = Flips(system.Sketch, solved);
         if (flipped is not null)
             warnings.Add(flipped);
+        // Another answer within the distance asked (Swarf's request 24), only where asked
+        if (otherAnswerWithin > 0 && OtherAnswers.Check(context, outcome.X, otherAnswerWithin, warnings) is { } near)
+            warnings.Add(near);
         return new Diagnosis(null, warnings.ToImmutable(), freedom.DegreesOfFreedom, freedom.Free);
     }
 
@@ -405,6 +409,16 @@ internal static class SketchDiagnostics
     /// </summary>
     private static double NearBound(Context context, double[] x)
     {
+        double rho = ShortestLength(context, x);
+        return double.IsPositiveInfinity(rho) ? 0 : Math.Min(NearCap, Math.Sqrt(32 * ConstrainedSketch.Tolerance / rho));
+    }
+
+    /// <summary>
+    /// The shortest length the rows measure or divide by at <paramref name="x"/> (more than the tolerance), the scale over
+    /// which their curvature may change; infinity if none.
+    /// </summary>
+    internal static double ShortestLength(Context context, double[] x)
+    {
         double rho = double.PositiveInfinity;
         foreach (var row in context.System.Rows)
         {
@@ -413,7 +427,7 @@ internal static class SketchDiagnostics
             Shortest(row.T3, x, ref rho);
         }
 
-        return double.IsPositiveInfinity(rho) ? 0 : Math.Min(NearCap, Math.Sqrt(32 * ConstrainedSketch.Tolerance / rho));
+        return rho;
 
         static void Shortest(in Term t, double[] x, ref double rho)
         {
@@ -431,6 +445,9 @@ internal static class SketchDiagnostics
                     break;
                 case TermKind.Bisector:
                     Length(x, t.I1, t.I2, ref rho);
+                    break;
+                case TermKind.Unit:
+                    Length(x, t.I0, t.I1, ref rho);
                     break;
                 case TermKind.EllipseOn:
                     Ellipse(x, t.I1, t.I2, ref rho);
@@ -878,7 +895,7 @@ internal static class SketchDiagnostics
         // A line shrunk too short to hold its angle doesn't make a subset fail: a subset with fewer constraints than the
         // sketch is often met nearest the drawing by shrinking a line it would turn among them all, and counting that a
         // failure sent the search to sets that can hold (the review of 7236255dd, poly766). The solve's own verdict counts it
-        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(context.System, outcome.X);
+        bool failed = !(MaxAbs(outcome.Residuals) <= ConstrainedSketch.Tolerance) || Collapsed(subsystem, outcome.X);
         if (key is not null)
             context.Verdicts.Add(key, (failed, (double[])x.Clone()));
         return failed;
@@ -906,6 +923,12 @@ internal static class SketchDiagnostics
 
     private static bool Collapsed(SketchSystem system, double[] x)
     {
+        foreach (var offset in system.OffsetRadii)
+        {
+            if (!(offset.Left(x) > ConstrainedSketch.Tolerance))
+                return true;
+        }
+
         foreach (var e in system.Entities)
         {
             int o = system.Offset(e.Id);
@@ -1031,12 +1054,13 @@ internal static class SketchDiagnostics
         far = 0;
         var system = context.System;
         int n = system.VariableCount;
-        if (!Fails(context, set, null, out var x) || Collapsed(system, x))
+        // Collapsed as the set's own system judges it: an offset past its centre is the set's only where the set holds the offset
+        var subsystem = Subsystem(context, set);
+        if (!Fails(context, set, null, out var x) || Collapsed(subsystem, x))
             return false;
 
         // The solve stops after its 100 steps however slowly it is still going: go on down to where no step lowers the
         // residuals (a few more rounds at most), so that the point judged is one the damped phase stalls at
-        var subsystem = Subsystem(context, set);
         int m = subsystem.Rows.Length;
         var sr = new double[m];
         var sj = new double[m * n];
@@ -1044,7 +1068,7 @@ internal static class SketchDiagnostics
         bool stalled = false;
         for (int round = 0; round < MoreRounds && !stalled; round++)
             stalled = SketchSolver.Damped(subsystem, ref x, ref sr, ref sj) < SketchSolver.MaxSteps;
-        if (!stalled || Collapsed(system, x))
+        if (!stalled || Collapsed(subsystem, x))
             return false;   // still going down after all the rounds, or collapsed
 
         // Near the drawing: nothing moved further than the sketch's extent. A stall far away is the residuals levelling off
