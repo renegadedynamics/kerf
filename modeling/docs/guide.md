@@ -675,13 +675,13 @@ and `Openings`, or an `Offset` of a solid, can rightly lose a face that closes u
 offset inwards by more than their radius (its corners come out sharp); one that keeps such a face, as a cylinder hollowed
 inwards by more than its radius did, fails with `offset.too-large`, carrying what was made.
 
-**A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards, its whole turn,
-should give a thick cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle
-beyond the first. The kernel's offset can't build that tip with the sharp joins `Thicken` uses: it left the outer cone
-open past it, a solid reaching the whole space (a volume of 3.7e102). It fails instead, with the kernel's
-`offset.cone-apex`, naming the face and its apex ("The thickened solid is wrong: a conical face comes to a point at
-(0, 0, 20), its apex, …"). Part of a turn builds, its tip sharp, as does a tapered extrusion's rounded corner; a thick
-cone can be made whole as one cone less another.
+**A pointed cone's side thickened outwards.** Thickening the side of a cone that comes to a point outwards gives a thick
+cone whose outer side runs on to its own tip, the thickness divided by the sine of its half-angle beyond the first
+(1671.28 for `Solid.MakeCone(10, 0, 20)`'s side thickened by 2). The kernel's offset can't close a whole turn of a cone
+at its tip with the sharp joins `Thicken` uses (it left the outer cone open, a solid reaching the whole space), so
+Kerf builds it in two halves split along the cone and joins them. A thickening that still comes out reaching further
+than its shape allows fails, with the kernel's `offset.cone-apex` where it was at a cone's apex, naming the face and
+its apex, and `result.invalid` otherwise.
 
 **A shell too thick for the solid.** Hollowing a box 20 tall and 30 wide by 16 with its top open makes walls that meet:
 the two sides 30 apart meet at 15. It fails with the kernel's `offset.faces-meet`, naming the two faces and carrying 15
