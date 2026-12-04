@@ -78,6 +78,16 @@ public static class ShapeProjections
         MakerOutcome.NotNull(wire, nameof(wire));
         MakerOutcome.NotNull(target, nameof(target));
         MakerOutcome.Valid(direction, nameof(direction));
+        // A mesh is projected onto as the solid it bounds (decision 3807)
+        if (Kerf.Meshing.MeshParts.Of(target) is { HasMesh: true } parts)
+        {
+            Result<Shape> solid = parts.ToSolid();
+            if (!solid.TryGetValue(out target))
+            {
+                return Result<ImmutableArray<Wire>>.Failure([.. solid.Diagnostics]);
+            }
+        }
+
         return Wires(() => new Projection(wire, target, direction));
     }
 
@@ -88,6 +98,16 @@ public static class ShapeProjections
         MakerOutcome.NotNull(edge, nameof(edge));
         MakerOutcome.NotNull(target, nameof(target));
         MakerOutcome.Valid(direction, nameof(direction));
+        // A mesh is projected onto as the solid it bounds (decision 3807)
+        if (Kerf.Meshing.MeshParts.Of(target) is { HasMesh: true } parts)
+        {
+            Result<Shape> solid = parts.ToSolid();
+            if (!solid.TryGetValue(out target))
+            {
+                return Result<ImmutableArray<Wire>>.Failure([.. solid.Diagnostics]);
+            }
+        }
+
         return Wires(() => new Projection(edge, target, direction));
     }
 
@@ -96,6 +116,16 @@ public static class ShapeProjections
     {
         MakerOutcome.NotNull(edge, nameof(edge));
         MakerOutcome.NotNull(target, nameof(target));
+        // A mesh is projected onto as the solid it bounds (decision 3807)
+        if (Kerf.Meshing.MeshParts.Of(target) is { HasMesh: true } parts)
+        {
+            Result<Shape> solid = parts.ToSolid();
+            if (!solid.TryGetValue(out target))
+            {
+                return Result<ImmutableArray<Wire>>.Failure([.. solid.Diagnostics]);
+            }
+        }
+
         return Wires(() => new Projection(edge, target, eye));
     }
 
@@ -105,6 +135,16 @@ public static class ShapeProjections
     {
         MakerOutcome.NotNull(wire, nameof(wire));
         MakerOutcome.NotNull(target, nameof(target));
+        // A mesh is projected onto as the solid it bounds (decision 3807)
+        if (Kerf.Meshing.MeshParts.Of(target) is { HasMesh: true } parts)
+        {
+            Result<Shape> solid = parts.ToSolid();
+            if (!solid.TryGetValue(out target))
+            {
+                return Result<ImmutableArray<Wire>>.Failure([.. solid.Diagnostics]);
+            }
+        }
+
         return Wires(() => new Projection(wire, target, eye));
     }
 

@@ -9,6 +9,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
+using Kerf.Meshing;
 using Kerf.Topology;
 
 namespace Kerf.Measurement;
@@ -110,7 +111,17 @@ public static class MeasureOperations
         /// <exception cref="ArithmeticException">The figure couldn't be confirmed to the tolerance (<see cref="Unconfirmed"/>,
         /// decision 2460).</exception>
         public MassProperties MassProperties(Dimension dimension, MassOptions? options = null)
-            => ToMassProperties(Integrate(NotNull(shape.AsShape()), dimension, options ?? Moments), dimension);
+        {
+            Shape s = NotNull(shape.AsShape());
+            // A mesh's, with its rounding's bound (decision 3805); one that bounds no volume throws, as an unconfirmed one does
+            if (dimension != Dimension.Length && MeshParts.Of(s) is { Meshes: [var mesh], Rest.IsNull: true, Problem: null })
+            {
+                Result<MassProperties> measured = mesh.Measure(dimension);
+                return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
+            }
+
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+        }
 
         /// <summary>
         /// <see cref="MassProperties"/> as a result: a failure with <see cref="Unconfirmed"/>, naming the face and why, where the
@@ -121,6 +132,25 @@ public static class MeasureOperations
         public Result<MassProperties> Measure(Dimension dimension, MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
+            // A mesh's measure carries what its checks turned round (decision 3805), alone or beside other shapes (3806)
+            if (dimension != Dimension.Length && MeshParts.Of(s) is { HasMesh: true } parts)
+            {
+                if (parts is { Meshes: [var alone], Rest.IsNull: true, Problem: null })
+                {
+                    return alone.Measure(dimension);
+                }
+
+                try
+                {
+                    MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+                    return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
+                }
+                catch (UnconfirmedMeasureException e)
+                {
+                    return Result<MassProperties>.Failure(e.Diagnostic);
+                }
+            }
+
             try
             {
                 return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
@@ -141,6 +171,19 @@ public static class MeasureOperations
         public BoundingBox BoundingBox(bool optimal = false, bool useTriangulation = false)
         {
             Shape s = NotNull(shape.AsShape());
+            // A mesh has nothing but its triangles to bound (decision 3805): its points' box, beside the rest's (3806); one
+            // that can't be taken apart from its shell is bounded with every triangulation read
+            MeshParts parts = MeshParts.Of(s);
+            if (parts.Problem is not null)
+            {
+                useTriangulation = true;
+            }
+            else if (parts.Meshes.Length > 0)
+            {
+                BoundingBox meshBox = parts.Meshes.Select(static m => m.Bounds).Aggregate(static (a, b) => a.Union(b));
+                return parts.Rest.IsNull ? meshBox : meshBox.Union(parts.Rest.BoundingBox(optimal, useTriangulation));
+            }
+
             var box = new Box();
             if (optimal)
             {
@@ -191,8 +234,17 @@ public static class MeasureOperations
             where TOther : struct, IShape<TOther>
         {
             Shape a = NotNull(shape.AsShape()), b = NotNull(other.AsShape());
+            // A mesh is the solid it bounds, as everywhere (decision 3807), or the distance fails saying why it bounds none
+            var warnings = new List<Diagnostic>();
+            Result<Shape> solidA = MeshSolids.Of(a, "The distance", warnings), solidB = MeshSolids.Of(b, "The distance", warnings);
+            if (!solidA.TryGetValue(out a) || !solidB.TryGetValue(out b))
+            {
+                return Result<DistanceResult>.Failure([.. (solidA.IsFailure ? solidA : solidB).Diagnostics]);
+            }
+
             // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
-            return InexactFits.Watched(() => DistanceCore(a, b, options ?? DistanceOptions.Default, cancellationToken));
+            Result<DistanceResult> found = InexactFits.Watched(() => DistanceCore(a, b, options ?? DistanceOptions.Default, cancellationToken));
+            return warnings.Count == 0 || !found.TryGetValue(out DistanceResult? value) ? found : Result<DistanceResult>.Success(value, [.. warnings, .. found.Diagnostics]);
         }
 
         /// <summary>
@@ -200,9 +252,13 @@ public static class MeasureOperations
         /// (by <see cref="LineHit.LineParameter"/>), each point inside a face or on its boundary.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or the line is a default one.</exception>
+        /// <exception cref="ArithmeticException">The shape holds a mesh that bounds no solid: a mesh is met where its solid
+        /// is (decision 3807), and the exception's <c>Diagnostic</c> is the mesh's (<c>mesh.open</c>, …), as an unconfirmed
+        /// measure's is.</exception>
         public ImmutableArray<LineHit> Intersect(in Line3D line, double tolerance = Tolerances.Confusion)
         {
-            Shape s = NotNull(shape.AsShape());
+            // A mesh is met where its solid's faces are (decision 3807), or this throws saying why it bounds none
+            Shape s = MeshSolids.OrThrow(NotNull(shape.AsShape()), "A line's crossings");
             Direction3D d = line.Direction;
             if (d.X == 0 && d.Y == 0 && d.Z == 0)
             {
@@ -236,6 +292,12 @@ public static class MeasureOperations
         public Result<bool> IsOnFace(Point3D point, double tolerance = Tolerances.Confusion)
         {
             Shape s = NotNull(shape.AsShape());
+            Result<Shape> solid = MeshSolids.Of(s, "Whether a point is on a face", []);
+            if (!solid.TryGetValue(out s))
+            {
+                return Result<bool>.Failure([.. solid.Diagnostics]);
+            }
+
             try
             {
                 return Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On);
@@ -333,6 +395,11 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The face is null.</exception>
         public Containment Classify(Point2D parameters, double tolerance = Tolerances.Confusion)
         {
+            if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
+            {
+                throw new KernelArgumentException("The face has no surface, so no parameters: a face of triangles (a mesh) is classified as the solid it bounds, by ClassifyPoint.", nameof(face));
+            }
+
             var classifier = new FaceClassifier2D(NotNull(face.AsShape()).As<Face>(), tolerance);
             return classifier.Perform(parameters);
         }
@@ -382,8 +449,11 @@ public static class MeasureOperations
         /// out, the answer is <see cref="Containment.Unknown"/>, not a guess: the point may be too near a curved surface, or the
         /// shape invalid (decision 9502).
         /// </remarks>
+        /// <exception cref="ArithmeticException">The shape holds a mesh that bounds no solid: a mesh is classified as its
+        /// solid (decision 3807), and the exception's <c>Diagnostic</c> is the mesh's (<c>mesh.open</c>, …).</exception>
         public Containment ClassifyPoint(Point3D point, double tolerance = Tolerances.Confusion) =>
-            KeptClassifiers.State(NotNull(shape.AsShape()), point, tolerance);
+            // A mesh is classified as the solid it bounds (decision 3807), or this throws saying why it bounds none
+            KeptClassifiers.State(MeshSolids.OrThrow(NotNull(shape.AsShape()), "A point's classification"), point, tolerance);
     }
 
     // A centre and moments follow a face's mass less closely than the mass does: 4e-6 out on a cylinder at 1e-6, exact from 1e-8 (decision 1808)
@@ -391,6 +461,13 @@ public static class MeasureOperations
 
     private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false)
     {
+        // A mesh's triangles are measured as they are, in closed form, never integrated (decision 3805); wherever a shape
+        // holds one, at any depth, it counts by them, the rest of the shape integrated beside it (decision 3806)
+        if (dimension != Dimension.Length && MeshParts.Of(shape) is { HasMesh: true } parts)
+        {
+            return parts.PropertiesOf(dimension, rest => Integrate(rest, dimension, options, massOnly));
+        }
+
         options ??= MassOptions.Default;
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options.ParallelVolumes);
         var props = new Properties();
@@ -485,7 +562,7 @@ public static class MeasureOperations
         }
     }
 
-    private static MassProperties ToMassProperties(Properties props, Dimension dimension)
+    internal static MassProperties ToMassProperties(Properties props, Dimension dimension)
     {
         double mass = props.Mass();
         Point3D centre = props.CentreOfMass();
@@ -655,3 +732,38 @@ public static class MeasureOperations
     private static Shape NotNull(Shape shape, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(shape))] string? name = null)
         => shape.IsNull ? throw new KernelArgumentException("The shape is null.", name) : shape;
 }
+
+/// <summary>
+/// A shape as the queries that read solids take it (decision 3807): each mesh in it the solid it bounds, or a failure
+/// naming why one bounds none and where to see it made (<c>TriangleMesh.ToSolid</c>, the modelling layer's
+/// <c>Operations.MeshToSolid</c>).
+/// </summary>
+internal static class MeshSolids
+{
+    public static Result<Shape> Of(Shape shape, string what, List<Diagnostic> warnings)
+    {
+        if (shape.IsNull || !TriangleMesh.HasMeshOnlyFace(shape))
+        {
+            return shape;
+        }
+
+        Result<Shape> solid = MeshParts.SolidOf(shape);
+        if (!solid.TryGetValue(out Shape made))
+        {
+            return Result<Shape>.Failure([.. solid.Diagnostics.Select(d => d.IsError ? d with
+            {
+                Message = $"{what} of a mesh is the solid's it bounds, and it bounds none: {d.Message} (TriangleMesh.ToSolid, Operations.MeshToSolid in the modelling layer, say the same.)",
+            } : d)]);
+        }
+
+        warnings.AddRange(solid.Diagnostics);
+        return made;
+    }
+
+    public static Shape OrThrow(Shape shape, string what)
+    {
+        Result<Shape> solid = Of(shape, what, []);
+        return solid.TryGetValue(out Shape made) ? made : throw new UnconfirmedMeasureException(solid.Diagnostics.First(d => d.IsError));
+    }
+}
+

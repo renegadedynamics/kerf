@@ -91,8 +91,14 @@ public partial class Part
 
 public partial class Sketch
 {
-    private Sketch Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
-        Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name);
+    private Sketch Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name)
+    {
+        // A mesh (ImportStl's sketch) is cut and joined as the solid it bounds, which a sketch can't hold: its algebra is
+        // a part's (Swarf's request 38)
+        if (Meshes.Of(Shape) is not null)
+            throw new ArgumentException("This sketch is a mesh, which is cut and joined as the solid it bounds: Operations.MeshToSolid gives that solid as a Part, whose Add, Subtract and Common these are.");
+        return Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name);
+    }
 
     /// <summary>
     /// This sketch fused with <paramref name="others"/>, faces or sketches, within <see cref="Constants.Tolerance"/>.
@@ -359,7 +365,9 @@ internal static class ShapeAlgebra
 {
     /// <summary>Flattens boolean operands into their top-level shapes.</summary>
     internal static List<Shape> Operands(IEnumerable<Shape>? others) =>
-        others is null ? [] : others.SelectMany(o => o.GetTopLevelShapes()).ToList();
+        // A mesh is the solid it bounds, so it is three-dimensional here (Swarf's request 38): made so before the operands
+        // are taken apart, as a mesh may be split over several faces (the kernel's decision 3806)
+        others is null ? [] : others.Select(Meshes.AsSolid).SelectMany(o => o.GetTopLevelShapes()).ToList();
 
     internal static Shape Add(Shape self, IEnumerable<Shape> other, ShapeType typeOfZero = ShapeType.Shape)
     {
@@ -418,7 +426,7 @@ internal static class ShapeAlgebra
         var brought = Operands(other);
         if (brought.Count == 0)
             return self;
-        var own = self.GetTopLevelShapes().ToList();
+        var own = Meshes.AsSolid(self).GetTopLevelShapes().ToList();
         var summands = own.Concat(brought).ToList();
         if (summands.Count <= 1)
             return ShapeExtensions.MakeComposite(summands.Take(1));

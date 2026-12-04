@@ -185,7 +185,8 @@ public static class Stl
             (corners[3 * t], corners[3 * t + 1], corners[3 * t + 2]) = (a - 1, b - 1, c - 1);
         }
 
-        return Result<TriangleMesh>.Success(TriangleMesh.Taking(positions, corners), [.. warnings]);
+        // STL holds its corners in single precision, text and binary alike, which the planar tolerance allows for
+        return Result<TriangleMesh>.Success(TriangleMesh.Taking(positions, corners, singlePrecision: true), [.. warnings]);
     }
 
     /// <summary>

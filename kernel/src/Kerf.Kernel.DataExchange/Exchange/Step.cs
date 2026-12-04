@@ -9,6 +9,7 @@ using Kerf.Engine.Exchange.Step.Construct;
 using Kerf.Engine.Exchange.Step.Data;
 using Kerf.Engine.Exchange.Step.Parser;
 using Kerf.Engine.Foundation;
+using Kerf.Meshing;
 using Kerf.Topology;
 using Units = Kerf.Engine.Exchange.Framework.UnitsMethods;
 
@@ -183,6 +184,74 @@ public static class Step
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
+        // STEP holds solids and surfaces, not triangles: a mesh is written as the solid it bounds, its warnings with the
+        // result, or the write fails with the mesh's own code (Swarf's request 38, decision 3807). It wrote an empty
+        // part before
+        var meshWarnings = new List<Diagnostic>();
+        Result<ModelNode> solids = MeshesAsSolids(model, meshWarnings);
+        if (!solids.TryGetValue(out ModelNode? solidModel))
+        {
+            return Result.Failure([.. solids.Diagnostics]);
+        }
+
+        Result written = WriteSolids(solidModel, stream, options, progress, cancellationToken);
+        return meshWarnings.Count == 0 || written.IsFailure ? written : Result.Success([.. meshWarnings, .. written.Diagnostics.Where(d => !d.IsError)]);
+    }
+
+    // The model with each mesh in it (a mesh part's triangles, or mesh-only faces in a shape) made the solid it bounds
+    private static Result<ModelNode> MeshesAsSolids(ModelNode node, List<Diagnostic> warnings)
+    {
+        ModelNode result = node;
+        if (node.Mesh is { } mesh)
+        {
+            Result<Shape> solid = mesh.ToSolid();
+            if (!solid.TryGetValue(out Shape made))
+            {
+                return Refused(solid, node);
+            }
+
+            warnings.AddRange(solid.Diagnostics);
+            result = result with { Mesh = null, Shape = made };
+        }
+        else if (node.Shape is { } shape && MeshParts.Of(shape).HasMesh)
+        {
+            Result<Shape> solid = MeshParts.SolidOf(shape);
+            if (!solid.TryGetValue(out Shape made))
+            {
+                return Refused(solid, node);
+            }
+
+            warnings.AddRange(solid.Diagnostics);
+            result = result with { Shape = made };
+        }
+
+        if (!node.Children.IsDefaultOrEmpty)
+        {
+            var children = ImmutableArray.CreateBuilder<ModelNode>(node.Children.Length);
+            foreach (ModelNode child in node.Children)
+            {
+                Result<ModelNode> converted = MeshesAsSolids(child, warnings);
+                if (!converted.TryGetValue(out ModelNode? made))
+                {
+                    return converted;
+                }
+
+                children.Add(made);
+            }
+
+            result = result with { Children = children.MoveToImmutable() };
+        }
+
+        return result;
+
+        static Result<ModelNode> Refused(Result<Shape> solid, ModelNode node) => Result<ModelNode>.Failure([.. solid.Diagnostics.Select(d => d.IsError ? d with
+        {
+            Message = $"STEP holds solids, not triangles, so a mesh is written as the solid it bounds, and {(node.Name is { Length: > 0 } name ? $"{name}'s" : "this one")} bounds none: {d.Message} (TriangleMesh.ToSolid, Operations.MeshToSolid in the modelling layer, say the same.)",
+        } : d)]);
+    }
+
+    private static Result WriteSolids(ModelNode model, Stream stream, StepWriteOptions options, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
         // The shapes' unit is the document's (XCAF's length unit, in metres); the file's is the writer's, which converts
         // every length from the one to the other (decision 4704: the file was the shapes' numbers labelled in its unit)
         double millimetres = options.Unit.Millimetres();

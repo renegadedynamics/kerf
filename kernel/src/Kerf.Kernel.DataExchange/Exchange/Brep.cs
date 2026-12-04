@@ -139,6 +139,13 @@ public static class Brep
         }
 
         options ??= BrepWriteOptions.Default;
+        // A mesh-only face is nothing but its triangles: written without them it would be a face of nothing, quietly
+        if (!options.WithTriangles && Kerf.Meshing.MeshParts.Of(shape).HasMesh)
+        {
+            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed,
+                "The shape holds a mesh (faces of triangles with no surface), which BREP written without triangles (BrepWriteOptions.WithTriangles false) would lose: write it with them, or make it a solid first (TriangleMesh.ToSolid, Operations.MeshToSolid)."));
+        }
+
         if (options.Binary)
         {
             BinTools.Write(shape, stream, options.WithTriangles, options.WithNormals, BinaryFormatVersion.FormatVersion_CURRENT);

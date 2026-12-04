@@ -102,7 +102,11 @@ public sealed record ModelNode
         return new() { Children = list, Name = name, Placement = placement ?? new Placement(), Color = color };
     }
 
-    /// <summary>The parts' shapes placed, in one compound (a part's shape itself); meshes are left out.</summary>
+    /// <summary>
+    /// The parts' shapes placed, in one compound (a part's shape itself); a mesh part as the face holding its triangles
+    /// (<see cref="TriangleMesh.ToFace"/>), which every measure and operation reads as the mesh it is (decision 3807).
+    /// Meshes were left out before, so a glTF read made a shape of nothing.
+    /// </summary>
     public Shape ToShape()
     {
         if (Shape is { } shape)
@@ -181,6 +185,13 @@ public sealed record ModelNode
         {
             // a placement with a scale made part of the geometry (decision 2452)
             shapes.Add(placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement));
+            return;
+        }
+
+        if (node.Mesh is { } mesh)
+        {
+            Shape face = mesh.ToFace();
+            shapes.Add(placement.IsIdentity ? face : global::Kerf.Engine.Construction.Api.Transform.Placed(face, placement));
             return;
         }
 

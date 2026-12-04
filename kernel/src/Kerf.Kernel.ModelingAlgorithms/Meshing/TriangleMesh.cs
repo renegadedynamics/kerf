@@ -22,7 +22,7 @@ namespace Kerf.Meshing;
 /// them. The mesh never changes, so it may be shared between threads; it is compared by reference.
 /// </para>
 /// </remarks>
-public sealed class TriangleMesh
+public sealed partial class TriangleMesh
 {
     private readonly double[] _positions;
     private readonly int[] _corners;
@@ -152,7 +152,21 @@ public sealed class TriangleMesh
     }
 
     /// <summary>A mesh of buffers made for it and held nowhere else, checked as the public constructor checks them.</summary>
-    internal static TriangleMesh Taking(double[] positions, int[] corners) => new(positions, corners, check: true);
+    internal static TriangleMesh Taking(double[] positions, int[] corners, bool singlePrecision = false)
+    {
+        // A file in single precision rounds each corner by up to a unit at its own coordinate: its floor is fixed here,
+        // from the file's numbers, before anything places the mesh elsewhere
+        double largest = 0;
+        if (singlePrecision)
+        {
+            foreach (double x in positions)
+            {
+                largest = Math.Max(largest, Math.Abs(x));
+            }
+        }
+
+        return new(positions, corners, check: true) { PrecisionFloor = singlePrecision ? Math.ScaleB(largest, -22) : 0 };
+    }
 
     private static void Check(double[] positions, int[] corners)
     {
@@ -226,6 +240,8 @@ public sealed class TriangleMesh
     {
         var face = MeshOnlyFace();
         face.TShape()!.FreezeGraph();
+        // The face's mesh is this one, its checks and its precision with it
+        Remember(face);
         return face;
     }
 

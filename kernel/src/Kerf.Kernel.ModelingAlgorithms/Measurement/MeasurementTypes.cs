@@ -84,6 +84,13 @@ public sealed record MassProperties
     /// <summary>The principal axes of inertia, in the order of <see cref="PrincipalMoments"/>.</summary>
     public required (Direction3D A1, Direction3D A2, Direction3D A3) PrincipalAxes { get; init; }
 
+    /// <summary>
+    /// The most <see cref="Mass"/> may be off by its arithmetic's rounding, where that is known: a mesh's measures, which
+    /// are exact for its triangles in closed form (decision 3805). It bounds the mass only, not the centre or inertia.
+    /// Null for a shape's, which are integrated to their <see cref="MassOptions.Tolerance"/> instead.
+    /// </summary>
+    public double? Error { get; init; }
+
     /// <summary>The moment of inertia about <paramref name="axis"/>.</summary>
     /// <exception cref="ArgumentException">The axis is a default one.</exception>
     public double MomentOfInertia(in Axis3D axis)

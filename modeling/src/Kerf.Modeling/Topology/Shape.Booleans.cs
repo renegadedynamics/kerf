@@ -10,8 +10,9 @@ public static partial class ShapeExtensions
     /// <summary>A boolean operation, its result one shape or, of a kind of shape less than a compound, a compound of its pieces.</summary>
     internal static Shape BoolOp(IEnumerable<Shape> args, IEnumerable<Shape> tools, BooleanKind operation, BooleanOptions? options = null)
     {
-        var argList = args.ToList();
-        var toolList = tools.ToList();
+        // A mesh takes part as the solid it bounds (Swarf's request 38), or the Boolean fails saying why it bounds none
+        var argList = args.Select(Meshes.AsSolid).ToList();
+        var toolList = tools.Select(Meshes.AsSolid).ToList();
         var highest = argList.Concat(toolList).Select(OrderOf).Max();
 
         var arg = argList.Where(o => !TopoUtil.IsNothing(o)).ToList();
@@ -261,13 +262,15 @@ public static partial class ShapeExtensions
                                           bool? parallelVolumes = null)
         {
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
-            var list = toIntersect.Select(o => o.Target).ToList();
+            // A mesh, wherever it is held, takes part as the solid it bounds (the kernel's decision 3806), before the
+            // compounds are taken apart below
+            var list = toIntersect.Select(o => o.Target is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
             if (list.Count == 0 || self.IsEmpty)
                 return [];
             if (list.Any(o => o is IShape { IsEmpty: true }))
                 return [];
 
-            var commonSet = new List<Shape> { self.AsShape() };
+            var commonSet = new List<Shape> { Meshes.AsSolid(self.AsShape()) };
             foreach (var other in list)
             {
                 var nextSet = new List<Shape>();
@@ -348,7 +351,9 @@ public static partial class ShapeExtensions
                 IShape s => s.AsShape(),
                 _ => throw new ArgumentException($"Can't split with a {tool.GetType().Name}"),
             };
-            var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [self.AsShape()], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
+            // A mesh is split as the solid it bounds (the kernel's decision 3806)
+            var whole = Meshes.AsSolid(self.AsShape());
+            var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
             var splitResult = TopoUtil.Downcast(split.Shape);
             if (splitResult.IsCompound())
                 splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
@@ -356,7 +361,7 @@ public static partial class ShapeExtensions
             // Each piece noted with the split's record, for an operation that reads it back (an extrusion up to a face)
             if (HistoryLog.Current is not null)
             {
-                var record = ModelHistory.FromHistory(split.History, [self.AsShape()], [trimTool]);
+                var record = ModelHistory.FromHistory(split.History, [whole], [trimTool]);
                 foreach (var piece in pieces)
                     piece.MadeBy(record);
             }

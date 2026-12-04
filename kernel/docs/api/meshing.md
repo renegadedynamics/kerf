@@ -123,6 +123,72 @@ faces and edges themselves, and the options it was meshed with. A mesh read from
 value disagreeing with itself. So a file's mesh is a `TriangleMesh`, and a shape's mesh converts to one
 (`ToTriangleMesh`), the triangles every writer wrote of it already; the other way is `Mesher.Mesh(mesh.ToFace())`.
 
+## A closed mesh as a solid, and its measures (decisions 3800 to 3805)
+
+```csharp
+public Result<Shape> ToSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default);
+public double PlanarTolerance { get; }                          // 2^-22 of its size, at least 1e-7 (an STL's: of its largest coordinate)
+public double Area { get; }                                     // the triangles', whatever else is true
+public BoundingBox Bounds { get; }                              // the points' box, exactly
+public Result<MassProperties> Measure(Dimension dimension, CancellationToken cancellationToken = default);
+public static TriangleMesh? Of(Shape shape);                    // a shape of mesh-only faces' triangles, or null
+
+public sealed record MeshSolidOptions { double? PlanarTolerance; long MemoryLimit = 1 GiB; }
+```
+
+`ToSolid` makes the solid the triangles bound (Swarf's request 38), for Kerf's own Booleans: a Boolean on the triangles
+themselves would facet the B-rep tool (a hole cut by a cylinder would no longer be one), and a solid of flat faces is
+exact for the triangles and works with everything else Kerf does. Points are one where their numbers are equal, and only
+then. Its faces are flat: triangles merged where every corner is within `PlanarTolerance` of the face's plane (2^-22 of
+the mesh's size; for an STL, whose corners are single precision, at least four such units at its largest coordinate; 0
+merges nothing), each face's tolerance the furthest any of its corners is from its plane, said with
+`mesh.faces-merged` where that is past 1e-7, its edges straight and shared
+by the faces either side as the triangles share them, so nothing is sewn. Points aren't moved: each vertex's and edge's
+tolerance holds how far it is off its faces' planes, so the solid is valid by Kerf's own check, which it is given before
+it is returned, with its volume compared with the triangles'. Several pieces are several solids; a piece inside another
+is its cavity.
+
+Before anything is built the mesh is checked, exactly, every time: an edge of one triangle (`mesh.open`) or of more
+than two, or a point whose triangles make two fans (`mesh.non-manifold`), triangles that can't all face one way
+(`mesh.non-orientable`), a triangle of no area (`mesh.degenerate`) and triangles that cross or touch where they share no
+edge (`mesh.self-intersecting`) are refused, as is a piece inside another facing the same way (`mesh.nested`: a cavity
+or a second solid?); triangles wound against their neighbours (`mesh.flipped`) and pieces inside
+out (`mesh.inside-out`) are turned round, with a warning. A solid that would take more than `MemoryLimit` (about 2.1 KB
+a face of one triangle; a gibibyte, about 500,000 faces, by default) is refused with `mesh.limit-exceeded`, saying the
+estimate. What it costs, measured on a loaded machine: a sphere of 99,904 triangles (which don't merge) took 5 s to
+build and 214 MB; Kerf's Boolean on it about 8 s, and the Boolean's check of its result, which classifies points
+against every face, minutes: that check's classifier is being given an index of the faces (Swarf's request 38's
+follow-up).
+
+A shape holding a mesh beside other things (an STL in a compound beside a part, one compound down, or a mesh split over
+several faces or glTF primitives) is read by one resolver, `MeshParts.Of(shape)` (decision 3806): every mesh-only face,
+at any depth, gathered into one mesh of shells in a containment tree (decision 3809): within one face (one object)
+shells are judged together; outward shells of different faces are separate solids whose volumes sum; an inward shell is
+checked against everything it meets and is the cavity of the smallest shell holding it; a shell facing against its depth
+is turned round, and one facing as its parent does within one object is `mesh.nested`; the rest of the shape beside
+(decisions 3806 to 3809). Distances, point classification, a line's crossings, projection and the STEP writer take
+each mesh as its solid too; BREP, STL, 3MF, glTF and OBJ keep its triangles. `TriangleMesh.MakeSolid` gives the solid
+with what merging did (`MeshSolid`); `mesh.faces-merged` is a warning only past `MergeWarningThreshold` (0.001). Every measure
+(`IntegrateArea`, `IntegrateVolume`, `MassProperties`, `Measure`, `CentreOfArea`), box (`BoundingBox` and
+`CheckedBoundingBox`, loose and optimal) and Boolean (`Fuse`, `Cut`, `Common`, `Section`: each operand's mesh made its
+solid, its warnings on the result, or the operation failing with the mesh's own code) goes through it. `MeshParts.ToSolid`
+gives such a shape with its mesh made a solid; `mesh.mixed` is a shell or solid holding both kinds of face.
+
+`Measure` gives the area, or the volume the triangles enclose, with centre and inertia, in closed form: exact for the
+triangles, summed about their box's centre, its `MassProperties.Error` bounding the arithmetic's rounding. A volume
+needs the same checks as `ToSolid` and carries the same codes: a mesh with a hole has no volume, and none is made up.
+How far the triangles are from the part they were made of isn't in them: a sphere's mesh is inside the sphere by up to
+its triangles' sagitta, which a caller who knows the part works out. A mesh-only face's measures (`IntegrateVolume`,
+`IntegrateArea`, `MassProperties`, `Measure`, `BoundingBox`) are its triangles', placed as the face is; its mesh, checks
+and solid are made once and kept with the face's data.
+
+```csharp
+TriangleMesh mesh = Stl.Read(stream).Value;
+Result<MassProperties> volume = mesh.Measure(Dimension.Volume);    // 6000 for a 10 × 20 × 30 box
+Result<Shape> solid = mesh.ToSolid();                               // 6 faces
+Shape holed = solid.Value.Cut(Solid.Cylinder(2, 100, frame).Value).Value.Shape;
+```
+
 ## What a mesh reports
 
 `Mesh` fails with `meshing.failed` (no face could be meshed: the failure carries the edges' polylines),

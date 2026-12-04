@@ -2500,6 +2500,7 @@ public sealed record Kerf.Measurement.MassOptions : IEquatable<MassOptions>
   public static MassOptions Default { get; }
 public sealed record Kerf.Measurement.MassProperties : IEquatable<MassProperties>
   public MassProperties()
+  public double? Error { get; init; }
   public required (Direction3D A1, Direction3D A2, Direction3D A3) PrincipalAxes { get; init; }
   public required (double I1, double I2, double I3) PrincipalMoments { get; init; }
   public required Dimension Dimension { get; init; }
@@ -2555,6 +2556,18 @@ public readonly struct Kerf.Meshing.FaceMesh
   public Point2D[] GetSurfaceParameters()
   public Point3D[] GetNodes()
   public Triangle[] GetTriangles()
+public static class Kerf.Meshing.MeshDiagnostics
+  public static DiagnosticCode CavityAmbiguous { get; }
+  public static DiagnosticCode Degenerate { get; }
+  public static DiagnosticCode FacesMerged { get; }
+  public static DiagnosticCode Flipped { get; }
+  public static DiagnosticCode InsideOut { get; }
+  public static DiagnosticCode LimitExceeded { get; }
+  public static DiagnosticCode Nested { get; }
+  public static DiagnosticCode NonManifold { get; }
+  public static DiagnosticCode NonOrientable { get; }
+  public static DiagnosticCode Open { get; }
+  public static DiagnosticCode SelfIntersecting { get; }
 public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public MeshOptions()
   public bool InternalVertices { get; init; }
@@ -2566,6 +2579,28 @@ public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public double? EdgeDeflection { get; init; }
   public long MaxTriangles { get; init; }
   public static MeshOptions Default { get; }
+public sealed record Kerf.Meshing.MeshParts : IEquatable<MeshParts>
+  public MeshParts()
+  public Diagnostic? Problem { get; init; }
+  public ImmutableArray<TriangleMesh> Meshes { get; init; }
+  public Shape Rest { get; init; }
+  public bool HasMesh { get; }
+  public static DiagnosticCode Mixed { get; }
+  public Result<Shape> ToSolid()
+  public static MeshParts Of(Shape shape)
+  public static Result<Shape> SolidOf(Shape shape)
+public sealed record Kerf.Meshing.MeshSolid : IEquatable<MeshSolid>
+  public MeshSolid()
+  public required Shape Solid { get; init; }
+  public required double LargestTolerance { get; init; }
+  public required double PlanarTolerance { get; init; }
+  public required int RaisedFaces { get; init; }
+public sealed record Kerf.Meshing.MeshSolidOptions : IEquatable<MeshSolidOptions>
+  public MeshSolidOptions()
+  public double MergeWarningThreshold { get; init; }
+  public double? PlanarTolerance { get; init; }
+  public long MemoryLimit { get; init; }
+  public static MeshSolidOptions Default { get; }
 public static class Kerf.Meshing.Mesher
   public static DiagnosticCode DeflectionExceeded { get; }
   public static DiagnosticCode FacesNotMeshed { get; }
@@ -2599,13 +2634,20 @@ public readonly record struct Kerf.Meshing.Triangle : IEquatable<Triangle>
   public int C { get; init; }
 public sealed class Kerf.Meshing.TriangleMesh
   public TriangleMesh(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+  public BoundingBox Bounds { get; }
   public ReadOnlyMemory<double> Positions { get; }
   public ReadOnlyMemory<int> Corners { get; }
+  public double Area { get; }
+  public double PlanarTolerance { get; }
   public int PointCount { get; }
   public int TriangleCount { get; }
   public Face ToFace()
   public Point3D GetPoint(int index)
+  public Result<MassProperties> Measure(Dimension dimension, CancellationToken cancellationToken = default)
+  public Result<MeshSolid> MakeSolid(MeshSolidOptions? options = default, CancellationToken cancellationToken = default)
+  public Result<Shape> ToSolid(MeshSolidOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<TriangleMesh> Make(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+  public static TriangleMesh? Of(Shape shape)
 public sealed record Kerf.Offsets.Offset2DOptions : IEquatable<Offset2DOptions>
   public Offset2DOptions()
   public JoinKind Join { get; init; }

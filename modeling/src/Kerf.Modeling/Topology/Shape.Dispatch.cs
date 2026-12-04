@@ -7,7 +7,14 @@ public static partial class ShapeExtensions
 {
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
-        /// <summary>The volume of the shape: zero for shapes without one; of a compound, of the solids and shells directly in it.</summary>
+        /// <summary>
+        /// The volume of the shape: zero for shapes without one; of a compound, of the solids and shells directly in it. A mesh
+        /// (an STL's triangles, anywhere in the shape) counts as the volume it encloses. Separate meshes' closed outward
+        /// pieces are separate solids and their volumes sum, overlapping, apart or one inside another, as solids in a compound
+        /// do (a Boolean decides what overlaps); within one mesh they are one object's, and may not overlap or nest facing the
+        /// same way. Inward pieces are cavities of the smallest piece holding them. A mesh with a hole has no volume, and this
+        /// throws <see cref="ModelingException"/> with <c>mesh.open</c>.
+        /// </summary>
         public double Volume => VolumeOf(self.AsShape());
 
         /// <summary>The centre of the shape, by the calculation its kind uses by default.</summary>
@@ -37,6 +44,12 @@ public static partial class ShapeExtensions
     {
         if (TopoUtil.IsNothing(s))
             return 0.0;
+        // A mesh's volume is the one its triangles enclose, or none at all where they don't close (Swarf's request 38),
+        // wherever the shape holds it, beside the rest's (the kernel's decision 3806)
+        if (Meshes.Parts(s) is { HasMesh: true } parts)
+        {
+            return Meshes.Volume(parts) + (parts.Rest.IsNull ? 0 : VolumeOf(parts.Rest));
+        }
         return s.Type switch
         {
             ShapeType.Vertex or ShapeType.Edge or ShapeType.Wire or ShapeType.Face => 0.0,
@@ -49,6 +62,14 @@ public static partial class ShapeExtensions
     private static Point3D CenterOfShape(Shape s)
     {
         s.NeedsGeometry("center");
+        // A mesh's centre is its volume's, as a solid's is; beside other shapes, the whole's, its warnings raised
+        if (Meshes.Parts(s) is { HasMesh: true } parts)
+        {
+            if (parts is { Meshes: [var mesh], Rest.IsNull: true, Problem: null })
+                return Meshes.Measure(mesh, Kerf.Measurement.Dimension.Volume).CentreOfMass;
+            Meshes.Volume(parts);
+            return CompoundExtensions.CenterOf(s, CenterOf.Mass);
+        }
         return s.Type switch
         {
             ShapeType.Vertex => ((Vertex)s).CenterOfVertex(),
@@ -65,6 +86,8 @@ public static partial class ShapeExtensions
     {
         if (TopoUtil.IsNothing(s))
             s.NeedsGeometry("center");
+        if (Meshes.Parts(s) is { HasMesh: true })
+            return centerOf == CenterOf.BoundingBox ? s.Bounds().Center() : CenterOfShape(s);
         return (s.Type, centerOf) switch
         {
             (ShapeType.Vertex, _) => ((Vertex)s).CenterOfVertex(),
