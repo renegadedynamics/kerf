@@ -1392,11 +1392,30 @@ public static class BooleanVolumes
     // What's surely on a result's boundary, without classifying in 3D (unit 13A): a face of an input that's one of the result's
     // lies on it all over, a point inside a face of the result on the same surface, placed the same, is on it too, as is one within
     // a tolerance of a plane of the result and inside its face. Made when a check first asks it, and kept for the check's questions
-    private sealed class ResultBoundary
+    internal sealed class ResultBoundary
     {
         private readonly HashSet<Shape> _faces = new(ShapeHasher.Instance);
         private readonly Dictionary<Surface, List<(Placement Placement, InFace Classifier)>> _onSurface = new(ReferenceEqualityComparer.Instance);
         private readonly List<ResultPlane> _planes = [];
+
+        // Kerf (decision kidx-3): the planes' numbers in _planes by the cell their normal falls in, made when a planar face
+        // first asks; see Parallel
+        private Dictionary<(long X, long Y, long Z), List<int>>? _byNormal;
+
+        // The side of a cell of normals. Near keeps the planes whose normal is parallel to the face's, by
+        // Direction3D.IsParallel(normal, 1e-9): the angle between the two unit normals, or its supplement, at most 1e-9. Two
+        // unit vectors an angle t apart are 2 sin(t / 2) <= t apart, so each coordinate differs by at most t (from the reverse
+        // normal, for the supplement). AngleTo takes the angle as the asin of the cross product's length wherever the dot
+        // product is past 0.707 either way, so near 0 and pi it is right to rounding (~1e-16), and elsewhere it is past pi / 4,
+        // nowhere near 1e-9. Directions are kept unit vectors. So a plane Near keeps has each coordinate of its normal within
+        // about 1e-9 of the face's normal or of its reverse, and the face's cell of 1e-6 and its 26 neighbours, both ways,
+        // hold it, with a margin of a thousand times. A coordinate on a cell's edge, or an axis's 0 or -0 (floor gives -0 and
+        // 0 the same cell), is in one cell, and the neighbours either side of it are looked in
+        private const double NormalCell = 1e-6;
+
+        /// <summary>For the tests (decision kidx-3): on this thread, Near scans every plane, as before the cells.</summary>
+        [ThreadStatic]
+        internal static bool s_scanAllPlanes;
 
         public ResultBoundary(Shape result)
         {
@@ -1438,14 +1457,78 @@ public static class BooleanVolumes
                 if (own is PlaneSurface)
                 {
                     Direction3D normal = surface.Plane().Axis.Direction;
-                    planes.AddRange(_planes.Where(p => p.World.Axis.Direction.IsParallel(normal, 1e-9)));
+                    if (s_scanAllPlanes)
+                    {
+                        planes.AddRange(_planes.Where(p => p.World.Axis.Direction.IsParallel(normal, 1e-9)));
+                    }
+                    else
+                    {
+                        Parallel(normal, planes);
+                    }
                 }
             }
             return new Here(faces, planes);
         }
 
+        // Kerf (decision kidx-3): the planes whose normal IsParallel to `normal` within 1e-9, in _planes' order: what the scan
+        // of every plane keeps, from the cells that can hold them (NormalCell says why they can). Each input face scanned
+        // every plane of the result, which on a mesh of 100,000 faces was 5e9 tests and most of a checked Boolean's time
+        private void Parallel(in Direction3D normal, List<ResultPlane> into)
+        {
+            if (_byNormal is null)
+            {
+                _byNormal = [];
+                for (int k = 0; k < _planes.Count; k++)
+                {
+                    (long X, long Y, long Z) cell = Cell(_planes[k].World.Axis.Direction.X, _planes[k].World.Axis.Direction.Y, _planes[k].World.Axis.Direction.Z);
+                    if (!_byNormal.TryGetValue(cell, out List<int>? inCell))
+                    {
+                        _byNormal[cell] = inCell = [];
+                    }
+                    inCell.Add(k);
+                }
+            }
+
+            var found = new List<int>();
+            foreach (double sign in new[] { 1.0, -1.0 })
+            {
+                (long x, long y, long z) = Cell(sign * normal.X, sign * normal.Y, sign * normal.Z);
+                for (long dx = -1; dx <= 1; dx++)
+                {
+                    for (long dy = -1; dy <= 1; dy++)
+                    {
+                        for (long dz = -1; dz <= 1; dz++)
+                        {
+                            if (_byNormal.TryGetValue((x + dx, y + dy, z + dz), out List<int>? inCell))
+                            {
+                                found.AddRange(inCell);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // In the planes' own order, each once (a cell can't be both ways' for a unit normal, but nothing hangs on that)
+            found.Sort();
+            int last = -1;
+            foreach (int k in found)
+            {
+                if (k != last && _planes[k].World.Axis.Direction.IsParallel(normal, 1e-9))
+                {
+                    into.Add(_planes[k]);
+                }
+                last = k;
+            }
+        }
+
+        private static (long, long, long) Cell(double x, double y, double z) =>
+            ((long)Math.Floor(x / NormalCell), (long)Math.Floor(y / NormalCell), (long)Math.Floor(z / NormalCell));
+
         public readonly struct Here(List<(Placement Placement, InFace Classifier)> faces, List<ResultPlane> planes)
         {
+            /// <summary>For the tests: the result's planes this face's points are asked against, in order.</summary>
+            internal IReadOnlyList<Plane3D> Planes => [.. planes.Select(static p => p.World)];
+
             // A point of the input's face, by its parameters, inside a face of the result on the same surface
             public bool HoldsInFace(in Point2D uv)
             {
@@ -1490,7 +1573,7 @@ public static class BooleanVolumes
     }
 
     // A planar face of a result: a point within its tolerance of the plane, and inside the face, is on the result's boundary
-    private sealed record ResultPlane(Plane3D World, Plane3D Own, Placement Placement, InFace Classifier, double Tolerance)
+    internal sealed record ResultPlane(Plane3D World, Plane3D Own, Placement Placement, InFace Classifier, double Tolerance)
     {
         public bool Holds(in Point3D point)
         {
@@ -1522,7 +1605,7 @@ public static class BooleanVolumes
 
     // A face's 2D classifier, made when a point first asks it: most of a result's faces are never asked, and making one for
     // each of the door's 52 was about 2.5 ms
-    private sealed class InFace(Face face)
+    internal sealed class InFace(Face face)
     {
         private FaceClassifier2D? _classifier;
 
