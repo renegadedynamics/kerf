@@ -262,13 +262,15 @@ public static partial class ShapeExtensions
                                           bool? parallelVolumes = null)
         {
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
-            var list = toIntersect.Select(o => o.Target).ToList();
+            // A mesh, wherever it is held, takes part as the solid it bounds (the kernel's decision 3806), before the
+            // compounds are taken apart below
+            var list = toIntersect.Select(o => o.Target is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
             if (list.Count == 0 || self.IsEmpty)
                 return [];
             if (list.Any(o => o is IShape { IsEmpty: true }))
                 return [];
 
-            var commonSet = new List<Shape> { self.AsShape() };
+            var commonSet = new List<Shape> { Meshes.AsSolid(self.AsShape()) };
             foreach (var other in list)
             {
                 var nextSet = new List<Shape>();
@@ -349,7 +351,9 @@ public static partial class ShapeExtensions
                 IShape s => s.AsShape(),
                 _ => throw new ArgumentException($"Can't split with a {tool.GetType().Name}"),
             };
-            var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [self.AsShape()], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
+            // A mesh is split as the solid it bounds (the kernel's decision 3806)
+            var whole = Meshes.AsSolid(self.AsShape());
+            var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
             var splitResult = TopoUtil.Downcast(split.Shape);
             if (splitResult.IsCompound())
                 splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
@@ -357,7 +361,7 @@ public static partial class ShapeExtensions
             // Each piece noted with the split's record, for an operation that reads it back (an extrusion up to a face)
             if (HistoryLog.Current is not null)
             {
-                var record = ModelHistory.FromHistory(split.History, [self.AsShape()], [trimTool]);
+                var record = ModelHistory.FromHistory(split.History, [whole], [trimTool]);
                 foreach (var piece in pieces)
                     piece.MadeBy(record);
             }

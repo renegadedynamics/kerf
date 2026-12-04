@@ -110,24 +110,16 @@ public sealed partial class TriangleMesh
         {
             BoundingBox box = Bounds;
             double size = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
-            double tolerance = Math.Max(Tolerances.Confusion, Math.ScaleB(size, -22));
-            if (SinglePrecision)
-            {
-                double largest = 0;
-                foreach (int c in _corners)
-                {
-                    largest = Math.Max(largest, Math.Max(Math.Abs(_positions[3 * c]), Math.Max(Math.Abs(_positions[3 * c + 1]), Math.Abs(_positions[3 * c + 2]))));
-                }
-
-                tolerance = Math.Max(tolerance, Math.ScaleB(largest, -22));
-            }
-
-            return tolerance;
+            return Math.Max(Math.Max(Tolerances.Confusion, Math.ScaleB(size, -22)), PrecisionFloor);
         }
     }
 
-    /// <summary>Whether the points came from a file holding them in single precision (STL), as its reader says.</summary>
-    internal bool SinglePrecision { get; init; }
+    /// <summary>
+    /// The least planar tolerance the points' own precision allows: for a mesh read from STL, 2^-22 of the largest
+    /// coordinate the file held (four single-precision units there), fixed when it is read and kept wherever the mesh is
+    /// placed after, as the rounding is the file's; 0 for a mesh made from doubles.
+    /// </summary>
+    internal double PrecisionFloor { get; init; }
 
     /// <summary>
     /// The solid these triangles bound (Swarf's request 38, decisions 3801 to 3804): its faces flat, each the triangles
@@ -717,89 +709,75 @@ internal sealed class MeshFaces
 
 public sealed partial class TriangleMesh
 {
-    // The mesh of a mesh-only face, kept with the face's data (which never changes) for as long as the face lives, so a
-    // mesh measured or cut again isn't checked again: keyed by its placement and orientation as last asked
+    // The mesh of mesh-only faces, kept with the first face's data (which never changes) for as long as it lives, so a
+    // mesh measured or cut again isn't checked again: keyed by every face's data, placement and orientation as last asked
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TShape, Kept> Remembered = new();
 
-    private TriangleMesh WithSinglePrecision() => new(_positions, _corners, check: false) { SinglePrecision = true };
+    // The precision floor of a face's data, as the reader that made it said (decision 3801): kept apart from placement
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TShape, System.Runtime.CompilerServices.StrongBox<double>> Floors = new();
 
-    private sealed record Kept(Transform3D Placement, Orientation Orientation, TriangleMesh Mesh);
+    private readonly record struct FaceKey(TShape Data, Transform3D Placement, Orientation Orientation);
 
-    /// <summary>Kept for the face <see cref="ToFace"/> made, as it is: the same mesh, its precision known, comes back.</summary>
-    private void Remember(Face face) =>
-        Remembered.AddOrUpdate(face.TShape()!, new Kept(face.Placement.Transformation, face.Orientation, this));
+    private sealed record Kept(FaceKey[] Faces, TriangleMesh Mesh);
+
+    private static FaceKey KeyOf(Face face)
+    {
+        Tool.Triangulation(face, out Placement location);
+        return new FaceKey(face.TShape()!, location.Transformation, face.Orientation);
+    }
+
+    /// <summary>Kept for the face <see cref="ToFace"/> made, as it is: the same mesh, its precision floor with it, comes back.</summary>
+    private void Remember(Face face)
+    {
+        Remembered.AddOrUpdate(face.TShape()!, new Kept([KeyOf(face)], this));
+        Floors.AddOrUpdate(face.TShape()!, new System.Runtime.CompilerServices.StrongBox<double>(PrecisionFloor));
+    }
 
     /// <summary>
     /// The triangles of a shape made of mesh-only faces alone (faces holding triangles and no surface, as
-    /// <see cref="ToFace"/> and the STL and glTF readers give), placed and wound to face as the faces do; null for any
-    /// other shape, or one with no triangle. The same mesh, its checks done once, for the same face placed the same way.
+    /// <see cref="ToFace"/> and the STL and glTF readers give), placed and wound to face as the faces do, all of them one
+    /// mesh however many faces they are split over; null for any other shape. <see cref="MeshParts.Of"/> finds the mesh
+    /// in a shape that holds other things too.
     /// </summary>
-    public static TriangleMesh? Of(Shape shape)
+    public static TriangleMesh? Of(Shape shape) => MeshParts.Of(shape) is { Mesh: { } mesh, Rest.IsNull: true, Problem: null } ? mesh : null;
+
+    /// <summary>
+    /// One mesh of mesh-only faces, placed as each is: kept for the same faces placed the same way; its precision floor
+    /// the largest of its faces' readers'.
+    /// </summary>
+    internal static TriangleMesh? Gathered(IReadOnlyList<Face> faces)
     {
-        if (shape.IsNull)
-        {
-            return null;
-        }
-
-        int faces = 0;
-        Face single = default;
-        for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
-        {
-            Face face = ShapeCasts.Face(exp.Current());
-            if (Tool.Surface(face, out _) is not null || Tool.Triangulation(face, out _) is not { TriangleCount: > 0 })
-            {
-                return null;
-            }
-
-            faces++;
-            single = face;
-        }
-
-        // Anything else in the shape (an edge, a vertex) makes it something other than a mesh
-        if (faces == 0 || new Explorer(shape, ShapeType.Edge).More() || new Explorer(shape, ShapeType.Vertex).More())
-        {
-            return null;
-        }
-
-        // A single face is kept by its data, placed as the face is (its compound's placement in it); several (a glTF
-        // part's) by the shape's own data and placement
-        TShape? data;
-        Transform3D placement;
-        Orientation orientation;
-        if (faces == 1)
-        {
-            Tool.Triangulation(single, out Placement location);
-            (data, placement, orientation) = (single.TShape(), location.Transformation, single.Orientation);
-        }
-        else
-        {
-            (data, placement, orientation) = (shape.TShape(), shape.Placement.Transformation, shape.Orientation);
-        }
-
-        Kept? kept = null;
-        if (data is not null && Remembered.TryGetValue(data, out kept) && kept.Placement.Equals(placement) && kept.Orientation == orientation)
+        FaceKey[] keys = [.. faces.Select(KeyOf)];
+        if (Remembered.TryGetValue(keys[0].Data, out Kept? kept) && kept.Faces.AsSpan().SequenceEqual(keys))
         {
             return kept.Mesh;
         }
 
-        TriangleMesh? mesh = FromMeshOnlyShape(shape, out _, out _);
-        if (mesh is not null && data is not null)
+        TriangleMesh? mesh = FromMeshOnlyShape(faces.Count == 1 ? (Shape)faces[0] : Builder.MakeCompound(faces.Select(f => (Shape)f)), out _, out _);
+        if (mesh is null)
         {
-            // The same data placed elsewhere came from the same file: its precision is the file's still
-            mesh = kept is { Mesh.SinglePrecision: true } ? mesh.WithSinglePrecision() : mesh;
-            Remembered.AddOrUpdate(data, new Kept(placement, orientation, mesh));
+            return null;
         }
 
+        double floor = 0;
+        foreach (FaceKey key in keys)
+        {
+            floor = Floors.TryGetValue(key.Data, out var known) ? Math.Max(floor, known.Value) : floor;
+        }
+
+        mesh = floor > 0 ? new TriangleMesh(mesh._positions, mesh._corners, check: false) { PrecisionFloor = floor } : mesh;
+        Remembered.AddOrUpdate(keys[0].Data, new Kept(keys, mesh));
         return mesh;
     }
+
+    internal static bool IsMeshOnly(Face face) => Tool.Surface(face, out _) is null && Tool.Triangulation(face, out _) is { TriangleCount: > 0 };
 
     /// <summary>Whether a shape holds a mesh-only face anywhere (a face of triangles with no surface).</summary>
     internal static bool HasMeshOnlyFace(in Shape shape)
     {
         for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
         {
-            Face face = ShapeCasts.Face(exp.Current());
-            if (Tool.Surface(face, out _) is null && Tool.Triangulation(face, out _) is { TriangleCount: > 0 })
+            if (IsMeshOnly(ShapeCasts.Face(exp.Current())))
             {
                 return true;
             }
@@ -823,5 +801,145 @@ public sealed partial class TriangleMesh
         return analysis.IsSound
             ? MeshMeasures.PropertiesOf(analysis.Points, analysis.Triangles, dimension, out _)
             : throw new UnconfirmedMeasureException(analysis.Errors[0]);
+    }
+}
+
+/// <summary>
+/// Where a shape's mesh is (Swarf's request 38, decision 3806): every mesh-only face in it, at any depth of compounds, as
+/// one mesh placed as each face is (a mesh split over several faces or glTF primitives is gathered into one), and the
+/// rest of it beside. Every measure, box and Boolean of a shape asks this first, so a mesh counts by its triangles
+/// wherever it is held, never as a face with no surface's nothing.
+/// </summary>
+public sealed record MeshParts
+{
+    /// <summary>The mesh-only faces' triangles as one mesh, or null for none.</summary>
+    public TriangleMesh? Mesh { get; init; }
+
+    /// <summary>The rest of the shape: itself where it holds no mesh, a compound of its other pieces where it does, a null
+    /// shape where there are none.</summary>
+    public Shape Rest { get; init; }
+
+    /// <summary>Why the shape's mesh can't be taken apart from it: a mesh-only face in a shell or solid beside faces with
+    /// surfaces, which neither bounds alone (<c>mesh.mixed</c>); null otherwise.</summary>
+    public Diagnostic? Problem { get; init; }
+
+    /// <summary>Whether the shape holds a mesh at all.</summary>
+    public bool HasMesh => Mesh is not null || Problem is not null;
+
+    /// <summary>The code of <see cref="Problem"/>: <c>mesh.mixed</c>.</summary>
+    public static DiagnosticCode Mixed { get; } = new("mesh.mixed");
+
+    /// <summary>The mesh in <paramref name="shape"/> and the rest of it.</summary>
+    public static MeshParts Of(Shape shape)
+    {
+        if (shape.IsNull || !TriangleMesh.HasMeshOnlyFace(shape))
+        {
+            return new MeshParts { Rest = shape };
+        }
+
+        var faces = new List<Face>();
+        var rest = new List<Shape>();
+        Diagnostic? problem = null;
+        Walk(shape);
+        return new MeshParts
+        {
+            Mesh = faces.Count == 0 ? null : TriangleMesh.Gathered(faces),
+            Rest = rest.Count switch { 0 => default, 1 => rest[0], _ => Builder.MakeCompound(rest) },
+            Problem = problem,
+        };
+
+        void Walk(Shape s)
+        {
+            if (s.Type is ShapeType.Compound)
+            {
+                for (var children = new Iterator(s); children.More(); children.Next())
+                {
+                    Walk(children.Value());
+                }
+
+                return;
+            }
+
+            int meshOnly = 0, other = 0;
+            for (var exp = new Explorer(s, ShapeType.Face); exp.More(); exp.Next())
+            {
+                if (TriangleMesh.IsMeshOnly(ShapeCasts.Face(exp.Current())))
+                {
+                    meshOnly++;
+                }
+                else
+                {
+                    other++;
+                }
+            }
+
+            if (meshOnly == 0)
+            {
+                rest.Add(s);
+            }
+            else if (other == 0 && !new Explorer(s, ShapeType.Edge).More())
+            {
+                for (var exp = new Explorer(s, ShapeType.Face); exp.More(); exp.Next())
+                {
+                    faces.Add(ShapeCasts.Face(exp.Current()));
+                }
+            }
+            else
+            {
+                problem ??= Diagnostic.Error(Mixed,
+                    $"A {s.Type.ToString().ToLowerInvariant()} holds faces of triangles with no surface beside faces with surfaces: neither bounds anything alone, so it can't be measured or cut. Make the mesh a solid first (TriangleMesh.ToSolid, Operations.MeshToSolid).");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The engine's properties of the shape's area or volume: the mesh's by its triangles (a volume of a mesh that bounds
+    /// none throws, carrying why), the rest's integrated, summed.
+    /// </summary>
+    internal Kerf.Engine.Measurement.Properties PropertiesOf(Dimension dimension, Func<Shape, Kerf.Engine.Measurement.Properties> integrate)
+    {
+        if (Problem is { } problem)
+        {
+            throw new UnconfirmedMeasureException(problem);
+        }
+
+        var total = new Kerf.Engine.Measurement.Properties();
+        if (Mesh is { } mesh)
+        {
+            total.Add(mesh.PropertiesOf(dimension));
+        }
+
+        if (!Rest.IsNull)
+        {
+            total.Add(integrate(Rest));
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// The shape as Booleans take it: the mesh made the solid it bounds (<see cref="TriangleMesh.ToSolid"/>), beside the
+    /// rest, with the mesh's warnings (triangles turned round, faces merged); or the failure saying why the mesh bounds
+    /// none, with its own code. A shape with no mesh is itself.
+    /// </summary>
+    public Result<Shape> ToSolid()
+    {
+        if (Problem is { } problem)
+        {
+            return Result<Shape>.Failure(problem);
+        }
+
+        if (Mesh is not { } mesh)
+        {
+            return Rest;
+        }
+
+        Result<Shape> solid = mesh.ToSolid();
+        if (!solid.TryGetValue(out Shape made))
+        {
+            return solid;
+        }
+
+        return Result<Shape>.Success(Rest.IsNull ? made : Builder.MakeCompound(new Shape[] { Rest, made }), solid.Diagnostics);
     }
 }

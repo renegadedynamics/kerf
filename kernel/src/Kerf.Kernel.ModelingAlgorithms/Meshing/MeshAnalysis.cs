@@ -177,14 +177,27 @@ internal sealed class MeshAnalysis
         }
 
         var facesOut = new bool[pieces];
+        var tied = new bool[pieces];
         for (int k = 0; k < pieces; k++)
         {
             bool mostTurned = 2 * majorityTurned[k] > pieceSize[k];
+            tied[k] = 2 * majorityTurned[k] == pieceSize[k];
             facesOut[k] = (volume[k] > 0) != mostTurned;
         }
 
         for (int k = 0; k < pieces; k++)
         {
+            // Half a piece's triangles each way: which way it faces can't be read from it, so neither can whether it is a
+            // cavity or a solid inside the other
+            if (parent[k] >= 0 && (tied[k] || tied[parent[k]]))
+            {
+                int inner = FirstOf(piece, k), outer = FirstOf(piece, parent[k]);
+                int undecided = tied[k] ? inner : outer;
+                return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.Nested, Invariant(
+                            $"A piece of the mesh (holding triangle {inner + 1}) lies inside another (holding triangle {outer + 1}), and which way the piece holding triangle {undecided + 1} faces can't be decided: half its triangles face each way. So whether the inner one is a cavity or a second solid can't be either. Wind a cavity's triangles to face into it."))
+                        .WithValue("triangle", inner + 1).WithValue("other", outer + 1)], warnings, [], [], []);
+            }
+
             if (parent[k] >= 0 && facesOut[k] == facesOut[parent[k]])
             {
                 int inner = FirstOf(piece, k), outer = FirstOf(piece, parent[k]);

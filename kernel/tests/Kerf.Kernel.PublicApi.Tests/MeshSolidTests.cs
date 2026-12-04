@@ -691,4 +691,20 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.ThrowsAny<ArithmeticException>(() => withOpen.IntegrateVolume());
         Assert.Equal(MeshDiagnostics.Open, Assert.Single(withOpen.Measure(Dimension.Volume).Diagnostics).Code);
     }
+
+    [Fact]
+    public void A_cavity_with_half_its_triangles_each_way_is_refused_saying_its_facing_can_t_be_decided()
+    {
+        var cavity = Reversed(Box(4, 4, 4, 3, 3, 3));
+        int[] c = (int[])cavity.Corners.Clone();
+        for (int t = 0; t < 18; t += 3)
+        {
+            (c[t + 1], c[t + 2]) = (c[t + 2], c[t + 1]);
+        }
+
+        Diagnostic d = Fails(Join(Box(10, 10, 10), (cavity.Points, c)), MeshDiagnostics.Nested);
+        Assert.Contains("can't be decided", d.Message);
+        output.WriteLine(d.Message);
+    }
 }
+

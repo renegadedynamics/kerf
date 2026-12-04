@@ -114,7 +114,7 @@ public static class MeasureOperations
         {
             Shape s = NotNull(shape.AsShape());
             // A mesh's, with its rounding's bound (decision 3805); one that bounds no volume throws, as an unconfirmed one does
-            if (dimension != Dimension.Length && TriangleMesh.Of(s) is { } mesh)
+            if (dimension != Dimension.Length && MeshParts.Of(s) is { Mesh: { } mesh, Rest.IsNull: true, Problem: null })
             {
                 Result<MassProperties> measured = mesh.Measure(dimension);
                 return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
@@ -132,10 +132,25 @@ public static class MeasureOperations
         public Result<MassProperties> Measure(Dimension dimension, MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
-            // A mesh's measure carries what its checks turned round (decision 3805)
-            if (dimension != Dimension.Length && TriangleMesh.Of(s) is { } mesh)
+            // A mesh's measure carries what its checks turned round (decision 3805), alone or beside other shapes (3806)
+            if (dimension != Dimension.Length && MeshParts.Of(s) is { HasMesh: true } parts)
             {
-                return mesh.Measure(dimension);
+                if (parts is { Mesh: { } alone, Rest.IsNull: true, Problem: null })
+                {
+                    return alone.Measure(dimension);
+                }
+
+                try
+                {
+                    MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+                    return dimension == Dimension.Volume && parts.Mesh is { } mesh
+                        ? Result<MassProperties>.Success(mixed, [.. mesh.Measure(dimension).Diagnostics])
+                        : mixed;
+                }
+                catch (UnconfirmedMeasureException e)
+                {
+                    return Result<MassProperties>.Failure(e.Diagnostic);
+                }
             }
 
             try
@@ -158,8 +173,19 @@ public static class MeasureOperations
         public BoundingBox BoundingBox(bool optimal = false, bool useTriangulation = false)
         {
             Shape s = NotNull(shape.AsShape());
-            // A mesh has nothing but its triangles to bound (decision 3805)
-            useTriangulation |= TriangleMesh.Of(s) is not null;
+            // A mesh has nothing but its triangles to bound (decision 3805): its points' box, beside the rest's (3806); one
+            // that can't be taken apart from its shell is bounded with every triangulation read
+            MeshParts parts = MeshParts.Of(s);
+            if (parts.Problem is not null)
+            {
+                useTriangulation = true;
+            }
+            else if (parts.Mesh is { } mesh)
+            {
+                BoundingBox meshBox = mesh.Bounds;
+                return parts.Rest.IsNull ? meshBox : meshBox.Union(parts.Rest.BoundingBox(optimal, useTriangulation));
+            }
+
             var box = new Box();
             if (optimal)
             {
@@ -410,19 +436,11 @@ public static class MeasureOperations
 
     private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false)
     {
-        // A mesh's triangles are measured as they are, in closed form, never integrated (decision 3805); a compound holding
-        // one beside other shapes counts it by its triangles too, never as a face with no surface's nothing
-        if (dimension != Dimension.Length)
+        // A mesh's triangles are measured as they are, in closed form, never integrated (decision 3805); wherever a shape
+        // holds one, at any depth, it counts by them, the rest of the shape integrated beside it (decision 3806)
+        if (dimension != Dimension.Length && MeshParts.Of(shape) is { HasMesh: true } parts)
         {
-            if (TriangleMesh.Of(shape) is { } mesh)
-            {
-                return mesh.PropertiesOf(dimension);
-            }
-
-            if (TriangleMesh.HasMeshOnlyFace(shape))
-            {
-                return Mixed(shape, dimension, options, massOnly);
-            }
+            return parts.PropertiesOf(dimension, rest => Integrate(rest, dimension, options, massOnly));
         }
 
         options ??= MassOptions.Default;
@@ -452,39 +470,6 @@ public static class MeasureOperations
         }
 
         return props;
-    }
-
-    /// <summary>
-    /// The properties of a compound holding meshes beside other shapes: each child a mesh by its triangles, each other one
-    /// integrated, summed. A mesh-only face inside a shell or solid, with faces that have surfaces, has no measure.
-    /// </summary>
-    private static Properties Mixed(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly)
-    {
-        if (shape.Type is not (ShapeType.Compound or ShapeType.CompSolid))
-        {
-            throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed,
-                $"The {(dimension == Dimension.Area ? "area" : "volume")} couldn't be measured: a face of triangles with no surface lies in a {shape.Type.ToString().ToLowerInvariant()} with faces that have surfaces, which neither its triangles nor the faces' surfaces bound alone."));
-        }
-
-        var total = new Properties();
-        for (var children = new Iterator(shape); children.More(); children.Next())
-        {
-            Shape child = children.Value();
-            if (TriangleMesh.Of(child) is { } mesh)
-            {
-                total.Add(mesh.PropertiesOf(dimension));
-            }
-            else if (TriangleMesh.HasMeshOnlyFace(child))
-            {
-                total.Add(Mixed(child, dimension, options, massOnly));
-            }
-            else
-            {
-                total.Add(Integrate(child, dimension, options, massOnly));
-            }
-        }
-
-        return total;
     }
 
     /// <summary>For tests: every confirmation on this thread fails, as where nothing confirms a face (decision 2460).</summary>

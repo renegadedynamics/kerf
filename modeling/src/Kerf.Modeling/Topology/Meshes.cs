@@ -11,18 +11,36 @@ namespace Kerf.Modeling;
 /// </summary>
 internal static class Meshes
 {
-    /// <summary>The triangles of a shape of mesh-only faces, or null for any other shape.</summary>
+    /// <summary>The triangles of a shape of mesh-only faces alone, or null for any other shape.</summary>
     internal static TriangleMesh? Of(Shape shape) => shape.IsNull ? null : TriangleMesh.Of(shape);
 
-    /// <summary>The solid a mesh bounds, in place of the mesh, for a Boolean; any other shape as it is.</summary>
-    /// <exception cref="ModelingException">The mesh bounds no solid: its <c>mesh.*</c> code says why.</exception>
-    internal static Shape AsSolid(Shape shape) =>
-        Of(shape) is { } mesh ? Failures.GetWarnedWithCodes(mesh.ToSolid(), () => "the mesh's solid") : shape;
+    /// <summary>Where a shape's mesh is, at any depth, and the rest of it (the kernel's one resolver, decision 3806).</summary>
+    internal static MeshParts Parts(Shape shape) => MeshParts.Of(shape);
+
+    /// <summary>
+    /// The shape as a Boolean takes it: every mesh in it, at any depth, the solid it bounds, beside the rest; any other
+    /// shape as it is.
+    /// </summary>
+    /// <exception cref="ModelingException">A mesh in it bounds no solid: its <c>mesh.*</c> code says why.</exception>
+    internal static Shape AsSolid(Shape shape)
+    {
+        if (shape.IsNull || Parts(shape) is not { HasMesh: true } parts)
+            return shape;
+        return Failures.GetWarnedWithCodes(parts.ToSolid(), () => "the mesh's solid (as Operations.MeshToSolid makes it)");
+    }
 
     /// <summary>A mesh's area, or the volume it encloses, with its centre and inertia.</summary>
     /// <exception cref="ModelingException">A volume of a mesh that bounds none (<c>mesh.open</c>, …).</exception>
     internal static MassProperties Measure(TriangleMesh mesh, Dimension dimension) =>
         Failures.GetWarnedWithCodes(mesh.Measure(dimension), () => dimension == Dimension.Volume ? "volume" : "area");
+
+    /// <summary>The volume a shape's mesh encloses, its warnings raised; a failure where it can't be taken apart or bounds none.</summary>
+    internal static MassProperties Volume(MeshParts parts)
+    {
+        if (parts.Problem is { } problem)
+            throw Failures.In("volume", Failures.Failed([problem]));
+        return Measure(parts.Mesh!, Dimension.Volume);
+    }
 }
 
 public static partial class Operations

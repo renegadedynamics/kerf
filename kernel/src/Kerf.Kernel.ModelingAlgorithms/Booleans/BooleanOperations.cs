@@ -7,6 +7,7 @@ using Kerf.Healing;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Measurement;
+using Kerf.Meshing;
 using Kerf.Topology;
 using Kerf.Engine;
 using EngineCommon = Kerf.Engine.Booleans.Api.Common;
@@ -150,6 +151,12 @@ public static class BooleanOperations
                                                IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         options ??= BooleanOptions.Default;
+        var warnings = new List<Diagnostic>();
+        if (MeshesAsSolids(ref arguments, ref tools, warnings) is { } refused)
+        {
+            return refused;
+        }
+
         var section = new SectionOperation();
         section.Approximation(options.ApproximateSection);
         section.ComputePCurveOn1(options.SectionCurvesOnFaces);
@@ -158,9 +165,67 @@ public static class BooleanOperations
         if (options.CheckResult && result.TryGetValue(out Built<Shape>? built)
             && SectionStopsShort(arguments, tools, built.Shape, options.FuzzyValue) is { } wrong)
         {
-            return Result<Built<Shape>>.Invalid(built, wrong, result.Diagnostics);
+            return WithWarnings(Result<Built<Shape>>.Invalid(built, wrong, result.Diagnostics), warnings);
         }
-        return result;
+        return WithWarnings(result, warnings);
+    }
+
+    /// <summary>
+    /// The operands with every mesh in them made the solid it bounds (Swarf's request 38, decision 3806), at any depth, its
+    /// warnings added to <paramref name="warnings"/>; or the failure where one bounds none, with the mesh's own code.
+    /// </summary>
+    private static Result<Built<Shape>>? MeshesAsSolids(ref IReadOnlyList<Shape> arguments, ref IReadOnlyList<Shape> tools, List<Diagnostic> warnings)
+    {
+        KernelArgumentNullException.ThrowIfNull(arguments);
+        KernelArgumentNullException.ThrowIfNull(tools);
+        Result<Built<Shape>>? refused = null;
+        IReadOnlyList<Shape> Converted(IReadOnlyList<Shape> shapes)
+        {
+            Shape[]? changed = null;
+            for (int i = 0; i < shapes.Count && refused is null; i++)
+            {
+                if (shapes[i].IsNull || MeshParts.Of(shapes[i]) is not { HasMesh: true } parts)
+                {
+                    continue;
+                }
+
+                Result<Shape> solid = parts.ToSolid();
+                if (!solid.TryGetValue(out Shape made))
+                {
+                    refused = Result<Built<Shape>>.Failure([.. solid.Diagnostics]);
+                    break;
+                }
+
+                warnings.AddRange(solid.Diagnostics.Where(d => !d.IsError));
+
+                changed ??= [.. shapes];
+                changed[i] = made;
+            }
+
+            return changed ?? shapes;
+        }
+
+        arguments = Converted(arguments);
+        tools = Converted(tools);
+        return refused;
+    }
+
+    // A result with the meshes' warnings before its own
+    private static Result<Built<Shape>> WithWarnings(Result<Built<Shape>> result, List<Diagnostic> warnings)
+    {
+        if (warnings.Count == 0)
+        {
+            return result;
+        }
+
+        if (result.TryGetValue(out Built<Shape>? value))
+        {
+            return Result<Built<Shape>>.Success(value, [.. warnings, .. result.Diagnostics]);
+        }
+
+        return result.TryGetInvalid(out Built<Shape>? invalid)
+            ? Result<Built<Shape>>.Invalid(invalid, [.. warnings, .. result.Diagnostics])
+            : Result<Built<Shape>>.Failure([.. warnings, .. result.Diagnostics]);
     }
 
     // A section's curve ends only where it leaves a face, and goes on over the next face unless that edge is one a single
@@ -299,6 +364,18 @@ public static class BooleanOperations
                                             BooleanOptions? options, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         KernelArgumentNullException.ThrowIfNull(tools);
+        var warnings = new List<Diagnostic>();
+        if (MeshesAsSolids(ref arguments, ref tools, warnings) is { } refused)
+        {
+            return refused;
+        }
+
+        return WithWarnings(RunSolids(operation, arguments, tools, options, progress, cancellationToken), warnings);
+    }
+
+    private static Result<Built<Shape>> RunSolids(BooleanOperation operation, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
+                                                  BooleanOptions? options, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         // The check and the attempts made again obey the operation's token, as the Boolean itself does (decision 1855)
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));

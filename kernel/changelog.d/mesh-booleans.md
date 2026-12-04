@@ -16,3 +16,10 @@
   triangles. **A behaviour change:** a mesh-only face's (an STL's) `IntegrateVolume`, `IntegrateArea`, `MassProperties` and
   `Measure` read its triangles: its volume is the one they enclose, or a failure (`mesh.open`, …) where they enclose
   none; its area the triangles'; and `BoundingBox` reads the triangles whether asked to or not.
+- **A mesh anywhere in a shape is measured, bounded and cut by its triangles** (decision 3806). New: `MeshParts.Of(shape)`
+  (`Mesh`, `Rest`, `Problem`, `HasMesh`, `ToSolid()`), the one resolver every measure, box and Boolean asks: an STL
+  beside a part in a compound, one compound down, or a mesh split over several faces counts by its triangles, its box
+  joins the rest's, and a Boolean takes it as its solid or fails with its own code. New error `mesh.mixed`
+  (`MeshParts.Mixed`): a shell or solid holding both faces of triangles and faces with surfaces. An STL's precision
+  floor is fixed when it is read, from the file's own coordinates, wherever it is placed after.
+

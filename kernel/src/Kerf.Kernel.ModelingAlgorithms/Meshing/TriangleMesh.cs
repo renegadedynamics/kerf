@@ -152,8 +152,21 @@ public sealed partial class TriangleMesh
     }
 
     /// <summary>A mesh of buffers made for it and held nowhere else, checked as the public constructor checks them.</summary>
-    internal static TriangleMesh Taking(double[] positions, int[] corners, bool singlePrecision = false) =>
-        new(positions, corners, check: true) { SinglePrecision = singlePrecision };
+    internal static TriangleMesh Taking(double[] positions, int[] corners, bool singlePrecision = false)
+    {
+        // A file in single precision rounds each corner by up to a unit at its own coordinate: its floor is fixed here,
+        // from the file's numbers, before anything places the mesh elsewhere
+        double largest = 0;
+        if (singlePrecision)
+        {
+            foreach (double x in positions)
+            {
+                largest = Math.Max(largest, Math.Abs(x));
+            }
+        }
+
+        return new(positions, corners, check: true) { PrecisionFloor = singlePrecision ? Math.ScaleB(largest, -22) : 0 };
+    }
 
     private static void Check(double[] positions, int[] corners)
     {

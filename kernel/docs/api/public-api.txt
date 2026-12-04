@@ -2578,6 +2578,15 @@ public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public double? EdgeDeflection { get; init; }
   public long MaxTriangles { get; init; }
   public static MeshOptions Default { get; }
+public sealed record Kerf.Meshing.MeshParts : IEquatable<MeshParts>
+  public MeshParts()
+  public Diagnostic? Problem { get; init; }
+  public Shape Rest { get; init; }
+  public TriangleMesh? Mesh { get; init; }
+  public bool HasMesh { get; }
+  public static DiagnosticCode Mixed { get; }
+  public Result<Shape> ToSolid()
+  public static MeshParts Of(Shape shape)
 public sealed record Kerf.Meshing.MeshSolidOptions : IEquatable<MeshSolidOptions>
   public MeshSolidOptions()
   public double? PlanarTolerance { get; init; }

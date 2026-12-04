@@ -160,6 +160,14 @@ build and 214 MB; Kerf's Boolean on it about 8 s, and the Boolean's check of its
 against every face, minutes: that check's classifier is being given an index of the faces (Swarf's request 38's
 follow-up).
 
+A shape holding a mesh beside other things (an STL in a compound beside a part, one compound down, or a mesh split over
+several faces or glTF primitives) is read by one resolver, `MeshParts.Of(shape)` (decision 3806): every mesh-only face,
+at any depth, gathered into one mesh placed as each face is, and the rest of the shape beside. Every measure
+(`IntegrateArea`, `IntegrateVolume`, `MassProperties`, `Measure`, `CentreOfArea`), box (`BoundingBox` and
+`CheckedBoundingBox`, loose and optimal) and Boolean (`Fuse`, `Cut`, `Common`, `Section`: each operand's mesh made its
+solid, its warnings on the result, or the operation failing with the mesh's own code) goes through it. `MeshParts.ToSolid`
+gives such a shape with its mesh made a solid; `mesh.mixed` is a shell or solid holding both kinds of face.
+
 `Measure` gives the area, or the volume the triangles enclose, with centre and inertia, in closed form: exact for the
 triangles, summed about their box's centre, its `MassProperties.Error` bounding the arithmetic's rounding. A volume
 needs the same checks as `ToSolid` and carries the same codes: a mesh with a hole has no volume, and none is made up.

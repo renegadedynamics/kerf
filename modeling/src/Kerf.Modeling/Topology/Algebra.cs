@@ -365,8 +365,9 @@ internal static class ShapeAlgebra
 {
     /// <summary>Flattens boolean operands into their top-level shapes.</summary>
     internal static List<Shape> Operands(IEnumerable<Shape>? others) =>
-        // A mesh is the solid it bounds, so it is three-dimensional here (Swarf's request 38)
-        others is null ? [] : others.SelectMany(o => o.GetTopLevelShapes()).Select(Meshes.AsSolid).ToList();
+        // A mesh is the solid it bounds, so it is three-dimensional here (Swarf's request 38): made so before the operands
+        // are taken apart, as a mesh may be split over several faces (the kernel's decision 3806)
+        others is null ? [] : others.Select(Meshes.AsSolid).SelectMany(o => o.GetTopLevelShapes()).ToList();
 
     internal static Shape Add(Shape self, IEnumerable<Shape> other, ShapeType typeOfZero = ShapeType.Shape)
     {
@@ -425,7 +426,7 @@ internal static class ShapeAlgebra
         var brought = Operands(other);
         if (brought.Count == 0)
             return self;
-        var own = self.GetTopLevelShapes().ToList();
+        var own = Meshes.AsSolid(self).GetTopLevelShapes().ToList();
         var summands = own.Concat(brought).ToList();
         if (summands.Count <= 1)
             return ShapeExtensions.MakeComposite(summands.Take(1));
