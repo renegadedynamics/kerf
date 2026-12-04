@@ -57,6 +57,10 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
+    // Kerf (decision kidx-2): the faces a line can reach, made when a line first asks, and how many faces the walk meets
+    // (-1 not yet counted); see IndexForALine
+    private FaceIndex? _faceIndex;
+    private int _walked = -1;
 
     /// <summary>
     /// A point <paramref name="APoint_"/> in the face <paramref name="_face"/>: <paramref name="param_"/>, in ]0, 1[,
@@ -900,6 +904,8 @@ internal class SolidExplorer
     {
         _mapOfInter.Clear();
         _restricted?.Clear();
+        _faceIndex = null;
+        _walked = -1;
     }
 
     /// <summary>
@@ -922,6 +928,8 @@ internal class SolidExplorer
 
         _mapOfInter.Clear();
         _restricted?.Clear();
+        _faceIndex = null;
+        _walked = -1;
         _bounds = null;
         _finite = null;
         _unscaled = null;
@@ -1080,6 +1088,50 @@ internal class SolidExplorer
                 intersector?.ForgetParallel();
             }
         }
+    }
+
+    /// <summary>The faces a shape needs before its classifier's lines ask only the faces they can reach (decision kidx-2).</summary>
+    internal const int IndexFrom = 32;
+
+    /// <summary>For the tests: on this thread, the faces a shape needs for its index, where positive.</summary>
+    [ThreadStatic]
+    internal static int s_indexFrom;
+
+    /// <summary>
+    /// Kerf (decision kidx-2): the index of the faces a line can reach, for the classifier's walks of the faces; null where
+    /// every face is to be walked. Made when first asked and kept, only for a frozen shape outside a working overlay
+    /// (<see cref="GetMapEF"/>'s rule: an algorithm may still change a shape that isn't frozen between points, and inside an
+    /// overlay a frozen TShape can read as its working copy), of <see cref="IndexFrom"/> faces or more, for an explorer of
+    /// this class (whose shells and faces are never rejected), and while no face's intersector is an unrestricted one
+    /// <see cref="OtherSegment"/> put in for the rest of a point, whose reach is the whole surface's.
+    /// </summary>
+    internal FaceIndex? IndexForALine()
+    {
+        if (GetType() != typeof(SolidExplorer) || _restricted is { Count: > 0 }
+            || _shape.TShape() is not { IsFrozen: true } || Kerf.Engine.Topology.Tools.WorkingOverlay.Current is not null)
+        {
+            return null;
+        }
+
+        if (_walked < 0)
+        {
+            int walked = 0;
+            for (InitShell(); MoreShell(); NextShell())
+            {
+                for (InitFace(); MoreFace(); NextFace())
+                {
+                    walked++;
+                }
+            }
+            _walked = walked;
+        }
+
+        if (_walked < (s_indexFrom > 0 ? s_indexFrom : IndexFrom))
+        {
+            return null;
+        }
+
+        return _faceIndex ??= FaceIndex.Build(this);
     }
 
     /// <summary>The intersector of the face <paramref name="f"/>.</summary>

@@ -23,7 +23,15 @@ public class ParallelFlagTests(ITestOutputHelper output)
     public void Every_point_is_classified_as_with_the_flag_carried_over(string name)
     {
         Shape shape = ClassifierSweep.Shape(name);
-        ClassifierSweep.Report report = ClassifierSweep.Compare(shape, carried => CurveSurfaceIntersector.s_parallelCarriedOver = !carried);
+        ClassifierSweep.Report report;
+        try
+        {
+            report = ClassifierSweep.Compare(shape, carried => CurveSurfaceIntersector.s_parallelCarriedOver = !carried);
+        }
+        finally
+        {
+            CurveSurfaceIntersector.s_parallelCarriedOver = false;
+        }
         output.WriteLine($"{name}: {report.Points} points, {report.On} on, {report.Retried} retried, {report.Fallback} past every line, {report.Unknown} unknown; carried over {report.SecondsA:F2} s, cleared {report.SecondsB:F2} s");
         Assert.True(report.Differences.Count == 0, string.Join("\n", report.Differences));
     }

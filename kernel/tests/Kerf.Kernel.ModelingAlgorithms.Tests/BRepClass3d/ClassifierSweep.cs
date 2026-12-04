@@ -11,6 +11,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
+using Kerf.Kernel.ModelingData.Tests;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
@@ -190,7 +191,8 @@ internal static class ClassifierSweep
         {
             builder.UpdateFace(ShapeCasts.Face(e.Current()), 5e-3);
         }
-        return overlay.Finish(plate);
+        // Frozen, as a shape is when an operation returns it, so that a classifier may keep its index
+        return TestShapes.Frozen(overlay.Finish(plate));
     }
 
     // A cylinder placed with a scale, as data can bring one (decision 2452): the internal move, which the public one refuses
@@ -263,7 +265,8 @@ internal static class ClassifierSweep
 
     /// <summary>
     /// Each point of the shape classified both ways, <paramref name="way"/>(false) then <paramref name="way"/>(true) set on
-    /// this thread before each: kept classifiers of each way, and every fifth point new ones too.
+    /// this thread before each: kept classifiers of each way, and every fifth point new ones too. The caller sets its
+    /// switches back afterwards.
     /// </summary>
     public static Report Compare(Shape shape, Action<bool> way, int seed = 1, int cap = 16)
     {
@@ -274,44 +277,37 @@ internal static class ClassifierSweep
         int on = 0, retried = 0, fallback = 0, unknown = 0;
         var clockA = new System.Diagnostics.Stopwatch();
         var clockB = new System.Diagnostics.Stopwatch();
-        try
+        for (int i = 0; i < points.Count; i++)
         {
-            for (int i = 0; i < points.Count; i++)
+            (Point3D p, double tol) = points[i];
+            way(false);
+            clockA.Start();
+            Outcome a = Classify(keptA, p, tol);
+            clockA.Stop();
+            way(true);
+            clockB.Start();
+            Outcome b = Classify(keptB, p, tol);
+            clockB.Stop();
+            if (!a.SameAs(b) && differences.Count < 20)
             {
-                (Point3D p, double tol) = points[i];
-                way(false);
-                clockA.Start();
-                Outcome a = Classify(keptA, p, tol);
-                clockA.Stop();
-                way(true);
-                clockB.Start();
-                Outcome b = Classify(keptB, p, tol);
-                clockB.Stop();
-                if (!a.SameAs(b) && differences.Count < 20)
-                {
-                    differences.Add($"kept, point {i} ({p.X:R}, {p.Y:R}, {p.Z:R}) tol {tol:R}:\n  first  {a}\n  second {b}");
-                }
-                on += a.State == Containment.On ? 1 : 0;
-                unknown += a.State == Containment.Unknown ? 1 : 0;
-                retried += a.Route.Split(" | ").Count(s => s.StartsWith("line ", StringComparison.Ordinal)) > 1 ? 1 : 0;
-                fallback += a.Route.Contains("no more lines", StringComparison.Ordinal) ? 1 : 0;
+                differences.Add($"kept, point {i} ({p.X:R}, {p.Y:R}, {p.Z:R}) tol {tol:R}:\n  first  {a}\n  second {b}");
+            }
+            on += a.State == Containment.On ? 1 : 0;
+            unknown += a.State == Containment.Unknown ? 1 : 0;
+            retried += a.Route.Split(" | ").Count(s => s.StartsWith("line ", StringComparison.Ordinal)) > 1 ? 1 : 0;
+            fallback += a.Route.Contains("no more lines", StringComparison.Ordinal) ? 1 : 0;
 
-                if (i % 5 == 0)
+            if (i % 5 == 0)
+            {
+                way(false);
+                Outcome freshA = Classify(new SolidClassifier(shape), p, tol);
+                way(true);
+                Outcome freshB = Classify(new SolidClassifier(shape), p, tol);
+                if (!freshA.SameAs(freshB) && differences.Count < 20)
                 {
-                    way(false);
-                    Outcome freshA = Classify(new SolidClassifier(shape), p, tol);
-                    way(true);
-                    Outcome freshB = Classify(new SolidClassifier(shape), p, tol);
-                    if (!freshA.SameAs(freshB) && differences.Count < 20)
-                    {
-                        differences.Add($"new, point {i} ({p.X:R}, {p.Y:R}, {p.Z:R}) tol {tol:R}:\n  first  {freshA}\n  second {freshB}");
-                    }
+                    differences.Add($"new, point {i} ({p.X:R}, {p.Y:R}, {p.Z:R}) tol {tol:R}:\n  first  {freshA}\n  second {freshB}");
                 }
             }
-        }
-        finally
-        {
-            way(false);
         }
         return new Report(points.Count, differences, on, retried, fallback, unknown, clockA.Elapsed.TotalSeconds, clockB.Elapsed.TotalSeconds);
     }

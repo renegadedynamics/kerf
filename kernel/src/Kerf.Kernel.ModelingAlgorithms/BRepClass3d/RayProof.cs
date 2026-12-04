@@ -216,17 +216,30 @@ internal static class RayProof
     internal static bool s_proveNothing;
 
     /// <summary>
+    /// Kerf (decision kidx-2): true if the face's surface is a B-spline or Bézier surface (trimmed or not), the only faces
+    /// <see cref="MayCross"/> can be true for: the face index lists them for the classifier's proof.
+    /// </summary>
+    public static bool IsSpline(in Face face) => SplineSurface(face, out _) is BSplineSurface or BezierSurface;
+
+    // The face's surface, unwrapped from a trimmed surface, and its placement
+    private static Surface? SplineSurface(in Face face, out Placement location)
+    {
+        Surface? surface = Tool.Surface(face, out location);
+        if (surface is TrimmedSurface trimmed)
+        {
+            surface = trimmed.BasisSurface;
+        }
+        return surface;
+    }
+
+    /// <summary>
     /// False if the face's surface isn't a B-spline or Bézier surface, or the box of all its poles, seen along the line,
     /// keeps clear of the line over [<paramref name="from"/>, <paramref name="to"/>]: then no crossing is there. Read from
     /// the poles, without cutting the surface into patches.
     /// </summary>
     public static bool MayCross(in Face face, in Line3D line, double from, double to)
     {
-        Surface? surface = Tool.Surface(face, out Placement location);
-        if (surface is TrimmedSurface trimmed)
-        {
-            surface = trimmed.BasisSurface;
-        }
+        Surface? surface = SplineSurface(face, out Placement location);
 
         NCollection_Array2<Point3D> poles;
         if (surface is BSplineSurface bspline)
