@@ -426,6 +426,11 @@ public static partial class Shape3DExtensions
         var thick = shape.ThickSolid(openings, thickness, options);
         if (PassedACentre(thick))
             return thick;
+        // Across a cone's apex the kernel's offset can leave the offset cone running on past the faces it should meet, a shell
+        // that repaired is a valid solid of the wrong size which the checks of size and faces pass (a rounded taper offset 0.3
+        // whole, mitred: 741.08 for 738.19); so it isn't repaired there, and fails (decision 6803)
+        if (HasConeApex(shape))
+            return thick;
         var made = TopoUtil.Repaired(thick,
                                      repaired =>
                                      {
@@ -490,7 +495,7 @@ public static partial class Shape3DExtensions
         if (rounded)
             return "The solid is a tapered extrusion with rounded corners, each a cone from a vertex, and the kernel's offset can't move a cone "
                    + "at its apex, with either join; with sharp corners the taper can be offset.";
-        return "The solid has a cone whose apex is one of its points, and the kernel's offset can't move a cone at its apex.";
+        return "The solid has a cone whose apex is one of its points, and the kernel's offset couldn't move it there.";
     }
 
     // Whether a solid has a cone whose apex is one of its points (a rounded taper's corners are such cones; MakeCone(5, 0, 5)

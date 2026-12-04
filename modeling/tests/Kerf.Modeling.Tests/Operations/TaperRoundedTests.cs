@@ -670,6 +670,27 @@ public class TaperRoundedTests
     }
 
     [Fact]
+    public void A_rounded_taper_offset_whole_mitred_is_never_a_solid_of_the_wrong_size()
+    {
+        // The kernel's offset ran each round's offset cone on past the floor to its own tip, a shell it called wrong, and its
+        // repair was a valid solid 0.4% too big (741.08, the square centred; 741.07 at (0, 0) to (10, 10)) which every check
+        // passed (decision 6803). The right solid: the section Sq ⊕ B(z tan α + t / cos α) from z = −t to 5 + t, mitred at
+        // the caps, integrated exactly (its area is a quadratic in z, so Simpson's rule is exact)
+        double tan = Math.Tan(10 * Math.PI / 180), t = 0.3, grown = t / Math.Cos(10 * Math.PI / 180);
+        double Section(double z) => 100 + 40 * (z * tan + grown) + Math.PI * Math.Pow(z * tan + grown, 2);
+        double exact = (5 + 2 * t) / 6 * (Section(-t) + 4 * Section(2.5) + Section(5 + t));
+        Assert.Equal(738.1854214, exact, 6);
+        foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
+        {
+            var offset = Offset(Built(square, 5, -10), t, new OffsetOptions { Kind = Kind.Intersection });
+            if (offset.IsSuccess)
+                Assert.Equal(exact, offset.Value.Volume, 6);
+            else
+                Assert.Contains("rounded corners", offset.Error!.Message);
+        }
+    }
+
+    [Fact]
     public void A_rounded_taper_shelled_with_the_arc_join_where_it_fails_points_to_the_intersection_join()
     {
         // Liberation Sans's y narrowing 1° over 1, rounded, shelled 0.1 inwards open at its top: with the arc join it is the
@@ -687,15 +708,19 @@ public class TaperRoundedTests
     }
 
     [Fact]
-    public void A_cone_offset_whole_where_it_fails_is_said_as_a_cone_not_a_taper()
+    public void A_cone_offset_whole_is_built_exactly()
     {
-        // A cone from its apex, no taper: its failure names its apex, and neither tapers nor their corners
+        // A cone from its apex, no taper, centred so moved: refused by OCCT's check of its input, which read the surface
+        // unplaced, and with the arc join its tip's sphere was built about rounding's axis (decision 6803). Now exact: with the
+        // arc join by Steiner's formula (its volume, area, integral of mean curvature over the side and the rim, a whole
+        // sphere); mitred, the cone grown to its base's plane moved; inwards, either join, the cone shrunk
         var cone = MakeCone(5, 0, 5).Value;
-        var offset = Offset(cone, 0.3, new OffsetOptions { Kind = Kind.Arc });
-        Assert.False(offset.IsSuccess);
-        Assert.Contains("a cone whose apex is one of its points", offset.Error!.Message);
-        Assert.DoesNotContain("taper", offset.Error.Message);
-        Assert.DoesNotContain("another kind of join may work", offset.Error.Message, StringComparison.OrdinalIgnoreCase);
+        double r2 = Math.Sqrt(2), t = 0.3;
+        double volume = Math.PI * 125 / 3, area = Math.PI * 25 * r2 + 25 * Math.PI, mean = 5 * Math.PI + 5 * Math.PI * 3 * Math.PI / 4;
+        Assert.Equal(volume + area * t + mean * t * t + 4 * Math.PI / 3 * t * t * t, Offset(cone, t, new OffsetOptions { Kind = Kind.Arc }).Value.Volume, 6);
+        Assert.Equal(Math.PI / 3 * Math.Pow(5 + t + t * r2, 3), Offset(cone, t, new OffsetOptions { Kind = Kind.Intersection }).Value.Volume, 6);
+        foreach (var kind in new[] { Kind.Arc, Kind.Intersection })
+            Assert.Equal(Math.PI / 3 * Math.Pow(5 - t - t * r2, 3), Offset(cone, -t, new OffsetOptions { Kind = kind }).Value.Volume, 6);
     }
 
     [Theory]

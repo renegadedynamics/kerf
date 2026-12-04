@@ -426,6 +426,14 @@ public static class OffsetOperations
             {
                 return null;
             }
+            // Across a cone's apex OCCT's offset can run the offset cone on past a face it should meet, to its own tip: a valid
+            // solid whose faces cross, of a size the checks above pass (a rounded taper offset 0.3 whole, mitred: 741.07 for
+            // 738.19). So where the input has such an apex, the result's faces must not cross (decision 6803)
+            if (HasApex(input) && new global::Kerf.Engine.Booleans.Api.Check(outward, bTestSE: false, bTestSI: true) is { IsValid: false })
+            {
+                return Diagnostic.Error(DiagnosticCode.InvalidResult,
+                                        $"{what} is wrong: its faces cross each other where an offset cone runs on towards its apex.");
+            }
             Diagnostic? reach = OffsetReach.Check(input, distance, join, outward, openings, isWall ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
                                                   what, cancellationToken);
             if (reach is { IsError: false })

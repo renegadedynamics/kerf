@@ -18,3 +18,8 @@
   cosine of the half-angle) it is refused with `offset.too-large`, saying the most that fits and carrying it as a
   `DiagnosticValue.Bound`; where the halves fail too (half a cone's side), with `offset.too-large` and no size. **What a
   caller does:** nothing; a caller that relied on the refusal gets the solid.
+- **Fixed: an offset of a solid with a cone's apex could be a valid solid whose faces cross** (decision 6803). A rounded
+  taper (Kerf.Modeling's) offset whole with mitred joins came out 0.4% too big, its offset cones running on past the
+  floor, and every check passed it. `Offset`, `ThickSolid` and `Hollow` of a solid with a cone closed at its apex now
+  check the result for faces that cross, failing with `result.invalid` and carrying it. **What a caller does:**
+  nothing; a result that was wrong now fails.
