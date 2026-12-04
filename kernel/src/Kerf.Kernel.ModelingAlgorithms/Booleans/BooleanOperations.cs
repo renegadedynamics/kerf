@@ -184,12 +184,12 @@ public static class BooleanOperations
             Shape[]? changed = null;
             for (int i = 0; i < shapes.Count && refused is null; i++)
             {
-                if (shapes[i].IsNull || MeshParts.Of(shapes[i]) is not { HasMesh: true } parts)
+                if (shapes[i].IsNull || !MeshParts.Of(shapes[i]).HasMesh)
                 {
                     continue;
                 }
 
-                Result<Shape> solid = parts.ToSolid();
+                Result<Shape> solid = MeshParts.SolidOf(shapes[i]);
                 if (!solid.TryGetValue(out Shape made))
                 {
                     refused = Result<Built<Shape>>.Failure([.. solid.Diagnostics]);

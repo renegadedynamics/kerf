@@ -252,6 +252,9 @@ public static class MeasureOperations
         /// (by <see cref="LineHit.LineParameter"/>), each point inside a face or on its boundary.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or the line is a default one.</exception>
+        /// <exception cref="ArithmeticException">The shape holds a mesh that bounds no solid: a mesh is met where its solid
+        /// is (decision 3807), and the exception's <c>Diagnostic</c> is the mesh's (<c>mesh.open</c>, …), as an unconfirmed
+        /// measure's is.</exception>
         public ImmutableArray<LineHit> Intersect(in Line3D line, double tolerance = Tolerances.Confusion)
         {
             // A mesh is met where its solid's faces are (decision 3807), or this throws saying why it bounds none
@@ -446,6 +449,8 @@ public static class MeasureOperations
         /// out, the answer is <see cref="Containment.Unknown"/>, not a guess: the point may be too near a curved surface, or the
         /// shape invalid (decision 9502).
         /// </remarks>
+        /// <exception cref="ArithmeticException">The shape holds a mesh that bounds no solid: a mesh is classified as its
+        /// solid (decision 3807), and the exception's <c>Diagnostic</c> is the mesh's (<c>mesh.open</c>, …).</exception>
         public Containment ClassifyPoint(Point3D point, double tolerance = Tolerances.Confusion) =>
             // A mesh is classified as the solid it bounds (decision 3807), or this throws saying why it bounds none
             KeptClassifiers.State(MeshSolids.OrThrow(NotNull(shape.AsShape()), "A point's classification"), point, tolerance);
@@ -737,12 +742,12 @@ internal static class MeshSolids
 {
     public static Result<Shape> Of(Shape shape, string what, List<Diagnostic> warnings)
     {
-        if (shape.IsNull || MeshParts.Of(shape) is not { HasMesh: true } parts)
+        if (shape.IsNull || !TriangleMesh.HasMeshOnlyFace(shape))
         {
             return shape;
         }
 
-        Result<Shape> solid = parts.ToSolid();
+        Result<Shape> solid = MeshParts.SolidOf(shape);
         if (!solid.TryGetValue(out Shape made))
         {
             return Result<Shape>.Failure([.. solid.Diagnostics.Select(d => d.IsError ? d with

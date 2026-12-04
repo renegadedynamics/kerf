@@ -147,4 +147,16 @@ public class MeshBooleanTests
         var refused = Assert.Throws<ArgumentException>(() => sketch.Subtract(new Cylinder(2, 100)));
         Assert.Contains("MeshToSolid", refused.Message);
     }
+
+    [Fact]
+    public void The_merge_figures_are_reachable_from_the_modelling_layer()
+    {
+        var solids = Operations.MakeMeshSolids(BoxStl()).Value;
+        MeshSolid only = Assert.Single(solids);
+        Assert.Equal(6, only.Solid.AllFaces().Length);
+        Assert.Equal(0, only.RaisedFaces);
+        Assert.True(only.PlanarTolerance > 0);
+        Assert.Equal(6000, Operations.MeshToSolid(BoxStl()).Value.Volume, 9);
+    }
 }
+

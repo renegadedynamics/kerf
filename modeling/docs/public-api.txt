@@ -996,6 +996,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Curve> Offset(Curve obj, double amount, Operations.OffsetOptions? options = default)
   public static Result<Curve> Split(Curve obj, IShape2D bisectBy, Keep keep = Keep.Top)
   public static Result<Curve> Split(Curve obj, Plane? bisectBy = default, Keep keep = Keep.Top)
+  public static Result<ImmutableArray<MeshSolid>> MakeMeshSolids(IShape mesh, MeshSolidOptions? options = default)
   public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, Operations.LoftOptions? options = default)
   public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, Operations.LoftOptions? options = default) where T : IShape
   public static Result<ModelShape> BoundingBox(IEnumerable<Shape> objects)

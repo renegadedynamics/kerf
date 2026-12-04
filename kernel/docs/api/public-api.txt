@@ -2587,6 +2587,7 @@ public sealed record Kerf.Meshing.MeshParts : IEquatable<MeshParts>
   public static DiagnosticCode Mixed { get; }
   public Result<Shape> ToSolid()
   public static MeshParts Of(Shape shape)
+  public static Result<Shape> SolidOf(Shape shape)
 public sealed record Kerf.Meshing.MeshSolid : IEquatable<MeshSolid>
   public MeshSolid()
   public required Shape Solid { get; init; }

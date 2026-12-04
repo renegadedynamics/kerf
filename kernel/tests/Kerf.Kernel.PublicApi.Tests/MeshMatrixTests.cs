@@ -232,18 +232,72 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(fusedSolids, fusedMeshes, 4);
     }
 
-    [Fact]
-    public void A_closed_mesh_inside_another_is_a_second_solid_as_with_solids_and_an_open_one_fails_alone()
+    private static Face BoxFace(double l, double x, double y, double z, bool inward = false)
     {
-        var outer = MeshSolidTests.Box(10, 10, 10);
-        var inner = MeshSolidTests.Box(4, 4, 4, 3, 3, 3);
-        Shape nested = Compound.Create([new TriangleMesh(outer.Points, outer.Corners).ToFace(), new TriangleMesh(inner.Points, inner.Corners).ToFace()]);
-        Assert.Equal(1064, nested.IntegrateVolume(), 6);
+        var b = MeshSolidTests.Box(l, l, l, x, y, z);
+        int[] c = (int[])b.Corners.Clone();
+        if (inward)
+        {
+            for (int t = 0; t < c.Length; t += 3)
+            {
+                (c[t + 1], c[t + 2]) = (c[t + 2], c[t + 1]);
+            }
+        }
+
+        return new TriangleMesh(b.Points, c).ToFace();
+    }
+
+    [Fact]
+    public void A_cavity_written_as_a_face_of_its_own_is_the_cavity_of_the_mesh_around_it()
+    {
+        // A 10 mm box facing out, and a 4 mm box at (3, 3, 3) facing in, wound as a cavity, each a face of its own
+        Shape hollow = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 3, 3, 3, inward: true)]);
+        Result<MassProperties> volume = hollow.Measure(Dimension.Volume);
+        Assert.Equal(1000 - 64, volume.Value.Mass, 9);
+        Assert.Empty(volume.Diagnostics);
+        Assert.Equal(1000 - 64, hollow.IntegrateVolume(), 9);
+        Assert.Single(MeshParts.Of(hollow).Meshes);
+        Assert.Equal(Containment.Out, hollow.ClassifyPoint(new Point3D(5, 5, 5)));
+        Assert.Equal(Containment.In, hollow.ClassifyPoint(new Point3D(1, 1, 1)));
+        Solid pin = Solid.Cylinder(1, 100, new Frame3D(new Point3D(5, 5, -35), Direction3D.UnitZ)).Value;
+        Assert.Equal(936 - Math.PI * 6, BooleanOperations.Cut([hollow], [pin]).Value.Shape.IntegrateVolume(), 4);
+
+        // The same written to glTF as two primitives of one part, and read back
+        var gltf = new MemoryStream();
+        Assert.True(Gltf.Write(ModelNode.Part(hollow), gltf).IsSuccess);
+        gltf.Position = 0;
+        Assert.Equal(936, Gltf.Read(gltf).Value.ToShape().IntegrateVolume(), 3);   // glTF holds single precision, turned Y up and back
+        // OBJ, which Kerf writes but doesn't read, writes it
+        Assert.True(Obj.Write(ModelNode.Part(hollow), new MemoryStream()).IsSuccess);
+    }
+
+    [Fact]
+    public void A_piece_inside_another_facing_the_same_way_is_refused_and_a_lone_inward_one_turned_round()
+    {
+        // Outward inside outward, as faces of their own: a cavity or a second solid? Refused, as in one face
+        Shape nested = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 3, 3, 3)]);
+        Assert.Equal(MeshDiagnostics.Nested, nested.Measure(Dimension.Volume).Error!.Code);
+        // An inward box with nothing round it, beside a block: turned round, with its warning
+        Shape lone = Compound.Create([Block(), BoxFace(4, 20, 0, 0, inward: true)]);
+        Result<MassProperties> volume = lone.Measure(Dimension.Volume);
+        Assert.Equal(125 + 64, volume.Value.Mass, 9);
+        Assert.Contains(volume.Diagnostics, d => d.Code == MeshDiagnostics.InsideOut);
         // An open mesh beside a closed one: two meshes, the open one failing the volume
         var box = MeshSolidTests.Box(10, 10, 10, 30);
         Shape withOpen = Compound.Create([Cube(0), new TriangleMesh(box.Points, box.Corners[3..]).ToFace()]);
         Assert.Equal(MeshDiagnostics.Open, withOpen.Measure(Dimension.Volume).Error!.Code);
         Assert.Equal(2, MeshParts.Of(withOpen).Meshes.Length);
+    }
+
+    [Fact]
+    public void A_shapes_solid_is_kept_so_a_second_query_reuses_it()
+    {
+        Shape beside = Compound.Create([Block(), MeshFace()]);
+        Shape first = MeshParts.SolidOf(beside).Value, second = MeshParts.SolidOf(beside).Value;
+        Assert.True(first.IsSame(second));
+        // Placed elsewhere, another solid
+        Shape moved = beside.Moved(new Placement(Transform3D.Translation(new Vector3D(1, 0, 0))));
+        Assert.False(MeshParts.SolidOf(moved).Value.IsSame(first));
     }
 
     [Fact]

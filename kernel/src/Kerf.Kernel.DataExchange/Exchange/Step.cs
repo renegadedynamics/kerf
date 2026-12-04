@@ -213,9 +213,9 @@ public static class Step
             warnings.AddRange(solid.Diagnostics);
             result = result with { Mesh = null, Shape = made };
         }
-        else if (node.Shape is { } shape && MeshParts.Of(shape) is { HasMesh: true } parts)
+        else if (node.Shape is { } shape && MeshParts.Of(shape).HasMesh)
         {
-            Result<Shape> solid = parts.ToSolid();
+            Result<Shape> solid = MeshParts.SolidOf(shape);
             if (!solid.TryGetValue(out Shape made))
             {
                 return Refused(solid, node);

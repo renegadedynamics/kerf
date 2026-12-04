@@ -7,7 +7,12 @@ public static partial class ShapeExtensions
 {
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
-        /// <summary>The volume of the shape: zero for shapes without one; of a compound, of the solids and shells directly in it.</summary>
+        /// <summary>
+        /// The volume of the shape: zero for shapes without one; of a compound, of the solids and shells directly in it. A mesh
+        /// (an STL's triangles, anywhere in the shape) counts as the volume it encloses; several closed meshes in a compound
+        /// sum, overlapping or not, as solids in a compound do (a Boolean decides what overlaps); a mesh with a hole has none,
+        /// and this throws <see cref="ModelingException"/> with <c>mesh.open</c>.
+        /// </summary>
         public double Volume => VolumeOf(self.AsShape());
 
         /// <summary>The centre of the shape, by the calculation its kind uses by default.</summary>

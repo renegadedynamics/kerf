@@ -17,3 +17,7 @@
 - **Two closed STLs side by side act as two solids**, and a mesh's `Distance` and the shape queries take it as its solid
   (the kernel's decision 3807). `ExportStep` of an STL writes its solid, or fails with the mesh's code; `MeshToSolid` of
   several closed meshes gives a compound of their solids.
+- **Closed meshes in a compound sum, overlapping or not, as solids do; a cavity written as a face of its own is a
+  cavity** (the kernel's decisions 3807 and 3808). New: `Operations.MakeMeshSolids`, each mesh's solid with what merging
+  did (the kernel's `MeshSolid`), so the figures under the warning's threshold are reachable from here; `MeshToSolid`
+  is built on it.

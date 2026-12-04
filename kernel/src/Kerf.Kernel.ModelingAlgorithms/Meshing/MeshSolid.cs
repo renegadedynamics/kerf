@@ -828,6 +828,51 @@ public sealed partial class TriangleMesh
 
     internal static bool IsMeshOnly(Face face) => Tool.Surface(face, out _) is null && Tool.Triangulation(face, out _) is { TriangleCount: > 0 };
 
+    /// <summary>
+    /// Whether <paramref name="other"/>, a closed mesh, lies inside this closed one: its box within this one's, and its
+    /// points (up to 16, spread over it) all inside by this mesh's winding number. A mesh that crosses this one is gathered
+    /// with it too, where the crossing check then says so.
+    /// </summary>
+    internal bool Holds(TriangleMesh other)
+    {
+        BoundingBox mine = Bounds, theirs = other.Bounds;
+        if (theirs.Min.X < mine.Min.X || theirs.Min.Y < mine.Min.Y || theirs.Min.Z < mine.Min.Z
+            || theirs.Max.X > mine.Max.X || theirs.Max.Y > mine.Max.Y || theirs.Max.Z > mine.Max.Z)
+        {
+            return false;
+        }
+
+        int points = other.PointCount, step = Math.Max(1, points / 16);
+        for (int k = 0; k < points; k += step)
+        {
+            if (Winding(other._positions[3 * k], other._positions[3 * k + 1], other._positions[3 * k + 2]) == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // How many times the triangles wind round a point, by their solid angles there (Van Oosterom and Strackee): 0 outside
+    private int Winding(double x, double y, double z)
+    {
+        double sum = 0;
+        for (int t = 0; t < _corners.Length; t += 3)
+        {
+            int a = 3 * _corners[t], b = 3 * _corners[t + 1], c = 3 * _corners[t + 2];
+            double ax = _positions[a] - x, ay = _positions[a + 1] - y, az = _positions[a + 2] - z;
+            double bx = _positions[b] - x, by = _positions[b + 1] - y, bz = _positions[b + 2] - z;
+            double cx = _positions[c] - x, cy = _positions[c + 1] - y, cz = _positions[c + 2] - z;
+            double la = Math.Sqrt(ax * ax + ay * ay + az * az), lb = Math.Sqrt(bx * bx + by * by + bz * bz), lc = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+            double det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+            double div = la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb;
+            sum += 2 * Math.Atan2(det, div);
+        }
+
+        return (int)Math.Round(sum / (4 * Math.PI));
+    }
+
     /// <summary>Whether a shape holds a mesh-only face anywhere (a face of triangles with no surface).</summary>
     internal static bool HasMeshOnlyFace(in Shape shape)
     {
@@ -906,16 +951,56 @@ public sealed record MeshParts
         Walk(shape);
         var meshes = new List<TriangleMesh>();
         var open = new List<Face>();
+        var closed = new List<(Face Face, TriangleMesh Mesh)>();
         foreach (Face face in faces)
         {
             if (TriangleMesh.Gathered([face]) is { } alone && alone.ClosesAlone)
             {
-                meshes.Add(alone);
+                closed.Add((face, alone));
             }
             else
             {
                 open.Add(face);
             }
+        }
+
+        // A closed face inside another closed one in the shape isn't alone: a cavity written as a primitive of its own
+        // (facing in, as a cavity is wound) or a second piece inside the first. They are gathered, so the nesting of
+        // decision 3802 decides: a cavity is a cavity, a piece facing as its container does is refused (mesh.nested). A
+        // closed face that lies in no other is a solid of its own, an inward one turned round with its warning
+        // (decision 3808)
+        var group = new int[closed.Count];
+        for (int i = 0; i < group.Length; i++)
+        {
+            group[i] = i;
+        }
+
+        int Root(int i)
+        {
+            while (group[i] != i)
+            {
+                i = group[i] = group[group[i]];
+            }
+
+            return i;
+        }
+
+        for (int i = 0; i < closed.Count; i++)
+        {
+            for (int j = 0; j < closed.Count; j++)
+            {
+                if (i != j && closed[j].Mesh.Holds(closed[i].Mesh))
+                {
+                    int ri = Root(i), rj = Root(j);
+                    group[Math.Max(ri, rj)] = Math.Min(ri, rj);
+                }
+            }
+        }
+
+        foreach (var members in Enumerable.Range(0, closed.Count).GroupBy(Root).OrderBy(g => g.Key))
+        {
+            var list = members.ToList();
+            meshes.Add(list.Count == 1 ? closed[list[0]].Mesh : TriangleMesh.Gathered([.. list.Select(k => closed[k].Face)])!);
         }
 
         if (open.Count > 0 && TriangleMesh.Gathered(open) is { } gathered)
@@ -1014,6 +1099,39 @@ public sealed record MeshParts
     /// <summary>The warnings the meshes' checks give for a volume (triangles turned round).</summary>
     internal IEnumerable<Diagnostic> VolumeWarnings() =>
         Meshes.SelectMany(m => m.Measure(Dimension.Volume).Diagnostics.Where(d => !d.IsError));
+
+    // The solids made of a shape's meshes, kept with the shape's data (which never changes) while it lives, so a shape
+    // asked again (a point classified after another) isn't made a solid again, nor its classifier: keyed by its placement
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TShape, SolidKept> SolidsKept = new();
+
+    private sealed record SolidKept(Transform3D Placement, Orientation Orientation, Result<Shape> Solid);
+
+    /// <summary>
+    /// <paramref name="shape"/> with its meshes made solids (<see cref="ToSolid"/>), or itself where it holds none: kept
+    /// for the same shape placed the same way, so the second call gives the same solid.
+    /// </summary>
+    public static Result<Shape> SolidOf(Shape shape)
+    {
+        if (shape.IsNull || !TriangleMesh.HasMeshOnlyFace(shape))
+        {
+            return shape;
+        }
+
+        TShape? data = shape.TShape();
+        Transform3D placement = shape.Placement.Transformation;
+        if (data is not null && SolidsKept.TryGetValue(data, out SolidKept? kept) && kept.Placement.Equals(placement) && kept.Orientation == shape.Orientation)
+        {
+            return kept.Solid;
+        }
+
+        Result<Shape> solid = Of(shape).ToSolid();
+        if (data is not null)
+        {
+            SolidsKept.AddOrUpdate(data, new SolidKept(placement, shape.Orientation, solid));
+        }
+
+        return solid;
+    }
 
     /// <summary>
     /// The shape as Booleans, distances, classification and STEP take it: each mesh made the solid it bounds
