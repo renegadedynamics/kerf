@@ -14,4 +14,6 @@
 - **A mesh anywhere in a shape** (beside a part in a compound, deeper, or split over several faces) counts in `Volume`,
   `Center()` (each kind), `Area` and `Bounds()`, and takes part in every Boolean, the algebra and `Split` as its solid,
   or fails with its own code naming `Operations.MeshToSolid` (the kernel's decision 3806).
-
+- **Two closed STLs side by side act as two solids**, and a mesh's `Distance` and the shape queries take it as its solid
+  (the kernel's decision 3807). `ExportStep` of an STL writes its solid, or fails with the mesh's code; `MeshToSolid` of
+  several closed meshes gives a compound of their solids.

@@ -22,4 +22,12 @@
   joins the rest's, and a Boolean takes it as its solid or fails with its own code. New error `mesh.mixed`
   (`MeshParts.Mixed`): a shell or solid holding both faces of triangles and faces with surfaces. An STL's precision
   floor is fixed when it is read, from the file's own coordinates, wherever it is placed after.
-
+- **Each closed mesh in a shape is a solid of its own, and every consumer takes a mesh as its solid** (decision 3807).
+  **Breaking:** `MeshParts.Mesh` is `MeshParts.Meshes`: each mesh-only face that closes alone, and one of those that
+  don't. Two closed meshes side by side measure and cut as two solids do. `Distance`, `ClassifyPoint` (a point inside a
+  mesh is `In`), `IsOnFace`, `Intersect` with a line and `ShapeProjections.Project` take a mesh as its solid, or fail with
+  its code. `Step.Write` writes a mesh as its solid, or fails with its code (it wrote an empty part); `Brep.Write` refuses
+  a mesh without its triangles; `ModelNode.ToShape` holds mesh parts as their faces (they were left out). A shell holding
+  a mesh face beside faces with surfaces has an area. New: `TriangleMesh.MakeSolid`, the solid with what merging did
+  (`MeshSolid`: `PlanarTolerance`, `LargestTolerance`, `RaisedFaces`); `MeshSolidOptions.MergeWarningThreshold` (0.001 by
+  default), past which `mesh.faces-merged` is given.

@@ -34,12 +34,15 @@ internal static class Meshes
     internal static MassProperties Measure(TriangleMesh mesh, Dimension dimension) =>
         Failures.GetWarnedWithCodes(mesh.Measure(dimension), () => dimension == Dimension.Volume ? "volume" : "area");
 
-    /// <summary>The volume a shape's mesh encloses, its warnings raised; a failure where it can't be taken apart or bounds none.</summary>
-    internal static MassProperties Volume(MeshParts parts)
+    /// <summary>
+    /// The volume a shape's meshes enclose, summed, their warnings raised; a failure where one bounds none or can't be
+    /// taken apart from its shell.
+    /// </summary>
+    internal static double Volume(MeshParts parts)
     {
         if (parts.Problem is { } problem)
             throw Failures.In("volume", Failures.Failed([problem]));
-        return Measure(parts.Mesh!, Dimension.Volume);
+        return parts.Meshes.Sum(m => Measure(m, Dimension.Volume).Mass);
     }
 }
 
@@ -62,11 +65,14 @@ public static partial class Operations
     public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
-        var triangles = Meshes.Of(mesh.AsShape())
-            ?? throw new ArgumentException("The shape isn't a mesh: only faces of triangles with no surface, as ImportStl gives, make a solid this way.", nameof(mesh));
+        var parts = Meshes.Parts(mesh.AsShape());
+        if (parts is not { Meshes.Length: > 0, Rest.IsNull: true, Problem: null })
+            throw new ArgumentException("The shape isn't a mesh: only faces of triangles with no surface, as ImportStl gives, make a solid this way.", nameof(mesh));
         return Failures.TryWarned(null, () =>
         {
-            var solid = Failures.GetWarnedWithCodes(triangles.ToSolid(options), () => "the mesh's solid");
+            // Each mesh that closes alone its own solid, as in every other operation (the kernel's decision 3807)
+            var solids = parts.Meshes.Select(m => Failures.GetWarnedWithCodes(m.ToSolid(options), () => "the mesh's solid")).ToList();
+            Shape solid = solids.Count == 1 ? solids[0] : Compound.Make(solids);
             return mesh is ModelShape model ? new Part(solid, model.Label, model.Color) : new Part(solid);
         });
     }

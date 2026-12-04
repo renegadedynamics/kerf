@@ -162,7 +162,11 @@ follow-up).
 
 A shape holding a mesh beside other things (an STL in a compound beside a part, one compound down, or a mesh split over
 several faces or glTF primitives) is read by one resolver, `MeshParts.Of(shape)` (decision 3806): every mesh-only face,
-at any depth, gathered into one mesh placed as each face is, and the rest of the shape beside. Every measure
+at any depth: each face that closes on its own a mesh of its own (so two closed meshes act as two solids in a compound
+do), and the faces open on their own gathered into one mesh, placed as each face is; the rest of the shape beside
+(decisions 3806 and 3807). Distances, point classification, a line's crossings, projection and the STEP writer take
+each mesh as its solid too; BREP, STL, 3MF, glTF and OBJ keep its triangles. `TriangleMesh.MakeSolid` gives the solid
+with what merging did (`MeshSolid`); `mesh.faces-merged` is a warning only past `MergeWarningThreshold` (0.001). Every measure
 (`IntegrateArea`, `IntegrateVolume`, `MassProperties`, `Measure`, `CentreOfArea`), box (`BoundingBox` and
 `CheckedBoundingBox`, loose and optimal) and Boolean (`Fuse`, `Cut`, `Common`, `Section`: each operand's mesh made its
 solid, its warnings on the result, or the operation failing with the mesh's own code) goes through it. `MeshParts.ToSolid`

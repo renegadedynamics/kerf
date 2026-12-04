@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
 using System.Globalization;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
@@ -75,6 +76,33 @@ public sealed record MeshSolidOptions
     /// 500,000 such faces, so a model of that size leaves a 16 GB machine room for its Booleans.
     /// </summary>
     public long MemoryLimit { get; init; } = 1L << 30;
+
+    /// <summary>
+    /// The tolerance past which a merged face is warned of (<c>mesh.faces-merged</c>), in the mesh's units: 0.001 by
+    /// default, a thousandth of a millimetre, the smallest figure Swarf shows (the owner, 4 December 2026). Below it the
+    /// merge is said by <see cref="MeshSolid"/>'s figures alone, which <see cref="TriangleMesh.MakeSolid"/> gives.
+    /// </summary>
+    public double MergeWarningThreshold { get; init; } = 0.001;
+}
+
+/// <summary>
+/// A mesh's solid and what merging its flat triangles did (decision 3807): the planar tolerance used, the largest
+/// tolerance a merged face was given, and how many merged faces carry more than Kerf's 1e-7. Always given here, whether
+/// or not the warning <c>mesh.faces-merged</c> was (it is, past <see cref="MeshSolidOptions.MergeWarningThreshold"/>).
+/// </summary>
+public sealed record MeshSolid
+{
+    /// <summary>The solid, or a compound of solids.</summary>
+    public required Shape Solid { get; init; }
+
+    /// <summary>The planar tolerance the faces were merged to.</summary>
+    public required double PlanarTolerance { get; init; }
+
+    /// <summary>The largest tolerance a merged face was given (1e-7 where none needed more).</summary>
+    public required double LargestTolerance { get; init; }
+
+    /// <summary>How many merged faces carry a tolerance past 1e-7.</summary>
+    public required int RaisedFaces { get; init; }
 }
 
 public sealed partial class TriangleMesh
@@ -134,7 +162,14 @@ public sealed partial class TriangleMesh
     /// pair of triangles is checked, exactly, every time) or <c>mesh.limit-exceeded</c>; <c>result.invalid</c> would be a
     /// fault of this code, as every mesh that passes the checks should build.
     /// </returns>
-    public Result<Shape> ToSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default)
+    public Result<Shape> ToSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default) =>
+        MakeSolid(options, cancellationToken).Select(made => made.Solid);
+
+    /// <summary>
+    /// <see cref="ToSolid"/> with what merging did (decision 3807): the planar tolerance, the largest tolerance a merged
+    /// face was given and how many carry more than 1e-7, given whether or not they pass the warning's threshold.
+    /// </summary>
+    public Result<MeshSolid> MakeSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= MeshSolidOptions.Default;
         // The solid by default is kept, as the mesh never changes: a mesh cut again isn't made a solid again
@@ -145,7 +180,7 @@ public sealed partial class TriangleMesh
                 return kept.Value;
             }
 
-            var made = new System.Runtime.CompilerServices.StrongBox<Result<Shape>>(Solid(options, cancellationToken));
+            var made = new System.Runtime.CompilerServices.StrongBox<Result<MeshSolid>>(Solid(options, cancellationToken));
             return (Interlocked.CompareExchange(ref _solid, made, null) ?? made).Value;
         }
 
@@ -153,9 +188,9 @@ public sealed partial class TriangleMesh
     }
 
     // A result is a value, so it is kept in a box that can be swapped in once
-    private System.Runtime.CompilerServices.StrongBox<Result<Shape>>? _solid;
+    private System.Runtime.CompilerServices.StrongBox<Result<MeshSolid>>? _solid;
 
-    private Result<Shape> Solid(MeshSolidOptions options, CancellationToken cancellationToken)
+    private Result<MeshSolid> Solid(MeshSolidOptions options, CancellationToken cancellationToken)
     {
         double tolerance = options.PlanarTolerance ?? PlanarTolerance;
         if (!(tolerance >= 0) || double.IsInfinity(tolerance))
@@ -166,20 +201,20 @@ public sealed partial class TriangleMesh
         MeshAnalysis analysis = Analysis(cancellationToken);
         if (!analysis.IsSound)
         {
-            return Result<Shape>.Failure([.. analysis.Errors]);
+            return Result<MeshSolid>.Failure([.. analysis.Errors]);
         }
 
         var faces = MeshFaces.Merge(analysis, tolerance);
         if (faces.Narrow is { } narrow)
         {
-            return Result<Shape>.Failure(Diagnostic.Error(MeshDiagnostics.Degenerate, string.Create(CultureInfo.InvariantCulture,
+            return Result<MeshSolid>.Failure(Diagnostic.Error(MeshDiagnostics.Degenerate, string.Create(CultureInfo.InvariantCulture,
                     $"Triangle {narrow + 1} is narrower than Kerf's tolerance (1e-7) and lies in no plane with its neighbours, so it can't be a face of its own.")).WithValue("count", 1).WithValue("triangle", narrow + 1));
         }
 
         long estimate = FaceBytes * faces.Count + EdgeBytes * faces.EdgeCount + VertexBytes * faces.VertexCount;
         if (estimate > options.MemoryLimit)
         {
-            return Result<Shape>.Failure(Diagnostic.Error(MeshDiagnostics.LimitExceeded, string.Create(CultureInfo.InvariantCulture,
+            return Result<MeshSolid>.Failure(Diagnostic.Error(MeshDiagnostics.LimitExceeded, string.Create(CultureInfo.InvariantCulture,
                     $"The solid would have {faces.Count} faces and take about {estimate / 1e6:F0} MB, past the limit of {options.MemoryLimit / 1e6:F0} MB (MeshSolidOptions.MemoryLimit): its flat faces are merged already, so the mesh has too many triangles off any plane to model with. Simplify it, or raise the limit where the memory is there."))
                 .WithValue("faces", faces.Count).WithValue("estimate", estimate).WithValue(DiagnosticValue.Limit, options.MemoryLimit));
         }
@@ -192,30 +227,31 @@ public sealed partial class TriangleMesh
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
-            return Result<Shape>.Failure(Diagnostic.Error(DiagnosticCode.InvalidResult, $"The solid of the mesh couldn't be built: {e.Message}"));
+            return Result<MeshSolid>.Failure(Diagnostic.Error(DiagnosticCode.InvalidResult, $"The solid of the mesh couldn't be built: {e.Message}"));
         }
         catch (MeshFaces.TooShortException e)
         {
-            return Result<Shape>.Failure(Diagnostic.Error(MeshDiagnostics.Degenerate, string.Create(CultureInfo.InvariantCulture,
+            return Result<MeshSolid>.Failure(Diagnostic.Error(MeshDiagnostics.Degenerate, string.Create(CultureInfo.InvariantCulture,
                     $"An edge from point {e.From} to point {e.To} is shorter than Kerf's tolerance (1e-7), so it can't be an edge of the solid.")).WithValue("count", 1));
         }
 
         if (Checked(solid, analysis, faces.Slack) is { } wrong)
         {
-            return Result<Shape>.Failure(wrong);
+            return Result<MeshSolid>.Failure(wrong);
         }
 
         // Where a merged face's corners are off its plane by more than Kerf's own tolerance, the solid's tolerances there
         // say so, and so does this (the owner, 3 December 2026: t is stated)
         var warnings = new List<Diagnostic>(analysis.Warnings);
-        if (faces.Raised > 0)
+        if (faces.Largest > options.MergeWarningThreshold)
         {
             warnings.Add(Diagnostic.Warning(MeshDiagnostics.FacesMerged, string.Create(CultureInfo.InvariantCulture,
                     $"Flat triangles were merged into faces to within {tolerance:G3} of their planes: {faces.Raised} {(faces.Raised == 1 ? "face's" : "faces'")} corners are off its plane by up to {faces.Largest:G3}, which the solid's tolerances there hold."))
                 .WithValue("tolerance", tolerance).WithValue("largest", faces.Largest).WithValue("faces", faces.Raised));
         }
 
-        return Result<Shape>.Success(solid, [.. warnings]);
+        var result = new MeshSolid { Solid = solid, PlanarTolerance = tolerance, LargestTolerance = Math.Max(Tolerances.Confusion, faces.Largest), RaisedFaces = faces.Raised };
+        return Result<MeshSolid>.Success(result, [.. warnings]);
     }
 
     /// <summary>
@@ -739,7 +775,27 @@ public sealed partial class TriangleMesh
     /// mesh however many faces they are split over; null for any other shape. <see cref="MeshParts.Of"/> finds the mesh
     /// in a shape that holds other things too.
     /// </summary>
-    public static TriangleMesh? Of(Shape shape) => MeshParts.Of(shape) is { Mesh: { } mesh, Rest.IsNull: true, Problem: null } ? mesh : null;
+    public static TriangleMesh? Of(Shape shape) =>
+        MeshParts.Of(shape) is { Meshes.Length: > 0, Rest.IsNull: true, Problem: null } parts
+            ? parts.Meshes.Length == 1 ? parts.Meshes[0] : Gathered(parts.MeshFaces)
+            : null;
+
+    private int _closes;
+
+    /// <summary>Whether the triangles close on their own: every edge of exactly two triangles, points one where equal.</summary>
+    internal bool ClosesAlone
+    {
+        get
+        {
+            // 0 not yet known, 1 closed, 2 open: worked out once, as the mesh never changes
+            if (Volatile.Read(ref _closes) == 0)
+            {
+                Volatile.Write(ref _closes, MeshAnalysis.Closes(_positions, _corners) ? 1 : 2);
+            }
+
+            return _closes == 1;
+        }
+    }
 
     /// <summary>
     /// One mesh of mesh-only faces, placed as each is: kept for the same faces placed the same way; its precision floor
@@ -805,31 +861,38 @@ public sealed partial class TriangleMesh
 }
 
 /// <summary>
-/// Where a shape's mesh is (Swarf's request 38, decision 3806): every mesh-only face in it, at any depth of compounds, as
-/// one mesh placed as each face is (a mesh split over several faces or glTF primitives is gathered into one), and the
-/// rest of it beside. Every measure, box and Boolean of a shape asks this first, so a mesh counts by its triangles
-/// wherever it is held, never as a face with no surface's nothing.
+/// Where a shape's meshes are (Swarf's request 38, decisions 3806 and 3807): every mesh-only face in it, at any depth of
+/// compounds. A face whose triangles close on their own is a mesh of its own, so two closed meshes side by side act as two
+/// solids in a compound do (touching, overlapping or one inside the other, each measured alone and summed, a Boolean
+/// deciding what overlaps); the faces open on their own (a mesh split over several faces or glTF primitives) are gathered
+/// into one mesh, placed as each face is. The rest of the shape is beside. Every measure, box, Boolean and writer of a
+/// shape asks this first, so a mesh counts by its triangles wherever it is held.
 /// </summary>
 public sealed record MeshParts
 {
-    /// <summary>The mesh-only faces' triangles as one mesh, or null for none.</summary>
-    public TriangleMesh? Mesh { get; init; }
+    /// <summary>The meshes: each face that closes alone, and one of the faces that don't (if any).</summary>
+    public ImmutableArray<TriangleMesh> Meshes { get; init; } = [];
 
     /// <summary>The rest of the shape: itself where it holds no mesh, a compound of its other pieces where it does, a null
     /// shape where there are none.</summary>
     public Shape Rest { get; init; }
 
-    /// <summary>Why the shape's mesh can't be taken apart from it: a mesh-only face in a shell or solid beside faces with
-    /// surfaces, which neither bounds alone (<c>mesh.mixed</c>); null otherwise.</summary>
+    /// <summary>Why part of the shape can't be taken apart: a mesh-only face in a shell or solid beside faces with
+    /// surfaces, which neither bounds alone (<c>mesh.mixed</c>); null otherwise. Such a shape's area is still measured.</summary>
     public Diagnostic? Problem { get; init; }
 
     /// <summary>Whether the shape holds a mesh at all.</summary>
-    public bool HasMesh => Mesh is not null || Problem is not null;
+    public bool HasMesh => Meshes.Length > 0 || Problem is not null;
 
     /// <summary>The code of <see cref="Problem"/>: <c>mesh.mixed</c>.</summary>
     public static DiagnosticCode Mixed { get; } = new("mesh.mixed");
 
-    /// <summary>The mesh in <paramref name="shape"/> and the rest of it.</summary>
+    // Every mesh-only face, for the one mesh of them all; and the shells or solids holding both kinds of face
+    internal IReadOnlyList<Face> MeshFaces { get; init; } = [];
+
+    internal IReadOnlyList<Shape> MixedShapes { get; init; } = [];
+
+    /// <summary>The meshes in <paramref name="shape"/> and the rest of it.</summary>
     public static MeshParts Of(Shape shape)
     {
         if (shape.IsNull || !TriangleMesh.HasMeshOnlyFace(shape))
@@ -839,13 +902,35 @@ public sealed record MeshParts
 
         var faces = new List<Face>();
         var rest = new List<Shape>();
-        Diagnostic? problem = null;
+        var mixed = new List<Shape>();
         Walk(shape);
+        var meshes = new List<TriangleMesh>();
+        var open = new List<Face>();
+        foreach (Face face in faces)
+        {
+            if (TriangleMesh.Gathered([face]) is { } alone && alone.ClosesAlone)
+            {
+                meshes.Add(alone);
+            }
+            else
+            {
+                open.Add(face);
+            }
+        }
+
+        if (open.Count > 0 && TriangleMesh.Gathered(open) is { } gathered)
+        {
+            meshes.Add(gathered);
+        }
+
         return new MeshParts
         {
-            Mesh = faces.Count == 0 ? null : TriangleMesh.Gathered(faces),
+            Meshes = [.. meshes],
+            MeshFaces = faces,
+            MixedShapes = mixed,
             Rest = rest.Count switch { 0 => default, 1 => rest[0], _ => Builder.MakeCompound(rest) },
-            Problem = problem,
+            Problem = mixed.Count == 0 ? null : Diagnostic.Error(Mixed,
+                $"A {mixed[0].Type.ToString().ToLowerInvariant()} holds faces of triangles with no surface beside faces with surfaces: neither bounds anything alone, so it has no volume and can't be cut. Keep a mesh apart from faces with surfaces (in a compound beside them, not in their shell)."),
         };
 
         void Walk(Shape s)
@@ -886,27 +971,36 @@ public sealed record MeshParts
             }
             else
             {
-                problem ??= Diagnostic.Error(Mixed,
-                    $"A {s.Type.ToString().ToLowerInvariant()} holds faces of triangles with no surface beside faces with surfaces: neither bounds anything alone, so it can't be measured or cut. Make the mesh a solid first (TriangleMesh.ToSolid, Operations.MeshToSolid).");
+                mixed.Add(s);
             }
         }
     }
 
     /// <summary>
-    /// The engine's properties of the shape's area or volume: the mesh's by its triangles (a volume of a mesh that bounds
-    /// none throws, carrying why), the rest's integrated, summed.
+    /// The engine's properties of the shape's area or volume: each mesh's by its triangles (a volume of one that bounds
+    /// none throws, carrying why), the rest's integrated, summed. A shell holding both kinds of face has an area (its mesh
+    /// faces' triangles and its other faces integrated) but no volume.
     /// </summary>
     internal Kerf.Engine.Measurement.Properties PropertiesOf(Dimension dimension, Func<Shape, Kerf.Engine.Measurement.Properties> integrate)
     {
-        if (Problem is { } problem)
+        if (Problem is { } problem && dimension != Dimension.Area)
         {
             throw new UnconfirmedMeasureException(problem);
         }
 
         var total = new Kerf.Engine.Measurement.Properties();
-        if (Mesh is { } mesh)
+        foreach (TriangleMesh mesh in Meshes)
         {
             total.Add(mesh.PropertiesOf(dimension));
+        }
+
+        foreach (Shape shape in MixedShapes)
+        {
+            for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
+            {
+                Face face = ShapeCasts.Face(exp.Current());
+                total.Add(TriangleMesh.IsMeshOnly(face) ? TriangleMesh.Gathered([face])!.PropertiesOf(dimension) : integrate(face));
+            }
         }
 
         if (!Rest.IsNull)
@@ -917,10 +1011,14 @@ public sealed record MeshParts
         return total;
     }
 
+    /// <summary>The warnings the meshes' checks give for a volume (triangles turned round).</summary>
+    internal IEnumerable<Diagnostic> VolumeWarnings() =>
+        Meshes.SelectMany(m => m.Measure(Dimension.Volume).Diagnostics.Where(d => !d.IsError));
+
     /// <summary>
-    /// The shape as Booleans take it: the mesh made the solid it bounds (<see cref="TriangleMesh.ToSolid"/>), beside the
-    /// rest, with the mesh's warnings (triangles turned round, faces merged); or the failure saying why the mesh bounds
-    /// none, with its own code. A shape with no mesh is itself.
+    /// The shape as Booleans, distances, classification and STEP take it: each mesh made the solid it bounds
+    /// (<see cref="TriangleMesh.ToSolid"/>), beside the rest, with the meshes' warnings; or the failure saying why one
+    /// bounds none, with its own code. A shape with no mesh is itself.
     /// </summary>
     public Result<Shape> ToSolid()
     {
@@ -929,17 +1027,30 @@ public sealed record MeshParts
             return Result<Shape>.Failure(problem);
         }
 
-        if (Mesh is not { } mesh)
+        if (Meshes.Length == 0)
         {
             return Rest;
         }
 
-        Result<Shape> solid = mesh.ToSolid();
-        if (!solid.TryGetValue(out Shape made))
+        var pieces = new List<Shape>();
+        var warnings = new List<Diagnostic>();
+        foreach (TriangleMesh mesh in Meshes)
         {
-            return solid;
+            Result<Shape> solid = mesh.ToSolid();
+            if (!solid.TryGetValue(out Shape made))
+            {
+                return solid;
+            }
+
+            warnings.AddRange(solid.Diagnostics);
+            pieces.Add(made);
         }
 
-        return Result<Shape>.Success(Rest.IsNull ? made : Builder.MakeCompound(new Shape[] { Rest, made }), solid.Diagnostics);
+        if (!Rest.IsNull)
+        {
+            pieces.Insert(0, Rest);
+        }
+
+        return Result<Shape>.Success(pieces.Count == 1 ? pieces[0] : Builder.MakeCompound(pieces), [.. warnings]);
     }
 }

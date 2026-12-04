@@ -581,9 +581,17 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         output.WriteLine($"x {x}: t {t:G3}, tolerances face {face:G3}, edge {edge:G3}, vertex {vertex:G3}");
         Assert.InRange(face, 0.9 * t, 0.9 * t * 1.001);
         Assert.True(edge >= face && vertex >= edge);
-        Diagnostic said = Assert.Single(made.Diagnostics);
+        // Far below a thousandth of a millimetre: said by the figures alone, not warned (the owner, 4 December 2026)
+        Assert.Empty(made.Diagnostics);
+        MeshSolid figures = Mesh(fan).MakeSolid().Value;
+        Assert.Equal(Mesh(fan).PlanarTolerance, figures.PlanarTolerance);
+        Assert.Equal(face, figures.LargestTolerance, 12);
+        Assert.Equal(1, figures.RaisedFaces);
+        // Past a threshold below it, warned, with the same figures
+        Diagnostic said = Assert.Single(Mesh(fan).ToSolid(new MeshSolidOptions { MergeWarningThreshold = 0.5 * face }).Diagnostics);
         Assert.Equal(MeshDiagnostics.FacesMerged, said.Code);
         Assert.Equal(Mesh(fan).PlanarTolerance, ValueOf(said, "tolerance"));
+        Assert.Empty(Mesh(fan).ToSolid(new MeshSolidOptions { MergeWarningThreshold = 2 * face }).Diagnostics);
         // The volume differs from the triangles' by no more than the top's area times its stated tolerance
         double meshVolume = Mesh(fan).Measure(Dimension.Volume).Value.Mass;
         Assert.InRange(Math.Abs(solid.IntegrateVolume() - meshVolume), 0, 200 * face + 1e-9 * meshVolume);

@@ -11,46 +11,76 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Decision 3806: wherever a shape holds a mesh (alone, beside a block, a compound down, split over two faces, open),
-/// every public measure and Boolean of the kernel's goes through one resolver and is right, or fails with the mesh's own
-/// code.
+/// Decisions 3806 and 3807: wherever a shape holds a mesh (alone, beside a block, a compound down, split over two faces,
+/// open), every public measure, Boolean, query and writer of the kernel's goes through one resolver and is right, or fails
+/// with the mesh's own code. Every mesh here has a triangle wound against the rest and an inside-out piece, so a route
+/// that read the triangles as they come, not through the mesh's checks, would be wrong and seen.
 /// </summary>
 public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
 {
-    private static readonly (double[] Points, int[] Corners) BoxMesh = MeshSolidTests.Box(10, 20, 30);
+    // A 10 × 20 × 30 box with its third triangle wound the wrong way, and in the same mesh a 2 × 2 × 2 box at x = 20 wound
+    // inside out: closed, 6008 enclosed once turned round, both warnings said
+    internal static (double[] Points, int[] Corners) Wound()
+    {
+        var box = MeshSolidTests.Box(10, 20, 30);
+        var small = MeshSolidTests.Box(2, 2, 2, 20);
+        int[] c = (int[])box.Corners.Clone();
+        (c[7], c[8]) = (c[8], c[7]);
+        int[] s = (int[])small.Corners.Clone();
+        for (int t = 0; t < s.Length; t += 3)
+        {
+            (s[t + 1], s[t + 2]) = (s[t + 2], s[t + 1]);
+        }
+
+        return MeshSolidTests.Join((box.Points, c), (small.Points, s));
+    }
 
     private static Solid Block() => Solid.Box(5, 5, 5, new Frame3D(new Point3D(50, 0, 0), Direction3D.UnitZ)).Value;
 
-    private static Face Stl() => new TriangleMesh(BoxMesh.Points, BoxMesh.Corners).ToFace();
+    private static Face MeshFace() => new TriangleMesh(Wound().Points, Wound().Corners).ToFace();
 
-    // The box's triangles split over two faces: the first six triangles and the last six
-    private static Shape Split() => Compound.Create([
-        new TriangleMesh(BoxMesh.Points, BoxMesh.Corners[..18]).ToFace(),
-        new TriangleMesh(BoxMesh.Points, BoxMesh.Corners[18..]).ToFace()]);
+    // The mesh's triangles over two faces, neither closed alone
+    private static Shape Split()
+    {
+        var (p, c) = Wound();
+        return Compound.Create([new TriangleMesh(p, c[..18]).ToFace(), new TriangleMesh(p, c[18..]).ToFace()]);
+    }
 
-    private static Face Open() => new TriangleMesh(BoxMesh.Points, BoxMesh.Corners[3..]).ToFace();
+    private static Face Open()
+    {
+        var (p, c) = Wound();
+        return new TriangleMesh(p, c[3..]).ToFace();
+    }
 
     public static TheoryData<string> Shapes => ["alone", "beside", "nested", "split", "split beside", "open beside"];
 
     private static (Shape Shape, bool Block, bool Open) Make(string name) => name switch
     {
-        "alone" => (Stl(), false, false),
-        "beside" => (Compound.Create([Block(), Stl()]), true, false),
-        "nested" => (Compound.Create([Block(), Compound.Create([Stl()])]), true, false),
+        "alone" => (MeshFace(), false, false),
+        "beside" => (Compound.Create([Block(), MeshFace()]), true, false),
+        "nested" => (Compound.Create([Block(), Compound.Create([MeshFace()])]), true, false),
         "split" => (Split(), false, false),
         "split beside" => (Compound.Create([Block(), Split()]), true, false),
         "open beside" => (Compound.Create([Block(), Open()]), true, true),
         _ => throw new ArgumentException(name),
     };
 
+    private static void Warned(IEnumerable<Diagnostic> diagnostics)
+    {
+        var codes = diagnostics.Select(d => d.Code).ToList();
+        Assert.Contains(MeshDiagnostics.Flipped, codes);
+        Assert.Contains(MeshDiagnostics.InsideOut, codes);
+    }
+
     [Theory]
     [MemberData(nameof(Shapes))]
     public void Every_measure_counts_the_mesh_or_fails_with_its_code(string name)
     {
         var (shape, block, open) = Make(name);
-        double volume = 6000 + (block ? 125 : 0), area = (open ? 2100 : 2200) + (block ? 150 : 0);
-        Point3D centre = block ? new Point3D((6000 * 5 + 125 * 52.5) / 6125, (6000 * 10 + 125 * 2.5) / 6125, (6000 * 15 + 125 * 2.5) / 6125) : new Point3D(5, 10, 15);
-        Point3D max = block ? new Point3D(55, 20, 30) : new Point3D(10, 20, 30);
+        double volume = 6008 + (block ? 125 : 0), area = (open ? 2100 : 2200) + 24 + (block ? 150 : 0);
+        Point3D centre = new((6000 * 5 + 8 * 21 + (block ? 125 * 52.5 : 0)) / volume, (6000 * 10 + 8 + (block ? 125 * 2.5 : 0)) / volume,
+                             (6000 * 15 + 8 + (block ? 125 * 2.5 : 0)) / volume);
+        double maxX = block ? 55 : 22;
 
         // Area and boxes are the triangles' whatever else is true
         Assert.Equal(area, shape.IntegrateArea(), 6);
@@ -60,16 +90,18 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             BoundingBox box = shape.BoundingBox(optimal);
             Assert.InRange(box.Min.X, -1e-5, 1e-9);
-            Assert.InRange(box.Max.X, max.X - 1e-9, max.X + 1e-5);
-            Assert.InRange(box.Max.Z, max.Z - 1e-9, max.Z + 1e-5);
-            Assert.InRange(shape.CheckedBoundingBox(optimal).Value.Max.X, max.X - 1e-9, max.X + 1e-5);
+            Assert.InRange(box.Max.X, maxX - 1e-9, maxX + 1e-5);
+            Assert.InRange(box.Max.Z, 30 - 1e-9, 30 + 1e-5);
+            Assert.InRange(shape.CheckedBoundingBox(optimal).Value.Max.X, maxX - 1e-9, maxX + 1e-5);
         }
 
         if (open)
         {
             Assert.ThrowsAny<ArithmeticException>(() => shape.IntegrateVolume());
             Assert.ThrowsAny<ArithmeticException>(() => shape.MassProperties(Dimension.Volume));
-            Assert.Equal(MeshDiagnostics.Open, Assert.Single(shape.Measure(Dimension.Volume).Diagnostics).Code);
+            Assert.Equal(MeshDiagnostics.Open, shape.Measure(Dimension.Volume).Error!.Code);
+            Assert.ThrowsAny<ArithmeticException>(() => shape.ClassifyPoint(new Point3D(5, 5, 5)));
+            Assert.Equal(MeshDiagnostics.Open, shape.Distance(Block()).Error!.Code);
             return;
         }
 
@@ -79,6 +111,15 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(mass.CentreOfMass.DistanceTo(centre) < 1e-6, $"{name}: centre {mass.CentreOfMass}, expected {centre}");
         Result<MassProperties> measured = shape.Measure(Dimension.Volume);
         Assert.Equal(volume, measured.Value.Mass, 6);
+        Warned(measured.Diagnostics);
+
+        // The queries take the mesh as its solid
+        Assert.Equal(Containment.In, shape.ClassifyPoint(new Point3D(5, 5, 5)));
+        Assert.Equal(Containment.Out, shape.ClassifyPoint(new Point3D(15, 5, 5)));
+        Assert.Equal(2, shape.Intersect(new Line3D(new Point3D(-5, 5, 5), Direction3D.UnitX)).Count(h => h.Point.X < 15));
+        Solid probe = Solid.Box(1, 1, 1, new Frame3D(new Point3D(13, 5, 5), Direction3D.UnitZ)).Value;
+        Assert.Equal(3, shape.Distance(probe).Value.Value, 6);
+        Assert.True(shape.IsOnFace(new Point3D(10, 5, 5)).Value);
     }
 
     [Theory]
@@ -88,7 +129,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         var (shape, block, open) = Make(name);
         Solid pin = Solid.Cylinder(2, 100, new Frame3D(new Point3D(5, 10, -35), Direction3D.UnitZ)).Value;
         Solid lid = Solid.Box(10, 20, 5, new Frame3D(new Point3D(0, 0, 30), Direction3D.UnitZ)).Value;
-        double rest = block ? 125 : 0;
+        double rest = 8 + (block ? 125 : 0);
         var cut = BooleanOperations.Cut([shape], [pin]);
         var fuse = BooleanOperations.Fuse([shape], [lid]);
         var common = BooleanOperations.Common([shape], [lid.AsShape().Moved(new Placement(Transform3D.Translation(new Vector3D(0, 0, -10))))]);
@@ -111,10 +152,102 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(1000, common.Value.Shape.IntegrateVolume(), 4);
         Assert.NotEmpty(section.Value.Shape.AllEdges());
         Assert.Equal(1e6 - 6000 - rest, asTool.Value.Shape.IntegrateVolume(), 3);
+        foreach (var r in new[] { cut, fuse, common, section, asTool })
+        {
+            Warned(r.Diagnostics);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void Every_writer_carries_the_mesh_or_refuses_it(string name)
+    {
+        var (shape, block, open) = Make(name);
+        var step = new MemoryStream();
+        Result stepWritten = Step.Write(shape, step);
+        if (open)
+        {
+            Assert.Equal(MeshDiagnostics.Open, stepWritten.Error!.Code);
+            Assert.Contains("MeshToSolid", stepWritten.Error.Message);
+        }
+        else
+        {
+            Warned(stepWritten.Diagnostics);
+            step.Position = 0;
+            Shape back = Step.Read(step).Value.ToShape();
+            Assert.Equal(6008 + (block ? 125 : 0), back.IntegrateVolume(), 4);
+        }
+
+        // BREP keeps the triangles on the faces, so the shape comes back as it was, a mesh measured by them
+        var brep = new MemoryStream();
+        Assert.True(Brep.Write(shape, brep).IsSuccess);
+        brep.Position = 0;
+        Assert.Equal(shape.IntegrateArea(), Brep.Read(brep).Value.IntegrateArea(), 6);
+        Assert.False(Brep.Write(shape, new MemoryStream(), new BrepWriteOptions { WithTriangles = false }).IsSuccess);
+
+        // The mesh formats write the triangles themselves
+        var stl = new MemoryStream();
+        Assert.True(Kerf.Exchange.Stl.Write(ModelNode.Part(shape), stl).IsSuccess);
+        stl.Position = 0;
+        Assert.Equal(shape.IntegrateArea(), Kerf.Exchange.Stl.Read(stl).Value.Area, 3);
+        var threeMf = new MemoryStream();
+        Assert.True(ThreeMf.Write(ModelNode.Part(shape), threeMf).IsSuccess);
+        var gltf = new MemoryStream();
+        Assert.True(Gltf.Write(ModelNode.Part(shape), gltf).IsSuccess);
+        gltf.Position = 0;
+        Assert.Equal(shape.IntegrateArea(), Gltf.Read(gltf).Value.ToShape().IntegrateArea(), 3);
+        var obj = new MemoryStream();
+        Assert.True(Obj.Write(ModelNode.Part(shape), obj).IsSuccess);
+        Assert.True(obj.Length > 0 && threeMf.Length > 0);
+    }
+
+    // ---- several meshes in one shape, each closed alone: as solids in a compound are ----
+
+    private static Face Cube(double x, double y = 0, double z = 0)
+    {
+        var b = MeshSolidTests.Box(10, 10, 10, x, y, z);
+        return new TriangleMesh(b.Points, b.Corners).ToFace();
+    }
+
+    private static Solid BrepCube(double x, double y = 0, double z = 0) =>
+        Solid.Box(10, 10, 10, new Frame3D(new Point3D(x, y, z), Direction3D.UnitZ)).Value;
+
+    [Theory]
+    [InlineData("face to face", 10, 0, 0)]
+    [InlineData("corner to corner", 10, 10, 10)]
+    [InlineData("overlapping", 5, 5, 5)]
+    [InlineData("apart", 30, 0, 0)]
+    public void Two_closed_meshes_in_a_compound_measure_and_fuse_as_two_solids_do(string how, double x, double y, double z)
+    {
+        Shape meshes = Compound.Create([Cube(0), Cube(x, y, z)]);
+        Shape solids = Compound.Create([BrepCube(0), BrepCube(x, y, z)]);
+        // A compound's volume sums its solids', overlapping or not, as Kerf's does for solids
+        Assert.Equal(solids.IntegrateVolume(), meshes.IntegrateVolume(), 6);
+        Assert.Equal(2000, meshes.IntegrateVolume(), 6);
+        Assert.Equal(2, MeshParts.Of(meshes).Meshes.Length);
+        // What overlaps is a Boolean's to decide: a fuse of each, the same
+        double fusedMeshes = BooleanOperations.FuseAll([Cube(0), Cube(x, y, z)]).Value.Shape.IntegrateVolume();
+        double fusedSolids = BooleanOperations.FuseAll([BrepCube(0), BrepCube(x, y, z)]).Value.Shape.IntegrateVolume();
+        output.WriteLine($"{how}: fused {fusedMeshes} (meshes), {fusedSolids} (solids)");
+        Assert.Equal(fusedSolids, fusedMeshes, 4);
     }
 
     [Fact]
-    public void An_stls_precision_floor_is_its_files_wherever_it_is_placed()
+    public void A_closed_mesh_inside_another_is_a_second_solid_as_with_solids_and_an_open_one_fails_alone()
+    {
+        var outer = MeshSolidTests.Box(10, 10, 10);
+        var inner = MeshSolidTests.Box(4, 4, 4, 3, 3, 3);
+        Shape nested = Compound.Create([new TriangleMesh(outer.Points, outer.Corners).ToFace(), new TriangleMesh(inner.Points, inner.Corners).ToFace()]);
+        Assert.Equal(1064, nested.IntegrateVolume(), 6);
+        // An open mesh beside a closed one: two meshes, the open one failing the volume
+        var box = MeshSolidTests.Box(10, 10, 10, 30);
+        Shape withOpen = Compound.Create([Cube(0), new TriangleMesh(box.Points, box.Corners[3..]).ToFace()]);
+        Assert.Equal(MeshDiagnostics.Open, withOpen.Measure(Dimension.Volume).Error!.Code);
+        Assert.Equal(2, MeshParts.Of(withOpen).Meshes.Length);
+    }
+
+    [Fact]
+    public void An_stls_precision_floor_is_its_files_wherever_it_is_placed_and_each_mesh_keeps_its_own()
     {
         static Face Read(double x)
         {
@@ -126,23 +259,42 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         }
 
         Shape Placed(Face face, double dx) => face.Moved(new Placement(Transform3D.Translation(new Vector3D(dx, 0, 0))));
-        // Read at the origin and placed at 1e5: its floor stays the file's, four single-precision units at 30
         Assert.Equal(Math.ScaleB(30, -22), TriangleMesh.Of(Placed(Read(0), 1e5))!.PlanarTolerance, 15);
-        // Read at 1e5 and placed home: its floor is still the file's, at 1e5 + 10
         Assert.Equal(Math.ScaleB(1e5 + 10, -22), TriangleMesh.Of(Placed(Read(1e5), -1e5))!.PlanarTolerance, 12);
+        // Two STLs in one compound, each its own mesh with its own file's floor
+        var parts = MeshParts.Of(Compound.Create([Read(0), Placed(Read(1e5), -1e5 + 50)]));
+        Assert.Equal([Math.ScaleB(30, -22), Math.ScaleB(1e5 + 10, -22)], parts.Meshes.Select(m => m.PlanarTolerance).Order().ToArray());
     }
 
     [Fact]
-    public void A_flipped_mesh_beside_a_block_is_measured_and_cut_with_its_warning()
+    public void A_shell_holding_a_mesh_face_beside_faces_with_surfaces_has_an_area_but_no_volume()
     {
-        int[] c = (int[])BoxMesh.Corners.Clone();
-        (c[7], c[8]) = (c[8], c[7]);
-        Shape beside = Compound.Create([Block(), new TriangleMesh(BoxMesh.Points, c).ToFace()]);
+        Solid cube = Solid.Box(10, 10, 10, new Frame3D(new Point3D(-20, 0, 0), Direction3D.UnitZ)).Value;
+        Shell shell = cube.AllShells()[0];
+        Shape mixed = shell.WithChildren([.. shell.AllFaces().Select(f => (Shape)f), MeshFace()]);
+        Assert.Equal(600 + 2224, mixed.IntegrateArea(), 6);
+        Diagnostic refused = mixed.Measure(Dimension.Volume).Error!;
+        Assert.Equal(MeshParts.Mixed, refused.Code);
+        Assert.DoesNotContain("ToSolid", refused.Message);
+    }
+
+    [Fact]
+    public void A_flipped_mesh_beside_a_block_is_measured_and_cut_with_its_warnings()
+    {
+        Shape beside = Compound.Create([Block(), MeshFace()]);
         Result<MassProperties> volume = beside.Measure(Dimension.Volume);
-        Assert.Equal(6125, volume.Value.Mass, 6);
-        Assert.Equal(MeshDiagnostics.Flipped, Assert.Single(volume.Diagnostics).Code);
+        Assert.Equal(6133, volume.Value.Mass, 6);
+        Warned(volume.Diagnostics);
         Solid pin = Solid.Cylinder(2, 100, new Frame3D(new Point3D(5, 10, -35), Direction3D.UnitZ)).Value;
-        Assert.Contains(BooleanOperations.Cut([beside], [pin]).Diagnostics, d => d.Code == MeshDiagnostics.Flipped);
+        Warned(BooleanOperations.Cut([beside], [pin]).Diagnostics);
+    }
+
+    [Fact]
+    public void A_line_is_projected_onto_a_mesh_as_onto_its_solid()
+    {
+        Edge line = Edge.Line(new Point3D(2, 5, 40), new Point3D(8, 5, 40)).Value;
+        var projected = ShapeProjections.Project(line, MeshFace(), new Direction3D(0, 0, -1));
+        Assert.True(projected.IsSuccess);
+        Assert.Contains(projected.Value, w => w.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-6));
     }
 }
-

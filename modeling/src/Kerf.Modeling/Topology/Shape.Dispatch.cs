@@ -41,7 +41,7 @@ public static partial class ShapeExtensions
         // wherever the shape holds it, beside the rest's (the kernel's decision 3806)
         if (Meshes.Parts(s) is { HasMesh: true } parts)
         {
-            return Meshes.Volume(parts).Mass + (parts.Rest.IsNull ? 0 : VolumeOf(parts.Rest));
+            return Meshes.Volume(parts) + (parts.Rest.IsNull ? 0 : VolumeOf(parts.Rest));
         }
         return s.Type switch
         {
@@ -58,8 +58,10 @@ public static partial class ShapeExtensions
         // A mesh's centre is its volume's, as a solid's is; beside other shapes, the whole's, its warnings raised
         if (Meshes.Parts(s) is { HasMesh: true } parts)
         {
-            var volume = Meshes.Volume(parts);
-            return parts.Rest.IsNull ? volume.CentreOfMass : CompoundExtensions.CenterOf(s, CenterOf.Mass);
+            if (parts is { Meshes: [var mesh], Rest.IsNull: true, Problem: null })
+                return Meshes.Measure(mesh, Kerf.Measurement.Dimension.Volume).CentreOfMass;
+            Meshes.Volume(parts);
+            return CompoundExtensions.CenterOf(s, CenterOf.Mass);
         }
         return s.Type switch
         {

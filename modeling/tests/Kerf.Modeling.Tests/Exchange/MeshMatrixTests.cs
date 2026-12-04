@@ -15,11 +15,31 @@ public class MeshMatrixTests
 
     private static Shape Block() => new Box(5, 5, 5, align: Align.Min).Located(new Location(new Point3D(50, 0, 0))).AsShape();
 
-    private static Shape Stl() => new TriangleMesh(P, C).ToFace();
+    // The box with its third triangle wound the wrong way, and in the same mesh a 2 × 2 × 2 box at x = 20 inside out:
+    // 6008 once turned round, both warned of, so a route that read the triangles as they come would be seen
+    private static (double[] P, int[] C) Wound()
+    {
+        int[] c = (int[])C.Clone();
+        (c[7], c[8]) = (c[8], c[7]);
+        double[] small = [20, 0, 0, 22, 0, 0, 22, 2, 0, 20, 2, 0, 20, 0, 2, 22, 0, 2, 22, 2, 2, 20, 2, 2];
+        int[] s = [.. C.Select(i => i + 8)];
+        for (int t = 0; t < s.Length; t += 3)
+            (s[t + 1], s[t + 2]) = (s[t + 2], s[t + 1]);
+        return ([.. P, .. small], [.. c, .. s]);
+    }
 
-    private static Shape Split() => Compound.Make([new TriangleMesh(P, C[..18]).ToFace(), new TriangleMesh(P, C[18..]).ToFace()]);
+    private static Shape Stl() => new TriangleMesh(Wound().P, Wound().C).ToFace();
 
-    private static Shape Open() => new TriangleMesh(P, C[3..]).ToFace();
+    private static Shape Split() => Compound.Make([new TriangleMesh(Wound().P, Wound().C[..18]).ToFace(), new TriangleMesh(Wound().P, Wound().C[18..]).ToFace()]);
+
+    private static Shape Open() => new TriangleMesh(Wound().P, Wound().C[3..]).ToFace();
+
+    private static void Warned(IEnumerable<Diagnostic> diagnostics)
+    {
+        var codes = diagnostics.Select(d => d.Code.Value).ToList();
+        Assert.Contains("mesh.flipped", codes);
+        Assert.Contains("mesh.inside-out", codes);
+    }
 
     public static TheoryData<string> Shapes => ["alone", "beside", "nested", "split", "split beside", "open beside"];
 
@@ -39,15 +59,15 @@ public class MeshMatrixTests
     public void Every_measure_counts_the_mesh_or_fails_with_its_code(string name)
     {
         var (shape, block, open) = Make(name);
-        double area = (open ? 2100 : 2200) + (block ? 150 : 0);
+        double area = (open ? 2100 : 2200) + 24 + (block ? 150 : 0);
         Assert.Equal(area, shape.Area, 6);
         var bounds = shape.Bounds();
-        Check.AlmostEqual(block ? 55 : 10, bounds.Max.X, 5);
+        Check.AlmostEqual(block ? 55 : 22, bounds.Max.X, 5);
         Check.AlmostEqual(30, bounds.Max.Z, 5);
         Check.AlmostEqual(0, bounds.Min.X, 5);
-        Check.AlmostEqual(block ? 55 : 10, shape.Bounds(optimal: false).Max.X, 4);
+        Check.AlmostEqual(block ? 55 : 22, shape.Bounds(optimal: false).Max.X, 4);
         var boxCentre = shape.Center(CenterOf.BoundingBox)!.Value;
-        Check.AlmostEqual(block ? 27.5 : 5, boxCentre.X, 5);
+        Check.AlmostEqual(block ? 27.5 : 11, boxCentre.X, 5);
         if (open)
         {
             Assert.Equal("mesh.open", Assert.Throws<ModelingException>(() => shape.Volume).Error.Code.Value);
@@ -55,11 +75,16 @@ public class MeshMatrixTests
             return;
         }
 
-        double volume = 6000 + (block ? 125 : 0);
-        Assert.Equal(volume, shape.Volume, 6);
+        double volume = 6008 + (block ? 125 : 0);
+        using (var warnings = Warnings.Capture())
+        {
+            Assert.Equal(volume, shape.Volume, 6);
+            Warned(warnings.Diagnostics);
+        }
+
         var centre = shape.Center();
-        Check.AlmostEqual(block ? (6000 * 5 + 125 * 52.5) / 6125 : 5, centre.X, 6);
-        Check.AlmostEqual(block ? (6000 * 15 + 125 * 2.5) / 6125 : 15, centre.Z, 6);
+        Check.AlmostEqual((6000 * 5 + 8 * 21 + (block ? 125 * 52.5 : 0)) / volume, centre.X, 6);
+        Check.AlmostEqual((6000 * 15 + 8 + (block ? 125 * 2.5 : 0)) / volume, centre.Z, 6);
         Check.AlmostEqual(centre.X, shape.Center(CenterOf.Mass)!.Value.X, 9);
     }
 
@@ -71,7 +96,7 @@ public class MeshMatrixTests
         Shape pin = Solid.MakeCylinder(2, 100, new Plane(new Point3D(5, 10, -35)));
         Shape lid = new Box(10, 20, 5, align: Align.Min).Located(new Location(new Point3D(0, 0, 30))).AsShape();
         Part hold = new Box(100, 100, 100, align: Align.Min).Located(new Location(new Point3D(-20, -20, -20)));
-        double rest = block ? 125 : 0;
+        double rest = 8 + (block ? 125 : 0);
         if (open)
         {
             foreach (Action operation in new Action[] { () => shape.Cut(pin), () => shape.Fuse(lid), () => shape.Intersect([lid]), () => shape.Split(new Plane(new Point3D(0, 0, 10))) })
@@ -89,10 +114,14 @@ public class MeshMatrixTests
         Assert.Equal(6000 - Math.PI * 4 * 30 + rest, shape.Cut(pin).Volume, 4);
         Assert.Equal(7000 + rest, shape.Fuse(lid).Volume, 4);
         Assert.Equal(0, shape.Intersect([lid]).Sum(s => s.Volume), 4);
-        Assert.Equal(1e6 - 6000 - rest, hold.Subtract(shape).Value.Volume, 3);
+        Result<Part> cutOut = hold.Subtract(shape);
+        Assert.Equal(1e6 - 6000 - rest, cutOut.Value.Volume, 3);
+        Warned(cutOut.Diagnostics);
         Assert.Equal(1e6, hold.Add(shape).Value.Volume, 3);
         // Split by a plane at z = 10: the part below holds a third of the box and all the block
         var below = shape.Split(new Plane(new Point3D(0, 0, 10)), Keep.Bottom);
         Assert.Equal(2000 + rest, below.Sum(s => s.Volume), 4);
+        // The queries take the mesh as its solid
+        Assert.Equal(3, shape.Distance(new Box(1, 1, 1, align: Align.Min).Located(new Location(new Point3D(13, 5, 5))).AsShape()), 6);
     }
 }

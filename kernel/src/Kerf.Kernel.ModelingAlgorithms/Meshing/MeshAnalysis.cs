@@ -293,6 +293,14 @@ internal sealed class MeshAnalysis
     /// The points used, each place once (equal numbers, 0 and −0 alike, are one place; nothing nearer is), in the order
     /// the triangles first use them; the triangles on them; and each welded point's first index in the input.
     /// </summary>
+    /// <summary>Whether triangles close on their own: every edge, its points one where their numbers are equal, of exactly two.</summary>
+    internal static bool Closes(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+    {
+        (_, int[] tri, _) = Weld(positions, corners);
+        Twins(tri, out int open, out _, out int crowded, out _);
+        return open == 0 && crowded == 0;
+    }
+
     private static (double[] Points, int[] Triangles, int[] Origin) Weld(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
     {
         var map = new int[positions.Length / 3];

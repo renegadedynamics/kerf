@@ -114,7 +114,7 @@ public static class MeasureOperations
         {
             Shape s = NotNull(shape.AsShape());
             // A mesh's, with its rounding's bound (decision 3805); one that bounds no volume throws, as an unconfirmed one does
-            if (dimension != Dimension.Length && MeshParts.Of(s) is { Mesh: { } mesh, Rest.IsNull: true, Problem: null })
+            if (dimension != Dimension.Length && MeshParts.Of(s) is { Meshes: [var mesh], Rest.IsNull: true, Problem: null })
             {
                 Result<MassProperties> measured = mesh.Measure(dimension);
                 return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
@@ -135,7 +135,7 @@ public static class MeasureOperations
             // A mesh's measure carries what its checks turned round (decision 3805), alone or beside other shapes (3806)
             if (dimension != Dimension.Length && MeshParts.Of(s) is { HasMesh: true } parts)
             {
-                if (parts is { Mesh: { } alone, Rest.IsNull: true, Problem: null })
+                if (parts is { Meshes: [var alone], Rest.IsNull: true, Problem: null })
                 {
                     return alone.Measure(dimension);
                 }
@@ -143,9 +143,7 @@ public static class MeasureOperations
                 try
                 {
                     MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
-                    return dimension == Dimension.Volume && parts.Mesh is { } mesh
-                        ? Result<MassProperties>.Success(mixed, [.. mesh.Measure(dimension).Diagnostics])
-                        : mixed;
+                    return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
                 }
                 catch (UnconfirmedMeasureException e)
                 {
@@ -180,9 +178,9 @@ public static class MeasureOperations
             {
                 useTriangulation = true;
             }
-            else if (parts.Mesh is { } mesh)
+            else if (parts.Meshes.Length > 0)
             {
-                BoundingBox meshBox = mesh.Bounds;
+                BoundingBox meshBox = parts.Meshes.Select(static m => m.Bounds).Aggregate(static (a, b) => a.Union(b));
                 return parts.Rest.IsNull ? meshBox : meshBox.Union(parts.Rest.BoundingBox(optimal, useTriangulation));
             }
 
@@ -236,8 +234,17 @@ public static class MeasureOperations
             where TOther : struct, IShape<TOther>
         {
             Shape a = NotNull(shape.AsShape()), b = NotNull(other.AsShape());
+            // A mesh is the solid it bounds, as everywhere (decision 3807), or the distance fails saying why it bounds none
+            var warnings = new List<Diagnostic>();
+            Result<Shape> solidA = MeshSolids.Of(a, "The distance", warnings), solidB = MeshSolids.Of(b, "The distance", warnings);
+            if (!solidA.TryGetValue(out a) || !solidB.TryGetValue(out b))
+            {
+                return Result<DistanceResult>.Failure([.. (solidA.IsFailure ? solidA : solidB).Diagnostics]);
+            }
+
             // Kerf (decision 11306): watched for approximations kept past their tolerance, as every public boundary is
-            return InexactFits.Watched(() => DistanceCore(a, b, options ?? DistanceOptions.Default, cancellationToken));
+            Result<DistanceResult> found = InexactFits.Watched(() => DistanceCore(a, b, options ?? DistanceOptions.Default, cancellationToken));
+            return warnings.Count == 0 || !found.TryGetValue(out DistanceResult? value) ? found : Result<DistanceResult>.Success(value, [.. warnings, .. found.Diagnostics]);
         }
 
         /// <summary>
@@ -247,7 +254,8 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null, or the line is a default one.</exception>
         public ImmutableArray<LineHit> Intersect(in Line3D line, double tolerance = Tolerances.Confusion)
         {
-            Shape s = NotNull(shape.AsShape());
+            // A mesh is met where its solid's faces are (decision 3807), or this throws saying why it bounds none
+            Shape s = MeshSolids.OrThrow(NotNull(shape.AsShape()), "A line's crossings");
             Direction3D d = line.Direction;
             if (d.X == 0 && d.Y == 0 && d.Z == 0)
             {
@@ -281,6 +289,12 @@ public static class MeasureOperations
         public Result<bool> IsOnFace(Point3D point, double tolerance = Tolerances.Confusion)
         {
             Shape s = NotNull(shape.AsShape());
+            Result<Shape> solid = MeshSolids.Of(s, "Whether a point is on a face", []);
+            if (!solid.TryGetValue(out s))
+            {
+                return Result<bool>.Failure([.. solid.Diagnostics]);
+            }
+
             try
             {
                 return Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On);
@@ -378,6 +392,11 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The face is null.</exception>
         public Containment Classify(Point2D parameters, double tolerance = Tolerances.Confusion)
         {
+            if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
+            {
+                throw new KernelArgumentException("The face has no surface, so no parameters: a face of triangles (a mesh) is classified as the solid it bounds, by ClassifyPoint.", nameof(face));
+            }
+
             var classifier = new FaceClassifier2D(NotNull(face.AsShape()).As<Face>(), tolerance);
             return classifier.Perform(parameters);
         }
@@ -428,7 +447,8 @@ public static class MeasureOperations
         /// shape invalid (decision 9502).
         /// </remarks>
         public Containment ClassifyPoint(Point3D point, double tolerance = Tolerances.Confusion) =>
-            KeptClassifiers.State(NotNull(shape.AsShape()), point, tolerance);
+            // A mesh is classified as the solid it bounds (decision 3807), or this throws saying why it bounds none
+            KeptClassifiers.State(MeshSolids.OrThrow(NotNull(shape.AsShape()), "A point's classification"), point, tolerance);
     }
 
     // A centre and moments follow a face's mass less closely than the mass does: 4e-6 out on a cylinder at 1e-6, exact from 1e-8 (decision 1808)
@@ -707,3 +727,38 @@ public static class MeasureOperations
     private static Shape NotNull(Shape shape, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(shape))] string? name = null)
         => shape.IsNull ? throw new KernelArgumentException("The shape is null.", name) : shape;
 }
+
+/// <summary>
+/// A shape as the queries that read solids take it (decision 3807): each mesh in it the solid it bounds, or a failure
+/// naming why one bounds none and where to see it made (<c>TriangleMesh.ToSolid</c>, the modelling layer's
+/// <c>Operations.MeshToSolid</c>).
+/// </summary>
+internal static class MeshSolids
+{
+    public static Result<Shape> Of(Shape shape, string what, List<Diagnostic> warnings)
+    {
+        if (shape.IsNull || MeshParts.Of(shape) is not { HasMesh: true } parts)
+        {
+            return shape;
+        }
+
+        Result<Shape> solid = parts.ToSolid();
+        if (!solid.TryGetValue(out Shape made))
+        {
+            return Result<Shape>.Failure([.. solid.Diagnostics.Select(d => d.IsError ? d with
+            {
+                Message = $"{what} of a mesh is the solid's it bounds, and it bounds none: {d.Message} (TriangleMesh.ToSolid, Operations.MeshToSolid in the modelling layer, say the same.)",
+            } : d)]);
+        }
+
+        warnings.AddRange(solid.Diagnostics);
+        return made;
+    }
+
+    public static Shape OrThrow(Shape shape, string what)
+    {
+        Result<Shape> solid = Of(shape, what, []);
+        return solid.TryGetValue(out Shape made) ? made : throw new UnconfirmedMeasureException(solid.Diagnostics.First(d => d.IsError));
+    }
+}
+

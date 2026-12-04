@@ -2581,14 +2581,21 @@ public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
 public sealed record Kerf.Meshing.MeshParts : IEquatable<MeshParts>
   public MeshParts()
   public Diagnostic? Problem { get; init; }
+  public ImmutableArray<TriangleMesh> Meshes { get; init; }
   public Shape Rest { get; init; }
-  public TriangleMesh? Mesh { get; init; }
   public bool HasMesh { get; }
   public static DiagnosticCode Mixed { get; }
   public Result<Shape> ToSolid()
   public static MeshParts Of(Shape shape)
+public sealed record Kerf.Meshing.MeshSolid : IEquatable<MeshSolid>
+  public MeshSolid()
+  public required Shape Solid { get; init; }
+  public required double LargestTolerance { get; init; }
+  public required double PlanarTolerance { get; init; }
+  public required int RaisedFaces { get; init; }
 public sealed record Kerf.Meshing.MeshSolidOptions : IEquatable<MeshSolidOptions>
   public MeshSolidOptions()
+  public double MergeWarningThreshold { get; init; }
   public double? PlanarTolerance { get; init; }
   public long MemoryLimit { get; init; }
   public static MeshSolidOptions Default { get; }
@@ -2635,6 +2642,7 @@ public sealed class Kerf.Meshing.TriangleMesh
   public Face ToFace()
   public Point3D GetPoint(int index)
   public Result<MassProperties> Measure(Dimension dimension, CancellationToken cancellationToken = default)
+  public Result<MeshSolid> MakeSolid(MeshSolidOptions? options = default, CancellationToken cancellationToken = default)
   public Result<Shape> ToSolid(MeshSolidOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<TriangleMesh> Make(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
   public static TriangleMesh? Of(Shape shape)
