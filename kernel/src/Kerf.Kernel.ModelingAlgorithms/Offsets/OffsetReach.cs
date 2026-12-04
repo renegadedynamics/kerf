@@ -694,11 +694,11 @@ internal static class OffsetReach
 
     // A crossing of a line with a face: where, whether its side can be told (inside the face, not tangent, the face bounding
     // material), and whether the line goes into the solid there
-    private readonly record struct Hit(double W, bool Clear, bool Enters);
+    internal readonly record struct Hit(double W, bool Clear, bool Enters);
 
     // Where a line meets a shape's faces, each face tried only where its box meets the segment's: OCCT's intersector of a shape
     // tries every face, and a torus (an offset's round join) with no box of its own at all. Its hits are kept for the next call
-    private sealed class Crossings
+    internal sealed class Crossings
     {
         private readonly (Face Face, BoundingBox Box, Plane3D? Plane, bool Bounds)[] _faces;
         private readonly CurveSurfaceIntersector?[] _intersectors;
@@ -774,6 +774,8 @@ internal static class OffsetReach
                     Hits.Clear();
                     return false;
                 }
+                // The flag is this Perform's alone (decision kidx-1): a line in a planar face's plane before this one no longer
+                // leaves this line's crossings of that face unclear
                 bool parallel = intersector.IsParallel;
                 for (int k = 1; k <= intersector.PntCount; k++)
                 {

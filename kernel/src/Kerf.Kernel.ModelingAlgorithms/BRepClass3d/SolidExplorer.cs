@@ -57,6 +57,10 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
+    // Kerf (decision kidx-2): the faces a line can reach, made when a line first asks, and how many faces the walk meets
+    // (-1 not yet counted); see IndexForALine
+    private FaceIndex? _faceIndex;
+    private int _walked = -1;
 
     /// <summary>
     /// A point <paramref name="APoint_"/> in the face <paramref name="_face"/>: <paramref name="param_"/>, in ]0, 1[,
@@ -564,9 +568,8 @@ internal class SolidExplorer
                         {
                             // Kerf: the first kept, for the next point (ForANewPoint)
                             (_restricted ??= new(ShapeHasher.Instance)).TryAdd(face, restricted);
-                            _mapOfInter.Remove(face);
                             var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false);
-                            _mapOfInter[face] = ptr;
+                            PutIntersector(face, ptr);
                         }
                     }
                     else
@@ -898,8 +901,9 @@ internal class SolidExplorer
     /// <summary>Forgets the faces' intersectors (OCCT's Destroy, also called by its destructor).</summary>
     public void Destroy()
     {
-        _mapOfInter.Clear();
+        ForgetIntersectors();
         _restricted?.Clear();
+        _walked = -1;
     }
 
     /// <summary>
@@ -920,8 +924,9 @@ internal class SolidExplorer
         _paramOnEdge = 0.512345;
         //-- Exploring of the Map and removal of allocated objects
 
-        _mapOfInter.Clear();
+        ForgetIntersectors();
         _restricted?.Clear();
+        _walked = -1;
         _bounds = null;
         _finite = null;
         _unscaled = null;
@@ -934,7 +939,7 @@ internal class SolidExplorer
         {
             Face face = ShapeCasts.Face(expl.Current());
             var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
-            _mapOfInter[face] = ptr;
+            PutIntersector(face, ptr);
             _reject = false; //-- at least one face in the solid
         }
 
@@ -1054,8 +1059,8 @@ internal class SolidExplorer
     /// <summary>
     /// Kerf (units 15C and 15C2): the choice of face and of where on an edge to aim set back to what
     /// <see cref="InitShape(in Shape)"/> leaves, each face's intersector that <see cref="OtherSegment"/> replaced by an
-    /// unrestricted one put back, and each intersector's flag of a line found parallel set back to a new one's: all a
-    /// classification leaves in the explorer that the next one can read before setting it itself. Every classification of a
+    /// unrestricted one put back (each intersector's flag of a line found parallel is now its last call's alone, decision
+    /// kidx-1): all a classification leaves in the explorer that the next one can read before setting it itself. Every classification of a
     /// point starts here (<see cref="SClassifier.Perform(SolidExplorer, in Point3D, double)"/>), so it gives what a new
     /// classifier would; OCCT carries them over.
     /// </summary>
@@ -1067,14 +1072,81 @@ internal class SolidExplorer
         {
             foreach ((Shape face, CurveSurfaceIntersector? restricted) in _restricted)
             {
-                _mapOfInter[face] = restricted;
+                PutIntersector(face, restricted);
             }
             _restricted.Clear();
         }
-        foreach (CurveSurfaceIntersector? intersector in _mapOfInter.Values)
+        // Kerf (decision kidx-1): each Perform now clears its intersector's flag of a line found parallel, so nothing of it
+        // carries over; the old handling, kept for the tests that compare the two, cleared every face's here
+        if (CurveSurfaceIntersector.s_parallelCarriedOver)
         {
-            intersector?.ForgetParallel();
+            foreach (CurveSurfaceIntersector? intersector in _mapOfInter.Values)
+            {
+                intersector?.ForgetParallel();
+            }
         }
+    }
+
+    /// <summary>The faces a shape needs before its classifier's lines ask only the faces they can reach (decision kidx-2).</summary>
+    internal const int IndexFrom = 32;
+
+    /// <summary>For the tests: on this thread, the faces a shape needs for its index, where positive.</summary>
+    [ThreadStatic]
+    internal static int s_indexFrom;
+
+    /// <summary>
+    /// Kerf (decision kidx-2): the index of the faces a line can reach, for the classifier's walks of the faces; null where
+    /// every face is to be walked. Made when first asked and kept, only for a frozen shape outside a working overlay
+    /// (<see cref="GetMapEF"/>'s rule: an algorithm may still change a shape that isn't frozen between points, and inside an
+    /// overlay a frozen TShape can read as its working copy), of <see cref="IndexFrom"/> faces or more, for an explorer of
+    /// this class (whose shells and faces are never rejected), and while no face's intersector is an unrestricted one
+    /// <see cref="OtherSegment"/> put in for the rest of a point, whose reach is the whole surface's.
+    /// </summary>
+    internal FaceIndex? IndexForALine()
+    {
+        if (GetType() != typeof(SolidExplorer) || _restricted is { Count: > 0 }
+            || _shape.TShape() is not { IsFrozen: true } || Kerf.Engine.Topology.Tools.WorkingOverlay.Current is not null)
+        {
+            return null;
+        }
+
+        if (_walked < 0)
+        {
+            int walked = 0;
+            for (InitShell(); MoreShell(); NextShell())
+            {
+                for (InitFace(); MoreFace(); NextFace())
+                {
+                    walked++;
+                }
+            }
+            _walked = walked;
+        }
+
+        if (_walked < (s_indexFrom > 0 ? s_indexFrom : IndexFrom))
+        {
+            return null;
+        }
+
+        return _faceIndex ??= FaceIndex.Build(this);
+    }
+
+    // Kerf (decision kidx-2): the only writes to the faces' intersectors. The face index holds the intersectors it was made
+    // with and tests their boxes, so it is dropped wherever a face is given any other intersector (OtherSegment's unrestricted
+    // one): an index can't outlive the intersectors it describes. Putting back the one it holds (ForANewPoint) keeps it
+    private void PutIntersector(in Shape face, CurveSurfaceIntersector? intersector)
+    {
+        if (_faceIndex is { } index && !index.Holds(face, intersector))
+        {
+            _faceIndex = null;
+        }
+        _mapOfInter[face] = intersector;
+    }
+
+    private void ForgetIntersectors()
+    {
+        _mapOfInter.Clear();
+        _faceIndex = null;
     }
 
     /// <summary>The intersector of the face <paramref name="f"/>.</summary>
