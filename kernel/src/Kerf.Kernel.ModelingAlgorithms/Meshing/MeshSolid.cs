@@ -40,6 +40,16 @@ public static class MeshDiagnostics
     /// <c>count</c> (up to 1,000) and the first pair, <c>triangle</c> and <c>other</c>.</summary>
     public static DiagnosticCode SelfIntersecting { get; } = new("mesh.self-intersecting");
 
+    /// <summary>An error: a closed piece inside another facing the same way, so that it could be a cavity or a second
+    /// solid, which the triangles don't say: <c>mesh.nested</c>, with a <c>triangle</c> of each, the inner piece's and
+    /// the <c>other</c>'s. A cavity's triangles face into it.</summary>
+    public static DiagnosticCode Nested { get; } = new("mesh.nested");
+
+    /// <summary>A warning: flat triangles were merged into faces whose corners are off their planes by more than Kerf's
+    /// 1e-7, so the solid's tolerances there are raised to hold them: <c>mesh.faces-merged</c>, with the planar
+    /// <c>tolerance</c> used, the <c>largest</c> tolerance given and how many <c>faces</c> carry more than 1e-7.</summary>
+    public static DiagnosticCode FacesMerged { get; } = new("mesh.faces-merged");
+
     /// <summary>An error: the solid would take more memory than <see cref="MeshSolidOptions.MemoryLimit"/>:
     /// <c>mesh.limit-exceeded</c>, with <c>faces</c>, the <c>estimate</c> and the <c>limit</c> in bytes.</summary>
     public static DiagnosticCode LimitExceeded { get; } = new("mesh.limit-exceeded");
@@ -89,24 +99,35 @@ public sealed partial class TriangleMesh
 
     /// <summary>
     /// The distance by which a corner may be off the plane of a face its triangle is merged into, by default (decision
-    /// 3801): four units of single precision at the mesh's largest coordinate, 2^-22 times it, and at least Kerf's 1e-7.
-    /// An STL holds its corners in single precision, so corners of one flat face are off its plane by up to about a
-    /// unit there, and no finer distance means anything in its numbers; a mesh in double precision merges at no more
-    /// than that either.
+    /// 3801): 2^-22 of the mesh's size (the longest side of its box), at least Kerf's 1e-7, so a part merges alike
+    /// wherever it sits. A mesh read from STL, whose corners the format holds in single precision, merges at no less than
+    /// four units of single precision at its largest coordinate, 2^-22 of it: the corners of one flat face of such a
+    /// file are off its plane by up to about a unit there, which no finer distance can see past.
     /// </summary>
     public double PlanarTolerance
     {
         get
         {
-            double largest = 0;
-            foreach (double x in _positions)
+            BoundingBox box = Bounds;
+            double size = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
+            double tolerance = Math.Max(Tolerances.Confusion, Math.ScaleB(size, -22));
+            if (SinglePrecision)
             {
-                largest = Math.Max(largest, Math.Abs(x));
+                double largest = 0;
+                foreach (int c in _corners)
+                {
+                    largest = Math.Max(largest, Math.Max(Math.Abs(_positions[3 * c]), Math.Max(Math.Abs(_positions[3 * c + 1]), Math.Abs(_positions[3 * c + 2]))));
+                }
+
+                tolerance = Math.Max(tolerance, Math.ScaleB(largest, -22));
             }
 
-            return Math.Max(Tolerances.Confusion, Math.ScaleB(largest, -22));
+            return tolerance;
         }
     }
+
+    /// <summary>Whether the points came from a file holding them in single precision (STL), as its reader says.</summary>
+    internal bool SinglePrecision { get; init; }
 
     /// <summary>
     /// The solid these triangles bound (Swarf's request 38, decisions 3801 to 3804): its faces flat, each the triangles
@@ -187,23 +208,44 @@ public sealed partial class TriangleMesh
                     $"An edge from point {e.From} to point {e.To} is shorter than Kerf's tolerance (1e-7), so it can't be an edge of the solid.")).WithValue("count", 1));
         }
 
-        // Never valid by luck: the solid is checked as every operation's result is, and its volume against the mesh's
-        if (Validity.Problem(solid, "The solid of the mesh") is { } problem)
+        if (Checked(solid, analysis, faces.Slack) is { } wrong)
         {
-            return Result<Shape>.Failure(problem);
+            return Result<Shape>.Failure(wrong);
         }
 
+        // Where a merged face's corners are off its plane by more than Kerf's own tolerance, the solid's tolerances there
+        // say so, and so does this (the owner, 3 December 2026: t is stated)
+        var warnings = new List<Diagnostic>(analysis.Warnings);
+        if (faces.Raised > 0)
+        {
+            warnings.Add(Diagnostic.Warning(MeshDiagnostics.FacesMerged, string.Create(CultureInfo.InvariantCulture,
+                    $"Flat triangles were merged into faces to within {tolerance:G3} of their planes: {faces.Raised} {(faces.Raised == 1 ? "face's" : "faces'")} corners are off its plane by up to {faces.Largest:G3}, which the solid's tolerances there hold."))
+                .WithValue("tolerance", tolerance).WithValue("largest", faces.Largest).WithValue("faces", faces.Raised));
+        }
+
+        return Result<Shape>.Success(solid, [.. warnings]);
+    }
+
+    /// <summary>
+    /// The error if the solid isn't the mesh's, or null (decision 3801): never valid by luck, it is checked as every
+    /// operation's result is, and its volume against the triangles', within <paramref name="slack"/> (its merged faces'
+    /// areas times their tolerances) and 1e-9 of it. Every mesh that passes the mesh's checks should pass these; they are
+    /// what stands between a fault here and a wrong solid.
+    /// </summary>
+    internal static Diagnostic? Checked(Shape solid, MeshAnalysis analysis, double slack)
+    {
+        if (Validity.Problem(solid, "The solid of the mesh") is { } problem)
+        {
+            return problem;
+        }
 
         double meshVolume = MeshMeasures.Of(analysis.Points, analysis.Triangles, Dimension.Volume).Mass;
         double solidVolume = MeasureOperations.VolumeOrNaN(solid, new MassOptions { Tolerance = 1e-9 });
-        double allowed = faces.Slack + 1e-9 * Math.Abs(meshVolume);
-        if (!(Math.Abs(solidVolume - meshVolume) <= allowed))
-        {
-            return Result<Shape>.Failure(Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                $"The solid of the mesh encloses {solidVolume:G10} where its triangles enclose {meshVolume:G10}, more than the {allowed:G3} its merged faces allow, so it isn't the mesh.")));
-        }
-
-        return Result<Shape>.Success(solid, [.. analysis.Warnings]);
+        double allowed = slack + 1e-9 * Math.Abs(meshVolume);
+        return Math.Abs(solidVolume - meshVolume) <= allowed
+            ? null
+            : Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"The solid of the mesh encloses {solidVolume:G10} where its triangles enclose {meshVolume:G10}, more than the {allowed:G3} its merged faces' tolerances allow, so it isn't the mesh."));
     }
 }
 
@@ -236,6 +278,11 @@ internal sealed class MeshFaces
 
     /// <summary>The most the solid's volume may differ from the mesh's: each merged face's area times its deviation.</summary>
     public double Slack { get; private set; }
+
+    /// <summary>How many merged faces carry a tolerance above 1e-7, and the largest.</summary>
+    public int Raised { get; private set; }
+
+    public double Largest { get; private set; }
 
     /// <summary>A triangle narrower than the tolerance that must be a face of its own, or null.</summary>
     public int? Narrow { get; private set; }
@@ -327,7 +374,16 @@ internal sealed class MeshFaces
                     area += areas[t];
                 }
 
-                faces.Slack += area * deviation;
+                // The face's tolerance is its deviation, every merged corner's, those inside it too, which no vertex
+                // holds once it is merged away; the volume may differ from the triangles' by its area times that
+                double stated = faces.Honest(deviation);
+                faces.Slack += area * stated;
+                if (stated > Tolerances.Confusion)
+                {
+                    faces.Raised++;
+                    faces.Largest = Math.Max(faces.Largest, stated);
+                }
+
                 faces._faces.Add(new Region(origin, normal, [.. region], loops, deviation));
                 continue;
             }
@@ -494,7 +550,7 @@ internal sealed class MeshFaces
     /// faces, its tolerance the larger of its ends' distances from both planes (a line is no further from a plane than
     /// its ends); each face on its plane; a shell for each piece, a solid for each outer one with its cavities.
     /// </summary>
-    public Shape Build(MeshAnalysis analysis)
+    public Shape Build(MeshAnalysis analysis, bool carryTolerances = true)
     {
         double[] p = _points;
         // Each point's distance from the planes of its faces, as its tolerance must hold it
@@ -525,7 +581,8 @@ internal sealed class MeshFaces
                 {
                     int a = loop[i], b = loop[(i + 1) % loop.Length];
                     var key = (Math.Min(a, b), Math.Max(a, b));
-                    double d = Math.Max(Off(p, a, face.Origin, face.Normal), Off(p, b, face.Origin, face.Normal));
+                    // An edge of a face holds the face's tolerance, as OCCT's rule has it (a vertex's, an edge's, a face's)
+                    double d = Math.Max(face.Deviation, Math.Max(Off(p, a, face.Origin, face.Normal), Off(p, b, face.Origin, face.Normal)));
                     edgeTolerance[key] = edgeTolerance.TryGetValue(key, out double known) ? Math.Max(known, d) : d;
                 }
             }
@@ -546,7 +603,7 @@ internal sealed class MeshFaces
             }
 
             var vertex = new Vertex();
-            builder.MakeVertex(ref vertex, new Point3D(p[3 * v], p[3 * v + 1], p[3 * v + 2]), Honest(Math.Max(off[v], vertexTolerance[v])));
+            builder.MakeVertex(ref vertex, new Point3D(p[3 * v], p[3 * v + 1], p[3 * v + 2]), carryTolerances ? Honest(Math.Max(off[v], vertexTolerance[v])) : Tolerances.Confusion);
             vertex.TShape()!.FreezeGraph();
             return vertices[v] = vertex;
         }
@@ -572,7 +629,7 @@ internal sealed class MeshFaces
 
                         // Taken before it is frozen, so its tolerance can be set, then frozen as a maker's edge is
                         edge = ShapeCasts.Edge(maker.InternalShape());
-                        builder.UpdateEdge(edge, Honest(edgeTolerance[key]));
+                        builder.UpdateEdge(edge, carryTolerances ? Honest(edgeTolerance[key]) : Tolerances.Confusion);
                         edge.TShape()!.FreezeGraph();
                         edges[key] = edge;
                     }
@@ -602,7 +659,15 @@ internal sealed class MeshFaces
                 shellFaces[piece] = list = [];
             }
 
-            list.Add(maker2.Face());
+            // The face's tolerance, set before it is frozen, holds every merged corner's distance from its plane
+            Kerf.Topology.Face made = ShapeCasts.Face(maker2.InternalShape());
+            if (carryTolerances)
+            {
+                builder.UpdateFace(made, Honest(face.Deviation));
+            }
+
+            made.TShape()!.FreezeGraph();
+            list.Add(made);
         }
 
 
@@ -647,7 +712,7 @@ internal sealed class MeshFaces
 
     // A distance as a tolerance: at least Kerf's, and a little over the distance as computed, so the check (which
     // computes it again its own way) can't find it a rounding past (decision 3801)
-    private double Honest(double distance) => Math.Max(Tolerances.Confusion, distance * (1 + 1e-6) + 1e-15 * _scale);
+    internal double Honest(double distance) => Math.Max(Tolerances.Confusion, distance * (1 + 1e-6) + 1e-15 * _scale);
 }
 
 public sealed partial class TriangleMesh
@@ -656,7 +721,13 @@ public sealed partial class TriangleMesh
     // mesh measured or cut again isn't checked again: keyed by its placement and orientation as last asked
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TShape, Kept> Remembered = new();
 
+    private TriangleMesh WithSinglePrecision() => new(_positions, _corners, check: false) { SinglePrecision = true };
+
     private sealed record Kept(Transform3D Placement, Orientation Orientation, TriangleMesh Mesh);
+
+    /// <summary>Kept for the face <see cref="ToFace"/> made, as it is: the same mesh, its precision known, comes back.</summary>
+    private void Remember(Face face) =>
+        Remembered.AddOrUpdate(face.TShape()!, new Kept(face.Placement.Transformation, face.Orientation, this));
 
     /// <summary>
     /// The triangles of a shape made of mesh-only faces alone (faces holding triangles and no surface, as
@@ -690,26 +761,51 @@ public sealed partial class TriangleMesh
             return null;
         }
 
-        if (faces > 1)
+        // A single face is kept by its data, placed as the face is (its compound's placement in it); several (a glTF
+        // part's) by the shape's own data and placement
+        TShape? data;
+        Transform3D placement;
+        Orientation orientation;
+        if (faces == 1)
         {
-            return FromMeshOnlyShape(shape, out _, out _);
+            Tool.Triangulation(single, out Placement location);
+            (data, placement, orientation) = (single.TShape(), location.Transformation, single.Orientation);
+        }
+        else
+        {
+            (data, placement, orientation) = (shape.TShape(), shape.Placement.Transformation, shape.Orientation);
         }
 
-        Tool.Triangulation(single, out Placement location);
-        Transform3D placement = location.Transformation;
-        if (single.TShape() is { } data && Remembered.TryGetValue(data, out Kept? kept) && kept.Placement.Equals(placement)
-            && kept.Orientation == single.Orientation)
+        Kept? kept = null;
+        if (data is not null && Remembered.TryGetValue(data, out kept) && kept.Placement.Equals(placement) && kept.Orientation == orientation)
         {
             return kept.Mesh;
         }
 
-        TriangleMesh? mesh = FromMeshOnlyShape(single, out _, out _);
-        if (mesh is not null && single.TShape() is { } key)
+        TriangleMesh? mesh = FromMeshOnlyShape(shape, out _, out _);
+        if (mesh is not null && data is not null)
         {
-            Remembered.AddOrUpdate(key, new Kept(placement, single.Orientation, mesh));
+            // The same data placed elsewhere came from the same file: its precision is the file's still
+            mesh = kept is { Mesh.SinglePrecision: true } ? mesh.WithSinglePrecision() : mesh;
+            Remembered.AddOrUpdate(data, new Kept(placement, orientation, mesh));
         }
 
         return mesh;
+    }
+
+    /// <summary>Whether a shape holds a mesh-only face anywhere (a face of triangles with no surface).</summary>
+    internal static bool HasMeshOnlyFace(in Shape shape)
+    {
+        for (var exp = new Explorer(shape, ShapeType.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            if (Tool.Surface(face, out _) is null && Tool.Triangulation(face, out _) is { TriangleCount: > 0 })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

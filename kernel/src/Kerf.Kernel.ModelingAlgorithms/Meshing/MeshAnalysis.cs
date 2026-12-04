@@ -57,6 +57,19 @@ internal sealed class MeshAnalysis
         (double[] points, int[] tri, int[] origin) = Weld(positions, corners);
         int n = tri.Length / 3;
 
+        // A point that isn't finite, or is past what any file holds (a face placed at a huge scale), is refused before
+        // anything is worked out from it: the exact signs need finite numbers
+        for (int i = 0; i < points.Length; i++)
+        {
+            if (!double.IsFinite(points[i]) || Math.Abs(points[i]) > TriangleMesh.MaxCoordinate)
+            {
+                bool finite = double.IsFinite(points[i]);
+                return new MeshAnalysis(points, tri, [Diagnostic.Error(finite ? OutOfRange : NotFinite, Invariant(
+                        $"Point {origin[i / 3]} {(finite ? $"is further than {TriangleMesh.MaxCoordinate:G} from the origin" : "has a coordinate that isn't a finite number")}, so the mesh can't be measured or made a solid.")).WithValue("point", origin[i / 3])],
+                    warnings, [], [], []);
+            }
+        }
+
         // Triangles of no area: two corners at one place, or three in a line, decided exactly
         var degenerate = new List<int>();
         for (int t = 0; t < n; t++)
@@ -129,7 +142,7 @@ internal sealed class MeshAnalysis
         {
             string count = crossings >= CrossingCap ? $"At least {CrossingCap} pairs" : crossings == 1 ? "A pair" : $"{crossings} pairs";
             return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.SelfIntersecting, Invariant(
-                        $"The mesh crosses or touches itself: {count} of triangles meet where they share no edge, the first triangles {firstPair.A + 1} and {firstPair.B + 1}, so they don't bound one solid."))
+                        $"The mesh crosses or touches itself: {count} of triangles meet where they share no edge, among them triangles {firstPair.A + 1} and {firstPair.B + 1}, so they don't bound one solid."))
                     .WithValue("count", crossings).WithValue("triangle", firstPair.A + 1).WithValue("other", firstPair.B + 1)], warnings, [], [], []);
         }
 
@@ -151,6 +164,36 @@ internal sealed class MeshAnalysis
         }
 
         int[] parent = Nesting(points, wound, piece, pieces, volume);
+
+        // Which way each piece faces as written: its volume's sign wound as most of its triangles are. A piece facing
+        // the way its container faces (a box inside a box, both out) could be a cavity or a second solid overlapping
+        // the first; nothing in the triangles says which, so it is refused, never guessed
+        var majorityTurned = new int[pieces];
+        var pieceSize = new int[pieces];
+        for (int t = 0; t < n; t++)
+        {
+            pieceSize[piece[t]]++;
+            majorityTurned[piece[t]] += flip[t];
+        }
+
+        var facesOut = new bool[pieces];
+        for (int k = 0; k < pieces; k++)
+        {
+            bool mostTurned = 2 * majorityTurned[k] > pieceSize[k];
+            facesOut[k] = (volume[k] > 0) != mostTurned;
+        }
+
+        for (int k = 0; k < pieces; k++)
+        {
+            if (parent[k] >= 0 && facesOut[k] == facesOut[parent[k]])
+            {
+                int inner = FirstOf(piece, k), outer = FirstOf(piece, parent[k]);
+                return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.Nested, Invariant(
+                            $"A piece of the mesh (holding triangle {inner + 1}) lies inside another (holding triangle {outer + 1}) and faces the same way, {(facesOut[k] ? "out" : "in")}: it could be a cavity or a second solid inside the first, and the triangles don't say which. Wind a cavity's triangles to face into it."))
+                        .WithValue("triangle", inner + 1).WithValue("other", outer + 1)], warnings, [], [], []);
+            }
+        }
+
         var turnedPiece = new bool[pieces];
         for (int k = 0; k < pieces; k++)
         {
@@ -581,4 +624,9 @@ internal sealed class MeshAnalysis
 
         return (int)Math.Round(sum / (4 * Math.PI));
     }
+
+    private static readonly DiagnosticCode NotFinite = new("exchange.not-finite");
+    private static readonly DiagnosticCode OutOfRange = new("exchange.out-of-range");
+
+    private static int FirstOf(int[] piece, int k) => Array.IndexOf(piece, k);
 }

@@ -18,6 +18,10 @@ internal static class ExactPredicates
     private const double Orient2DBound = (3.0 + 16.0 * Epsilon) * Epsilon;
     private const double Orient3DBound = (7.0 + 56.0 * Epsilon) * Epsilon;
 
+    // Below this the filters' bounds don't hold: they assume no product underflows, and products of numbers near 2^-357
+    // do, so such a sign goes straight to the integers (the review's cases of 3 December 2026)
+    private static readonly double Tiny = Math.ScaleB(1.0, -900);
+
     /// <summary>
     /// The sign of (b − a) × (c − a) in the plane of two coordinates: 1 where a, b, c run anticlockwise, −1 clockwise,
     /// 0 where they are in a line.
@@ -26,7 +30,13 @@ internal static class ExactPredicates
     {
         double left = (bx - ax) * (cy - ay), right = (by - ay) * (cx - ax);
         double det = left - right;
-        double bound = Orient2DBound * (Math.Abs(left) + Math.Abs(right));
+        double permanent = Math.Abs(left) + Math.Abs(right);
+        double bound = Orient2DBound * permanent;
+        if (permanent < Tiny)
+        {
+            return Orient2DExact(ax, ay, bx, by, cx, cy);
+        }
+
         if (det > bound)
         {
             return 1;
@@ -55,6 +65,11 @@ internal static class ExactPredicates
         double permanent = (Math.Abs(vywz) + Math.Abs(vzwy)) * Math.Abs(ux) + (Math.Abs(vzwx) + Math.Abs(vxwz)) * Math.Abs(uy)
                            + (Math.Abs(vxwy) + Math.Abs(vywx)) * Math.Abs(uz);
         double bound = Orient3DBound * permanent;
+        if (permanent < Tiny)
+        {
+            return Orient3DExact(p, a, b, c, d);
+        }
+
         if (det > bound)
         {
             return 1;

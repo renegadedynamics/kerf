@@ -219,6 +219,9 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         // The planar tolerance follows the size: four single-precision units of the largest coordinate
         Assert.Equal(Math.ScaleB(3 * 25.4, -22), Mesh(mm).PlanarTolerance, 15);
         Assert.Equal(1e-7, Mesh(Box(0.1, 0.1, 0.1)).PlanarTolerance);
+        // By its size, wherever it sits: the same part at 1e5 merges as it does at the origin
+        Assert.Equal(Mesh(Box(10, 20, 30)).PlanarTolerance, Mesh(Box(10, 20, 30, 1e5, 0, 0)).PlanarTolerance);
+        Assert.Equal(Math.ScaleB(30, -22), Mesh(Box(10, 20, 30, 1e5, 0, 0)).PlanarTolerance);
         Assert.Equal(6 * Math.Pow(25.4, 3), SolidOf(mm).IntegrateVolume(), 7);
     }
 
@@ -371,10 +374,15 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(ShapeType.Solid, solid.Type);
         Assert.Equal(2, solid.AllShells().Length);
         Assert.Equal(1000 - 64, solid.IntegrateVolume(), 9);
-        // The cavity written facing out is turned to face in, and said
-        Result<MassProperties> outward = Mesh(Join(Box(10, 10, 10), Box(4, 4, 4, 3, 3, 3))).Measure(Dimension.Volume);
-        Assert.Equal(1000 - 64, outward.Value.Mass, 9);
-        Assert.Equal(MeshDiagnostics.InsideOut, Assert.Single(outward.Diagnostics).Code);
+        // A box inside a box, both facing out: a cavity or a second solid? The triangles don't say, so it is refused
+        Diagnostic nestedOut = Fails(Join(Box(10, 10, 10), Box(4, 4, 4, 3, 3, 3)), MeshDiagnostics.Nested);
+        Assert.Equal(13.0, ValueOf(nestedOut, "triangle"));
+        Assert.Equal(1.0, ValueOf(nestedOut, "other"));
+        output.WriteLine(nestedOut.Message);
+        // The whole of it inside out (outer facing in, cavity facing out) is turned round as a whole, and said
+        Result<MassProperties> reversed = Mesh(Reversed(hollow)).Measure(Dimension.Volume);
+        Assert.Equal(1000 - 64, reversed.Value.Mass, 9);
+        Assert.Equal(MeshDiagnostics.InsideOut, Assert.Single(reversed.Diagnostics).Code);
         // A solid inside the cavity is a solid of its own
         Shape nested = SolidOf(Join(hollow, Box(2, 2, 2, 4, 4, 4)));
         Assert.Equal(2, nested.AllSolids().Length);
@@ -540,5 +548,133 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(MeshDiagnostics.Open, Assert.Single(openFace.Measure(Dimension.Volume).Diagnostics).Code);
         Assert.ThrowsAny<ArithmeticException>(() => openFace.IntegrateVolume());
         Assert.Equal(2100, openFace.IntegrateArea(), 9);
+    }
+
+    // ---- the review's cases (3 December 2026) ----
+
+    /// <summary>A 10 × 20 × 30 box at <paramref name="x"/> whose top's half is a fan about a point raised <paramref name="rise"/>.</summary>
+    private static (double[] Points, int[] Corners) RaisedFan(double x, double rise)
+    {
+        var box = Box(10, 20, 30, x);
+        double[] p = [.. box.Points, x + 7, 5, 30 + rise];
+        var c = box.Corners.ToList();
+        c.RemoveRange(6, 3);
+        c.AddRange([4, 5, 8, 5, 6, 8, 6, 4, 8]);
+        return (p, [.. c]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e5)]
+    public void A_merged_faces_inner_points_are_held_by_its_tolerance_and_said(double x)
+    {
+        // The raised point is inside the merged top, on no outline: the face's tolerance must hold it all the same
+        double t = Mesh(Box(10, 20, 30, x)).PlanarTolerance;
+        var fan = RaisedFan(x, 0.9 * t);
+        Result<Shape> made = Mesh(fan).ToSolid();
+        Shape solid = made.Value;
+        Assert.True(solid.Validate().IsValid);
+        Assert.Equal(6, solid.AllFaces().Length);
+        double face = solid.AllFaces().Max(f => f.Tolerance);
+        double edge = solid.AllEdges().Max(e => e.Tolerance);
+        double vertex = solid.AllVertices().Max(v => v.Tolerance);
+        output.WriteLine($"x {x}: t {t:G3}, tolerances face {face:G3}, edge {edge:G3}, vertex {vertex:G3}");
+        Assert.InRange(face, 0.9 * t, 0.9 * t * 1.001);
+        Assert.True(edge >= face && vertex >= edge);
+        Diagnostic said = Assert.Single(made.Diagnostics);
+        Assert.Equal(MeshDiagnostics.FacesMerged, said.Code);
+        Assert.Equal(Mesh(fan).PlanarTolerance, ValueOf(said, "tolerance"));
+        // The volume differs from the triangles' by no more than the top's area times its stated tolerance
+        double meshVolume = Mesh(fan).Measure(Dimension.Volume).Value.Mass;
+        Assert.InRange(Math.Abs(solid.IntegrateVolume() - meshVolume), 0, 200 * face + 1e-9 * meshVolume);
+    }
+
+    [Fact]
+    public void An_areas_error_bound_holds_for_a_sliver_far_from_the_box_centre()
+    {
+        // A sliver spanning the box, and a small right triangle near one end (the review's case)
+        double x0 = -1000.3, x1 = 1000.0;
+        double sx = 777.123456789, sy = 0.37, h = 1e-6;
+        double sx1 = sx + h, sy1 = sy + h;
+        double[] p = [x0, 0, 0, x1, 0, 0, x1, 1e-12, 0, sx, sy, 0.25, sx1, sy, 0.25, sx, sy1, 0.25];
+        MassProperties m = new TriangleMesh(p, [0, 1, 2, 3, 4, 5]).Measure(Dimension.Area).Value;
+        // Exactly: each a right triangle along the axes, every number an integer times 2^-100
+        static System.Numerics.BigInteger I(double x) => new(Math.ScaleB(x, 100));
+        System.Numerics.BigInteger twice = (I(x1) - I(x0)) * I(1e-12) + (I(sx1) - I(sx)) * (I(sy1) - I(sy));
+        double exact = Math.ScaleB((double)twice, -200) / 2;
+        double error = Math.Abs(m.Mass - exact);
+        output.WriteLine($"area {m.Mass:R}, exact {exact:R}, error {error:G3}, bound {m.Error:G3}");
+        Assert.InRange(error, 0, m.Error!.Value);
+    }
+
+    /// <summary>Tetrahedron A, and a tetrahedron B whose apex lies exactly on A's face ABC (d = A/2 + B/4 + C/4).</summary>
+    internal static (double[] Points, int[] Corners) Touching()
+    {
+        double[] a = [8.730689653805712, 0.7190815312469567, 0.33920116749141016];
+        double[] b = [0.5012036580519634, 9.697679469403738, 0.07268281928645592];
+        double[] c = [0.745896076079589, 0.7266697064669643, 11.388203183289988];
+        double[] d = [4.677119760435744, 2.965628059591154, 3.034822084389816];
+        double[] p = [.. a, .. b, .. c, 0, 0, 0, .. d, d[0] + 6, d[1] + 4, d[2] + 4, d[0] + 4, d[1] + 6, d[2] + 4, d[0] + 4, d[1] + 4, d[2] + 6];
+        return (p, [0, 1, 2, 3, 1, 0, 3, 2, 1, 3, 0, 2, 4, 5, 6, 4, 6, 7, 4, 7, 5, 5, 7, 6]);
+    }
+
+    [Fact]
+    public void A_corner_exactly_on_a_face_where_floating_point_says_apart_is_refused()
+    {
+        var (p, c) = Touching();
+        double ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2], vx = p[6] - p[0], vy = p[7] - p[1], vz = p[8] - p[2];
+        double wx = p[12] - p[0], wy = p[13] - p[1], wz = p[14] - p[2];
+        double naive = ux * (vy * wz - vz * wy) + uy * (vz * wx - vx * wz) + uz * (vx * wy - vy * wx);
+        output.WriteLine($"floating point's determinant {naive:R}, where it is 0");
+        Assert.NotEqual(0, naive);
+        Fails((p, c), MeshDiagnostics.SelfIntersecting);
+    }
+
+    [Fact]
+    public void A_flat_region_whose_outline_touches_itself_is_left_as_its_triangles()
+    {
+        // A 20 × 20 × 10 box whose top carries a tent on a diamond touching the top's front edge at (10, 0): the flat
+        // top round the tent is one region whose outline passes (10, 0) twice, so it can't be one face
+        var box = Box(20, 20, 10);
+        double[] p = [.. box.Points, 10, 0, 10, 15, 5, 10, 10, 10, 10, 5, 5, 10, 10, 5, 13];
+        var c = box.Corners.ToList();
+        c.RemoveRange(6, 12);
+        c.AddRange([0, 1, 5, 0, 5, 8, 0, 8, 4]);
+        c.AddRange([4, 8, 11, 8, 5, 9, 5, 6, 9, 9, 6, 10, 10, 6, 7, 7, 11, 10, 4, 11, 7]);
+        c.AddRange([8, 9, 12, 9, 10, 12, 10, 11, 12, 11, 8, 12]);
+        Shape solid = SolidOf((p, [.. c]));
+        // Bottom, three sides, the front (its three triangles one face), the tent's four, and the top's seven triangles
+        Assert.Equal(16, solid.AllFaces().Length);
+        Assert.Equal(4000 + 50, solid.IntegrateVolume(), 9);
+    }
+
+    [Fact]
+    public void A_solid_far_from_the_origin_has_the_meshs_inertia_closely()
+    {
+        var far = Box(10, 20, 30, 1e5, -2e5, 3e5);
+        Shape solid = SolidOf(far);
+        MassProperties integrated = solid.MassProperties(Dimension.Volume);
+        MassProperties mesh = Mesh(far).Measure(Dimension.Volume).Value;
+        Assert.Equal(6000, integrated.Mass, 7);
+        Assert.Equal(1e5 + 5, integrated.CentreOfMass.X, 7);
+        double[] diagonal = [6000 * 1300 / 12.0, 6000 * 1000 / 12.0, 6000 * 500 / 12.0];
+        for (int i = 1; i <= 3; i++)
+        {
+            Assert.InRange(Math.Abs(At(integrated.Inertia, i, i) - diagonal[i - 1]), 0, 1e-9 * diagonal[i - 1]);
+            Assert.InRange(Math.Abs(At(mesh.Inertia, i, i) - diagonal[i - 1]), 0, 1e-9 * diagonal[i - 1]);
+        }
+    }
+
+    [Fact]
+    public void A_mesh_placed_past_any_file_is_refused_before_it_is_measured()
+    {
+        // Finite, but past what any file holds (a face scaled hugely): refused before the exact signs are asked
+        var box = Box(10, 20, 30);
+        var huge = new TriangleMesh([.. box.Points.Select(x => x * 1e300)], box.Corners);
+        Result<MassProperties> m = huge.Measure(Dimension.Volume);
+        Assert.False(m.IsSuccess);
+        Assert.Equal("exchange.out-of-range", m.Error!.Code.Value);
+        Assert.False(huge.ToSolid().IsSuccess);
+        output.WriteLine(string.Join("; ", m.Diagnostics.Select(d => d.Code + ": " + d.Message)));
     }
 }

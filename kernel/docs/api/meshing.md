@@ -127,7 +127,7 @@ value disagreeing with itself. So a file's mesh is a `TriangleMesh`, and a shape
 
 ```csharp
 public Result<Shape> ToSolid(MeshSolidOptions? options = null, CancellationToken cancellationToken = default);
-public double PlanarTolerance { get; }                          // 2^-22 of the largest coordinate, at least 1e-7
+public double PlanarTolerance { get; }                          // 2^-22 of its size, at least 1e-7 (an STL's: of its largest coordinate)
 public double Area { get; }                                     // the triangles', whatever else is true
 public BoundingBox Bounds { get; }                              // the points' box, exactly
 public Result<MassProperties> Measure(Dimension dimension, CancellationToken cancellationToken = default);
@@ -139,8 +139,10 @@ public sealed record MeshSolidOptions { double? PlanarTolerance; long MemoryLimi
 `ToSolid` makes the solid the triangles bound (Swarf's request 38), for Kerf's own Booleans: a Boolean on the triangles
 themselves would facet the B-rep tool (a hole cut by a cylinder would no longer be one), and a solid of flat faces is
 exact for the triangles and works with everything else Kerf does. Points are one where their numbers are equal, and only
-then. Its faces are flat: triangles merged where every corner is within `PlanarTolerance` of the face's plane (four
-single-precision units at the largest coordinate, as an STL carries; 0 merges nothing), its edges straight and shared
+then. Its faces are flat: triangles merged where every corner is within `PlanarTolerance` of the face's plane (2^-22 of
+the mesh's size; for an STL, whose corners are single precision, at least four such units at its largest coordinate; 0
+merges nothing), each face's tolerance the furthest any of its corners is from its plane, said with
+`mesh.faces-merged` where that is past 1e-7, its edges straight and shared
 by the faces either side as the triangles share them, so nothing is sewn. Points aren't moved: each vertex's and edge's
 tolerance holds how far it is off its faces' planes, so the solid is valid by Kerf's own check, which it is given before
 it is returned, with its volume compared with the triangles'. Several pieces are several solids; a piece inside another
@@ -149,7 +151,8 @@ is its cavity.
 Before anything is built the mesh is checked, exactly, every time: an edge of one triangle (`mesh.open`) or of more
 than two, or a point whose triangles make two fans (`mesh.non-manifold`), triangles that can't all face one way
 (`mesh.non-orientable`), a triangle of no area (`mesh.degenerate`) and triangles that cross or touch where they share no
-edge (`mesh.self-intersecting`) are refused; triangles wound against their neighbours (`mesh.flipped`) and pieces inside
+edge (`mesh.self-intersecting`) are refused, as is a piece inside another facing the same way (`mesh.nested`: a cavity
+or a second solid?); triangles wound against their neighbours (`mesh.flipped`) and pieces inside
 out (`mesh.inside-out`) are turned round, with a warning. A solid that would take more than `MemoryLimit` (about 2.1 KB
 a face of one triangle; a gibibyte, about 500,000 faces, by default) is refused with `mesh.limit-exceeded`, saying the
 estimate. What it costs, measured on a loaded machine: a sphere of 99,904 triangles (which don't merge) took 5 s to

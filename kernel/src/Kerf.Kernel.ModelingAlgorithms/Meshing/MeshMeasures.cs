@@ -10,8 +10,11 @@ namespace Kerf.Meshing;
 /// A mesh's area, volume, centre and inertia, exact for its triangles in closed form (decision 3805): each triangle's
 /// moments, or each tetrahedron's from a point to it (divergence theorem), summed with compensation about the centre of
 /// the triangles' box, so a part far from the origin isn't measured as differences of large numbers. What isn't exact is
-/// the arithmetic, and <see cref="MassProperties.Error"/> bounds it: each term's rounding (at most a few units in the
-/// last place of the products of its sides' lengths) and the sums'. How far the triangles are from the part they were
+/// the arithmetic, and <see cref="MassProperties.Error"/> bounds the mass's: each term's rounding (at most a few units
+/// in the last place of the product of its sides' lengths, a triangle's two sides from one corner for an area, the
+/// three corners' distances from the centre for a volume) and the sums'. The centre and inertia are taken from the
+/// points moved to the box's centre, each rounded by up to a unit of its distance from it: relative to their own size
+/// they are as good as the mass, but Error is the mass's alone. How far the triangles are from the part they were
 /// made of isn't in them, so nothing here says it.
 /// </summary>
 internal static class MeshMeasures
@@ -59,13 +62,18 @@ internal static class MeshMeasures
             }
             else
             {
-                double nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az),
-                       nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                // From the sides as the points give them, not as moved to the centre: moving rounds each point by up
+                // to a unit of its distance from the centre, which a sliver's area can't afford. Each side's
+                // difference rounds by a unit of its length, so the area's rounding is bounded by the sides' lengths'
+                // product, not by the area (a sliver's is far smaller)
+                double ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+                double vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+                double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
                 double area = 0.5 * Length(nx, ny, nz);
                 weight = area;
                 first = area / 3;
                 second = area / 12;
-                error += 16 * Unit * area;
+                error += 16 * Unit * Length(ux, uy, uz) * Length(vx, vy, vz);
             }
 
             double sx = ax + bx + cx, sy = ay + by + cy, sz = az + bz + cz;

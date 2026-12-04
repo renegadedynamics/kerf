@@ -111,7 +111,17 @@ public static class MeasureOperations
         /// <exception cref="ArithmeticException">The figure couldn't be confirmed to the tolerance (<see cref="Unconfirmed"/>,
         /// decision 2460).</exception>
         public MassProperties MassProperties(Dimension dimension, MassOptions? options = null)
-            => ToMassProperties(Integrate(NotNull(shape.AsShape()), dimension, options ?? Moments), dimension);
+        {
+            Shape s = NotNull(shape.AsShape());
+            // A mesh's, with its rounding's bound (decision 3805); one that bounds no volume throws, as an unconfirmed one does
+            if (dimension != Dimension.Length && TriangleMesh.Of(s) is { } mesh)
+            {
+                Result<MassProperties> measured = mesh.Measure(dimension);
+                return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
+            }
+
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+        }
 
         /// <summary>
         /// <see cref="MassProperties"/> as a result: a failure with <see cref="Unconfirmed"/>, naming the face and why, where the
@@ -400,10 +410,19 @@ public static class MeasureOperations
 
     private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false)
     {
-        // A mesh's triangles are measured as they are, in closed form, never integrated (decision 3805)
-        if (dimension != Dimension.Length && TriangleMesh.Of(shape) is { } mesh)
+        // A mesh's triangles are measured as they are, in closed form, never integrated (decision 3805); a compound holding
+        // one beside other shapes counts it by its triangles too, never as a face with no surface's nothing
+        if (dimension != Dimension.Length)
         {
-            return mesh.PropertiesOf(dimension);
+            if (TriangleMesh.Of(shape) is { } mesh)
+            {
+                return mesh.PropertiesOf(dimension);
+            }
+
+            if (TriangleMesh.HasMeshOnlyFace(shape))
+            {
+                return Mixed(shape, dimension, options, massOnly);
+            }
         }
 
         options ??= MassOptions.Default;
@@ -433,6 +452,39 @@ public static class MeasureOperations
         }
 
         return props;
+    }
+
+    /// <summary>
+    /// The properties of a compound holding meshes beside other shapes: each child a mesh by its triangles, each other one
+    /// integrated, summed. A mesh-only face inside a shell or solid, with faces that have surfaces, has no measure.
+    /// </summary>
+    private static Properties Mixed(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly)
+    {
+        if (shape.Type is not (ShapeType.Compound or ShapeType.CompSolid))
+        {
+            throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed,
+                $"The {(dimension == Dimension.Area ? "area" : "volume")} couldn't be measured: a face of triangles with no surface lies in a {shape.Type.ToString().ToLowerInvariant()} with faces that have surfaces, which neither its triangles nor the faces' surfaces bound alone."));
+        }
+
+        var total = new Properties();
+        for (var children = new Iterator(shape); children.More(); children.Next())
+        {
+            Shape child = children.Value();
+            if (TriangleMesh.Of(child) is { } mesh)
+            {
+                total.Add(mesh.PropertiesOf(dimension));
+            }
+            else if (TriangleMesh.HasMeshOnlyFace(child))
+            {
+                total.Add(Mixed(child, dimension, options, massOnly));
+            }
+            else
+            {
+                total.Add(Integrate(child, dimension, options, massOnly));
+            }
+        }
+
+        return total;
     }
 
     /// <summary>For tests: every confirmation on this thread fails, as where nothing confirms a face (decision 2460).</summary>

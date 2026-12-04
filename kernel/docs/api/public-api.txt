@@ -2558,9 +2558,11 @@ public readonly struct Kerf.Meshing.FaceMesh
   public Triangle[] GetTriangles()
 public static class Kerf.Meshing.MeshDiagnostics
   public static DiagnosticCode Degenerate { get; }
+  public static DiagnosticCode FacesMerged { get; }
   public static DiagnosticCode Flipped { get; }
   public static DiagnosticCode InsideOut { get; }
   public static DiagnosticCode LimitExceeded { get; }
+  public static DiagnosticCode Nested { get; }
   public static DiagnosticCode NonManifold { get; }
   public static DiagnosticCode NonOrientable { get; }
   public static DiagnosticCode Open { get; }

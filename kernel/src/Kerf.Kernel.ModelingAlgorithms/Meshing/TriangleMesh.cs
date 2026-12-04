@@ -152,7 +152,8 @@ public sealed partial class TriangleMesh
     }
 
     /// <summary>A mesh of buffers made for it and held nowhere else, checked as the public constructor checks them.</summary>
-    internal static TriangleMesh Taking(double[] positions, int[] corners) => new(positions, corners, check: true);
+    internal static TriangleMesh Taking(double[] positions, int[] corners, bool singlePrecision = false) =>
+        new(positions, corners, check: true) { SinglePrecision = singlePrecision };
 
     private static void Check(double[] positions, int[] corners)
     {
@@ -226,6 +227,8 @@ public sealed partial class TriangleMesh
     {
         var face = MeshOnlyFace();
         face.TShape()!.FreezeGraph();
+        // The face's mesh is this one, its checks and its precision with it
+        Remember(face);
         return face;
     }
 

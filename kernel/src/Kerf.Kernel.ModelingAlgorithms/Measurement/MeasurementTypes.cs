@@ -86,8 +86,8 @@ public sealed record MassProperties
 
     /// <summary>
     /// The most <see cref="Mass"/> may be off by its arithmetic's rounding, where that is known: a mesh's measures, which
-    /// are exact for its triangles in closed form (decision 3805). Null for a shape's, which are integrated to their
-    /// <see cref="MassOptions.Tolerance"/> instead.
+    /// are exact for its triangles in closed form (decision 3805). It bounds the mass only, not the centre or inertia.
+    /// Null for a shape's, which are integrated to their <see cref="MassOptions.Tolerance"/> instead.
     /// </summary>
     public double? Error { get; init; }
 
