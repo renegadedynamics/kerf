@@ -6,7 +6,9 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Offsets;
 using Kerf.Engine.Offsets.Api;
 using Kerf.Engine.Topology;
+using Kerf.Construction;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Topology;
 using Kerf.Engine;
 
@@ -130,11 +132,12 @@ public static class OffsetOperations
     public static DiagnosticCode JoinRefused { get; } = new("offset.join-refused");
 
     /// <summary>
-    /// A face or shell thickened across the apex of a cone it comes to came out wrong, reaching further from the face than any
-    /// thickening can: <c>offset.cone-apex</c>. It names the conical face, says where its apex is, and carries what was made.
-    /// With mitred joins the offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
-    /// reaching the whole space); with round joins, or for part of a turn, it builds, and a result that passes isn't refused
-    /// (decision 6801; Swarf's request 68).
+    /// A face or shell thickened across the apex of a cone it comes to came out wrong, reaching further from the face than its
+    /// geometry allows, built whole and again with each such cone split in two halves along it: <c>offset.cone-apex</c>. It
+    /// names the conical face whose axis the result ran along, says where its apex is, and always carries what was made. With
+    /// mitred joins OCCT's offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
+    /// reaching the whole space), but builds each half, so the thickening is built in halves and their history carried back;
+    /// this is the failure where that too comes out wrong (decision 6801; Swarf's request 68).
     /// </summary>
     public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
 
@@ -195,37 +198,7 @@ public static class OffsetOperations
             {
                 return Result<Built<Solid>>.Failure([tooLarge]);
             }
-            Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
-            {
-                var offset = new MakeOffset();
-                // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
-                offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
-                                  options.Join, thickening: true, options.RemoveInternalEdges);
-                offset.MakeOffsetShape(range);
-                if (!offset.IsDone)
-                {
-                    return new EngineOutcome(false, static () => default, Failure: StatusDiagnostics.ToDiagnostic(offset.Error()));
-                }
-                return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
-            }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
-            // A shell of several faces can lose one that closes up, but not keep it; nothing may reach further than the thickness
-            // can (a pointed cone's side, outwards with mitred joins, reached the whole space: decision 6801); and no face may be
-            // left out short of the thickness
-            if (!options.CheckResult || !made.TryGetValue(out Built<Solid>? built))
-            {
-                return made;
-            }
-            Diagnostic? wrong = (faces.Length > 1 ? OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), "The thickened solid") : null)
-                                ?? OffsetLimits.ThickeningReaches(s, thickness, options.Join, built.Shape, "The thickened solid")
-                                ?? OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, "The thickened solid",
-                                                     cancellationToken);
-            return wrong switch
-            {
-                null => made,
-                { IsError: true } => Result<Built<Solid>>.Invalid(built, wrong, made.Diagnostics),
-                // Not checked, and said so
-                _ => Result<Built<Solid>>.Success(built, [.. made.Diagnostics, wrong]),
-            };
+            return Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes: true);
         }
 
         /// <summary>
@@ -448,6 +421,109 @@ public static class OffsetOperations
             : [.. reported, meet];
 
     // What became of a shape in an offset
+    // The thickening as OCCT builds it, checked. One that reaches too far across a cone's apex is built again with each such
+    // cone split in two along a meridian, where splitAtApexes, as OCCT can't close a whole turn of a cone at its own tip with
+    // mitred joins but builds each half (decision 6801)
+    private static Result<Built<Solid>> Thickened(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
+                                                 CancellationToken cancellationToken, bool splitAtApexes)
+    {
+        Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
+        {
+            var offset = new MakeOffset();
+            // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
+            offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
+                              options.Join, thickening: true, options.RemoveInternalEdges);
+            offset.MakeOffsetShape(range);
+            if (!offset.IsDone)
+            {
+                return new EngineOutcome(false, static () => default, Failure: StatusDiagnostics.ToDiagnostic(offset.Error()));
+            }
+            return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
+        }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
+        // A shell of several faces can lose one that closes up, but not keep it; nothing may reach further than the thickness
+        // can, given the joins and the shape's angles (decision 6801); and no face may be left out short of the thickness
+        if (!options.CheckResult || !made.TryGetValue(out Built<Solid>? built))
+        {
+            return made;
+        }
+        const string what = "The thickened solid";
+        if (s.AllFaces().Length > 1 && OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), what) is { } remains)
+        {
+            return Result<Built<Solid>>.Invalid(built, remains, made.Diagnostics);
+        }
+        double reach = OffsetLimits.ThickeningReach(s, thickness, options.Join);
+        if (OffsetVolumes.ThickeningReaches(s, reach, built.Shape, what) is { } tooFar)
+        {
+            if (OffsetLimits.ApexPassed(s, built.Shape, reach) is not { } apex)
+            {
+                return Result<Built<Solid>>.Invalid(built, tooFar, made.Diagnostics);
+            }
+            if (splitAtApexes && SplitAtApexes(s, thickness, options, cancellationToken) is { } split)
+            {
+                return split;
+            }
+            return ConeApexFailure(built, apex.Face, apex.Point, thickness, made.Diagnostics);
+        }
+        Diagnostic? reachCheck = OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, what, cancellationToken);
+        return reachCheck switch
+        {
+            null => made,
+            { IsError: true } => Result<Built<Solid>>.Invalid(built, reachCheck, made.Diagnostics),
+            // Not checked, and said so
+            _ => Result<Built<Solid>>.Success(built, [.. made.Diagnostics, reachCheck]),
+        };
+    }
+
+    // The thickening of s with every face that comes to a cone's apex split in two by the plane through the cone's axis that
+    // misses its seam, the halves thickened as a shell and their history carried back to the faces split; null where the split
+    // or that thickening fails, or what it makes fails a check
+    private static Result<Built<Solid>>? SplitAtApexes(Shape s, double thickness, OffsetOptions options, CancellationToken cancellationToken)
+    {
+        BoundingBox box = s.BoundingBox();
+        double size = 2 * box.Min.DistanceTo(box.Max) + 1;
+        var tools = new List<Shape>();
+        foreach (var (_, cone) in OffsetLimits.Apexes(s))
+        {
+            // The plane holding the axis and the cone's own Y direction, a quarter turn from its seam
+            var plane = new PlaneSurface(cone.Apex, cone.Position.XDirection);
+            if (!Face.FromSurface(plane, (new Interval(-size, size), new Interval(-size, size))).TryGetValue(out Face cut))
+            {
+                return null;
+            }
+            tools.Add(cut);
+        }
+        if (tools.Count == 0
+            || !Kerf.Booleans.BooleanOperations.Split([s], tools, cancellationToken: cancellationToken).TryGetValue(out Built<Shape>? pieces))
+        {
+            return null;
+        }
+        var halves = pieces.Shape.AllFaces();
+        if (halves.Length <= s.AllFaces().Length)
+        {
+            return null;
+        }
+        Result<Built<Solid>> thick = Thickened(Shell.Create(halves), thickness, options, null, cancellationToken, splitAtApexes: false);
+        if (!thick.TryGetValue(out Built<Solid>? built))
+        {
+            return null;
+        }
+        return Result<Built<Solid>>.Success(new Built<Solid>(built.Shape, pieces.History.Then(built.History)), thick.Diagnostics);
+    }
+
+    // The only way offset.cone-apex is made: always with what was made, which is wrong
+    private static Result<Built<Solid>> ConeApexFailure(Built<Solid> built, Face face, Point3D apex, double thickness,
+                                                        ImmutableArray<Diagnostic> diagnostics)
+    {
+        string where = $"({OffsetLimits.Number(apex.X)}, {OffsetLimits.Number(apex.Y)}, {OffsetLimits.Number(apex.Z)})";
+        var error = Diagnostic.Error(ConeApex,
+                                     $"The thickened solid is wrong: a conical face comes to a point at {where}, its apex, and the offset "
+                                     + "couldn't be built across it, whole or split in two halves along the cone; it came out reaching "
+                                     + $"further from the face than a thickening of {OffsetLimits.Number(Math.Abs(thickness))} can. A thick "
+                                     + "cone can be made as one cone less another.")
+                              .WithShapes([face]);
+        return Result<Built<Solid>>.Invalid(built, error, diagnostics);
+    }
+
     private static Func<Shape, IEnumerable<Shape>> Images(ShapeHistory history) => s => history.Generated(s).Concat(history.Modified(s));
 
     private static Result<Built<Shape>> OffsetShape(Shape s, double distance, OffsetOptions options, IProgress<double>? progress,

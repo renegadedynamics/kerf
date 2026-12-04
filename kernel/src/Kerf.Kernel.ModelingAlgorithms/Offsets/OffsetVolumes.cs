@@ -177,19 +177,17 @@ public static class OffsetVolumes
         return Reaches(input, inputBox, result, resultBox, growth, what);
     }
 
-    /// <summary>The error if <paramref name="result"/>, made from <paramref name="input"/> by a thickening of
-    /// <paramref name="thickness"/> with <paramref name="join"/> joins, reaches further from it than any thickening can, or
-    /// null: the size check of <see cref="Check"/>, which a face or shell, having no volume to compare, gets alone. A
-    /// thickening adds material beyond the face whichever way it goes, so either way it may reach as far as an offset outwards
-    /// does (Swarf's request 68: a pointed cone's side thickened outwards with mitred joins reached the whole space).</summary>
-    internal static Diagnostic? ThickeningReaches(Shape input, double thickness, JoinKind join, Shape result, string what)
+    /// <summary>The error if <paramref name="result"/>, a thickening of <paramref name="input"/> (a face or shell), reaches
+    /// further from it than <paramref name="reach"/>, or null: the size check of <see cref="Check"/>, which a face or shell,
+    /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 6801).</summary>
+    internal static Diagnostic? ThickeningReaches(Shape input, double reach, Shape result, string what)
     {
         BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
         if (inputBox.IsEmpty || resultBox.IsEmpty)
         {
             return null;
         }
-        return Reaches(input, inputBox, result, resultBox, Math.Abs(thickness) * (join == JoinKind.Arc ? GrowthOfArc : GrowthOfMitre), what);
+        return Reaches(input, inputBox, result, resultBox, reach, what);
     }
 
     // The error if the result's box passes the input's grown by the distance's reach, refined where the loose boxes can't tell

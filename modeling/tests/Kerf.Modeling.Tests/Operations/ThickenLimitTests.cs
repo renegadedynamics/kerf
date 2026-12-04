@@ -159,32 +159,40 @@ public class ThickenLimitTests
         Assert.True(Offset(Fillet(l, inner, 1).Value, 2).IsSuccess);
     }
 
-    // Swarf's request 68 (decision 6801): a cone's side thickened outwards across its tip, which Kerf.Modeling's mitred joins can't
-    // build, fails naming the apex; before, a success reaching the whole space, with a volume of 3.7e102
-    private static void AtApex(Result<Part> result, string apex)
+    // A pointed cone's side thickened outwards by t with sharp joins: the offset cone carried on to its own tip, t / sin(α)
+    // beyond the apex, α its half-angle; the section (apex, rim, offset rim, offset tip) turned a whole turn (Pappus)
+    private static double SharpTip(double radius, double height, double t)
     {
-        Assert.False(result.IsSuccess);
-        Assert.Equal(OffsetOperations.ConeApex, result.Error!.Code);
-        Assert.Contains($"a conical face comes to a point at {apex}, its apex,", result.Error.Message, StringComparison.Ordinal);
-        // The kernel's words alone, with no advice after them that would say less
-        Assert.EndsWith(" can.", result.Error.Message, StringComparison.Ordinal);
+        double a = Math.Atan(radius / height), s = Math.Sin(a), c = Math.Cos(a);
+        (double R, double Z)[] p = [(0, height), (radius, 0), (radius + t * c, t * s), (0, height + t / s)];
+        double moment = 0;
+        for (int i = 0; i < p.Length; i++)
+            moment += (p[i].R * p[(i + 1) % 4].Z - p[(i + 1) % 4].R * p[i].Z) * (p[i].R + p[(i + 1) % 4].R) / 6;
+        return 2 * Math.PI * Math.Abs(moment);
     }
 
     [Fact]
     public void A_pointed_cones_side_outwards_across_its_tip()
     {
+        // Swarf's request 68 (decision 6801): a success reaching the whole space, with a volume of 3.7e102; now the thick cone
+        // with its sharp tip, the cone built in two halves where OCCT can't close it whole
         var side = Solid.MakeCone(10, 0, 20).Faces().Single(f => f.GeomType == GeomType.Cone);
-        AtApex(Thicken(side, 2), "(0, 0, 20)");
-        AtApex(Thicken([side], 0.1), "(0, 0, 20)");
-        // Inwards it was refused already
+        var thick = Thicken(side, 2).Value;
+        Assert.Equal(SharpTip(10, 20, 2), thick.Volume, 6);
+        Assert.Equal(1671.27663, thick.Volume, 4);
+        Assert.Equal(20 + 2 / Math.Sin(Math.Atan(0.5)), thick.Bounds().Max.Z, 1e-5);
+        Assert.Equal(SharpTip(10, 20, 0.1), Thicken([side], 0.1).Value.Volume, 6);
+        // Inwards it is refused, as before
         Refused(Thicken(side, -2), "comes to a point on its axis");
         // Its tip down; and one made by turning a line that meets the axis, whose normal faces the axis, so outwards is negative
-        AtApex(Thicken(Solid.MakeCone(0, 10, 20).Faces().Single(f => f.GeomType == GeomType.Cone), 2), "(0, 0, 0)");
+        Assert.Equal(SharpTip(10, 20, 2), Thicken(Solid.MakeCone(0, 10, 20).Faces().Single(f => f.GeomType == GeomType.Cone), 2).Value.Volume, 6);
         var turned = Face.Revolve(Edge.MakeLine(new Point3D(0, 0, 10), new Point3D(6, 0, 0)), 360, Axis.Z);
         Assert.Equal(GeomType.Cone, turned.GeomType);
-        AtApex(Thicken(turned, -2), "(0, 0, 10)");
-        // The cone's shell, its faces thickened one by one
-        AtApex(Thicken(Shell.Make(Solid.MakeCone(10, 0, 20).Faces()), 2), "(0, 0, 20)");
+        Assert.Equal(SharpTip(6, 10, 2), Thicken(turned, -2).Value.Volume, 6);
+        // The cone's shell, its faces thickened one by one and joined
+        var shell = Thicken(Shell.Make(Solid.MakeCone(10, 0, 20).Faces()), 2);
+        Assert.True(shell.IsSuccess, shell.Error?.Message);
+        Assert.True(shell.Value.Volume < 1e4);
     }
 
     [Fact]
