@@ -15,9 +15,11 @@ internal static class MeshCrossings
     /// <summary>
     /// How many pairs of the triangles <paramref name="tri"/> (three point indices each, every point distinct, every
     /// triangle of some area) on <paramref name="p"/> cross or touch, counting up to <paramref name="cap"/>; the first
-    /// pair found (triangle indices from 0, the lower first), or (-1, -1).
+    /// pair found (triangle indices from 0, the lower first), or (-1, -1). Where <paramref name="consider"/> is given, only
+    /// the pairs it accepts are tested (separate solids aren't checked against each other).
     /// </summary>
-    public static int Count(double[] p, int[] tri, int cap, out (int A, int B) first, CancellationToken cancellationToken = default)
+    public static int Count(double[] p, int[] tri, int cap, out (int A, int B) first, CancellationToken cancellationToken = default,
+                            Func<int, int, bool>? consider = null)
     {
         int n = tri.Length / 3;
         first = (-1, -1);
@@ -109,7 +111,7 @@ internal static class MeshCrossings
 
         void Pair(int a, int b)
         {
-            if (found >= cap || !Overlap(boxes, a, boxes, b) || !Touch(p, tri, a, b))
+            if (found >= cap || !Overlap(boxes, a, boxes, b) || (consider is not null && !consider(a, b)) || !Touch(p, tri, a, b))
             {
                 return;
             }

@@ -224,7 +224,6 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         // A compound's volume sums its solids', overlapping or not, as Kerf's does for solids
         Assert.Equal(solids.IntegrateVolume(), meshes.IntegrateVolume(), 6);
         Assert.Equal(2000, meshes.IntegrateVolume(), 6);
-        Assert.Equal(2, MeshParts.Of(meshes).Meshes.Length);
         // What overlaps is a Boolean's to decide: a fuse of each, the same
         double fusedMeshes = BooleanOperations.FuseAll([Cube(0), Cube(x, y, z)]).Value.Shape.IntegrateVolume();
         double fusedSolids = BooleanOperations.FuseAll([BrepCube(0), BrepCube(x, y, z)]).Value.Shape.IntegrateVolume();
@@ -281,12 +280,12 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         // An inward box poking out through the wall: gathered, and the crossing found, as in one face
         Shape poking = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 8, 3, 3, inward: true)]);
         Assert.Equal(MeshDiagnostics.SelfIntersecting, poking.Measure(Dimension.Volume).Error!.Code);
-        // An inward box touching the outer one only at the corner (10, 10, 10): gathered, and the pinched point found
+        // An inward box touching the outer one only at the corner (10, 10, 10): checked against it, and the touch found
         Shape cornered = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 6, 6, 6, inward: true)]);
-        Assert.Equal(MeshDiagnostics.NonManifold, cornered.Measure(Dimension.Volume).Error!.Code);
-        // An inward box outside it, their boxes touching only at that corner: still met, so the pinched point is found
+        Assert.Equal(MeshDiagnostics.SelfIntersecting, cornered.Measure(Dimension.Volume).Error!.Code);
+        // An inward box outside it, their boxes touching only at that corner: still checked, so the touch is found
         Shape outside = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 10, 10, 10, inward: true)]);
-        Assert.Equal(MeshDiagnostics.NonManifold, outside.Measure(Dimension.Volume).Error!.Code);
+        Assert.Equal(MeshDiagnostics.SelfIntersecting, outside.Measure(Dimension.Volume).Error!.Code);
         // An inward box with nothing round it, beside a block: turned round, with its warning
         Shape lone = Compound.Create([Block(), BoxFace(4, 20, 0, 0, inward: true)]);
         Result<MassProperties> volume = lone.Measure(Dimension.Volume);
@@ -296,7 +295,6 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         var box = MeshSolidTests.Box(10, 10, 10, 30);
         Shape withOpen = Compound.Create([Cube(0), new TriangleMesh(box.Points, box.Corners[3..]).ToFace()]);
         Assert.Equal(MeshDiagnostics.Open, withOpen.Measure(Dimension.Volume).Error!.Code);
-        Assert.Equal(2, MeshParts.Of(withOpen).Meshes.Length);
     }
 
     [Fact]
@@ -325,9 +323,10 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Shape Placed(Face face, double dx) => face.Moved(new Placement(Transform3D.Translation(new Vector3D(dx, 0, 0))));
         Assert.Equal(Math.ScaleB(30, -22), TriangleMesh.Of(Placed(Read(0), 1e5))!.PlanarTolerance, 15);
         Assert.Equal(Math.ScaleB(1e5 + 10, -22), TriangleMesh.Of(Placed(Read(1e5), -1e5))!.PlanarTolerance, 12);
-        // Two STLs in one compound, each its own mesh with its own file's floor
+        // Two STLs in one compound: one mesh of two shells, each merging at its own file's floor (MeshSolidChecksTests
+        // reads the shells' tolerances); the mesh's own is the larger
         var parts = MeshParts.Of(Compound.Create([Read(0), Placed(Read(1e5), -1e5 + 50)]));
-        Assert.Equal([Math.ScaleB(30, -22), Math.ScaleB(1e5 + 10, -22)], parts.Meshes.Select(m => m.PlanarTolerance).Order().ToArray());
+        Assert.Equal(Math.ScaleB(1e5 + 10, -22), parts.Meshes.Single().PlanarTolerance, 12);
     }
 
     [Fact]
@@ -361,4 +360,119 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(projected.IsSuccess);
         Assert.Contains(projected.Value, w => w.AllVertices().All(v => Math.Abs(v.Point.Z - 30) < 1e-6));
     }
+
+    // ---- shells, however the pieces arrive (decision 3809) ----
+
+    private static (double[] Points, int[] Corners) Rev((double[] Points, int[] Corners) m)
+    {
+        int[] c = (int[])m.Corners.Clone();
+        for (int t = 0; t < c.Length; t += 3)
+        {
+            (c[t + 1], c[t + 2]) = (c[t + 2], c[t + 1]);
+        }
+
+        return (m.Points, c);
+    }
+
+    private static Face FaceOf((double[] Points, int[] Corners) m) => new TriangleMesh(m.Points, m.Corners).ToFace();
+
+    // An L-shaped prism, z 0..10: (0,0) (20,0) (20,10) (10,10) (10,20) (0,20), facing out; 3000
+    private static (double[] Points, int[] Corners) LPrism()
+    {
+        (double X, double Y)[] l = [(0, 0), (20, 0), (20, 10), (10, 10), (10, 20), (0, 20)];
+        var p = new List<double>();
+        foreach (double z in new[] { 0.0, 10.0 })
+        {
+            foreach (var (x, y) in l)
+            {
+                p.AddRange([x, y, z]);
+            }
+        }
+
+        var c = new List<int>();
+        int[][] fan = [[3, 4, 5], [3, 5, 0], [3, 0, 1], [3, 1, 2]];
+        foreach (int[] f in fan)
+        {
+            c.AddRange([6 + f[0], 6 + f[1], 6 + f[2]]);
+            c.AddRange([f[0], f[2], f[1]]);
+        }
+
+        for (int i = 0; i < 6; i++)
+        {
+            int j = (i + 1) % 6;
+            c.AddRange([i, j, 6 + j, i, 6 + j, 6 + i]);
+        }
+
+        return ([.. p], [.. c]);
+    }
+
+    // A tetrahedron across the L's corner, 35.625, wound as the review's "B": facing in
+    private static (double[] Points, int[] Corners) Tetrahedron() => Rev(([10.5, 1, 4, 1, 10.5, 4, 2, 2, 4, 4, 4, 7], [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]));
+
+    [Fact]
+    public void A_cavity_inside_a_container_split_over_open_faces_is_its_cavity()
+    {
+        var outer = MeshSolidTests.Box(10, 10, 10);
+        Shape split = Compound.Create([FaceOf((outer.Points, outer.Corners[..18])), FaceOf((outer.Points, outer.Corners[18..])),
+                                       FaceOf(Rev(MeshSolidTests.Box(4, 4, 4, 3, 3, 3)))]);
+        Result<MassProperties> volume = split.Measure(Dimension.Volume);
+        Assert.Equal(936, volume.Value.Mass, 9);
+        Assert.Empty(volume.Diagnostics);
+    }
+
+    [Fact]
+    public void An_L_with_a_cavity_and_a_box_in_its_notch_is_their_volumes()
+    {
+        Shape l = FaceOf(LPrism());
+        Assert.Equal(3000, l.IntegrateVolume(), 9);
+        Shape box = FaceOf(MeshSolidTests.Box(8, 8, 10, 10, 10, 0));
+        Assert.Equal(3640, Compound.Create([l, box]).IntegrateVolume(), 9);
+        Assert.Equal(3640 - 35.625, Compound.Create([l, FaceOf(Tetrahedron()), box]).IntegrateVolume(), 9);
+    }
+
+    // Each case as one face of all its pieces, each piece a face of its own, and the first piece split over two open faces
+    public static TheoryData<string> Arrivals => ["hollow", "hollow inside out", "three cavities", "two outward overlapping", "outward inside outward", "L with cavity", "wound", "cavity poking out", "cavity touching inside"];
+
+    private static (double[] Points, int[] Corners)[] Pieces(string name) => name switch
+    {
+        "hollow" => [MeshSolidTests.Box(10, 10, 10), Rev(MeshSolidTests.Box(4, 4, 4, 3, 3, 3))],
+        "hollow inside out" => [Rev(MeshSolidTests.Box(10, 10, 10)), MeshSolidTests.Box(4, 4, 4, 3, 3, 3)],
+        "three cavities" => [MeshSolidTests.Box(10, 10, 10), Rev(MeshSolidTests.Box(2, 2, 2, 1, 1, 1)), Rev(MeshSolidTests.Box(2, 2, 2, 6, 6, 6)), Rev(MeshSolidTests.Box(2, 2, 2, 1, 6, 1))],
+        "two outward overlapping" => [MeshSolidTests.Box(10, 10, 10), MeshSolidTests.Box(10, 10, 10, 5, 5, 5)],
+        "outward inside outward" => [MeshSolidTests.Box(10, 10, 10), MeshSolidTests.Box(4, 4, 4, 3, 3, 3)],
+        "L with cavity" => [LPrism(), Tetrahedron()],
+        "wound" => [Wound()],
+        "cavity poking out" => [MeshSolidTests.Box(10, 10, 10), Rev(MeshSolidTests.Box(4, 4, 4, 8, 3, 3))],
+        "cavity touching inside" => [MeshSolidTests.Box(10, 10, 10), Rev(MeshSolidTests.Box(4, 4, 4, 6, 3, 3))],
+        _ => throw new ArgumentException(name),
+    };
+
+    [Theory]
+    [MemberData(nameof(Arrivals))]
+    public void Shells_nest_alike_whether_they_come_as_one_face_several_or_split_primitives(string name)
+    {
+        var pieces = Pieces(name);
+        var joined = pieces.Aggregate(MeshSolidTests.Join);
+        Shape oneFace = FaceOf(joined);
+        Shape eachFace = Compound.Create(pieces.Select(p => (Shape)FaceOf(p)));
+        int half = 3 * (pieces[0].Corners.Length / 6);
+        Shape split = Compound.Create([FaceOf((pieces[0].Points, pieces[0].Corners[..half])), FaceOf((pieces[0].Points, pieces[0].Corners[half..])),
+                                       .. pieces.Skip(1).Select(p => (Shape)FaceOf(p))]);
+        Result<MassProperties>[] measured = [oneFace.Measure(Dimension.Volume), eachFace.Measure(Dimension.Volume), split.Measure(Dimension.Volume)];
+        output.WriteLine(name + ": " + string.Join(" | ", measured.Select(r => r.IsSuccess ? r.Value.Mass.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : r.Error!.Code.Value)));
+        foreach (Result<MassProperties> r in measured.Skip(1))
+        {
+            Assert.Equal(measured[0].IsSuccess, r.IsSuccess);
+            if (r.IsSuccess)
+            {
+                Assert.Equal(measured[0].Value.Mass, r.Value.Mass, 9);
+                Assert.Equal(measured[0].Diagnostics.Select(d => d.Code.Value).Order(), r.Diagnostics.Select(d => d.Code.Value).Order());
+            }
+            else
+            {
+                Assert.Equal(measured[0].Error!.Code, r.Error!.Code);
+            }
+        }
+    }
 }
+

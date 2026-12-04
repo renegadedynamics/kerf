@@ -27,7 +27,7 @@ public class MeshSolidChecksTests
     {
         TriangleMesh mesh = RaisedFan();
         MeshAnalysis analysis = mesh.Analysis();
-        var faces = MeshFaces.Merge(analysis, mesh.PlanarTolerance);
+        var faces = MeshFaces.Merge(analysis, mesh.PlanarTolerances(analysis));
         Shape honest = faces.Build(analysis);
         Assert.Null(TriangleMesh.Checked(honest, analysis, faces.Slack));
         Shape wrong = faces.Build(analysis, carryTolerances: false);
@@ -49,4 +49,21 @@ public class MeshSolidChecksTests
         Assert.NotNull(wrong);
         Assert.Contains("isn't the mesh", wrong.Message);
     }
+
+    [Fact]
+    public void Each_shell_merges_at_its_own_files_floor_however_the_faces_are_gathered()
+    {
+        static Face Box(double x, double floor)
+        {
+            double[] p = [x, 0, 0, x + 10, 0, 0, x + 10, 20, 0, x, 20, 0, x, 0, 30, x + 10, 0, 30, x + 10, 20, 30, x, 20, 30];
+            int[] c = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+            return new TriangleMesh(p, c) { PrecisionFloor = floor }.ToFace();
+        }
+
+        TriangleMesh both = MeshParts.Of(Compound.Create([Box(0, 0), Box(50, 0.01)])).Meshes.Single();
+        double[] tolerances = both.PlanarTolerances(both.Analysis());
+        Assert.Equal(Math.ScaleB(30, -22), tolerances[0]);
+        Assert.Equal(0.01, tolerances[^1]);
+    }
 }
+

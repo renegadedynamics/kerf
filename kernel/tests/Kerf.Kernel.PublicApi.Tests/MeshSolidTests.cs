@@ -289,20 +289,17 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
-    public void Crossing_and_touching_pieces_are_refused()
+    public void Outward_pieces_are_separate_solids_and_an_inward_one_crossing_or_touching_is_refused()
     {
-        // Overlapping
-        output.WriteLine(Fails(Join(Box(10, 10, 10), Box(10, 10, 10, 5, 5, 5)), MeshDiagnostics.SelfIntersecting).Message);
-        // Face to face, touching only
-        Fails(Join(Box(10, 10, 10), Box(10, 10, 10, 10, 2, 2)), MeshDiagnostics.SelfIntersecting);
-        // A corner of one exactly on a face of the other
-        var tip = (new double[] { 20, 5, 5, 25, 0, 0, 25, 10, 0, 25, 5, 10 }, new[] { 0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3 });
-        var shifted = (tip.Item1.Select((x, i) => i % 3 == 0 ? x - 10 : x).ToArray(), tip.Item2);
-        Fails(Join(Box(10, 10, 10), shifted), MeshDiagnostics.SelfIntersecting);
-        // The same a hair off the face: apart, two solids
-        var hair = (shifted.Item1.Select((x, i) => i == 0 ? x + 1e-12 : x).ToArray(), shifted.Item2);
-        Shape two = SolidOf(Join(Box(10, 10, 10), hair));
-        Assert.Equal(2, two.AllSolids().Length);
+        // Outward pieces in one face are separate solids, as solids in a compound are: overlapping, face to face, summed
+        Assert.Equal(2000, Mesh(Join(Box(10, 10, 10), Box(10, 10, 10, 5, 5, 5))).Measure(Dimension.Volume).Value.Mass, 9);
+        Assert.Equal(2000, Mesh(Join(Box(10, 10, 10), Box(10, 10, 10, 10, 2, 2))).Measure(Dimension.Volume).Value.Mass, 9);
+        // An inward piece is checked against what it meets: poking through the wall, crossing
+        output.WriteLine(Fails(Join(Box(10, 10, 10), Reversed(Box(4, 4, 4, 8, 3, 3))), MeshDiagnostics.SelfIntersecting).Message);
+        // Touching the wall from inside, face to face
+        Fails(Join(Box(10, 10, 10), Reversed(Box(4, 4, 4, 6, 3, 3))), MeshDiagnostics.SelfIntersecting);
+        // A hair from it: a cavity
+        Assert.Equal(1000 - 64, Mesh(Join(Box(10, 10, 10), Reversed(Box(4, 4, 4, 6 - 1e-9, 3, 3)))).Measure(Dimension.Volume).Value.Mass, 6);
     }
 
     [Fact]
@@ -374,11 +371,8 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(ShapeType.Solid, solid.Type);
         Assert.Equal(2, solid.AllShells().Length);
         Assert.Equal(1000 - 64, solid.IntegrateVolume(), 9);
-        // A box inside a box, both facing out: a cavity or a second solid? The triangles don't say, so it is refused
-        Diagnostic nestedOut = Fails(Join(Box(10, 10, 10), Box(4, 4, 4, 3, 3, 3)), MeshDiagnostics.Nested);
-        Assert.Equal(13.0, ValueOf(nestedOut, "triangle"));
-        Assert.Equal(1.0, ValueOf(nestedOut, "other"));
-        output.WriteLine(nestedOut.Message);
+        // A box inside a box, both facing out: two solids, summed, as solids in a compound are (decision 3809)
+        Assert.Equal(1064, Mesh(Join(Box(10, 10, 10), Box(4, 4, 4, 3, 3, 3))).Measure(Dimension.Volume).Value.Mass, 9);
         // The whole of it inside out (outer facing in, cavity facing out) is turned round as a whole, and said
         Result<MassProperties> reversed = Mesh(Reversed(hollow)).Measure(Dimension.Volume);
         Assert.Equal(1000 - 64, reversed.Value.Mass, 9);

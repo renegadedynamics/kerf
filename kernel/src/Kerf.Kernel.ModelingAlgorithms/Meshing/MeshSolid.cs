@@ -41,9 +41,9 @@ public static class MeshDiagnostics
     /// <c>count</c> (up to 1,000) and the first pair, <c>triangle</c> and <c>other</c>.</summary>
     public static DiagnosticCode SelfIntersecting { get; } = new("mesh.self-intersecting");
 
-    /// <summary>An error: a closed piece inside another facing the same way, so that it could be a cavity or a second
-    /// solid, which the triangles don't say: <c>mesh.nested</c>, with a <c>triangle</c> of each, the inner piece's and
-    /// the <c>other</c>'s. A cavity's triangles face into it.</summary>
+    /// <summary>An error: a shell whose facing can't be read (half its triangles face each way) meets another, so whether
+    /// it is a cavity of it or a solid beside it can't be either (decision 3809): <c>mesh.nested</c>, with a <c>triangle</c>
+    /// of each. A cavity's triangles face into it.</summary>
     public static DiagnosticCode Nested { get; } = new("mesh.nested");
 
     /// <summary>A warning: flat triangles were merged into faces whose corners are off their planes by more than Kerf's
@@ -121,7 +121,7 @@ public sealed partial class TriangleMesh
             return known;
         }
 
-        var made = MeshAnalysis.Of(_positions, _corners, cancellationToken);
+        var made = MeshAnalysis.Of(_positions, _corners, UnitStarts, cancellationToken);
         return Interlocked.CompareExchange(ref _analysis, made, null) ?? made;
     }
 
@@ -136,10 +136,67 @@ public sealed partial class TriangleMesh
     {
         get
         {
-            BoundingBox box = Bounds;
-            double size = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
-            return Math.Max(Math.Max(Tolerances.Confusion, Math.ScaleB(size, -22)), PrecisionFloor);
+            MeshAnalysis analysis = Analysis();
+            return analysis.IsSound ? PlanarTolerances(analysis).Max() : Shelled(Bounds, PrecisionFloor);
         }
+    }
+
+    // A shell's planar tolerance by default: 2^-22 of its size, at least 1e-7, and at least its file's floor
+    private static double Shelled(BoundingBox box, double floor)
+    {
+        double size = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
+        return Math.Max(Math.Max(Tolerances.Confusion, Math.ScaleB(size, -22)), floor);
+    }
+
+    /// <summary>
+    /// Each triangle's planar tolerance by default, its shell's (decision 3809): 2^-22 of the shell's size, at least 1e-7,
+    /// and at least the precision floor of the file its unit came from, so each shell merges by its own size and file
+    /// wherever it sits and whatever else is in the shape.
+    /// </summary>
+    internal double[] PlanarTolerances(MeshAnalysis analysis)
+    {
+        double[] p = analysis.Points;
+        int[] tri = analysis.Triangles, piece = analysis.Piece;
+        int shells = piece.Length == 0 ? 0 : piece.Max() + 1;
+        var lo = new double[3 * shells];
+        var hi = new double[3 * shells];
+        var floor = new double[shells];
+        Array.Fill(lo, double.PositiveInfinity);
+        Array.Fill(hi, double.NegativeInfinity);
+        int unit = 0;
+        for (int t = 0; t < piece.Length; t++)
+        {
+            while (unit + 1 < UnitStarts.Length && t >= UnitStarts[unit + 1])
+            {
+                unit++;
+            }
+
+            int k = piece[t];
+            floor[k] = Math.Max(floor[k], UnitFloors.Length == 0 ? PrecisionFloor : UnitFloors[unit]);
+            for (int c = 0; c < 3; c++)
+            {
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    double x = p[3 * tri[3 * t + c] + axis];
+                    lo[3 * k + axis] = Math.Min(lo[3 * k + axis], x);
+                    hi[3 * k + axis] = Math.Max(hi[3 * k + axis], x);
+                }
+            }
+        }
+
+        var byShell = new double[shells];
+        for (int k = 0; k < shells; k++)
+        {
+            byShell[k] = Shelled(new BoundingBox(new Point3D(lo[3 * k], lo[3 * k + 1], lo[3 * k + 2]), new Point3D(hi[3 * k], hi[3 * k + 1], hi[3 * k + 2])), floor[k]);
+        }
+
+        var tolerances = new double[piece.Length];
+        for (int t = 0; t < piece.Length; t++)
+        {
+            tolerances[t] = byShell[piece[t]];
+        }
+
+        return tolerances;
     }
 
     /// <summary>
@@ -148,6 +205,13 @@ public sealed partial class TriangleMesh
     /// placed after, as the rounding is the file's; 0 for a mesh made from doubles.
     /// </summary>
     internal double PrecisionFloor { get; init; }
+
+    /// <summary>The triangles where each unit starts (a face of its own, or the faces open alone gathered): points are
+    /// one only within a unit (decision 3809).</summary>
+    internal int[] UnitStarts { get; init; } = [0];
+
+    /// <summary>Each unit's precision floor, its file's; empty for one unit, whose floor is <see cref="PrecisionFloor"/>.</summary>
+    internal double[] UnitFloors { get; init; } = [];
 
     /// <summary>
     /// The solid these triangles bound (Swarf's request 38, decisions 3801 to 3804): its faces flat, each the triangles
@@ -192,10 +256,9 @@ public sealed partial class TriangleMesh
 
     private Result<MeshSolid> Solid(MeshSolidOptions options, CancellationToken cancellationToken)
     {
-        double tolerance = options.PlanarTolerance ?? PlanarTolerance;
-        if (!(tolerance >= 0) || double.IsInfinity(tolerance))
+        if (options.PlanarTolerance is { } asked && (!(asked >= 0) || double.IsInfinity(asked)))
         {
-            throw new KernelArgumentOutOfRangeException(nameof(options), tolerance, "The planar tolerance is a distance of 0 or more.");
+            throw new KernelArgumentOutOfRangeException(nameof(options), asked, "The planar tolerance is a distance of 0 or more.");
         }
 
         MeshAnalysis analysis = Analysis(cancellationToken);
@@ -204,7 +267,10 @@ public sealed partial class TriangleMesh
             return Result<MeshSolid>.Failure([.. analysis.Errors]);
         }
 
-        var faces = MeshFaces.Merge(analysis, tolerance);
+        // Each shell merges at its own tolerance by default: its size's and its file's floor (decisions 3801 and 3809)
+        double[] tolerances = options.PlanarTolerance is { } given ? [.. Enumerable.Repeat(given, TriangleCount)] : PlanarTolerances(analysis);
+        double tolerance = tolerances.Length == 0 ? Tolerances.Confusion : tolerances.Max();
+        var faces = MeshFaces.Merge(analysis, tolerances);
         if (faces.Narrow is { } narrow)
         {
             return Result<MeshSolid>.Failure(Diagnostic.Error(MeshDiagnostics.Degenerate, string.Create(CultureInfo.InvariantCulture,
@@ -330,7 +396,7 @@ internal sealed class MeshFaces
         Array.Fill(_faceOf, -1);
     }
 
-    public static MeshFaces Merge(MeshAnalysis analysis, double tolerance)
+    public static MeshFaces Merge(MeshAnalysis analysis, double[] tolerances)
     {
         double[] p = analysis.Points;
         int[] tri = analysis.Triangles;
@@ -366,6 +432,7 @@ internal sealed class MeshFaces
             region.Clear();
             region.Add(seed);
             faces._faceOf[seed] = id;
+            double tolerance = tolerances[seed];
             if (tolerance > 0)
             {
                 queue.Enqueue(seed);
@@ -809,27 +876,82 @@ public sealed partial class TriangleMesh
             return kept.Mesh;
         }
 
-        TriangleMesh? mesh = FromMeshOnlyShape(faces.Count == 1 ? (Shape)faces[0] : Builder.MakeCompound(faces.Select(f => (Shape)f)), out _, out _);
-        if (mesh is null)
+        TriangleMesh? mesh = faces.Count == 1 ? Single(faces[0], keys[0]) : Units(faces);
+        if (mesh is not null)
         {
-            return null;
+            Remembered.AddOrUpdate(keys[0].Data, new Kept(keys, mesh));
         }
 
-        double floor = 0;
-        foreach (FaceKey key in keys)
-        {
-            floor = Floors.TryGetValue(key.Data, out var known) ? Math.Max(floor, known.Value) : floor;
-        }
-
-        mesh = floor > 0 ? new TriangleMesh(mesh._positions, mesh._corners, check: false) { PrecisionFloor = floor } : mesh;
-        Remembered.AddOrUpdate(keys[0].Data, new Kept(keys, mesh));
         return mesh;
+    }
+
+    // One face's triangles, placed, with its file's floor
+    private static TriangleMesh? Single(Face face, FaceKey key)
+    {
+        TriangleMesh? mesh = FromMeshOnlyShape(face, out _, out _);
+        double floor = Floors.TryGetValue(key.Data, out var known) ? known.Value : 0;
+        return mesh is null || floor == 0 ? mesh : new TriangleMesh(mesh._positions, mesh._corners, check: false) { PrecisionFloor = floor };
+    }
+
+    /// <summary>
+    /// Several faces' triangles as one mesh of units (decision 3809): each face that closes alone a unit of its own, and
+    /// the faces open alone gathered into one unit, so a mesh split over faces or glTF primitives is joined where its
+    /// points are equal, while faces that close alone share nothing with the others however they lie. Each unit keeps its
+    /// file's floor.
+    /// </summary>
+    private static TriangleMesh? Units(IReadOnlyList<Face> faces)
+    {
+        var closed = new List<TriangleMesh>();
+        var open = new List<TriangleMesh>();
+        foreach (Face face in faces)
+        {
+            if (Gathered([face]) is not { } alone)
+            {
+                continue;
+            }
+
+            (alone.ClosesAlone ? closed : open).Add(alone);
+        }
+
+        var positions = new List<double>();
+        var corners = new List<int>();
+        var starts = new List<int>();
+        var floors = new List<double>();
+        void Add(IEnumerable<TriangleMesh> unit)
+        {
+            starts.Add(corners.Count / 3);
+            double floor = 0;
+            foreach (TriangleMesh mesh in unit)
+            {
+                int first = positions.Count / 3;
+                positions.AddRange(mesh._positions);
+                corners.AddRange(mesh._corners.Select(c => c + first));
+                floor = Math.Max(floor, mesh.PrecisionFloor);
+            }
+
+            floors.Add(floor);
+        }
+
+        foreach (TriangleMesh mesh in closed)
+        {
+            Add([mesh]);
+        }
+
+        if (open.Count > 0)
+        {
+            Add(open);
+        }
+
+        return corners.Count == 0 ? null : new TriangleMesh([.. positions], [.. corners], check: false)
+        {
+            PrecisionFloor = floors.Max(),
+            UnitStarts = [.. starts],
+            UnitFloors = [.. floors],
+        };
     }
 
     internal static bool IsMeshOnly(Face face) => Tool.Surface(face, out _) is null && Tool.Triangulation(face, out _) is { TriangleCount: > 0 };
 
-    /// <summary>The volume the triangles enclose as they are wound, before any are turned round: negative for a mesh facing in.</summary>
-    internal double WrittenVolume => MeshMeasures.Of(_positions, _corners, Dimension.Volume).Mass;
 
     /// <summary>Whether a shape holds a mesh-only face anywhere (a face of triangles with no surface).</summary>
     internal static bool HasMeshOnlyFace(in Shape shape)
@@ -907,72 +1029,12 @@ public sealed record MeshParts
         var rest = new List<Shape>();
         var mixed = new List<Shape>();
         Walk(shape);
+        // Every mesh face in one mesh of units (decision 3809): its shells are nested by its analysis, whether they came as
+        // one face, several, glTF primitives or a mix
         var meshes = new List<TriangleMesh>();
-        var open = new List<Face>();
-        var closed = new List<(Face Face, TriangleMesh Mesh)>();
-        foreach (Face face in faces)
+        if (faces.Count > 0 && TriangleMesh.Gathered(faces) is { } all)
         {
-            if (TriangleMesh.Gathered([face]) is { } alone && alone.ClosesAlone)
-            {
-                closed.Add((face, alone));
-            }
-            else
-            {
-                open.Add(face);
-            }
-        }
-
-        // A closed face facing in (a negative volume as written) is a cavity, of whatever its box meets: it is gathered
-        // with every closed face whose box meets or touches its own, so the crossing, manifold and nesting checks of one
-        // mesh decide (a cavity inside is a cavity; one poking out crosses; one touching at a point is non-manifold). A
-        // closed face facing out is always a solid of its own, so separate outward meshes are separate solids, as solids in
-        // a compound are, however they lie. A lone inward face whose box meets no other's is turned round with its warning
-        // (decision 3808)
-        var group = new int[closed.Count];
-        for (int i = 0; i < group.Length; i++)
-        {
-            group[i] = i;
-        }
-
-        int Root(int i)
-        {
-            while (group[i] != i)
-            {
-                i = group[i] = group[group[i]];
-            }
-
-            return i;
-        }
-
-        for (int i = 0; i < closed.Count; i++)
-        {
-            if (!(closed[i].Mesh.WrittenVolume < 0))
-            {
-                continue;
-            }
-
-            for (int j = 0; j < closed.Count; j++)
-            {
-                if (i != j && Meet(closed[i].Mesh.Bounds, closed[j].Mesh.Bounds))
-                {
-                    int ri = Root(i), rj = Root(j);
-                    group[Math.Max(ri, rj)] = Math.Min(ri, rj);
-                }
-            }
-        }
-
-        static bool Meet(BoundingBox a, BoundingBox b) =>
-            a.Min.X <= b.Max.X && b.Min.X <= a.Max.X && a.Min.Y <= b.Max.Y && b.Min.Y <= a.Max.Y && a.Min.Z <= b.Max.Z && b.Min.Z <= a.Max.Z;
-
-        foreach (var members in Enumerable.Range(0, closed.Count).GroupBy(Root).OrderBy(g => g.Key))
-        {
-            var list = members.ToList();
-            meshes.Add(list.Count == 1 ? closed[list[0]].Mesh : TriangleMesh.Gathered([.. list.Select(k => closed[k].Face)])!);
-        }
-
-        if (open.Count > 0 && TriangleMesh.Gathered(open) is { } gathered)
-        {
-            meshes.Add(gathered);
+            meshes.Add(all);
         }
 
         return new MeshParts

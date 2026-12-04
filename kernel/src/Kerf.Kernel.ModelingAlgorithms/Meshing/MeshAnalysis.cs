@@ -50,11 +50,19 @@ internal sealed class MeshAnalysis
         Twin = twin;
     }
 
-    public static MeshAnalysis Of(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners, CancellationToken cancellationToken = default)
+    public static MeshAnalysis Of(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners, CancellationToken cancellationToken = default) =>
+        Of(positions, corners, [0], cancellationToken);
+
+    /// <summary>
+    /// The analysis of triangles that come in units (decision 3809): each a face of its own, or the faces open alone
+    /// gathered, starting at the triangles <paramref name="unitStarts"/>. Points are one where their numbers are equal within
+    /// a unit, never across units, so separate faces share nothing however they lie.
+    /// </summary>
+    public static MeshAnalysis Of(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners, ReadOnlySpan<int> unitStarts, CancellationToken cancellationToken = default)
     {
         var errors = new List<Diagnostic>();
         var warnings = new List<Diagnostic>();
-        (double[] points, int[] tri, int[] origin) = Weld(positions, corners);
+        (double[] points, int[] tri, int[] origin) = Weld(positions, corners, unitStarts);
         int n = tri.Length / 3;
 
         // A point that isn't finite, or is past what any file holds (a face placed at a huge scale), is refused before
@@ -136,20 +144,9 @@ internal sealed class MeshAnalysis
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        // Crossings don't depend on which way the triangles face
-        int crossings = MeshCrossings.Count(points, tri, CrossingCap, out var firstPair, cancellationToken);
-        if (crossings > 0)
-        {
-            string count = crossings >= CrossingCap ? $"At least {CrossingCap} pairs" : crossings == 1 ? "A pair" : $"{crossings} pairs";
-            return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.SelfIntersecting, Invariant(
-                        $"The mesh crosses or touches itself: {count} of triangles meet where they share no edge, among them triangles {firstPair.A + 1} and {firstPair.B + 1}, so they don't bound one solid."))
-                    .WithValue("count", crossings).WithValue("triangle", firstPair.A + 1).WithValue("other", firstPair.B + 1)], warnings, [], [], []);
-        }
-
-        // Each piece's volume as wound so far, its depth among the others (a piece inside one is a cavity, inside two a
-        // solid in a cavity), and so which way it must face: out at an even depth, in at an odd one
+        // The shells (decision 3809): each piece, its volume as wound consistently, about a point of its own so a piece
+        // far from the origin isn't measured as a difference of large numbers
         int[] wound = Apply(tri, flip);
-        // About a point of each piece, so a piece far from the origin isn't measured as a difference of large numbers
         double[] volume = new double[pieces];
         int[] about = new int[pieces];
         Array.Fill(about, -1);
@@ -163,11 +160,8 @@ internal sealed class MeshAnalysis
             volume[piece[t]] += SignedVolume(points, wound, t, about[piece[t]]);
         }
 
-        int[] parent = Nesting(points, wound, piece, pieces, volume);
-
-        // Which way each piece faces as written: its volume's sign wound as most of its triangles are. A piece facing
-        // the way its container faces (a box inside a box, both out) could be a cavity or a second solid overlapping
-        // the first; nothing in the triangles says which, so it is refused, never guessed
+        // Which way each shell faces as written: its volume's sign wound as most of its triangles are; half each way can't
+        // be read
         var majorityTurned = new int[pieces];
         var pieceSize = new int[pieces];
         for (int t = 0; t < n; t++)
@@ -180,43 +174,115 @@ internal sealed class MeshAnalysis
         var tied = new bool[pieces];
         for (int k = 0; k < pieces; k++)
         {
-            bool mostTurned = 2 * majorityTurned[k] > pieceSize[k];
             tied[k] = 2 * majorityTurned[k] == pieceSize[k];
-            facesOut[k] = (volume[k] > 0) != mostTurned;
+            facesOut[k] = (volume[k] > 0) != (2 * majorityTurned[k] > pieceSize[k]);
+        }
+
+        (List<int>[] members, double[] box) = Shells(points, wound, piece, pieces);
+        for (int k = 0; k < pieces; k++)
+        {
+            // A shell whose facing can't be read can't be told a cavity from a solid where it meets another
+            if (!tied[k])
+            {
+                continue;
+            }
+
+            for (int q = 0; q < pieces; q++)
+            {
+                if (q != k && Meet(box, k, q))
+                {
+                    return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.Nested, Invariant(
+                                $"Which way the shell holding triangle {members[k][0] + 1} faces can't be decided (half its triangles face each way), and it meets the shell holding triangle {members[q][0] + 1}: whether it is a cavity of it or a solid beside it can't be either. Wind a cavity's triangles to face into it."))
+                            .WithValue("triangle", members[k][0] + 1).WithValue("other", members[q][0] + 1)], warnings, [], [], []);
+                }
+            }
+
+            facesOut[k] = true;
+        }
+
+        // Crossing: every shell against itself, and every pair of shells where one faces in (a cavity must lie clear of
+        // everything it might be a cavity of); two outward shells are separate solids, which a Boolean, not this, decides
+        // between, so they aren't checked against each other (the coordinator's ruling, 4 December 2026)
+        int crossings = MeshCrossings.Count(points, tri, CrossingCap, out var firstPair, cancellationToken,
+                                            (a, b) => piece[a] == piece[b] || !facesOut[piece[a]] || !facesOut[piece[b]]);
+        if (crossings > 0)
+        {
+            string count = crossings >= CrossingCap ? $"At least {CrossingCap} pairs" : crossings == 1 ? "A pair" : $"{crossings} pairs";
+            int pa = piece[firstPair.A], pb = piece[firstPair.B];
+            string where = pa == pb
+                ? $"a shell crosses or touches itself, among them triangles {firstPair.A + 1} and {firstPair.B + 1}"
+                : $"the shell holding triangle {members[pa][0] + 1} and the shell holding triangle {members[pb][0] + 1} cross or touch, among them triangles {firstPair.A + 1} and {firstPair.B + 1}";
+            return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.SelfIntersecting, Invariant(
+                        $"{count} of triangles meet where they share no edge: {where}, so they don't bound one solid."))
+                    .WithValue("count", crossings).WithValue("triangle", firstPair.A + 1).WithValue("other", firstPair.B + 1)], warnings, [], [], []);
+        }
+
+        // Nesting: an inward shell crosses nothing, so it is wholly inside or wholly outside each outward one, and one of its
+        // points' winding number says which, never on the surface. It is the cavity of the smallest outward shell holding
+        // it; inside none, it is a lone piece inside out, turned round. Each outward shell is a solid of its own (one in a
+        // cavity among them)
+        int[] parent = new int[pieces];
+        Array.Fill(parent, -1);
+        for (int k = 0; k < pieces; k++)
+        {
+            if (facesOut[k])
+            {
+                continue;
+            }
+
+            int v = wound[3 * members[k][0]];
+            double x = points[3 * v], y = points[3 * v + 1], z = points[3 * v + 2];
+            for (int q = 0; q < pieces; q++)
+            {
+                if (q == k || !facesOut[q] || x < box[6 * q] || y < box[6 * q + 1] || z < box[6 * q + 2] || x > box[6 * q + 3] || y > box[6 * q + 4] || z > box[6 * q + 5])
+                {
+                    continue;
+                }
+
+                if (Winding(points, wound, members[q], x, y, z) != 0 && (parent[k] < 0 || Math.Abs(volume[q]) < Math.Abs(volume[parent[k]])))
+                {
+                    parent[k] = q;
+                }
+            }
+        }
+
+        // A lone inward shell holding outward ones is a whole written inside out (its outside facing in, its cavities out):
+        // it is the solid, and the outward shells inside it its cavities, each turned round
+        var cavity = new bool[pieces];
+        for (int k = 0; k < pieces; k++)
+        {
+            cavity[k] = !facesOut[k] && parent[k] >= 0;
         }
 
         for (int k = 0; k < pieces; k++)
         {
-            // Half a piece's triangles each way: which way it faces can't be read from it, so neither can whether it is a
-            // cavity or a solid inside the other
-            if (parent[k] >= 0 && (tied[k] || tied[parent[k]]))
+            if (facesOut[k] || parent[k] >= 0)
             {
-                int inner = FirstOf(piece, k), outer = FirstOf(piece, parent[k]);
-                int undecided = tied[k] ? inner : outer;
-                return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.Nested, Invariant(
-                            $"A piece of the mesh (holding triangle {inner + 1}) lies inside another (holding triangle {outer + 1}), and which way the piece holding triangle {undecided + 1} faces can't be decided: half its triangles face each way. So whether the inner one is a cavity or a second solid can't be either. Wind a cavity's triangles to face into it."))
-                        .WithValue("triangle", inner + 1).WithValue("other", outer + 1)], warnings, [], [], []);
+                continue;
             }
 
-            if (parent[k] >= 0 && facesOut[k] == facesOut[parent[k]])
+            for (int q = 0; q < pieces; q++)
             {
-                int inner = FirstOf(piece, k), outer = FirstOf(piece, parent[k]);
-                return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.Nested, Invariant(
-                            $"A piece of the mesh (holding triangle {inner + 1}) lies inside another (holding triangle {outer + 1}) and faces the same way, {(facesOut[k] ? "out" : "in")}: it could be a cavity or a second solid inside the first, and the triangles don't say which. Wind a cavity's triangles to face into it."))
-                        .WithValue("triangle", inner + 1).WithValue("other", outer + 1)], warnings, [], [], []);
+                if (q == k || !facesOut[q] || parent[q] >= 0)
+                {
+                    continue;
+                }
+
+                int v = wound[3 * members[q][0]];
+                double x = points[3 * v], y = points[3 * v + 1], z = points[3 * v + 2];
+                if (x >= box[6 * k] && y >= box[6 * k + 1] && z >= box[6 * k + 2] && x <= box[6 * k + 3] && y <= box[6 * k + 4] && z <= box[6 * k + 5]
+                    && Winding(points, wound, members[k], x, y, z) != 0)
+                {
+                    parent[q] = k;
+                    cavity[q] = true;
+                }
             }
         }
 
         var turnedPiece = new bool[pieces];
         for (int k = 0; k < pieces; k++)
         {
-            int depth = 0;
-            for (int up = parent[k]; up >= 0; up = parent[up])
-            {
-                depth++;
-            }
-
-            turnedPiece[k] = (volume[k] < 0) == (depth % 2 == 0);
+            turnedPiece[k] = (volume[k] < 0) != cavity[k];
         }
 
         // Each triangle turned from the input's winding where its place in its piece and its piece's way say so
@@ -301,24 +367,37 @@ internal sealed class MeshAnalysis
         return open == 0 && crowded == 0;
     }
 
-    private static (double[] Points, int[] Triangles, int[] Origin) Weld(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)
+    private static (double[] Points, int[] Triangles, int[] Origin) Weld(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners) =>
+        Weld(positions, corners, [0]);
+
+    // Welded within each unit (its triangles from its start to the next's), never across: the map is stamped with the unit
+    private static (double[] Points, int[] Triangles, int[] Origin) Weld(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners, ReadOnlySpan<int> unitStarts)
     {
         var map = new int[positions.Length / 3];
-        Array.Fill(map, -1);
+        var stamp = new int[positions.Length / 3];
+        Array.Fill(stamp, -1);
         var places = new Dictionary<(double, double, double), int>();
         var points = new List<double>();
         var origin = new List<int>();
         var tri = new int[corners.Length];
+        int unit = -1;
         for (int i = 0; i < corners.Length; i++)
         {
-            int c = corners[i];
-            if (map[c] < 0)
+            if (unit + 1 < unitStarts.Length && i == 3 * unitStarts[unit + 1])
             {
+                unit++;
+                places.Clear();
+            }
+
+            int c = corners[i];
+            if (stamp[c] != unit)
+            {
+                stamp[c] = unit;
                 // Adding 0.0 makes −0 into 0, so the two are one place
                 var key = (positions[3 * c] + 0.0, positions[3 * c + 1] + 0.0, positions[3 * c + 2] + 0.0);
                 if (!places.TryGetValue(key, out int id))
                 {
-                    id = places.Count;
+                    id = points.Count / 3;
                     places[key] = id;
                     points.Add(key.Item1);
                     points.Add(key.Item2);
@@ -549,20 +628,9 @@ internal sealed class MeshAnalysis
         return ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
     }
 
-    /// <summary>
-    /// Each piece's container, the innermost other piece it lies in (−1 for none), by the winding number of each piece
-    /// whose box holds a point of it. The pieces don't cross (checked before), so a point of one is inside or outside
-    /// another, never on it.
-    /// </summary>
-    private static int[] Nesting(double[] p, int[] tri, int[] piece, int pieces, double[] volume)
+    /// <summary>Each shell's triangles, in order, and its box (least x, y, z, then greatest).</summary>
+    private static (List<int>[] Members, double[] Box) Shells(double[] p, int[] tri, int[] piece, int pieces)
     {
-        var parent = new int[pieces];
-        Array.Fill(parent, -1);
-        if (pieces < 2)
-        {
-            return parent;
-        }
-
         var members = new List<int>[pieces];
         var box = new double[6 * pieces];
         for (int k = 0; k < pieces; k++)
@@ -587,42 +655,13 @@ internal sealed class MeshAnalysis
             }
         }
 
-        var containers = new List<int>[pieces];
-        for (int k = 0; k < pieces; k++)
-        {
-            containers[k] = [];
-            int v = tri[3 * members[k][0]];
-            double x = p[3 * v], y = p[3 * v + 1], z = p[3 * v + 2];
-            for (int q = 0; q < pieces; q++)
-            {
-                if (q == k || x < box[6 * q] || y < box[6 * q + 1] || z < box[6 * q + 2] || x > box[6 * q + 3] || y > box[6 * q + 4] || z > box[6 * q + 5])
-                {
-                    continue;
-                }
-
-                if (Winding(p, tri, members[q], x, y, z) != 0)
-                {
-                    containers[k].Add(q);
-                }
-            }
-        }
-
-        for (int k = 0; k < pieces; k++)
-        {
-            int best = -1;
-            foreach (int q in containers[k])
-            {
-                if (best < 0 || containers[q].Count > containers[best].Count)
-                {
-                    best = q;
-                }
-            }
-
-            parent[k] = best;
-        }
-
-        return parent;
+        return (members, box);
     }
+
+    // Whether two shells' boxes meet, touching included
+    private static bool Meet(double[] box, int a, int b) =>
+        box[6 * a] <= box[6 * b + 3] && box[6 * b] <= box[6 * a + 3] && box[6 * a + 1] <= box[6 * b + 4] && box[6 * b + 1] <= box[6 * a + 4]
+        && box[6 * a + 2] <= box[6 * b + 5] && box[6 * b + 2] <= box[6 * a + 5];
 
     /// <summary>
     /// How many times the closed piece <paramref name="triangles"/> winds round the point, by the solid angles its
@@ -649,5 +688,4 @@ internal sealed class MeshAnalysis
     private static readonly DiagnosticCode NotFinite = new("exchange.not-finite");
     private static readonly DiagnosticCode OutOfRange = new("exchange.out-of-range");
 
-    private static int FirstOf(int[] piece, int k) => Array.IndexOf(piece, k);
 }

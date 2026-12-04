@@ -363,7 +363,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `mesh.non-orientable` | the same | The triangles can't all face one way (a surface with one side); with the `triangle` met |
 | `mesh.degenerate` | the same | A triangle has no area (decided exactly), or one narrower than 1e-7 would be a face of its own, or an edge is shorter than 1e-7; with `count` and the first `triangle` |
 | `mesh.self-intersecting` | the same | Triangles cross or touch where they share no edge, decided exactly, every time; with `count` (up to 1,000) and the first pair, `triangle` and `other` (decision 3803) |
-| `mesh.nested` | the same | A closed piece lies inside another facing the same way, so it could be a cavity or a second solid; with a `triangle` of the inner piece and of the `other` (decision 3802) |
+| `mesh.nested` | the same | A shell whose facing can't be read (half its triangles each way) meets another shell, so whether it is a cavity of it or a solid beside it can't be told; with a `triangle` of each (decision 3809) |
 | `mesh.mixed` | the shapes' measures, boxes and Booleans (`MeshParts`) | A shell or solid holds faces of triangles with no surface beside faces with surfaces, so neither can be taken apart and measured or cut (decision 3806) |
 | `mesh.limit-exceeded` | `TriangleMesh.ToSolid` | The solid would take more memory than `MeshSolidOptions.MemoryLimit` (a gibibyte by default, about 500,000 faces), by an estimate after merging; with `faces`, `estimate` and `limit` in bytes (decision 3804) |
 | `mesh.flipped` | `TriangleMesh.ToSolid`, `Measure` (warning) | Triangles wound against their neighbours were turned round to face out as the rest do; with `count` and the first `triangle` |
