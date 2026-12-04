@@ -11,7 +11,8 @@ using Kerf.Modeling;
 /// December 2026). A record works out what it needs to answer <c>Select.Last</c> and <c>Select.New</c> when first asked,
 /// so the first questions, asked together, are the ones that race: each round here asks them of a record that hasn't
 /// answered yet, on several threads released together. <c>KERF_STRESS_THREADS</c> sets the threads (by default the
-/// processors, from 2 to 4) and <c>KERF_RACE_ROUNDS</c> the rounds.
+/// processors, from 2 to 4) and <c>KERF_RACE_ROUNDS</c> the rounds: 4,000 by default, which threw before the fix but not
+/// every time; 40,000 (<c>KERF_RACE_ROUNDS=40000</c>) threw in every run. The reflection guard below is the certain gate.
 /// </summary>
 public class ConcurrentQueriesTests
 {
@@ -19,7 +20,7 @@ public class ConcurrentQueriesTests
         int.TryParse(Environment.GetEnvironmentVariable("KERF_STRESS_THREADS"), out int n) && n > 1 ? n : Math.Clamp(Environment.ProcessorCount, 2, 4);
 
     private static int Rounds =>
-        int.TryParse(Environment.GetEnvironmentVariable("KERF_RACE_ROUNDS"), out int n) && n > 0 ? n : 40000;
+        int.TryParse(Environment.GetEnvironmentVariable("KERF_RACE_ROUNDS"), out int n) && n > 0 ? n : 4000;
 
     // A box with a cylinder through it: of the fused faces, some are the box's, some the cylinder's, some rebuilt
     private static readonly Part Fused = new Box(10, 10, 10) + new Pos(5, 0, 0) * new Cylinder(2, 20);
@@ -54,7 +55,9 @@ public class ConcurrentQueriesTests
             }
         })).ToList();
         workers.ForEach(t => t.Start());
-        workers.ForEach(t => t.Join());
+        // A worker that never ends is a hang, said, not waited on for ever
+        foreach (var worker in workers)
+            Assert.True(worker.Join(TimeSpan.FromMinutes(5)), "A racing thread didn't finish within five minutes.");
         return [.. wrong];
     }
 
@@ -90,47 +93,54 @@ public class ConcurrentQueriesTests
     }
 
     /// <summary>
-    /// The fields of Kerf.Modeling's types that could be written after their object is made and that a reader could see
-    /// half written: a value of more than one field (a nullable value, a pair) is written a field at a time, so a cache of
-    /// one on an object read from several threads races, as <c>ModelHistory</c>'s traces did. A cache filled when first
-    /// read is one object, published by one reference write. Each accepted here, a field or a whole type, is written only
-    /// before its object is shared, or belongs to work one thread does, as its reason says.
+    /// The fields of Kerf.Modeling's types, instance and static, that aren't readonly and hold a value of more than one
+    /// field (a nullable value, a tuple, a struct): such a value is written a field at a time, so a reader on another thread
+    /// can see it half written, as <c>ModelHistory</c>'s traces were. A cache filled when first read is one object, published
+    /// by one reference write. Each accepted here is written only before its object is shared, or belongs to work one
+    /// thread does, as its reason says.
     /// </summary>
-    private static readonly Dictionary<string, string> WrittenBeforeShared = new()
-    {
-        ["Kerf.Modeling.ModelShape._shape"] = "Set as the object is made, or on a copy (MemberwiseClone) before the copy is returned.",
-        ["Kerf.Modeling.ModelShape._historyAt"] = "Set as the object is made, or on a copy (MemberwiseClone) before the copy is returned.",
-        ["Kerf.Modeling.ModelShape.<Color>k__BackingField"] = "Set as the object is made, or on a copy (MemberwiseClone) before the copy is returned.",
-        ["Kerf.Modeling.ModelingException.<Invalid>k__BackingField"] = "Set on a new exception as it is made, before it is thrown or returned.",
-        ["Kerf.Modeling.ModelingException.<Cause>k__BackingField"] = "Set on a new exception as it is made, before it is thrown or returned.",
-        ["Kerf.Modeling.FullRoundCircle+Side"] = "A side of one full round's circle as it is worked out, on the thread making the round.",
-        ["Kerf.Modeling.Lineage+Entries._starts"] = "Set by the initialiser of the entries being made, before they are shared.",
-        ["Kerf.Modeling.TaperOutline+Side"] = "A side of one taper's outline as it is worked out, on the thread making the taper.",
-        ["Kerf.Modeling.TaperOutline+Corner"] = "A corner of one taper's outline as it is worked out, on the thread making the taper.",
-    };
+    /// <remarks>
+    /// What this doesn't see: a field whose type is a generic parameter (its value's shape isn't known until used), a
+    /// struct of one field wrapping a multi-field value, an array's elements, and a collection filled lazily (a
+    /// <c>Dictionary</c> or <c>List</c> added to when first read). Those were looked for by reading the code (decision 32801).
+    /// </remarks>
+    private static readonly Dictionary<string, string> WrittenBeforeShared = Accept(
+        ("Set as the object is made, or on a copy (MemberwiseClone) before the copy is returned.",
+            ["Kerf.Modeling.ModelShape._shape", "Kerf.Modeling.ModelShape._historyAt", "Kerf.Modeling.ModelShape.<Color>k__BackingField"]),
+        ("Set on a new exception as it is made, before it is thrown or returned.",
+            ["Kerf.Modeling.ModelingException.<Invalid>k__BackingField", "Kerf.Modeling.ModelingException.<Cause>k__BackingField"]),
+        ("A side of one full round's circle as it is worked out, on the thread making the round.",
+            ["Kerf.Modeling.FullRoundCircle+Side.<frame>P"]),
+        ("A side or corner of one taper's outline as it is worked out, on the thread making the taper.",
+            [.. new[] { "Edge", "Start", "Along", "Circle", "Centre", "X", "Y", "Near", "Far", "Face", "RoundOf", "RoundFrame" }
+                    .Select(f => "Kerf.Modeling.TaperOutline+Side." + f),
+             .. new[] { "Edge", "NearVertex", "FarVertex" }.Select(f => "Kerf.Modeling.TaperOutline+Corner." + f)]));
 
-    private static bool WrittenInParts(Type type) =>
+    private static Dictionary<string, string> Accept(params (string Why, string[] Fields)[] groups) =>
+        groups.SelectMany(g => g.Fields.Select(f => (Field: f, g.Why))).ToDictionary(p => p.Field, p => p.Why);
+
+    private static bool MultiField(Type type) =>
         type.IsValueType && !type.IsPrimitive && !type.IsEnum
         && (Nullable.GetUnderlyingType(type) is not null
             || type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Length > 1);
 
     [Fact]
-    public void No_field_is_written_in_parts_after_its_object_is_made_but_those_accepted()
+    public void No_field_holding_a_multi_field_value_is_writable_after_its_object_is_made_but_those_accepted()
     {
-        const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.DeclaredOnly;
         // A property's own field counts (a private setter can be called late); a lambda's or iterator's class doesn't, as
         // it is the work of one call
         var found = (from type in typeof(Part).Assembly.GetTypes()
                      where !type.IsDefined(typeof(CompilerGeneratedAttribute), false) && !type.Name.Contains('<')
                      from field in type.GetFields(Fields)
-                     where !field.IsInitOnly && WrittenInParts(field.FieldType)
-                     select (Type: type.FullName!, Field: $"{type.FullName}.{field.Name}")).ToList();
-        bool Accepted((string Type, string Field) f) => WrittenBeforeShared.ContainsKey(f.Field) || WrittenBeforeShared.ContainsKey(f.Type);
-        string[] unexpected = [.. found.Where(f => !Accepted(f)).Select(f => f.Field)];
+                     where !field.IsInitOnly && !field.IsLiteral && MultiField(field.FieldType)
+                     select $"{type.FullName}.{field.Name}").ToList();
+        string[] unexpected = [.. found.Where(f => !WrittenBeforeShared.ContainsKey(f))];
         Assert.True(unexpected.Length == 0,
                     "A field a reader could see half written: make it readonly, or one object published by one reference write, "
                     + "or accept it here with why no thread reads it while it is written:\n" + string.Join('\n', unexpected));
-        string[] stale = [.. WrittenBeforeShared.Keys.Where(k => !found.Any(f => f.Field == k || f.Type == k))];
+        string[] stale = [.. WrittenBeforeShared.Keys.Where(k => !found.Contains(k))];
         Assert.True(stale.Length == 0, "No longer found, so no longer accepted: " + string.Join(", ", stale));
     }
 }

@@ -461,10 +461,16 @@ public sealed class ModelHistory
         new(_wrapped, before, brought);   // the kernel's history is immutable, so it is shared
 
     // Two threads that both work it out make equal traces, and whichever is kept answers the same
-    private Traced Traces =>
-        Volatile.Read(ref _traces)
-        ?? Interlocked.CompareExchange(ref _traces, new Traced(new ShapeTrace(this, Before), new ShapeTrace(this, Brought)), null)
-        ?? _traces!;
+    private Traced Traces
+    {
+        get
+        {
+            if (Volatile.Read(ref _traces) is { } kept)
+                return kept;
+            var made = new Traced(new ShapeTrace(this, Before), new ShapeTrace(this, Brought));
+            return Interlocked.CompareExchange(ref _traces, made, null) ?? made;
+        }
+    }
 
     /// <summary>
     /// Did the operation bring this sub-shape of the result in, or create it? A sub-shape that descends from
