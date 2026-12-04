@@ -233,6 +233,207 @@ internal static class OffsetLimits
         return null;
     }
 
+    // Where a mitre's reach can't be worked out from the faces' normals (four faces or more at a vertex, or three whose
+    // normals don't fix a point), the reach a mitre is allowed: an apex of half-angle 0.06 degrees, as an offset's (decision 1918)
+    private const double MitreFallback = 1000;
+
+    // Points along an edge between two faces at which their angle is read
+    private const int EdgeSamples = 9;
+
+    // Below this the cosine of half a mitre's angle, or the determinant of a corner's normals, doesn't fix the mitre's point
+    // well (a millionth: a mitre a million times the thickness); the fallback stands for it, so no allowance passes a thousand
+    // times the thickness unless the geometry proves it
+    private const double WellFixed = 1e-6;
+
+    /// <summary>
+    /// How far a thickening of <paramref name="input"/> (a face or shell) by <paramref name="thickness"/> can reach from it,
+    /// from its own geometry (decision 6801): the thickness with round joins, which stay within it; with mitred joins the
+    /// thickness times the largest of 1, 1 / sin(α) for each cone whose apex a face comes to (α its half-angle: the offset
+    /// cone's own tip), 1 / cos(φ / 2) along each edge between two faces whose normals are φ apart (the mitre of two faces,
+    /// read at points along the edge), and, at a vertex three faces meet at, the distance of the point the three offsets share,
+    /// per unit of thickness (the mitre of two where two of them are the same). Where four faces or more meet at a vertex, or
+    /// a mitre's point isn't well fixed (two faces folded nearly flat back, three normals nearly coplanar), a thousand is
+    /// allowed, as for an offset (<see cref="MitreFallback"/>), so nothing passes that unless the geometry proves it.
+    /// </summary>
+    internal static double ThickeningReach(Shape input, double thickness, JoinKind join)
+    {
+        double t = Math.Abs(thickness);
+        if (join == JoinKind.Arc)
+        {
+            return t;
+        }
+        double factor = 1;
+        var faces = input.AllFaces();
+        foreach (var (_, cone) in Apexes(input))
+        {
+            factor = Math.Max(factor, 1 / Math.Sin(Math.Abs(cone.SemiAngle)));
+        }
+        // Each edge with the faces either side of it, and each vertex with the faces it's on
+        var edgeFaces = new Dictionary<Shape, List<Face>>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+        var vertexFaces = new Dictionary<Shape, List<Face>>(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+        foreach (Face face in faces)
+        {
+            foreach (Edge edge in face.AllEdges())
+            {
+                Add(edgeFaces, edge, face);
+            }
+            foreach (Vertex vertex in face.AllVertices())
+            {
+                Add(vertexFaces, vertex, face);
+            }
+        }
+        foreach (var (shape, beside) in edgeFaces)
+        {
+            Edge edge = (Edge)shape;
+            if (beside.Count != 2 || Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            Curve2D? one = Tool.CurveOnSurface(edge, beside[0], out double first, out double last);
+            Curve2D? two = Tool.CurveOnSurface(edge, beside[1], out _, out _);
+            if (one is null || two is null)
+            {
+                factor = Math.Max(factor, MitreFallback);
+                continue;
+            }
+            for (int k = 0; k < EdgeSamples; k++)
+            {
+                double at = first + (last - first) * k / (EdgeSamples - 1);
+                if (Normal(beside[0], one.Value(at)) is not { } n1 || Normal(beside[1], two.Value(at)) is not { } n2)
+                {
+                    continue;
+                }
+                // Two planes offset by t meet t / cos(φ/2) from where they met, φ the angle between their normals
+                double cosHalf = Math.Sqrt(Math.Max(0, (1 + n1.Dot(n2)) / 2));
+                // Where the faces fold back on each other so far that the mitre isn't well fixed, the fallback stands for it
+                factor = Math.Max(factor, cosHalf > WellFixed ? 1 / cosHalf : MitreFallback);
+            }
+        }
+        foreach (var (shape, on) in vertexFaces)
+        {
+            if (on.Count < 3)
+            {
+                continue;
+            }
+            Vertex vertex = (Vertex)shape;
+            factor = Math.Max(factor, on.Count == 3 ? Corner(vertex, on) : MitreFallback);
+        }
+        return t * factor;
+
+        static void Add(Dictionary<Shape, List<Face>> map, Shape key, Face face)
+        {
+            if (!map.TryGetValue(key, out List<Face>? list))
+            {
+                map[key] = list = [];
+            }
+            if (!list.Any(f => f.IsSame(face)))
+            {
+                list.Add(face);
+            }
+        }
+    }
+
+    // The distance, per unit of thickness, from a vertex to the point the offsets of the three faces it's on share: d with
+    // n_i · d = 1 for each face's normal there. Where two of the normals are the same (a face running on tangent into another
+    // at the end of their edge, as a fillet's does), the three offsets meet as the two planes do, at the mitre of two; where
+    // all three are, at the thickness. A vertex where a normal is undefined (a cone's apex), or whose normals don't fix a
+    // point well, gets the fallback
+    private static double Corner(Vertex vertex, List<Face> faces)
+    {
+        var n = new List<Vector3D>(3);
+        for (int i = 0; i < 3; i++)
+        {
+            if (Normal(faces[i], Tool.Parameters(vertex, faces[i])) is not { } normal)
+            {
+                return MitreFallback;
+            }
+            // The same normal twice adds no plane
+            if (!n.Any(m => m.Dot(normal) > 1 - Tolerances.Angular))
+            {
+                n.Add(normal);
+            }
+        }
+        if (n.Count == 1)
+        {
+            return 1;
+        }
+        if (n.Count == 2)
+        {
+            double cosHalf = Math.Sqrt(Math.Max(0, (1 + n[0].Dot(n[1])) / 2));
+            return cosHalf > WellFixed ? 1 / cosHalf : MitreFallback;
+        }
+        double det = n[0].Dot(n[1].Crossed(n[2]));
+        if (Math.Abs(det) < WellFixed)
+        {
+            return MitreFallback;
+        }
+        // Cramer's rule, the right-hand side all ones
+        Vector3D d = (n[1].Crossed(n[2]) + n[2].Crossed(n[0]) + n[0].Crossed(n[1])) / det;
+        return d.Magnitude;
+    }
+
+    // The face's outward normal (its orientation's) at a point of its parameters, unit length, or null where it is undefined
+    private static Vector3D? Normal(Face face, Point2D uv)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        surface.D1(uv.X, uv.Y, out _, out Vector3D du, out Vector3D dv);
+        Vector3D normal = du.Crossed(dv);
+        double length = normal.Magnitude;
+        if (length < 1e-12)
+        {
+            return null;
+        }
+        return normal * ((face.Orientation == Orientation.Reversed ? -1 : 1) / length);
+    }
+
+    /// <summary>The faces of <paramref name="shape"/> that are part of a cone and come to its apex (a vertex of the face
+    /// within its tolerance of it), each with its cone, placed.</summary>
+    internal static IEnumerable<(Face Face, Cone3D Cone)> Apexes(Shape shape)
+    {
+        foreach (Face face in shape.AllFaces())
+        {
+            var surface = new FaceSurfaceAdaptor(face);
+            if (surface.GetType() != SurfaceKind.Cone)
+            {
+                continue;
+            }
+            Cone3D cone = surface.Cone();
+            Point3D apex = cone.Apex;
+            if (face.AllVertices().Any(v => v.Point.DistanceTo(apex) <= Math.Max(Tolerances.Confusion, Tool.Tolerance(v))))
+            {
+                yield return (face, cone);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The face of <paramref name="input"/> coming to a cone's apex that a thickening reaching past the input's box grown by
+    /// <paramref name="reach"/> passed it at, with the apex, or null if none did: the one whose axis lies most along the way
+    /// <paramref name="result"/>'s box goes past (a pointed cone's offset left open runs on along its axis); null where it
+    /// goes past along no cone's axis.
+    /// </summary>
+    internal static (Face Face, Point3D Point)? ApexPassed(Shape input, Shape result, double reach)
+    {
+        BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
+        // How far past, along each axis, either side
+        Vector3D past = new(Math.Max(0, Math.Max(resultBox.Max.X - inputBox.Max.X, inputBox.Min.X - resultBox.Min.X) - reach),
+                            Math.Max(0, Math.Max(resultBox.Max.Y - inputBox.Max.Y, inputBox.Min.Y - resultBox.Min.Y) - reach),
+                            Math.Max(0, Math.Max(resultBox.Max.Z - inputBox.Max.Z, inputBox.Min.Z - resultBox.Min.Z) - reach));
+        (Face Face, Point3D Point)? best = null;
+        double along = -1;
+        foreach (var (face, cone) in Apexes(input))
+        {
+            var axis = new Vector3D(cone.Position.Direction);
+            double how = Math.Abs(axis.X) * past.X + Math.Abs(axis.Y) * past.Y + Math.Abs(axis.Z) * past.Z;
+            if (how > along)
+            {
+                (best, along) = ((face, cone.Apex), how);
+            }
+        }
+        // Where the result goes past along no cone's axis, no cone is to blame
+        return along > 0 ? best : null;
+    }
+
     // A face a thick solid keeps as a wall, in the result as what stands for it (written into, as an edge given a pcurve): its
     // history names it modified into that, but it is the face itself, on its own surface, not its offset
     private static bool KeptAsItWas(Face image, Face face) =>
@@ -460,7 +661,7 @@ internal static class OffsetLimits
         return (axis * from.Dot(axis)) - from;
     }
 
-    private static string Number(double value) => value.ToString("G6", CultureInfo.CurrentCulture);
+    internal static string Number(double value) => value.ToString("G6", CultureInfo.CurrentCulture);
 
     private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 }

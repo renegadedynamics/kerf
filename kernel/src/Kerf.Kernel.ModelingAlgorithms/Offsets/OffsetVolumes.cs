@@ -174,6 +174,25 @@ public static class OffsetVolumes
         }
 
         double growth = Math.Abs(distance) * (distance < 0 ? 1 : join == JoinKind.Arc ? GrowthOfArc : GrowthOfMitre);
+        return Reaches(input, inputBox, result, resultBox, growth, what);
+    }
+
+    /// <summary>The error if <paramref name="result"/>, a thickening of <paramref name="input"/> (a face or shell), reaches
+    /// further from it than <paramref name="reach"/>, or null: the size check of <see cref="Check"/>, which a face or shell,
+    /// having no volume to compare, gets alone, its reach worked out from its geometry (decision 6801).</summary>
+    internal static Diagnostic? ThickeningReaches(Shape input, double reach, Shape result, string what)
+    {
+        BoundingBox inputBox = input.BoundingBox(), resultBox = result.BoundingBox();
+        if (inputBox.IsEmpty || resultBox.IsEmpty)
+        {
+            return null;
+        }
+        return Reaches(input, inputBox, result, resultBox, reach, what);
+    }
+
+    // The error if the result's box passes the input's grown by the distance's reach, refined where the loose boxes can't tell
+    private static Diagnostic? Reaches(Shape input, in BoundingBox inputBox, Shape result, in BoundingBox resultBox, double growth, string what)
+    {
         double reach = LooseBox * inputBox.Min.DistanceTo(inputBox.Max) + growth;
         if (Past(inputBox, resultBox, reach))
         {

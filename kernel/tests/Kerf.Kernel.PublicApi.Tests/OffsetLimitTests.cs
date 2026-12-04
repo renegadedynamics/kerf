@@ -132,4 +132,93 @@ public class OffsetLimitTests
         // Outwards nothing meets
         Assert.True(box.Offset(11).IsSuccess);
     }
+
+    private static Face ConeSide(Solid solid) => solid.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is ConicalSurface);
+
+    // As Kerf.Modeling thickens: mitred joins
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+
+    // A section in a half-plane through the axis, (radius, height) going round it, turned a whole turn (Pappus)
+    private static double Turned(params (double R, double Z)[] p)
+    {
+        double moment = 0;
+        for (int i = 0; i < p.Length; i++)
+        {
+            var (a, b) = (p[i], p[(i + 1) % p.Length]);
+            moment += (a.R * b.Z - b.R * a.Z) * (a.R + b.R) / 6;
+        }
+        return 2 * Math.PI * Math.Abs(moment);
+    }
+
+    [Fact]
+    public void A_pointed_cones_side_thickened_outwards_across_its_tip_builds_its_sharp_tip()
+    {
+        // Swarf's request 68 (decision 6801): OCCT left the offset cone open past its own tip, a solid reaching the whole space
+        // (a volume of 3.7e102), valid, with nothing said. Split in two along the cone, each half builds; together the offset
+        // cone carried on to its own tip, 2 / sin(α) above the apex, α = atan(1/2)
+        double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
+        double sharp = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s));
+        Assert.Equal(1671.2766299215489, sharp, 9);
+        Face side = ConeSide(Solid.Cone(10, 0, 20).Value.Shape);
+        foreach (var options in new[] { Mitred, Mitred with { Intersection = false } })
+        {
+            var thick = side.Thicken(2, options);
+            Assert.True(thick.IsSuccess, thick.Error?.Message);
+            Assert.Equal(sharp, thick.Value.Shape.IntegrateVolume(), 1e-6 * sharp);
+            Assert.Equal(20 + 2 / s, thick.Value.Shape.BoundingBox(optimal: true).Max.Z, 1e-5);
+            // The face's history is carried back from its two halves to the face
+            Assert.NotEmpty(thick.Value.History.Modified(side).Concat(thick.Value.History.Generated(side)));
+        }
+        // Its tip pointing down, the same solid upside down
+        Assert.Equal(sharp, ConeSide(Solid.Cone(0, 10, 20).Value.Shape).Thicken(2, Mitred).Value.Shape.IntegrateVolume(), 1e-6 * sharp);
+        // Round joins: the tip a sphere of radius 2 about the apex
+        double rounded = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (2 * c, 20 + 2 * s)) + 2 * Math.PI / 3 * 8 * (1 - s);
+        Assert.Equal(rounded, side.Thicken(2).Value.Shape.IntegrateVolume(), 1e-6 * rounded);
+        // Unchecked, OCCT's own
+        Assert.True(side.Thicken(2, Mitred with { CheckResult = false }).Value.Shape.IntegrateVolume() > 1e100);
+    }
+
+    [Fact]
+    public void A_cone_whose_seam_isnt_where_its_parameters_start_builds_too()
+    {
+        // Made from the surface over u0 to u0 + 2π: whole, OCCT's thickening isn't valid ("Unorientable"), and is built in halves
+        double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
+        double sharp = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s));
+        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), -Math.Atan(0.5), 10);
+        foreach (double u0 in new[] { Math.PI / 2, 1 })
+        {
+            Face face = Face.FromSurface(surface, (new Interval(u0, u0 + 2 * Math.PI), new Interval(0, Math.Sqrt(500)))).Value;
+            var thick = face.Thicken(2, Mitred);
+            Assert.True(thick.IsSuccess, thick.Error?.Message);
+            Assert.Equal(sharp, thick.Value.Shape.IntegrateVolume(), 1e-6 * sharp);
+        }
+    }
+
+    [Fact]
+    public void A_half_cones_side_builds_its_sharp_tip_however_sharp()
+    {
+        double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
+        double sharp = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s)) / 2;
+        Face half = ConeSide(Solid.Cone(10, 0, 20, Math.PI).Value.Shape);
+        Assert.Equal(sharp, half.Thicken(2, Mitred).Value.Shape.IntegrateVolume(), 1e-6 * sharp);
+        // A needle's: its tip 1 / sin(α) = 2000 above the apex, past a fixed allowance of a thousand times the thickness
+        double needle = 1 / Math.Sin(Math.Atan(0.005 / 10));
+        var thin = ConeSide(Solid.Cone(0.005, 0, 10, Math.PI).Value.Shape).Thicken(1, Mitred);
+        Assert.True(thin.IsSuccess, thin.Error?.Message);
+        Assert.Equal(10 + needle, thin.Value.Shape.BoundingBox(optimal: true).Max.Z, 1e-4);
+    }
+
+    [Fact]
+    public void A_thin_wedges_two_faces_build_their_mitre_however_long()
+    {
+        // The wedge's floor and its slope, 0.1 apart at one end and meeting at the other, sewn and thickened outwards by 0.05:
+        // their offsets meet 100 beyond the edge, at x = 200.000025, two thousand times the thickness
+        Solid wedge = Solid.Wedge(100, 0.1, 10, new WedgeOptions { TopLength = 0 }).Value.Shape;
+        var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea()).Take(2).ToList();
+        Shell shell = Kerf.Healing.HealingOperations.Sew(big.Select(f => (Shape)f)).Value.Shape.AllShells().Single();
+        var thick = shell.Thicken(0.05, Mitred);
+        Assert.True(thick.IsSuccess, thick.Error?.Message);
+        Assert.Equal(200.000025, thick.Value.Shape.BoundingBox(optimal: true).Max.X, 1e-4);
+        Assert.Equal(150.0000375, thick.Value.Shape.IntegrateVolume(), 1e-4);
+    }
 }

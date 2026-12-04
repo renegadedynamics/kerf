@@ -2656,6 +2656,7 @@ public sealed record Kerf.Offsets.Offset2DOptions : IEquatable<Offset2DOptions>
   public static Offset2DOptions Default { get; }
 public static class Kerf.Offsets.OffsetOperations
   public static DiagnosticCode Approximate { get; }
+  public static DiagnosticCode ConeApex { get; }
   public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
