@@ -284,6 +284,9 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         // An inward box touching the outer one only at the corner (10, 10, 10): gathered, and the pinched point found
         Shape cornered = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 6, 6, 6, inward: true)]);
         Assert.Equal(MeshDiagnostics.NonManifold, cornered.Measure(Dimension.Volume).Error!.Code);
+        // An inward box outside it, their boxes touching only at that corner: still met, so the pinched point is found
+        Shape outside = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 10, 10, 10, inward: true)]);
+        Assert.Equal(MeshDiagnostics.NonManifold, outside.Measure(Dimension.Volume).Error!.Code);
         // An inward box with nothing round it, beside a block: turned round, with its warning
         Shape lone = Compound.Create([Block(), BoxFace(4, 20, 0, 0, inward: true)]);
         Result<MassProperties> volume = lone.Measure(Dimension.Volume);
