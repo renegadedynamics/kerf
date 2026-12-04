@@ -510,5 +510,20 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(1000 - 8, hollow.IntegrateVolume(), 9);
         Assert.Equal(8000 + 1000 - 8, scene.IntegrateVolume(), 9);
     }
+
+    [Fact]
+    public void A_cavity_inside_two_overlapping_objects_is_the_smallests_and_said()
+    {
+        // Boxes of 10 at x 0 and x 5, separate objects overlapping, and a 2 mm cavity at (6, 4, 4) inside both
+        Shape scene = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(10, 5, 0, 0), BoxFace(2, 6, 4, 4, inward: true)]);
+        Result<MassProperties> r = scene.Measure(Dimension.Volume);
+        Assert.Equal(1992, r.Value.Mass, 9);
+        Diagnostic said = Assert.Single(r.Diagnostics, d => d.Code == MeshDiagnostics.CavityAmbiguous);
+        Assert.False(said.IsError);
+        output.WriteLine(said.Message);
+        // Inside one only, nothing said
+        Shape clear = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(10, 5, 0, 0), BoxFace(2, 1, 4, 4, inward: true)]);
+        Assert.Empty(clear.Measure(Dimension.Volume).Diagnostics);
+    }
 }
 

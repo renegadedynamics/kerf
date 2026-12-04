@@ -368,6 +368,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `mesh.limit-exceeded` | `TriangleMesh.ToSolid` | The solid would take more memory than `MeshSolidOptions.MemoryLimit` (a gibibyte by default, about 500,000 faces), by an estimate after merging; with `faces`, `estimate` and `limit` in bytes (decision 3804) |
 | `mesh.flipped` | `TriangleMesh.ToSolid`, `Measure` (warning) | Triangles wound against their neighbours were turned round to face out as the rest do; with `count` and the first `triangle` |
 | `mesh.faces-merged` | `TriangleMesh.ToSolid` (warning) | Flat triangles were merged into faces whose corners are off their planes by more than 1e-7, which the solid's tolerances there hold; with the planar `tolerance`, the `largest` tolerance given and how many `faces` (decision 3801) |
+| `mesh.cavity-ambiguous` | `TriangleMesh.ToSolid`, `Measure` (warning) | A cavity lies inside several outward solids of other objects at once, which overlap there; it is the cavity of the smallest alone; with a `triangle` of the cavity, the `other` it was given to and the `count` holding it (decision 3809) |
 | `mesh.inside-out` | `TriangleMesh.ToSolid`, `Measure` (warning) | A closed piece every triangle of which faced in (or a cavity written facing out) was turned round; with `count` (pieces) and a `triangle` of the first |
 
 ## The modelling layer

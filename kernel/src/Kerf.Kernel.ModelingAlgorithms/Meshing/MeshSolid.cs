@@ -46,6 +46,12 @@ public static class MeshDiagnostics
     /// with a <c>triangle</c> of each. A cavity's triangles face into it.</summary>
     public static DiagnosticCode Nested { get; } = new("mesh.nested");
 
+    /// <summary>A warning: a cavity lies inside several outward solids of other objects at once, which overlap there, and is
+    /// made the cavity of the smallest alone, the others staying solid round it (decision 3809): <c>mesh.cavity-ambiguous</c>,
+    /// with a <c>triangle</c> of the cavity, one of the solid it was given to as <c>other</c>, and how many hold it as
+    /// <c>count</c>.</summary>
+    public static DiagnosticCode CavityAmbiguous { get; } = new("mesh.cavity-ambiguous");
+
     /// <summary>A warning: flat triangles were merged into faces whose corners are off their planes by more than Kerf's
     /// 1e-7, so the solid's tolerances there are raised to hold them: <c>mesh.faces-merged</c>, with the planar
     /// <c>tolerance</c> used, the <c>largest</c> tolerance given and how many <c>faces</c> carry more than 1e-7.</summary>

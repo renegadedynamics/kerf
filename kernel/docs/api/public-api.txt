@@ -2557,6 +2557,7 @@ public readonly struct Kerf.Meshing.FaceMesh
   public Point3D[] GetNodes()
   public Triangle[] GetTriangles()
 public static class Kerf.Meshing.MeshDiagnostics
+  public static DiagnosticCode CavityAmbiguous { get; }
   public static DiagnosticCode Degenerate { get; }
   public static DiagnosticCode FacesMerged { get; }
   public static DiagnosticCode Flipped { get; }

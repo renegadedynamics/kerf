@@ -248,8 +248,10 @@ internal sealed class MeshAnalysis
         // inside twice (mesh.nested). A whole written inside out (its outside in, its cavities out) is turned as a whole
         int[] parent = new int[pieces];
         Array.Fill(parent, -1);
+        var otherHolders = new List<int>[pieces];
         for (int k = 0; k < pieces; k++)
         {
+            otherHolders[k] = [];
             int v = wound[3 * members[k][0]];
             double x = points[3 * v], y = points[3 * v + 1], z = points[3 * v + 2];
             for (int q = 0; q < pieces; q++)
@@ -259,7 +261,18 @@ internal sealed class MeshAnalysis
                     continue;
                 }
 
-                if ((parent[k] < 0 || Math.Abs(volume[q]) < Math.Abs(volume[parent[k]])) && Winding(points, wound, members[q], x, y, z) != 0)
+                if (Winding(points, wound, members[q], x, y, z) == 0)
+                {
+                    continue;
+                }
+
+                // An inward shell held by outward shells of other objects, which may overlap there
+                if (!facesOut[k] && facesOut[q] && unitOf[q] != unitOf[k])
+                {
+                    otherHolders[k].Add(q);
+                }
+
+                if (parent[k] < 0 || Math.Abs(volume[q]) < Math.Abs(volume[parent[k]]))
                 {
                     parent[k] = q;
                 }
@@ -274,6 +287,19 @@ internal sealed class MeshAnalysis
                 return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.Nested, Invariant(
                             $"The shell holding triangle {inner + 1} lies inside the shell holding triangle {outer + 1}, in one object, and faces the same way ({(facesOut[k] ? "out" : "in")}): the object would hold that region twice, so it is malformed. Wind a cavity's triangles to face into it, or give a second solid an object of its own."))
                         .WithValue("triangle", inner + 1).WithValue("other", outer + 1)], warnings, [], [], []);
+            }
+        }
+
+        // A cavity inside several outward objects at once (they overlap there) is the cavity of the smallest alone, which
+        // leaves the others solid where it is: what the file meant can't be told, so it is said
+        for (int k = 0; k < pieces; k++)
+        {
+            if (otherHolders[k].Count > 1)
+            {
+                string holders = string.Join(", ", otherHolders[k].Select(q => (members[q][0] + 1).ToString(CultureInfo.InvariantCulture)));
+                warnings.Add(Diagnostic.Warning(MeshDiagnostics.CavityAmbiguous, Invariant(
+                        $"The cavity holding triangle {members[k][0] + 1} lies inside {otherHolders[k].Count} solids of other objects at once (the shells holding triangles {holders}), which overlap there: it is a cavity of the smallest, the one holding triangle {members[parent[k]][0] + 1}, and the others stay solid round it."))
+                    .WithValue("triangle", members[k][0] + 1).WithValue("other", members[parent[k]][0] + 1).WithValue("count", otherHolders[k].Count));
             }
         }
 

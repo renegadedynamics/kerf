@@ -47,3 +47,5 @@
   of different objects are separate solids whose volumes sum. Each shell's parent is the smallest shell holding it; its
   facing should alternate with depth, and one facing the other way is turned round with `mesh.inside-out`. Each shell
   merges at its own planar tolerance. `MeshParts.Meshes` holds one mesh of all the shape's mesh faces.
+- New warning `mesh.cavity-ambiguous` (`MeshDiagnostics.CavityAmbiguous`): a cavity inside several outward solids of
+  other objects at once, which overlap there, made the cavity of the smallest alone (decision 3809).
