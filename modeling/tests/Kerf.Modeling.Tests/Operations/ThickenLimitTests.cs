@@ -158,4 +158,78 @@ public class ThickenLimitTests
         var inner = l.Edges().Where(e => Math.Abs(e.Center().X - 10) < 1e-6 && Math.Abs(e.Center().Y - 10) < 1e-6).ToList();
         Assert.True(Offset(Fillet(l, inner, 1).Value, 2).IsSuccess);
     }
+
+    // Swarf's request 68 (decision 6801): a cone's side thickened outwards across its tip, which Kerf.Modeling's mitred joins can't
+    // build, fails naming the apex; before, a success reaching the whole space, with a volume of 3.7e102
+    private static void AtApex(Result<Part> result, string apex)
+    {
+        Assert.False(result.IsSuccess);
+        Assert.Equal(OffsetOperations.ConeApex, result.Error!.Code);
+        Assert.Contains($"a conical face comes to a point at {apex}, its apex,", result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_pointed_cones_side_outwards_across_its_tip()
+    {
+        var side = Solid.MakeCone(10, 0, 20).Faces().Single(f => f.GeomType == GeomType.Cone);
+        AtApex(Thicken(side, 2), "(0, 0, 20)");
+        AtApex(Thicken([side], 0.1), "(0, 0, 20)");
+        // Inwards it was refused already
+        Refused(Thicken(side, -2), "comes to a point on its axis");
+        // Its tip down; and one made by turning a line that meets the axis, whose normal faces the axis, so outwards is negative
+        AtApex(Thicken(Solid.MakeCone(0, 10, 20).Faces().Single(f => f.GeomType == GeomType.Cone), 2), "(0, 0, 0)");
+        var turned = Face.Revolve(Edge.MakeLine(new Point3D(0, 0, 10), new Point3D(6, 0, 0)), 360, Axis.Z);
+        Assert.Equal(GeomType.Cone, turned.GeomType);
+        AtApex(Thicken(turned, -2), "(0, 0, 10)");
+        // The cone's shell, its faces thickened one by one
+        AtApex(Thicken(Shell.Make(Solid.MakeCone(10, 0, 20).Faces()), 2), "(0, 0, 20)");
+    }
+
+    [Fact]
+    public void Half_a_pointed_cones_side_outwards_builds_its_sharp_tip()
+    {
+        // The offset cone carried on to its own tip, 2 / sin(α) above the apex: the section (apex, rim, offset rim, offset tip)
+        // turned half a turn (Pappus)
+        double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
+        (double R, double Z)[] p = [(0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s)];
+        double moment = 0;
+        for (int i = 0; i < p.Length; i++)
+            moment += (p[i].R * p[(i + 1) % 4].Z - p[(i + 1) % 4].R * p[i].Z) * (p[i].R + p[(i + 1) % 4].R) / 6;
+        var half = Solid.MakeCone(10, 0, 20, angle: 180).Faces().Single(f => f.GeomType == GeomType.Cone);
+        var thick = Thicken(half, 2).Value;
+        Assert.Equal(Math.PI * Math.Abs(moment), thick.Volume, 6);
+        Assert.Equal(20 + 2 / s, thick.Bounds().Max.Z, 1e-5);
+    }
+
+    [Fact]
+    public void A_hemispheres_pole_and_a_turned_face_meeting_its_axis()
+    {
+        // A sphere's pole is a degenerate edge as a cone's apex is, and its offset is a sphere's: it builds both ways
+        var dome = Solid.MakeSphere(5, angle1: 0).Faces().Where(f => f.GeomType == GeomType.Sphere).ToList();
+        Assert.Equal(2.0 / 3 * Math.PI * (343 - 125), Thicken(dome, 2).Value.Volume, 6);
+        Assert.Equal(2.0 / 3 * Math.PI * (125 - 27), Thicken(dome, -2).Value.Volume, 6);
+        // A spline turned about an axis it meets: OCCT can't build its offset there, and says so
+        var bowl = Face.Revolve(Edge.MakeSpline([new Point3D(0, 0, 0), new Point3D(3, 0, 2), new Point3D(5, 0, 6), new Point3D(6, 0, 10)]), 360, Axis.Z);
+        // Away from the axis it is built and found not valid; towards it, not built
+        foreach (var t in new[] { 2, 0.5 })
+            Assert.Equal(DiagnosticCode.InvalidResult, Thicken(bowl, t).Error!.Code);
+        foreach (var t in new[] { -2, -0.5 })
+            Assert.Equal(ModelingDiagnostics.ThickenFailed, Thicken(bowl, t).Error!.Code);
+    }
+
+    [Fact]
+    public void A_rounded_tapers_corner_outwards_builds_its_sharp_tip()
+    {
+        // A round of a taper opening out at 10°: a quarter of a cone from the cap's corner, its apex's edge degenerate. Thickened
+        // outwards its offset is carried on to its own tip, 1 / sin(10°) below the corner (the section turned a quarter turn)
+        var tapered = Extrude([Face.MakeRect(20, 20)], 10, new ExtrudeOptions { Taper = -10, TaperCorners = TaperCorners.Rounded }).Value;
+        var round = tapered.Faces().First(f => f.GeomType == GeomType.Cone && f.Edges().Count == 3);
+        double a = Math.PI / 18, s = Math.Sin(a), c = Math.Cos(a), rim = 10 * Math.Tan(a);
+        (double R, double Z)[] p = [(0, 0), (0, -1 / s), (rim + c, 10 - s), (rim, 10)];
+        double moment = 0;
+        for (int i = 0; i < p.Length; i++)
+            moment += (p[i].R * p[(i + 1) % 4].Z - p[(i + 1) % 4].R * p[i].Z) * (p[i].R + p[(i + 1) % 4].R) / 6;
+        Assert.Equal(Math.PI / 2 * Math.Abs(moment), Thicken(round, 1).Value.Volume, 6);
+        Refused(Thicken(round, -1), "comes to a point on its axis");
+    }
 }

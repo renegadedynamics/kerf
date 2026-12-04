@@ -233,6 +233,59 @@ internal static class OffsetLimits
         return null;
     }
 
+    /// <summary>
+    /// The error if <paramref name="result"/>, the thickening of <paramref name="input"/> (a face or shell) by
+    /// <paramref name="thickness"/> with <paramref name="join"/> joins, reaches further than a thickening can, or null: said at
+    /// the apex where a face of the input comes to a cone's point (<see cref="OffsetOperations.ConeApex"/>, decision 6801), as
+    /// with mitred joins OCCT's offset leaves the offset cone open past its own tip there, reaching the whole space; as
+    /// <c>result.invalid</c> otherwise.
+    /// </summary>
+    /// <remarks>
+    /// Only a result found wrong is refused: part of a turn of a pointed cone, or the whole turn with round joins, builds right,
+    /// its tip sharp or rounded, and passes.
+    /// </remarks>
+    internal static Diagnostic? ThickeningReaches(Shape input, double thickness, JoinKind join, Shape result, string what)
+    {
+        if (OffsetVolumes.ThickeningReaches(input, thickness, join, result, what) is not { } wrong)
+        {
+            return null;
+        }
+        if (Apex(input) is not { } apex)
+        {
+            return wrong;
+        }
+        string where = $"({Number(apex.Point.X)}, {Number(apex.Point.Y)}, {Number(apex.Point.Z)})";
+        string joins = join == JoinKind.Arc ? "even with round joins" : "with mitred joins; with round joins it may build, its tip rounded";
+        return Diagnostic.Error(OffsetOperations.ConeApex,
+                                $"{what} is wrong: a conical face comes to a point at {where}, its apex, and the thickening can't be "
+                                + $"built across a cone's apex {joins}. It came out reaching further from the face than a thickening of "
+                                + $"{Number(Math.Abs(thickness))} can.")
+                         .WithShapes([apex.Face]);
+    }
+
+    /// <summary>A face of <paramref name="shape"/> that is part of a cone and comes to its apex (a vertex of the face there,
+    /// within the vertex's tolerance), with that point, or null.</summary>
+    internal static (Face Face, Point3D Point)? Apex(Shape shape)
+    {
+        foreach (Face face in shape.AllFaces())
+        {
+            var surface = new FaceSurfaceAdaptor(face);
+            if (surface.GetType() != SurfaceKind.Cone)
+            {
+                continue;
+            }
+            Point3D apex = surface.Cone().Apex;
+            foreach (Vertex vertex in face.AllVertices())
+            {
+                if (vertex.Point.DistanceTo(apex) <= Math.Max(Tolerances.Confusion, Tool.Tolerance(vertex)))
+                {
+                    return (face, apex);
+                }
+            }
+        }
+        return null;
+    }
+
     // A face a thick solid keeps as a wall, in the result as what stands for it (written into, as an edge given a pcurve): its
     // history names it modified into that, but it is the face itself, on its own surface, not its offset
     private static bool KeptAsItWas(Face image, Face face) =>

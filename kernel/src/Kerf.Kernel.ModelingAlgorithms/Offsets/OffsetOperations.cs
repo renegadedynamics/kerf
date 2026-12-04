@@ -129,6 +129,15 @@ public static class OffsetOperations
     /// </summary>
     public static DiagnosticCode JoinRefused { get; } = new("offset.join-refused");
 
+    /// <summary>
+    /// A face or shell thickened across the apex of a cone it comes to came out wrong, reaching further from the face than any
+    /// thickening can: <c>offset.cone-apex</c>. It names the conical face, says where its apex is, and carries what was made.
+    /// With mitred joins the offset can't close a whole turn of a cone at its own tip (it left the offset cone open past it,
+    /// reaching the whole space); with round joins, or for part of a turn, it builds, and a result that passes isn't refused
+    /// (decision 6801; Swarf's request 68).
+    /// </summary>
+    public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
+
     private static readonly Diagnostic Failure = Diagnostic.Error(Failed, "The offset couldn't be built.");
 
     /// <summary>
@@ -199,13 +208,15 @@ public static class OffsetOperations
                 }
                 return new EngineOutcome(true, offset.Shape, MakerOutcome.HistoryOf(new OffsetHistory(offset), [s]));
             }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
-            // A shell of several faces can lose one that closes up, but not keep it; and none may be left out short of the
-            // thickness
+            // A shell of several faces can lose one that closes up, but not keep it; nothing may reach further than the thickness
+            // can (a pointed cone's side, outwards with mitred joins, reached the whole space: decision 6801); and no face may be
+            // left out short of the thickness
             if (!options.CheckResult || !made.TryGetValue(out Built<Solid>? built))
             {
                 return made;
             }
             Diagnostic? wrong = (faces.Length > 1 ? OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), "The thickened solid") : null)
+                                ?? OffsetLimits.ThickeningReaches(s, thickness, options.Join, built.Shape, "The thickened solid")
                                 ?? OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, "The thickened solid",
                                                      cancellationToken);
             return wrong switch
