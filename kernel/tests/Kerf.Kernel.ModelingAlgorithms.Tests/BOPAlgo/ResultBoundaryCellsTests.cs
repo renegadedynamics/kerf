@@ -20,23 +20,23 @@ public sealed class ResultBoundaryCellsTests : IDisposable
     public void Dispose() => BooleanVolumes.ResultBoundary.s_scanAllPlanes = false;
 
     // The planes the face's points are asked against, by the cells and by the scan
-    private static (IReadOnlyList<Plane3D> Cells, IReadOnlyList<Plane3D> Scan) Both(BooleanVolumes.ResultBoundary boundary, Face face)
+    private static (IReadOnlyList<BooleanVolumes.ResultPlane> Cells, IReadOnlyList<BooleanVolumes.ResultPlane> Scan) Both(BooleanVolumes.ResultBoundary boundary, Face face)
     {
         var surface = new FaceSurfaceAdaptor(face);
         BooleanVolumes.ResultBoundary.s_scanAllPlanes = false;
-        IReadOnlyList<Plane3D> cells = boundary.Near(face, surface).Planes;
+        IReadOnlyList<BooleanVolumes.ResultPlane> cells = boundary.Near(face, surface).Planes;
         BooleanVolumes.ResultBoundary.s_scanAllPlanes = true;
-        IReadOnlyList<Plane3D> scan = boundary.Near(face, surface).Planes;
+        IReadOnlyList<BooleanVolumes.ResultPlane> scan = boundary.Near(face, surface).Planes;
         BooleanVolumes.ResultBoundary.s_scanAllPlanes = false;
         return (cells, scan);
     }
 
-    private static void AssertSame(IReadOnlyList<Plane3D> scan, IReadOnlyList<Plane3D> cells, string what)
+    private static void AssertSame(IReadOnlyList<BooleanVolumes.ResultPlane> scan, IReadOnlyList<BooleanVolumes.ResultPlane> cells, string what)
     {
         Assert.True(scan.Count == cells.Count, $"{what}: the scan kept {scan.Count} planes, the cells {cells.Count}");
         for (int i = 0; i < scan.Count; i++)
         {
-            Assert.True(scan[i].Location.Equals(cells[i].Location) && scan[i].Axis.Direction.Equals(cells[i].Axis.Direction), $"{what}: plane {i} differs");
+            Assert.True(ReferenceEquals(scan[i], cells[i]), $"{what}: plane {i} differs");
         }
     }
 
@@ -55,7 +55,7 @@ public sealed class ResultBoundaryCellsTests : IDisposable
         {
             foreach (Face face in asker.AllFaces())
             {
-                (IReadOnlyList<Plane3D> cells, IReadOnlyList<Plane3D> scan) = Both(boundary, face);
+                (IReadOnlyList<BooleanVolumes.ResultPlane> cells, IReadOnlyList<BooleanVolumes.ResultPlane> scan) = Both(boundary, face);
                 AssertSame(scan, cells, name);
                 asked++;
             }
@@ -100,7 +100,7 @@ public sealed class ResultBoundaryCellsTests : IDisposable
             }
             var boundary = new BooleanVolumes.ResultBoundary(BrepBuilder.MakeCompound([.. faces]));
             Face asker = Face.FromPlane(new Plane3D(Point3D.Origin, normal)).Value;
-            (IReadOnlyList<Plane3D> cells, IReadOnlyList<Plane3D> scan) = Both(boundary, asker);
+            (IReadOnlyList<BooleanVolumes.ResultPlane> cells, IReadOnlyList<BooleanVolumes.ResultPlane> scan) = Both(boundary, asker);
             AssertSame(scan, cells, $"normal ({b.X:R}, {b.Y:R}, {b.Z:R})");
             kept += scan.Count;
             left += faces.Count - scan.Count;

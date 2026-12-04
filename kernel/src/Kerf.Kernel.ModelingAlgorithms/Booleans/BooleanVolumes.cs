@@ -1527,7 +1527,7 @@ public static class BooleanVolumes
         public readonly struct Here(List<(Placement Placement, InFace Classifier)> faces, List<ResultPlane> planes)
         {
             /// <summary>For the tests: the result's planes this face's points are asked against, in order.</summary>
-            internal IReadOnlyList<Plane3D> Planes => [.. planes.Select(static p => p.World)];
+            internal IReadOnlyList<ResultPlane> Planes => planes;
 
             // A point of the input's face, by its parameters, inside a face of the result on the same surface
             public bool HoldsInFace(in Point2D uv)

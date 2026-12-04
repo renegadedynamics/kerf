@@ -57,27 +57,31 @@ public sealed class FaceIndexTests : IDisposable
             Assert.True(lines > 0, "the index wasn't used");
         }
 
-        // The point at infinity, which finds a solid's orientation, by the faces a probing line can reach
+        // The point at infinity, which finds a solid's orientation, by the faces a probing line can reach: its state, whether
+        // it failed, and the face that decided
         foreach (Shape oriented in new[] { shape, shape.Reversed() })
         {
             Indexed(false);
-            Containment walked = Infinite(oriented);
+            (string walked, Face walkedFace) = Infinite(oriented);
             Indexed(true);
-            Containment indexed = Infinite(oriented);
+            (string indexed, Face indexedFace) = Infinite(oriented);
             Indexed(false);
             Assert.Equal(walked, indexed);
+            Assert.True(walkedFace.IsNull == indexedFace.IsNull && (walkedFace.IsNull || walkedFace.IsEqual(indexedFace)), "the deciding face differs");
         }
     }
 
-    private static Containment Infinite(in Shape shape)
+    private static (string, Face) Infinite(in Shape shape)
     {
         try
         {
-            return SolidClassifier.InfinitePointState(shape, 1e-7);
+            var classifier = new SolidClassifier(shape);
+            classifier.PerformInfinitePoint(1e-7);
+            return ($"{classifier.StateOrUnknown()} {classifier.Rejected()} {classifier.IsAHoleInSpace}", classifier.Face());
         }
         catch (Exception e) when (Kerf.Engine.Foundation.Refusal.IsFailure(e))
         {
-            return Containment.Unknown;
+            return (e.GetType().Name + ": " + e.Message, new Face());
         }
     }
 
@@ -290,6 +294,32 @@ public sealed class FaceIndexTests : IDisposable
         {
             Indexed(false);
         }
+    }
+
+    /// <summary>
+    /// The index can't outlive the intersectors it holds (decision kidx-2): giving a face any other intersector drops it,
+    /// and putting back the one it holds keeps it.
+    /// </summary>
+    [Fact]
+    public void Giving_a_face_another_intersector_drops_the_index()
+    {
+        Shape mesh = ClassifierSweep.MeshSphere(9, 12, 5);
+        var explorer = new SolidExplorer(mesh);
+        FaceIndex index = explorer.IndexForALine()!;
+        Assert.NotNull(index);
+        var put = typeof(SolidExplorer).GetMethod("PutIntersector", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var held = typeof(SolidExplorer).GetField("_faceIndex", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        Face face = index.Face(3);
+        CurveSurfaceIntersector own = explorer.Intersector(face);
+
+        put.Invoke(explorer, [(Shape)face, own]);
+        Assert.Same(index, held.GetValue(explorer));
+
+        put.Invoke(explorer, [(Shape)face, new CurveSurfaceIntersector(face, Kerf.Engine.Foundation.Precision.Confusion(), false, false)]);
+        Assert.Null(held.GetValue(explorer));
+        FaceIndex again = explorer.IndexForALine()!;
+        Assert.NotSame(index, again);
+        Assert.True(again.Holds(face, explorer.Intersector(face)));
     }
 
     /// <summary>

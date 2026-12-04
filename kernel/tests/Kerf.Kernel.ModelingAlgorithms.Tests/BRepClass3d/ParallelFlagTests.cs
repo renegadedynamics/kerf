@@ -67,4 +67,36 @@ public class ParallelFlagTests(ITestOutputHelper output)
             }
         }
     }
+
+    /// <summary>
+    /// The offset check's crossings (OffsetReach.Crossings) keep one intersector a face across lines. Under the old handling a
+    /// line in a face's plane left its flag set, so a later line through that face had its crossing there unclear, and the
+    /// ray went unjudged; now the crossing is judged (decision kidx-1, a deliberate change of answer in the offset check).
+    /// </summary>
+    [Fact]
+    public void An_offset_checks_line_through_a_face_is_judged_after_a_line_in_its_plane()
+    {
+        Shape box = Solid.Box(10, 10, 10).Value.Shape;
+        // The bottom face lies in z = 0: a line along x in that plane, then a line up through the face's middle
+        var inPlane = new Line3D(new Point3D(-5, 5, 0), new Direction3D(1, 0, 0));
+        var through = new Line3D(new Point3D(5, 5, -5), new Direction3D(0, 0, 1));
+        foreach (bool carried in new[] { false, true })
+        {
+            CurveSurfaceIntersector.s_parallelCarriedOver = carried;
+            try
+            {
+                var crossings = new Kerf.Offsets.OffsetReach.Crossings(box, 1e-7);
+                Assert.True(crossings.Along(inPlane, -20, 20));
+                Assert.True(crossings.Along(through, -20, 20));
+                Kerf.Offsets.OffsetReach.Hit bottom = Assert.Single(crossings.Hits, h => Math.Abs(h.W - 5) < 1e-9);
+                Assert.True(bottom.Enters);
+                // Judged now; unclear, so the ray unjudged, under the old handling
+                Assert.Equal(!carried, bottom.Clear);
+            }
+            finally
+            {
+                CurveSurfaceIntersector.s_parallelCarriedOver = false;
+            }
+        }
+    }
 }

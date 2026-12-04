@@ -3,6 +3,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Intersection.CurveSurface;
+using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
 using ReachKind = Kerf.Engine.Intersection.CurveSurface.CurveSurfaceIntersector.ReachKind;
@@ -34,6 +35,8 @@ internal sealed class FaceIndex
 {
     private readonly Face[] _faces;
     private readonly CurveSurfaceIntersector[] _intersectors;
+    // Each face's intersector, as the explorer had it when the index was made; see Holds
+    private readonly Dictionary<Shape, CurveSurfaceIntersector> _byFace;
     private readonly BoxTree? _segments;
     private readonly BoxTree? _lines;
     private readonly int[] _always;
@@ -55,7 +58,19 @@ internal sealed class FaceIndex
         _lines = lines;
         _always = always;
         _splines = splines;
+        _byFace = new Dictionary<Shape, CurveSurfaceIntersector>(faces.Length, ShapeHasher.Instance);
+        for (int k = 0; k < faces.Length; k++)
+        {
+            _byFace[faces[k]] = intersectors[k];
+        }
     }
+
+    /// <summary>
+    /// True if <paramref name="intersector"/> is the one this index holds for <paramref name="face"/>, whose box it tests:
+    /// the explorer drops the index wherever a face is given any other (decision kidx-2).
+    /// </summary>
+    public bool Holds(in Shape face, CurveSurfaceIntersector? intersector) =>
+        _byFace.TryGetValue(face, out CurveSurfaceIntersector? held) && ReferenceEquals(held, intersector);
 
     /// <summary>The faces, numbered as the walk meets them.</summary>
     public int Count => _faces.Length;

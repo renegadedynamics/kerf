@@ -568,9 +568,8 @@ internal class SolidExplorer
                         {
                             // Kerf: the first kept, for the next point (ForANewPoint)
                             (_restricted ??= new(ShapeHasher.Instance)).TryAdd(face, restricted);
-                            _mapOfInter.Remove(face);
                             var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false);
-                            _mapOfInter[face] = ptr;
+                            PutIntersector(face, ptr);
                         }
                     }
                     else
@@ -902,9 +901,8 @@ internal class SolidExplorer
     /// <summary>Forgets the faces' intersectors (OCCT's Destroy, also called by its destructor).</summary>
     public void Destroy()
     {
-        _mapOfInter.Clear();
+        ForgetIntersectors();
         _restricted?.Clear();
-        _faceIndex = null;
         _walked = -1;
     }
 
@@ -926,9 +924,8 @@ internal class SolidExplorer
         _paramOnEdge = 0.512345;
         //-- Exploring of the Map and removal of allocated objects
 
-        _mapOfInter.Clear();
+        ForgetIntersectors();
         _restricted?.Clear();
-        _faceIndex = null;
         _walked = -1;
         _bounds = null;
         _finite = null;
@@ -942,7 +939,7 @@ internal class SolidExplorer
         {
             Face face = ShapeCasts.Face(expl.Current());
             var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
-            _mapOfInter[face] = ptr;
+            PutIntersector(face, ptr);
             _reject = false; //-- at least one face in the solid
         }
 
@@ -1075,7 +1072,7 @@ internal class SolidExplorer
         {
             foreach ((Shape face, CurveSurfaceIntersector? restricted) in _restricted)
             {
-                _mapOfInter[face] = restricted;
+                PutIntersector(face, restricted);
             }
             _restricted.Clear();
         }
@@ -1132,6 +1129,24 @@ internal class SolidExplorer
         }
 
         return _faceIndex ??= FaceIndex.Build(this);
+    }
+
+    // Kerf (decision kidx-2): the only writes to the faces' intersectors. The face index holds the intersectors it was made
+    // with and tests their boxes, so it is dropped wherever a face is given any other intersector (OtherSegment's unrestricted
+    // one): an index can't outlive the intersectors it describes. Putting back the one it holds (ForANewPoint) keeps it
+    private void PutIntersector(in Shape face, CurveSurfaceIntersector? intersector)
+    {
+        if (_faceIndex is { } index && !index.Holds(face, intersector))
+        {
+            _faceIndex = null;
+        }
+        _mapOfInter[face] = intersector;
+    }
+
+    private void ForgetIntersectors()
+    {
+        _mapOfInter.Clear();
+        _faceIndex = null;
     }
 
     /// <summary>The intersector of the face <paramref name="f"/>.</summary>
