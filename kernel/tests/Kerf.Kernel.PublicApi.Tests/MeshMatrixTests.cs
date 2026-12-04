@@ -131,4 +131,18 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         // Read at 1e5 and placed home: its floor is still the file's, at 1e5 + 10
         Assert.Equal(Math.ScaleB(1e5 + 10, -22), TriangleMesh.Of(Placed(Read(1e5), -1e5))!.PlanarTolerance, 12);
     }
+
+    [Fact]
+    public void A_flipped_mesh_beside_a_block_is_measured_and_cut_with_its_warning()
+    {
+        int[] c = (int[])BoxMesh.Corners.Clone();
+        (c[7], c[8]) = (c[8], c[7]);
+        Shape beside = Compound.Create([Block(), new TriangleMesh(BoxMesh.Points, c).ToFace()]);
+        Result<MassProperties> volume = beside.Measure(Dimension.Volume);
+        Assert.Equal(6125, volume.Value.Mass, 6);
+        Assert.Equal(MeshDiagnostics.Flipped, Assert.Single(volume.Diagnostics).Code);
+        Solid pin = Solid.Cylinder(2, 100, new Frame3D(new Point3D(5, 10, -35), Direction3D.UnitZ)).Value;
+        Assert.Contains(BooleanOperations.Cut([beside], [pin]).Diagnostics, d => d.Code == MeshDiagnostics.Flipped);
+    }
 }
+
