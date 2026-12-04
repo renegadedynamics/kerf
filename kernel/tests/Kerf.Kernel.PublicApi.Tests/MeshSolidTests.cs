@@ -677,4 +677,18 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.False(huge.ToSolid().IsSuccess);
         output.WriteLine(string.Join("; ", m.Diagnostics.Select(d => d.Code + ": " + d.Message)));
     }
+
+    [Fact]
+    public void A_compound_of_a_mesh_and_a_solid_measures_both()
+    {
+        Solid cube = Solid.Box(5, 5, 5, new Frame3D(new Point3D(-20, 0, 0), Direction3D.UnitZ)).Value;
+        Compound both = Compound.Create([cube, Mesh(Box(10, 20, 30)).ToFace()]);
+        Assert.Equal(6125, both.IntegrateVolume(), 6);
+        Assert.Equal(150 + 2200, both.IntegrateArea(), 6);
+        // An open mesh beside it fails the volume, never counting as nothing
+        var open = Box(10, 20, 30);
+        Compound withOpen = Compound.Create([cube, new TriangleMesh(open.Points, open.Corners[3..]).ToFace()]);
+        Assert.ThrowsAny<ArithmeticException>(() => withOpen.IntegrateVolume());
+        Assert.Equal(MeshDiagnostics.Open, Assert.Single(withOpen.Measure(Dimension.Volume).Diagnostics).Code);
+    }
 }
