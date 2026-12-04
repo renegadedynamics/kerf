@@ -166,6 +166,8 @@ public class ThickenLimitTests
         Assert.False(result.IsSuccess);
         Assert.Equal(OffsetOperations.ConeApex, result.Error!.Code);
         Assert.Contains($"a conical face comes to a point at {apex}, its apex,", result.Error.Message, StringComparison.Ordinal);
+        // The kernel's words alone, with no advice after them that would say less
+        Assert.EndsWith(" can.", result.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

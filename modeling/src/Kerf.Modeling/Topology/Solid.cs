@@ -1145,12 +1145,12 @@ public static partial class SolidExtensions
         var thickened = surface.AsShape().Thicken(adjusted, options);
         if (!thickened.TryGetValue(out var solid))
             // A thickness past a centre the face curves about says the most that fits (decision 2582); one built wrong across a
-            // cone's apex says where the apex is (decision 6801)
+            // cone's apex says where the apex is and why (decision 6801), so no advice is added to it
             throw Failures.Expected(ModelingDiagnostics.ThickenFailed,
                                     thickened.Error?.Code == OffsetOperations.TooLarge
                                         ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
                                         : thickened.Error?.Code == OffsetOperations.ConeApex
-                                            ? thickened.Error.Message
+                                            ? ""
                                             : "The surface can't be thickened.",
                                     thickened);
         // A thickening that couldn't be checked says so (offset.unverified)
