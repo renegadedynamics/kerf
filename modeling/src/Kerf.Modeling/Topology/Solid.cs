@@ -1126,6 +1126,18 @@ public static partial class SolidExtensions
         return makeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, binormal) : swept;
     }
 
+    // The kernel's failed thickening as the layer's: a thickness past a centre the face curves about says the most that fits
+    // (decision 2582); one built wrong across a cone's apex says where the apex is and why (decision 6801), so no advice is
+    // added to it
+    internal static ModelingException ThickenFailure(Result<Built<Kerf.Topology.Solid>> thickened) =>
+        Failures.Expected(ModelingDiagnostics.ThickenFailed,
+                          thickened.Error?.Code == OffsetOperations.TooLarge
+                              ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
+                              : thickened.Error?.Code == OffsetOperations.ConeApex
+                                  ? ""
+                                  : "The surface can't be thickened.",
+                          thickened);
+
     private static Solid ThickenCore(IShape2D surface, double depth, Vector3D? normalOverride)
     {
         var adjusted = depth;
@@ -1144,15 +1156,7 @@ public static partial class SolidExtensions
         };
         var thickened = surface.AsShape().Thicken(adjusted, options);
         if (!thickened.TryGetValue(out var solid))
-            // A thickness past a centre the face curves about says the most that fits (decision 2582); one built wrong across a
-            // cone's apex says where the apex is and why (decision 6801), so no advice is added to it
-            throw Failures.Expected(ModelingDiagnostics.ThickenFailed,
-                                    thickened.Error?.Code == OffsetOperations.TooLarge
-                                        ? thickened.TryGetInvalid(out _) ? "" : thickened.Error.Message
-                                        : thickened.Error?.Code == OffsetOperations.ConeApex
-                                            ? ""
-                                            : "The surface can't be thickened.",
-                                    thickened);
+            throw ThickenFailure(thickened);
         // A thickening that couldn't be checked says so (offset.unverified)
         foreach (var warning in thickened.Diagnostics)
             if (!warning.IsError)

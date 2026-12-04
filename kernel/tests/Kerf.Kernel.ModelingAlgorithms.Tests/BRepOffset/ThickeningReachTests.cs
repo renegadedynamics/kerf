@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Offsets;
@@ -80,11 +82,75 @@ public class ThickeningReachTests
         // Of two pointed cones, the one whose axis the result runs along is named: one along z, one along x
         Solid up = Solid.Cone(10, 0, 20).Value.Shape;
         Solid across = Solid.Cone(10, 0, 20, new Frame3D(new Point3D(100, 0, 0), new Direction3D(1, 0, 0))).Value.Shape;
-        // The other cone first, so that the first found isn't the one named
-        Shell both = Shell.Create([ConeSide(across), ConeSide(up)]);
-        var named = OffsetLimits.ApexPassed(both, far, 10);
-        Assert.NotNull(named);
-        Assert.True(named.Value.Face.IsSame(ConeSide(up)));
-        Assert.Equal(20, named.Value.Point.Z, 9);
+        // The cone named is the one the result ran along, whichever comes first
+        foreach (Shell both in new[] { Shell.Create([ConeSide(across), ConeSide(up)]), Shell.Create([ConeSide(up), ConeSide(across)]) })
+        {
+            var named = OffsetLimits.ApexPassed(both, far, 10);
+            Assert.NotNull(named);
+            Assert.True(named.Value.Face.IsSame(ConeSide(up)));
+            Assert.Equal(20, named.Value.Point.Z, 9);
+        }
+        // Past along y alone, along neither cone's axis: no cone is named
+        Shape wide = Solid.Box(new Point3D(-10, -1e6, -10), new Point3D(120, 1e6, 20)).Value.Shape;
+        Assert.Null(OffsetLimits.ApexPassed(Shell.Create([ConeSide(up), ConeSide(across)]), wide, 10));
+    }
+
+    // As Kerf.Modeling thickens: mitred joins
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+
+    [Fact]
+    public void Built_whole_across_a_cones_apex_the_thickening_is_wrong_and_said_so()
+    {
+        // With the split into halves turned off, OCCT's whole turn: offset.cone-apex, carrying what was made
+        Face side = ConeSide(Solid.Cone(10, 0, 20).Value.Shape);
+        var whole = OffsetOperations.Thickened(side, 2, Mitred, null, default, splitAtApexes: false);
+        Assert.False(whole.IsSuccess);
+        Assert.Equal(OffsetOperations.ConeApex, whole.Error!.Code);
+        Assert.Equal("The thickened solid is wrong: a conical face comes to a point at (0, 0, 20), its apex, and the offset couldn't be "
+                     + "built across it, whole or split in two halves along the cone; it came out reaching further from the face than a "
+                     + "thickening of 2 can. A thick cone can be made as one cone less another.", whole.Error.Message);
+        Assert.True(whole.Error.Shapes.Single().IsSame(side));
+        Assert.True(whole.TryGetInvalid(out Built<Solid>? made));
+        Assert.True(made.Shape.IntegrateVolume() > 1e100);
+    }
+
+    [Fact]
+    public void The_halves_are_checked_as_any_thickening_is()
+    {
+        // So thin that the check of faces left out can't be made beside the faces' tolerances: the halves' thickening says
+        // so (offset.unverified), which only a checked thickening does
+        Face side = ConeSide(Solid.Cone(10, 0, 20).Value.Shape);
+        var fine = Mitred with { Tolerance = 1e-6 };
+        Assert.Equal(OffsetOperations.ConeApex, OffsetOperations.Thickened(side, 1e-5, fine, null, default, splitAtApexes: false).Error!.Code);
+        var thin = side.Thicken(1e-5, fine);
+        Assert.True(thin.IsSuccess, thin.Error?.Message);
+        Assert.Contains(thin.Diagnostics, d => d.Code == OffsetOperations.Unverified);
+    }
+
+    [Fact]
+    public void A_mitre_along_a_curved_edge_is_read_where_it_is_sharpest()
+    {
+        // A cylinder of radius 5 cut by a plane at 45°: along the ellipse the faces' normals are from 45° to 135° apart, the
+        // mitre sharpest where the plane meets the cylinder at its narrowest, 1 / cos(67.5°) = 2.61; at its ends (the same
+        // point, where the edge starts) the edge's mitre is 1 / cos(22.5°) = 1.08. Read at nine points, it is near the sharpest
+        Solid cylinder = Solid.Cylinder(5, 30).Value.Shape;
+        double h = Math.Sqrt(0.5);
+        var frame = new Frame3D(new Point3D(-50 * h, -50, 15 + 50 * h), new Direction3D(h, 0, h), new Direction3D(h, 0, -h));
+        Solid cut = cylinder.Cut(Solid.Box(100, 100, 50, frame).Value.Shape).Value.Shape.AllSolids().Single();
+        var faces = cut.AllFaces().Where(f => f.TryGetSurface(out Surface? s) && (s is CylindricalSurface || s is PlaneSurface p && Math.Abs(p.Position.Direction.Z) < 0.9)).ToList();
+        Assert.Equal(2, faces.Count);
+        double reach = OffsetLimits.ThickeningReach(Shell.Create(faces), 1, JoinKind.Intersection);
+        Assert.InRange(reach, 2.39, 1 / Math.Cos(3 * Math.PI / 8) + 1e-6);
+    }
+
+    [Fact]
+    public void A_fillets_tangent_end_is_a_mitre_of_two()
+    {
+        // A box with one edge rounded: where the round ends, its face, the face it runs tangent into and the end face meet,
+        // two of their normals the same, so the corner is the right-angled mitre of two, √2; the box's other corners, √3
+        Solid box = Solid.Box(10, 20, 30).Value.Shape;
+        Edge edge = box.AllEdges().First(e => e.AllVertices().All(v => v.Point.X > 9 && v.Point.Y > 19));
+        Shape rounded = box.Fillet([edge], 2).Value.Shape;
+        Assert.Equal(Math.Sqrt(3), OffsetLimits.ThickeningReach(rounded.AllShells().Single(), 1, JoinKind.Intersection), 9);
     }
 }

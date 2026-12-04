@@ -240,14 +240,20 @@ internal static class OffsetLimits
     // Points along an edge between two faces at which their angle is read
     private const int EdgeSamples = 9;
 
+    // Below this the cosine of half a mitre's angle, or the determinant of a corner's normals, doesn't fix the mitre's point
+    // well (a millionth: a mitre a million times the thickness); the fallback stands for it, so no allowance passes a thousand
+    // times the thickness unless the geometry proves it
+    private const double WellFixed = 1e-6;
+
     /// <summary>
     /// How far a thickening of <paramref name="input"/> (a face or shell) by <paramref name="thickness"/> can reach from it,
     /// from its own geometry (decision 6801): the thickness with round joins, which stay within it; with mitred joins the
     /// thickness times the largest of 1, 1 / sin(α) for each cone whose apex a face comes to (α its half-angle: the offset
     /// cone's own tip), 1 / cos(φ / 2) along each edge between two faces whose normals are φ apart (the mitre of two faces,
     /// read at points along the edge), and, at a vertex three faces meet at, the distance of the point the three offsets share,
-    /// per unit of thickness. Where four faces or more meet at a vertex, or three whose normals are nearly coplanar, a
-    /// thousand is allowed, as for an offset (<see cref="MitreFallback"/>).
+    /// per unit of thickness (the mitre of two where two of them are the same). Where four faces or more meet at a vertex, or
+    /// a mitre's point isn't well fixed (two faces folded nearly flat back, three normals nearly coplanar), a thousand is
+    /// allowed, as for an offset (<see cref="MitreFallback"/>), so nothing passes that unless the geometry proves it.
     /// </summary>
     internal static double ThickeningReach(Shape input, double thickness, JoinKind join)
     {
@@ -299,8 +305,8 @@ internal static class OffsetLimits
                 }
                 // Two planes offset by t meet t / cos(φ/2) from where they met, φ the angle between their normals
                 double cosHalf = Math.Sqrt(Math.Max(0, (1 + n1.Dot(n2)) / 2));
-                // Faces folded flat back on each other have no mitre: a billion times the thickness stands for it
-                factor = Math.Max(factor, 1 / Math.Max(cosHalf, 1e-9));
+                // Where the faces fold back on each other so far that the mitre isn't well fixed, the fallback stands for it
+                factor = Math.Max(factor, cosHalf > WellFixed ? 1 / cosHalf : MitreFallback);
             }
         }
         foreach (var (shape, on) in vertexFaces)
@@ -328,21 +334,36 @@ internal static class OffsetLimits
     }
 
     // The distance, per unit of thickness, from a vertex to the point the offsets of the three faces it's on share: d with
-    // n_i · d = 1 for each face's normal there. A vertex where a normal is undefined (a cone's apex), or whose normals don't
-    // fix a point, gets the fallback
+    // n_i · d = 1 for each face's normal there. Where two of the normals are the same (a face running on tangent into another
+    // at the end of their edge, as a fillet's does), the three offsets meet as the two planes do, at the mitre of two; where
+    // all three are, at the thickness. A vertex where a normal is undefined (a cone's apex), or whose normals don't fix a
+    // point well, gets the fallback
     private static double Corner(Vertex vertex, List<Face> faces)
     {
-        var n = new Vector3D[3];
+        var n = new List<Vector3D>(3);
         for (int i = 0; i < 3; i++)
         {
             if (Normal(faces[i], Tool.Parameters(vertex, faces[i])) is not { } normal)
             {
                 return MitreFallback;
             }
-            n[i] = normal;
+            // The same normal twice adds no plane
+            if (!n.Any(m => m.Dot(normal) > 1 - Tolerances.Angular))
+            {
+                n.Add(normal);
+            }
+        }
+        if (n.Count == 1)
+        {
+            return 1;
+        }
+        if (n.Count == 2)
+        {
+            double cosHalf = Math.Sqrt(Math.Max(0, (1 + n[0].Dot(n[1])) / 2));
+            return cosHalf > WellFixed ? 1 / cosHalf : MitreFallback;
         }
         double det = n[0].Dot(n[1].Crossed(n[2]));
-        if (Math.Abs(det) < 1e-9)
+        if (Math.Abs(det) < WellFixed)
         {
             return MitreFallback;
         }
@@ -388,7 +409,8 @@ internal static class OffsetLimits
     /// <summary>
     /// The face of <paramref name="input"/> coming to a cone's apex that a thickening reaching past the input's box grown by
     /// <paramref name="reach"/> passed it at, with the apex, or null if none did: the one whose axis lies most along the way
-    /// <paramref name="result"/>'s box goes past (a pointed cone's offset left open runs on along its axis).
+    /// <paramref name="result"/>'s box goes past (a pointed cone's offset left open runs on along its axis); null where it
+    /// goes past along no cone's axis.
     /// </summary>
     internal static (Face Face, Point3D Point)? ApexPassed(Shape input, Shape result, double reach)
     {
@@ -408,7 +430,8 @@ internal static class OffsetLimits
                 (best, along) = ((face, cone.Apex), how);
             }
         }
-        return best;
+        // Where the result goes past along no cone's axis, no cone is to blame
+        return along > 0 ? best : null;
     }
 
     // A face a thick solid keeps as a wall, in the result as what stands for it (written into, as an edge given a pcurve): its

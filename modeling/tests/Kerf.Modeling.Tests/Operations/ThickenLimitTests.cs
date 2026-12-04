@@ -242,4 +242,19 @@ public class ThickenLimitTests
         Assert.Equal(Math.PI / 2 * Math.Abs(moment), Thicken(round, 1).Value.Volume, 6);
         Refused(Thicken(round, -1), "comes to a point on its axis");
     }
+
+    [Fact]
+    public void Kerf_Modelings_failure_at_a_cones_apex_is_the_kernels_alone()
+    {
+        // The kernel's thickening across a cone's apex with its split into halves turned off: the layer's failure is its error,
+        // with no advice added, carrying what was made
+        var side = Solid.MakeCone(10, 0, 20).Faces().Single(f => f.GeomType == GeomType.Cone);
+        side.AsShape().TryAs(out Kerf.Topology.Face face);
+        var whole = OffsetOperations.Thickened(face, 2, new Kerf.Offsets.OffsetOptions { Tolerance = 1e-5, Intersection = true, Join = Kerf.Geometry.JoinKind.Intersection },
+                                               null, default, splitAtApexes: false);
+        var failure = SolidExtensions.ThickenFailure(whole);
+        Assert.Equal(OffsetOperations.ConeApex, failure.Error.Code);
+        Assert.Equal(whole.Error!.Message, failure.Error.Message);
+        Assert.True(failure.TryGetInvalid(out _));
+    }
 }

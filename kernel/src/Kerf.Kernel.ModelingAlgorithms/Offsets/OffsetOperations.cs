@@ -420,11 +420,11 @@ public static class OffsetOperations
             ? [meet, .. reported]
             : [.. reported, meet];
 
-    // What became of a shape in an offset
-    // The thickening as OCCT builds it, checked. One that reaches too far across a cone's apex is built again with each such
-    // cone split in two along a meridian, where splitAtApexes, as OCCT can't close a whole turn of a cone at its own tip with
-    // mitred joins but builds each half (decision 6801)
-    private static Result<Built<Solid>> Thickened(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
+    // The thickening as OCCT builds it, checked. One that isn't valid, or reaches too far, where a face comes to a cone's apex
+    // is built again with each such cone split in two along a meridian, where splitAtApexes, as OCCT can't close a whole turn
+    // of a cone at its own tip with mitred joins but builds each half (decision 6801). Internal for the tests, which turn the
+    // split off to reach offset.cone-apex
+    internal static Result<Built<Solid>> Thickened(Shape s, double thickness, OffsetOptions options, IProgress<double>? progress,
                                                  CancellationToken cancellationToken, bool splitAtApexes)
     {
         Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
@@ -442,9 +442,17 @@ public static class OffsetOperations
         }, Failure, progress, cancellationToken, options.CheckResult ? "The thickened solid" : null);
         // A shell of several faces can lose one that closes up, but not keep it; nothing may reach further than the thickness
         // can, given the joins and the shape's angles (decision 6801); and no face may be left out short of the thickness
-        if (!options.CheckResult || !made.TryGetValue(out Built<Solid>? built))
+        if (!options.CheckResult)
         {
             return made;
+        }
+        bool atApex = OffsetLimits.Apexes(s).Any();
+        if (!made.TryGetValue(out Built<Solid>? built))
+        {
+            // A cone whose seam isn't where its parameters start came out not valid ("Unorientable") rather than too far-reaching
+            return splitAtApexes && atApex && made.TryGetInvalid(out _) && SplitAtApexes(s, thickness, options, cancellationToken) is { } rebuilt
+                ? rebuilt
+                : made;
         }
         const string what = "The thickened solid";
         if (s.AllFaces().Length > 1 && OffsetLimits.Remains(s, thickness, built.Shape, Images(built.History), what) is { } remains)
@@ -454,15 +462,14 @@ public static class OffsetOperations
         double reach = OffsetLimits.ThickeningReach(s, thickness, options.Join);
         if (OffsetVolumes.ThickeningReaches(s, reach, built.Shape, what) is { } tooFar)
         {
-            if (OffsetLimits.ApexPassed(s, built.Shape, reach) is not { } apex)
-            {
-                return Result<Built<Solid>>.Invalid(built, tooFar, made.Diagnostics);
-            }
-            if (splitAtApexes && SplitAtApexes(s, thickness, options, cancellationToken) is { } split)
+            if (atApex && splitAtApexes && SplitAtApexes(s, thickness, options, cancellationToken) is { } split)
             {
                 return split;
             }
-            return ConeApexFailure(built, apex.Face, apex.Point, thickness, made.Diagnostics);
+            // Said at a cone's apex only where the result ran on along a cone's axis; otherwise as any result too far-reaching
+            return OffsetLimits.ApexPassed(s, built.Shape, reach) is { } apex
+                ? ConeApexFailure(built, apex.Face, apex.Point, thickness, made.Diagnostics)
+                : Result<Built<Solid>>.Invalid(built, tooFar, made.Diagnostics);
         }
         Diagnostic? reachCheck = OffsetReach.Check(s, thickness, options.Join, built.Shape, [], OffsetReach.Kind.Thickening, what, cancellationToken);
         return reachCheck switch
@@ -477,15 +484,18 @@ public static class OffsetOperations
     // The thickening of s with every face that comes to a cone's apex split in two by the plane through the cone's axis that
     // misses its seam, the halves thickened as a shell and their history carried back to the faces split; null where the split
     // or that thickening fails, or what it makes fails a check
-    private static Result<Built<Solid>>? SplitAtApexes(Shape s, double thickness, OffsetOptions options, CancellationToken cancellationToken)
+    internal static Result<Built<Solid>>? SplitAtApexes(Shape s, double thickness, OffsetOptions options, CancellationToken cancellationToken)
     {
         BoundingBox box = s.BoundingBox();
         double size = 2 * box.Min.DistanceTo(box.Max) + 1;
         var tools = new List<Shape>();
-        foreach (var (_, cone) in OffsetLimits.Apexes(s))
+        foreach (var (face, cone) in OffsetLimits.Apexes(s))
         {
-            // The plane holding the axis and the cone's own Y direction, a quarter turn from its seam
-            var plane = new PlaneSurface(cone.Apex, cone.Position.XDirection);
+            // The plane holding the axis and the meridians a quarter turn either side of where the face's parameters start, its
+            // seam for a whole turn: its normal is the cone's direction at that start
+            global::Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out _, out _, out _);
+            Vector3D seam = new Vector3D(cone.Position.XDirection) * Math.Cos(u0) + new Vector3D(cone.Position.YDirection) * Math.Sin(u0);
+            var plane = new PlaneSurface(cone.Apex, new Direction3D(seam));
             if (!Face.FromSurface(plane, (new Interval(-size, size), new Interval(-size, size))).TryGetValue(out Face cut))
             {
                 return null;
@@ -524,6 +534,7 @@ public static class OffsetOperations
         return Result<Built<Solid>>.Invalid(built, error, diagnostics);
     }
 
+    // What became of a shape in an offset
     private static Func<Shape, IEnumerable<Shape>> Images(ShapeHistory history) => s => history.Generated(s).Concat(history.Modified(s));
 
     private static Result<Built<Shape>> OffsetShape(Shape s, double distance, OffsetOptions options, IProgress<double>? progress,

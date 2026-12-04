@@ -179,6 +179,22 @@ public class OffsetLimitTests
     }
 
     [Fact]
+    public void A_cone_whose_seam_isnt_where_its_parameters_start_builds_too()
+    {
+        // Made from the surface over u0 to u0 + 2π: whole, OCCT's thickening isn't valid ("Unorientable"), and is built in halves
+        double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
+        double sharp = Turned((0, 20), (10, 0), (10 + 2 * c, 2 * s), (0, 20 + 2 / s));
+        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), -Math.Atan(0.5), 10);
+        foreach (double u0 in new[] { Math.PI / 2, 1 })
+        {
+            Face face = Face.FromSurface(surface, (new Interval(u0, u0 + 2 * Math.PI), new Interval(0, Math.Sqrt(500)))).Value;
+            var thick = face.Thicken(2, Mitred);
+            Assert.True(thick.IsSuccess, thick.Error?.Message);
+            Assert.Equal(sharp, thick.Value.Shape.IntegrateVolume(), 1e-6 * sharp);
+        }
+    }
+
+    [Fact]
     public void A_half_cones_side_builds_its_sharp_tip_however_sharp()
     {
         double s = Math.Sin(Math.Atan(0.5)), c = Math.Cos(Math.Atan(0.5));
