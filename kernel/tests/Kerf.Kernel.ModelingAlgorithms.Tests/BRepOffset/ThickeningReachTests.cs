@@ -50,15 +50,23 @@ public class ThickeningReachTests
     [InlineData(JoinKind.Arc)]
     public void A_result_just_inside_the_reach_passes_and_just_past_it_is_wrong(JoinKind join)
     {
-        // The square's loose box allows a quarter of its diagonal on top of the reach (2): 2.354 in all
+        // A flat face's reach is the thickness, 2, either join; its loose box allows a quarter of its diagonal on top: 2.354
         Face square = Square();
         double reach = OffsetLimits.ThickeningReach(square, 2, join);
         double slack = 0.25 * Math.Sqrt(2);
-        Assert.Null(OffsetVolumes.ThickeningReaches(square, reach, Reaching(0, reach + 0.9 * slack), "The thickened solid"));
-        var wrong = OffsetVolumes.ThickeningReaches(square, reach, Reaching(0, reach + 1.2 * slack), "The thickened solid");
+        Assert.Null(OffsetVolumes.ThickeningReaches(square, reach, Reaching(0, 2 + 0.9 * slack), "The thickened solid"));
+        var wrong = OffsetVolumes.ThickeningReaches(square, reach, Reaching(0, 2 + 1.2 * slack), "The thickened solid");
         Assert.Equal(DiagnosticCode.InvalidResult, wrong!.Code);
-        Assert.Null(OffsetVolumes.ThickeningReaches(square, reach, Reaching(reach + 0.9 * slack, 0), "The thickened solid"));
-        Assert.NotNull(OffsetVolumes.ThickeningReaches(square, reach, Reaching(reach + 1.2 * slack, 0), "The thickened solid"));
+        Assert.Null(OffsetVolumes.ThickeningReaches(square, reach, Reaching(2 + 0.9 * slack, 0), "The thickened solid"));
+        Assert.NotNull(OffsetVolumes.ThickeningReaches(square, reach, Reaching(2 + 1.2 * slack, 0), "The thickened solid"));
+        // A cone's side, mitred, may reach its sharp tip, 2 / sin(atan ½) = 4.47 above the apex, and no further
+        Face cone = ConeSide(Solid.Cone(10, 0, 20).Value.Shape);
+        double tip = join == JoinKind.Arc ? 2 : 2 / Math.Sin(Math.Atan(0.5));
+        double coneSlack = 0.25 * Math.Sqrt(20 * 20 + 20 * 20 + 20 * 20);
+        double coneReach = OffsetLimits.ThickeningReach(cone, 2, join);
+        Shape Tip(double above) => Solid.Box(new Point3D(-10, -10, 0), new Point3D(10, 10, 20 + above)).Value.Shape;
+        Assert.Null(OffsetVolumes.ThickeningReaches(cone, coneReach, Tip(tip + 0.9 * coneSlack), "The thickened solid"));
+        Assert.NotNull(OffsetVolumes.ThickeningReaches(cone, coneReach, Tip(tip + 1.1 * coneSlack), "The thickened solid"));
     }
 
     [Fact]
@@ -72,7 +80,8 @@ public class ThickeningReachTests
         // Of two pointed cones, the one whose axis the result runs along is named: one along z, one along x
         Solid up = Solid.Cone(10, 0, 20).Value.Shape;
         Solid across = Solid.Cone(10, 0, 20, new Frame3D(new Point3D(100, 0, 0), new Direction3D(1, 0, 0))).Value.Shape;
-        Shell both = Shell.Create([ConeSide(up), ConeSide(across)]);
+        // The other cone first, so that the first found isn't the one named
+        Shell both = Shell.Create([ConeSide(across), ConeSide(up)]);
         var named = OffsetLimits.ApexPassed(both, far, 10);
         Assert.NotNull(named);
         Assert.True(named.Value.Face.IsSame(ConeSide(up)));
