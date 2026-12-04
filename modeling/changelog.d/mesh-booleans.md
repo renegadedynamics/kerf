@@ -7,4 +7,7 @@
   the operation's `Result`. New: `Operations.MeshToSolid(IShape, MeshSolidOptions?)`, the solid as a `Part`, to keep.
   **A behaviour change:** a mesh's `Volume` is the volume its triangles enclose (a 10 × 20 × 30 box's STL: 6000), and
   `Center()` its centre, where they were 0 and the face's; a mesh that doesn't close has no volume, and `Volume` throws
-  `ModelingException` with `mesh.open` rather than give 0. `Area` is the triangles' whether it closes or not.
+  `ModelingException` with `mesh.open` rather than give 0. `Area` is the triangles' whether it closes or not. A compound holding an STL beside parts counts its volume (an open
+  one fails). An STL's sketch refuses its own algebra (`Subtract` and the rest throw `ArgumentException` pointing to
+  `Operations.MeshToSolid`), as its result would be a sketch holding a solid; the shape's `Cut`, `Fuse` and `Intersect`
+  and a part's algebra take it.

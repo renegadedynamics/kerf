@@ -83,6 +83,8 @@ public static partial class CompoundExtensions
             {
                 ShapeType.Solid or ShapeType.Shell => child.Volume,
                 ShapeType.Compound or ShapeType.CompSolid => VolumeOf(child),
+                // A mesh's volume is its triangles', or none where they don't close, which fails (Swarf's request 38)
+                ShapeType.Face when Meshes.Of(child) is not null => child.Volume,
                 _ => 0,
             };
         }

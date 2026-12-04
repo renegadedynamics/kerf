@@ -934,9 +934,10 @@ Result<ModelShape> mesh = Importers.ImportStl("part.stl", Unit.Millimeter, new I
 An STL is measured, cut and joined as a solid is (Swarf's request 38). Its `Volume` is the volume its triangles enclose,
 exactly for them, and `Area`, `Bounds()` and `Center()` read them too; in a Boolean it takes part as the solid of flat
 faces its triangles bound, its flat triangles merged into one face each, and `Operations.MeshToSolid` gives that solid
-as a `Part` to keep. A mesh that bounds no solid is refused saying why, never measured as 0 or cut quietly wrong:
+as a `Part` to keep (an STL's sketch refuses the sketch algebra, whose result would be a sketch holding a solid: take
+the part, or the shape's `Cut`). A mesh that bounds no solid is refused saying why, never measured as 0 or cut quietly wrong:
 `mesh.open` (a hole), `mesh.non-manifold`, `mesh.non-orientable`, `mesh.degenerate` (a triangle of no area),
-`mesh.self-intersecting` (always checked, exactly) or `mesh.limit-exceeded` (about 500,000 faces by default, set by
+`mesh.self-intersecting` (always checked, exactly), `mesh.nested` (a piece inside another facing the same way) or `mesh.limit-exceeded` (about 500,000 faces by default, set by
 memory: `MeshSolidOptions.MemoryLimit`). Triangles wound the wrong way are turned round and warned of (`mesh.flipped`,
 `mesh.inside-out`) in the operation's `Result`. A mesh of 100,000 triangles that don't merge (a scan) takes a few
 seconds to make a solid and cuts slowly for now; a mechanical part's flat faces merge and cut quickly.

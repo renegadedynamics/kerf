@@ -126,4 +126,25 @@ public class MeshBooleanTests
     {
         Assert.Throws<ArgumentException>(() => Operations.MeshToSolid(new Box(1, 1, 1)));
     }
+
+    [Fact]
+    public void A_compound_holding_an_stl_beside_a_part_counts_the_stls_volume()
+    {
+        Part cube = new Box(5, 5, 5);
+        Shape mixed = Compound.Make([cube.AsShape(), BoxStl().AsShape()]);
+        Assert.Equal(125 + 6000, mixed.Volume, 6);
+        // An open one beside it fails, never counting as nothing
+        ModelShape open = Importers.ImportStl(Stl(BoxPoints, BoxCorners[3..])).Value;
+        Shape withOpen = Compound.Make([cube.AsShape(), open.AsShape()]);
+        var failed = Assert.Throws<ModelingException>(() => withOpen.Volume);
+        Assert.Equal("mesh.open", failed.Error.Code.Value);
+    }
+
+    [Fact]
+    public void An_stl_isn_t_cut_by_the_sketch_algebra_but_pointed_to_a_part()
+    {
+        var sketch = Assert.IsType<Sketch>(BoxStl());
+        var refused = Assert.Throws<ArgumentException>(() => sketch.Subtract(new Cylinder(2, 100)));
+        Assert.Contains("MeshToSolid", refused.Message);
+    }
 }

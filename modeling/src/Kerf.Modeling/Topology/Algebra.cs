@@ -91,8 +91,14 @@ public partial class Part
 
 public partial class Sketch
 {
-    private Sketch Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
-        Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name);
+    private Sketch Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name)
+    {
+        // A mesh (ImportStl's sketch) is cut and joined as the solid it bounds, which a sketch can't hold: its algebra is
+        // a part's (Swarf's request 38)
+        if (Meshes.Of(Shape) is not null)
+            throw new ArgumentException("This sketch is a mesh, which is cut and joined as the solid it bounds: Operations.MeshToSolid gives that solid as a Part, whose Add, Subtract and Common these are.");
+        return Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name);
+    }
 
     /// <summary>
     /// This sketch fused with <paramref name="others"/>, faces or sketches, within <see cref="Constants.Tolerance"/>.
