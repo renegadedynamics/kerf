@@ -153,4 +153,15 @@ public class ThickeningReachTests
         Shape rounded = box.Fillet([edge], 2).Value.Shape;
         Assert.Equal(Math.Sqrt(3), OffsetLimits.ThickeningReach(rounded.AllShells().Single(), 1, JoinKind.Intersection), 9);
     }
+
+    [Fact]
+    public void A_mitre_not_well_fixed_is_allowed_a_thousand_times_the_thickness()
+    {
+        // A wedge's floor and slope 1e-4 apart over 100: folded so nearly flat back that the mitre, 2e6 times the thickness,
+        // isn't well fixed; the fallback, a thousand, stands for it
+        Solid wedge = Solid.Wedge(100, 1e-4, 10, new WedgeOptions { TopLength = 0 }).Value.Shape;
+        var big = wedge.AllFaces().OrderByDescending(f => f.IntegrateArea()).Take(2).Select(f => (Shape)f);
+        Shell two = Kerf.Healing.HealingOperations.Sew(big).Value.Shape.AllShells().Single();
+        Assert.Equal(1000, OffsetLimits.ThickeningReach(two, 1, JoinKind.Intersection), 9);
+    }
 }
