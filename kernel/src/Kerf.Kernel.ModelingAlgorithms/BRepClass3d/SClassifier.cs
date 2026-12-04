@@ -62,6 +62,15 @@ internal class SClassifier
     [ThreadStatic]
     internal static bool s_withoutProof;
 
+    /// <summary>
+    /// For the tests that compare two ways of classifying (decision kidx-1): where set on this thread, each classification's
+    /// route is written to it, line by line: the face each line aimed at, the explorer's flag, the line, and where it ended
+    /// (faulty, the state and nearest crossing so far, the proof's outcome, the fallback), so that two classifiers that
+    /// agree on a point by different routes are told apart.
+    /// </summary>
+    [ThreadStatic]
+    internal static List<string>? s_route;
+
     /// <summary>An empty classifier.</summary>
     public SClassifier()
     {
@@ -238,8 +247,8 @@ internal class SClassifier
     private void PerformByRay(SolidExplorer solidExplorer, in Point3D p, double tol)
     {
         // Kerf (unit 15C2): what the last point left in the explorer, its choice of face, where on an edge to aim, the faces'
-        // intersectors it made unrestricted and each intersector's flag of a line found parallel, set back to a new explorer's,
-        // so every point is classified as by a new classifier. OCCT carries them over, and a stale flag can call a point ON
+        // intersectors it made unrestricted, set back to a new explorer's (each intersector's flag of a line found parallel is
+        // its last call's alone, decision kidx-1), so every point is classified as by a new classifier. OCCT carries them over, and a stale flag can call a point ON
         // (occt-issues.md, "Found by unit 15C").
         solidExplorer.ForANewPoint();
         _unproved = false;
@@ -306,6 +315,8 @@ internal class SClassifier
             }
 
             int curInd = solidExplorer.GetFaceSegmentIndex();
+            s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"line face {curInd} flag {iFlag} at {l.Location.X:R} {l.Location.Y:R} {l.Location.Z:R} along {l.Direction.X:R} {l.Direction.Y:R} {l.Direction.Z:R} to {par:R}"));
 
             if (curInd > indFace)
             {
@@ -318,6 +329,7 @@ internal class SClassifier
                 // lines all run through the apex's vertex): lines in fixed directions are tried, and with none clean the
                 // point is undecided, not OUT, which OCCT reads a faulty line as
                 _state = _unproved ? 5 : FallbackLines(solidExplorer, p, tol);
+                s_route?.Add($"no more lines: {(_unproved ? "unproved" : "fallback")} {_state}");
                 return;
             }
 
@@ -560,9 +572,13 @@ internal class SClassifier
             // intersector missed a nearer one, which its polyhedron can where the line grazes a thin face; proved here, or
             // the line is given up on, as for a crossing on a face's side
             // A line that found no crossing at all (state 0) is searched too, out to the farthest the intersectors were asked
+            s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"walked faulty {isFaultyLine} state {_state} nearest {parmin:R} near fault {nearFaultPar:R}"));
             if (!isFaultyLine && _state is 0 or 3 or 4 && !s_withoutProof)
             {
-                switch (Proved(solidExplorer, l, par, tol, ref parmin))
+                RayProof.Outcome proof = Proved(solidExplorer, l, par, tol, ref parmin);
+                s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"proof {proof} state {_state} nearest {parmin:R}"));
+                switch (proof)
                 {
                     case RayProof.Outcome.Unproved:
                         isFaultyLine = true;

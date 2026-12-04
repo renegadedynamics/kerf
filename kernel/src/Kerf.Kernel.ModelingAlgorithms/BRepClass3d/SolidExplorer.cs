@@ -1054,8 +1054,8 @@ internal class SolidExplorer
     /// <summary>
     /// Kerf (units 15C and 15C2): the choice of face and of where on an edge to aim set back to what
     /// <see cref="InitShape(in Shape)"/> leaves, each face's intersector that <see cref="OtherSegment"/> replaced by an
-    /// unrestricted one put back, and each intersector's flag of a line found parallel set back to a new one's: all a
-    /// classification leaves in the explorer that the next one can read before setting it itself. Every classification of a
+    /// unrestricted one put back (each intersector's flag of a line found parallel is now its last call's alone, decision
+    /// kidx-1): all a classification leaves in the explorer that the next one can read before setting it itself. Every classification of a
     /// point starts here (<see cref="SClassifier.Perform(SolidExplorer, in Point3D, double)"/>), so it gives what a new
     /// classifier would; OCCT carries them over.
     /// </summary>
@@ -1071,9 +1071,14 @@ internal class SolidExplorer
             }
             _restricted.Clear();
         }
-        foreach (CurveSurfaceIntersector? intersector in _mapOfInter.Values)
+        // Kerf (decision kidx-1): each Perform now clears its intersector's flag of a line found parallel, so nothing of it
+        // carries over; the old handling, kept for the tests that compare the two, cleared every face's here
+        if (CurveSurfaceIntersector.s_parallelCarriedOver)
         {
-            intersector?.ForgetParallel();
+            foreach (CurveSurfaceIntersector? intersector in _mapOfInter.Values)
+            {
+                intersector?.ForgetParallel();
+            }
         }
     }
 

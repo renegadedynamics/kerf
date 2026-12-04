@@ -424,6 +424,11 @@ internal class CurveSurfaceIntersector : Transient
     /// </summary>
     public void Perform(in Line3D l, double parMin, double parMax)
     {
+        // Kerf (decision kidx-1): the flag is this call's, whichever way it returns; see IsParallel
+        if (!s_parallelCarriedOver)
+        {
+            _isParallel = false;
+        }
         _done = false;
         if (!_ready)
         {
@@ -550,6 +555,11 @@ internal class CurveSurfaceIntersector : Transient
     /// </summary>
     public void Perform(CurveAdaptorBase hCu, double parMin, double parMax)
     {
+        // Kerf (decision kidx-1): the flag is this call's, whichever way it returns; see IsParallel
+        if (!s_parallelCarriedOver)
+        {
+            _isParallel = false;
+        }
         _done = false;
         if (!_ready)
         {
@@ -636,16 +646,27 @@ internal class CurveSurfaceIntersector : Transient
     public Containment State(int i) => (_seqState.Value(i) == 0) ? global::Kerf.Topology.Containment.In : On;
 
     /// <summary>
-    /// True if the curve is parallel to the surface or lies on it (only recognised for some analytic pairs, a line and
-    /// a plane for one).
+    /// True if the curve of the last <c>Perform</c> is parallel to the surface or lies on it (only recognised for some
+    /// analytic pairs, a line and a plane for one).
     /// </summary>
+    /// <remarks>
+    /// Kerf (decision kidx-1): each <c>Perform</c> clears it first, so it is that call's alone. OCCT sets it only where it
+    /// intersects and finds no point, so a flag from an earlier curve carried over a call that returned early, and a solid
+    /// classifier read it after a later line (unit 15C2 cleared every face's before each point for that). A classifier that
+    /// leaves out the faces a line can't reach would read a different stale flag from one that asks them all.
+    /// </remarks>
     public bool IsParallel => _isParallel;
 
     /// <summary>
-    /// Kerf (unit 15C): the flag of a line found parallel set back to a new intersector's. A <c>Perform</c> sets it only when
-    /// it intersects and finds no point, so it carries over the others, as in OCCT; a solid classifier sets it back
-    /// before each point (<see cref="Classification.SolidExplorer.ForANewPoint"/>, unit 15C2), so each point sees what a new
-    /// one would.
+    /// For the tests that compare the flag's old handling with the new (decision kidx-1): on this thread, <c>Perform</c>
+    /// leaves the flag as OCCT does, and the solid classifier clears every face's before each point, as unit 15C2 did.
+    /// </summary>
+    [ThreadStatic]
+    internal static bool s_parallelCarriedOver;
+
+    /// <summary>
+    /// Kerf (unit 15C): the flag of a line found parallel set back to a new intersector's, only where
+    /// <see cref="s_parallelCarriedOver"/> keeps OCCT's handling of it, for the tests.
     /// </summary>
     internal void ForgetParallel() => _isParallel = false;
 
