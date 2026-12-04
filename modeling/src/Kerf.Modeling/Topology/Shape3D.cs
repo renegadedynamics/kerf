@@ -426,11 +426,6 @@ public static partial class Shape3DExtensions
         var thick = shape.ThickSolid(openings, thickness, options);
         if (PassedACentre(thick))
             return thick;
-        // Across a cone's apex the kernel's offset can leave the offset cone running on past the faces it should meet, a shell
-        // that repaired is a valid solid of the wrong size which the checks of size and faces pass (a rounded taper offset 0.3
-        // whole, mitred: 741.08 for 738.19); so it isn't repaired there, and fails (decision 6803)
-        if (HasConeApex(shape))
-            return thick;
         var made = TopoUtil.Repaired(thick,
                                      repaired =>
                                      {

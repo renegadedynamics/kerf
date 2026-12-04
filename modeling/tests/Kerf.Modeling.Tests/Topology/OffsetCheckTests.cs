@@ -16,15 +16,13 @@ public class OffsetCheckTests
 
     // A cone of radius 5 and height 12 has an inscribed sphere of radius 10/3. Moved inwards by d, every face of it makes the
     // same cone scaled about that sphere's centre by (10/3 - d) / (10/3): of volume 100 pi (1 + 0.3 d) cubed. Round joins gave
-    // a compound with no solid in it, which went through as a shape of no volume, and then were made with mitres, saying so;
-    // since the round join's sphere at a whole turn's apex is placed about the cone's axis, not rounding's, they build
-    // (decision 6803): the same solid, as inwards past a convex edge the two joins make the same, and nothing to say.
+    // a compound with no solid in it, which went through as a shape of no volume; now it's made with mitres, and says so.
     [Theory]
     [InlineData(-0.1, 286.7247)]
     [InlineData(-0.5, 192.9331)]
     [InlineData(-1, 107.7566)]
     [InlineData(-2, 20.1062)]
-    public void A_cone_offset_inwards_is_exact(double distance, double volume)
+    public void A_cone_offset_inwards_is_made_with_mitres_and_says_so(double distance, double volume)
     {
         var cone = Solid.MakeCone(5, 0, 12);
 
@@ -34,7 +32,19 @@ public class OffsetCheckTests
         Assert.Equal(volume, 100 * Math.PI * Math.Pow(1 + 0.3 * distance, 3), 0.001);
         Assert.Single(offset.Solids());
         Assert.Equal(volume, offset.AsShape().IntegrateVolume(Measured), 0.001);
-        Assert.DoesNotContain(warnings.Messages, m => m.StartsWith("Made with mitred joins", StringComparison.Ordinal));
+        Assert.Contains(warnings.Messages, m => m.StartsWith("Made with mitred joins", StringComparison.Ordinal));
+    }
+
+    // Operations.Offset, Bento's way in, carries the kernel's warning with its code
+    [Fact]
+    public void The_operation_carries_the_warning()
+    {
+        var offset = Operations.Offset((Shape)Solid.MakeCone(5, 0, 12), -1);
+
+        Assert.True(offset.IsSuccess, offset.ToString());
+        Assert.Equal(107.7566, offset.Value.AsShape().IntegrateVolume(Measured), 0.001);
+        var warning = Assert.Single(offset.Diagnostics);
+        Assert.Equal(OffsetOperations.JoinChanged, warning.Code);
     }
 
     // Hollowed through its base, inwards by t, the cone's cavity is a cone with its apex lowered by 13 t / 5: round joins threw;

@@ -8,6 +8,6 @@
 - **Fixed: a rounded taper offset whole with the intersection join was a valid solid of the wrong volume** (kernel decision
   6803, amending 3228). The kernel's offset left each round's offset cone running on past the floor, faces crossing,
   a solid 0.4% too big (741.08 for 738.19, a 10 × 10 square widening 10° over 5,
-  rounded, offset by 0.3), with nothing said. The kernel now checks such a result for crossing faces, and `Offset` no longer repairs an
-  offset of a solid with a cone's apex: it fails with `modeling.offset-failed`, saying the solid has rounded corners the kernel's offset can't move. **What a caller does:**
+  rounded, offset by 0.3), with nothing said. The kernel now checks such a result for crossing faces, so `Offset` fails with
+  `modeling.offset-failed`, saying the solid has rounded corners the kernel's offset can't move. **What a caller does:**
   offset a taper with sharp corners, or shell it with a cap open, which is built exactly.
