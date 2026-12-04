@@ -474,5 +474,16 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
             }
         }
     }
+
+    [Fact]
+    public void A_cavity_belongs_to_the_smallest_outward_shell_holding_it()
+    {
+        // A 20 mm box, a 10 mm box inside it (a second solid), and a 2 mm cavity inside that: the cavity is the 10 mm box's
+        Shape scene = Compound.Create([BoxFace(20, 0, 0, 0), BoxFace(10, 5, 5, 5), BoxFace(2, 9, 9, 9, inward: true)]);
+        Shape solid = MeshParts.SolidOf(scene).Value;
+        Solid hollow = Assert.Single(solid.AllSolids(), s => s.AllShells().Length == 2);
+        Assert.Equal(1000 - 8, hollow.IntegrateVolume(), 9);
+        Assert.Equal(8000 + 1000 - 8, scene.IntegrateVolume(), 9);
+    }
 }
 
