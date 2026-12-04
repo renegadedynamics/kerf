@@ -9,10 +9,11 @@ public static partial class ShapeExtensions
     {
         /// <summary>
         /// The volume of the shape: zero for shapes without one; of a compound, of the solids and shells directly in it. A mesh
-        /// (an STL's triangles, anywhere in the shape) counts as the volume it encloses. Separate closed outward meshes are
-        /// separate solids and their volumes sum, overlapping, apart or one inside another, as solids in a compound do (a
-        /// Boolean decides what overlaps); inward pieces are cavities of what surrounds or touches them. A mesh with a hole
-        /// has no volume, and this throws <see cref="ModelingException"/> with <c>mesh.open</c>.
+        /// (an STL's triangles, anywhere in the shape) counts as the volume it encloses. Separate meshes' closed outward
+        /// pieces are separate solids and their volumes sum, overlapping, apart or one inside another, as solids in a compound
+        /// do (a Boolean decides what overlaps); within one mesh they are one object's, and may not overlap or nest facing the
+        /// same way. Inward pieces are cavities of the smallest piece holding them. A mesh with a hole has no volume, and this
+        /// throws <see cref="ModelingException"/> with <c>mesh.open</c>.
         /// </summary>
         public double Volume => VolumeOf(self.AsShape());
 

@@ -430,8 +430,23 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(3640 - 35.625, Compound.Create([l, FaceOf(Tetrahedron()), box]).IntegrateVolume(), 9);
     }
 
-    // Each case as one face of all its pieces, each piece a face of its own, and the first piece split over two open faces
-    public static TheoryData<string> Arrivals => ["hollow", "hollow inside out", "three cavities", "two outward overlapping", "outward inside outward", "L with cavity", "wound", "cavity poking out", "cavity touching inside"];
+    // Each case as one face of all its pieces (one object), each piece a face of its own, and the first piece split over two
+    // open faces with the rest faces of their own; what each way should give: a volume, or the code of the refusal. Within
+    // one object, nesting is judged as one object's: a region inside twice is malformed (decision 3809)
+    public static TheoryData<string, string, string, string> Arrivals => new()
+    {
+        { "hollow", "936", "936", "936" },
+        { "hollow inside out", "936", "936", "936" },
+        { "three cavities", "976", "976", "976" },
+        { "two outward overlapping", "mesh.self-intersecting", "2000", "2000" },
+        { "outward inside outward", "mesh.nested", "1064", "1064" },
+        { "cavity in a cavity", "mesh.nested", "792", "792" },
+        { "L with cavity", "2964.375", "2964.375", "2964.375" },
+        { "L with cavity and box in notch", "mesh.non-manifold", "3604.375", "3604.375" },
+        { "wound", "6008", "6008", "6008" },
+        { "cavity poking out", "mesh.self-intersecting", "mesh.self-intersecting", "mesh.self-intersecting" },
+        { "cavity touching inside", "mesh.self-intersecting", "mesh.self-intersecting", "mesh.self-intersecting" },
+    };
 
     private static (double[] Points, int[] Corners)[] Pieces(string name) => name switch
     {
@@ -440,7 +455,9 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
         "three cavities" => [MeshSolidTests.Box(10, 10, 10), Rev(MeshSolidTests.Box(2, 2, 2, 1, 1, 1)), Rev(MeshSolidTests.Box(2, 2, 2, 6, 6, 6)), Rev(MeshSolidTests.Box(2, 2, 2, 1, 6, 1))],
         "two outward overlapping" => [MeshSolidTests.Box(10, 10, 10), MeshSolidTests.Box(10, 10, 10, 5, 5, 5)],
         "outward inside outward" => [MeshSolidTests.Box(10, 10, 10), MeshSolidTests.Box(4, 4, 4, 3, 3, 3)],
+        "cavity in a cavity" => [MeshSolidTests.Box(10, 10, 10), Rev(MeshSolidTests.Box(6, 6, 6, 2, 2, 2)), Rev(MeshSolidTests.Box(2, 2, 2, 4, 4, 4))],
         "L with cavity" => [LPrism(), Tetrahedron()],
+        "L with cavity and box in notch" => [LPrism(), Tetrahedron(), MeshSolidTests.Box(8, 8, 10, 10, 10, 0)],
         "wound" => [Wound()],
         "cavity poking out" => [MeshSolidTests.Box(10, 10, 10), Rev(MeshSolidTests.Box(4, 4, 4, 8, 3, 3))],
         "cavity touching inside" => [MeshSolidTests.Box(10, 10, 10), Rev(MeshSolidTests.Box(4, 4, 4, 6, 3, 3))],
@@ -449,30 +466,38 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(Arrivals))]
-    public void Shells_nest_alike_whether_they_come_as_one_face_several_or_split_primitives(string name)
+    public void Shells_nest_as_one_objects_within_a_face_and_alike_across_faces_and_primitives(string name, string oneFace, string eachFace, string split)
     {
         var pieces = Pieces(name);
-        var joined = pieces.Aggregate(MeshSolidTests.Join);
-        Shape oneFace = FaceOf(joined);
-        Shape eachFace = Compound.Create(pieces.Select(p => (Shape)FaceOf(p)));
+        Shape joined = FaceOf(pieces.Aggregate(MeshSolidTests.Join));
+        Shape each = Compound.Create(pieces.Select(p => (Shape)FaceOf(p)));
         int half = 3 * (pieces[0].Corners.Length / 6);
-        Shape split = Compound.Create([FaceOf((pieces[0].Points, pieces[0].Corners[..half])), FaceOf((pieces[0].Points, pieces[0].Corners[half..])),
-                                       .. pieces.Skip(1).Select(p => (Shape)FaceOf(p))]);
-        Result<MassProperties>[] measured = [oneFace.Measure(Dimension.Volume), eachFace.Measure(Dimension.Volume), split.Measure(Dimension.Volume)];
-        output.WriteLine(name + ": " + string.Join(" | ", measured.Select(r => r.IsSuccess ? r.Value.Mass.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : r.Error!.Code.Value)));
-        foreach (Result<MassProperties> r in measured.Skip(1))
+        Shape halves = Compound.Create([FaceOf((pieces[0].Points, pieces[0].Corners[..half])), FaceOf((pieces[0].Points, pieces[0].Corners[half..])),
+                                        .. pieces.Skip(1).Select(p => (Shape)FaceOf(p))]);
+        foreach (var (shape, expected, way) in new[] { (joined, oneFace, "one face"), (each, eachFace, "a face each"), (halves, split, "split") })
         {
-            Assert.Equal(measured[0].IsSuccess, r.IsSuccess);
-            if (r.IsSuccess)
+            Result<MassProperties> r = shape.Measure(Dimension.Volume);
+            output.WriteLine($"{name}, {way}: {(r.IsSuccess ? r.Value.Mass.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + " " + string.Join(",", r.Diagnostics.Select(d => d.Code.Value)) : r.Error!.Code.Value)}");
+            if (double.TryParse(expected, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double volume))
             {
-                Assert.Equal(measured[0].Value.Mass, r.Value.Mass, 9);
-                Assert.Equal(measured[0].Diagnostics.Select(d => d.Code.Value).Order(), r.Diagnostics.Select(d => d.Code.Value).Order());
+                Assert.True(r.IsSuccess, $"{name}, {way}: {(r.IsSuccess ? "" : r.Error!.Message)}");
+                Assert.Equal(volume, r.Value.Mass, 6);
             }
             else
             {
-                Assert.Equal(measured[0].Error!.Code, r.Error!.Code);
+                Assert.False(r.IsSuccess, $"{name}, {way}: expected {expected}");
+                Assert.Equal(expected, r.Error!.Code.Value);
             }
         }
+    }
+
+    [Fact]
+    public void A_cavity_in_a_cavity_of_another_object_is_turned_round_and_said()
+    {
+        Shape scene = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(6, 2, 2, 2, inward: true), BoxFace(2, 4, 4, 4, inward: true)]);
+        Result<MassProperties> r = scene.Measure(Dimension.Volume);
+        Assert.Equal(792, r.Value.Mass, 9);
+        Assert.Contains(r.Diagnostics, d => d.Code == MeshDiagnostics.InsideOut);
     }
 
     [Fact]

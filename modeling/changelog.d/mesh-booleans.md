@@ -21,5 +21,6 @@
   as solids in a compound do; inward pieces are cavities of what surrounds or touches them** (the kernel's decisions 3807 and 3808). New: `Operations.MakeMeshSolids`, each mesh's solid with what merging
   did (the kernel's `MeshSolid`), so the figures under the warning's threshold are reachable from here; `MeshToSolid`
   is built on it.
-- **An STL's pieces nest as a solid's shells do, however they are split over faces or primitives** (the kernel's decision
-  3809): outward pieces are separate solids, inward ones cavities of the smallest outward piece holding them.
+- **An STL's pieces nest as a solid's shells do** (the kernel's decision 3809): within one STL they are one object's
+  (overlapping pieces are refused, a piece inside another facing the same way is `mesh.nested`); separate STLs' outward
+  pieces are separate solids whose volumes sum; an inward piece is a cavity of the smallest piece holding it.

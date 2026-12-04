@@ -162,10 +162,11 @@ follow-up).
 
 A shape holding a mesh beside other things (an STL in a compound beside a part, one compound down, or a mesh split over
 several faces or glTF primitives) is read by one resolver, `MeshParts.Of(shape)` (decision 3806): every mesh-only face,
-at any depth, gathered into one mesh of shells (decision 3809): outward shells are separate solids whose volumes sum,
-never checked against each other; an inward shell is checked against everything it meets and is the cavity of the
-smallest outward shell holding it, or turned round where none does; the same however the pieces arrive (one face,
-several, glTF primitives); the rest of the shape beside (decisions 3806 to 3809). Distances, point classification, a line's crossings, projection and the STEP writer take
+at any depth, gathered into one mesh of shells in a containment tree (decision 3809): within one face (one object)
+shells are judged together; outward shells of different faces are separate solids whose volumes sum; an inward shell is
+checked against everything it meets and is the cavity of the smallest shell holding it; a shell facing against its depth
+is turned round, and one facing as its parent does within one object is `mesh.nested`; the rest of the shape beside
+(decisions 3806 to 3809). Distances, point classification, a line's crossings, projection and the STEP writer take
 each mesh as its solid too; BREP, STL, 3MF, glTF and OBJ keep its triangles. `TriangleMesh.MakeSolid` gives the solid
 with what merging did (`MeshSolid`); `mesh.faces-merged` is a warning only past `MergeWarningThreshold` (0.001). Every measure
 (`IntegrateArea`, `IntegrateVolume`, `MassProperties`, `Measure`, `CentreOfArea`), box (`BoundingBox` and

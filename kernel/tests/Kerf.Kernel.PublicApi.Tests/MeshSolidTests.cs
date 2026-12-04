@@ -289,11 +289,11 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
-    public void Outward_pieces_are_separate_solids_and_an_inward_one_crossing_or_touching_is_refused()
+    public void Pieces_of_one_object_crossing_or_touching_are_refused()
     {
-        // Outward pieces in one face are separate solids, as solids in a compound are: overlapping, face to face, summed
-        Assert.Equal(2000, Mesh(Join(Box(10, 10, 10), Box(10, 10, 10, 5, 5, 5))).Measure(Dimension.Volume).Value.Mass, 9);
-        Assert.Equal(2000, Mesh(Join(Box(10, 10, 10), Box(10, 10, 10, 10, 2, 2))).Measure(Dimension.Volume).Value.Mass, 9);
+        // Pieces of one object (one face) are judged together: overlapping or touching, refused
+        Fails(Join(Box(10, 10, 10), Box(10, 10, 10, 5, 5, 5)), MeshDiagnostics.SelfIntersecting);
+        Fails(Join(Box(10, 10, 10), Box(10, 10, 10, 10, 2, 2)), MeshDiagnostics.SelfIntersecting);
         // An inward piece is checked against what it meets: poking through the wall, crossing
         output.WriteLine(Fails(Join(Box(10, 10, 10), Reversed(Box(4, 4, 4, 8, 3, 3))), MeshDiagnostics.SelfIntersecting).Message);
         // Touching the wall from inside, face to face
@@ -371,8 +371,8 @@ public class MeshSolidTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(ShapeType.Solid, solid.Type);
         Assert.Equal(2, solid.AllShells().Length);
         Assert.Equal(1000 - 64, solid.IntegrateVolume(), 9);
-        // A box inside a box, both facing out: two solids, summed, as solids in a compound are (decision 3809)
-        Assert.Equal(1064, Mesh(Join(Box(10, 10, 10), Box(4, 4, 4, 3, 3, 3))).Measure(Dimension.Volume).Value.Mass, 9);
+        // A box inside a box in one object, both facing out: the region inside twice, malformed (decision 3809)
+        Fails(Join(Box(10, 10, 10), Box(4, 4, 4, 3, 3, 3)), MeshDiagnostics.Nested);
         // The whole of it inside out (outer facing in, cavity facing out) is turned round as a whole, and said
         Result<MassProperties> reversed = Mesh(Reversed(hollow)).Measure(Dimension.Volume);
         Assert.Equal(1000 - 64, reversed.Value.Mass, 9);

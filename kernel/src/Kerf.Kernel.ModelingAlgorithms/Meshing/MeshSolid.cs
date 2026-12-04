@@ -41,9 +41,9 @@ public static class MeshDiagnostics
     /// <c>count</c> (up to 1,000) and the first pair, <c>triangle</c> and <c>other</c>.</summary>
     public static DiagnosticCode SelfIntersecting { get; } = new("mesh.self-intersecting");
 
-    /// <summary>An error: a shell whose facing can't be read (half its triangles face each way) meets another, so whether
-    /// it is a cavity of it or a solid beside it can't be either (decision 3809): <c>mesh.nested</c>, with a <c>triangle</c>
-    /// of each. A cavity's triangles face into it.</summary>
+    /// <summary>An error: a shell lies inside another of the same object facing the same way, a region inside twice, or a
+    /// shell whose facing can't be read (half its triangles each way) meets another (decision 3809): <c>mesh.nested</c>,
+    /// with a <c>triangle</c> of each. A cavity's triangles face into it.</summary>
     public static DiagnosticCode Nested { get; } = new("mesh.nested");
 
     /// <summary>A warning: flat triangles were merged into faces whose corners are off their planes by more than Kerf's

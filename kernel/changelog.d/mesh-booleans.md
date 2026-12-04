@@ -40,12 +40,10 @@
   classifying, measuring the distance to or cutting the same shape again doesn't make its solid (or its classifier) again.
   `ClassifyPoint` and `Intersect` with a line document the `ArithmeticException` they throw for a mesh that bounds no
   solid.
-- **A mesh's pieces are shells, nested as a solid's are, however they arrive** (decision 3809). All of a shape's mesh faces
-  are one mesh of units (each face that closes alone, and the faces open alone gathered), points shared only within a
-  unit; each closed piece a shell. Outward shells are separate solids whose volumes sum, never checked against each other;
-  an inward shell is checked against every shell it meets (crossing or touching: `mesh.self-intersecting`) and is the
-  cavity of the smallest outward shell holding it, or, inside none, turned round (a whole written inside out is turned
-  as a whole). The same answer whether the pieces come as one face, several, glTF primitives or a mix. **Breaking:**
-  `mesh.nested` is given only for a shell whose facing can't be read (half its triangles each way); an outward piece
-  inside another, even within one face, is a second solid. `MeshParts.Meshes` holds one mesh of all the shape's mesh
-  faces. Each shell merges at its own planar tolerance.
+- **A mesh's pieces are shells in a containment tree** (decision 3809). All of a shape's mesh faces are one mesh of units
+  (each face that closes alone, and the faces open alone gathered), each unit one object; each closed piece a shell.
+  Shells of one object are checked against each other and nested as one object's (a piece inside another facing the
+  same way: `mesh.nested`); shells of different objects are judged together only where one faces in, so outward meshes
+  of different objects are separate solids whose volumes sum. Each shell's parent is the smallest shell holding it; its
+  facing should alternate with depth, and one facing the other way is turned round with `mesh.inside-out`. Each shell
+  merges at its own planar tolerance. `MeshParts.Meshes` holds one mesh of all the shape's mesh faces.

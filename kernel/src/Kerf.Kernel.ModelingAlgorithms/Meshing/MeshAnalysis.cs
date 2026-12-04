@@ -200,11 +200,33 @@ internal sealed class MeshAnalysis
             facesOut[k] = true;
         }
 
-        // Crossing: every shell against itself, and every pair of shells where one faces in (a cavity must lie clear of
-        // everything it might be a cavity of); two outward shells are separate solids, which a Boolean, not this, decides
-        // between, so they aren't checked against each other (the coordinator's ruling, 4 December 2026)
+        // Each shell's unit: one unit is one object (a face, or the faces open alone gathered)
+        int[] unitOf = new int[pieces];
+        {
+            int unit = 0;
+            var seen = new bool[pieces];
+            for (int t = 0; t < n; t++)
+            {
+                while (unit + 1 < unitStarts.Length && t >= unitStarts[unit + 1])
+                {
+                    unit++;
+                }
+
+                if (!seen[piece[t]])
+                {
+                    seen[piece[t]] = true;
+                    unitOf[piece[t]] = unit;
+                }
+            }
+        }
+
+        // Which shells are judged together: those of one object always; of different objects where one faces in (a cavity
+        // must lie clear of everything it might be a cavity of). Two outward shells of different objects are separate
+        // solids, which a Boolean, not this, decides between, so they aren't checked against each other or nested (the
+        // coordinator's rulings, 4 December 2026)
+        bool Together(int x, int y) => x == y || unitOf[x] == unitOf[y] || !facesOut[x] || !facesOut[y];
         int crossings = MeshCrossings.Count(points, tri, CrossingCap, out var firstPair, cancellationToken,
-                                            (a, b) => piece[a] == piece[b] || !facesOut[piece[a]] || !facesOut[piece[b]]);
+                                            (a, b) => Together(piece[a], piece[b]));
         if (crossings > 0)
         {
             string count = crossings >= CrossingCap ? $"At least {CrossingCap} pairs" : crossings == 1 ? "A pair" : $"{crossings} pairs";
@@ -217,66 +239,54 @@ internal sealed class MeshAnalysis
                     .WithValue("count", crossings).WithValue("triangle", firstPair.A + 1).WithValue("other", firstPair.B + 1)], warnings, [], [], []);
         }
 
-        // Nesting: an inward shell crosses nothing, so it is wholly inside or wholly outside each outward one, and one of its
-        // points' winding number says which, never on the surface. It is the cavity of the smallest outward shell holding
-        // it; inside none, it is a lone piece inside out, turned round. Each outward shell is a solid of its own (one in a
-        // cavity among them)
+        // Nesting, a full containment tree: each shell's parent is the smallest shell judged with it that holds it. Shells
+        // judged together cross nothing, so one holds another wholly or not at all, and one vertex's winding number says
+        // which (in floating point: crossing and touching were excluded exactly, so only a vertex within rounding of the
+        // other's surface could be misjudged, and such a vertex touches it). The facing a shell should have alternates
+        // with its depth: out at even depths, in at odd. A shell facing the other way is turned round, and said
+        // (mesh.inside-out), except a child facing as its parent does within one object, which is malformed: a region
+        // inside twice (mesh.nested). A whole written inside out (its outside in, its cavities out) is turned as a whole
         int[] parent = new int[pieces];
         Array.Fill(parent, -1);
         for (int k = 0; k < pieces; k++)
         {
-            if (facesOut[k])
-            {
-                continue;
-            }
-
             int v = wound[3 * members[k][0]];
             double x = points[3 * v], y = points[3 * v + 1], z = points[3 * v + 2];
             for (int q = 0; q < pieces; q++)
             {
-                if (q == k || !facesOut[q] || x < box[6 * q] || y < box[6 * q + 1] || z < box[6 * q + 2] || x > box[6 * q + 3] || y > box[6 * q + 4] || z > box[6 * q + 5])
+                if (q == k || !Together(q, k) || x < box[6 * q] || y < box[6 * q + 1] || z < box[6 * q + 2] || x > box[6 * q + 3] || y > box[6 * q + 4] || z > box[6 * q + 5])
                 {
                     continue;
                 }
 
-                if (Winding(points, wound, members[q], x, y, z) != 0 && (parent[k] < 0 || Math.Abs(volume[q]) < Math.Abs(volume[parent[k]])))
+                if ((parent[k] < 0 || Math.Abs(volume[q]) < Math.Abs(volume[parent[k]])) && Winding(points, wound, members[q], x, y, z) != 0)
                 {
                     parent[k] = q;
                 }
             }
         }
 
-        // A lone inward shell holding outward ones is a whole written inside out (its outside facing in, its cavities out):
-        // it is the solid, and the outward shells inside it its cavities, each turned round
+        for (int k = 0; k < pieces; k++)
+        {
+            if (parent[k] >= 0 && facesOut[k] == facesOut[parent[k]] && unitOf[k] == unitOf[parent[k]])
+            {
+                int inner = members[k][0], outer = members[parent[k]][0];
+                return new MeshAnalysis(points, tri, [Diagnostic.Error(MeshDiagnostics.Nested, Invariant(
+                            $"The shell holding triangle {inner + 1} lies inside the shell holding triangle {outer + 1}, in one object, and faces the same way ({(facesOut[k] ? "out" : "in")}): the object would hold that region twice, so it is malformed. Wind a cavity's triangles to face into it, or give a second solid an object of its own."))
+                        .WithValue("triangle", inner + 1).WithValue("other", outer + 1)], warnings, [], [], []);
+            }
+        }
+
         var cavity = new bool[pieces];
         for (int k = 0; k < pieces; k++)
         {
-            cavity[k] = !facesOut[k] && parent[k] >= 0;
-        }
-
-        for (int k = 0; k < pieces; k++)
-        {
-            if (facesOut[k] || parent[k] >= 0)
+            int depth = 0;
+            for (int up = parent[k]; up >= 0; up = parent[up])
             {
-                continue;
+                depth++;
             }
 
-            for (int q = 0; q < pieces; q++)
-            {
-                if (q == k || !facesOut[q] || parent[q] >= 0)
-                {
-                    continue;
-                }
-
-                int v = wound[3 * members[q][0]];
-                double x = points[3 * v], y = points[3 * v + 1], z = points[3 * v + 2];
-                if (x >= box[6 * k] && y >= box[6 * k + 1] && z >= box[6 * k + 2] && x <= box[6 * k + 3] && y <= box[6 * k + 4] && z <= box[6 * k + 5]
-                    && Winding(points, wound, members[k], x, y, z) != 0)
-                {
-                    parent[q] = k;
-                    cavity[q] = true;
-                }
-            }
+            cavity[k] = depth % 2 == 1;
         }
 
         var turnedPiece = new bool[pieces];
