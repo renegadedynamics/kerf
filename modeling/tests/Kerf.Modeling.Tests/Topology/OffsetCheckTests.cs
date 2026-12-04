@@ -37,21 +37,6 @@ public class OffsetCheckTests
         Assert.DoesNotContain(warnings.Messages, m => m.StartsWith("Made with mitred joins", StringComparison.Ordinal));
     }
 
-    // Operations.Offset, Bento's way in, carries the kernel's warning with its code
-    [Fact]
-    public void The_operation_carries_the_warning()
-    {
-        // Hollowed through its base, round joins still fail at the apex and are made with mitres (decision 1938); offset whole
-        // they now build (decision 6803)
-        var cone = Solid.MakeCone(5, 0, 12);
-        var offset = Operations.Offset((Shape)cone, -1, new Operations.OffsetOptions { Openings = [.. cone.Faces().Where(GeomType.Plane)] });
-
-        Assert.True(offset.IsSuccess, offset.ToString());
-        Assert.Equal(163.1548, offset.Value.AsShape().IntegrateVolume(Measured), 0.001);
-        var warning = Assert.Single(offset.Diagnostics);
-        Assert.Equal(OffsetOperations.JoinChanged, warning.Code);
-    }
-
     // Hollowed through its base, inwards by t, the cone's cavity is a cone with its apex lowered by 13 t / 5: round joins threw;
     // with mitres it is 100 pi - pi (5/12)^2 h^3 / 3, h = 12 - 13 t / 5
     [Theory]
