@@ -74,7 +74,7 @@ public static partial class Operations
     /// the planar tolerance, the largest tolerance a merged face was given and how many carry more than 1e-7), whether or
     /// not that passed <see cref="MeshSolidOptions.MergeWarningThreshold"/> and was warned of (decision 3807).
     /// </summary>
-    /// <returns>One for each mesh (each closed face alone, a cavity with its container, the faces open alone together),
+    /// <returns>One for each mesh (each closed outward face alone, an inward one with the closed faces it meets, the faces open alone together),
     /// with their warnings; or the failure saying why one bounds none.</returns>
     /// <exception cref="ArgumentException"><paramref name="mesh"/> isn't a mesh: it has a face with a surface, or edges.</exception>
     public static Result<System.Collections.Immutable.ImmutableArray<MeshSolid>> MakeMeshSolids(IShape mesh, MeshSolidOptions? options = null)

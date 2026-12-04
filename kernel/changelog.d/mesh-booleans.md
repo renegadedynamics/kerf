@@ -31,9 +31,11 @@
   a mesh face beside faces with surfaces has an area. New: `TriangleMesh.MakeSolid`, the solid with what merging did
   (`MeshSolid`: `PlanarTolerance`, `LargestTolerance`, `RaisedFaces`); `MeshSolidOptions.MergeWarningThreshold` (0.001 by
   default), past which `mesh.faces-merged` is given.
-- **A closed mesh face inside another closed one is gathered with it** (decision 3808): a cavity written as its own face
-  or glTF primitive, facing in, is the cavity of the mesh around it (a 10 mm box with a 4 mm cavity: 936), and an
-  outward piece inside another is `mesh.nested`, as in one face; a lone inward mesh is turned round with its warning.
+- **Separate closed outward meshes are separate solids and their volumes sum; inward pieces are cavities of what they
+  meet** (decision 3808). A closed face facing in is gathered with every closed face whose box meets or touches its own,
+  so a cavity written as its own face or glTF primitive is the cavity of the mesh around it (a 10 mm box with a 4 mm
+  cavity: 936), one poking out is `mesh.self-intersecting` and one touching at a point `mesh.non-manifold`; a lone
+  inward mesh is turned round with its warning. A closed face facing out is never gathered.
   New: `MeshParts.SolidOf(shape)`, the shape with its meshes made solids, kept for the same shape placed the same way, so
   classifying, measuring the distance to or cutting the same shape again doesn't make its solid (or its classifier) again.
   `ClassifyPoint` and `Intersect` with a line document the `ArithmeticException` they throw for a mesh that bounds no

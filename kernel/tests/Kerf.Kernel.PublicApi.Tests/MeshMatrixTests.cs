@@ -272,11 +272,18 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_piece_inside_another_facing_the_same_way_is_refused_and_a_lone_inward_one_turned_round()
+    public void Separate_outward_meshes_are_separate_solids_and_inward_ones_are_cavities_of_what_they_meet()
     {
-        // Outward inside outward, as faces of their own: a cavity or a second solid? Refused, as in one face
+        // Outward inside outward, as faces of their own: two solids, summed, as two B-rep solids in a compound are
         Shape nested = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 3, 3, 3)]);
-        Assert.Equal(MeshDiagnostics.Nested, nested.Measure(Dimension.Volume).Error!.Code);
+        Assert.Equal(1064, nested.IntegrateVolume(), 9);
+        Assert.Equal(Compound.Create([BrepCube(0), Solid.Box(4, 4, 4, new Frame3D(new Point3D(3, 3, 3), Direction3D.UnitZ)).Value.Shape]).IntegrateVolume(), nested.IntegrateVolume(), 9);
+        // An inward box poking out through the wall: gathered, and the crossing found, as in one face
+        Shape poking = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 8, 3, 3, inward: true)]);
+        Assert.Equal(MeshDiagnostics.SelfIntersecting, poking.Measure(Dimension.Volume).Error!.Code);
+        // An inward box touching the outer one only at the corner (10, 10, 10): gathered, and the pinched point found
+        Shape cornered = Compound.Create([BoxFace(10, 0, 0, 0), BoxFace(4, 6, 6, 6, inward: true)]);
+        Assert.Equal(MeshDiagnostics.NonManifold, cornered.Measure(Dimension.Volume).Error!.Code);
         // An inward box with nothing round it, beside a block: turned round, with its warning
         Shape lone = Compound.Create([Block(), BoxFace(4, 20, 0, 0, inward: true)]);
         Result<MassProperties> volume = lone.Measure(Dimension.Volume);

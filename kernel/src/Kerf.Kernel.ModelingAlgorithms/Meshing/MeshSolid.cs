@@ -828,50 +828,8 @@ public sealed partial class TriangleMesh
 
     internal static bool IsMeshOnly(Face face) => Tool.Surface(face, out _) is null && Tool.Triangulation(face, out _) is { TriangleCount: > 0 };
 
-    /// <summary>
-    /// Whether <paramref name="other"/>, a closed mesh, lies inside this closed one: its box within this one's, and its
-    /// points (up to 16, spread over it) all inside by this mesh's winding number. A mesh that crosses this one is gathered
-    /// with it too, where the crossing check then says so.
-    /// </summary>
-    internal bool Holds(TriangleMesh other)
-    {
-        BoundingBox mine = Bounds, theirs = other.Bounds;
-        if (theirs.Min.X < mine.Min.X || theirs.Min.Y < mine.Min.Y || theirs.Min.Z < mine.Min.Z
-            || theirs.Max.X > mine.Max.X || theirs.Max.Y > mine.Max.Y || theirs.Max.Z > mine.Max.Z)
-        {
-            return false;
-        }
-
-        int points = other.PointCount, step = Math.Max(1, points / 16);
-        for (int k = 0; k < points; k += step)
-        {
-            if (Winding(other._positions[3 * k], other._positions[3 * k + 1], other._positions[3 * k + 2]) == 0)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // How many times the triangles wind round a point, by their solid angles there (Van Oosterom and Strackee): 0 outside
-    private int Winding(double x, double y, double z)
-    {
-        double sum = 0;
-        for (int t = 0; t < _corners.Length; t += 3)
-        {
-            int a = 3 * _corners[t], b = 3 * _corners[t + 1], c = 3 * _corners[t + 2];
-            double ax = _positions[a] - x, ay = _positions[a + 1] - y, az = _positions[a + 2] - z;
-            double bx = _positions[b] - x, by = _positions[b + 1] - y, bz = _positions[b + 2] - z;
-            double cx = _positions[c] - x, cy = _positions[c + 1] - y, cz = _positions[c + 2] - z;
-            double la = Math.Sqrt(ax * ax + ay * ay + az * az), lb = Math.Sqrt(bx * bx + by * by + bz * bz), lc = Math.Sqrt(cx * cx + cy * cy + cz * cz);
-            double det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
-            double div = la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb;
-            sum += 2 * Math.Atan2(det, div);
-        }
-
-        return (int)Math.Round(sum / (4 * Math.PI));
-    }
+    /// <summary>The volume the triangles enclose as they are wound, before any are turned round: negative for a mesh facing in.</summary>
+    internal double WrittenVolume => MeshMeasures.Of(_positions, _corners, Dimension.Volume).Mass;
 
     /// <summary>Whether a shape holds a mesh-only face anywhere (a face of triangles with no surface).</summary>
     internal static bool HasMeshOnlyFace(in Shape shape)
@@ -964,10 +922,11 @@ public sealed record MeshParts
             }
         }
 
-        // A closed face inside another closed one in the shape isn't alone: a cavity written as a primitive of its own
-        // (facing in, as a cavity is wound) or a second piece inside the first. They are gathered, so the nesting of
-        // decision 3802 decides: a cavity is a cavity, a piece facing as its container does is refused (mesh.nested). A
-        // closed face that lies in no other is a solid of its own, an inward one turned round with its warning
+        // A closed face facing in (a negative volume as written) is a cavity, of whatever its box meets: it is gathered
+        // with every closed face whose box meets or touches its own, so the crossing, manifold and nesting checks of one
+        // mesh decide (a cavity inside is a cavity; one poking out crosses; one touching at a point is non-manifold). A
+        // closed face facing out is always a solid of its own, so separate outward meshes are separate solids, as solids in
+        // a compound are, however they lie. A lone inward face whose box meets no other's is turned round with its warning
         // (decision 3808)
         var group = new int[closed.Count];
         for (int i = 0; i < group.Length; i++)
@@ -987,15 +946,23 @@ public sealed record MeshParts
 
         for (int i = 0; i < closed.Count; i++)
         {
+            if (!(closed[i].Mesh.WrittenVolume < 0))
+            {
+                continue;
+            }
+
             for (int j = 0; j < closed.Count; j++)
             {
-                if (i != j && closed[j].Mesh.Holds(closed[i].Mesh))
+                if (i != j && Meet(closed[i].Mesh.Bounds, closed[j].Mesh.Bounds))
                 {
                     int ri = Root(i), rj = Root(j);
                     group[Math.Max(ri, rj)] = Math.Min(ri, rj);
                 }
             }
         }
+
+        static bool Meet(BoundingBox a, BoundingBox b) =>
+            a.Min.X <= b.Max.X && b.Min.X <= a.Max.X && a.Min.Y <= b.Max.Y && b.Min.Y <= a.Max.Y && a.Min.Z <= b.Max.Z && b.Min.Z <= a.Max.Z;
 
         foreach (var members in Enumerable.Range(0, closed.Count).GroupBy(Root).OrderBy(g => g.Key))
         {
