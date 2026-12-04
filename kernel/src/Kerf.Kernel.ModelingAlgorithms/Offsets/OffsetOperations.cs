@@ -172,6 +172,10 @@ public static class OffsetOperations
             {
                 return Result<Built<Shape>>.Failure([refused]);
             }
+            if (Reflected(s) is { } reflected)
+            {
+                return Result<Built<Shape>>.Failure([reflected]);
+            }
             return Checked(s, distance, options, "The offset's result", [], isWall: false, reversed: false,
                            (o, p) => OffsetShape(s, distance, o, p, cancellationToken), progress, cancellationToken);
         }
@@ -192,11 +196,29 @@ public static class OffsetOperations
             {
                 return Result<Built<Solid>>.Failure([refused]);
             }
-            // One face is refused at or past a centre it curves about, before OCCT turns its offset inside out (decision 2578)
+            if (Reflected(s) is { } reflected)
+            {
+                return Result<Built<Solid>>.Failure([reflected]);
+            }
+            // One face is refused at or past a centre it curves about, before OCCT turns its offset inside out (decision 2578);
+            // but a cone's side that comes to its apex, thickened towards its axis, is built in two halves as it is outwards,
+            // checked as any thickening is, and refused only where that fails or comes out wrong (decision 6804)
             var faces = s.AllFaces();
             if (options.CheckResult && faces.Length == 1 && OffsetLimits.Thickening(faces[0], thickness) is { } tooLarge)
             {
-                return Result<Built<Solid>>.Failure([tooLarge]);
+                if (!OffsetLimits.PointedTowardsItsAxis(faces[0], thickness))
+                {
+                    return Result<Built<Solid>>.Failure([tooLarge]);
+                }
+                if (OffsetLimits.PointedPastItsWideEnd(faces[0], thickness) is { } pastWideEnd)
+                {
+                    return Result<Built<Solid>>.Failure([pastWideEnd]);
+                }
+                // Not tried whole: a whole turn is what OCCT can't close at the tip, and part of a turn (half a cone) came out
+                // cut at the plane through the axis, without what its normals reach across it (offset.face-left-out)
+                return SplitAtApexes(s, thickness, options, cancellationToken) is { } split
+                    ? split
+                    : Result<Built<Solid>>.Failure([OffsetLimits.PointedRefused(faces[0])]);
             }
             return Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes: true);
         }
@@ -220,6 +242,10 @@ public static class OffsetOperations
             if (Refused(options.Join) is { } refused)
             {
                 return Result<Built<Shape>>.Failure([refused]);
+            }
+            if (Reflected(s) is { } reflected)
+            {
+                return Result<Built<Shape>>.Failure([reflected]);
             }
             NCollection_List<Shape> faces = Openings(s, openings);
             // With no openings it's the offset, turned inside out when outwards (OCCT's MakeThickSolid); with them, a wall
@@ -320,6 +346,10 @@ public static class OffsetOperations
             if (Refused(options.Join) is { } refused)
             {
                 return Result<Built<Solid>>.Failure([refused]);
+            }
+            if (Reflected(s) is { } reflected)
+            {
+                return Result<Built<Solid>>.Failure([reflected]);
             }
             var faces = new NCollection_List<Shape>();
             foreach (Face face in openings)
@@ -574,6 +604,24 @@ public static class OffsetOperations
         options.Join == JoinKind.Arc && !cancellationToken.IsCancellationRequested && HasApex(s)
             ? options with { Join = JoinKind.Intersection }
             : null;
+
+    // A face placed by a reflection (a placement that mirrors, which Moved and Located allow unless told to throw): OCCT's
+    // offset reads such a face's normals against its material the wrong way round and mixes placed with unplaced geometry, and
+    // gave valid solids inside out or of the wrong size, so it is refused before anything is made (decision 6803)
+    private static Diagnostic? Reflected(Shape s)
+    {
+        foreach (Face face in s.AllFaces())
+        {
+            global::Kerf.Engine.Topology.Brep.Tool.Surface(face, out Placement placement);
+            if (placement.Transformation.IsNegative)
+            {
+                return Diagnostic.Error(DiagnosticCode.InvalidInput,
+                                        "A face is placed by a reflection, which an offset can't move: mirror the shape with Mirrored, "
+                                        + "which mirrors its geometry, rather than by its placement.").WithShapes([face]);
+            }
+        }
+        return null;
+    }
 
     // A conical face closed at its apex by a degenerate edge
     private static bool HasApex(Shape s) =>

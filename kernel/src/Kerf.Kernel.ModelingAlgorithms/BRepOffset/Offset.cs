@@ -465,6 +465,10 @@ internal sealed class Offset
         bool vmaxDegen = false;
         bool uisoDegen = false;
         Point3D minApex = new(), maxApex = new();
+        // An apex found above is on the unplaced surface, where the other points made into vertices below are placed by L. OCCT
+        // put the apex's vertex unplaced, at the cone's apex as if it weren't moved, so a moved cone's offset came out a valid
+        // solid with the wrong volume (decision 6803)
+        Point3D Placed(Point3D apex) => !L.IsIdentity && !isTransformed ? apex.Transformed(L.Transformation) : apex;
         bool hasSingularity = false;
         double fpar, lpar;
         BrepTools.UVBounds(face, out double uf1, out double uf2, out double vf1, out double vf2);
@@ -828,12 +832,12 @@ internal sealed class Offset
                     {
                         if (Math.Abs(p2d1.Y - vf1) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                         {
-                            p1 = minApex;
+                            p1 = Placed(minApex);
                             vstart = v1;
                         }
                         else
                         {
-                            p1 = maxApex;
+                            p1 = Placed(maxApex);
                             vstart = v2;
                         }
                     }
@@ -850,12 +854,12 @@ internal sealed class Offset
                     {
                         if (Math.Abs(p2d2.Y - vf1) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                         {
-                            p2 = minApex;
+                            p2 = Placed(minApex);
                             vend = v1;
                         }
                         else
                         {
-                            p2 = maxApex;
+                            p2 = Placed(maxApex);
                             vend = v2;
                         }
                     }

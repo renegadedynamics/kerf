@@ -202,6 +202,47 @@ internal static class OffsetLimits
             : error.WithValue(DiagnosticValue.Bound, bend.Radius > tolerance ? bend.Radius : 0);
     }
 
+    /// <summary>Whether <paramref name="face"/> is a cone's side that comes to its apex, thickened by <paramref name="thickness"/>
+    /// towards its axis: refused by <see cref="Thickening"/> as nothing fits, but built in two halves along the cone (decision
+    /// 6804).</summary>
+    internal static bool PointedTowardsItsAxis(Face face, double thickness) =>
+        Of(face, thickness, sample: false) is { Whole: false, Exact: true } bend
+        && bend.Radius <= Math.Max(Tolerances.Confusion, Tool.Tolerance(face))
+        && Apexes(face).Any();
+
+    /// <summary>The error if a cone's side that comes to its apex, thickened by <paramref name="thickness"/> towards its axis,
+    /// passes the axis at its wide end, or null: the normal at the wide end's rim meets the axis its radius over cos(α) away,
+    /// and past that the whole offset is turned inside out (decision 6804). At it the rim closes to a point, which builds.</summary>
+    internal static Diagnostic? PointedPastItsWideEnd(Face face, double thickness)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        Cone3D cone = surface.Cone();
+        BrepTools.UVBounds(face, out _, out _, out double v0, out double v1);
+        double sin = Math.Sin(cone.SemiAngle), cos = Math.Cos(cone.SemiAngle);
+        double wide = Math.Max(Math.Abs(cone.RefRadius + v0 * sin), Math.Abs(cone.RefRadius + v1 * sin)) / cos;
+        double asked = Math.Abs(thickness);
+        if (asked <= wide + Math.Max(Tolerances.Confusion, Tool.Tolerance(face)))
+        {
+            return null;
+        }
+        string size = asked.ToString("G6", CultureInfo.CurrentCulture);
+        size = size == wide.ToString("G6", CultureInfo.CurrentCulture) ? asked.ToString("G15", CultureInfo.CurrentCulture) : size;
+        return Diagnostic.Error(OffsetOperations.TooLarge,
+                                $"The thickness of {size} is too large for the conical face: the most that fits is "
+                                + $"{wide.ToString("G12", CultureInfo.CurrentCulture)}, where its wide end closes to a point on its axis.")
+                         .WithShapes([face])
+                         // Under it the halves are built and checked, but not proved to build for every thickness: a bound
+                         .WithValue(DiagnosticValue.Bound, wide);
+    }
+
+    /// <summary>The error for a cone's side that comes to its apex, thickened towards its axis, where built in two halves it
+    /// failed or came out wrong (decision 6804). It gives no size: thinner may build, or may not.</summary>
+    internal static Diagnostic PointedRefused(Face face) =>
+        Diagnostic.Error(OffsetOperations.TooLarge,
+                         "The conical face comes to a point on its axis, and thickened towards its axis it couldn't be built, even "
+                         + "split in two halves along the cone. A thick cone can be made as one cone less another.")
+                  .WithShapes([face]);
+
     /// <summary>
     /// The error if the result of offsetting <paramref name="input"/>'s faces by <paramref name="distance"/>, <paramref name="result"/>, whose history <paramref name="images"/> gives, still
     /// holds a face that closes up whole short of that distance, or null. Such a face can only go, as a box's rounded edges go

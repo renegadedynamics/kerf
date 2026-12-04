@@ -1,0 +1,185 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Construction;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Offsets;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.PublicApi.Tests;
+
+/// <summary>
+/// A moved or turned cone, hemisphere or sphere is offset and thickened as it is where it was made (decision 6803): OCCT's
+/// offset read a face's surface unplaced in its check of the input, refusing them (<c>offset.bad-normals</c>), and, past that,
+/// put a moved cone's offset apex where the unmoved cone's is and tilted the round join's sphere at a tilted cone's tip, both
+/// valid solids of the wrong volume. A face placed by a reflection is refused. A pointed cone's side thickened towards its axis
+/// is built in halves (decision 6804). Every figure is the exact one: Pappus for what turns about an axis, Steiner's formula
+/// for a convex solid offset with round joins.
+/// </summary>
+public class MovedOffsetTests
+{
+    private static readonly OffsetOptions Mitred = new() { Tolerance = 1e-5, Intersection = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+    private static readonly OffsetOptions Round = OffsetOptions.Default;
+
+    private static readonly double S = 1 / Math.Sqrt(5), C = 2 / Math.Sqrt(5), Alpha = Math.Atan(0.5), Slant = Math.Sqrt(500);
+
+    // A section in a half-plane through the axis, (radius, height) going round it, turned a whole turn (Pappus)
+    private static double Turned(params (double R, double Z)[] p)
+    {
+        double moment = 0;
+        for (int i = 0; i < p.Length; i++)
+        {
+            var (a, b) = (p[i], p[(i + 1) % p.Length]);
+            moment += (a.R * b.Z - b.R * a.Z) * (a.R + b.R) / 6;
+        }
+        return 2 * Math.PI * Math.Abs(moment);
+    }
+
+    // Where the shape is put: by its placement (a location) or with its geometry moved
+    public static TheoryData<string> Places => ["moved", "turned", "tilted", "turned-geometry", "mirrored-geometry-turned"];
+
+    private static Shape Place(Shape shape, string how)
+    {
+        Transform3D turn = Transform3D.Translation(new Vector3D(-4, 5, 2)) * Transform3D.Rotation(new Axis3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 1)), 0.7);
+        return how switch
+        {
+            "moved" => shape.Moved(new Placement(Transform3D.Translation(new Vector3D(1, 2, 3)))),
+            "turned" => shape.Moved(new Placement(turn)),
+            "tilted" => shape.Moved(new Placement(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), 0.7))),
+            "turned-geometry" => shape.Transformed(turn, copyGeometry: true).Value.Shape,
+            "mirrored-geometry-turned" => shape.Mirrored(new Frame3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 0))).Value.Shape.Moved(new Placement(turn)),
+            _ => throw new ArgumentException(how, nameof(how)),
+        };
+    }
+
+    private static Face Of<TSurface>(Shape shape) where TSurface : Surface => shape.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is TSurface);
+
+    private static void Exactly(double expected, Result<Built<Solid>> made, string what) => Exactly(expected, made.Map(b => new Built<Shape>(b.Shape, b.History)), what);
+
+    private static void Exactly(double expected, Result<Built<Shape>> made, string what)
+    {
+        Assert.True(made.IsSuccess, $"{what}: {made.Error?.Code} {made.Error?.Message}");
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
+        Assert.Equal(expected, Math.Abs(made.Value.Shape.IntegrateVolume()), 1e-7 * expected);
+    }
+
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void A_pointed_cone_moved_is_offset_and_thickened_exactly(string place)
+    {
+        Shape cone = Place(Solid.Cone(10, 0, 20).Value.Shape, place);
+        Face side = Of<ConicalSurface>(cone);
+        // The side outwards: mitred, the offset cone carried on to its own tip (built in halves, decision 6801); round, a sphere
+        // of the thickness about the apex
+        Exactly(Turned((0, 20), (10, 0), (10 + 2 * C, 2 * S), (0, 20 + 2 / S)), side.Thicken(2, Mitred), "side +2 mitred");
+        Exactly(Turned((0, 20), (10, 0), (10 + 2 * C, 2 * S), (2 * C, 20 + 2 * S)) + 2 * Math.PI / 3 * 8 * (1 - S), side.Thicken(2, Round), "side +2 round");
+        // Inwards, either join: the cone carried down its axis 2 / sin(α) (decision 6804)
+        double inwards = Turned((0, 20), (10, 0), (10 - 2 * C, -2 * S), (0, 20 - 2 / S));
+        Exactly(inwards, side.Thicken(-2, Mitred), "side -2 mitred");
+        Exactly(inwards, side.Thicken(-2, Round), "side -2 round");
+        // The solid offset: mitred the cone grown to its base's plane moved down; round by Steiner's formula, its area, its
+        // integral of mean curvature (the side's and the rim's) and a whole sphere
+        double volume = 2000 * Math.PI / 3, area = Math.PI * 10 * Slant + 100 * Math.PI;
+        double meanCurvature = Math.PI * C * Slant + 10 * Math.PI * (Math.PI / 2 + Alpha);
+        Exactly(Math.PI / 12 * Math.Pow(21 + 1 / S, 3), cone.Offset(1, Mitred), "solid +1 mitred");
+        Exactly(volume + area + meanCurvature + 4 * Math.PI / 3, cone.Offset(1, Round), "solid +1 round");
+        Exactly(Math.PI / 12 * Math.Pow(19 - 1 / S, 3), cone.Offset(-1, Mitred), "solid -1 mitred");
+        // Inwards round joins fail at the apex for a cone placed anywhere but where it was made (a compound, no solid), and are
+        // made again mitred, which inwards past a convex edge is the same solid, and said (decision 1938)
+        var round = cone.Offset(-1, Round);
+        Assert.True(round.IsSuccess, round.Error?.Message);
+        Assert.Equal(Math.PI / 12 * Math.Pow(19 - 1 / S, 3), round.Value.Shape.IntegrateVolume(), 1e-7 * 1233);
+        // Its shell thickened, mitred, both ways
+        Shell shell = cone.AllShells().Single();
+        Exactly(Math.PI / 12 * Math.Pow(22 + 2 / S, 3) - volume, shell.Thicken(2, Mitred), "shell +2 mitred");
+        Exactly(volume - Math.PI / 12 * Math.Pow(18 - 2 / S, 3), shell.Thicken(-2, Mitred), "shell -2 mitred");
+        Exactly(area * 2 + meanCurvature * 4 + 4 * Math.PI / 3 * 8, shell.Thicken(2, Round), "shell +2 round");
+    }
+
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void A_hemisphere_and_a_sphere_moved_are_offset_and_thickened_exactly(string place)
+    {
+        Shape hemisphere = Place(Solid.Sphere(5, new SphereOptions { MinLatitude = 0 }).Value.Shape, place);
+        Shape sphere = Place(Solid.Sphere(5).Value.Shape, place);
+        foreach (var options in new[] { Mitred, Round })
+        {
+            Exactly(2 * Math.PI / 3 * (343 - 125), Of<SphericalSurface>(hemisphere).Thicken(2, options), "hemisphere +2");
+            Exactly(2 * Math.PI / 3 * (125 - 27), Of<SphericalSurface>(hemisphere).Thicken(-2, options), "hemisphere -2");
+            Exactly(4 * Math.PI / 3 * (343 - 125), Of<SphericalSurface>(sphere).Thicken(2, options), "sphere +2");
+            Exactly(4 * Math.PI / 3 * (125 - 27), Of<SphericalSurface>(sphere).Thicken(-2, options), "sphere -2");
+            Exactly(4 * Math.PI / 3 * 216, sphere.Offset(1, options), "sphere solid +1");
+            Exactly(4 * Math.PI / 3 * 64, sphere.Offset(-1, options), "sphere solid -1");
+            // Inwards the flat face moves up and the sphere shrinks, either join
+            Exactly(27 * Math.PI, hemisphere.Offset(-1, options), "hemisphere solid -1");
+        }
+        // Outwards, mitred: the sphere of radius 6 down to the flat face's plane moved down by 1; round, by Steiner's formula
+        Exactly(Math.PI * (252 - 217.0 / 3), hemisphere.Offset(1, Mitred), "hemisphere solid +1 mitred");
+        Exactly(250 * Math.PI / 3 + 75 * Math.PI + 10 * Math.PI + 2.5 * Math.PI * Math.PI + 4 * Math.PI / 3, hemisphere.Offset(1, Round), "hemisphere solid +1 round");
+    }
+
+    [Fact]
+    public void A_face_placed_by_a_reflection_is_refused_and_one_mirrored_is_built()
+    {
+        // A placement that mirrors, which Moved allows unless told to throw: refused, naming the face; before, OCCT's offset
+        // gave such solids inside out (a volume of -2.3e102) or wrong
+        var frame = new Frame3D(new Point3D(1, 0, 0), new Direction3D(1, 1, 0));
+        Solid cone = Solid.Cone(10, 0, 20).Value.Shape;
+        Shape reflected = ((Shape)cone).Moved(new Placement(Transform3D.Mirror(frame)));
+        Face side = Of<ConicalSurface>(reflected);
+        Face basePlane = Of<PlaneSurface>(reflected);
+        void Refused<T>(Result<T> made)
+        {
+            Assert.False(made.IsSuccess);
+            Assert.Equal(DiagnosticCode.InvalidInput, made.Error!.Code);
+            Assert.Contains("placed by a reflection", made.Error.Message, StringComparison.Ordinal);
+            Assert.NotEmpty(made.Error.Shapes);
+        }
+        Refused(reflected.Offset(-1, Mitred));
+        Refused(side.Thicken(-2, Mitred));
+        Refused(reflected.ThickSolid([basePlane], -1, Mitred));
+        Refused(((Solid)reflected).Hollow([basePlane], -1, Mitred));
+        // Mirrored, its geometry is: the same solid
+        Shape mirrored = ((Shape)cone).Mirrored(frame).Value.Shape;
+        Exactly(Math.PI / 12 * Math.Pow(19 - 1 / S, 3), mirrored.Offset(-1, Mitred), "mirrored solid -1");
+        Exactly(Turned((0, 20), (10, 0), (10 - 2 * C, -2 * S), (0, 20 - 2 / S)), Of<ConicalSurface>(mirrored).Thicken(-2, Mitred), "mirrored side -2");
+    }
+
+    [Fact]
+    public void A_pointed_cones_side_thickened_inwards_is_built_in_halves_up_to_its_wide_end()
+    {
+        // Decision 2582 refused it outright; split in two halves along the cone, as outwards (decision 6801), it builds exactly
+        Face side = Of<ConicalSurface>(Solid.Cone(10, 0, 20).Value.Shape);
+        Assert.Equal(1168.6218053, Turned((0, 20), (10, 0), (10 - 2 * C, -2 * S), (0, 20 - 2 / S)), 7);
+        Assert.Equal(335.7669338, Turned((0, 20), (10, 0), (10 - 0.5 * C, -0.5 * S), (0, 20 - 0.5 / S)), 7);
+        // The rim's normal meets the axis 10 / cos(α) away: up to it the halves build, past it the offset is inside out
+        double wide = 10 / C;
+        foreach (double t in new[] { 0.5, 2, 5, 11, wide - 1e-6 })
+        {
+            foreach (var options in new[] { Mitred, Round })
+            {
+                var thick = side.Thicken(-t, options);
+                Exactly(Turned((0, 20), (10, 0), (10 - t * C, -t * S), (0, 20 - t / S)), thick, $"-{t}");
+                // The face answers for its halves
+                Assert.NotEmpty(thick.Value.History.Modified(side).Concat(thick.Value.History.Generated(side)));
+            }
+        }
+        foreach (double t in new[] { wide + 1e-3, 11.5, 12, 30 })
+        {
+            var past = side.Thicken(-t, Mitred);
+            Assert.False(past.IsSuccess);
+            Assert.Equal(OffsetOperations.TooLarge, past.Error!.Code);
+            Assert.Contains("the most that fits is 11.1803398875, where its wide end closes to a point on its axis.", past.Error.Message, StringComparison.Ordinal);
+            Assert.True(past.Error.Shapes.Single().IsSame(side));
+            Assert.True(past.Error.TryGetValue(DiagnosticValue.Bound, out double most));
+            Assert.Equal(wide, most, 9);
+            Assert.False(past.Error.TryGetValue(DiagnosticValue.Limit, out _));
+        }
+        // Half a cone's side: its halves fail the checks, as whole it lacks what its normals reach across the axis, so refused
+        var half = Of<ConicalSurface>(Solid.Cone(10, 0, 20, Math.PI).Value.Shape).Thicken(-2, Mitred);
+        Assert.False(half.IsSuccess);
+        Assert.Equal(OffsetOperations.TooLarge, half.Error!.Code);
+        Assert.Equal("The conical face comes to a point on its axis, and thickened towards its axis it couldn't be built, even split in two "
+                     + "halves along the cone. A thick cone can be made as one cone less another.", half.Error.Message);
+    }
+}

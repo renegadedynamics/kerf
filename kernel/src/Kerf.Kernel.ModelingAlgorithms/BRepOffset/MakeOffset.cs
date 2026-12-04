@@ -342,6 +342,14 @@ internal sealed partial class MakeOffset
         mPnt = surf.Value(mPnt2d.X, mPnt2d.Y);
     }
 
+    // The point of an edge on a face that fraction of the way along its pcurve's range
+    private static Point3D EdgePoint(in Edge edge, in Face face, double fraction)
+    {
+        Curve2D curve = Tool.CurveOnSurface(edge, face, out double f, out double l)!;
+        Point2D uv = curve.Value(f + fraction * (l - f));
+        return Tool.Surface(face)!.Value(uv.X, uv.Y);
+    }
+
     //=======================================================================
     // function : FillContours
     // purpose  : fills free boundary contours and faces connected (MapEF)
@@ -2308,6 +2316,15 @@ internal sealed partial class MakeOffset
                 {
                     Vector3D vec1 = new(fPnt, mPnt);
                     Vector3D vec2 = new(fPnt, lPnt);
+                    // A whole turn of a cone ends where it starts, so OCCT's normal from its first, middle and last points was
+                    // rounding's: it fell along the cone's axis only where the axis is along z, and otherwise failed ("input
+                    // vector has zero norm") or tilted the sphere, cutting its cap at the wrong latitude, a valid solid of the
+                    // wrong volume. A third and two thirds of the way round fix the plane of the circle (decision 6803)
+                    if (fPnt.DistanceTo(lPnt) <= global::Kerf.Engine.Foundation.Precision.Confusion())
+                    {
+                        vec1 = new Vector3D(fPnt, EdgePoint(curEdge, face, 1.0 / 3));
+                        vec2 = new Vector3D(fPnt, EdgePoint(curEdge, face, 2.0 / 3));
+                    }
                     Vector3D norm = vec1.Crossed(vec2);
                     Point3D theApex = Tool.Pnt(apex);
                     Vector3D apexToFpnt = new(theApex, fPnt);
@@ -2342,6 +2359,12 @@ internal sealed partial class MakeOffset
                 // take the curve from sphere an put it to the edge
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(theSphere, fPnt, out double uf, out double vf);
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(theSphere, lPnt, out double ul, out double vl);
+                // The sphere's x direction is towards the first point, so it is at u = 0, but rounding can put it just short of
+                // 2π, and then a whole turn ended where it started (OCCT: "== U2"), so the cone wasn't offset (decision 6803)
+                if (uf >= 2.0 * M_PI - global::Kerf.Engine.Foundation.Precision.Confusion())
+                {
+                    uf -= 2.0 * M_PI;
+                }
                 if (Math.Abs(ul) <= global::Kerf.Engine.Foundation.Precision.Confusion())
                 {
                     ul = 2.0 * M_PI;
@@ -4276,7 +4299,10 @@ internal sealed partial class MakeOffset
             }
             presenceMap.Add(f.TShape()!);
 
-            Surface surf = Tool.Surface(f, out Placement l)!;
+            // Placed, as the points of the degenerate edges' vertices below are. OCCT reads it unplaced (BRep_Tool::Surface(F, L),
+            // L unused), so a moved pointed cone's apex or a moved sphere's pole wasn't found among them, and a face whose
+            // normals are all defined was refused (decision 6803)
+            Surface surf = Tool.Surface(f)!;
             BrepTools.UVBounds(f, out double umin, out double umax, out double vmin, out double vmax);
 
             // Continuity check.
