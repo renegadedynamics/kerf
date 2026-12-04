@@ -1,0 +1,13 @@
+- **Fixed, a behaviour change: `Offset` and `Thicken` of a `Cone`, `Sphere` or hemisphere build where they failed** (kernel
+  decisions 6803 and 6804). `Cone`, `Sphere` and the like are centred, so moved, and the kernel's offset refused a moved
+  pointed cone or sphere (`offset.bad-normals`); `Cone(5, 0, 5)` offset by ±0.3 now gives the exact solid with either join
+  (192.6410664 round, 196.4208556 mitred outwards; 81.8580216 inwards), and a pointed cone's side thickened inwards is
+  built (its sharp inner tip, 1168.6218053 for `Solid.MakeCone(10, 0, 20)`'s side by −2) up to where its wide end's rim
+  reaches the axis, past which it is refused saying the most that fits. **What a caller does:** nothing; results that
+  failed now succeed.
+- **Fixed: a rounded taper offset whole with the intersection join was a valid solid of the wrong volume** (kernel decision
+  6803, amending 3228). The kernel's offset left each round's offset cone running on past the floor, a shell it called
+  wrong, and `Offset` repaired that into a solid 0.4% too big (741.08 for 738.19, a 10 × 10 square widening 10° over 5,
+  rounded, offset by 0.3), with nothing said. An offset of a solid with a cone's apex is no longer repaired: it fails with
+  `modeling.offset-failed`, saying the solid has rounded corners the kernel's offset can't move. **What a caller does:**
+  offset a taper with sharp corners, or shell it with a cap open, which is built exactly.
