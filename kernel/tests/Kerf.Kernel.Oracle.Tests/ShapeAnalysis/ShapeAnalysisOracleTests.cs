@@ -761,8 +761,10 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public void ShapeAnalysis_Surface_on_native_shapes_as_native_OCCT()
+    public void ShapeAnalysis_Surface_on_native_shapes_as_native_OCCT() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 12601's loose boxes (41aa2c690) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(8371, "decision 12601's loose boxes (41aa2c690): the port's results that feed native's arguments changed, so native call 8371 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var anOracle = new Oracle(output, 42014);
         var aCounts = new Counts();
         for (int i = 0; i < 48; i++)
@@ -788,5 +790,5 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
 
         output.WriteLine($"{aCounts.Surfaces} faces, {aCounts.Projections} points, {aCounts.Singular} found in singularities");
         anOracle.Report("ShapeAnalysis_Surface on the faces of native shapes");
-    }
+    });
 }

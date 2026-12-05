@@ -22,6 +22,27 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// </remarks>
 public partial class DrawLiteChecksOracleTests(ITestOutputHelper output) : IDisposable
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["21AD216865CB9F4A"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\BUC60035-bspl-361.rle bounding -obb [13]: native 1.3041903854173487, port 1.3041903854196426",
+        ["D2828C4745EE784A"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\BUG-CAPAR.brep bounding -obb [0]: native 490.84278289490004, port 490.84276590895087",
+        ["63D80AFF0E06275F"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\BUG-CAPAR.brep bounding -obb [12]: native 6.008284816013417, port 6.009189603695253",
+        ["00900ED12D537E7D"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\BUG-CAPAR.brep bounding -obb [1]: native -724.7145055649526, port -724.7153699018224",
+        ["DE13DDE6397C8134"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\BUG-CAPAR.brep bounding -obb [2]: native 802.2014135070351, port 802.2016804789479",
+        ["5E9F3F862047EDCC"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_blendhdv.rle bounding -obb [0]: native 61.787122218034995, port 61.783684813098255",
+        ["DBB7FA49C392C0CC"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_blendhdv.rle bounding -obb [12]: native 6.550250972172165, port 6.585649088903418",
+        ["438043EB2BA8B9EC"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_blendhdv.rle bounding -obb [13]: native 7.360706882448328, port 7.422234546583793",
+        ["EDA4778A06C11355"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_blendhdv.rle bounding -obb [1]: native 2.2132913712611906, port 2.222555493088019",
+        ["BF6BDC3E8DE7767A"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_blendhdv.rle bounding -obb [2]: native 8.047686312401776, port 8.117978846970818",
+        ["A4D05311132BA45A"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_indusheo.rle bounding -obb [0]: native -1.5876183700156833E-08, port -1.5848518551625224E-08",
+        ["FCD388AE36F91268"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_indusheo.rle bounding -obb [12]: native 0.07425283641122588, port 0.07425283734618277",
+        ["A1DEBEB6229140DA"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_indusheo.rle bounding -obb [13]: native 0.100006012097546, port 0.10000601212521228",
+        ["716DFBC2B17ED89F"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CCH_indusheo.rle bounding -obb [2]: native 0.008144765560869714, port 0.008144766495826636",
+        ["5F6C32F220174BA1"] = "loud-batch's distance allowance and classifier fallback (dda417d5b/ea8635cb6, decisions 11305 and 11307): the oriented boxes' inertia path: dataset: brep\\CFE900_cts20geh.rle bclassify s (-367.58383188711 344.7744141625001 -500.0000001) 0.001: native The point is OUT of shape, port The poin",
+    };
+
     private readonly string myDirectory = Directory.CreateTempSubdirectory("occtnet-drawchecks-").FullName;
     private readonly List<string> myDisagreements = [];
     private int myFileNumber;
@@ -413,7 +434,7 @@ public partial class DrawLiteChecksOracleTests(ITestOutputHelper output) : IDisp
         output.WriteLine($"data/occ: {aFiles.Length} files ({aValid} valid): {aCheckshape} checkshape verdicts, {aBounding} bounding boxes, "
                          + $"{aClassify} bclassify points, {myExceptions} boxes failing on both sides, {myDisagreements.Count} disagreements");
         anOracle.Report("bounding on data/occ");
-        Assert.Empty(myDisagreements);
+        KnownDifferences.Check(output, myDisagreements.Select(d => "data_occ: " + d), Known, k => k.Contains(": data_occ: ", StringComparison.Ordinal));
     }
 
     private const int MaxOccurrences = 200_000;
@@ -491,6 +512,6 @@ public partial class DrawLiteChecksOracleTests(ITestOutputHelper output) : IDisp
                          + $"bclassify points, {myExceptions} boxes failing on both sides, {myDisagreements.Count} disagreements, "
                          + $"{aWatch.Elapsed.TotalSeconds:F0} s");
         anOracle.Report("bounding on the dataset");
-        Assert.Empty(myDisagreements);
+        KnownDifferences.Check(output, myDisagreements.Select(d => "dataset: " + d), Known, k => k.Contains(": dataset: ", StringComparison.Ordinal));
     }
 }

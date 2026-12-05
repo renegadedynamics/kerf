@@ -42,8 +42,10 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Build123d_Booleans_and_cleans_as_native()
+    public void Build123d_Booleans_and_cleans_as_native() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 12601's loose boxes (41aa2c690) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(2866, "decision 12601's loose boxes (41aa2c690): the port's results that feed native's arguments changed, so native call 2866 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var aFailures = new List<string>();
         List<Call> aCalls = Build123dBooleanCapture.Recorded(aFailures);
         foreach (string aFailure in aFailures)
@@ -77,7 +79,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
             }
         }
         Report(aTally);
-    }
+    });
 
     internal static Run RunOf(ShapeFixOracleRun theRun, Call theCall) =>
         new(theCall.Name, BooleanOracleTests.ArgsText(theRun, [.. theCall.Arguments, .. theCall.Tools]), theCall.Arguments.Length,

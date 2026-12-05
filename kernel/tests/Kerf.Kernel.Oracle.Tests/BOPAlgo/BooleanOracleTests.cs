@@ -132,8 +132,10 @@ public class BooleanOracleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Random_primitives_as_native()
+    public void Random_primitives_as_native() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 12601's loose boxes (41aa2c690) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(2791, "decision 12601's loose boxes (41aa2c690): the port's results that feed native's arguments changed, so native call 2791 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var anOracle = new Oracle(output, 20261102);
         var aTally = new Tally();
         using var aRun = new ShapeFixOracleRun(output, "bop");
@@ -142,7 +144,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
             Compare(aRun, aTally, aCase);
         }
         Report(aTally, "random primitives");
-    }
+    });
 
     [Fact]
     public void Fuzzy_values_on_near_coincident_primitives_as_native()

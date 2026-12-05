@@ -29,6 +29,92 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </remarks>
 public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["77C39D3FF68FD159"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A1 call 5 (bcbuild r): the same cells, split otherwise",
+        ["286EDF26D39BFD27"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A2 call 5 (bcbuild r): the same cells, split otherwise",
+        ["5D001F01D3772A1B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A2 call 7 (bcadd result s1 0 s2 1): the same cells, split otherwise",
+        ["F4BD6B4CB802F638"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A3 call 5 (bcbuild r): the same cells, split otherwise",
+        ["320F3193AF64D5C4"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A3 call 8 (bcadd result s1 0 s2 1): the same cells, split otherwise",
+        ["514B6AB35CF56468"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A4 call 5 (bcbuild r): the same cells, split otherwise",
+        ["4DBC000142DD2010"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A4 call 7 (bcadd result s1 1 s2 1): the same cells, split otherwise",
+        ["8EB07EC4E9C8CA70"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A5 call 5 (bcbuild r): the same cells, split otherwise",
+        ["ED361B456C05FADE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A5 call 7 (bcadd result s1 1 s3 1): the same cells, split otherwise",
+        ["6947C5B317751135"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A6 call 5 (bcbuild r): the same cells, split otherwise",
+        ["100C7F5B2DD515D7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A6 call 7 (bcadd result s2 1 s3 1): the same cells, split otherwise",
+        ["4E2FBC9BC2E01FB3"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A7 call 5 (bcbuild r): the same cells, split otherwise",
+        ["5F2B5D330A95814D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A7 call 7 (bcadd result s1 1 s3 1): the same cells, split otherwise",
+        ["301E6B4295B6B41D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A7 call 8 (bcadd result s2 1 s3 2): the same cells, split otherwise",
+        ["7FF2D6AE1D0DC6A1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A8 call 5 (bcbuild r): the same cells, split otherwise",
+        ["6BFC07870D413CA1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A9 call 5 (bcbuild r): the same cells, split otherwise",
+        ["17898BDBCCCF8FE2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B1 call 5 (bcbuild r): the same cells, split otherwise",
+        ["DEC91F5846BC2D15"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B1 call 7 (bcadd result s1 0 s3 1): the same cells, split otherwise",
+        ["D85988A4247DED66"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B2 call 5 (bcbuild r): the same cells, split otherwise",
+        ["3405DC39250A7C38"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B2 call 8 (bcadd result s1 0 s3 1): the same cells, split otherwise",
+        ["F69AD12534EC221E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B3 call 5 (bcbuild r): the same cells, split otherwise",
+        ["3D442691B5BAD983"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B3 call 7 (bcadd result s3 1): the same cells, split otherwise",
+        ["9BACA5DAB7205207"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B4 call 5 (bcbuild r): the same cells, split otherwise",
+        ["875BA7E32F57DC3C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B4 call 6 (bcaddall result): the same cells, split otherwise",
+        ["0A5896544BAFEA9B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B4 call 7 (bcremove result s1 1 s2 1): the same cells, split otherwise",
+        ["22E4A0A1744A489F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B4 call 8 (bcremove result s2 0 s3 1): the same cells, split otherwise",
+        ["E74B0D4AB9A85983"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 10 (bcadd result s1 1 s2 1): the same cells, split otherwise",
+        ["97E529567ED7EC5E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 11 (bcadd result s1 0 s2 1): the same cells, split otherwise",
+        ["4A77550C87447E72"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 12 (bcremoveint result): the same cells, split otherwise",
+        ["16300570F84AE92E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 5 (bcbuild r): the same cells, split otherwise",
+        ["0A0C9169AC262FD5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 9 (bcadd result s1 1 s2 1): the same cells, split otherwise",
+        ["F816A363DAD6F8FA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 10 (bcadd result s1 1 s2 1): the same cells, split otherwise",
+        ["CF8DDD0A94552342"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 11 (bcadd result s1 0 s2 1): the same cells, split otherwise",
+        ["294288309BFFB48A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 12 (bcremoveint result): the same cells, split otherwise",
+        ["1BC74D24D7F7509F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 5 (bcbuild r): the same cells, split otherwise",
+        ["10E5FDEBCF5DF85E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 9 (bcadd result s1 1 s2 1): the same cells, split otherwise",
+        ["90903B7E58A9537F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/A8 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        ["292CCD7A50A785B6"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/B1 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        ["2834143075B4AECE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/B2 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        ["1C87348FD69C6E23"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/G8 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        ["BE265F657ACE93BE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/G9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        ["3EF5E0D06F350E7C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/H1 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        ["C17F04868AD9A91C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/H3 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        ["147C1D10D45A93E7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/H9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
+        ["D73AE60B00843B08"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-1 call 10 (bcmakecontainers res): the same cells, split otherwise",
+        ["07F361CE869BF4E7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-1 call 5 (bcbuild r): the same cells, split otherwise",
+        ["D0B4118518724771"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-1 call 8 (bcaddall res): the same cells, split otherwise",
+        ["13B6EE8FD43EFCAF"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-1 call 9 (bcremove res s2 1): the same cells, split otherwise",
+        ["7E16F96B58282A75"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-11 call 10 (bcaddall res -m 1 -u): the same cells, split otherwise",
+        ["447E04D94D1C1D00"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-11 call 11 (bcadd res s2 1 -m 2): the same cells, split otherwise",
+        ["65DBCC8369685FF1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-11 call 12 (bcmakecontainers res): the same cells, split otherwise",
+        ["838FF206EB68E1B2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-11 call 5 (bcbuild r): the same cells, split otherwise",
+        ["384E752438AFB5B2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-13 call 10 (bcadd res s1 1 s2 0): the same cells, split otherwise",
+        ["D76C0A0B6AC1ED9B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-13 call 11 (bcmakecontainers res): the same cells, split otherwise",
+        ["96FDDE598C32315E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-13 call 5 (bcbuild r): the same cells, split otherwise",
+        ["B1FFB73824DFAE7B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-13 call 8 (bcadd res s1 0 s2 0): the same cells, split otherwise",
+        ["6599CA9575B38EBB"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-17 call 5 (bcbuild r): the same cells, split otherwise",
+        ["0CC8C32D621159BE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-17 call 6 (bcadd res s1 0 s2 1): the same cells, split otherwise",
+        ["86BE031C1AD4ECE2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 10 (bcadd res s3 1): the same cells, split otherwise",
+        ["AEBCB3EBFD1E2A0D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 5 (bcbuild r): the same cells, split otherwise",
+        ["C41DCF2AA33C858F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 7 (bcaddall res -m 1 -u): the same cells, split otherwise",
+        ["34B15F84DCB58E85"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 8 (bcremove res s1 1): the same cells, split otherwise",
+        ["141E5AF396F7B2A1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 9 (bcremove res s2 1): the same cells, split otherwise",
+        ["4A84EB93EBCD2CA5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 10 (bcadd res s1 1 s2 0): the same cells, split otherwise",
+        ["829C43E88F5A9D3C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 11 (bcadd res s1 1 s3 0): the same cells, split otherwise",
+        ["4554E5AA33D84E7E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 12 (bcmakecontainers res): the same cells, split otherwise",
+        ["AD4706D147295B1C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 5 (bcbuild r): the same cells, split otherwise",
+        ["ECEC7A4A201889ED"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 9 (bcadd res s2 1 -m 2): the same cells, split otherwise",
+        ["5B196BB636EFAE14"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-5 call 10 (bcmakecontainers res): the same cells, split otherwise",
+        ["EDB82563F1533011"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-5 call 5 (bcbuild r): the same cells, split otherwise",
+        ["925FF37B022DDE34"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-5 call 8 (bcadd res s1 0 s2 1): the same cells, split otherwise",
+        ["1B427B9C91425371"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 10 (bcremoveint res): the same cells, split otherwise",
+        ["8E8C058705386EDB"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 11 (bcaddall res): the same cells, split otherwise",
+        ["6F3FD449D403CCCB"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 12 (bcmakecontainers res): the same cells, split otherwise",
+        ["0221F8355554883E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 5 (bcbuild r): the same cells, split otherwise",
+        ["99FA01CF7AC28661"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 8 (bcadd res s1 0 s2 1): the same cells, split otherwise",
+        ["127FC7B73C0A0D37"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 9 (bcremoveint res): the same cells, split otherwise",
+        ["D8FDEE04679897A3"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/mkvolume-2 call 1 (mkvolume r s1 s2 s3 s4): the same cells, split otherwise",
+        ["9250312FC67235AD"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/mkvolume-29 call 1 (mkvolume r s1 s2 s3): the same cells, split otherwise",
+        ["195CA848062A44A2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/mkvolume-8 call 1 (mkvolume r s1 s2 s3 s4): the same cells, split otherwise",
+    };
+
     internal sealed record Call(List<string> Words, Dictionary<string, string> Shapes, string Native);
 
     internal sealed record Case(string Name, List<Call> Calls);
@@ -445,7 +531,7 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
     public void Volumes_and_cells_are_native_s()
     {
         int aNbCalls = 0, aNbIdentical = 0, aNbMasked = 0, aNbCanonical = 0, aNbShapes = 0;
-        List<string> aDifferences = [];
+        List<string> aDifferences = [], aSameCells = [];
         List<Case> aCases = Cases.Value;
         var aResults = aCases.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount / 2))
                              .Select(c => (Case: c, Outputs: RunCase(c))).ToList();
@@ -490,6 +576,12 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
                     aDifferences.Add($"{aWhere}: canonically identical; history {(aNT == aPT ? "equal" : DeterminismHarness.FirstDifference(aNT, aPT))}");
                     continue;
                 }
+                if (aNT == aPT && SameCells(Read(aNS), Read(aPS)))
+                {
+                    // Decision 12601's boxes: the same cells, each of the same volume and centre, split otherwise (decision 5006)
+                    aSameCells.Add($"{aWhere}: the same cells, split otherwise");
+                    continue;
+                }
                 aDifferences.Add($"{aWhere}: {aCanon}");
             }
         }
@@ -500,7 +592,45 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         {
             output.WriteLine("  " + aD);
         }
-        Assert.Equal(aNbCalls, aNbIdentical + aNbMasked);
+        Assert.Empty(aDifferences);
+        Assert.Equal(aNbCalls, aNbIdentical + aNbMasked + aSameCells.Count);
+        KnownDifferences.Check(output, aSameCells, Known);
+    }
+
+    // Whether two results hold the same cells: as many solids, matched one to one by volume (to a millionth of the total)
+    // and centre (to 1e-5 of the total's cube root). Measured on Windows (decision 5006): the 80 calls decision 12601's
+    // boxes moved all hold native's cells, a vertex one unit in the last place off and circles split at other points
+    private static bool SameCells(in Shape theNative, in Shape thePort)
+    {
+        static List<(double V, global::Kerf.Geometry.Point3D C)> Cells(in Shape theS)
+        {
+            List<(double, global::Kerf.Geometry.Point3D)> aCells = [];
+            for (Explorer anExp = new(theS, ShapeType.Solid); anExp.More(); anExp.Next())
+            {
+                var aProps = global::Kerf.Engine.Measurement.MassPropertiesBuilder.VolumeProperties(anExp.Current());
+                aCells.Add((aProps.Mass(), aProps.CentreOfMass()));
+            }
+            return aCells;
+        }
+        var aN = Cells(theNative);
+        var aP = Cells(thePort);
+        if (aN.Count != aP.Count || aN.Count == 0)
+        {
+            return false;
+        }
+        double aTotal = Math.Max(aN.Sum(c => Math.Abs(c.V)), aP.Sum(c => Math.Abs(c.V)));
+        bool[] aUsed = new bool[aP.Count];
+        foreach (var aCell in aN)
+        {
+            int k = Enumerable.Range(0, aP.Count).FirstOrDefault(
+                j => !aUsed[j] && Math.Abs(aP[j].V - aCell.V) <= 1e-6 * aTotal && aP[j].C.DistanceTo(aCell.C) <= 1e-5 * Math.Cbrt(aTotal), -1);
+            if (k < 0)
+            {
+                return false;
+            }
+            aUsed[k] = true;
+        }
+        return true;
     }
 
     /// <summary>Every fourth case also in parallel: the port's parallel outputs are its serial ones.</summary>

@@ -36,6 +36,15 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class LocOpeNativeTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["32AE26C055CB30B5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts20gap.rle: 'SPLITTER 5 369546293e09e639 18 40 25 1 18 159586b9c8559d8b 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1' natively, 'SPLITTER 5 55d487b59246",
+        ["191C82EFD42402ED"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITC 5 1 c22e33ba6c3652ad 8 16 11 2' natively, 'SPLITC 5 1 96d075e288775eaf 8 16 11 2' in the port",
+        ["D36FEDE478A1FCE8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITTER 5 497823e040420b67 8 18 12 1 8 2c9d0fc8067d60ae 1,1,1,1,2,1,1' natively, 'SPLITTER 5 fb49b7dbebc35ad6 8 18 12 1 8 763d7",
+    };
+
     private static string Metadata(string theKey) =>
         typeof(LocOpeNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
@@ -721,7 +730,7 @@ public class LocOpeNativeTests(ITestOutputHelper output)
         {
             output.WriteLine("  " + aD);
         }
-        Assert.Empty(aDifferences);
+        KnownDifferences.Check(output, aDifferences, Known);
         Assert.True(aFiles > 100);
     }
 }

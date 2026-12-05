@@ -23,6 +23,51 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// </remarks>
 public class ShapeCustomOracleTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["D31D4A84E470EBD4"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 31 11  2.2551807494937788 7.2164496600635175e-16  2.2483",
+        ["4AAC4E6705312FD1"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cone of negative semi-angle 3 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  8.2819153313906515 -3.1086",
+        ["F2F39DA1C091305E"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: cylinder 1 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.5988963402802567 0  1.5920162730516685 0.385",
+        ["EF11D0DA05277CEE"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 31 11  2.2551807494937797 -1.1102230246251565e-",
+        ["AC8B37906A9F3421"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): generated: torus 5 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  14.66907541705096 10.25841716133716 8.205940670",
+        ["01734F41006B8939"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: BUC60035-revol-105-cut.rle [bsplres]: BRep texts differ at line 46: native \"9 0 0 1 0 8 5 15 14 3 4 -2497.4899999999989 -116",
+        ["6956F4EFD7C4222F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: BUC60035-tab-1093.rle [ToSplines(3, 0.001, False)]: BRep texts differ at line 99: native \"7 0 0  3 4 2  -2645.6399999999999 ",
+        ["511E85C8A5E12597"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): heal groups, restriction: MODERN_Cooker_1_opened.brep [ToSplines(3, 0.001, False)]: BRep texts differ at line 77: native \"7 0 0  3 31 11  2.5000000000",
+        ["2F79ED14ECA941F3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 14 [ToSplines(2, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  2 65 33  0.54741174028673467 -1.3877787807814457e-17  0",
+        ["6918737947D40BEE"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 14 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  0.54741174028673467 0  0.54505622199576709 0.131",
+        ["9C005E538702BF05"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 2 [ToSplines(2, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  2 37 19  1.1275425916714186 7.7715611723760958e-16  1.125",
+        ["B0EBBDDAB3E1F4F3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.1275425916714186 7.7715611723760958e-16  1.1226",
+        ["3230782191839E64"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 37 13  5.6473324135883747 1.3322676295501878e-15  5.630",
+        ["8A5E62DA1F9D8D42"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone 8 [ToSplines(8, 0.001, True)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  5.6473324135883747 1.320771981830969e-15  5.5036346",
+        ["640A19A3BA3E1CCE"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 15 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  2.0468797534922518 -1.554",
+        ["35304F0395AEE172"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 15 [ToSplines(8, 0.0001, True)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  2.0468797534922518 -1.6298",
+        ["2B5E3B44BE80C480"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 3 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  8.8425899710704599 -4.440",
+        ["27B52ECDE5449E78"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 3 [ToSplines(5, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  5 21 5  8.8425899710704599 0  8.7",
+        ["5BE9654EC4705189"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 9 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.3427555902594523 0  6.3",
+        ["8C437CE47E1E6E63"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cone of negative semi-angle 9 [ToSplines(8, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  6.3427555902594532 9.6954133",
+        ["A6751F3507E9B51F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 1 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  9.8735325582667794 -2.2204460492503131e-15  ",
+        ["923C3E63D5E8BEB7"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 1 [ToSplines(3, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  9.8735325582667777 -1.3322676295501878e-15  9.",
+        ["5299A5304BEAF216"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 13 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.0082955211439604 -6.2172489379008766e-15 ",
+        ["92B3985D2F9881A1"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 13 [ToSplines(3, 0.001, True)]: BRep texts differ at line 8: native \"7 0 0  3 49 17  6.0082955211439604 -6.2172489379008766e-15  ",
+        ["EBC28027BC67486A"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 7 [ToSplines(1, 0.01, False)]: BRep texts differ at line 8: native \"7 0 0  1 33 33  1.0485396348166005 5.5511151231257827e-17  1.",
+        ["6BEF3134257A9842"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: cylinder 7 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.0485396348166005 5.5511151231257827e-17  1.",
+        ["6E721C4CB057270F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 14 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  0.54741174028673356 0  0.54505622199576",
+        ["F97F95A82F9A038C"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 14 [ToSplines(3, 0.01, True)]: BRep texts differ at line 16: native \"7 0 0  3 25 9  5.8595208552943205 -2.6645352591003757e-",
+        ["E659AC08C5E23219"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.1275425916714181 -5.5511151231257827e-",
+        ["4A3F8C7B8C229CB3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 37 13  5.6473324135883702 1.3322676295501878e-",
+        ["1011FDBF37A68028"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 8 [ToSplines(8, 0.0001, False)]: BRep texts differ at line 8: native \"7 0 0  6 7 2  5.6473324135883702 1.3088108875270054e-1",
+        ["B8D5E7EA8B4A715C"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored sphere 10 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 25 9  14.387548194228348 -18.5318203865255",
+        ["4F405987DC62F825"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 10 [ToSplines(2, 0.001, True)]: BRep texts differ at line 15: native \"7 0 0  2 33 17  15.358668022287137 -12.83417780909773 9.90060",
+        ["AF4C703F86AC242F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 10 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 25 9  15.358668022287141 -12.83417780909773 9.90060",
+        ["9BB21920BF195FF8"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: sphere 16 [ToSplines(8, 0.0001, True)]: BRep texts differ at line 15: native \"7 0 0  6 7 2  -5.1371932411655425 12.973956107241175 -16.125",
+        ["A270E7483478FD61"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 11 [ToSplines(1, 0.001, True)]: BRep texts differ at line 15: native \"7 0 0  1 513 513  -4.0457983185391058 17.495123951803606 29.25",
+        ["E04B8897F11B831A"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 11 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  -4.0457983185391067 17.495123951803606 29.251",
+        ["FB080FB118257B12"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 5 [ToSplines(3, 0.001, False)]: BRep texts differ at line 15: native \"7 0 0  3 49 17  -4.7155380777129619 23.443652193893698 11.0173",
+        ["B7EC15347AEE5504"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: torus 5 [ToSplines(8, 0.0001, False)]: BRep texts differ at line 15: native \"7 0 0  6 7 2  -4.7155380777129619 23.443652193893698 11.01739",
+    };
+
     /// <summary>One operation, on both sides.</summary>
     internal sealed record Op(string Name, Func<N.TopoDS_Shape, N.TopoDS_Shape> Native, Func<Shape, Shape> Port);
 
@@ -122,7 +167,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
                                                    aTolerances[anOracle.Int(0, aTolerances.Length - 1)], anOracle.Int(0, 1) == 0));
         }
         aRun.Report("BSplineRestriction as ToSplines on primitives and Boolean results", aWatch.Elapsed);
-        Assert.Empty(aRun.Differences);
+        KnownDifferences.Check(output, aRun.Differences.Select(d => "primitives: " + d), Known, k => k.Contains(": primitives: ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -141,7 +186,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
             Compare(aRun, aName, aShape, ToSplines(3, 1e-3, false));
         }
         aRun.Report("ShapeCustom on generated shapes", aWatch.Elapsed);
-        Assert.Empty(aRun.Differences);
+        KnownDifferences.Check(output, aRun.Differences.Select(d => "generated: " + d), Known, k => k.Contains(": generated: ", StringComparison.Ordinal));
     }
 
     /// <summary>The six functions on the heal group's public inputs and data/occ's shapes (up to 300 kB).</summary>
@@ -163,7 +208,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
             }
         }
         aRun.Report("ShapeCustom's modifications on the heal group's and data/occ's shapes", aWatch.Elapsed);
-        Assert.Empty(aRun.Differences);
+        KnownDifferences.Check(output, aRun.Differences.Select(d => "heal groups, all: " + d), Known, k => k.Contains(": heal groups, all: ", StringComparison.Ordinal));
     }
 
     /// <summary>BSplineRestriction on the heal group's public inputs and data/occ's shapes (up to 100 kB).</summary>
@@ -183,7 +228,7 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
             Compare(aRun, aName, aShape, s_bsplres);
         }
         aRun.Report("BSplineRestriction on the heal group's and data/occ's shapes", aWatch.Elapsed);
-        Assert.Empty(aRun.Differences);
+        KnownDifferences.Check(output, aRun.Differences.Select(d => "heal groups, restriction: " + d), Known, k => k.Contains(": heal groups, restriction: ", StringComparison.Ordinal));
     }
 
     // ---------------------------------------------------------------------------------------------------------------

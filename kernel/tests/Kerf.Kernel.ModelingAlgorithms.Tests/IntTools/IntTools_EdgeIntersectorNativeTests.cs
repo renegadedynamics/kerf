@@ -19,6 +19,32 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["3D5D7F1BF9E3F38A"] = "decision 12504, boxes past a B-spline's knots (21f26b033): ball-shift edge/face runs with a reused context: EF 36 17 L0 BSplineCurve Sphere",
+        ["77A67F0DED0F2878"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bottle-probes edge/face runs with a reused context: EF 10 45 L0 Line Torus",
+        ["37FD11AA7786B91E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bottle-probes edge/face runs with a reused context: EF 31 11 L0 Line Torus",
+        ["7EB68EF1E3259B49"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bottle-self edge/face runs with a reused context: EF 12 8 L0 Line Torus",
+        ["81DFFA97FCF80740"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bottle-self edge/face runs with a reused context: EF 87 42 L0 Line Torus",
+        ["EB8BB721E1346896"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs with a reused context: EF 18 15 L0 BSplineCurve Plane",
+        ["08039D156E4E79E1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs with a reused context: EF 27 15 L0 BSplineCurve Plane",
+        ["ABFD94161DDB6767"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs with a reused context: EF 42 15 L0 BSplineCurve Plane",
+        ["0388CC24FAA63E91"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs with a reused context: EF 45 15 L0 BSplineCurve Plane",
+        ["8309BFDCE9A0831A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs with a reused context: EF 60 15 L0 BSplineCurve Plane",
+        ["AB1457E7741B4A75"] = "decision 12504, boxes past a B-spline's knots (21f26b033): ball-shift edge/face runs (fresh context): EF 36 17 L0 BSplineCurve Sphere",
+        ["9CBD709146942EC8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bottle-probes edge/face runs (fresh context): EF 10 45 L0 Line Torus",
+        ["898E26C5CABDE73A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bottle-probes edge/face runs (fresh context): EF 31 11 L0 Line Torus",
+        ["CD6C403F6AE292E9"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bottle-self edge/face runs (fresh context): EF 12 8 L0 Line Torus",
+        ["BF24446A9F73AD57"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): bottle-self edge/face runs (fresh context): EF 87 42 L0 Line Torus",
+        ["014130E55162C19F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs (fresh context): EF 18 15 L0 BSplineCurve Plane",
+        ["3295E907E07E26BA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs (fresh context): EF 27 15 L0 BSplineCurve Plane",
+        ["D2326A0EE60F6F9F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs (fresh context): EF 42 15 L0 BSplineCurve Plane",
+        ["ADE32E4C4D8968E6"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs (fresh context): EF 45 15 L0 BSplineCurve Plane",
+        ["F9A61CE04C559B97"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): crankarm-probes edge/face runs (fresh context): EF 60 15 L0 BSplineCurve Plane",
+    };
+
     /// <summary>
     /// The edge/face runs that a deliberate change moves off native's values, by case and the run's edge and face: what the
     /// port gives now, to the bit, which must also be within 1e-12 relative of native's.
@@ -105,7 +131,7 @@ public class IntTools_EdgeIntersectorNativeTests(ITestOutputHelper theOutput)
         {
             theOutput.WriteLine(aLine);
         }
-        Assert.True(theMismatches.Count == 0, $"{theCase}: {theMismatches.Count} of {theTotal} {theWhat} differ from native");
+        KnownDifferences.Check(theOutput, theMismatches.Select(m => $"{theCase} {theWhat}: {m}"), Known, k => k.Contains($": {theCase} {theWhat}: ", StringComparison.Ordinal));
     }
 
     [Theory]

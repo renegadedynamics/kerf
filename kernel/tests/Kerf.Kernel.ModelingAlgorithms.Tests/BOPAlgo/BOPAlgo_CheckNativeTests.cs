@@ -32,6 +32,15 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </remarks>
 public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["B020C0C5519BDE6F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 106 random/si-box-box-torus-68 (si 8 3e7ad7f29abcaf48) line 446:",
+        ["8473027AB77E9550"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 115 random/si-box-cylinder-sphere-77 (si 7 3e7ad7f29abcaf48) line 120:",
+        ["02A9885F8E3D21D4"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 94 random/si-cone-box-torus-56 (si 6 3e7ad7f29abcaf48) line 224:",
+    };
+
     internal sealed record Case(int Id, string Name, string ShapesText, string[] Run, string Native);
 
     internal static readonly Lazy<List<Case>> Cases = new(ReadCases);
@@ -293,7 +302,7 @@ public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
         {
             output.WriteLine(aD);
         }
-        Assert.Empty(aDiffs);
+        KnownDifferences.Check(output, aDiffs, Known);
     }
 
     /// <summary>

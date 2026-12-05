@@ -31,6 +31,31 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// </remarks>
 public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper output) : IDisposable
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["681D394A4641F870"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face1.brep to a face of the next file d2 P2.X: native 67.04975622824816, port 67.04975622824814",
+        ["5C42BD0B751E9AE0"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face1.brep to a face of the next file d2 P2.Y: native -0.774596937950605, port -0.7745969379505943",
+        ["392E1FE33E0AE87C"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face1.brep to a face of the next file solution 2",
+        ["192A715E0DCD2CB9"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face1.brep to a face of the next file value: native 87.00327414964795, port 87.00327414964794",
+        ["9890C8F5AB7AFA52"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face1.brep to the next file d2 P2.X: native 67.04975622824816, port 67.04975622824814",
+        ["AB15FFD30B3ED239"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face1.brep to the next file d2 P2.Y: native -0.774596937950605, port -0.7745969379505943",
+        ["D09F58283241D0A1"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face1.brep to the next file solution 2:",
+        ["36A68F5E44DBDC85"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face1.brep to the next file value: native 87.00327414964795, port 87.00327414964794",
+        ["AC1D3F891E4C0175"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face2.brep to point 1 d P1.X: native 67.04975643661436, port 67.04975643661435",
+        ["92D306DD2EB672D9"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face2.brep to point 1 d P1.Y: native 51.373153497450886, port 51.37315349745087",
+        ["38EAE567DAFBC647"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face2.brep to point 1 solution 1",
+        ["8488A7FE59E63CC3"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face2.brep to point 1 value: native 27.02900348032484, port 27.02900348032482",
+        ["10566FD46A086A62"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face2.brep to point 4 d P1.X: native 137.25101137907495, port 137.25101137907498",
+        ["B60F8DBCABBED077"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face2.brep to point 4 solution 1",
+        ["51D3CBD5B0AF0AB9"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: face2.brep to point 4 value: native 99.16714721868235, port 99.16714721868232",
+        ["84B967748DEA0F88"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: solid.brep to a face of the next file d P1.X: native 10.661556187989273, port 10.661556187989294",
+        ["F562418067F9BDB2"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: solid.brep to a face of the next file d P1.Y: native 3.52609072260789, port 3.526090722607872",
+        ["B00179FA553591BA"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: solid.brep to a face of the next file solution 1",
+        ["D25A6CF34C7B3388"] = "decision 10701, an edge's or face's distance searched by branch and bound (d3cd51256), one unit in the last place: distmini: solid.brep to a face of the next file value: native 4.417827195113614, port 4.417827195113612",
+    };
+
     private readonly string myDirectory = Directory.CreateTempSubdirectory("occtnet-drawconstruction-").FullName;
     private int myFileNumber;
 
@@ -117,6 +142,8 @@ public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper ou
         public int Intended;
         public readonly List<string> Differences = [];
 
+        public string Name => theWhat;
+
         public string Report()
             => $"{theWhat}: {Shapes} shapes ({Identical} byte-identical, {MaskedEqual} equal with the Free column masked), "
                + $"{Values} values bit-identical, {BothFailed} failed on both sides, {OrderDependent} equal but for the vertex tolerances OCCT sets in address order, "
@@ -185,7 +212,7 @@ public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper ou
             output.WriteLine(aD);
         }
 
-        Assert.Empty(theTally.Differences);
+        KnownDifferences.Check(output, theTally.Differences.Select(d => theTally.Name + ": " + d), Known, k => k.Contains(": " + theTally.Name + ": ", StringComparison.Ordinal));
     }
 
     /// <summary>Native OCCT reads the file and writes it in the current format, which both sides then read.</summary>

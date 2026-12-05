@@ -487,11 +487,13 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     }
 
     [Fact]
-    public void Sweeps_of_build123d_tests_as_native()
+    public void Sweeps_of_build123d_tests_as_native() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 11801: a sweep's sections placed where the sweep shows them (896ea447d) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(139, "decision 11801: a sweep's sections placed where the sweep shows them (896ea447d): the port's results that feed native's arguments changed, so native call 139 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         Cases();
         Report();
-    }
+    });
 
     // ---------------------------------------------------------------------------------------------------------------
     // Lofts: BRepOffsetAPI_ThruSections
@@ -724,11 +726,13 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     }
 
     [Fact]
-    public void Projections_of_build123d_tests_as_native()
+    public void Projections_of_build123d_tests_as_native() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 12601's loose boxes (41aa2c690) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(33423, "decision 12601's loose boxes (41aa2c690): the port's results that feed native's arguments changed, so native call 33423 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         Cases();
         Report();
-    }
+    });
 
     // ---------------------------------------------------------------------------------------------------------------
     // 2D chamfers: BRepFilletAPI_MakeFillet2d

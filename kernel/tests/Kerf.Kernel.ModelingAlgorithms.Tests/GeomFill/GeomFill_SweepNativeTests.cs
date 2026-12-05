@@ -12,6 +12,17 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class GeomFill_SweepNativeTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["1230169EE7409D87"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 10:",
+        ["5A23C9F17AA21357"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 11:",
+        ["487CFDF508648497"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 25:",
+        ["AEB7ABD00CCC0105"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 26:",
+        ["944E7C2B92512805"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sweep-evolved 8:",
+    };
+
     public static IEnumerable<object[]> KindNames() => SweepRecordingCases.Kinds.Select(k => new object[] { k.Name });
 
     // Decision 1776: native's second derivatives of GuideTrihedronAC are wrong (OCCT #1681). With them right, a pipe
@@ -98,7 +109,7 @@ public class GeomFill_SweepNativeTests(ITestOutputHelper output)
             output.WriteLine("  native: " + (i < aN.Length ? Trim(aN[i]) : "<end>"));
             output.WriteLine("  port:   " + (i < aP.Length ? Trim(aP[i]) : "<end>"));
         }
-        Assert.True(aDiffs.IsEmpty, $"{aDiffs.Count} of {aCount} {theKind} cases differ from native");
+        KnownDifferences.Check(output, aDiffs.OrderBy(d => d.Seed).Select(d => $"{theKind} {d.Seed}:\n{d.Native}\n--\n{d.Port}"), Known, k => k.Contains($": {theKind} ", StringComparison.Ordinal));
     }
 
     /// <summary>

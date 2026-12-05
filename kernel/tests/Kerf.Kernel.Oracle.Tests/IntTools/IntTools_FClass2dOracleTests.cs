@@ -173,8 +173,10 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FClass2d_matches_native_OCCT_on_the_faces_of_data_occ()
+    public void FClass2d_matches_native_OCCT_on_the_faces_of_data_occ() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 12504's boxes past a B-spline's knots (21f26b033) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(12209, "decision 12504's boxes past a B-spline's knots (21f26b033): the port's results that feed native's arguments changed, so native call 12209 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         string[] aFiles = Directory.GetFiles(Path.Combine(Metadata("OcctSourceDir"), "data", "occ"), "*.brep")
                                    .Order(StringComparer.Ordinal).ToArray();
         var aRandom = new Random(64110);
@@ -183,15 +185,17 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
             CompareFile(aFile, aRandom, MaxFacesPerFile);
         }
         ReportAndCheck("data/occ", aFiles.Length);
-    }
+    });
 
     /// <summary>
     /// Every fourth brep file of OCCT's test dataset under 300 KB (the corpus's inputs, many of them faulty: bad wires,
     /// missing pcurves, degenerated edges), up to 60 faces each.
     /// </summary>
     [Fact]
-    public void FClass2d_matches_native_OCCT_on_the_test_dataset()
+    public void FClass2d_matches_native_OCCT_on_the_test_dataset() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 12504's boxes past a B-spline's knots (21f26b033) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(19007, "decision 12504's boxes past a B-spline's knots (21f26b033): the port's results that feed native's arguments changed, so native call 19007 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         string aRoot = Metadata("OcctTestDataDir");
         if (string.IsNullOrEmpty(aRoot) || !Directory.Exists(Path.Combine(aRoot, "brep")))
         {
@@ -207,5 +211,5 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
             CompareFile(aFile, aRandom, 60);
         }
         ReportAndCheck("test dataset", aFiles.Length);
-    }
+    });
 }

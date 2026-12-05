@@ -66,8 +66,10 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Build123d_phase7_operations_as_native()
+    public void Build123d_phase7_operations_as_native() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 32710's offset histories, which name the kept walls (816b95c18..8a924d7cc) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(392614, "decision 32710's offset histories, which name the kept walls (816b95c18..8a924d7cc): the port's results that feed native's arguments changed, so native call 392614 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var aFailures = new List<string>();
         List<P7Call> aCalls = Build123dPhase7Capture.Recorded(aFailures);
         foreach (string aFailure in aFailures)
@@ -80,7 +82,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
             CompareCall(aCall);
         }
         Report(aCalls.Count);
-    }
+    });
 
     private string Text(N.TopoDS_Shape? theShape) => theShape is null || theShape.IsNull() ? "" : myRun.NativeText(theShape);
 

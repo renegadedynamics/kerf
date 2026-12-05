@@ -342,9 +342,16 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
     }
 
     [Fact]
-    public void DistShapeShape_on_twin_scenes_matches_native_OCCT()
+    public void DistShapeShape_on_twin_scenes_matches_native_OCCT() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 10601: a point's distance to a face searched over the whole face (1f2cd1ea2) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(6093, "decision 10601: a point's distance to a face searched over the whole face (1f2cd1ea2): the port's results that feed native's arguments changed, so native call 6093 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var anOracle = new Oracle(output, 31011);
+        // Known differences from native's recording, each listed (decision 5006): decision 10601 (1f2cd1ea2): a point's distance to a face searched over the whole face finds one where native's sampled search failed
+        anOracle.Known("decision 10601 (1f2cd1ea2): a point's distance to a face searched over the whole face finds one where native's sampled search failed",
+            "pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) Perform",
+            "pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) IsDone",
+            "pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) NbSolution");
         const int Pairs = 800;
         foreach (int k in Tape.Budget(Pairs))
         {
@@ -391,7 +398,7 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
         }
 
         Summary(anOracle, "BRepExtrema_DistShapeShape on twin scenes");
-    }
+    });
 
     /// <summary>The native shape written to a file and read back by both sides.</summary>
     private Twin<N.TopoDS_Shape, Shape> ReadBoth(N.TopoDS_Shape theShape)

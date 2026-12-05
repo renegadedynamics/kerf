@@ -135,8 +135,10 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Context_projectors_match_native_projectors_initialised_alike()
+    public void Context_projectors_match_native_projectors_initialised_alike() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 12504's boxes past a B-spline's knots (21f26b033) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(8233, "decision 12504's boxes past a B-spline's knots (21f26b033): the port's results that feed native's arguments changed, so native call 8233 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var aRnd = new Random(64402);
         int aFaces = 0, aEdges = 0, aPoints = 0;
         foreach (string aFile in Files())
@@ -236,5 +238,5 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
             output.WriteLine(aM);
         }
         Assert.Empty(myMismatches);
-    }
+    });
 }

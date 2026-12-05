@@ -18,6 +18,13 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class HLRBRepDataNativeTests
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["03516F4253C0F12C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case hlrdata bspline-clone2 axo, line 38:",
+    };
+
     private static readonly Lazy<Dictionary<string, List<string>>> theRecording = new(Load);
 
     private static string Metadata(string theKey) =>
@@ -55,7 +62,7 @@ public class HLRBRepDataNativeTests
             }
         }
 
-        Assert.True(aDiffs.Count == 0, $"{aDiffs.Count} of {aPort.Count} cases differ:\n" + string.Join("\n", aDiffs.Take(10)));
+        KnownDifferences.Check(null, aDiffs, Known, k => aPort.Keys.Any(c => k.Contains($": {c},", StringComparison.Ordinal)));
     }
 
     [Fact]

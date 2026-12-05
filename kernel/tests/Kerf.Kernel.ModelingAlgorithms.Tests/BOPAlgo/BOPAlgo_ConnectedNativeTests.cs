@@ -29,6 +29,44 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </remarks>
 public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["8FC5BE650C734E19"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result different (canonically different:",
+        ["99E88A03C0017FEA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different:",
+        ["99A48AA194FFBC56"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different:",
+        ["6E720466B053D17A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different:",
+        ["9E4EE22FAA713D1F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim -1.1793937894101916): result different (can",
+        ["5A277389307AC594"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:",
+        ["76CCDDB690B2D0F8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different:",
+        ["8BD010AC73AE264B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different:",
+        ["8D0039DB0363401E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z 1.4367525113198707 -trim -1.4808198239940626): ",
+        ["EB41DBC406A71834"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:",
+        ["173089D5ACE326B2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different:",
+        ["99EFC34631B4EDFA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different:",
+        ["9DC7D02617199EDF"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result different (canonically different:",
+        ["F3C261D4DBCCB68F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different:",
+        ["3A27EBBC28D69127"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different:",
+        ["F2D500ADCE4FA2C9"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different:",
+        ["6F18FAA307503D62"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result different (canonically different:",
+        ["C29DE15A58DFB7A8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different:",
+        ["9C4FD6F3CB7DC5EA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different:",
+        ["E3FF107760008993"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different:",
+        ["69AA14D91E386DD7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim -1.1793937894101916): result different (c",
+        ["962B66D79D67DF6E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:",
+        ["537F138937C07272"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different:",
+        ["0A73232EF92DB767"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different:",
+        ["A10F279D95439A6D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z 1.4367525113198707 -trim -1.4808198239940626)",
+        ["CF1632FB870D1CCF"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:",
+        ["400EB28B08BF893D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different:",
+        ["5A1DD7B0C8CC0C9E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different:",
+        ["26FA090DFD2784B5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result different (canonically different:",
+        ["F017E0BF14E9C4F2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different:",
+        ["1F17F28E9673C57B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different:",
+        ["B552C538EA041A86"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different:",
+    };
+
     internal sealed record Step(string[] Words, Dictionary<string, string> Shapes, string Native);
 
     internal sealed record Case(string Name, List<Step> Steps);
@@ -527,7 +565,8 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
         {
             output.WriteLine(aD);
         }
-        Assert.Empty(aDiffs);
+        KnownDifferences.Check(output, aDiffs.Select(d => (thePublish ? "published, " : "unpublished, ") + d), Known,
+                               k => k.Contains(thePublish ? ": published, " : ": unpublished, ", StringComparison.Ordinal));
         // Unpublished, every result is native's bytes (Free masked). Published, the connected shape handed out by
         // makeconnected is never written, where native's later trims see the writes of its repetitions: the trim of
         // the corpus's mkconnected/A2 after repetitions is then canonically identical only

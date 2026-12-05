@@ -832,8 +832,10 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     }
 
     [Fact]
-    public void Several_sections_punctual_sections_contact_and_correction()
+    public void Several_sections_punctual_sections_contact_and_correction() => Tape.UpToKnownDivergence(() =>
     {
+        // Known: decision 11801: a sweep blended by length along its path (824ef5617) moved the port's results that feed native's arguments (decision 5006)
+        Tape.DivergesAt(34, "decision 11801: a sweep blended by length along its path (824ef5617): the port's results that feed native's arguments changed, so native call 34 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var anOracle = new Oracle(output, 20261104);
         int aCase = 0;
         foreach (int i in Tape.Budget(40))
@@ -880,7 +882,7 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         }
         Report("sections");
         Assert.Empty(myDifferences);
-    }
+    });
 
     [Fact]
     public void Build123d_sweeps()

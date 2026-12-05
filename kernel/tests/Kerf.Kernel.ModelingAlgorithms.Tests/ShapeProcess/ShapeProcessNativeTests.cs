@@ -28,6 +28,63 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class ShapeProcessNativeTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["7ABC41DF6FAC5206"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): AIX.brep:",
+        ["6BF2FADE3E293486"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-bspl-361.rle:",
+        ["00640B1AC2BDDB23"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
+        ["80AD69B35F7370C9"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
+        ["235906E74159E15D"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-105-cut.rle:",
+        ["095DDA392978AAE7"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-143.rle:",
+        ["DA20BA513E5A76EC"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-143.rle:",
+        ["3B56A18166789E7F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-220.rle:",
+        ["5844C6CBDC0790F3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-revol-220.rle:",
+        ["FD2B88643302B2CC"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-ruled-2388.rle:",
+        ["AB8F225DE3ABF5A2"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60035-ruled-351.rle:",
+        ["832D9438A77A0CAD"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUC60277.rle:",
+        ["DB56CC89701B8027"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
+        ["636DC51415D260C4"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
+        ["C3A0255C826C20AD"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): BUG-CAPAR.brep:",
+        ["BCB8291C6650EF23"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CCH_conge1.rle:",
+        ["4DF93555832DB4DF"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CFI_g1234fio.rle:",
+        ["7D2138D3FADA1461"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CFI_g5678fip.rle:",
+        ["BFFB3C0A9318E36B"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CIN001_a49.rle:",
+        ["1292BE36AB25C3A8"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CIN001_b51.rle:",
+        ["2463B9CEC1323AE7"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_buc60219a.rle:",
+        ["F3965EDBF4D54E81"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_fra60656-part.rle:",
+        ["CFF21F68008E2776"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_ger60039a.rle:",
+        ["A19B857C4619A23E"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_ger60041a.rle:",
+        ["194E5A5FF9946C97"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO900_pro12953-part.rle:",
+        ["3E82F6E0C3A44796"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO901_cts20138_outil.rle:",
+        ["CF8FEF5B4E0F838E"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002-o1.brep:",
+        ["82C0F8A0672C7364"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002-o2.brep:",
+        ["238BF101BA8EC16F"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO907_topo002.brep:",
+        ["15A6C104B8A5ADFC"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-b.brep:",
+        ["A82CE7774E7DE279"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-e1.brep:",
+        ["DB71826294559251"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo105-e2.brep:",
+        ["2EF9EE235C7E0348"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO908_topo106-n.brep:",
+        ["B13E3FDF4996B7C6"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTO909_IR2_TuyoPipe20.brep:",
+        ["CF61A44E2AEF1FED"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): CTS22022-2.rle:",
+        ["FE54A8AD24D617FA"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): SIL.brep:",
+        ["BBF132D3DE62F8D4"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
+        ["C2960C09CB1CACB4"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
+        ["60A55735940DECFF"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): arx.rle:",
+        ["CB500E9BFBED4367"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): cts17785-part.rle:",
+        ["ADDF3001283D532D"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): cts20960b.rle:",
+        ["AA700FDEA057C0E3"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): cts40185_ailette.rle:",
+        ["F805DDC126BF5572"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): err_f_2.rle:",
+        ["401F29DB269AD89A"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): ger60039a.brep:",
+        ["870BAD4D23545C92"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): ger60041a.rle:",
+        ["A7A7C67CAAB9C512"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): heal-Face1.rle:",
+        ["88A7846961BE2BA5"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): ma-test2.rle:",
+        ["5C29B4ADEE0108D0"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pro12903a.rle:",
+        ["8FA521554E655B62"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pro14621_b.rle:",
+        ["31D7AEA940F99181"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pro15042.rle:",
+        ["93F81952BE441F24"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): sphereETR.rle:",
+    };
+
     private static string Metadata(string theKey) =>
         typeof(ShapeProcessNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
@@ -383,7 +440,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         {
             output.WriteLine("  " + aD);
         }
-        Assert.Empty(aDifferences);
+        KnownDifferences.Check(output, aDifferences, Known);
         if (aOnly is null)
         {
             Assert.True(aFiles > 500);

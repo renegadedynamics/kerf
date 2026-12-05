@@ -26,6 +26,15 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        ["4B0A1A8A0EF1EF2E"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 23:",
+        ["65761210EFEF88A0"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 30:",
+        ["93DC17CE819F88E1"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): pipe3 9:",
+    };
+
     private sealed record Case(string Name, int Mode, bool ForceC1, string Input, string Expected);
 
     private static readonly Lazy<List<Case>> theCases = new(Load);
@@ -263,6 +272,6 @@ public class BRepOffsetAPI_MakePipeNativeTests(ITestOutputHelper output)
         {
             output.WriteLine(aD);
         }
-        Assert.Empty(aDiffs);
+        KnownDifferences.Check(output, aDiffs, Known, k => k.Contains($": {theKind} ", StringComparison.Ordinal));
     }
 }
