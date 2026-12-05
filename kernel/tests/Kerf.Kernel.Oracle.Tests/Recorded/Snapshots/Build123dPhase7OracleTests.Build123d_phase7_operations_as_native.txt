@@ -1,0 +1,17 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	call 87: Shape.ToSplines (reference primitives): cylinder
+	Shape.ToSplines (reference primitives): cylinder [ToSplines] result: port no error; ; 109 lines, SHA-256 25F3CFDA2D0677F1; native no error; ; 109 lines, SHA-256 68B9F246EDFF5178
+	tape: replays as recorded, to step 392614
+item	call 88: Shape.ToSplines (reference primitives): cone
+	Shape.ToSplines (reference primitives): cone [ToSplines] result: port no error; ; 110 lines, SHA-256 03BC9A4673EF98AD; native no error; ; 110 lines, SHA-256 A4E78D2A77E7C6C8
+	tape: replays as recorded, to step 392672
+item	call 90: Shape.ToSplines (reference primitives): torus
+	Shape.ToSplines (reference primitives): torus [ToSplines] result: port no error; ; 66 lines, SHA-256 CBBA415D9D78723F; native no error; ; 66 lines, SHA-256 27E208EE24513E57
+	tape: replays as recorded, to step 392788
+item	call 91: Shape.ToSplines (reference primitives): torus NURBS degree 5
+	Shape.ToSplines (reference primitives): torus NURBS degree 5 [ToSplines] result: port no error; ; 66 lines, SHA-256 7971F1527E13BDCF; native no error; ; 66 lines, SHA-256 B9303C4752866ED1
+	tape: replays as recorded, to step 392846
+item	call 92: Shape.ToSplines (reference primitives): ellipse face
+	Shape.ToSplines (reference primitives): ellipse face [ToSplines] result: port no error; ; 42 lines, SHA-256 B43A239C9406ECE3; native no error; ; 42 lines, SHA-256 2BDCC3C0879596AF
+	tape: replays as recorded, to step 392904

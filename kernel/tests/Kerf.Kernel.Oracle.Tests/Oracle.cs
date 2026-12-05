@@ -436,7 +436,8 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
                theM.Value(2, 1), theM.Value(2, 2), theM.Value(2, 3),
                theM.Value(3, 1), theM.Value(3, 2), theM.Value(3, 3));
 
-    // Comparisons
+    // Comparisons. In a replay's known item (Tape.Item, decision 5006) each is made with the item's snapshot of the port's
+    // own value instead (Tape.PortOnly), and goes on as if the port's value were native's
 
     public void Same(double theNative, double thePort, string theWhat, double theTolerance = Tolerance)
         => Compare(theNative, thePort, theWhat, theTolerance, Math.Max(1.0, Math.Abs(theNative)));
@@ -491,6 +492,10 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
         }
 
         myValues++;
+        if (Tape.PortOnly(theWhat, thePort, theNative))
+        {
+            return; // a known item's: compared with its snapshot of the port's value (decision 5006)
+        }
         if (theNative != thePort && Accepted(theWhat, $"{theWhat}: native {theNative}, port {thePort}"))
         {
             return;
@@ -507,13 +512,18 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
         }
 
         myValues++;
-        if (BitConverter.DoubleToInt64Bits(theNative) == BitConverter.DoubleToInt64Bits(thePort))
+        double aDiff = Math.Abs(theNative - thePort) / theScale;
+        bool isBits = BitConverter.DoubleToInt64Bits(theNative) == BitConverter.DoubleToInt64Bits(thePort);
+        if (Tape.PortOnly(theWhat, thePort, theNative, isBits || aDiff <= theTolerance))
+        {
+            return; // a known item's: compared with its snapshot of the port's value, to the bit (decision 5006)
+        }
+        if (isBits)
         {
             myExact++;
             return;
         }
 
-        double aDiff = Math.Abs(theNative - thePort) / theScale;
         if (aDiff > theTolerance
             && Accepted(theWhat, string.Create(CultureInfo.InvariantCulture, $"{theWhat}: native {theNative:R}, port {thePort:R} (relative difference {aDiff:E2})")))
         {
@@ -565,7 +575,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
 
     public void Same(N.gp_Trsf theNative, in Transform3D thePort, string theWhat, double theTolerance = Tolerance)
     {
-        Assert.Equal((int)theNative.Form(), (int)thePort.Form);
+        Same((int)theNative.Form(), (int)thePort.Form, theWhat + " Form");
         for (int i = 1; i <= 3; i++)
         {
             for (int j = 1; j <= 4; j++)
@@ -583,6 +593,10 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Ta
         }
 
         myValues++;
+        if (Tape.PortOnly(theWhat, thePort, theNative))
+        {
+            return; // a known item's: compared with its snapshot of the port's value (decision 5006)
+        }
         if (theNative != thePort && Accepted(theWhat, $"{theWhat}: native {theNative}, port {thePort}"))
         {
             return;

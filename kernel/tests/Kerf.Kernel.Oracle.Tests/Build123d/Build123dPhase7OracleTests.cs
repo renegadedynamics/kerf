@@ -282,7 +282,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     private sealed class Tally
     {
         public int Calls, Identical, FreeMasked, CheckedMasked, Canonical, Attributed, SameError, NoResult, NullAfterSuccess, Histories, HistoriesSame,
-                   HistoriesCanonical, HistoriesBySize, Geometric, NativeInvalid, HistoriesGeometric, SolidSplit;
+                   HistoriesCanonical, HistoriesBySize, Geometric, NativeInvalid, HistoriesGeometric, SolidSplit, Snapshot;
         public readonly List<string> Differences = [];
         public readonly List<string> AttributedCases = [];
 
@@ -307,85 +307,14 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     [Fact]
     public void Build123d_phase7_operations_as_native()
     {
-        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
-        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
-        // changed result of the port's fails
-        Tape.KnownItem("call 87: Shape.ToSplines (reference primitives): cylinder", 392614, new Tape.TapePoint(392614, 4536698, 3173267608, 376207, 0), KnownCauses.ExactForms,
-            // call 87: Shape.ToSplines (reference primitives): cylinder: the port's outcome, a shape's BRep text: 109
-            // lines, SHA-256 25F3CFDA2D0677F1
-            "7A0E18AA086FFCC6",
-            // call 87: Shape.ToSplines (reference primitives): cylinder: the port's outcome, its error, status and
-            // history: no error; ; history 0 lines, SHA-256 E3B0C44298FC1C14
-            "FBDCECA79A7AB4F5",
-            // call 87: Shape.ToSplines (reference primitives): cylinder: diverges at step 392614, native call
-            // gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull(); the arguments' running
-            // check 63EADE0F
-            "2C241EBF90FAE8AA",
-            // call 87: Shape.ToSplines (reference primitives): cylinder: replayed past its divergence to step 392613, then
-            // stops at native call gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull(); the
-            // arguments' running check 63EADE0F
-            "5AD0A59BCD4BD369");
-        Tape.KnownItem("call 88: Shape.ToSplines (reference primitives): cone", 392672, new Tape.TapePoint(392672, 4545687, 1636270042, 376228, 0), KnownCauses.ExactForms,
-            // call 88: Shape.ToSplines (reference primitives): cone: the port's outcome, a shape's BRep text: 110 lines,
-            // SHA-256 03BC9A4673EF98AD
-            "8D38B773EE31CB08",
-            // call 88: Shape.ToSplines (reference primitives): cone: the port's outcome, its error, status and history: no
-            // error; ; history 0 lines, SHA-256 E3B0C44298FC1C14
-            "E19B4BC1395A5879",
-            // call 88: Shape.ToSplines (reference primitives): cone: diverges at step 392672, native call
-            // gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull(); the arguments' running
-            // check 5C6DB7B8
-            "9F6999FF32CBEF16",
-            // call 88: Shape.ToSplines (reference primitives): cone: replayed past its divergence to step 392671, then
-            // stops at native call gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull(); the
-            // arguments' running check 5C6DB7B8
-            "F903E0F9E100986B");
-        Tape.KnownItem("call 90: Shape.ToSplines (reference primitives): torus", 392788, new Tape.TapePoint(392788, 4556385, 2093959165, 376270, 0), KnownCauses.ExactForms,
-            // call 90: Shape.ToSplines (reference primitives): torus: the port's outcome, a shape's BRep text: 66 lines,
-            // SHA-256 CBBA415D9D78723F
-            "6385AEC8CF51B18D",
-            // call 90: Shape.ToSplines (reference primitives): torus: the port's outcome, its error, status and history:
-            // no error; ; history 0 lines, SHA-256 E3B0C44298FC1C14
-            "A991F558D727F80C",
-            // call 90: Shape.ToSplines (reference primitives): torus: diverges at step 392788, native call
-            // gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull(); the arguments' running
-            // check CC76DDFD
-            "2ADB1553E71F8341",
-            // call 90: Shape.ToSplines (reference primitives): torus: replayed past its divergence to step 392787, then
-            // stops at native call gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull(); the
-            // arguments' running check CC76DDFD
-            "2DBD51E06B1788DF");
-        Tape.KnownItem("call 91: Shape.ToSplines (reference primitives): torus NURBS degree 5", 392846, new Tape.TapePoint(392846, 4561315, 3329600858, 376291, 0), KnownCauses.ExactForms,
-            // call 91: Shape.ToSplines (reference primitives): torus NURBS degree 5: the port's outcome, a shape's BRep
-            // text: 66 lines, SHA-256 7971F1527E13BDCF
-            "45D0914B4D588E0C",
-            // call 91: Shape.ToSplines (reference primitives): torus NURBS degree 5: the port's outcome, its error, status
-            // and history: no error; ; history 0 lines, SHA-256 E3B0C44298FC1C14
-            "29FFBDEDEC6C9BE6",
-            // call 91: Shape.ToSplines (reference primitives): torus NURBS degree 5: diverges at step 392846, native call
-            // gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull(); the arguments' running
-            // check 286DACBD
-            "E6A96FAD5E93856A",
-            // call 91: Shape.ToSplines (reference primitives): torus NURBS degree 5: replayed past its divergence to step
-            // 392845, then stops at native call gp_Pnt..ctor(double,double,double) where the recording has
-            // TopoDS_Shape.IsNull(); the arguments' running check 286DACBD
-            "84305BAB46835F30");
-        Tape.KnownItem("call 92: Shape.ToSplines (reference primitives): ellipse face", 392904, new Tape.TapePoint(392904, 4566664, 2505226604, 376312, 0), KnownCauses.ExactForms,
-            // call 92: Shape.ToSplines (reference primitives): ellipse face: the port's outcome, a shape's BRep text: 42
-            // lines, SHA-256 B43A239C9406ECE3
-            "795C305BCEAD87E5",
-            // call 92: Shape.ToSplines (reference primitives): ellipse face: the port's outcome, its error, status and
-            // history: no error; ; history 0 lines, SHA-256 E3B0C44298FC1C14
-            "8D937834E3B15723",
-            // call 92: Shape.ToSplines (reference primitives): ellipse face: diverges at step 392904, native call
-            // gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull(); the arguments' running
-            // check A5B129AA
-            "FF7B18008DC4733F",
-            // call 92: Shape.ToSplines (reference primitives): ellipse face: replayed past its divergence to step 392903,
-            // then stops at native call gp_Pnt..ctor(double,double,double) where the recording has TopoDS_Shape.IsNull();
-            // the arguments' running check A5B129AA
-            "C9D34FE378DD1D7E");
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("call 87: Shape.ToSplines (reference primitives): cylinder", new Tape.TapePoint(392614, 4536698, 3173267608, 376207, 0), KnownCauses.ExactForms);
+        Tape.KnownItem("call 88: Shape.ToSplines (reference primitives): cone", new Tape.TapePoint(392672, 4545687, 1636270042, 376228, 0), KnownCauses.ExactForms);
+        Tape.KnownItem("call 90: Shape.ToSplines (reference primitives): torus", new Tape.TapePoint(392788, 4556385, 2093959165, 376270, 0), KnownCauses.ExactForms);
+        Tape.KnownItem("call 91: Shape.ToSplines (reference primitives): torus NURBS degree 5", new Tape.TapePoint(392846, 4561315, 3329600858, 376291, 0), KnownCauses.ExactForms);
+        Tape.KnownItem("call 92: Shape.ToSplines (reference primitives): ellipse face", new Tape.TapePoint(392904, 4566664, 2505226604, 376312, 0), KnownCauses.ExactForms);
         var aFailures = new List<string>();
         List<P7Call> aCalls = Build123dPhase7Capture.Recorded(aFailures);
         foreach (string aFailure in aFailures)
@@ -396,7 +325,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         int anItem = 0;
         foreach (P7Call aCall in aCalls)
         {
-            Tape.Item($"call {anItem++}: {aCall.Test}: {aCall.Name}", () => CompareCall(aCall), null, () => [.. myTallies.Values.Select(t => t.Differences), myTranscription]);
+            Tape.Item($"call {anItem++}: {aCall.Test}: {aCall.Name}", () => CompareCall(aCall));
         }
         Report(aCalls.Count);
     }
@@ -435,8 +364,6 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         }
 
         string aNText = Text(aN.Result), aPText = Text(aP.Result);
-        // a known item's outcome pins the port's error, status and history with its result's text (decision 5006)
-        Tape.Outcome("its error, status and history", () => $"{aP.Error ?? "no error"}; {aP.Status}; history {Tape.Digest(aP.History)}");
         CheckTranscription(theCall, aN, aWhat);
         if (!Outcome(aTally, aWhat, aN.Error, aN.Status, aNText, aP.Error, aP.Status, aPText, theCall.Op == P7Op.DPrism,
                      () => Text(Build123dPhase7Capture.RunNative(theCall, Build123dPhase7Capture.NativeOperands(anOperands), false).Result),
@@ -463,6 +390,16 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
                          string thePText, bool isCoarse, Func<string> theNativeAgain, out Match theMatch)
     {
         theMatch = Match.Bytes;
+        // in a known item, the port's error, status and result are compared with its snapshot, and the comparisons after go
+        // on as if they were native's (decision 5006)
+        if (Tape.PortOnly(theWhat + " result", $"{thePErr ?? "no error"}; {thePStatus}; {(thePText.Length == 0 ? "no result" : Tape.TextOf(thePText))}",
+                          $"{theNErr ?? "no error"}; {theNStatus}; {(theNText.Length == 0 ? "no result" : Tape.TextOf(theNText))}",
+                          theNErr == thePErr && theNStatus == thePStatus && (theNText.Length == 0) == (thePText.Length == 0)
+                          && (thePText.Length == 0 || BRepTextComparison.Compare(theNText, thePText).IsIdenticalMaskingFree)))
+        {
+            theTally.Snapshot++;
+            return thePErr is null;
+        }
         if (theNErr is not null || thePErr is not null)
         {
             if (theNErr == thePErr)
@@ -621,6 +558,10 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
             return;
         }
         theTally.Histories++;
+        if (Tape.PortOnly(theWhat + " history", Tape.TextOf(thePHistory), Tape.TextOf(theNHistory), theNHistory == thePHistory))
+        {
+            return; // a known item's, compared with its snapshot of the port's own (decision 5006)
+        }
         if (theMatch == Match.Geometric)
         {
             if (Sized(theNHistory) == Sized(thePHistory))
@@ -1006,7 +947,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
                              + $"exception, {t.NoResult} no result on both sides (or a status only) ({t.NullAfterSuccess} null after success), {t.Differences.Count} "
                              + $"different; histories {t.HistoriesSame} identical, {t.HistoriesCanonical} canonically equal, {t.HistoriesBySize} "
                              + $"equal in size (results equal geometrically), "
-                             + $"{t.HistoriesGeometric} equal as sets of sub-shape measures, of {t.Histories}");
+                             + $"{t.HistoriesGeometric} equal as sets of sub-shape measures, of {t.Histories}; {t.Snapshot} a known item's snapshot");
             if (t.SolidSplit > 0)
             {
                 output.WriteLine($"  attributed: in {t.SolidSplit} results the input solid's own history differs (Modified empty, IsDeleted true; native: "

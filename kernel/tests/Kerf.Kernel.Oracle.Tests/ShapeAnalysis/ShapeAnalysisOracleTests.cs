@@ -764,87 +764,20 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
     public void ShapeAnalysis_Surface_on_native_shapes_as_native_OCCT()
     {
         var anOracle = new Oracle(output, 42014);
-        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
-        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
-        // changed result of the port's fails
-        Tape.KnownItem("shape 9 face 1", 8371, new Tape.TapePoint(8586, 229187, 809121842, 3551, 3371), KnownCauses.LooseBoxes,
-            // shape 9 face 1: diverges at step 8371, native call gp_Pnt..ctor(double,double,double) with other arguments;
-            // the arguments' running check 64918C8C
-            "7A4BA1F256CFE329",
-            // shape 9 face 1: replayed past its divergence to step 8586, where its body ends; the arguments' running check
-            // A0057531
-            "85974AAD98EAEE0F");
-        Tape.KnownItem("shape 9 face 2", 8621, new Tape.TapePoint(8836, 231725, 2678147684, 3654, 3467), KnownCauses.LooseBoxes,
-            // shape 9 face 2: diverges at step 8621, native call gp_Pnt..ctor(double,double,double) with other arguments;
-            // the arguments' running check 63A0CC51
-            "66D468F78055C6AA",
-            // shape 9 face 2: replayed past its divergence to step 8836, where its body ends; the arguments' running check
-            // 3D679074
-            "C158589DE3CB76D3");
-        Tape.KnownItem("shape 14 face 4", 18303, new Tape.TapePoint(18518, 424417, 2046292667, 7577, 7148), KnownCauses.LooseBoxes,
-            // shape 14 face 4: diverges at step 18303, native call gp_Pnt..ctor(double,double,double) with other
-            // arguments; the arguments' running check 986AA775
-            "3EEB192A805C1E8F",
-            // shape 14 face 4: replayed past its divergence to step 18518, where its body ends; the arguments' running
-            // check E79B985A
-            "165B4DF992864AD3");
-        Tape.KnownItem("shape 14 face 5", 18558, new Tape.TapePoint(18768, 426955, 74326878, 7680, 7244), KnownCauses.LooseBoxes,
-            // shape 14 face 5: diverges at step 18558, native call gp_Pnt2d..ctor(double,double) with other arguments; the
-            // arguments' running check 31AECFA7
-            "8FD1F50693D0BC3E",
-            // shape 14 face 5: replayed past its divergence to step 18768, where its body ends; the arguments' running
-            // check 22C246C4
-            "ED65F55BB0EEDB24");
-        Tape.KnownItem("shape 20 face 1", 24877, new Tape.TapePoint(25092, 528300, 648538378, 10270, 9699), KnownCauses.LooseBoxes,
-            // shape 20 face 1: diverges at step 24877, native call gp_Pnt..ctor(double,double,double) with other
-            // arguments; the arguments' running check 17250FC3
-            "EBEEFB4E0A8DB8DB",
-            // shape 20 face 1: replayed past its divergence to step 25092, where its body ends; the arguments' running
-            // check B6299E46
-            "E98FB0111570C31B");
-        Tape.KnownItem("shape 20 face 2", 25127, new Tape.TapePoint(25342, 530838, 26365075, 10373, 9795), KnownCauses.LooseBoxes,
-            // shape 20 face 2: diverges at step 25127, native call gp_Pnt..ctor(double,double,double) with other
-            // arguments; the arguments' running check 97383823
-            "8599E43AF93EEE8D",
-            // shape 20 face 2: replayed past its divergence to step 25342, where its body ends; the arguments' running
-            // check 782314F4
-            "2B7240528584DC84");
-        Tape.KnownItem("shape 38 face 4", 53059, new Tape.TapePoint(53274, 1060180, 3290592427, 21704, 20432), KnownCauses.LooseBoxes,
-            // shape 38 face 4: diverges at step 53059, native call gp_Pnt..ctor(double,double,double) with other
-            // arguments; the arguments' running check 1B3A0CD5
-            "A560420E8C3930F0",
-            // shape 38 face 4: replayed past its divergence to step 53274, where its body ends; the arguments' running
-            // check CC528E98
-            "02C2EBA5116AAA5D");
-        Tape.KnownItem("shape 38 face 5", 53309, new Tape.TapePoint(53524, 1062718, 1815421486, 21807, 20528), KnownCauses.LooseBoxes,
-            // shape 38 face 5: diverges at step 53309, native call gp_Pnt..ctor(double,double,double) with other
-            // arguments; the arguments' running check 84BE2F5C
-            "C7F4362C6FD44FDE",
-            // shape 38 face 5: replayed past its divergence to step 53524, where its body ends; the arguments' running
-            // check 7D8DF357
-            "9B95670B7CBFD5D0");
-        Tape.KnownItem("shape 44 face 1", 59083, new Tape.TapePoint(59298, 1150708, 3875641039, 24172, 22766), KnownCauses.LooseBoxes,
-            // shape 44 face 1: diverges at step 59083, native call gp_Pnt..ctor(double,double,double) with other
-            // arguments; the arguments' running check AF7C9120
-            "210074B7C9362984",
-            // shape 44 face 1: replayed past its divergence to step 59298, where its body ends; the arguments' running
-            // check F552534D
-            "F926BD5DF4E6FA67");
-        Tape.KnownItem("shape 44 face 2", 59333, new Tape.TapePoint(59548, 1153246, 1657827501, 24275, 22862), KnownCauses.LooseBoxes,
-            // shape 44 face 2: diverges at step 59333, native call gp_Pnt..ctor(double,double,double) with other
-            // arguments; the arguments' running check 046490CF
-            "3E2599D9BB2158A6",
-            // shape 44 face 2: replayed past its divergence to step 59548, where its body ends; the arguments' running
-            // check D9233E94
-            "7EB123319954BCFB");
-        Tape.KnownItem("shape 45 face 6", 62141, new Tape.TapePoint(62356, 1195057, 3849836489, 25425, 23940), KnownCauses.LooseBoxes,
-            // shape 45 face 6: diverges at step 62141, native call gp_Pnt..ctor(double,double,double) with other
-            // arguments; the arguments' running check C2E57D62
-            "1D457F1D7E3B0597",
-            // shape 45 face 6: replayed past its divergence to step 62356, where its body ends; the arguments' running
-            // check 66798CB7
-            "65E272A10ADFD488");
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("shape 9 face 1", new Tape.TapePoint(8586, 229187, 809121842, 3551, 3371), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 9 face 2", new Tape.TapePoint(8836, 231725, 2678147684, 3654, 3467), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 14 face 4", new Tape.TapePoint(18518, 424417, 2046292667, 7577, 7148), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 14 face 5", new Tape.TapePoint(18768, 426955, 74326878, 7680, 7244), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 20 face 1", new Tape.TapePoint(25092, 528300, 648538378, 10270, 9699), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 20 face 2", new Tape.TapePoint(25342, 530838, 26365075, 10373, 9795), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 38 face 4", new Tape.TapePoint(53274, 1060180, 3290592427, 21704, 20432), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 38 face 5", new Tape.TapePoint(53524, 1062718, 1815421486, 21807, 20528), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 44 face 1", new Tape.TapePoint(59298, 1150708, 3875641039, 24172, 22766), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 44 face 2", new Tape.TapePoint(59548, 1153246, 1657827501, 24275, 22862), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 45 face 6", new Tape.TapePoint(62356, 1195057, 3849836489, 25425, 23940), KnownCauses.LooseBoxes);
         var aCounts = new Counts();
         for (int i = 0; i < 48; i++)
         {

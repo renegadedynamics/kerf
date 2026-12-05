@@ -52,8 +52,6 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
         Assert.True(BrepTools.Write(theShape, aFile, true, false, FormatVersion.FormatVersion_VERSION_3));
         string aText = File.ReadAllText(aFile);
         File.Delete(aFile);
-        // a known item's outcome pins every result of the port's written here (decision 5006)
-        Tape.Outcome("a shape's BRep text", () => Tape.Digest(aText));
         return aText;
     }
 
@@ -92,7 +90,8 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
 
     /// <summary>
     /// Compares one fix: the results (null if the side threw), the exceptions, the statuses (as text), and the port's
-    /// input (its text before the fix given).
+    /// input (its text before the fix given). In a replay's known item each comparison with native is made with the
+    /// item's snapshot of the port's own (<see cref="Tape.PortOnly(string, string, string, bool)"/>, decision 5006).
     /// </summary>
     public void Check(string theWhat, N.TopoDS_Shape? theNative, string? theNativeError, string theNativeStatus,
                       Shape? thePort, string? thePortError, string thePortStatus,
@@ -109,7 +108,12 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
         }
         if (theNativeError is not null || thePortError is not null)
         {
-            if (theNativeError == thePortError)
+            string aPRecord = thePortError ?? $"no exception, status {thePortStatus}, "
+                              + (thePort is Shape aR && !aR.IsNull ? Tape.TextOf(PortText(aR)) : "no result");
+            if (Tape.PortOnly(theWhat + " result", aPRecord, theNativeError ?? "no exception", theNativeError == thePortError))
+            {
+            }
+            else if (theNativeError == thePortError)
             {
                 Identical++;
                 Exceptions++;
@@ -120,13 +124,18 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
             }
             return;
         }
-        if (theNativeStatus != thePortStatus)
+        if (!Tape.PortOnly(theWhat + " status", thePortStatus, theNativeStatus, theNativeStatus == thePortStatus) && theNativeStatus != thePortStatus)
         {
             Differences.Add($"{theWhat}: status {theNativeStatus} natively, {thePortStatus} in the port");
         }
         if (theNative is null || theNative.IsNull() || thePort is not Shape aPRes || aPRes.IsNull)
         {
-            if ((theNative is null || theNative.IsNull()) != (thePort is null || thePort.Value.IsNull))
+            bool isNativeNull = theNative is null || theNative.IsNull(), isPortNull = thePort is null || thePort.Value.IsNull;
+            if (Tape.PortOnly(theWhat + " result", isPortNull ? "null" : Tape.TextOf(PortText(thePort!.Value)), isNativeNull ? "null" : "a result",
+                              isNativeNull == isPortNull))
+            {
+            }
+            else if (isNativeNull != isPortNull)
             {
                 Differences.Add($"{theWhat}: a null result on one side only");
             }
@@ -147,7 +156,10 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
         }
         CountKept(thePortInput, aPRes);
         BRepTextDiff aDiff = BRepTextComparison.Compare(aNT, aPT);
-        if (aDiff.IsIdentical)
+        if (Tape.PortOnly(theWhat + " result", Tape.TextOf(aPT), Tape.TextOf(aNT), aDiff.IsIdenticalMaskingFree))
+        {
+        }
+        else if (aDiff.IsIdentical)
         {
             Identical++;
         }

@@ -50,7 +50,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
     {
         public int Runs, SameError, Identical, FreeMasked, FreeFlags, Canonical, NativeVaries, NativeVariesCanonical, Histories,
                    HistoriesSame, HistoriesSameButInPlace, NonEmpty, SplitFaces, InputsChanged, NotFrozen, NotDeterministic, Skipped,
-                   DestructiveOnly, DestructiveOnlyHistories, HistoriesSameButOrder;
+                   DestructiveOnly, DestructiveOnlyHistories, HistoriesSameButOrder, PortOnly;
         public readonly Dictionary<Op, (int Runs, int Identical, int FreeMasked, int Canonical)> ByOp = [];
         public readonly List<string> Differences = [];
         public readonly List<string> HistoryDifferences = [];
@@ -135,36 +135,16 @@ public class BooleanOracleTests(ITestOutputHelper output)
     public void Random_primitives_as_native()
     {
         var anOracle = new Oracle(output, 20261102);
-        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
-        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
-        // changed result of the port's fails
-        Tape.KnownItem("run 6: 6: spheres Section", 2791, new Tape.TapePoint(2929, 159947, 21561074, 1202, 115), KnownCauses.LooseBoxes,
-            // 6: spheres [Section]: BRep texts differ at line 15: native "1.00000119108667e-07", port
-            // "1.00000000888178e-07"; canonically canonically different: unmatched TopAbs_VERTEX vertex (4.82880868551829
-            // 95.4220648927636 45.1233579931719) [V401350B3395BC4684057DB031C77CD6740468FCA31D92FCF]: 0 native, 1 port
-            // unmatched TopAbs_VERTEX vertex (4.82880868551835 95.4220648927636 45.1233579931719)
-            // [V401350B3395BC4AC4057DB031C77CD6740468FCA31D92FCF]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Circle
-            // [5.58005231136343, 11.863237618543] [C99F1DD7D03756ADD2F82B342B8B34CB]: 0 native, 1 port unmatched
-            // TopAbs_EDGE edge Geom_Circle [5.58005231136343, 11.863237618543] [FF153602B1537FA033F706ED06DED036]: 1
-            // native, 0 port unmatched TopAbs_COMPOUND TopAbs_COMPOUND of 1 children [5586C79C2876CF3132BB884C0A7653C4]: 0
-            // native, 1 port unmatched TopAbs_COMPOUND TopAbs_COMPOUND of 1 children [929E8AF4D8D33F0A05064C7C74CF46BC]: 1
-            // native, 0 port
-            "353462D2E24CB2A6",
-            // run 6: 6: spheres Section: the port's outcome, a shape's BRep text: 32 lines, SHA-256 8F60DAAB7779F541
-            "DCE93259ADB1D99E",
-            // run 6: 6: spheres Section: the port's outcome, its result or error, and its history: 46 lines, SHA-256
-            // 4C165F22F501DDF4
-            "F25DBFFF05F86CCC",
-            // run 6: 6: spheres Section: ends short of the recording's item, after step 2790; the arguments' running check
-            // 5DB87E50
-            "238B063BDED63E80");
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("run 6: 6: spheres Section", new Tape.TapePoint(2929, 159947, 21561074, 1202, 115), KnownCauses.LooseBoxes);
         var aTally = new Tally();
         using var aRun = new ShapeFixOracleRun(output, "bop");
         int anItem = 0;
         foreach (Run aCase in Tape.Budget(RandomRuns(anOracle, aRun, 240)))
         {
-            Tape.Item($"run {anItem++}: {aCase.Name} {aCase.Op}", () => Compare(aRun, aTally, aCase), anOracle, () => [aTally.Differences, aTally.HistoryDifferences]);
+            Tape.Item($"run {anItem++}: {aCase.Name} {aCase.Op}", () => Compare(aRun, aTally, aCase), anOracle);
         }
         Report(aTally, "random primitives");
     }
@@ -241,8 +221,6 @@ public class BooleanOracleTests(ITestOutputHelper output)
         (Shape? aPRes, History? aPHist, string? aPErr) = RunPort(theCase, aPArgs, false);
         string? aPText = aPRes is null ? null : theRun.PortText(aPRes.Value);
         string aPRecord = (aPText ?? aPErr ?? "") + DeterminismHarness.HistoryText(aPArgs, aPRes ?? new Shape(), aPHist);
-        // a known item's outcome pins the port's error or result and its history (decision 5006)
-        Tape.Outcome("its result or error, and its history", () => Tape.Digest(aPRecord));
         foreach (int aDegree in new[] { 2, 3, Environment.ProcessorCount }.Distinct())
         {
             using (OsdParallel.MaxDegreeOfParallelismScope(aDegree))
@@ -264,9 +242,17 @@ public class BooleanOracleTests(ITestOutputHelper output)
             theTally.InputsChanged++;
             theTally.Differences.Add($"{aWhat}: the port's arguments changed");
         }
+        // in a known item, the port's result or error and its history are compared with its snapshot, and the comparisons
+        // below go on as if they were native's (decision 5006)
+        bool isPortOnly = Tape.PortOnly(aWhat + " result or error, and history", Tape.TextOf(aPRecord), Tape.TextOf(aNText ?? aNErr ?? ""),
+                                        aNErr == aPErr && (aNText is null || aPText is null || BRepTextComparison.Compare(aNText, aPText).IsIdenticalMaskingFree));
         if (aNErr is not null || aPErr is not null)
         {
-            if (aNErr == aPErr)
+            if (isPortOnly)
+            {
+                theTally.PortOnly++;
+            }
+            else if (aNErr == aPErr)
             {
                 theTally.SameError++;
             }
@@ -297,7 +283,12 @@ public class BooleanOracleTests(ITestOutputHelper output)
         Shape aNResP = ReadPort(aNText!);
         Shape aPResP = ReadPort(aPText!);
         bool isSameMap = false;
-        if (aDiff.IsIdentical)
+        if (isPortOnly)
+        {
+            theTally.PortOnly++;
+            isSameMap = true;
+        }
+        else if (aDiff.IsIdentical)
         {
             theTally.Identical++;
             aByOp.Identical++;
@@ -358,7 +349,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
         // the histories, over the results read back
         if (aNHist is null || aPHist is null)
         {
-            if ((aNHist is null) != (aPHist is null))
+            if ((aNHist is null) != (aPHist is null) && !isPortOnly)
             {
                 theTally.HistoryDifferences.Add($"{aWhat}: history native {(aNHist is null ? "none" : "present")}, port {(aPHist is null ? "none" : "present")}");
             }
@@ -369,7 +360,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
         History aPH = PortHistory(aPHist, aPArgs, aPR, aPResP);
         List<string> aHDiff = isSameMap ? IndexedHistoryDiff(aNH, aPH, aPArgs, aNResP, aPResP)
                                         : HistoryComparison.Compare(aPArgs, aNResP, aNH, aPArgs, aPResP, aPH);
-        if (aHDiff.Count == 0)
+        if (aHDiff.Count == 0 || isPortOnly)
         {
             theTally.HistoriesSame++;
             return;

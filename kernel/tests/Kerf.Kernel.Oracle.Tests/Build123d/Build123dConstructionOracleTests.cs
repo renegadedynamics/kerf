@@ -53,7 +53,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
 
     private sealed class Tally
     {
-        public int Cases, Identical, FreeMasked, SameError, Canonical, Attributed, Intended;
+        public int Cases, Identical, FreeMasked, SameError, Canonical, Attributed, Intended, Snapshot;
         public readonly List<string> Failures = [];
         public readonly Dictionary<string, int> Attributions = [];
     }
@@ -150,6 +150,14 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         {
             aTally.Failures.Add($"{theName}: the port changed its frozen operands");
         }
+        // in a known item, the port's result or error is compared with its snapshot, and nothing more is asked of native
+        // (decision 5006)
+        if (Tape.PortOnly(theName + " result", aPErr is null ? Tape.TextOf(aPText!) : "error " + aPErr, aNErr is null ? Tape.TextOf(aNText!) : "error " + aNErr,
+                          aNErr == aPErr && (aNErr is not null || BRepTextComparison.Compare(aNText!, aPText!).IsIdenticalMaskingFree)))
+        {
+            aTally.Snapshot++;
+            return;
+        }
 
         if (aNErr is not null || aPErr is not null)
         {
@@ -245,7 +253,12 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         G.Rec aP = thePort(PortOperands(theOperands));
         List<string> aDiff = G.Differences(aN, aP, theMasked ?? (_ => false), out _, out _);
         string aWhy = "";
-        if (aDiff.Count == 0)
+        static string Text(G.Rec theRec) => string.Join(" ", theRec.T.Select(t => $"{t.Name}={t.Value}"));
+        if (Tape.PortOnly(theName + " record", Tape.TextOf(Text(aP)), Tape.TextOf(Text(aN)), aDiff.Count == 0))
+        {
+            aTally.Snapshot++; // a known item's, compared with its snapshot of the port's own (decision 5006)
+        }
+        else if (aDiff.Count == 0)
         {
             aTally.Identical++;
         }
@@ -272,7 +285,8 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         foreach ((string anAlgo, Tally t) in myTallies)
         {
             output.WriteLine($"{anAlgo}: {t.Cases} cases: {t.Identical} byte-identical, {t.FreeMasked} Free-masked, {t.SameError} the same error, "
-                             + $"{t.Canonical} canonical (native varies), {t.Attributed} attributed, {t.Intended} intended differences (laws), {t.Failures.Count} failing");
+                             + $"{t.Canonical} canonical (native varies), {t.Attributed} attributed, {t.Intended} intended differences (laws), "
+                             + $"{t.Snapshot} a known item's snapshot, {t.Failures.Count} failing");
             foreach ((string aWhy, int aCount) in t.Attributions)
             {
                 output.WriteLine($"  attributed ({aCount}): {aWhy}");
@@ -335,7 +349,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         int anItem = 0;
         while (Recorded() is Case aCase)
         {
-            Tape.Item($"case {anItem++}: {aCase.Name}", () => Run(aCase), null, () => [.. myTallies.Values.Select(t => t.Failures)]);
+            Tape.Item($"case {anItem++}: {aCase.Name}", () => Run(aCase));
         }
     }
 
@@ -483,8 +497,6 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
             {
                 aB.MakeSolid();
             }
-            // a known item's outcome pins the port's history too (decision 5006)
-            Tape.Outcome("its history", () => BRepOffsetAPIMakePipeShellOracleTests.PortHistory(aB, aB.Shape(), o.Skip(1).Take(aNbProfiles)));
             return aB.Shape();
         }, theIsGuided: theCall.Mode == 3);
     }
@@ -492,45 +504,11 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     [Fact]
     public void Sweeps_of_build123d_tests_as_native()
     {
-        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
-        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
-        // changed result of the port's fails
-        Tape.KnownItem("case 4: SweepMultiSection", 139, new Tape.TapePoint(138, 385139, 706561360, 49, 0), KnownCauses.SweepsBySections,
-            // case 4: SweepMultiSection: the port's outcome, its history: FirstShape 373 lines, SHA-256 10C0CE31C0A73166,
-            // LastShape 373 lines, SHA-256 9D8F6D37FF8C5B6F; Generated 0.1: 0.2:3,13,20,27,34,41,48,55,62 0.3:5 1.1:
-            // 1.2:62,3 1.3:5 1.4:5 1.5:13 1.6:10 1.7:20 1.8:24 1.9:27 1.10:24 1.11:34 1.12:38 1.13:41 1.14:38 1.15:48
-            // 1.16:45 1.17:55 2.1: 2.2:62,3 2.3:5 2.4:5 2.5:13 2.6:10 2.7:20 2.8:24 2.9:27 2.10:24 2.11:34 2.12:38 2.13:41
-            // 2.14:38 2.15:48 2.16:45 2.17:55 3.1: 3.2:62,3 3.3:5 3.4:5 3.5:13 3.6:10 3.7:20 3.8:24 3.9:27 3.10:24 3.11:34
-            // 3.12:38 3.13:41 3.14:38 3.15:48 3.16:45 3.17:55 4.1: 4.2:62,3 4.3:5 4.4:5 4.5:13 4.6:10 4.7:20 4.8:24 4.9:27
-            // 4.10:24 4.11:34 4.12:38 4.13:41 4.14:38 4.15:48 4.16:45 4.17:55 5.1: 5.2:62,3 5.3:5 5.4:5 5.5:13 5.6:10
-            // 5.7:20 5.8:24 5.9:27 5.10:24 5.11:34 5.12:38 5.13:41 5.14:38 5.15:48 5.16:45 5.17:55 6.1:
-            // 6.2:3,13,20,27,34,41,48,55,62 6.3:5
-            "F725437AFE3FA645",
-            // case 4: SweepMultiSection: the port's outcome, a shape's BRep text: 771 lines, SHA-256 6938724826066EFA
-            "206C12C5C6B12CF2",
-            // case 4: SweepMultiSection: diverges at step 139, native call gp_Pnt..ctor(double,double,double) where the
-            // recording has value case; the arguments' running check 5F92940F
-            "6A6B73B8B2E32412",
-            // case 4: SweepMultiSection: replayed past its divergence to step 138, then stops at native call
-            // gp_Pnt..ctor(double,double,double), past the end of the recording's item; the arguments' running check
-            // 5F92940F
-            "690A192ABC72695B");
-        Tape.KnownItem("case 22: SweepMulti binormal vector", 542, new Tape.TapePoint(541, 1880413, 4036514670, 206, 0), KnownCauses.SweepsBySections,
-            // case 22: SweepMulti binormal vector: the port's outcome, its history: FirstShape 187 lines, SHA-256
-            // E931F1E7CBC2A14E, LastShape 187 lines, SHA-256 3A0E2A51EA7519D2; Generated 0.1: 0.2:3 0.3:5 0.4:10 0.5:13
-            // 0.6:17 0.7:20,27 0.8:31 0.9:34 1.1: 1.2:27,34,3,13,20 1.3:24
-            "7701BB403C563B5C",
-            // case 22: SweepMulti binormal vector: the port's outcome, a shape's BRep text: 412 lines, SHA-256
-            // 5E0470D2C32040F5
-            "0F5E226EEB144883",
-            // case 22: SweepMulti binormal vector: diverges at step 542, native call gp_Pnt..ctor(double,double,double)
-            // where the recording has value case; the arguments' running check 655658B1
-            "31FD2CD0F6D74679",
-            // case 22: SweepMulti binormal vector: replayed past its divergence to step 541, then stops at native call
-            // gp_Pnt..ctor(double,double,double), past the end of the recording's item; the arguments' running check
-            // 655658B1
-            "D0CF05B3E4452A7D");
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("case 4: SweepMultiSection", new Tape.TapePoint(138, 385139, 706561360, 49, 0), KnownCauses.SweepsBySections);
+        Tape.KnownItem("case 22: SweepMulti binormal vector", new Tape.TapePoint(541, 1880413, 4036514670, 206, 0), KnownCauses.SweepsBySections);
         Cases();
         Report();
     }
@@ -768,20 +746,10 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     [Fact]
     public void Projections_of_build123d_tests_as_native()
     {
-        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
-        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
-        // changed result of the port's fails
-        Tape.KnownItem("case 2: ProjectCleanWire", 33423, new Tape.TapePoint(33422, 161741, 1791939147, 33355, 0), KnownCauses.LooseBoxes,
-            // case 2: ProjectCleanWire: the port's outcome, a shape's BRep text: 101 lines, SHA-256 97D64D8CA5291914
-            "91F8A9B978D4205A",
-            // case 2: ProjectCleanWire: diverges at step 33423, native call gp_Pnt..ctor(double,double,double) where the
-            // recording has value case; the arguments' running check 2841180A
-            "D305A39E9F67CD4D",
-            // case 2: ProjectCleanWire: replayed past its divergence to step 33422, then stops at native call
-            // gp_Pnt..ctor(double,double,double), past the end of the recording's item; the arguments' running check
-            // 2841180A
-            "D6AD9710A7E2158D");
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("case 2: ProjectCleanWire", new Tape.TapePoint(33422, 161741, 1791939147, 33355, 0), KnownCauses.LooseBoxes);
         Cases();
         Report();
     }

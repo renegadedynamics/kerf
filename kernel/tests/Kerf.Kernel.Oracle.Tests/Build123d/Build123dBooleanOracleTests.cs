@@ -33,7 +33,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
 
     private sealed class Tally
     {
-        public int Calls, Booleans, Cleans, Bytes, FreeMasked, SameError, CanonicalNativeVaries, Attributed, Skipped, NativeVaries,
+        public int Calls, Booleans, Cleans, Bytes, FreeMasked, SameError, CanonicalNativeVaries, Attributed, Skipped, NativeVaries, Snapshot,
                    HistoriesCompared, HistoriesSame, PortParallelDiffers, Transcribed;
         public readonly List<string> TranscriptionDifferences = [];
         public readonly Dictionary<string, int[]> ByKind = [];
@@ -55,24 +55,10 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         var aBoolean = new BooleanOracleTests(output);
         var aUnify = new ShapeUpgradeUnifySameDomainOracleTests(output);
         var anOracle = new Oracle(output, 20261131);
-        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
-        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
-        // changed result of the port's fails
-        Tape.KnownItem("call 4: Generic.MirrorChangingObjectType #1", 2866, new Tape.TapePoint(3513, 380302, 2041243263, 1849, 0), KnownCauses.LooseBoxes,
-            // call 4: Generic.MirrorChangingObjectType #1: the port's outcome, a shape's BRep text: 161 lines, SHA-256
-            // 0F8810FA522ECD65
-            "F7F51291ECDC650C",
-            // call 4: Generic.MirrorChangingObjectType #1: the port's outcome, its result or error, and its history: 173
-            // lines, SHA-256 030FBEFBFDC14657
-            "BD742B554DE0FB2B",
-            // call 4: Generic.MirrorChangingObjectType #1: diverges at step 2866, native call TopoDS_Shape..ctor() where
-            // the recording has TopTools_IndexedMapOfShape..ctor(); the arguments' running check 4231E132
-            "761500095E80B3C1",
-            // call 4: Generic.MirrorChangingObjectType #1: replayed past its divergence to step 2865, then stops at native
-            // call TopoDS_Shape..ctor() where the recording has TopTools_IndexedMapOfShape..ctor(); the arguments' running
-            // check 4231E132
-            "E6CFAC9ADE877344");
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("call 4: Generic.MirrorChangingObjectType #1", new Tape.TapePoint(3513, 380302, 2041243263, 1849, 0), KnownCauses.LooseBoxes);
         using var aRun = new ShapeFixOracleRun(output, "b3db");
         var aTally = new Tally();
         int anItem = 0;
@@ -96,7 +82,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
                     aTally.Cleans++;
                     CompareClean(aRun, aUnify, anOracle, aTally, aCall.Name + " clean", aNResult);
                 }
-            }, anOracle, () => [aTally.Failing, aTally.TranscriptionDifferences]);
+            }, anOracle);
         }
         Report(aTally);
     }
@@ -142,6 +128,11 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         {
             anOutcome = "failing";
             theTally.Failing.AddRange(aT.Differences.Concat(aT.HistoryDifferences).Select(d => $"{d}{(isVarying ? " (native varies)" : "")}"));
+        }
+        else if (aT.PortOnly > 0)
+        {
+            anOutcome = "snapshot"; // a known item's, compared with its snapshot of the port's own (decision 5006)
+            theTally.Snapshot++;
         }
         else if (aT.SameError > 0)
         {
@@ -223,6 +214,11 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         {
             anOutcome = "failing";
             theTally.Failing.AddRange(aT.Differences.Select(d => $"{d}{(isVarying ? " (native varies)" : "")}"));
+        }
+        else if (aT.PortOnly > 0)
+        {
+            anOutcome = "snapshot"; // a known item's, compared with its snapshot of the port's own (decision 5006)
+            theTally.Snapshot++;
         }
         else if (aT.Exceptions > 0)
         {
@@ -308,7 +304,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         return string.Create(CultureInfo.InvariantCulture, $"{string.Join("/", aCounts)} volume {aVolume.Mass():G9} area {anArea.Mass():G9}");
     }
 
-    private static readonly string[] s_outcomes = ["bytes", "canonical", "attributed", "same error", "failing"];
+    private static readonly string[] s_outcomes = ["bytes", "canonical", "attributed", "same error", "snapshot", "failing"];
 
     private static void Count(Tally theTally, string theKind, string theOutcome)
     {
@@ -327,7 +323,7 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"  byte-identical {theTally.Bytes} ({100.0 * theTally.Bytes / Math.Max(1, aCompared):F1}%; {theTally.FreeMasked} with the Free column masked), "
             + $"canonical where native varies {theTally.CanonicalNativeVaries}, attributed {theTally.Attributed}, "
-            + $"the same error {theTally.SameError}, failing {theTally.Failing.Count}"));
+            + $"the same error {theTally.SameError}, a known item's snapshot {theTally.Snapshot}, failing {theTally.Failing.Count}"));
         foreach ((string aKind, int[] aCounts) in theTally.ByKind.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             output.WriteLine($"    {aKind}: " + string.Join(", ", s_outcomes.Select((o, i) => $"{o} {aCounts[i]}")));

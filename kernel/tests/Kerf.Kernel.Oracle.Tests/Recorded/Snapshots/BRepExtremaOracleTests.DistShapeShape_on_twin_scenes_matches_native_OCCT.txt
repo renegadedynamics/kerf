@@ -1,0 +1,303 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	pair 17
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) Perform: port True; native False
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) IsDone: port True; native False
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) InnerSolution: port False
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) NbSolution: port 1; native 0
+	tape: diverges at step 6093, native call BRepExtrema_DistShapeShape.Value() where the recording's item has ended; the arguments' running check FDD7F8E7
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) Value: port 3.7172670670105963
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	an input's Vertex map: port 18
+	an input's Edge map: port 27
+	an input's Face map: port 15
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 PointOnShape1.X: port -3.041813606388269
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 PointOnShape1.Y: port -0.1451608262384796
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 PointOnShape1.Z: port 6.206509572756982
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 PointOnShape2.X: port 0
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 PointOnShape2.Y: port 0.7151113699493516
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 PointOnShape2.Z: port 4.250652681279766
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportTypeShape1: port 2
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportOnShape1 type: port 4
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportOnShape1 orientation: port 0
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 ParOnFaceS1 U: port 1.8625308714050477
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 ParOnFaceS1 V: port -0.34909734393544367
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportTypeShape2: port 2
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportOnShape2 index in shape 2: port 5
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 SupportOnShape2 orientation: port 0
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 ParOnFaceS2 U: port 4.250652681279766
+	pair 17: natural surface / compound of solids (vertex, shape) (deflection 0.012652039244378422, single-threaded) solution 1 ParOnFaceS2 V: port 0.7151113699493516
+	tape: its body ends after 41 calls past its divergence; the arguments' running check 873348FD
+item	pair 52
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) Perform: port True; native False
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) IsDone: port True; native False
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) InnerSolution: port False
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) NbSolution: port 1; native 0
+	tape: diverges at step 20942, native call BRepExtrema_DistShapeShape.Value() where the recording's item has ended; the arguments' running check 54741E62
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) Value: port 63.28047843262129
+	an input's Vertex map: port 4
+	an input's Edge map: port 4
+	an input's Face map: port 1
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape1.X: port -88.36778905905639
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape1.Y: port 19.47164719962225
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape1.Z: port 85.48460367232893
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape2.X: port -52.04737491504863
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape2.Y: port 11.73849829382905
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape2.Z: port 34.24550849032911
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportTypeShape1: port 2
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 type: port 4
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 orientation: port 1
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 ParOnFaceS1 U: port 2.048233992209767
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 ParOnFaceS1 V: port 0.9258391589046638
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportTypeShape2: port 2
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 SupportOnShape2 orientation: port 1
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 ParOnFaceS2 U: port 3.5029110644259074
+	pair 52: compound of solids / natural surface (faces) (deflection 0.001, single-threaded) solution 1 ParOnFaceS2 V: port 0.6977328018041945
+	tape: its body ends after 41 calls past its divergence; the arguments' running check 69C82905
+item	pair 117
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) Perform: port True
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) IsDone: port True
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) InnerSolution: port True; native False
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) NbSolution: port 1
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) Value: port 0; native 1.000000000139778E-06
+	an input's Vertex map: port 2
+	an input's Edge map: port 3
+	an input's Face map: port 3
+	an input's Vertex map: port 1
+	an input's Edge map: port 0
+	an input's Face map: port 0
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 PointOnShape1.X: port 2.126731765223915
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 PointOnShape1.Y: port -3.2273855982843624
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 PointOnShape1.Z: port 2.8481507729107998; native 2.8481517729108
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 PointOnShape2.X: port 2.126731765223915
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 PointOnShape2.Y: port -3.2273855982843624
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 PointOnShape2.Z: port 2.8481507729107998
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportTypeShape1: port 0; native 2
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 type: port 7; native 4
+	tape: diverges at step 48535, native call TopTools_IndexedMapOfShape.FindIndex(TopoDS_Shape) with other arguments; the arguments' running check CADA4EFD
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 index in shape 1: port 0
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 index in shape 2: port 1
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 orientation: port 0
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportTypeShape2: port 0
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape2 type: port 7
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
+	pair 117: extruded cylinder / meshed box (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape2 orientation: port 0
+	tape: its body ends after 9 calls past its divergence; the arguments' running check E5EE0E6E
+item	pair 159
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) Perform: port True; native False
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) IsDone: port True; native False
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) InnerSolution: port False
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) NbSolution: port 1; native 0
+	tape: diverges at step 67501, native call BRepExtrema_DistShapeShape.Value() where the recording's item has ended; the arguments' running check 419150A9
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) Value: port 27.933992648717886
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.X: port -9.8367617124422
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Y: port 3.9255042633051263
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Z: port -23.807476958504267
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.X: port 2.0746503164769927
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Y: port -4.493603196455954
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Z: port 0.015722624191155887
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportTypeShape1: port 2
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 type: port 4
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 orientation: port 0
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS1 U: port 3.172196176914589
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS1 V: port -0.5020978051014701
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportTypeShape2: port 2
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 orientation: port 0
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 U: port 0
+	pair 159: natural surface / natural surface (edge, infinite plane) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 V: port 0
+	tape: its body ends after 41 calls past its divergence; the arguments' running check 973FF5A6
+item	pair 291
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) Perform: port True; native False
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) IsDone: port True; native False
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) InnerSolution: port False
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) NbSolution: port 1; native 0
+	tape: diverges at step 120930, native call BRepExtrema_DistShapeShape.Value() where the recording's item has ended; the arguments' running check CA159A15
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) Value: port 5.223681173251098
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	an input's Vertex map: port 1
+	an input's Edge map: port 1
+	an input's Face map: port 1
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 PointOnShape1.X: port -3.356903548371878
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 PointOnShape1.Y: port -4.112116291632942
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 PointOnShape1.Z: port -5.199004810934395
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 PointOnShape2.X: port -2.9076350323272973
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 PointOnShape2.Y: port -3.8768467097697297
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 PointOnShape2.Z: port 0
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportTypeShape1: port 2
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportOnShape1 type: port 4
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportOnShape1 orientation: port 0
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 ParOnFaceS1 U: port 2.6826433558994847
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 ParOnFaceS1 V: port 0.6985753141562514
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportTypeShape2: port 2
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 SupportOnShape2 orientation: port 1
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 ParOnFaceS2 U: port -2.9076350323272973
+	pair 291: natural surface / revolved cylinder (edge, face) (deflection 1E-07, multi-threaded) solution 1 ParOnFaceS2 V: port -3.8768467097697297
+	tape: its body ends after 41 calls past its divergence; the arguments' running check 2CC85E58
+item	pair 332
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) Perform: port True
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) IsDone: port True
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) InnerSolution: port False
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) NbSolution: port 1
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) Value: port 40.22302023656081; native 40.345360545569804
+	an input's Vertex map: port 4
+	an input's Edge map: port 4
+	an input's Face map: port 1
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.X: port 0
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Y: port 1.3120930735893048; native 0
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Z: port 16.762595771701353
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.X: port -18.37204286988496; native -18.911937975556647
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Y: port -0.6398252771808632; native -0.9674487707055701
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Z: port -18.966235898111417; native -18.862546507828977
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportTypeShape1: port 1; native 0
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 type: port 6; native 7
+	tape: diverges at step 140651, native call TopTools_IndexedMapOfShape.FindIndex(TopoDS_Shape) with other arguments; the arguments' running check C5A14885
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 index in shape 1: port 4
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 orientation: port 1
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnEdgeS1: port 1.3120930735893048
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportTypeShape2: port 2
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape2 orientation: port 1
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 U: port 3.202665143518029
+	pair 332: box / B-spline face and edge (faces) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 V: port 1.04742451227674
+	tape: its body ends after 11 calls past its divergence; the arguments' running check 66D27E6A
+item	pair 431
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) Perform: port True; native False
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) IsDone: port True; native False
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) InnerSolution: port False
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) NbSolution: port 1; native 0
+	tape: diverges at step 185156, native call BRepExtrema_DistShapeShape.Value() where the recording's item has ended; the arguments' running check 66FC18DE
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) Value: port 2.6487167872198647
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 PointOnShape1.X: port 2.5669739496880597
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 PointOnShape1.Y: port 3.0209756037908186
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 PointOnShape1.Z: port 0.175856845842717
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 PointOnShape2.X: port 2.5669739496880597
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 PointOnShape2.Y: port 3.0209756037908186
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 PointOnShape2.Z: port -2.4728599413771475
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportTypeShape1: port 2
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportOnShape1 type: port 4
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportOnShape1 orientation: port 0
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 ParOnFaceS1 U: port 3.141592653589793
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 ParOnFaceS1 V: port 3.141592653589793
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportTypeShape2: port 2
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 SupportOnShape2 orientation: port 0
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 ParOnFaceS2 U: port 1.451592731088494
+	pair 431: natural surface / natural surface (edge, infinite plane) (deflection 1E-05, multi-threaded) solution 1 ParOnFaceS2 V: port 0.6022486667357208
+	tape: its body ends after 41 calls past its divergence; the arguments' running check 49C333D1
+item	pair 444
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) Perform: port True; native False
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) IsDone: port True; native False
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) InnerSolution: port False
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) NbSolution: port 1; native 0
+	tape: diverges at step 190679, native call BRepExtrema_DistShapeShape.Value() where the recording's item has ended; the arguments' running check 28566C3C
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) Value: port 167.16178612309935
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	an input's Vertex map: port 4
+	an input's Edge map: port 4
+	an input's Face map: port 1
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 PointOnShape1.X: port -5.78571215336499
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 PointOnShape1.Y: port -2.6111679728425274
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 PointOnShape1.Z: port 2.9598146148399764
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 PointOnShape2.X: port -10.970040453419225
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 PointOnShape2.Y: port -136.67605829448303
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 PointOnShape2.Z: port -96.75372841211588
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportTypeShape1: port 2
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportOnShape1 type: port 4
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportOnShape1 orientation: port 0
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 ParOnFaceS1 U: port 3.6347802029386074
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 ParOnFaceS1 V: port -0.5260954623930602
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportTypeShape2: port 2
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 SupportOnShape2 orientation: port 0
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 ParOnFaceS2 U: port 9.06804932552299
+	pair 444: natural surface / box (faces) (deflection 0.003628083765948742, single-threaded) solution 1 ParOnFaceS2 V: port 1.579605983840118
+	tape: its body ends after 41 calls past its divergence; the arguments' running check E84B7DE9
+item	pair 455
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) Perform: port True; native False
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) IsDone: port True; native False
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) InnerSolution: port False
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) NbSolution: port 1; native 0
+	tape: diverges at step 196235, native call BRepExtrema_DistShapeShape.Value() where the recording's item has ended; the arguments' running check B271037A
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) Value: port 1.2007486048959732
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	an input's Vertex map: port 0
+	an input's Edge map: port 0
+	an input's Face map: port 1
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.X: port 3.2525755968962153
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.Y: port -3.1277880143883756
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.Z: port 4.71919074949223
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.X: port 3.2525755968962153
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.Y: port -3.1277880143883756
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.Z: port 5.9199393543882035
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportTypeShape1: port 2
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape1 type: port 4
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape1 index in shape 1: port 1
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape1 index in shape 2: port 0
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape1 orientation: port 1
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS1 U: port 3.141592653589793
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS1 V: port 3.141592653589793
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportTypeShape2: port 2
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 type: port 4
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 index in shape 1: port 0
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 index in shape 2: port 1
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 SupportOnShape2 orientation: port 0
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS2 U: port -2.105057015638388
+	pair 455: box / natural surface (edge, infinite plane) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS2 V: port -52.84120561940793
+	tape: its body ends after 41 calls past its divergence; the arguments' running check B2F9F6D5
