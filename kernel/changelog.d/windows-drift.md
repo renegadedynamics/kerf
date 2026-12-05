@@ -16,3 +16,10 @@
   `InvalidOperationException` from a kernel member for this, catch `ArithmeticException` or read the code; no route was
   found to throw it from the public API with a real input, but the call graph has them. Where the fit's distance couldn't
   be bounded, the message says so ("kept by an amount that couldn't be bounded within its tolerance").
+- **Known gap: a sweep through two or more sections names the wrong edge along the path for two vertices of each
+  section** (decision 5008). In the history `Construction.Sweeps.Sweep` returns, the two vertices of each section's first
+  edge generate each other's edge along the path; the other vertices, every section's edges and the caps are named
+  right, and through one section every vertex is right. A selection Kerf.Modeling builds on that history
+  (`ModelHistory.FromHistory`) takes the same wrong edges for those vertices; its own sweep through sections keeps no
+  history, so its selections don't meet it. **What a caller does:** where it needs the edge along the path from a section's vertex, find
+  it from the geometry (the edge through the vertex) until the fix.
