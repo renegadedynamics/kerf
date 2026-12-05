@@ -128,6 +128,16 @@ internal static class ExchangeTree
             ? Diagnostic.Error(LimitExceeded, $"The {format} data is larger than the limits: {FailureDiagnostics.PublicText(e)}")
             : Diagnostic.Error(Malformed, $"The {format} data couldn't be read: it is malformed or truncated ({FailureDiagnostics.PublicText(e)}).");
 
+    /// <summary>
+    /// The failure of a reader that met a fault of its own (<see cref="Diagnostic.IsKernelBug"/>: a null reference, a bad
+    /// cast, an index out of range): <c>engine.fault</c>, the kernel's code for a bug in the port, naming the exception's
+    /// kind, and that the data may be damaged too. The exception's own text says nothing to the reader of the message, so
+    /// it is left out.
+    /// </summary>
+    public static Diagnostic ReaderFault(Exception e, string format)
+        => Diagnostic.Error(FailureDiagnostics.Fault,
+            $"The {format} data couldn't be read: Kerf's reader met a fault of its own (a {e.GetType().Name}), which is a bug in Kerf. The data may also be damaged: saving it again from the program that made it may help, and the fault is worth reporting with the data.");
+
     /// <summary>The stream read to its end, refusing more than <paramref name="maxBytes"/>.</summary>
     /// <exception cref="InvalidDataException">The stream holds more.</exception>
     public static MemoryStream ReadAll(Stream stream, long maxBytes, CancellationToken cancellationToken)

@@ -61,9 +61,13 @@ public static class Step
     /// components placed, names and colours. Data that refers to other STEP files is refused: there is no folder to read
     /// them from.
     /// </summary>
-    /// <returns>The model, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>,
-    /// <c>exchange.external-references</c>, the reader's status (<c>exchange.invalid-data</c>…), or
-    /// <c>exchange.nothing-done</c> for data holding no shape. The model's lengths are millimetres, converted from the
+    /// <returns>The model, or a failure: <c>exchange.malformed</c>; <c>exchange.limit-exceeded</c> for data past
+    /// <see cref="ReadLimits"/> (with the <c>count</c> and the <c>limit</c> where the limit is
+    /// <see cref="ReadLimits.MaxNodes"/> or <see cref="ReadLimits.MaxExpandedShapes"/>, counted before the work they bound);
+    /// <c>exchange.external-references</c>; the reader's status (<c>exchange.invalid-data</c>…);
+    /// <c>exchange.nothing-done</c> for data holding no shape; or <c>engine.fault</c> where the reader met a fault of its
+    /// own, which is a bug in Kerf (decision 7005). A model that places a shared assembly or part in several places holds
+    /// one node for it, in each (decision 7004). The model's lengths are millimetres, converted from the
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
     /// <see cref="EntitySkipped"/> for entities left out, <see cref="InvalidFace"/> for faces the read's check found
     /// invalid, <see cref="UnitMissing"/> for data declaring no length unit, <see cref="UnitUnnamed"/> for one without a
@@ -352,6 +356,14 @@ public static class Step
                 }
             }
         }
+        // The attribute records the reader passed over (decision 7005)
+        foreach ((var entity, string unread) in reader.UnreadAttributes)
+        {
+            if (ids.Add(model.IdentLabel(entity)))
+            {
+                reason ??= unread;
+            }
+        }
         if (ids.Count == 0)
         {
             return null;
@@ -607,6 +619,13 @@ public static class Step
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<ModelNode>.Failure(ExchangeTree.BadData(e, "STEP"));
+        }
+        catch (Exception e) when (Diagnostic.IsKernelBug(e))
+        {
+            // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
+            // (Swarf's request 70, decision 7005)
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<ModelNode>.Failure(ExchangeTree.ReaderFault(e, "STEP"));
         }
     }
 }
