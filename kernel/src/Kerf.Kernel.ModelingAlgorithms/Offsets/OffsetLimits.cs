@@ -210,16 +210,33 @@ internal static class OffsetLimits
         && bend.Radius <= Math.Max(Tolerances.Confusion, Tool.Tolerance(face))
         && Apexes(face).Any();
 
-    /// <summary>The error if a cone's side that comes to its apex, thickened by <paramref name="thickness"/> towards its axis,
-    /// passes the axis at its wide end, or null: the normal at the wide end's rim meets the axis its radius over cos(α) away,
-    /// and past that the whole offset is turned inside out (decision 6804). At it the rim closes to a point, which builds.</summary>
-    internal static Diagnostic? PointedPastItsWideEnd(Face face, double thickness)
+    // How far a cone's side that comes to its apex can be thickened towards its axis: the normal at the wide end's rim meets the
+    // axis its radius over cos(α) away
+    private static double WideEnd(Face face)
     {
         var surface = new FaceSurfaceAdaptor(face);
         Cone3D cone = surface.Cone();
         BrepTools.UVBounds(face, out _, out _, out double v0, out double v1);
         double sin = Math.Sin(cone.SemiAngle), cos = Math.Cos(cone.SemiAngle);
-        double wide = Math.Max(Math.Abs(cone.RefRadius + v0 * sin), Math.Abs(cone.RefRadius + v1 * sin)) / cos;
+        return Math.Max(Math.Abs(cone.RefRadius + v0 * sin), Math.Abs(cone.RefRadius + v1 * sin)) / cos;
+    }
+
+    /// <summary>The thickness to build a cone's side that comes to its apex with, where <paramref name="thickness"/> is within
+    /// the face's tolerance of its wide end's limit, or null: a tenth of that tolerance under the limit, the same way, as at
+    /// the limit itself the rim's offset closes to a point on the axis, which the halves can't make (decision 6804).</summary>
+    internal static double? PointedAtItsWideEnd(Face face, double thickness)
+    {
+        double wide = WideEnd(face), tolerance = Math.Max(Tolerances.Confusion, Tool.Tolerance(face));
+        return Math.Abs(Math.Abs(thickness) - wide) <= tolerance ? Math.Sign(thickness) * (wide - tolerance / 10) : null;
+    }
+
+    /// <summary>The error if a cone's side that comes to its apex, thickened by <paramref name="thickness"/> towards its axis,
+    /// passes the axis at its wide end, or null: the normal at the wide end's rim meets the axis its radius over cos(α) away,
+    /// and past that the whole offset is turned inside out (decision 6804). Within the face's tolerance of it, it builds (as
+    /// a tenth of that tolerance under it, <see cref="PointedAtItsWideEnd"/>).</summary>
+    internal static Diagnostic? PointedPastItsWideEnd(Face face, double thickness)
+    {
+        double wide = WideEnd(face);
         double asked = Math.Abs(thickness);
         if (asked <= wide + Math.Max(Tolerances.Confusion, Tool.Tolerance(face)))
         {
