@@ -251,6 +251,24 @@ public class ConeApexWayTests
         NeverWrong(exact, outwards, "out mitred");
     }
 
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(5.0)]
+    public void A_sharp_cones_turn_a_hair_short_of_whole_builds_inwards_near_its_limit(double u0)
+    {
+        // A sharp cone (radius 1, height 20), 2π − 5e-7, thickened inwards by 0.97 of its wide end's limit: split through its
+        // middle it fails, and a quarter turn from its start (as when it was read as whole) it builds exactly
+        double r = 1, h = 20, l = Math.Sqrt(r * r + h * h), s = r / l, c = h / l;
+        var surface = new ConicalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), -Math.Atan(r / h), r);
+        double angle = 2 * Math.PI - 5e-7;
+        Face face = Face.FromSurface(surface, (new Interval(u0, u0 + angle), new Interval(0, l))).Value;
+        int outward = OutwardOf(face);
+        double t = 0.97 * r / c;
+        double exact = angle / (2 * Math.PI) * Turned((0, h), (r, 0), (r - t * c, -t * s), (0, h - t / s));
+        Exactly(exact, face.Thicken(-outward * t, Mitred), "in mitred");
+        Exactly(exact, face.Thicken(-outward * t, Round), "in round");
+    }
+
     private static double Turned(params (double R, double Z)[] p)
     {
         double moment = 0;
