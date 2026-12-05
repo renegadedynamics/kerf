@@ -22,7 +22,7 @@ public class HLRBRepDataNativeTests
 
     private static string Metadata(string theKey) =>
         typeof(HLRBRepDataNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(a => a.Key == theKey).Value!;
+            .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static Dictionary<string, List<string>> Load()
     {

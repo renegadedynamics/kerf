@@ -37,7 +37,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class LocOpeNativeTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(LocOpeNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(LocOpeNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static List<(string Name, List<string> Lines)> Sections()
     {

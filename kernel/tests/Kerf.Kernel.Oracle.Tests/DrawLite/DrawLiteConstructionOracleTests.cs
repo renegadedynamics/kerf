@@ -37,7 +37,7 @@ public sealed partial class DrawLiteConstructionOracleTests(ITestOutputHelper ou
     public void Dispose() => Directory.Delete(myDirectory, true);
 
     private static string Metadata(string theKey)
-        => typeof(DrawLiteConstructionOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(DrawLiteConstructionOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string ResourcesDirectory => Path.Combine(Metadata("OcctSourceDir"), "resources", "DrawResources");
 

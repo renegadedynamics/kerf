@@ -31,7 +31,7 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
 
     private static string Metadata(string theKey)
         => typeof(IntTools_FClass2dOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                .Single(a => a.Key == theKey).Value!;
+                                                .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private readonly List<string> myMismatches = [];
     private int myComparisons;

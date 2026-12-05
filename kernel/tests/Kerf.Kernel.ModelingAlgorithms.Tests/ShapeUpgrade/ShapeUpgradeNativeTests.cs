@@ -31,7 +31,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeUpgradeNativeTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(ShapeUpgradeNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(ShapeUpgradeNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static List<(string Name, List<string> Lines)> Sections()
     {

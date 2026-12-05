@@ -410,10 +410,10 @@ public class BRepToolsIOOracleTests(ITestOutputHelper output) : IDisposable
     // The corpus
 
     private static string OcctSourceDirectory
-        => typeof(BRepToolsIOOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value!;
+        => typeof(BRepToolsIOOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!;
 
     private static string OcctTestDataDirectory
-        => typeof(BRepToolsIOOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!;
+        => typeof(BRepToolsIOOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!;
 
     /// <summary>
     /// The F1/F2 scheme on files: native OCCT reads the file and writes F1 (the current format, with triangulations),

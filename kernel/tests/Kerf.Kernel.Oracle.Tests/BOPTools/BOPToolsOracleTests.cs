@@ -35,7 +35,7 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
 
     private static string Metadata(string theKey)
         => typeof(BOPToolsOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                      .Single(a => a.Key == theKey).Value!;
+                                      .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private readonly List<string> myMismatches = [];
     private int myComparisons;

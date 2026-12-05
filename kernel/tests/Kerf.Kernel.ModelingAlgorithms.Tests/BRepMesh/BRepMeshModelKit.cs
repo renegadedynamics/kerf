@@ -29,7 +29,7 @@ internal static class BRepMeshModelKit
 
     public static string DataOcc
         => Path.Combine(typeof(BRepMeshModelKit).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                     .Single(a => a.Key == "OcctSourceDir").Value!,
+                                                     .Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!,
                         "data", "occ");
 
     public static Shape ReadDataOcc(string theName)

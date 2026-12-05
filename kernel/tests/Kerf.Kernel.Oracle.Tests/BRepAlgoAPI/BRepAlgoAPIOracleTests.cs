@@ -33,7 +33,7 @@ namespace Kerf.Kernel.Oracle.Tests;
 public class BRepAlgoAPIOracleTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(BRepAlgoAPIOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(BRepAlgoAPIOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     [Fact]
     public void SimplifyResult_on_random_primitives_as_native()

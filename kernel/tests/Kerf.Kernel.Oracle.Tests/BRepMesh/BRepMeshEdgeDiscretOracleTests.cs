@@ -54,7 +54,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
 
     private static string DataOcc
         => Path.Combine(typeof(BRepMeshEdgeDiscretOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                                       .Single(a => a.Key == "OcctSourceDir").Value!,
+                                                                       .Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!,
                         "data", "occ");
 
     private static Shape PortRead(string theFile)

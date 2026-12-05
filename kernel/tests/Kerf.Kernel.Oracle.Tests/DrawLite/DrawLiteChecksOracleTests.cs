@@ -34,7 +34,7 @@ public partial class DrawLiteChecksOracleTests(ITestOutputHelper output) : IDisp
     }
 
     private static string Metadata(string theKey)
-        => typeof(DrawLiteChecksOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(DrawLiteChecksOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string ResourcesDirectory => Path.Combine(Metadata("OcctSourceDir"), "resources", "DrawResources");
 

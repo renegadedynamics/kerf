@@ -14,10 +14,10 @@ namespace Kerf.Kernel.DrawLite.Tests;
 public class DrawResourcesTests(ITestOutputHelper output)
 {
     internal static string OcctSourceDirectory
-        => typeof(DrawResourcesTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value!;
+        => typeof(DrawResourcesTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!;
 
     internal static string OcctTestDataDirectory
-        => typeof(DrawResourcesTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!;
+        => typeof(DrawResourcesTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!;
 
     internal static string ResourcesDirectory => Path.Combine(OcctSourceDirectory, "resources", "DrawResources");
 

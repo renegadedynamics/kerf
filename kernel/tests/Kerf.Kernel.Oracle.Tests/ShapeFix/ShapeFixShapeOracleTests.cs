@@ -33,7 +33,7 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
     public void Dispose() => Directory.Delete(myDirectory, true);
 
     public static string Metadata(string theKey)
-        => typeof(ShapeFixOracleRun).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(ShapeFixOracleRun).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private string NewFile() => Path.Combine(myDirectory, $"s{myFileNumber++}.brep");
 
