@@ -1443,8 +1443,13 @@ internal sealed class Offset
         // Whether the face's curve across at w, from the pole to the face's far side, bends anywhere more tightly than the offset
         // (a radius of curvature within |offset|), or can't be read for it. It is read at 64 points evenly across and, between
         // two of them where its tangent turns by more than a fiftieth of a radian, at the middle, halving so to a part in 1e13
-        // of the face's range: so a bend however narrow is found (review 4's rational ogive with its pole's weight 1e-6 has a
-        // near-corner at (6, 6), 7.2 from its point and outside the reach, where OCCT's offset came out 1.06e-5 too big)
+        // of the face's range. So it finds a bend that turns the tangent by more than a fiftieth of a radian between two of the
+        // 64 points, however tight (review 4's rational ogive with its pole's weight 1e-6 has a near-corner at (6, 6), 7.2 from
+        // its point and outside the reach, where OCCT's offset came out 1.06e-5 too big). It can miss an S-shaped dimple
+        // narrower than a 64th of the face's range, which turns one way and back so the tangent is the same at both points
+        // (review 5's dimple, curvature radius 0.0245, read Away and built off by up to 0.099 at +1, the same on the base):
+        // decision 2580's sampling accepts the same gap. Reading each knot span of the meridian, where alone a spline's
+        // curvature can change sharply, would close it: a follow-up.
         bool BendsAcross(double w)
         {
             const int Evenly = 64;
@@ -1496,12 +1501,18 @@ internal sealed class Offset
     // and cuts it at the axis or carries it on to it as if it were one. The pole's offset is the pole moved |offset| along the
     // limit of the normal at each point round it, so it is a circle about the axis exactly where those limits all make one
     // angle with the axis (their axial parts equal).
-    // - A surface of revolution, round in u (its angle), whose axis passes through the pole: so by its definition.
+    // - A surface of revolution, round in u (its angle), whose axis passes through the pole: so by its definition. For a whole
+    //   turn the test that the axis passes through the pole is vacuous: the pole is the mean of 16 points round it, which lies
+    //   on the axis whatever the meridian's end does. That is harmless, as a degenerate edge there means the end is within
+    //   tolerance of the axis (review 5: first poles 1e-10 to 1e-8 off the axis read round, as they should).
     // - A B-spline or Bezier surface (a loft of coaxial circles): the limits of the tangent across and of the normal at the pole
     //   are, on each knot span round it, rational in the parameter round, so (n.a)^2 - c^2 |n|^2 for the unnormalised normal is
     //   a polynomial there, of degree under ten times the degree round (four times, not rational). It is read at more of
-    //   Chebyshev's points of each span than that degree, so its staying within the bound at them bounds it between them too (by
-    //   under five times as much); the same for the tangents (the face leaves the pole along a cone of revolution about the
+    //   Chebyshev's points of each span than that degree, so the polynomial's staying within the bound at them bounds it between
+    //   them too (by under five times as much). That bounds the polynomial, not the angle: bounding n.a itself also needs |n|
+    //   not to fall far below its largest at the points, which rational weights could make it do within a span. Measured
+    //   (review 5, the exact circle with weights from 1e-16 to 1e24), the spread between the points was 1.00 to 1.01 times
+    //   that at them. The same for the tangents (the face leaves the pole along a cone of revolution about the
     //   axis). Both to a part in 1e7 (Roundness). A loft's rings are circles approximated by polynomials, separately: the
     //   crater's are of degree 14 and round to 1.5e-9 of their radius, and its pole's normals make one angle with its axis to
     //   3e-8. That is round to well under the face's tolerance, not exactly.

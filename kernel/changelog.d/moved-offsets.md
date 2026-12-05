@@ -59,7 +59,9 @@
   now build across such a point only where the face is a cone, a surface of revolution about an axis through the point,
   or a B-spline or Bézier surface whose normals round the point all make one angle with an axis through it (a loft of
   coaxial circles), and, where the offset goes away from that axis, where the face bends nowhere across it more tightly
-  than the offset. The rest fail with `offset.cone-apex` before the offset runs, naming the face: "… a face comes to a
+  than the offset (read at 64 points across, halving where the tangent turns by more than 0.02 rad between two of them:
+  an S-shaped dimple narrower than that spacing can be missed, as decision 2580's sampling can miss one elsewhere).
+  The rest fail with `offset.cone-apex` before the offset runs, naming the face: "… a face comes to a
   point at (x, y, z) that isn't round enough for an offset across it …". **Results change:** such offsets that were wrong
   fail; a few that were right fail too (a tip bending more tightly than the offset, whose fold the round join's cap
   swallowed). **What a caller does:** make the thick shape as one shape less another, or round or cut off the point first.
