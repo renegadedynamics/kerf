@@ -73,7 +73,35 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         Assert.True(BrepTools.Write(theShape, aFile, true, false, FormatVersion.FormatVersion_VERSION_3));
         string aText = File.ReadAllText(aFile);
         File.Delete(aFile);
+        // a known item's outcome pins every result of the port's written here (decision 5006)
+        Tape.Outcome("a shape's BRep text", () => Tape.Digest(aText));
         return aText;
+    }
+
+    /// <summary>
+    /// A sweep's history as a known item's outcome (<see cref="Tape.Outcome"/>, decision 5006): its first and last shapes
+    /// (as digests of their BRep text), and what each sub-shape of each input generated, as indices in the result's map of
+    /// sub-shapes (0 for a shape not in it).
+    /// </summary>
+    internal static string PortHistory(MakePipeShell theP, Shape theResult, IEnumerable<Shape> theInputs)
+    {
+        static string Digest(Shape theShape) => theShape.IsNull ? "null" : Tape.Digest(BRepTextComparison.Write(theShape));
+        IndexedSet<Shape> aResMap = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+        global::Kerf.Engine.Topology.Exploration.MapShapes(theResult, aResMap);
+        var aText = new System.Text.StringBuilder($"FirstShape {Digest(theP.FirstShape())}, LastShape {Digest(theP.LastShape())}; Generated");
+        int k = 0;
+        foreach (Shape anInput in theInputs)
+        {
+            IndexedSet<Shape> anInMap = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+            global::Kerf.Engine.Topology.Exploration.MapShapes(anInput, anInMap);
+            for (int i = 0; i < anInMap.Count; i++)
+            {
+                aText.Append(System.Globalization.CultureInfo.InvariantCulture,
+                             $" {k}.{i + 1}:{string.Join(",", theP.Generated(anInMap[i]).Select(s => aResMap.IndexOf(s) + 1))}");
+            }
+            k++;
+        }
+        return aText.ToString();
     }
 
     // Writes the port's shapes in one compound and reads it on both sides (the port's frozen); the children in order
@@ -334,12 +362,97 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         }
         string aFigures = string.Join(", ", aDistances.Select(d => double.IsPositiveInfinity(d) ? "(moved by contact or correction)"
                                                                    : d.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
-        myDifferences.Add($"{theWhat}: the port's own result, checked against its inputs: valid {isValid}, its sections {aFigures} from it");
-        if (!isValid || aDistances.Any(d => !double.IsPositiveInfinity(d) && !(d <= SweepTolerance)))
+        (double aFarthest, double aReach) = WithinReach(theResult, theCase);
+        myDifferences.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                        $"{theWhat}: the port's own result, checked against its inputs: valid {isValid}, its sections {aFigures} from it, "
+                                        + $"its farthest point {aFarthest:R} from the spine, within the sections' reach {aReach:R}"));
+        if (!isValid || aDistances.Any(d => !double.IsPositiveInfinity(d) && !(d <= SweepTolerance)) || !(aFarthest <= aReach))
         {
             myDifferences.Add($"{theWhat}: the port's result fails its own check: valid {isValid}, its sections {aFigures} from it, "
-                              + $"past the sweep's tolerance of {SweepTolerance:G3}");
+                              + $"past the sweep's tolerance of {SweepTolerance:G3}, or its farthest point {aFarthest:G6} from the spine, past "
+                              + $"the sections' reach {aReach:G6}");
         }
+    }
+
+    /// <summary>
+    /// A bound from the inputs alone on how far a sweep through sections reaches from its spine (review 2 of
+    /// fix/windows-drift, S1). In the sweep's moving frame a section between two placed ones is a blend of their points,
+    /// so it reaches no further from the spine than the farther of them; contact moves a section towards the spine by at
+    /// most its distance from it, and correction turns it about its place on the spine; a right corner's mitre reaches
+    /// out by the secant of half the corner's turn. So every point of the result lies within each section's spread about
+    /// its centre plus twice the centre's distance from the spine, the largest of them, times that secant, and the
+    /// sweep's tolerance. Returns the result's farthest sampled point from the spine (its vertices and nine points along
+    /// each edge), and the bound. It holds whatever the sections are moved by, but it is coarse: a sweep wrong between
+    /// its sections, but within that tube, passes it.
+    /// </summary>
+    private static (double Farthest, double Reach) WithinReach(in Shape theResult, Case theCase)
+    {
+        Shape aSpine = theCase.Spine;
+        double ToSpine(Point3D theP)
+        {
+            var aD = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape();
+            aD.LoadS1(new MakeVertex(theP).Vertex());
+            aD.LoadS2(aSpine);
+            return aD.Perform() ? aD.Value() : double.PositiveInfinity;
+        }
+        double aReach = 0;
+        foreach (Section aS in theCase.Sections)
+        {
+            List<Point3D> aPoints = Samples(aS.Profile);
+            var aCentre = new Point3D(aPoints.Average(q => q.X), aPoints.Average(q => q.Y), aPoints.Average(q => q.Z));
+            aReach = Math.Max(aReach, aPoints.Max(q => q.DistanceTo(aCentre)) + 2 * ToSpine(aCentre));
+        }
+        // the largest turn at a vertex where two of the spine's edges meet, capped short of a reversal
+        double aTurn = 0;
+        var anEdges = new List<Edge>();
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(aSpine, ShapeType.Edge); anExp.More(); anExp.Next())
+        {
+            anEdges.Add(global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current()));
+        }
+        for (int i = 0; i < anEdges.Count; i++)
+        {
+            for (int j = 0; j < anEdges.Count; j++)
+            {
+                if (i == j)
+                {
+                    continue;
+                }
+                var aA = new EdgeCurveAdaptor(anEdges[i]);
+                var aB = new EdgeCurveAdaptor(anEdges[j]);
+                aA.D1(aA.LastParameter(), out Point3D aAEnd, out Vector3D aAOut);
+                aB.D1(aB.FirstParameter(), out Point3D aBStart, out Vector3D aBIn);
+                if (aAEnd.DistanceTo(aBStart) <= 1e-6 && aAOut.Magnitude > 1e-12 && aBIn.Magnitude > 1e-12)
+                {
+                    aTurn = Math.Max(aTurn, aAOut.AngleTo(aBIn));
+                }
+            }
+        }
+        double aSecant = 1 / Math.Cos(Math.Min(aTurn, 170 * Math.PI / 180) / 2);
+        return (Samples(theResult).Max(ToSpine), aReach * aSecant + SweepTolerance);
+    }
+
+    // A shape's vertices, and nine points along each edge that isn't degenerate
+    private static List<Point3D> Samples(in Shape theShape)
+    {
+        var aPoints = new List<Point3D>();
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        {
+            aPoints.Add(Tool.Pnt(global::Kerf.Engine.Topology.ShapeCasts.Vertex(anExp.Current())));
+        }
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        {
+            Edge anEdge = global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current());
+            if (Tool.Degenerated(anEdge))
+            {
+                continue;
+            }
+            var aC = new EdgeCurveAdaptor(anEdge);
+            for (int k = 1; k <= 9; k++)
+            {
+                aPoints.Add(aC.Value(aC.FirstParameter() + (aC.LastParameter() - aC.FirstParameter()) * k / 10));
+            }
+        }
+        return aPoints;
     }
 
     // MakePipeShell's default 3D tolerance, which a section must be within of the shell made through it
@@ -527,6 +640,9 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
 
         N.TopoDS_Shape aNRes = aN.Shape();
         Shape aPRes = aP.Shape();
+        // a known item's outcome pins the port's history, which the comparison below doesn't reach where the results
+        // differ (decision 5006)
+        Tape.Outcome("its history", () => PortHistory(aP, aPRes, aPIn.Where((_, k) => k != 1)));
         if (!CompareShapes(aWhat + " result", aNRes, aPRes, true))
         {
             ThroughItsSections(aWhat, aPRes, theCase);
@@ -871,7 +987,9 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     {
         var anOracle = new Oracle(output, 20261104);
         // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before
+        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
+        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
+        // changed result of the port's fails
         Tape.KnownItem("sections item 0", 34, new Tape.TapePoint(215, 39637, 445782933, 137, 24), KnownCauses.SweepsBySections,
             // sections case 0 g1chain kind 1 2 sections: ErrorOnSurface native 1.6314914460858477E-05, port
             // 1.6314914460851806E-05
@@ -946,8 +1064,25 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             // orientable=1 convex=1 infinite=0
             "C4B7C296EA4FD7B8",
             // sections case 0 g1chain kind 1 2 sections: the port's own result, checked against its inputs: valid True,
-            // its sections 4.163336342344337E-17, 2.0448608352983646E-14 from it
-            "F16EB5B480FA1DB2");
+            // its sections 4.163336342344337E-17, 2.0448608352983646E-14 from it, its farthest point 2.137453807696317
+            // from the spine, within the sections' reach 2.1792660239636916
+            "A8D71D2C607099E3",
+            // sections item 0: the port's outcome, a shape's BRep text: 54 lines, SHA-256 7C25F54871EDA626
+            "165D18FD9F84ADFE",
+            // sections item 0: the port's outcome, a shape's BRep text: 62 lines, SHA-256 6D8EF85FE1B29312
+            "A38A68ADD72DDF7F",
+            // sections item 0: the port's outcome, a shape's BRep text: 77 lines, SHA-256 9AB3871A6E718965
+            "EC93ED00881C57AE",
+            // sections item 0: the port's outcome, its history: FirstShape 211 lines, SHA-256 C9FD18B5D83BF653, LastShape
+            // 211 lines, SHA-256 86765C12060A0722; Generated 0.1: 0.2:3,13,20,27,34,41,48 0.3:8,15,22,29,36,43,50
+            // 0.4:12,19,26,33,40,47,51 0.5:52,59,64,69,74,79,84 0.6:58,63,68,73,78,83,86 1.1: 1.2:3,52,13,59,20,64
+            // 1.3:5,54 1.4:24,66 1.5:27,69,34,74 1.6:38,76 1.7:41,79,48,84 2.1: 2.2:34,74,41,79 2.3:31,71 2.4:45,81
+            // 2.5:48,84,3,52 2.6:10,56 2.7:13,59 2.8:17,61 2.9:20,64,27,69
+            "76839B844BEEA9E4",
+            // sections item 0: the port's outcome, a shape's BRep text: 896 lines, SHA-256 679D9DD1C3427897
+            "72118239C1D7E449",
+            // sections item 0: ends short of the recording's item, after step 33; the arguments' running check 093DB17F
+            "CA1C55B2EB5C28C3");
         Tape.KnownItem("sections item 1", 249, new Tape.TapePoint(411, 125096, 3059530337, 259, 64), KnownCauses.SweepsBySections,
             // sections case 1 g1chain kind 3 2 sections: ErrorOnSurface native 9.254630490082185E-05, port
             // 9.254630490082216E-05
@@ -1015,8 +1150,25 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             // orientable=1 convex=1 infinite=0; port tol=1.00000003194833E-07 closed=1 orientable=1 convex=1 infinite=0
             "6C3FD888CCA908A4",
             // sections case 1 g1chain kind 3 2 sections: the port's own result, checked against its inputs: valid True,
-            // its sections (moved by contact or correction), (moved by contact or correction) from it
-            "D3CD4DA9019A60A5");
+            // its sections (moved by contact or correction), (moved by contact or correction) from it, its farthest point
+            // 2.6146909269758556 from the spine, within the sections' reach 2.680850426722642
+            "984B1027FB3503AF",
+            // sections item 1: the port's outcome, a shape's BRep text: 54 lines, SHA-256 E7FF4AFD39D558E8
+            "2AAF27090EFB994F",
+            // sections item 1: the port's outcome, a shape's BRep text: 32 lines, SHA-256 CC61B33433F17FDF
+            "54EE1FBF0DD7B30C",
+            // sections item 1: the port's outcome, a shape's BRep text: 92 lines, SHA-256 8557C0302BE1FDFD
+            "51FAAD490912FA34",
+            // sections item 1: the port's outcome, its history: FirstShape 226 lines, SHA-256 D4A0A97C1EAAE982, LastShape
+            // 226 lines, SHA-256 03CABC6F3E9B578A; Generated 0.1: 0.2:3,13,20,27,34,41 0.3:8,15,22,29,36,43
+            // 0.4:12,19,26,33,40,44 0.5:45,52,57,62,67,72 0.6:51,56,61,66,71,74 1.1:
+            // 1.2:3,45,13,52,20,57,27,62,34,67,41,72 1.3:5,47 2.1: 2.2:27,62 2.3:24,59 2.4:31,64 2.5:34,67 2.6:38,69
+            // 2.7:41,72,3,45 2.8:10,49 2.9:13,52 2.10:17,54 2.11:20,57
+            "DE6B1EFA99E7888B",
+            // sections item 1: the port's outcome, a shape's BRep text: 860 lines, SHA-256 040841EEE591D4C3
+            "F2EED4ABEE0E796C",
+            // sections item 1: ends short of the recording's item, after step 248; the arguments' running check 3D328FD3
+            "D2E4FB0CEB6FF037");
         Tape.KnownItem("sections item 2", 445, new Tape.TapePoint(555, 662195, 171116605, 337, 87), KnownCauses.SweepsBySections,
             // sections case 2 bspline kind 1 2 sections: ErrorOnSurface native 9.953847625569403E-05, port
             // 9.947565160061071E-05
@@ -1106,8 +1258,23 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             // 0.014183140481076452
             "2179F6186EB68967",
             // sections case 2 bspline kind 1 2 sections: the port's own result, checked against its inputs: valid True,
-            // its sections 2.220446049250313E-16, 0 from it
-            "5CC450D14DB9375F");
+            // its sections 2.220446049250313E-16, 0 from it, its farthest point 1.0658389364480934 from the spine, within
+            // the sections' reach 1.2072254694613551
+            "F0FD614211354914",
+            // sections item 2: the port's outcome, a shape's BRep text: 40 lines, SHA-256 9EE5FB6F3AD9F8DA
+            "D0A8374151C3EE33",
+            // sections item 2: the port's outcome, a shape's BRep text: 77 lines, SHA-256 79DA2F5955CC48EC
+            "8DCDB2A038EAC19A",
+            // sections item 2: the port's outcome, a shape's BRep text: 32 lines, SHA-256 BC56A0509B83CE00
+            "8621F78EAED754FB",
+            // sections item 2: the port's outcome, its history: FirstShape 213 lines, SHA-256 73D8EB5BF84DA6F8, LastShape
+            // 213 lines, SHA-256 E38AA1E15D548CB0; Generated 0.1: 0.2:2,12,19,26,33 0.3:7,14,21,28,35 0.4:11,18,25,32,36
+            // 1.1: 1.2:2 1.3:4 1.4:9 1.5:12 1.6:16 1.7:19 1.8:23 1.9:26,33 2.1: 2.2:33,2,12,19,26 2.3:30
+            "09C16CFE654C5A45",
+            // sections item 2: the port's outcome, a shape's BRep text: 420 lines, SHA-256 188C888B7B6D1B56
+            "A007CE2F458D3386",
+            // sections item 2: ends short of the recording's item, after step 444; the arguments' running check 29F49B17
+            "D7ACC0BE13F6F892");
         Tape.KnownItem("sections item 3", 589, new Tape.TapePoint(675, 690896, 3805728325, 399, 119), KnownCauses.SweepsBySections,
             // sections case 3 polyline kind 1 2 sections result: BRep texts differ at line 160: native
             // "1.0000000672538e-07", port "1.00000006702865e-07"; canonically canonically different: TopAbs_VERTEX vertex
@@ -1117,8 +1284,23 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             // convex=1 infinite=0; port tol=1.00000019966018E-07 closed=1 orientable=1 convex=1 infinite=0
             "973661A0EF446B38",
             // sections case 3 polyline kind 1 2 sections: the port's own result, checked against its inputs: valid True,
-            // its sections 2.7755575615628914E-16, 2.5121479338940403E-15 from it
-            "4E3F28DAE4032627");
+            // its sections 2.7755575615628914E-16, 2.5121479338940403E-15 from it, its farthest point 0.8221582582305883
+            // from the spine, within the sections' reach 0.9681375991607503
+            "890117B1279E0415",
+            // sections item 3: the port's outcome, a shape's BRep text: 54 lines, SHA-256 BF85641FB32D8E64
+            "4D0F9AAFB40580E2",
+            // sections item 3: the port's outcome, a shape's BRep text: 33 lines, SHA-256 F07124C0920C2A0E
+            "824E6A84CEAE584F",
+            // sections item 3: the port's outcome, a shape's BRep text: 33 lines, SHA-256 1972DC235D9286DC
+            "8CE8E2ACC7ADAAD7",
+            // sections item 3: the port's outcome, its history: FirstShape 104 lines, SHA-256 8A1109C76CC11398, LastShape
+            // 104 lines, SHA-256 D8C5011E251A19FE; Generated 0.1: 0.2:2,12 0.3:7,14 0.4:11,15 0.5:16,23 0.6:22,25 1.1:
+            // 1.2:2,16,12,23 1.3:4,18 2.1: 2.2:12,23,2,16 2.3:9,20
+            "6B260CDF2D612CD5",
+            // sections item 3: the port's outcome, a shape's BRep text: 333 lines, SHA-256 D299E2B6566A1268
+            "F86DCEC0835764DA",
+            // sections item 3: ends short of the recording's item, after step 588; the arguments' running check FC48A8CE
+            "047BE11A45F46939");
         Tape.KnownItem("sections item 4", 710, new Tape.TapePoint(796, 731752, 60332617, 461, 150), KnownCauses.SweepsBySections,
             // sections case 4 g1chain kind 3 2 sections: ErrorOnSurface native 1.3371674249724075E-05, port
             // 1.3371674249589176E-05
@@ -1154,8 +1336,23 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             // orientable=1 convex=1 infinite=0; port tol=1.0000000546142E-07 closed=1 orientable=1 convex=1 infinite=0
             "35F56113866DBCA7",
             // sections case 4 g1chain kind 3 2 sections: the port's own result, checked against its inputs: valid True,
-            // its sections 5.551115123125783E-17, (moved by contact or correction) from it
-            "9A0DC1840C2F1829");
+            // its sections 5.551115123125783E-17, (moved by contact or correction) from it, its farthest point
+            // 2.2684440974393243 from the spine, within the sections' reach 3.3075336959726696
+            "A31625C794844EBE",
+            // sections item 4: the port's outcome, a shape's BRep text: 54 lines, SHA-256 5FCBD6A2B8549B4A
+            "8F562799CDCA40DC",
+            // sections item 4: the port's outcome, a shape's BRep text: 32 lines, SHA-256 879311493DB471EA
+            "38B65D60798CE28B",
+            // sections item 4: the port's outcome, a shape's BRep text: 32 lines, SHA-256 0E05A9170FACE735
+            "44E4DBC802A5DE8F",
+            // sections item 4: the port's outcome, its history: FirstShape 96 lines, SHA-256 EDBF47B779C734FA, LastShape
+            // 96 lines, SHA-256 BB99F8D5E93DEBDB; Generated 0.1: 0.2:3,13 0.3:8,15 0.4:12,16 0.5:17,24 0.6:23,26 1.1:
+            // 1.2:3,17,13,24 1.3:5,19 2.1: 2.2:13,24,3,17 2.3:10,21
+            "21BFE90F83920C78",
+            // sections item 4: the port's outcome, a shape's BRep text: 329 lines, SHA-256 FFA7DBF5263B84BB
+            "90DC16B4DAFB920A",
+            // sections item 4: ends short of the recording's item, after step 709; the arguments' running check 566F1970
+            "C0D75A9D99BC8030");
         Tape.KnownItem("sections item 5", 830, new Tape.TapePoint(913, 799241, 4146234976, 520, 175), KnownCauses.SweepsBySections,
             // sections case 5 bspline kind 0 2 sections: ErrorOnSurface native 8.215827548039146E-05, port
             // 8.328953239059958E-05
@@ -1253,8 +1450,23 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             // 2.027033587822586 7.107334722608578), distance 0.18674420854618015
             "31F1D6DEA2F77017",
             // sections case 5 bspline kind 0 2 sections: the port's own result, checked against its inputs: valid True,
-            // its sections 4.710277376051325E-16, 5.4840971920226826E-15 from it
-            "8AC997037A59C809");
+            // its sections 4.710277376051325E-16, 5.4840971920226826E-15 from it, its farthest point 1.5069257657997686
+            // from the spine, within the sections' reach 1.8547574680043433
+            "ECFDA78DAFC4AA40",
+            // sections item 5: the port's outcome, a shape's BRep text: 40 lines, SHA-256 B777F3D4A6CD5242
+            "D32C66DCFA0692A9",
+            // sections item 5: the port's outcome, a shape's BRep text: 62 lines, SHA-256 F309F34662D815F9
+            "EDAFF799350B169D",
+            // sections item 5: the port's outcome, a shape's BRep text: 20 lines, SHA-256 A9239849B2CBE1D2
+            "FF36F0EAF4911759",
+            // sections item 5: the port's outcome, its history: FirstShape 109 lines, SHA-256 9686C7DD4DD3EE55, LastShape
+            // 86 lines, SHA-256 C2BFBE7850016EBA; Generated 0.1: 0.2:2,11,17 0.3:7,13,19 0.4:10,16,20 1.1: 1.2:2 1.3:4
+            // 1.4:9 1.5:11 1.6:15 1.7:17 2.1:4,9,15,4
+            "8C6482606976D2EF",
+            // sections item 5: the port's outcome, a shape's BRep text: 210 lines, SHA-256 3B155BCEA9BE2334
+            "9B9F959765C71DC9",
+            // sections item 5: ends short of the recording's item, after step 829; the arguments' running check 2FA3442C
+            "7C17BB48F27E9208");
         int aCase = 0;
         foreach (int i in Tape.Budget(40))
         {

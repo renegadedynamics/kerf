@@ -183,18 +183,86 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
                                    .Order(StringComparer.Ordinal).ToArray();
         var aRandom = new CountedRandom(64110);
         // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before
-        Tape.KnownItem("Ball.brep face 16", 12209, new Tape.TapePoint(12368, 57387, 2670697159, 2606, 7272), KnownCauses.BoxesPastTheKnots);
-        Tape.KnownItem("CrankArm.brep face 14", 61390, new Tape.TapePoint(61504, 282999, 3322058664, 12978, 37136), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Motor-c.brep face 1", 160608, new Tape.TapePoint(160727, 738564, 3530541726, 33927, 97048), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Motor-c.brep face 16", 162753, new Tape.TapePoint(162872, 748413, 545112222, 34380, 98364), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Motor-c.brep face 77", 171580, new Tape.TapePoint(171699, 788944, 928770576, 36243, 103792), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Motor-c.brep face 79", 171834, new Tape.TapePoint(171953, 790110, 4040481590, 36297, 103960), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Motor-c.brep face 135", 179826, new Tape.TapePoint(179945, 826806, 1646997338, 37985, 108856), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Motor-c.brep face 138", 180287, new Tape.TapePoint(180406, 828923, 709160526, 38082, 109124), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Motor-c.brep face 151", 182178, new Tape.TapePoint(182297, 837606, 960553841, 38481, 110264), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Motor-c.brep face 153", 182472, new Tape.TapePoint(182591, 838956, 2179370924, 38543, 110440), KnownCauses.LooseBoxes);
-        Tape.KnownItem("Top.brep face 254", 236906, new Tape.TapePoint(237065, 1089086, 1873052915, 50025, 143064), KnownCauses.BoxesPastTheKnots);
+        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
+        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
+        // changed result of the port's fails
+        Tape.KnownItem("Ball.brep face 16", 12209, new Tape.TapePoint(12368, 57387, 2670697159, 2606, 7272), KnownCauses.BoxesPastTheKnots,
+            // Ball.brep face 16: diverges at step 12209, native call gp_Pnt2d..ctor(double,double) with other arguments;
+            // the arguments' running check 68221348
+            "07ED971BDD97B5B9",
+            // Ball.brep face 16: replayed past its divergence to step 12368, where its body ends; the arguments' running
+            // check 02826406
+            "E6D253CF7D441DE7");
+        Tape.KnownItem("CrankArm.brep face 14", 61390, new Tape.TapePoint(61504, 282999, 3322058664, 12978, 37136), KnownCauses.LooseBoxes,
+            // CrankArm.brep face 14: diverges at step 61390, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check BD3A1B12
+            "3EDE51A0B580A758",
+            // CrankArm.brep face 14: replayed past its divergence to step 61504, where its body ends; the arguments'
+            // running check 63549B7C
+            "19343E51B9883563");
+        Tape.KnownItem("Motor-c.brep face 1", 160608, new Tape.TapePoint(160727, 738564, 3530541726, 33927, 97048), KnownCauses.LooseBoxes,
+            // Motor-c.brep face 1: diverges at step 160608, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 7C42A37F
+            "2E75282938173ED8",
+            // Motor-c.brep face 1: replayed past its divergence to step 160727, where its body ends; the arguments'
+            // running check 5F5558D2
+            "99D1834591EF6E16");
+        Tape.KnownItem("Motor-c.brep face 16", 162753, new Tape.TapePoint(162872, 748413, 545112222, 34380, 98364), KnownCauses.LooseBoxes,
+            // Motor-c.brep face 16: diverges at step 162753, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 47765725
+            "DFCE0FCA24078B5A",
+            // Motor-c.brep face 16: replayed past its divergence to step 162872, where its body ends; the arguments'
+            // running check 4672D13E
+            "A1D96DD1D18DE5EF");
+        Tape.KnownItem("Motor-c.brep face 77", 171580, new Tape.TapePoint(171699, 788944, 928770576, 36243, 103792), KnownCauses.LooseBoxes,
+            // Motor-c.brep face 77: diverges at step 171580, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 99F0B19A
+            "5C887C4106E96BDB",
+            // Motor-c.brep face 77: replayed past its divergence to step 171699, where its body ends; the arguments'
+            // running check 69AA375A
+            "905109E9CCCC539C");
+        Tape.KnownItem("Motor-c.brep face 79", 171834, new Tape.TapePoint(171953, 790110, 4040481590, 36297, 103960), KnownCauses.LooseBoxes,
+            // Motor-c.brep face 79: diverges at step 171834, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check DB298097
+            "73782A11C5B28562",
+            // Motor-c.brep face 79: replayed past its divergence to step 171953, where its body ends; the arguments'
+            // running check 2D1FBE39
+            "2E6826C7A4028723");
+        Tape.KnownItem("Motor-c.brep face 135", 179826, new Tape.TapePoint(179945, 826806, 1646997338, 37985, 108856), KnownCauses.LooseBoxes,
+            // Motor-c.brep face 135: diverges at step 179826, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check F57D4B90
+            "3F1984FC8640AC97",
+            // Motor-c.brep face 135: replayed past its divergence to step 179945, where its body ends; the arguments'
+            // running check 3BB612E3
+            "1E55C7A3F6FF146B");
+        Tape.KnownItem("Motor-c.brep face 138", 180287, new Tape.TapePoint(180406, 828923, 709160526, 38082, 109124), KnownCauses.LooseBoxes,
+            // Motor-c.brep face 138: diverges at step 180287, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check B01FC6DF
+            "6FCA0FFEE6E81824",
+            // Motor-c.brep face 138: replayed past its divergence to step 180406, where its body ends; the arguments'
+            // running check 2C4B50F3
+            "089C4453DD0C7582");
+        Tape.KnownItem("Motor-c.brep face 151", 182178, new Tape.TapePoint(182297, 837606, 960553841, 38481, 110264), KnownCauses.LooseBoxes,
+            // Motor-c.brep face 151: diverges at step 182178, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 0E3E5906
+            "A96DE1011830D2A5",
+            // Motor-c.brep face 151: replayed past its divergence to step 182297, where its body ends; the arguments'
+            // running check 3AAA7B4A
+            "667A709ADAC7593B");
+        Tape.KnownItem("Motor-c.brep face 153", 182472, new Tape.TapePoint(182591, 838956, 2179370924, 38543, 110440), KnownCauses.LooseBoxes,
+            // Motor-c.brep face 153: diverges at step 182472, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 3403ED2D
+            "49335C515BAA79DE",
+            // Motor-c.brep face 153: replayed past its divergence to step 182591, where its body ends; the arguments'
+            // running check D5092645
+            "3195CFF17B2E4BD9");
+        Tape.KnownItem("Top.brep face 254", 236906, new Tape.TapePoint(237065, 1089086, 1873052915, 50025, 143064), KnownCauses.BoxesPastTheKnots,
+            // Top.brep face 254: diverges at step 236906, native call gp_Pnt2d..ctor(double,double) with other arguments;
+            // the arguments' running check 115D0939
+            "0F6270A0C2575B4F",
+            // Top.brep face 254: replayed past its divergence to step 237065, where its body ends; the arguments' running
+            // check BA54C147
+            "36C8E87FD572CD2E");
         foreach (string aFile in aFiles)
         {
             CompareFile(aFile, aRandom, MaxFacesPerFile);
@@ -220,26 +288,142 @@ public class IntTools_FClass2dOracleTests(ITestOutputHelper output)
                                    .Order(StringComparer.Ordinal).Where((_, i) => i % 4 == 0).ToArray();
         var aRandom = new CountedRandom(64111);
         // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before
-        Tape.KnownItem("OCC10842-1.brep face 2", 19007, new Tape.TapePoint(19126, 88277, 3144731313, 4120, 12232), KnownCauses.LooseBoxes);
-        Tape.KnownItem("buc60703d.brep face 0", 48563, new Tape.TapePoint(48722, 223849, 3100980134, 10532, 30264), KnownCauses.BoxesPastTheKnots);
-        Tape.KnownItem("bug22634_tool.brep face 2", 56535, new Tape.TapePoint(56654, 260179, 4042240573, 12258, 35404), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug22634_tool.brep face 4", 56789, new Tape.TapePoint(56908, 261345, 4159143987, 12312, 35572), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug25813_hlr-fillet2-tcl-f.brep face 5", 65233, new Tape.TapePoint(65352, 299867, 2810860277, 14278, 40504), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug25813_hlr-fillet2-tcl-f.brep face 7", 65487, new Tape.TapePoint(65606, 301033, 893606829, 14332, 40672), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug25813_hlr-fillet2-tcl-f.brep face 15", 66623, new Tape.TapePoint(66742, 306249, 825021561, 14572, 41376), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug25813_hlr-fillet2-tcl-f.brep face 17", 66877, new Tape.TapePoint(66996, 307415, 3516972755, 14626, 41544), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug28377_problemface.brep face 0", 82593, new Tape.TapePoint(82712, 379425, 376883399, 18030, 51196), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug28745_case6_cut.brep face 2", 92868, new Tape.TapePoint(92987, 426566, 3957906174, 20227, 57932), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug28913_face.brep face 0", 95190, new Tape.TapePoint(95309, 437220, 2641063770, 20721, 59332), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug28913_face.brep face 4", 95698, new Tape.TapePoint(95817, 439552, 1743772886, 20829, 59668), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug31023.brep face 10", 117045, new Tape.TapePoint(117164, 537479, 3730263142, 25395, 73412), KnownCauses.LooseBoxes);
-        Tape.KnownItem("bug32557.brep face 0", 125905, new Tape.TapePoint(126064, 578287, 3100915937, 27302, 78752), KnownCauses.BoxesPastTheKnots);
-        Tape.KnownItem("bug32988.brep face 0", 127315, new Tape.TapePoint(127419, 584472, 375597269, 27607, 79608), KnownCauses.BoxesPastTheKnots);
-        Tape.KnownItem("shading_175.brep face 1", 153939, new Tape.TapePoint(154058, 706459, 833379072, 33398, 95916), KnownCauses.LooseBoxes);
-        Tape.KnownItem("shading_175.brep face 3", 154193, new Tape.TapePoint(154312, 707625, 3176674773, 33452, 96084), KnownCauses.LooseBoxes);
-        Tape.KnownItem("shading_wrongshape_017.brep face 0", 154325, new Tape.TapePoint(154444, 708227, 2047175137, 33482, 96168), KnownCauses.LooseBoxes);
-        Tape.KnownItem("shading_wrongshape_017.brep face 8", 155461, new Tape.TapePoint(155580, 713443, 1212221300, 33722, 96864), KnownCauses.LooseBoxes);
+        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
+        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
+        // changed result of the port's fails
+        Tape.KnownItem("OCC10842-1.brep face 2", 19007, new Tape.TapePoint(19126, 88277, 3144731313, 4120, 12232), KnownCauses.LooseBoxes,
+            // OCC10842-1.brep face 2: diverges at step 19007, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 8FED36E7
+            "3E1797C0D348A3C9",
+            // OCC10842-1.brep face 2: replayed past its divergence to step 19126, where its body ends; the arguments'
+            // running check FB22DF56
+            "0274D383C23C7220");
+        Tape.KnownItem("buc60703d.brep face 0", 48563, new Tape.TapePoint(48722, 223849, 3100980134, 10532, 30264), KnownCauses.BoxesPastTheKnots,
+            // buc60703d.brep face 0: diverges at step 48563, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 49A38E97
+            "62897331629E0734",
+            // buc60703d.brep face 0: replayed past its divergence to step 48722, where its body ends; the arguments'
+            // running check 83CE63DE
+            "5CE2538F76F5F5CB");
+        Tape.KnownItem("bug22634_tool.brep face 2", 56535, new Tape.TapePoint(56654, 260179, 4042240573, 12258, 35404), KnownCauses.LooseBoxes,
+            // bug22634_tool.brep face 2: diverges at step 56535, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 183DB06D
+            "C143D8E291432AB9",
+            // bug22634_tool.brep face 2: replayed past its divergence to step 56654, where its body ends; the arguments'
+            // running check C2AEA6B9
+            "5E052588A07BB05C");
+        Tape.KnownItem("bug22634_tool.brep face 4", 56789, new Tape.TapePoint(56908, 261345, 4159143987, 12312, 35572), KnownCauses.LooseBoxes,
+            // bug22634_tool.brep face 4: diverges at step 56789, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 0F3DD044
+            "D2EA5CA4F484AACC",
+            // bug22634_tool.brep face 4: replayed past its divergence to step 56908, where its body ends; the arguments'
+            // running check 0F734778
+            "81A86A6B09B90AD9");
+        Tape.KnownItem("bug25813_hlr-fillet2-tcl-f.brep face 5", 65233, new Tape.TapePoint(65352, 299867, 2810860277, 14278, 40504), KnownCauses.LooseBoxes,
+            // bug25813_hlr-fillet2-tcl-f.brep face 5: diverges at step 65233, native call gp_Pnt2d..ctor(double,double)
+            // with other arguments; the arguments' running check EC65904E
+            "E0FE36CE53E323F4",
+            // bug25813_hlr-fillet2-tcl-f.brep face 5: replayed past its divergence to step 65352, where its body ends; the
+            // arguments' running check 436F09EF
+            "719E26E64692644D");
+        Tape.KnownItem("bug25813_hlr-fillet2-tcl-f.brep face 7", 65487, new Tape.TapePoint(65606, 301033, 893606829, 14332, 40672), KnownCauses.LooseBoxes,
+            // bug25813_hlr-fillet2-tcl-f.brep face 7: diverges at step 65487, native call gp_Pnt2d..ctor(double,double)
+            // with other arguments; the arguments' running check EC77115A
+            "352B8B80D729D4FA",
+            // bug25813_hlr-fillet2-tcl-f.brep face 7: replayed past its divergence to step 65606, where its body ends; the
+            // arguments' running check 13EBDFDD
+            "8612979600B82DCF");
+        Tape.KnownItem("bug25813_hlr-fillet2-tcl-f.brep face 15", 66623, new Tape.TapePoint(66742, 306249, 825021561, 14572, 41376), KnownCauses.LooseBoxes,
+            // bug25813_hlr-fillet2-tcl-f.brep face 15: diverges at step 66623, native call gp_Pnt2d..ctor(double,double)
+            // with other arguments; the arguments' running check EFCA5652
+            "8AEA965AB94BCDA4",
+            // bug25813_hlr-fillet2-tcl-f.brep face 15: replayed past its divergence to step 66742, where its body ends;
+            // the arguments' running check 3796DF40
+            "FC4075AD7A15B547");
+        Tape.KnownItem("bug25813_hlr-fillet2-tcl-f.brep face 17", 66877, new Tape.TapePoint(66996, 307415, 3516972755, 14626, 41544), KnownCauses.LooseBoxes,
+            // bug25813_hlr-fillet2-tcl-f.brep face 17: diverges at step 66877, native call gp_Pnt2d..ctor(double,double)
+            // with other arguments; the arguments' running check 5DFD3A2F
+            "BBEB126D9F4CCA12",
+            // bug25813_hlr-fillet2-tcl-f.brep face 17: replayed past its divergence to step 66996, where its body ends;
+            // the arguments' running check 6A13CAFA
+            "A1A6E60F933E9704");
+        Tape.KnownItem("bug28377_problemface.brep face 0", 82593, new Tape.TapePoint(82712, 379425, 376883399, 18030, 51196), KnownCauses.LooseBoxes,
+            // bug28377_problemface.brep face 0: diverges at step 82593, native call gp_Pnt2d..ctor(double,double) with
+            // other arguments; the arguments' running check 4B8A3D5A
+            "80F0E7F6547053A5",
+            // bug28377_problemface.brep face 0: replayed past its divergence to step 82712, where its body ends; the
+            // arguments' running check 729C0B73
+            "230FC03851112164");
+        Tape.KnownItem("bug28745_case6_cut.brep face 2", 92868, new Tape.TapePoint(92987, 426566, 3957906174, 20227, 57932), KnownCauses.LooseBoxes,
+            // bug28745_case6_cut.brep face 2: diverges at step 92868, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 8F605C97
+            "614FAF37EAE732CD",
+            // bug28745_case6_cut.brep face 2: replayed past its divergence to step 92987, where its body ends; the
+            // arguments' running check 648939EB
+            "1490017E2BCE7A92");
+        Tape.KnownItem("bug28913_face.brep face 0", 95190, new Tape.TapePoint(95309, 437220, 2641063770, 20721, 59332), KnownCauses.LooseBoxes,
+            // bug28913_face.brep face 0: diverges at step 95190, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 92E169D9
+            "09426A3A969BC979",
+            // bug28913_face.brep face 0: replayed past its divergence to step 95309, where its body ends; the arguments'
+            // running check E5B2CE45
+            "659D883224D540B3");
+        Tape.KnownItem("bug28913_face.brep face 4", 95698, new Tape.TapePoint(95817, 439552, 1743772886, 20829, 59668), KnownCauses.LooseBoxes,
+            // bug28913_face.brep face 4: diverges at step 95698, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 37B1A57B
+            "16EA448AF4705FA3",
+            // bug28913_face.brep face 4: replayed past its divergence to step 95817, where its body ends; the arguments'
+            // running check D70E9347
+            "9A28409A8184BB23");
+        Tape.KnownItem("bug31023.brep face 10", 117045, new Tape.TapePoint(117164, 537479, 3730263142, 25395, 73412), KnownCauses.LooseBoxes,
+            // bug31023.brep face 10: diverges at step 117045, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 14E82DC3
+            "82FE796447249BA2",
+            // bug31023.brep face 10: replayed past its divergence to step 117164, where its body ends; the arguments'
+            // running check F88D687D
+            "D9B4FF4C7C558F4E");
+        Tape.KnownItem("bug32557.brep face 0", 125905, new Tape.TapePoint(126064, 578287, 3100915937, 27302, 78752), KnownCauses.BoxesPastTheKnots,
+            // bug32557.brep face 0: diverges at step 125905, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 14FFDFB1
+            "703200283D6CAD80",
+            // bug32557.brep face 0: replayed past its divergence to step 126064, where its body ends; the arguments'
+            // running check 2418472A
+            "62290754939A6458");
+        Tape.KnownItem("bug32988.brep face 0", 127315, new Tape.TapePoint(127419, 584472, 375597269, 27607, 79608), KnownCauses.BoxesPastTheKnots,
+            // bug32988.brep face 0: diverges at step 127315, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 8DBAAFCC
+            "399431C2C34DD605",
+            // bug32988.brep face 0: replayed past its divergence to step 127419, where its body ends; the arguments'
+            // running check D6AA0846
+            "889507BA03F090A7");
+        Tape.KnownItem("shading_175.brep face 1", 153939, new Tape.TapePoint(154058, 706459, 833379072, 33398, 95916), KnownCauses.LooseBoxes,
+            // shading_175.brep face 1: diverges at step 153939, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check EE194CE0
+            "897846E019998C97",
+            // shading_175.brep face 1: replayed past its divergence to step 154058, where its body ends; the arguments'
+            // running check A5013A43
+            "5A11ED466DB098FC");
+        Tape.KnownItem("shading_175.brep face 3", 154193, new Tape.TapePoint(154312, 707625, 3176674773, 33452, 96084), KnownCauses.LooseBoxes,
+            // shading_175.brep face 3: diverges at step 154193, native call gp_Pnt2d..ctor(double,double) with other
+            // arguments; the arguments' running check 37849064
+            "A0ED190278735FCC",
+            // shading_175.brep face 3: replayed past its divergence to step 154312, where its body ends; the arguments'
+            // running check FC69DF99
+            "2BDB4FDBBDCBB8B8");
+        Tape.KnownItem("shading_wrongshape_017.brep face 0", 154325, new Tape.TapePoint(154444, 708227, 2047175137, 33482, 96168), KnownCauses.LooseBoxes,
+            // shading_wrongshape_017.brep face 0: diverges at step 154325, native call gp_Pnt2d..ctor(double,double) with
+            // other arguments; the arguments' running check 759600BA
+            "9C5E154476A6CE8C",
+            // shading_wrongshape_017.brep face 0: replayed past its divergence to step 154444, where its body ends; the
+            // arguments' running check 74F25702
+            "1030A7BAABE27926");
+        Tape.KnownItem("shading_wrongshape_017.brep face 8", 155461, new Tape.TapePoint(155580, 713443, 1212221300, 33722, 96864), KnownCauses.LooseBoxes,
+            // shading_wrongshape_017.brep face 8: diverges at step 155461, native call gp_Pnt2d..ctor(double,double) with
+            // other arguments; the arguments' running check 92185B60
+            "BE46AAA7A1196E9C",
+            // shading_wrongshape_017.brep face 8: replayed past its divergence to step 155580, where its body ends; the
+            // arguments' running check B504BA3F
+            "03B9CB66A9354E0C");
         foreach (string aFile in aFiles)
         {
             CompareFile(aFile, aRandom, 60);

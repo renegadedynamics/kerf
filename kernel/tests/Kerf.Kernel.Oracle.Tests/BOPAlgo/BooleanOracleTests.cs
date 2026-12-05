@@ -136,7 +136,9 @@ public class BooleanOracleTests(ITestOutputHelper output)
     {
         var anOracle = new Oracle(output, 20261102);
         // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before
+        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
+        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
+        // changed result of the port's fails
         Tape.KnownItem("run 6: 6: spheres Section", 2791, new Tape.TapePoint(2929, 159947, 21561074, 1202, 115), KnownCauses.LooseBoxes,
             // 6: spheres [Section]: BRep texts differ at line 15: native "1.00000119108667e-07", port
             // "1.00000000888178e-07"; canonically canonically different: unmatched TopAbs_VERTEX vertex (4.82880868551829
@@ -148,7 +150,15 @@ public class BooleanOracleTests(ITestOutputHelper output)
             // native, 0 port unmatched TopAbs_COMPOUND TopAbs_COMPOUND of 1 children [5586C79C2876CF3132BB884C0A7653C4]: 0
             // native, 1 port unmatched TopAbs_COMPOUND TopAbs_COMPOUND of 1 children [929E8AF4D8D33F0A05064C7C74CF46BC]: 1
             // native, 0 port
-            "353462D2E24CB2A6");
+            "353462D2E24CB2A6",
+            // run 6: 6: spheres Section: the port's outcome, a shape's BRep text: 32 lines, SHA-256 8F60DAAB7779F541
+            "DCE93259ADB1D99E",
+            // run 6: 6: spheres Section: the port's outcome, its result or error, and its history: 46 lines, SHA-256
+            // 4C165F22F501DDF4
+            "F25DBFFF05F86CCC",
+            // run 6: 6: spheres Section: ends short of the recording's item, after step 2790; the arguments' running check
+            // 5DB87E50
+            "238B063BDED63E80");
         var aTally = new Tally();
         using var aRun = new ShapeFixOracleRun(output, "bop");
         int anItem = 0;
@@ -231,6 +241,8 @@ public class BooleanOracleTests(ITestOutputHelper output)
         (Shape? aPRes, History? aPHist, string? aPErr) = RunPort(theCase, aPArgs, false);
         string? aPText = aPRes is null ? null : theRun.PortText(aPRes.Value);
         string aPRecord = (aPText ?? aPErr ?? "") + DeterminismHarness.HistoryText(aPArgs, aPRes ?? new Shape(), aPHist);
+        // a known item's outcome pins the port's error or result and its history (decision 5006)
+        Tape.Outcome("its result or error, and its history", () => Tape.Digest(aPRecord));
         foreach (int aDegree in new[] { 2, 3, Environment.ProcessorCount }.Distinct())
         {
             using (OsdParallel.MaxDegreeOfParallelismScope(aDegree))

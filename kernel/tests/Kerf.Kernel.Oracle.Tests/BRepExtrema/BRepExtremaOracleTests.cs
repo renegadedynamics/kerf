@@ -173,6 +173,9 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
             myNbScaledDiffer += aFixed.InnerSolution() != aP.InnerSolution() ? 1 : 0;
         }
 
+        // a known item's outcome pins the port's answer, which the comparisons below reach only through native's
+        // (decision 5006)
+        Tape.Outcome("its distance", () => PortAnswer(aPDone, aP));
         myNbComputations++;
         theOracle.Same(aNDone, aPDone, aWhat + " Perform");
         theOracle.Same(aN.IsDone(), aP.IsDone, aWhat + " IsDone");
@@ -346,16 +349,122 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
     {
         var anOracle = new Oracle(output, 31011);
         // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
-        // passed over to where the recording's item ends; the items after it are compared as before
-        Tape.KnownItem("pair 17", 6093, new Tape.TapePoint(6092, 27457, 3095896306, 3278, 1759), KnownCauses.DistancePairs);
-        Tape.KnownItem("pair 52", 20942, new Tape.TapePoint(20941, 83792, 224227053, 11322, 6807), KnownCauses.DistancePairs);
-        Tape.KnownItem("pair 117", 48535, new Tape.TapePoint(48544, 195324, 1772020502, 26063, 16273), KnownCauses.PointJustInside);
-        Tape.KnownItem("pair 159", 67501, new Tape.TapePoint(67500, 264936, 1272787347, 36314, 22610), KnownCauses.DistancePairs);
-        Tape.KnownItem("pair 291", 120930, new Tape.TapePoint(120929, 470559, 3817942847, 65159, 39180), KnownCauses.SearchCredit);
-        Tape.KnownItem("pair 332", 140651, new Tape.TapePoint(140660, 542150, 2797696787, 75792, 45114), KnownCauses.DistancePairs);
-        Tape.KnownItem("pair 431", 185156, new Tape.TapePoint(185155, 710072, 135515537, 99764, 57906), KnownCauses.DistancePairs);
-        Tape.KnownItem("pair 444", 190679, new Tape.TapePoint(190678, 730113, 646061523, 102748, 59238), KnownCauses.DistancePairs);
-        Tape.KnownItem("pair 455", 196235, new Tape.TapePoint(196234, 750507, 1291964327, 105802, 60581), KnownCauses.DistancePairs);
+        // passed over to where the recording's item ends; the items after it are compared as before. Each lists by hash
+        // its differences and its outcome (the port's results it notes, and where it diverges and stops), so that a
+        // changed result of the port's fails
+        Tape.KnownItem("pair 17", 6093, new Tape.TapePoint(6092, 27457, 3095896306, 3278, 1759), KnownCauses.DistancePairs,
+            // pair 17: the port's outcome, its distance: Perform True, IsDone True, InnerSolution False, Value
+            // 3.7172670670105963, 1 solutions; 1: (-3.041813606388269 -0.1451608262384796 6.206509572756982) IsInFace, (0
+            // 0.7151113699493516 4.250652681279766) IsInFace
+            "B4CE482ED6C8B869",
+            // pair 17: diverges at step 6093, native call BRepExtrema_DistShapeShape.Value() where the recording has take;
+            // the arguments' running check FDD7F8E7
+            "B42330AC103111E7",
+            // pair 17: replayed past its divergence to step 6092, then stops at native call
+            // BRepExtrema_DistShapeShape.Value(), past the end of the recording's item; the arguments' running check
+            // FDD7F8E7
+            "B014C3E56FAD2F04");
+        Tape.KnownItem("pair 52", 20942, new Tape.TapePoint(20941, 83792, 224227053, 11322, 6807), KnownCauses.DistancePairs,
+            // pair 52: the port's outcome, its distance: Perform True, IsDone True, InnerSolution False, Value
+            // 63.28047843262129, 1 solutions; 1: (-88.36778905905639 19.47164719962225 85.48460367232893) IsInFace,
+            // (-52.04737491504863 11.73849829382905 34.24550849032911) IsInFace
+            "E32EEA5ADE9029D6",
+            // pair 52: diverges at step 20942, native call BRepExtrema_DistShapeShape.Value() where the recording has
+            // take; the arguments' running check 54741E62
+            "FCA7AA76B7E1A578",
+            // pair 52: replayed past its divergence to step 20941, then stops at native call
+            // BRepExtrema_DistShapeShape.Value(), past the end of the recording's item; the arguments' running check
+            // 54741E62
+            "BA20630AFA6CFD7B");
+        Tape.KnownItem("pair 117", 48535, new Tape.TapePoint(48544, 195324, 1772020502, 26063, 16273), KnownCauses.PointJustInside,
+            // pair 117: the port's outcome, its distance: Perform True, IsDone True, InnerSolution True, Value 0, 1
+            // solutions; 1: (2.126731765223915 -3.2273855982843624 2.8481507729107998) IsVertex, (2.126731765223915
+            // -3.2273855982843624 2.8481507729107998) IsVertex
+            "04F5DD9DA6DC369B",
+            // pair 117: diverges at step 48535, native call TopTools_IndexedMapOfShape.FindIndex(TopoDS_Shape) with other
+            // arguments; the arguments' running check CADA4EFD
+            "B8E72E52047DF99B",
+            // pair 117: the port's outcome, its body then threw: TrueException: pair 117: extruded cylinder / meshed box
+            // (shape, point) (deflection 0.001, single-threaded) solution 1 SupportOnShape1 index in shape 1: native 3,
+            // port 0
+            "FF1EAA5C5C69E8A6",
+            // pair 117: replayed past its divergence to step 48536, where its body ends; the arguments' running check
+            // 6B5933C9
+            "1714AD4F6CEC7DFC");
+        Tape.KnownItem("pair 159", 67501, new Tape.TapePoint(67500, 264936, 1272787347, 36314, 22610), KnownCauses.DistancePairs,
+            // pair 159: the port's outcome, its distance: Perform True, IsDone True, InnerSolution False, Value
+            // 27.933992648717886, 1 solutions; 1: (-9.8367617124422 3.9255042633051263 -23.807476958504267) IsInFace,
+            // (2.0746503164769927 -4.493603196455954 0.015722624191155887) IsInFace
+            "CA18F4EADD71D162",
+            // pair 159: diverges at step 67501, native call BRepExtrema_DistShapeShape.Value() where the recording has
+            // take; the arguments' running check 419150A9
+            "50F184FC94916C38",
+            // pair 159: replayed past its divergence to step 67500, then stops at native call
+            // BRepExtrema_DistShapeShape.Value(), past the end of the recording's item; the arguments' running check
+            // 419150A9
+            "FD0D3CC8BBAA9F91");
+        Tape.KnownItem("pair 291", 120930, new Tape.TapePoint(120929, 470559, 3817942847, 65159, 39180), KnownCauses.SearchCredit,
+            // pair 291: the port's outcome, its distance: Perform True, IsDone True, InnerSolution False, Value
+            // 5.223681173251098, 1 solutions; 1: (-3.356903548371878 -4.112116291632942 -5.199004810934395) IsInFace,
+            // (-2.9076350323272973 -3.8768467097697297 0) IsInFace
+            "F984A1D41B7C01A5",
+            // pair 291: diverges at step 120930, native call BRepExtrema_DistShapeShape.Value() where the recording has
+            // take; the arguments' running check CA159A15
+            "CFE8097CFD426963",
+            // pair 291: replayed past its divergence to step 120929, then stops at native call
+            // BRepExtrema_DistShapeShape.Value(), past the end of the recording's item; the arguments' running check
+            // CA159A15
+            "8A32F0E754E99F31");
+        Tape.KnownItem("pair 332", 140651, new Tape.TapePoint(140660, 542150, 2797696787, 75792, 45114), KnownCauses.DistancePairs,
+            // pair 332: the port's outcome, its distance: Perform True, IsDone True, InnerSolution False, Value
+            // 40.22302023656081, 1 solutions; 1: (0 1.3120930735893048 16.762595771701353) IsOnEdge, (-18.37204286988496
+            // -0.6398252771808632 -18.966235898111417) IsInFace
+            "DE3A5827EF1D93C7",
+            // pair 332: diverges at step 140651, native call TopTools_IndexedMapOfShape.FindIndex(TopoDS_Shape) with other
+            // arguments; the arguments' running check C5A14885
+            "FD6AE22652A8E02C",
+            // pair 332: the port's outcome, its body then threw: TrueException: pair 332: box / B-spline face and edge
+            // (faces) (deflection 0.001, multi-threaded) solution 1 SupportOnShape1 index in shape 1: native 1, port 4
+            "3C426022CD37F91C",
+            // pair 332: replayed past its divergence to step 140652, where its body ends; the arguments' running check
+            // 2C110B5C
+            "94C6772B2B10D06D");
+        Tape.KnownItem("pair 431", 185156, new Tape.TapePoint(185155, 710072, 135515537, 99764, 57906), KnownCauses.DistancePairs,
+            // pair 431: the port's outcome, its distance: Perform True, IsDone True, InnerSolution False, Value
+            // 2.6487167872198647, 1 solutions; 1: (2.5669739496880597 3.0209756037908186 0.175856845842717) IsInFace,
+            // (2.5669739496880597 3.0209756037908186 -2.4728599413771475) IsInFace
+            "C046FA844741BAD8",
+            // pair 431: diverges at step 185156, native call BRepExtrema_DistShapeShape.Value() where the recording has
+            // take; the arguments' running check 66FC18DE
+            "64FA277283D3D844",
+            // pair 431: replayed past its divergence to step 185155, then stops at native call
+            // BRepExtrema_DistShapeShape.Value(), past the end of the recording's item; the arguments' running check
+            // 66FC18DE
+            "4F5434E729363B87");
+        Tape.KnownItem("pair 444", 190679, new Tape.TapePoint(190678, 730113, 646061523, 102748, 59238), KnownCauses.DistancePairs,
+            // pair 444: the port's outcome, its distance: Perform True, IsDone True, InnerSolution False, Value
+            // 167.16178612309935, 1 solutions; 1: (-5.78571215336499 -2.6111679728425274 2.9598146148399764) IsInFace,
+            // (-10.970040453419225 -136.67605829448303 -96.75372841211588) IsInFace
+            "ACFEAE3F7D32B1BE",
+            // pair 444: diverges at step 190679, native call BRepExtrema_DistShapeShape.Value() where the recording has
+            // take; the arguments' running check 28566C3C
+            "B62DC73171E5B8E8",
+            // pair 444: replayed past its divergence to step 190678, then stops at native call
+            // BRepExtrema_DistShapeShape.Value(), past the end of the recording's item; the arguments' running check
+            // 28566C3C
+            "095674E8914F4CCA");
+        Tape.KnownItem("pair 455", 196235, new Tape.TapePoint(196234, 750507, 1291964327, 105802, 60581), KnownCauses.DistancePairs,
+            // pair 455: the port's outcome, its distance: Perform True, IsDone True, InnerSolution False, Value
+            // 1.2007486048959732, 1 solutions; 1: (3.2525755968962153 -3.1277880143883756 4.71919074949223) IsInFace,
+            // (3.2525755968962153 -3.1277880143883756 5.9199393543882035) IsInFace
+            "12597492F5EE7839",
+            // pair 455: diverges at step 196235, native call BRepExtrema_DistShapeShape.Value() where the recording has
+            // take; the arguments' running check B271037A
+            "A61A8BF7DECD8B3A",
+            // pair 455: replayed past its divergence to step 196234, then stops at native call
+            // BRepExtrema_DistShapeShape.Value(), past the end of the recording's item; the arguments' running check
+            // B271037A
+            "12ABCAF8CD89562A");
         // Known differences from native's recording, each listed by its whole text, native's value and the port's (decision
         // 5006), grouped by the decision that made them, bisected on Windows x64
         anOracle.Known("decision 10601 (1f2cd1ea2): a point's distance to a face searched over the whole face, which finds a nearer point than native's sampled search",
@@ -570,6 +679,25 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
         }
 
         Summary(anOracle, "BRepExtrema_DistShapeShape on native shapes");
+    }
+
+    // The port's answer for a pair, every figure to the last digit: a known item's outcome (Tape.Outcome)
+    private static string PortAnswer(bool isPerformed, DistanceShapeShape theP)
+    {
+        var aText = new StringBuilder(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                                    $"Perform {isPerformed}, IsDone {theP.IsDone}, InnerSolution {theP.InnerSolution()}"));
+        if (!theP.IsDone)
+        {
+            return aText.ToString();
+        }
+        aText.Append(System.Globalization.CultureInfo.InvariantCulture, $", Value {theP.Value():R}, {theP.SolutionCount} solutions");
+        for (int i = 1; i <= theP.SolutionCount; i++)
+        {
+            Point3D a1 = theP.PointOnShape1(i), a2 = theP.PointOnShape2(i);
+            aText.Append(System.Globalization.CultureInfo.InvariantCulture,
+                         $"; {i}: ({a1.X:R} {a1.Y:R} {a1.Z:R}) {theP.SupportTypeShape1(i)}, ({a2.X:R} {a2.Y:R} {a2.Z:R}) {theP.SupportTypeShape2(i)}");
+        }
+        return aText.ToString();
     }
 
     /// <summary>

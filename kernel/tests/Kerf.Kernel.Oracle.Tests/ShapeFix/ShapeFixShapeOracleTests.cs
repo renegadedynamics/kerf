@@ -52,6 +52,8 @@ internal sealed class ShapeFixOracleRun(ITestOutputHelper output, string thePref
         Assert.True(BrepTools.Write(theShape, aFile, true, false, FormatVersion.FormatVersion_VERSION_3));
         string aText = File.ReadAllText(aFile);
         File.Delete(aFile);
+        // a known item's outcome pins every result of the port's written here (decision 5006)
+        Tape.Outcome("a shape's BRep text", () => Tape.Digest(aText));
         return aText;
     }
 

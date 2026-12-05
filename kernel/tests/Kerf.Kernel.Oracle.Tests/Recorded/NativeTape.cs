@@ -132,13 +132,20 @@ public static partial class Tape
     /// <summary>
     /// One item of a test's loop of independent items (a pair of shapes, a face, a case): its body runs and compares as
     /// before, unless the item is listed as known to diverge (<see cref="KnownItem"/>). A known item runs up to its listed
-    /// divergence, which must come at the call listed; its remaining recorded steps are passed over to the point the
-    /// recording's item ended (<see cref="TapePoint"/>), and the items after it are compared as before (decision 5006).
-    /// <paramref name="theDraws"/> is the random generator the items draw from, set where the recording's was after the
-    /// item. <paramref name="theDifferences"/> gives the lists the test collects its differences from native in: those a
-    /// known item adds are its own, taken out and checked against those listed with it, exactly (by hash, as
-    /// <see cref="KnownDifferences"/> lists them). With <c>KERF_TAPE_POINTS</c> naming a file, every item's end point is
-    /// written there as well, to list a known item from a build whose replay still matches the recording.
+    /// divergence, which must come at the call listed. Past it, the item's body goes on against the recording's item by
+    /// member alone: each call recorded there under the member called gives native's recorded results, whatever its
+    /// arguments, so the body reaches its own comparisons of the port's results; it stops at the first step that isn't
+    /// the one recorded, or at the end of the recording's item. Its remaining recorded steps are then passed over to the
+    /// point the recording's item ended (<see cref="TapePoint"/>), and the items after it are compared as before
+    /// (decision 5006). <paramref name="theDraws"/> is the random generator the items draw from, set where the
+    /// recording's was after the item. <paramref name="theDifferences"/> gives the lists the test collects its
+    /// differences from native in: those a known item adds are its own, taken out and checked against those listed with
+    /// it, exactly (by hash, as <see cref="KnownDifferences"/> lists them), together with the item's outcome: where it
+    /// diverged and where it stopped, each with the whole running check of the port's arguments to native there, what its
+    /// body threw past the divergence, and every result of the port's that the test noted (<see cref="Outcome"/>). So a
+    /// known item pins the port's own results, not only where it diverges: a changed result fails as an outcome not
+    /// listed. With <c>KERF_TAPE_POINTS</c> naming a file, every item's end point is written there as well, to list a
+    /// known item from a build whose replay still matches the recording.
     /// </summary>
     public static void Item(string theItem, Action theBody, IDraws? theDraws = null, Func<IEnumerable<List<string>>>? theDifferences = null)
     {
@@ -161,13 +168,19 @@ public static partial class Tape
         catch (Exception e) when (IsKnownDivergence(e))
         {
         }
-        if (aSession.EndKnownItem(aKnown!) is not { } aDiverged)
+        catch (Exception e) when (aSession.IsPastDivergence)
+        {
+            // native's recorded answers to other questions can lead the test's own code astray: what it then threw is
+            // part of the item's outcome, pinned with it
+            aSession.Note("its body then threw", $"{e.GetType().Name}: {e.Message.Split('\n')[0].TrimEnd('\r')}", false);
+        }
+        if (aSession.EndKnownItem(aKnown!) is not ({ } aDiverged, { } anOutcome, bool isPinned))
         {
             return; // KERF_TAPE_DISCOVER: as recorded
         }
         theDraws?.DrawTo(aDiverged.End.Draws);
 
-        // the item's own differences, made before it diverged
+        // the item's own differences, made before it diverged and past it, and its outcome
         var aMet = new List<string>();
         foreach (List<string> aList in theDifferences?.Invoke() ?? [])
         {
@@ -175,15 +188,47 @@ public static partial class Tape
             aMet.AddRange(aList.Skip(aFrom));
             aList.RemoveRange(aFrom, aList.Count - aFrom);
         }
-        if (aDiverged.Reason == Discovered)
+        aMet.AddRange(anOutcome);
+        if (aDiverged.Reason == Discovered || s_relist)
         {
             aSession.WriteDiscovered(aDiverged, aMet);
             return;
         }
+        if (!isPinned)
+        {
+            throw new InvalidOperationException(
+                $"{aSession.File}.{aSession.Key}: the known item {theItem} pins none of the port's results: past its divergence its body "
+                + "neither reached its end nor noted a result of the port's (Tape.Outcome), so a changed result would pass unseen (decision 5006)");
+        }
         KnownDifferences.Check(null, aMet, aDiverged.Differences.ToDictionary(h => h, _ => aDiverged.Reason, StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// Notes a result of the port's, <paramref name="theText"/> (made only when needed), as part of the running known
+    /// item's outcome (<see cref="Item"/>), hashed with its differences, so that the item pins it. Outside a known item
+    /// it does nothing. The helpers that turn the port's results into text call it, so every replay's known items pin
+    /// the port's results without code of their own.
+    /// </summary>
+    public static void Outcome(string theWhat, Func<string> theText)
+    {
+        if (s_holder.Value?.Value is { IsInKnownItem: true } aSession)
+        {
+            aSession.Note(theWhat, theText(), true);
+        }
+    }
+
+    /// <summary>A text as an outcome: its lines and the first 16 hex digits of SHA-256 of it, line ends as LF.</summary>
+    public static string Digest(string theText)
+    {
+        string aText = theText.Replace("\r\n", "\n", StringComparison.Ordinal);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{aText.Count(c => c == '\n')} lines, SHA-256 {KnownDifferences.Hash(aText)}");
+    }
+
     private const string Discovered = "discovered (KERF_TAPE_DISCOVER)";
+
+    // KERF_TAPE_RELIST=1, with KERF_TAPE_COVERAGE: every known item's differences and outcome are written out as
+    // KERF_TAPE_DISCOVER writes a discovered item's, to list them again
+    private static readonly bool s_relist = Environment.GetEnvironmentVariable("KERF_TAPE_RELIST") == "1";
 
     /// <summary>
     /// Lists an item of the running test (<see cref="Item"/>) known to diverge from the recording for the recorded reason
@@ -401,6 +446,9 @@ public static partial class Tape
         // the calls and values passed over, not compared (SkipRecorded, known items, the test's known divergence)
         private int myPassedOver;
 
+        // the calls and values a known item replayed past its divergence by member alone (Item), its outcome hashed
+        private int myReplayedPast;
+
         /// <summary>
         /// Plan 3.2's second level (Kerf unit 10H3): the calls are checked to be the ones recorded, not that their
         /// arguments are the same; the reason is written in the test and in a decision.
@@ -412,12 +460,20 @@ public static partial class Tape
         {
             lock (myLock)
             {
-                ThrowIfDiverged("a budgeted loop's item");
+                ThrowIfStopped("a budgeted loop's item");
                 TapeReader.Mark aMark = Reader.Here;
+                if (IsPastDivergence && AtItemEnd(aMark))
+                {
+                    Stop(aMark, false, "a budgeted loop's item past the end of the recording's item");
+                }
                 string? aStep = Reader.String();
                 if (aStep != "take" && Expected(myCalls + 1))
                 {
-                    Diverge(aMark, false, $"{File}.{Key}: a budgeted loop's item where native call {myCalls + 1} was recorded, as known: {myDivergence}");
+                    BeginPast(myCalls + 1, $"a budgeted loop's item where the recording has {aStep}");
+                }
+                if (aStep != "take" && IsPastDivergence)
+                {
+                    Stop(aMark, false, $"a budgeted loop's item where the recording has {aStep}");
                 }
                 if (aStep != "take")
                 {
@@ -447,14 +503,69 @@ public static partial class Tape
             }
         }
 
-        // The divergence expected next, a known item's (KnownItem), and whether it came
+        // The divergence expected next, a known item's (KnownItem), the known item running, the step it diverged at (0
+        // before), whether its replay by member alone past that has stopped, and its outcome (Item)
         private int myDivergesAt;
         private string? myDivergence;
-        private bool myDiverged;
         private bool myDiscovering;
+        private KnownItemOf? myItem;
+        private int myDivergedAt;
+        private bool myStopped;
+        private readonly List<string> myOutcome = [];
+        private int myResultsNoted;
+        private bool myThrew;
 
         // Whether a step that isn't the one recorded, at call theCall, is the divergence expected
-        private bool Expected(int theCall) => theCall == myDivergesAt || myDiscovering;
+        private bool Expected(int theCall) => myItem is not null && myDivergedAt == 0 && (theCall == myDivergesAt || myDiscovering);
+
+        /// <summary>Whether a known item is running (<see cref="Tape.Outcome"/>).</summary>
+        public bool IsInKnownItem => myItem is not null;
+
+        /// <summary>Whether the known item running has diverged (<see cref="Tape.Item"/>).</summary>
+        public bool IsPastDivergence => myItem is not null && myDivergedAt > 0;
+
+        /// <summary>
+        /// Adds a line to the running known item's outcome: a result of the port's (<paramref name="isResult"/>), or what
+        /// its body threw.
+        /// </summary>
+        public void Note(string theWhat, string theText, bool isResult)
+        {
+            lock (myLock)
+            {
+                myOutcome.Add($"{myItem?.Item}: the port's outcome, {theWhat}: {theText}");
+                myResultsNoted += isResult ? 1 : 0;
+                myThrew |= !isResult;
+            }
+        }
+
+        // Whether the step at theStep is past the end of the running known item's recording
+        private bool AtItemEnd(TapeReader.Mark theStep) => Reader.AtEnd || theStep.Position >= myItem!.End.Position;
+
+        // The known item's divergence, at step theStep: noted with the whole running check of the port's arguments, which
+        // covers every argument given to native up to it (each step records one byte of it only)
+        private void BeginPast(int theStep, string theWhat)
+        {
+            myDivergedAt = theStep;
+            myOutcome.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                        $"{myItem!.Item}: diverges at step {theStep}, {theWhat}; the arguments' running check {myRunning:X8}"));
+        }
+
+        // Where the replay past the divergence stops: the reader goes back to the step's start, uncounted, for the known
+        // item's end to pass over; noted with the running check there, which covers every argument given to native past
+        // the divergence
+        [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+        private void Stop(TapeReader.Mark theStep, bool isCounted, string theWhat)
+        {
+            Reader.Back(theStep);
+            if (isCounted)
+            {
+                myCalls--;
+            }
+            myStopped = true;
+            myOutcome.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                        $"{myItem!.Item}: replayed past its divergence to step {myCalls}, then stops at {theWhat}; the arguments' running check {myRunning:X8}"));
+            throw new KnownDivergenceException($"{File}.{Key}: the known item {myItem.Item} stops at {theWhat}, past its divergence at step {myDivergedAt} ({myDivergence})");
+        }
 
         // the test's known items, by name, and those met
         private readonly Dictionary<string, KnownItemOf> myKnownItems = new(StringComparer.Ordinal);
@@ -483,24 +594,33 @@ public static partial class Tape
                     }
                     theKnown = new KnownItemOf(theItem, 0, anEnd, Discovered, []);
                     myDiscovering = true;
-                    myDiverged = false;
-                    return true;
+                    myDivergence = null;
                 }
-                if (myCalls >= theKnown.DivergesAt)
+                else if (myCalls >= theKnown.DivergesAt)
                 {
                     throw new InvalidOperationException($"{File}.{Key}: the known item {theItem} starts after call {myCalls}, "
                                                         + $"past its divergence at {theKnown.DivergesAt}");
                 }
-                myDivergesAt = theKnown.DivergesAt;
-                myDivergence = theKnown.Reason;
-                myDiverged = false;
+                else
+                {
+                    myDivergesAt = theKnown.DivergesAt;
+                    myDivergence = theKnown.Reason;
+                }
+                myItem = theKnown;
+                myDivergedAt = 0;
+                myStopped = false;
+                myOutcome.Clear();
+                myResultsNoted = 0;
+                myThrew = false;
                 return true;
             }
         }
 
         // After a known item's body: it must have diverged where listed (or ended there short of the recording's item);
-        // the recording's item is then passed over to its end, where the replay takes up again
-        public KnownItemOf? EndKnownItem(KnownItemOf theKnown)
+        // the recording's item is then passed over to its end, where the replay takes up again. Returns the item, with
+        // the step it diverged at, its outcome, and whether that pins the port's results: some noted, or its body's own
+        // comparisons all made past its divergence
+        public (KnownItemOf Item, List<string> Outcome, bool IsPinned)? EndKnownItem(KnownItemOf theKnown)
         {
             lock (myLock)
             {
@@ -508,14 +628,15 @@ public static partial class Tape
                 if (myDiscovering)
                 {
                     myDiscovering = false;
-                    if (!myDiverged && Reader.Here.Position == anEnd.Position)
+                    if (myDivergedAt == 0 && Reader.Here.Position == anEnd.Position)
                     {
+                        myItem = null;
+                        myOutcome.Clear();
                         return null; // as recorded
                     }
-                    theKnown = theKnown with { DivergesAt = myCalls + 1 };
-                    myDiverged = true;
+                    theKnown = theKnown with { DivergesAt = myDivergedAt > 0 ? myDivergedAt : myCalls + 1 };
                 }
-                if (!myDiverged)
+                if (myDivergedAt == 0)
                 {
                     bool isShort = myCalls + 1 == theKnown.DivergesAt && Reader.Here.Position < anEnd.Position;
                     if (!isShort)
@@ -524,6 +645,13 @@ public static partial class Tape
                             $"{File}.{Key}: the known item {theKnown.Item} was to diverge at native call {theKnown.DivergesAt} ({theKnown.Reason}), "
                             + $"and ended at call {myCalls} {(myCalls == anEnd.Calls && myRunning == anEnd.Running ? "as recorded: the difference has gone, so the known item should too" : "otherwise")}");
                     }
+                    myOutcome.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                                $"{theKnown.Item}: ends short of the recording's item, after step {myCalls}; the arguments' running check {myRunning:X8}"));
+                }
+                else if (!myStopped)
+                {
+                    myOutcome.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                                $"{theKnown.Item}: replayed past its divergence to step {myCalls}, where its body ends; the arguments' running check {myRunning:X8}"));
                 }
                 TapeReader aReader = Reader;
                 while (aReader.Here.Position < anEnd.Position)
@@ -535,13 +663,18 @@ public static partial class Tape
                     throw new InvalidOperationException($"{File}.{Key}: the known item {theKnown.Item} ends at call {anEnd.Calls}, byte "
                                                         + $"{anEnd.Position}; passing over its steps came to call {myCalls}, byte {aReader.Here.Position}");
                 }
+                bool isPinned = myResultsNoted > 0 || (myDivergedAt > 0 && !myStopped && !myThrew);
                 myRunning = anEnd.Running;
                 myIds = anEnd.Ids;
-                myDiverged = false;
+                myItem = null;
+                myDivergedAt = 0;
+                myStopped = false;
                 myDivergesAt = 0;
                 myDivergence = null;
                 myKnownItemsMet.Add(theKnown.Item);
-                return theKnown;
+                List<string> anOutcome = [.. myOutcome];
+                myOutcome.Clear();
+                return (theKnown, anOutcome, isPinned);
             }
         }
 
@@ -576,24 +709,11 @@ public static partial class Tape
             }
         }
 
-        // The divergence expected: the reader goes back to the step's start, uncounted, for the known item's end to pass over
-        [System.Diagnostics.CodeAnalysis.DoesNotReturn]
-        private void Diverge(TapeReader.Mark theStep, bool isCounted, string theMessage)
+        private void ThrowIfStopped(string theWhat)
         {
-            Reader.Back(theStep);
-            if (isCounted)
+            if (myStopped)
             {
-                myCalls--;
-            }
-            myDiverged = true;
-            throw new KnownDivergenceException(theMessage);
-        }
-
-        private void ThrowIfDiverged(string theWhat)
-        {
-            if (myDiverged)
-            {
-                throw new KnownDivergenceException($"{File}.{Key}: {theWhat} after the known divergence at native call {myDivergesAt}");
+                throw new KnownDivergenceException($"{File}.{Key}: {theWhat} after the known item {myItem?.Item} stopped past its divergence at step {myDivergedAt}");
             }
         }
 
@@ -611,9 +731,10 @@ public static partial class Tape
                 int aTotal = myCalls;
                 myReader.Back(aHere);
                 (myCalls, myPassedOver, myIds) = (aRead, aPassed, anIds);
-                int aCompared = aRead - aPassed;
+                int aCompared = aRead - aPassed - myReplayedPast;
                 AppendLine(s_coverage, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                                                      $"{File}.{Key}\tcompared {aCompared} of {aTotal} recorded calls and values ({100.0 * aCompared / Math.Max(1, aTotal):F1}%), "
+                                                     + $"{myReplayedPast} replayed past a known divergence by member alone, {aPassed} passed over, "
                                                      + $"{myKnownItemsMet.Count} known items"));
             }
             if (theCheck)
@@ -699,7 +820,7 @@ public static partial class Tape
         {
             lock (myLock)
             {
-                ThrowIfDiverged($"native call {theSignature}");
+                ThrowIfStopped($"native call {theSignature}");
                 myCalls++;
                 // a running hash of every call's arguments, of which each step keeps a byte: a difference in arguments
                 // shows at once, or a few calls later
@@ -715,11 +836,16 @@ public static partial class Tape
         private object?[] Replay(string theSignature, object?[] theArgs, byte theCheck)
         {
             TapeReader aReader = Reader;
+            if (IsPastDivergence && AtItemEnd(aReader.Here))
+            {
+                Stop(aReader.Here, true, $"native call {theSignature}, past the end of the recording's item");
+            }
             if (aReader.AtEnd)
             {
                 if (Expected(myCalls))
                 {
-                    Diverge(aReader.Here, true, $"{File}.{Key}: native call {myCalls} past the recording's end, as known: {myDivergence}");
+                    BeginPast(myCalls, $"native call {theSignature}, past the recording's end");
+                    Stop(aReader.Here, true, $"native call {theSignature}, past the recording's end");
                 }
                 throw new InvalidOperationException($"{File}.{Key}: native call {myCalls} ({theSignature}) wasn't recorded: the test makes more calls than it did");
             }
@@ -727,11 +853,25 @@ public static partial class Tape
             string aRecorded = aReader.String()!;
             byte aHeader = aRecorded == "take" ? (byte)0 : aReader.Byte();
             byte aCheck = aRecorded == "take" ? (byte)0 : aReader.Byte();
-            if ((aRecorded != theSignature || (aCheck != theCheck && OtherArgumentsReason is null)) && Expected(myCalls))
+            bool isOther = aRecorded != theSignature || (aCheck != theCheck && OtherArgumentsReason is null);
+            if (isOther && Expected(myCalls))
             {
-                Diverge(aStep, true, $"{File}.{Key}: native call {myCalls} diverges as known: {myDivergence}");
+                BeginPast(myCalls, aRecorded == theSignature ? $"native call {theSignature} with other arguments" : $"native call {theSignature} where the recording has {aRecorded}");
+                if (AtItemEnd(aStep))
+                {
+                    Stop(aStep, true, $"native call {theSignature}, past the end of the recording's item");
+                }
             }
-            if (aRecorded != theSignature || (aCheck != theCheck && OtherArgumentsReason is null))
+            if (IsPastDivergence)
+            {
+                // past a known item's divergence: native's recorded results for the call recorded under this member
+                if (aRecorded != theSignature)
+                {
+                    Stop(aStep, true, $"native call {theSignature} where the recording has {aRecorded}");
+                }
+                myReplayedPast++;
+            }
+            else if (isOther)
             {
                 throw new InvalidOperationException(
                     $"{File}.{Key}: native call {myCalls} is {theSignature}{(aRecorded == theSignature ? " with other arguments (here or a few calls before)" : "")}; "
@@ -765,17 +905,29 @@ public static partial class Tape
         {
             lock (myLock)
             {
-                ThrowIfDiverged($"the value {theWhat}");
+                ThrowIfStopped($"the value {theWhat}");
                 myCalls++;
                 TapeReader.Mark aStep = Reader.Here;
+                if (IsPastDivergence && AtItemEnd(aStep))
+                {
+                    Stop(aStep, true, $"the value {theWhat}, past the end of the recording's item");
+                }
                 string? aRecorded = Reader.AtEnd ? null : Reader.String();
                 if (aRecorded != "value " + theWhat && Expected(myCalls))
                 {
-                    Diverge(aStep, true, $"{File}.{Key}: step {myCalls}, the value {theWhat}, diverges as known: {myDivergence}");
+                    BeginPast(myCalls, $"the value {theWhat} where the recording has {aRecorded}");
+                }
+                if (aRecorded != "value " + theWhat && IsPastDivergence)
+                {
+                    Stop(aStep, true, $"the value {theWhat} where the recording has {aRecorded}");
                 }
                 if (aRecorded != "value " + theWhat)
                 {
                     throw new InvalidOperationException($"{File}.{Key}: step {myCalls} is the value {theWhat}; the recording has {aRecorded} here");
+                }
+                if (IsPastDivergence)
+                {
+                    myReplayedPast++;
                 }
                 string? anEnd = Reader.String();
                 if (anEnd != "value end " + theWhat)
