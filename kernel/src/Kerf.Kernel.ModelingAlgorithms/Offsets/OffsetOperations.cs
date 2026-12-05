@@ -484,7 +484,7 @@ public static class OffsetOperations
     {
         Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
         {
-            if (OffsetLimits.PointUnread(s, thickness, options.Join, [], "The thickened solid") is { } unread)
+            if (OffsetLimits.PointUnread(s, thickness, [], "The thickened solid") is { } unread)
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
             }
@@ -618,7 +618,7 @@ public static class OffsetOperations
                                                     CancellationToken cancellationToken) =>
         EngineOperation.Run<Shape>(range =>
         {
-            if (OffsetLimits.PointUnread(s, distance, options.Join, [], "The offset") is { } unread)
+            if (OffsetLimits.PointUnread(s, distance, [], "The offset") is { } unread)
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
             }
@@ -635,7 +635,7 @@ public static class OffsetOperations
         EngineOperation.Run<T>(range =>
         {
             // The openings aren't offset, so their way at a point doesn't matter
-            if (OffsetLimits.PointUnread(s, thickness, options.Join, [.. faces.Select(static f => (Face)f)], what) is { } unread)
+            if (OffsetLimits.PointUnread(s, thickness, [.. faces.Select(static f => (Face)f)], what) is { } unread)
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
             }

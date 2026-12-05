@@ -1093,7 +1093,7 @@ internal sealed class Offset
     /// as Init turns it, is read from its geometry; any other surface's at the point itself, from its derivatives there, and
     /// <see cref="PointWay.Unread"/> where that has no single answer (<see cref="AtPole"/>).
     /// </summary>
-    internal static PointWay WayAtItsPoint(in Face face, double offset, JoinKind join = JoinKind.Intersection)
+    internal static PointWay WayAtItsPoint(in Face face, double offset)
     {
         if (offset == 0.0)
         {
@@ -1125,7 +1125,7 @@ internal sealed class Offset
                 return myOffset > 0.0 ? PointWay.Away : PointWay.Towards;
             }
             default:
-                return AtPoles(face, s, myOffset, join);
+                return AtPoles(face, s, myOffset);
         }
     }
 
@@ -1142,7 +1142,7 @@ internal sealed class Offset
 
     // The way at each pole of the face: a degenerate edge whose ends are one point of the surface, as Init takes them. Init takes
     // one way for the whole face, so two poles read different ways are unread
-    private static PointWay AtPoles(in Face face, Surface s, double offset, JoinKind join)
+    private static PointWay AtPoles(in Face face, Surface s, double offset)
     {
         BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
         if (!(double.IsFinite(u1) && double.IsFinite(u2) && double.IsFinite(v1) && double.IsFinite(v2)))
@@ -1165,8 +1165,8 @@ internal sealed class Offset
             }
             // A degenerate edge at constant u runs round in v
             PointWay pole = Math.Abs(p.X - q.X) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
-                ? AtPole(s, inU: true, p.X, u1, u2, v1, v2, offset, tolerance, join)
-                : AtPole(s, inU: false, p.Y, v1, v2, u1, u2, offset, tolerance, join);
+                ? AtPole(s, inU: true, p.X, u1, u2, v1, v2, offset, tolerance)
+                : AtPole(s, inU: false, p.Y, v1, v2, u1, u2, offset, tolerance);
             if (pole == PointWay.Unread || (pole != PointWay.None && way != PointWay.None && pole != way))
             {
                 return PointWay.Unread;
@@ -1201,14 +1201,11 @@ internal sealed class Offset
     //   against its own place across it (r.n, both across the axis) keeps the pole's sign. Init's trim or extension at the pole
     //   follows the face's tangent there, and is wrong where the face turns over within that reach. The points are taken
     //   evenly over the reach and halving the way to the pole until within ten times the confusion tolerance of it (closer,
-    //   the face isn't told from its point), or to a part in 1e12 of the face's range. That is where Init cuts the offset at
-    //   the axis (towards it) or extends it to the axis (away from it, mitred); away from it with round joins Init leaves the
-    //   pole as it is, so a turn further out changes nothing the reading decides, and isn't looked for (the volcano and a
-    //   crater whose rim is 0.09 from its apex, turned inside out and offset 0.3 round, exact on the base, stay exact).
+    //   the face isn't told from its point), or to a part in 1e12 of the face's range.
     // A pole where the normal hardly turns (a sphere's, a dome's: its offset's pole is a circle within the face's tolerance) is
     // no point the offset turns at: None, as the way there makes no difference.
     private static PointWay AtPole(Surface s, bool inU, double at, double first, double last, double from, double to,
-                                   double offset, double tolerance, JoinKind join)
+                                   double offset, double tolerance)
     {
         double into = Math.Abs(at - first) <= Math.Abs(at - last) ? 1.0 : -1.0;
         double across = Math.Abs(last - first);
@@ -1274,11 +1271,6 @@ internal sealed class Offset
             sign = Math.Sign(c);
         }
 
-        PointWay way = sign * offset > 0 ? PointWay.Away : PointWay.Towards;
-        if (way == PointWay.Away && join == Arc)
-        {
-            return way;
-        }
         double reach = 2 * Math.Abs(offset) * (1 + widest / steepest);
         double near = 10 * global::Kerf.Engine.Foundation.Precision.Confusion();
         for (int i = 0; i < RoundThePole; i++)
@@ -1310,7 +1302,7 @@ internal sealed class Offset
                 }
             }
         }
-        return way;
+        return sign * offset > 0 ? PointWay.Away : PointWay.Towards;
 
         Vector3D? Place(double w, double h)
         {

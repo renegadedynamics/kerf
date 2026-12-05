@@ -493,11 +493,11 @@ internal static class OffsetLimits
     /// (<c>Offset.WayAtItsPoint</c>, decision 6805): <c>offset.cone-apex</c>, naming the face and saying where the point is;
     /// null where there's none. OCCT's offset would take a way there by the sign of the distance, which can be silently wrong.
     /// </summary>
-    internal static Diagnostic? PointUnread(Shape shape, double distance, JoinKind join, IReadOnlyCollection<Face> openings, string what)
+    internal static Diagnostic? PointUnread(Shape shape, double distance, IReadOnlyCollection<Face> openings, string what)
     {
         foreach (Face face in shape.AllFaces())
         {
-            if (openings.Any(o => o.IsSame(face)) || global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance, join) != global::Kerf.Engine.Offsets.PointWay.Unread)
+            if (openings.Any(o => o.IsSame(face)) || global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance) != global::Kerf.Engine.Offsets.PointWay.Unread)
             {
                 continue;
             }

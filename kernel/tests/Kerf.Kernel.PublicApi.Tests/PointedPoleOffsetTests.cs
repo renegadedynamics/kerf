@@ -120,11 +120,11 @@ public class PointedPoleOffsetTests
     [Fact]
     public void A_crater_whose_rim_is_within_the_offsets_reach_of_its_apex_is_refused_naming_it()
     {
-        // The rim 0.09 from the apex: the reading at the apex holds only within it, and Init's cut at the axis, or its extension
-        // to the axis mitred, follows the apex's tangent, so the offset is refused, naming the face and where its point is
+        // The rim 0.09 from the apex: the reading at the apex holds only within it, and Init's cut at the axis follows the apex's
+        // tangent, so the offset is refused, naming the face and where its point is
         Shape crater = Revolved(0.6, 10.6);
         Face pointed = crater.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerated));
-        foreach (var made in new[] { crater.Offset(0.3, Round), crater.Offset(-0.3, Mitred), crater.Reversed().Offset(0.3, Mitred) })
+        foreach (var made in new[] { crater.Offset(0.3, Round), crater.Offset(-0.3, Mitred), crater.Reversed().Offset(0.3, Round) })
         {
             Assert.False(made.IsSuccess);
             Assert.Equal(OffsetOperations.ConeApex, made.Error!.Code);
@@ -134,11 +134,6 @@ public class PointedPoleOffsetTests
         var thick = crater.AllShells()[0].Thicken(0.3, Round);
         Assert.Equal(OffsetOperations.ConeApex, thick.Error?.Code);
         Assert.StartsWith("The thickened solid couldn't be built", thick.Error!.Message);
-        // Eroded with round joins, away from its axis at the apex: Init leaves the pole as it is, which the turn further out
-        // doesn't touch, and the base built it exactly; so does this
-        var eroded = crater.Reversed().Offset(0.3, Round);
-        Assert.True(eroded.IsSuccess, $"{eroded.Error?.Code} {eroded.Error?.Message}");
-        Assert.Equal(-932.9639707893, eroded.Value.Shape.IntegrateVolume(), 1e-7 * 932);
     }
 
     [Fact]

@@ -1139,7 +1139,7 @@ internal sealed partial class MakeOffset
             }
             Face f = ShapeCasts.Face(itLF.Value());
             curOffset = _faceOffset.ContainsKey(f) ? _faceOffset.GetValue(f) : _offset;
-            PointWay way = Offset.WayAtItsPoint(f, curOffset, _join);
+            PointWay way = Offset.WayAtItsPoint(f, curOffset);
             if (way == PointWay.Unread)
             {
                 _error = global::Kerf.Engine.Offsets.Error.BadNormalsOnGeometry;
