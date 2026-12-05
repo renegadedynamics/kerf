@@ -24,10 +24,22 @@
   rim reaches the axis (its radius over the cosine of the half-angle) it is refused with `offset.too-large`, saying the
   most that fits and carrying it as a `DiagnosticValue.Bound`; where the halves fail, with `offset.cone-apex`, naming
   the face, with no size. **What a caller does:** nothing; a caller that relied on the refusal gets the solid.
-- **Fixed: a cone's side whose normal points towards its axis, thickened with round joins** (reversed, or mirrored by
-  its geometry and the other way round) gave the mitred solid away from the axis (1671.28 for 1665.55, nothing said)
-  and failed towards it (decision 6804). It is thickened as the face turned round, the same solid. **What a caller
-  does:** nothing.
+- **Fixed: a face whose normal points towards the axis of a cone it comes to was offset the wrong way at the apex**
+  (decision 6805). OCCT's offset took a positive offset as away from every cone's axis, whatever the face's normal, so
+  a shell or solid turned round or mirrored, a solid with a drill-pointed hole, or a solid turned inside out, offset or
+  thickened with round joins, came out the mitred solid or otherwise wrong, nothing said: `Solid.Cone(10, 0, 20)`'s
+  closed shell turned round and thickened by −2, 2579.50 for 2573.77; two half-cone faces sewn into a shell and
+  thickened by 2, 1671.28 for 1665.55; a cylinder with a drill-pointed hole offset by 0.3, 3480.52174 for 3480.52241.
+  Each face is now offset the way its own normal points, in any shell or solid: a shape turned round gives the same
+  solid as the shape thickened the other way, and a pointed hole shrunk with round joins gets its spherical tip. Where
+  such an offset can't be built (a pointed hole grown, or offset with mitred joins, where the hole's cone was made tip
+  down; a cone made as a surface of revolution, towards its axis) it fails, as before or where it was wrong. **What a
+  caller does:** nothing; results that were wrong are right or fail.
+- **Fixed: the history of `Offset`, and of `ThickSolid` with no openings, of a shape placed by a reflection named faces
+  that weren't in the result** (decision 6803): every face was recorded as modified into its mirror copy. It now answers
+  as the mirror image's history does. **What a caller does:** nothing.
+- **Fixed: a pointed cone's side thickened towards its axis by exactly the most that fits failed** (decision 6804),
+  with `offset.cone-apex`, where a billionth either side built: within the face's tolerance of the limit it builds.
 - **Fixed: an offset of a solid with a cone's apex could be a valid solid whose faces cross** (decision 6803). A rounded
   taper (Kerf.Modeling's) offset whole with mitred joins came out 0.4% too big, its offset cones running on past the
   floor, and every check passed it; its shell thickened by 0.3 came out 148.82 for 145.95. `Offset`, `ThickSolid`,

@@ -12,3 +12,7 @@
   rounded, offset by 0.3), with nothing said. The kernel now checks such a result for crossing faces, so `Offset` fails with
   `modeling.offset-failed`, saying the solid has rounded corners the kernel's offset can't move. **What a caller does:**
   offset a taper with sharp corners, or shell it with a cap open, which is built exactly.
+- **Fixed: an offset of a part with a drill-pointed hole, or of a shell turned round, came out wrong at a cone's apex**
+  (kernel decision 6805): the kernel's offset took every cone's face as offset away from its axis, whatever the face's
+  normal. Each face is now offset the way its normal points; where that can't be built (a pointed hole grown) the
+  offset fails rather than giving the wrong solid. **What a caller does:** nothing.
