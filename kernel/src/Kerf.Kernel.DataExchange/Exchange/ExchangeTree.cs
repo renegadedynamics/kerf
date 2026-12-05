@@ -265,11 +265,16 @@ internal static class ExchangeTree
     /// whose nodes name instances); coloured by the instance's surface, generic or curve colour, else the product's.
     /// With <paramref name="meshes"/>, parts are meshes (the mesh formats), each its faces' triangles in one
     /// <see cref="TriangleMesh"/>; a triangle with two corners at one node is left out, and said in
-    /// <paramref name="warnings"/> (<c>exchange.triangles-dropped</c>, decision 4803).
+    /// <paramref name="warnings"/> (<c>exchange.triangles-dropped</c>, decision 4803). With <paramref name="share"/>, an
+    /// instance placed in several assemblies gives one node, held by each (decision 7004): the model is the same in value,
+    /// built once an instance rather than once a place.
     /// </summary>
-    public static ModelNode? FromTree(Tree tree, bool productNames, bool meshes, List<Diagnostic>? warnings = null)
+    /// <exception cref="InvalidDataException">The tree's assemblies are nested more than <see cref="ModelNode.MaxNesting"/> deep.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static ModelNode? FromTree(Tree tree, bool productNames, bool meshes, List<Diagnostic>? warnings = null, bool share = false)
     {
-        List<ModelNode> roots = [.. tree.Roots.Select(r => FromInstance(r, productNames, meshes, 0, warnings))];
+        Dictionary<Instance, ModelNode>? built = share ? new(ReferenceEqualityComparer.Instance) : null;
+        List<ModelNode> roots = [.. tree.Roots.Select(r => FromInstance(r, productNames, meshes, 0, warnings, built))];
         return roots.Count switch
         {
             0 => null,
@@ -278,13 +283,99 @@ internal static class ExchangeTree
         };
     }
 
-    private static ModelNode FromInstance(Instance instance, bool productNames, bool meshes, int depth, List<Diagnostic>? warnings)
+    /// <summary>
+    /// The nodes <see cref="FromTree"/> makes of <paramref name="tree"/>, each shared product counted at every place it is
+    /// placed (as a walk of the model meets them), saturating at <see cref="long.MaxValue"/>; and how deep it nests its
+    /// assemblies (a part at the root is 0). The same walk as <see cref="FromTree"/>'s over the same tree, memoised by
+    /// product, so linear in the products and their components (Swarf's request 70, decision 7004).
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static (long Nodes, int Nesting) Measure(Tree tree)
+    {
+        var known = new Dictionary<DocumentProduct, (long Nodes, int Height)>(ReferenceEqualityComparer.Instance);
+        long nodes = tree.Roots.Length > 1 ? 1 : 0;
+        int nesting = 0;
+        foreach (Instance root in tree.Roots)
+        {
+            (long rootNodes, int height) = Measure(root.Product, known);
+            nodes = Add(nodes, rootNodes);
+            nesting = Math.Max(nesting, height);
+        }
+
+        return (nodes, nesting);
+
+        static long Add(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;
+
+        // Children before their parent, without recursion: FromInstance recurses only after this has bounded the nesting
+        static (long Nodes, int Height) Measure(DocumentProduct product, Dictionary<DocumentProduct, (long Nodes, int Height)> known)
+        {
+            var stack = new Stack<(DocumentProduct Product, bool Expanded)>();
+            stack.Push((product, false));
+            while (stack.Count > 0)
+            {
+                (DocumentProduct current, bool expanded) = stack.Pop();
+                if (known.ContainsKey(current))
+                {
+                    continue;
+                }
+
+                Cancellation.ThrowIfRequested();
+                if (!current.IsAssembly)
+                {
+                    known[current] = (1, 0);
+                    continue;
+                }
+
+                if (!expanded)
+                {
+                    stack.Push((current, true));
+                    foreach (Instance component in current.Components)
+                    {
+                        stack.Push((component.Product, false));
+                    }
+
+                    continue;
+                }
+
+                // An assembly is a node of its own and its components'; FromInstance goes a level deeper for each
+                long count = 1;
+                int height = 0;
+                foreach (Instance component in current.Components)
+                {
+                    (long Nodes, int Height) below = known[component.Product];
+                    count = Add(count, below.Nodes);
+                    height = Math.Max(height, below.Height + 1);
+                }
+
+                known[current] = (count, height);
+            }
+
+            return known[product];
+        }
+    }
+
+    private static ModelNode FromInstance(Instance instance, bool productNames, bool meshes, int depth, List<Diagnostic>? warnings,
+                                          Dictionary<Instance, ModelNode>? built)
     {
         if (depth > ModelNode.MaxNesting)
         {
             throw new InvalidDataException($"Its assemblies are nested more than {ModelNode.MaxNesting} deep.");
         }
 
+        if (built is not null && built.TryGetValue(instance, out ModelNode? known))
+        {
+            return known;
+        }
+
+        Cancellation.ThrowIfRequested();
+        ModelNode node = Build(instance, productNames, meshes, depth, warnings, built);
+        built?.Add(instance, node);
+        return node;
+    }
+
+    private static ModelNode Build(Instance instance, bool productNames, bool meshes, int depth, List<Diagnostic>? warnings,
+                                   Dictionary<Instance, ModelNode>? built)
+    {
         string? name = productNames ? instance.Product.Name ?? instance.Name : instance.DisplayName;
         DocumentProduct product = instance.Product;
         ColorWithAlpha? colour = instance.Attributes.SurfaceColor ?? instance.Attributes.GenericColor ?? instance.Attributes.CurveColor
@@ -310,6 +401,6 @@ internal static class ExchangeTree
             return triangles is null ? ModelNode.Assembly([], name, null, color) : ModelNode.Part(triangles, name, color);
         }
 
-        return ModelNode.Assembly(product.Components.Select(c => FromInstance(c, productNames, meshes, depth + 1, warnings)), name, instance.Location, color);
+        return ModelNode.Assembly(product.Components.Select(c => FromInstance(c, productNames, meshes, depth + 1, warnings, built)), name, instance.Location, color);
     }
 }

@@ -155,6 +155,7 @@ internal sealed class Modifier
 
         for (int ii = 0; ii < mef.Count; ii++)
         {
+            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
             Edge curE = ShapeCasts.Edge(mef.KeyAt(ii));
             Edge newE = ShapeCasts.Edge(_map.GetValue(curE));
             if (!curE.IsSame(newE))
@@ -247,6 +248,9 @@ internal sealed class Modifier
             newGeom = _hasNewGeom.Contains(s);
             return !s.IsSame(result);
         }
+        // Kerf: each sub-shape rebuilt hears the cancellation in force, as a copy of a large shape (a STEP mapped item
+        // placed with a scale, decision 2452) takes seconds and no progress range is given (Swarf's request 70, decision 7006)
+        Cancellation.ThrowIfRequested();
         bool rebuild = false, revWires = false;
         Orientation resOr = Forward;
         BrepBuilder b = new BrepBuilder();
@@ -680,6 +684,7 @@ internal sealed class Modifier
         BrepBuilder bb = new BrepBuilder();
         for (int i = 0; i < mve.Count; i++)
         {
+            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
             // fill MyMap only with vertices with NewPoint == true
             Vertex v = ShapeCasts.Vertex(mve.KeyAt(i));
             bool isNewP = m.NewPoint(v, out Point3D pnt, out double toler);
@@ -704,6 +709,7 @@ internal sealed class Modifier
         NewCurveInfo nCinfo = new NewCurveInfo();
         for (int i = 0; i < mef.Count; i++)
         {
+            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
             Edge e = ShapeCasts.Edge(mef.KeyAt(i));
             bool isNewCur = m.NewCurve(e, out Curve3D? curve, out Placement location, out double toler);
             if (isNewCur)
@@ -724,6 +730,7 @@ internal sealed class Modifier
         NewSurfaceInfo nSinfo = new NewSurfaceInfo();
         for (int i = 0; i < mf.Count; i++)
         {
+            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
             Face f = ShapeCasts.Face(mf[i]);
             bool isNewSur = m.NewSurface(f,
                                          out Surface? surface,
@@ -789,6 +796,7 @@ internal sealed class Modifier
 
         for (int i = 0; i < mve.Count; i++)
         {
+            Cancellation.ThrowIfRequested(); // Kerf: decision 7006
             Vertex v = ShapeCasts.Vertex(mve.KeyAt(i));
             Vertex newV = ShapeCasts.Vertex(_map.GetValue(v));
             if (newV.IsNull)

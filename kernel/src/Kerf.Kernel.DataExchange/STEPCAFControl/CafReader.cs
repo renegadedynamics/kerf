@@ -536,15 +536,25 @@ internal class CafReader
     //=======================================================================
     private static void FillShapesMap(Shape s, HashSet<Shape> map)
     {
-        Shape s0 = s.Located(new Placement());
-        map.Add(s0);
-        if (s.Type != ShapeType.Compound)
+        // Kerf (Swarf's request 70, decision 7001): OCCT recurses into every place a shared compound is used, which is
+        // the whole expansion of an assembly (1.4 s and 1.8 GB for 52 KB). What is added below a shape depends only on
+        // its TShape (each is added at the identity, and the map compares TShapes and locations), so a shape already in
+        // the map has had everything below it added: it isn't walked again. The same map; iterative, so a depth the data
+        // chooses never reaches the stack
+        var stack = new Stack<Shape>();
+        stack.Push(s);
+        while (stack.Count > 0)
         {
-            return;
-        }
-        for (Iterator it = new Iterator(s); it.More(); it.Next())
-        {
-            FillShapesMap(it.Value(), map);
+            Shape shape = stack.Pop();
+            if (!map.Add(shape.Located(new Placement())) || shape.Type != ShapeType.Compound)
+            {
+                continue;
+            }
+            Cancellation.ThrowIfRequested();
+            for (Iterator it = new Iterator(shape); it.More(); it.Next())
+            {
+                stack.Push(it.Value());
+            }
         }
     }
 

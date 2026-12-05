@@ -41,5 +41,7 @@ internal class ImportRoot
     internal static bool CaughtBySignals(Exception exception)
         => exception is not OutOfMemoryException and not OperationCanceledException and not ImmutableObjectException
            // Kerf: data nested too deep fails the read: caught here, its entity would just be missing (decision 1859)
-           and not InsufficientExecutionStackException;
+           and not InsufficientExecutionStackException
+           // Kerf: nor a read past its limits, which fails the read (Swarf's request 70, decision 7003)
+           and not ReadLimitExceededException;
 }

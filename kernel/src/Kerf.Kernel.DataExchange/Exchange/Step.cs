@@ -360,11 +360,41 @@ public static class Step
         string listed = string.Join(", ", ids.Take(8).Select(id => FormattableString.Invariant($"#{id}")));
         string more = ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "";
         string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first says: {reason.Trim()}.";
-        string empty = new Kerf.Engine.Topology.Explorer(read.ToShape(), Kerf.Topology.ShapeType.Vertex).More()
-            ? ""
-            : " Nothing else was read: the model is empty.";
+        string empty = HasVertex(read) ? "" : " Nothing else was read: the model is empty.";
         return Diagnostic.Warning(ExchangeTree.EntitySkipped,
             FormattableString.Invariant($"{ids.Count} entities of the STEP data couldn't be read, and what refers to them is missing from the model: {listed}{more}.") + why + empty);
+    }
+
+    /// <summary>
+    /// Whether a part of the model has a vertex: each node once, however often it is placed (a model read shares them,
+    /// decision 7004), where its compound of placed parts (<see cref="ModelNode.ToShape"/>) was explored before.
+    /// </summary>
+    private static bool HasVertex(ModelNode model)
+    {
+        var seen = new HashSet<ModelNode>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<ModelNode>();
+        stack.Push(model);
+        while (stack.Count > 0)
+        {
+            ModelNode node = stack.Pop();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+
+            Cancellation.ThrowIfRequested();
+            if (node.Shape is { } shape && new Kerf.Engine.Topology.Explorer(shape, Kerf.Topology.ShapeType.Vertex).More())
+            {
+                return true;
+            }
+
+            foreach (ModelNode child in node.Children)
+            {
+                stack.Push(child);
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -501,6 +531,8 @@ public static class Step
         }
 
         var indicator = new ProgressIndicator(cancellationToken, progress);
+        // What the read may expand one place at a time where the data shares a shape (decision 7003)
+        using OperationContext.Scope budget = ReadBudget.Enter(limits.MaxExpandedShapes);
         try
         {
             var status = reader.ReadStream(name, stream, indicator.Start(), stepLimits);
@@ -537,7 +569,22 @@ public static class Step
             using InexactFits.Scope fits = InexactFits.Watch();
             reader.Transfer(document, new ProgressIndicator(cancellationToken).Start());
             cancellationToken.ThrowIfCancellationRequested();
-            if (ExchangeTree.FromTree(document.ToTree(), options.ProductNames, meshes: false) is not { } model)
+            Tree tree = document.ToTree();
+            // The model's nodes counted before any is built, each shared one at every place it is placed: the same walk over
+            // the same tree as the build's, memoised (Swarf's request 70, decision 7004)
+            (long nodes, int nesting) = ExchangeTree.Measure(tree);
+            if (nesting > ModelNode.MaxNesting)
+            {
+                throw new InvalidDataException($"Its assemblies are nested more than {ModelNode.MaxNesting} deep.");
+            }
+            if (nodes > limits.MaxNodes)
+            {
+                return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, FormattableString.Invariant(
+                        $"The STEP data's model has {nodes} nodes once each shared assembly or part is counted at every place it is placed, more than the limit of {limits.MaxNodes} (ReadLimits.MaxNodes). Data that places so many may be made to fill memory; a real assembly this large can be read with a higher limit."))
+                    .WithValue("count", nodes).WithValue(DiagnosticValue.Limit, limits.MaxNodes));
+            }
+
+            if (ExchangeTree.FromTree(tree, options.ProductNames, meshes: false, share: true) is not { } model)
             {
                 return Result<ModelNode>.Failure(ExchangeDiagnostics.ToDiagnostic(ReturnStatus.RetVoid)!);
             }
@@ -550,6 +597,11 @@ public static class Step
                 [.. new[] { SkippedEntities(reader, model), InvalidFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
+        }
+        catch (ReadLimitExceededException e)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<ModelNode>.Failure(e.Diagnostic);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {

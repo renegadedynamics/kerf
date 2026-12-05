@@ -243,7 +243,9 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         }
         // Kerf (unit 15E17, decision 2452): a mapped item's scale is made part of the geometry, as a placement
         // with a scale isn't one the kernel's operations hold under
-        shape = global::Kerf.Engine.Construction.Api.Transform.Placed(shape, new Placement(trsf));
+        var placement = new Placement(trsf);
+        ChargeCopy(shape, placement);
+        shape = global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
     }
 
     private static void ApplyTransformation(ref Compound shape, in Transform3D trsf)
@@ -253,7 +255,21 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
             return;
         }
         // Kerf (unit 15E17, decision 2452): as for a shape
-        shape = ShapeCasts.Compound(global::Kerf.Engine.Construction.Api.Transform.Placed(shape, new Placement(trsf)));
+        var placement = new Placement(trsf);
+        ChargeCopy(shape, placement);
+        shape = ShapeCasts.Compound(global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement));
+    }
+
+    // Kerf (Swarf's request 70, decision 7003): a copy made to give a shape a scale, one a placement, is charged to the
+    // read's budget before it is made, as copies of copies multiply (a mapped item of a mapped item, each scaled). The
+    // condition is Transform.Placed's own for a copy
+    private static void ChargeCopy(in Shape shape, in Placement placement)
+    {
+        if (ReadBudget.Current is { } budget
+            && Math.Abs(Math.Abs(placement.Transformation.ScaleFactor) - 1.0) > Placement.ScalePrec())
+        {
+            budget.ChargeCopy(shape);
+        }
     }
 
     // ============================================================================
@@ -859,7 +875,9 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
         Transform3D trsf = new Transform3D();
         using ProgressScope psRoot = new ProgressScope(progress, "Sub-assembly", isManifold ? 1 : 2);
         using ProgressScope ps = new ProgressScope(psRoot.Next(), "Transfer", nb);
-        IndexedSet<Shape> compoundedShapes = new IndexedSet<Shape>(ShapeHasher.Instance);
+        // Kerf (Swarf's request 70, decision 7002): OCCT maps every sub-shape of each item's result, at every place it is
+        // used, to ask only whether a later item's result is among them; HeldShapes answers the same without the walk
+        var compoundedShapes = new HeldShapes();
         for (int i = 1; i <= nb && ps.More(); i++)
         {
             ProgressRange range = ps.Next();
@@ -926,7 +944,6 @@ internal class ActorRead : ActorOfTransientProcess, IActorRead
                 if (!compoundedShapes.Contains(theResult))
                 {
                     compoundedShapes.Add(theResult);
-                    Exploration.MapShapes(theResult, compoundedShapes, false, false);
                     b.Add(comp, theResult);
                     nsh++;
                 }
