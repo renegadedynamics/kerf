@@ -29,7 +29,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeProcessNativeTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(ShapeProcessNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(ShapeProcessNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static List<(string Name, List<string> Lines)> Sections()
     {
@@ -298,6 +298,9 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
     [Fact]
     public void Sequences_and_operators_AsNativeOCCT()
     {
+        // The engine's routines called as native OCCT's are, from no public operation: the test is their boundary, and
+        // watches for a fit kept past its tolerance, which native keeps without a word (decisions 11306, 5002)
+        using InexactFits.Scope fits = InexactFits.Watch();
         global::Kerf.Engine.Healing.Process.OperLibrary.Init();
         var aByName = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string aFile in Directory.GetFiles(Path.Combine(Metadata("OcctSourceDir"), "data", "occ"), "*.brep"))

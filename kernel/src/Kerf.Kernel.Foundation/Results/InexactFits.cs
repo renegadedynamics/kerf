@@ -14,8 +14,9 @@ namespace Kerf;
 /// tasks started inside it, and a report reaches every scope open on the flow, so an operation run inside another warns,
 /// and so does the outer one. Every public operation that returns a <see cref="Result{T}"/> opens one where it turns the
 /// engine's failures into its result (<see cref="Watched{T}"/>, decision 11306), so a report always has a scope to reach;
-/// one made outside every scope is a programming error, a public entry point left unwatched, and throws
-/// <see cref="InvalidOperationException"/>, never a failure an operation could catch and carry on from.
+/// one made outside every scope is a public entry point left unwatched, and refuses the fit with
+/// <c>geometry.conversion-inexact</c> as an error (<see cref="Kerf.Engine.Foundation.UnwatchedFitException"/>, an
+/// <see cref="ArithmeticException"/>, decision 5002), never a failure an operation could catch and carry on from.
 /// </remarks>
 internal static class InexactFits
 {
@@ -94,16 +95,21 @@ internal static class InexactFits
     /// infinite where none could be proved) where it was asked for <paramref name="tolerance"/>, to every scope open on
     /// this flow.
     /// </summary>
-    /// <exception cref="InvalidOperationException">No scope is open: the public operation running this didn't open one
-    /// (decision 11306), a programming error.</exception>
+    /// <exception cref="Kerf.Engine.Foundation.UnwatchedFitException">No scope is open: the public operation running this
+    /// didn't open one (decision 11306). The fit can't be warned of, so it is refused with <c>geometry.conversion-inexact</c>
+    /// as an error, as an <see cref="ArithmeticException"/> (decision 5002), not a programming error.</exception>
     public static void Report(double largest, double tolerance, string what)
     {
         var innermost = AmbientScope<Recorder>.Live(Innermost.Value);
         if (innermost is null)
         {
             Expect($"a report of {what}");
-            throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"An approximation of {what} was kept past its tolerance of {tolerance:G3} where no operation was watching for it: a public entry point that doesn't open an InexactFits scope (decision 11306)."));
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            string by = double.IsFinite(largest) ? string.Create(culture, $"up to {largest:G3} from it") : "by more than it couldn't be proved";
+            var error = Diagnostic.Error(Code, string.Create(culture,
+                $"An approximation of {what} was kept {by}, past its tolerance of {tolerance:G3}, where nothing could warn of it: the result can't be trusted to its tolerance, so it is refused."))
+                .WithValue("tolerance", tolerance);
+            throw new Kerf.Engine.Foundation.UnwatchedFitException(double.IsFinite(largest) ? error.WithValue("largest", largest) : error);
         }
 
         for (var scope = innermost; scope is not null; scope = AmbientScope<Recorder>.Live(scope.Parent))

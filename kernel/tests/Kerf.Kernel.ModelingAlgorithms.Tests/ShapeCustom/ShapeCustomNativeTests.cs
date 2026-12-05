@@ -29,7 +29,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeCustomNativeTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(ShapeCustomNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(ShapeCustomNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static readonly Regex s_flags = new(@"^[01]{7}$", RegexOptions.Multiline);
 
@@ -268,6 +268,9 @@ public class ShapeCustomNativeTests(ITestOutputHelper output)
     [Fact]
     public void BSplineRestrictionAndTheGeometryTools_AsNativeOCCT()
     {
+        // The engine's routines called as native OCCT's are, from no public operation: the test is their boundary, and
+        // watches for a fit kept past its tolerance, which native keeps without a word (decisions 11306, 5002)
+        using InexactFits.Scope fits = InexactFits.Watch();
         var aByName = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string aFile in Directory.GetFiles(Path.Combine(Metadata("OcctSourceDir"), "data", "occ"), "*.brep"))
         {
