@@ -1416,7 +1416,8 @@ public class ShapeCustomOracleTests(ITestOutputHelper output)
         // [B61BAAF6C4AAE58ECDC873F97C2181A9]: 1 native, 0 port volume: native 11.83772451359685, port 11.839179197894085 area:
         // native 38.32946834463962, port 38.336406494356254 centroid: native (15.303207725642794 10.34645807268807
         // -4.158232573345518), port (15.303604838711115 10.346207904100044 -4.158691986375715), distance 0.0006567674198533213
-        ["E659AC08C5E23219"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.1275425916714181 -5.5511151231257827e-",
+        // met twice: this case's second, random ToSplines drew build123d.NET's defaults too, so it is the same comparison again
+        ["E659AC08C5E23219*2"] = "decision 11303, an approximation past its tolerance gives way to the exact form (7eb774e08): primitives: mirrored cone 2 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native \"7 0 0  3 25 9  1.1275425916714181 -5.5511151231257827e-",
         // primitives: mirrored cone 8 [ToSplines(3, 0.001, False)]: BRep texts differ at line 8: native "7 0 0 3 37 13
         // 5.6473324135883702 1.3322676295501878e-15 5.6302285057157428 0.67491362769374064 5.4881886180477615
         // 1.4144307033459305 5.2097790128261829 2.1098753709706326 4.9327316505191572 2.8067513454549626 4.5205984067207616

@@ -22,7 +22,9 @@ internal static class KnownDifferences
 
     /// <summary>
     /// Checks <paramref name="theDifferences"/> against <paramref name="theKnown"/> (hash to cause): fails on any not
-    /// listed, and on any listed not met.
+    /// listed, on any listed not met, and on any met another number of times than listed. A difference is listed once by
+    /// its hash, or <c>N</c> times by its hash and <c>*N</c> (<c>"0123456789ABCDEF*2"</c>), so a row that comes twice, or
+    /// stops coming twice, shows.
     /// </summary>
     public static void Check(ITestOutputHelper? theOutput, IEnumerable<string> theDifferences, IReadOnlyDictionary<string, string> theKnown)
         => Check(theOutput, theDifferences, theKnown, static _ => true);
@@ -34,14 +36,22 @@ internal static class KnownDifferences
     public static void Check(ITestOutputHelper? theOutput, IEnumerable<string> theDifferences, IReadOnlyDictionary<string, string> theKnown,
                              Func<string, bool> theScope)
     {
-        var aMet = new HashSet<string>(StringComparer.Ordinal);
+        // each listed hash with the number of times it is to be met
+        var aListed = new Dictionary<string, (int Times, string Key)>(StringComparer.Ordinal);
+        foreach (string aKey in theKnown.Keys)
+        {
+            int aStar = aKey.IndexOf('*', StringComparison.Ordinal);
+            aListed.Add(aStar < 0 ? aKey : aKey[..aStar],
+                        (aStar < 0 ? 1 : int.Parse(aKey[(aStar + 1)..], System.Globalization.CultureInfo.InvariantCulture), aKey));
+        }
+        var aMet = new Dictionary<string, int>(StringComparer.Ordinal);
         var aNew = new List<string>();
         foreach (string aDifference in theDifferences)
         {
             string aHash = Hash(aDifference);
-            if (theKnown.ContainsKey(aHash))
+            if (aListed.ContainsKey(aHash))
             {
-                aMet.Add(aHash);
+                aMet[aHash] = aMet.GetValueOrDefault(aHash) + 1;
                 if (s_write)
                 {
                     theOutput?.WriteLine($"MET [{aHash}] {aDifference.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)}");
@@ -53,7 +63,9 @@ internal static class KnownDifferences
             }
         }
 
-        string[] aGone = [.. theKnown.Keys.Where(k => !aMet.Contains(k) && theScope(theKnown[k])).Select(k => $"[{k}] {theKnown[k]}")];
+        string[] aGone = [.. aListed.Where(l => !aMet.ContainsKey(l.Key) && theScope(theKnown[l.Value.Key])).Select(l => $"[{l.Key}] {theKnown[l.Value.Key]}")];
+        string[] aCounted = [.. aMet.Where(m => m.Value != aListed[m.Key].Times)
+                                    .Select(m => $"[{m.Key}] met {m.Value} times, listed {aListed[m.Key].Times}: {theKnown[aListed[m.Key].Key]}")];
         theOutput?.WriteLine($"known differences met: {aMet.Count} of {theKnown.Count}");
         foreach (string aLine in aNew)
         {
@@ -65,7 +77,13 @@ internal static class KnownDifferences
             theOutput?.WriteLine("GONE " + aLine);
         }
 
-        Assert.True(aNew.Count == 0 && aGone.Length == 0,
-                    $"{aNew.Count} differences not known, {aGone.Length} known not met: " + string.Join("; ", aNew.Concat(aGone).Take(6)));
+        foreach (string aLine in aCounted)
+        {
+            theOutput?.WriteLine("COUNT " + aLine);
+        }
+
+        Assert.True(aNew.Count == 0 && aGone.Length == 0 && aCounted.Length == 0,
+                    $"{aNew.Count} differences not known, {aGone.Length} known not met, {aCounted.Length} met another number of times than listed: "
+                    + string.Join("; ", aNew.Concat(aGone).Concat(aCounted).Take(6)));
     }
 }
