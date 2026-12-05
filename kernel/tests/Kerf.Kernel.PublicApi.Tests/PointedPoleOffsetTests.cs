@@ -43,6 +43,16 @@ public class PointedPoleOffsetTests
         return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
     }
 
+    // A solid of revolution whose meridian is a Bezier curve, rational where weights are given, from the apex (0, 10) to the rim
+    // (10, 0), closed by its base and its axis
+    private static Shape Revolved(double[] weights, params (double R, double Z)[] poles)
+    {
+        var curve = new BezierCurve3D([.. poles.Select(p => new Point3D(p.R, 0, p.Z))], weights.Length == 0 ? default : weights);
+        Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(curve).Value, Line(10, 0, 0, 0), Line(0, 0, 0, 10)]).Value;
+        Shape solid = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Revolve(Z).Value.Shape.AllSolids().Single();
+        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+    }
+
     // Review 3's volcano: a pointed crater whose meridian rises from the apex and falls from a fifth of the way along
     private static Shape Volcano() => Revolved(3, 13);
 
@@ -160,5 +170,167 @@ public class PointedPoleOffsetTests
         {
             Assert.Equal(1913.9787168161, built.Shape.IntegrateVolume(), 1e-6 * 1913);
         }
+    }
+
+    // Review 4's pointed shapes that aren't of revolution: ruled lofts of a point and an ellipse, or a circle off its axis
+    private static Shape Ruled(Point3D apex, Curve3D section)
+    {
+        Shape solid = Sweeps.Loft([ShapeFactory.At(apex), ShapeFactory.FromEdges([ShapeFactory.FromCurve(section).Value]).Value],
+                                  LoftOptions.Default with { MakeSolid = true, Ruled = true }).Value.Shape.AllSolids().Single();
+        return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+    }
+
+    private static readonly Frame3D Base = new(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
+
+    // Refused before OCCT runs as a point not round enough, naming the face that comes to it
+    private static void NotRound<T>(Result<Built<T>> made, Shape shape, string what) where T : struct, IShape<T>
+    {
+        Assert.False(made.IsSuccess, $"{what} built");
+        Assert.Equal(OffsetOperations.ConeApex, made.Error!.Code);
+        Assert.Contains("isn't round enough for an offset across it", made.Error.Message);
+        Face pointed = shape.AllFaces().First(f => f.AllEdges().Any(e => e.IsDegenerated));
+        Assert.Contains(made.Error.Shapes, s => s.IsSame(pointed));
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("turned")]
+    [InlineData("reflected")]
+    public void A_pointed_loft_that_isnt_a_cone_of_revolution_is_refused_as_not_round(string place)
+    {
+        // Review 4's MUST 1, cases A and B: offset with round joins they came out valid solids of the wrong size, nothing said
+        // (the elliptic cone +0.3 1487.0831127379 for 1487.0101569005, +1 2108.3574170076 for 2107.4662875443; the oblique cone
+        // +1 3244.9454476268 for 3244.9520738769), all refused on the base. OCCT caps the point with a sphere cut at a circle,
+        // and the point's offset isn't one: refused, every way, both joins
+        foreach (Shape made in new[] { Ruled(new Point3D(0, 0, 20), new EllipseCurve3D(Base, 10, 6)), Ruled(new Point3D(3, 0, 20), new CircleCurve3D(Base, 10)) })
+        {
+            Shape shape = Place(made, place);
+            foreach (var options in new[] { Round, Mitred })
+            {
+                foreach (double d in new[] { 0.3, 1.0 })
+                {
+                    NotRound(shape.Offset(d, options), shape, $"+{d}");
+                    NotRound(shape.Reversed().Offset(-d, options), shape, $"inside out -{d}");
+                    NotRound(shape.Reversed().Offset(d, options), shape, $"eroded {d}");
+                    NotRound(shape.AllShells()[0].Thicken(d, options), shape, $"shell +{d}");
+                }
+            }
+        }
+        if (place == "none")
+        {
+            var made = Ruled(new Point3D(0, 0, 20), new EllipseCurve3D(Base, 10, 6)).Offset(0.3, Round);
+            Assert.StartsWith("The offset couldn't be built: a face comes to a point at (0, 0, 20) that isn't round enough", made.Error!.Message);
+            Assert.Contains("one cone less another", made.Error.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("turned")]
+    [InlineData("reflected")]
+    public void A_tip_bending_more_tightly_than_the_offset_is_refused_as_not_round(string place)
+    {
+        // Review 4's MUST 1, cases C and D, read away from the axis: a rational ogive with a weight near nought (+0.3 round
+        // 1284.3339175958 for 1283.3804577263, tolerances 0.6) and tips whose meridian bends outwards near the point more tightly
+        // than the offset, whose swallowtail OCCT kept (+1 round 1836.1349180523 for 1836.1341372, faces crossing). Turned, the
+        // base refused them all
+        foreach (Shape made in new[]
+                 {
+                     Revolved([1, 1e-4, 1], (0, 10), (6, 6), (10, 0)),
+                     Revolved([], (0, 10), (0.2, 9), (10, 0)),
+                     Revolved([], (0, 10), (0.001, 9), (10, 0)),
+                     Revolved([], (0, 10), (0.3, 8), (9, 8), (10, 0)),
+                     // Its pole's weight near nought: a near-corner at (6, 6), 7.2 from its point, where OCCT's offset came out
+                     // 1.06e-5 too big (+0.3 round 1635.7737323953 for 1635.7564111527), refused on the base when turned
+                     Revolved([1e-6, 1, 1], (0, 10), (6, 6), (10, 0)),
+                 })
+        {
+            Shape shape = Place(made, place);
+            NotRound(shape.Offset(1, Round), shape, "+1");
+            NotRound(shape.Reversed().Offset(-1, Round), shape, "inside out -1");
+            NotRound(shape.AllShells()[0].Thicken(1, Round), shape, "shell +1");
+            NotRound(shape.Offset(1, Mitred), shape, "+1 mitred");
+        }
+        // Under the rule the same tips build exactly: (0, 10), (0.2, 9), (10, 0), radius 0.265 at its point, +0.1; and
+        // (0, 10), (0.4, 9), (10, 0), radius 0.416, +0.3 (Pappus, the meridian's offset and the round tip)
+        foreach (var (shape, d, exact) in new[] { (Revolved([], (0, 10), (0.2, 9), (10, 0)), 0.1, 1055.2516026349), (Revolved([], (0, 10), (0.4, 9), (10, 0)), 0.3, 1230.4481246919) })
+        {
+            var made = Place(shape, place).Offset(d, Round);
+            Assert.True(made.IsSuccess, $"{d}: {made.Error?.Code} {made.Error?.Message}");
+            // A shape placed by a reflection is offset as its mirror image, built the right way out (decision 6803)
+            Assert.Equal(exact, made.Value.Shape.IntegrateVolume(), 1e-7 * exact);
+        }
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("moved")]
+    [InlineData("turned")]
+    [InlineData("tilted")]
+    [InlineData("reflected")]
+    [InlineData("far")]
+    [InlineData("scaled")]
+    public void A_loft_crater_is_exact_or_refused_wherever_it_is_placed(string place)
+    {
+        // Review 4's SHOULD 2: offset +0.3 with round joins the crater is exact unmoved, and was refused moved, tilted or scaled by
+        // 1000 (faces crossing, carrying the exact solid). Its rings are circles approximated separately, so the offset's iso
+        // where it is cut at the axis isn't quite a point: the cut lands every point of it on the face's side, and the vertex
+        // there covers it (NIT 5). OCCT's check for faces crossing still turns on rounding at the cut's corner, so some
+        // placements are refused: loud, never another size
+        Shape crater = LoftCrater();
+        double k = place == "scaled" ? 1000 : 1;
+        Shape shape = place switch
+        {
+            "moved" => crater.Moved(new Placement(Transform3D.Translation(new Vector3D(1, 2, 3)))),
+            "tilted" => crater.Transformed(Transform3D.Translation(new Vector3D(3, -2, 7)) * Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 0)), 0.9), copyGeometry: true).Value.Shape,
+            "far" => crater.Moved(new Placement(Transform3D.Translation(new Vector3D(1000, -2000, 3000)))),
+            "scaled" => crater.Transformed(Transform3D.Scale(new Point3D(0, 0, 0), k), copyGeometry: true).Value.Shape,
+            _ => Place(crater, place),
+        };
+        var made = shape.Offset(0.3 * k, Round);
+        if (!made.TryGetValue(out Built<Shape>? built))
+        {
+            Assert.Equal(DiagnosticCode.InvalidResult, made.Error?.Code);
+            return;
+        }
+        Assert.Equal(1910.9896250181 * k * k * k, built.Shape.IntegrateVolume(), 1e-7 * 1910.99 * k * k * k);
+        foreach (Face face in built.Shape.AllFaces())
+        {
+            foreach (Edge edge in face.AllEdges().Where(static e => e.IsDegenerated))
+            {
+                Vertex vertex = edge.AllVertices()[0];
+                var surface = face.ToSurface();
+                var (u, v) = surface.Bounds;
+                double reach = double.MaxValue;
+                // The iso along the face's edge where it was cut: whichever of its four edges' isos lies nearest the vertex
+                foreach (var iso in new Func<double, Point3D>[]
+                         {
+                             t => surface.Evaluate(u.Min, v.Min + t * (v.Max - v.Min)), t => surface.Evaluate(u.Max, v.Min + t * (v.Max - v.Min)),
+                             t => surface.Evaluate(u.Min + t * (u.Max - u.Min), v.Min), t => surface.Evaluate(u.Min + t * (u.Max - u.Min), v.Max),
+                         })
+                {
+                    reach = Math.Min(reach, Enumerable.Range(0, 65).Max(i => iso(i / 64.0).DistanceTo(vertex.Point)));
+                }
+                Assert.True(reach <= vertex.Tolerance, $"the iso at the cut reaches {reach:E2} from its vertex, of tolerance {vertex.Tolerance:E2}");
+            }
+        }
+    }
+
+    [Fact]
+    public void A_mitred_offset_across_a_loft_point_read_away_is_checked_for_crossing_faces()
+    {
+        // Review 4's SHOULD 3: a loft of a point and coaxial circles, the first (0.5, 8.5), offset +0.3 with mitred joins: OCCT
+        // carries the face on to its axis along its own extension, and the faces crossed (1767.0605270868, OCCT's checker flagging
+        // it), on the base too. With mitred joins a pole read away from its axis is now checked for faces crossing
+        static Shape Ring(double r, double z) =>
+            ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
+        Shape loft = Sweeps.Loft([ShapeFactory.At(new Point3D(0, 0, 10)), Ring(0.5, 8.5), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
+                                 LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
+        loft = loft.IntegrateVolume() < 0 ? loft.Reversed() : loft;
+        var mitred = loft.Offset(0.3, Mitred);
+        Assert.Equal(DiagnosticCode.InvalidResult, mitred.Error?.Code);
+        Assert.Contains("cross each other near a point a face comes to", mitred.Error!.Message);
+        Assert.True(mitred.TryGetInvalid(out _), "what was made is carried");
+        Assert.Equal(DiagnosticCode.InvalidResult, loft.AllShells()[0].Thicken(0.3, Mitred).Error?.Code);
     }
 }

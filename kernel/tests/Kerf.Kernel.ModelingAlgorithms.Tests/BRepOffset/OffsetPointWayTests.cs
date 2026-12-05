@@ -4,6 +4,7 @@ using Kerf.Construction;
 using Kerf.Engine.Offsets;
 using Kerf.Geometry;
 using Kerf.Measurement;
+using Kerf.Offsets;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
@@ -119,5 +120,80 @@ public class OffsetPointWayTests
         Assert.Equal(PointWay.Away, Offset.WayAtItsPoint(side, 1));
         Assert.Equal(PointWay.Towards, Offset.WayAtItsPoint(side, -1));
         Assert.Equal(PointWay.Towards, Offset.WayAtItsPoint((Face)side.Reversed(), 1));
+    }
+
+    [Fact]
+    public void A_point_whose_offset_isnt_a_circle_is_not_round()
+    {
+        // Review 4: ruled lofts of a point and an ellipse, or a circle off the point's axis, are read (away for a positive
+        // offset), but their limits round the point make different angles with any axis, so their offset there isn't a circle
+        // OCCT's round cap or cut can make: not round, whichever way
+        Shape Ruled(Point3D apex, Curve3D section)
+        {
+            Shape solid = Sweeps.Loft([ShapeFactory.At(apex), ShapeFactory.FromEdges([ShapeFactory.FromCurve(section).Value]).Value],
+                                      LoftOptions.Default with { MakeSolid = true, Ruled = true }).Value.Shape.AllSolids().Single();
+            return solid.IntegrateVolume() < 0 ? solid.Reversed() : solid;
+        }
+        Face elliptic = Pointed(Ruled(new Point3D(0, 0, 20), new EllipseCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 10, 6)));
+        Face oblique = Pointed(Ruled(new Point3D(3, 0, 20), new CircleCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 10)));
+        foreach (Face face in new[] { elliptic, oblique, (Face)elliptic.Reversed(), (Face)oblique.Reversed() })
+        {
+            foreach (double offset in new[] { 0.3, -0.3, 1.0 })
+            {
+                Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, offset));
+            }
+        }
+        // A loft of coaxial circles, approximated by polynomials of degree 14, is round to 3e-8 at its point: read as before
+        Face crater = Pointed(Lofted(Ring(1.5, 10.8), Ring(4, 9), Ring(7, 5), Ring(10, 0)));
+        Assert.Equal(PointWay.Towards, Offset.WayAtItsPoint(crater, 0.3));
+        Assert.Equal(PointWay.Away, Offset.WayAtItsPoint(crater, -0.3));
+    }
+
+    [Theory]
+    // (0, 10), (0.2, 9), (10, 0): its radius of curvature at the point 0.265, a tip flaring outwards
+    [InlineData(0.2, 0.1, "Away")]
+    [InlineData(0.2, 0.3, "NotRound")]
+    [InlineData(0.2, 1.0, "NotRound")]
+    // (0, 10), (0.4, 9), (10, 0): 0.416
+    [InlineData(0.4, 0.3, "Away")]
+    [InlineData(0.4, 1.0, "NotRound")]
+    // (0, 10), (0.8, 9), (10, 0): 0.78 at the point, bending less further out
+    [InlineData(0.8, 1.0, "Away")]
+    public void A_tip_bending_more_tightly_than_the_offset_away_from_its_axis_is_not_round(double r, double offset, string way)
+    {
+        // Review 4: a tip whose meridian bends within the offset's reach more tightly than the offset keeps OCCT's swallowtail.
+        // Away from the axis it is refused; towards it (turned round) it is read as before, cut at the axis and checked
+        Face face = Pointed(Revolved([], (0, 10), (r, 9), (10, 0)));
+        Assert.Equal(Enum.Parse<PointWay>(way), Offset.WayAtItsPoint(face, offset));
+        Assert.Equal(PointWay.Towards, Offset.WayAtItsPoint((Face)face.Reversed(), offset));
+    }
+
+    [Fact]
+    public void A_rational_tip_with_a_weight_near_nought_is_not_round()
+    {
+        // Review 4's rational ogive, weights 1, 1e-4, 1: its radius of curvature at the point is about 4e-7, and OCCT's offset
+        // there came out 0.8 off, tolerances of 0.6 closing it. Its convex side bends away from the offset, but as tightly
+        Face face = Pointed(Revolved([1, 1e-4, 1], (0, 10), (6, 6), (10, 0)));
+        Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, 0.3));
+        Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, 1));
+        Assert.Equal(PointWay.Towards, Offset.WayAtItsPoint(face, -0.3));
+        // With a weight of 0.5 it is round and gently bent: read away
+        Assert.Equal(PointWay.Away, Offset.WayAtItsPoint(Pointed(Revolved([1, 0.5, 1], (0, 10), (6, 6), (10, 0))), 1));
+    }
+
+    [Fact]
+    public void The_crossing_check_leaves_out_openings_and_takes_mitred_poles_read_away()
+    {
+        // Review 4's NIT 6: an opening isn't offset, so its point needn't be checked for faces crossing; and SHOULD 3: with mitred
+        // joins a pole read away from its axis is carried on to it along OCCT's extension, and checked
+        Shape cone = Solid.Cone(10, 0, 20).Value.Shape;
+        Face side = cone.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is ConicalSurface);
+        Assert.Contains(OffsetLimits.Pointed(cone, -0.3, JoinKind.Arc, []), f => f.IsSame(side));
+        Assert.DoesNotContain(OffsetLimits.Pointed(cone, -0.3, JoinKind.Arc, [side]), f => f.IsSame(side));
+        Shape ogive = Revolved([], (0, 10), (6, 6), (10, 0));
+        Face tip = Pointed(ogive);
+        Assert.DoesNotContain(OffsetLimits.Pointed(ogive, 0.3, JoinKind.Arc, []), f => f.IsSame(tip));
+        Assert.Contains(OffsetLimits.Pointed(ogive, 0.3, JoinKind.Intersection, []), f => f.IsSame(tip));
+        Assert.Contains(OffsetLimits.Pointed(ogive, -0.3, JoinKind.Arc, []), f => f.IsSame(tip));
     }
 }
