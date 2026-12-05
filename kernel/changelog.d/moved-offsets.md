@@ -50,6 +50,28 @@
   **Results change:** such offsets that were wrong are right or fail; a few that built may now fail with
   `offset.cone-apex`. **What a caller does:** nothing; a refusal names the face, which can be offset in parts or made
   with its point's region rounded.
+- **Changed, a behaviour change: an offset or thickening across a point other than a cone's apex is built only where that
+  point is provably round** (decision 6805, review 4). OCCT caps or cuts such a point (a surface of revolution's pole, a
+  loft to a point) as if its offset were a circle about the axis there, and offsets the face near it as it is: a ruled
+  loft of a point and a 10 × 6 ellipse offset by 0.3 with round joins came out 1487.0831 for 1487.0102, an oblique cone
+  and a revolved rational meridian with a weight near nought likewise, and a tip flaring outwards more tightly than the
+  offset kept a fold, all valid, nothing said, and several refused before. `Offset`, `ThickSolid`, `Hollow` and `Thicken`
+  now build across such a point only where the face is a cone, a surface of revolution about an axis through the point,
+  or a B-spline or Bézier surface whose normals round the point all make one angle with an axis through it (a loft of
+  coaxial circles), and, where the offset goes away from that axis, where the face bends nowhere across it more tightly
+  than the offset. The rest fail with `offset.cone-apex` before the offset runs, naming the face: "… a face comes to a
+  point at (x, y, z) that isn't round enough for an offset across it …". **Results change:** such offsets that were wrong
+  fail; a few that were right fail too (a tip bending more tightly than the offset, whose fold the round join's cap
+  swallowed). **What a caller does:** make the thick shape as one shape less another, or round or cut off the point first.
+- **Fixed: a mitred offset or thickening across a point other than a cone's apex, where the offset goes away from the
+  axis, could be a valid solid whose faces cross** (decision 6805, review 4): a loft of a point and coaxial circles offset
+  by 0.3 came out 1767.06, faces crossing, on the base too. It is checked for faces crossing, as the other way is, and
+  fails with `result.invalid`, carrying what was made. A thick solid's or hollow's openings, which aren't offset, are no
+  longer checked so. **What a caller does:** nothing.
+- **Changed: where an offset across a point is cut at the axis, every part of the cut lands on the face's side of the
+  axis** (decision 6805, review 4), with the vertex there covering it. OCCT's check of that cut face for crossing itself
+  still turns on rounding there: a loft crater's offset, exact, is refused in some placements and not others (moved, moved
+  far from the origin, scaled by 1000), loud, never wrong.
 - **Fixed: the history of `Offset`, and of `ThickSolid` with no openings, of a shape placed by a reflection named faces
   that weren't in the result** (decision 6803): every face was recorded as modified into its mirror copy. It now answers
   as the mirror image's history does. **What a caller does:** nothing.

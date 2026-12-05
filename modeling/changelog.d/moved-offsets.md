@@ -21,3 +21,9 @@
   came out slightly too small, nothing said. It is now read at the point itself; where the kernel's offset can't be built
   there, or the way there can't be told for sure, the offset fails rather than giving the wrong solid. **What a caller
   does:** nothing.
+- **Changed: a pointed part that isn't round at its point is refused by `Offset` and `Thicken`** (kernel decision 6805):
+  a loft of a point and an ellipse (an elliptic cone), a loft of a point and a circle off its axis, a revolved profile
+  with a near-corner or a tip bending more tightly than the offset came out a valid solid of the wrong size, nothing said.
+  The kernel's offset now builds across such a point only where it can be made right, and otherwise fails, saying
+  the point isn't round enough for an offset across it (the kernel's `offset.cone-apex`, naming the face); a cone, a revolved part and a loft of coaxial circles build as before. **What a
+  caller does:** make the thick part as one part less another, or round or cut off the point first.
