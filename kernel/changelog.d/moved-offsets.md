@@ -44,8 +44,9 @@
   `Offset`, `ThickSolid`, `Hollow` and `Thicken` fail with `offset.cone-apex`, naming the face and where its point is,
   rather than guess. Where such a face's offset is cut at the axis, it is cut where the offset meets the axis, not where
   the tangent at the point does (a loft of a point and four circles offset by 0.3, round: 1910.98965 for 1910.98963; it
-  was 1910.98383 with faces crossing). The check for faces crossing (decision 6803) now covers every face that comes to
-  a point, not only cones; its failure there reads "… its faces cross each other near a point a face comes to.".
+  was 1910.98383 with faces crossing). The check for faces crossing (decision 6803) now covers every face whose offset
+  is cut at a point it comes to, not only cones; its failure there reads "… its faces cross each other near a point a
+  face comes to.".
   **Results change:** such offsets that were wrong are right or fail; a few that built may now fail with
   `offset.cone-apex`. **What a caller does:** nothing; a refusal names the face, which can be offset in parts or made
   with its point's region rounded.

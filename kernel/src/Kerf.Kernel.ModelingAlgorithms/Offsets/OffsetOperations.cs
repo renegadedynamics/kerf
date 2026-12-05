@@ -412,7 +412,7 @@ public static class OffsetOperations
             {
                 return null;
             }
-            if (Crossing(input, outward, result.History, what) is { } crossing)
+            if (Crossing(input, distance, outward, result.History, what) is { } crossing)
             {
                 return crossing;
             }
@@ -537,7 +537,7 @@ public static class OffsetOperations
         }
         // A thickening is an offset too, and across a cone's apex its faces can cross as an offset's can (a rounded taper's
         // shell thickened 0.3, mitred: 148.82 for 145.95), the halves included (decision 6803)
-        if (Crossing(s, built.Shape, built.History, what) is { } crossing)
+        if (Crossing(s, thickness, built.Shape, built.History, what) is { } crossing)
         {
             return Result<Built<Solid>>.Invalid(built, crossing, made.Diagnostics);
         }
@@ -815,11 +815,11 @@ public static class OffsetOperations
     // (OCCT's self-interference check, decision 6803): only the faces the apex's faces became and those whose boxes meet
     // theirs, as the check costs about as much as a Boolean of the whole result (twice the offset itself, for a plate of 232
     // faces with one drill-pointed hole), and only a crossing with an offset cone is looked for
-    private static Diagnostic? Crossing(Shape input, Shape result, ShapeHistory history, string what)
+    private static Diagnostic? Crossing(Shape input, double distance, Shape result, ShapeHistory history, string what)
     {
-        // Every face that comes to a point, not only a cone's side: a crater of revolution and a loft to a point came out with
-        // faces crossing (review 3)
-        Face[] apexes = [.. OffsetLimits.Pointed(input)];
+        // Every face whose offset is cut at a point it comes to, not only a cone's side: a crater of revolution and a loft to a
+        // point came out with faces crossing (review 3)
+        Face[] apexes = [.. OffsetLimits.Pointed(input, distance)];
         if (apexes.Length == 0)
         {
             return null;

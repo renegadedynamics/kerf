@@ -466,17 +466,21 @@ internal static class OffsetLimits
     }
 
     /// <summary>
-    /// The faces of <paramref name="shape"/> that come to a point: a cone's apex (<see cref="Apexes"/>), or a degenerate edge of
-    /// any other surface but a sphere's (whose poles are smooth), for the check of faces crossing (review 3: a crater of
-    /// revolution and a loft to a point came out with faces crossing, past a check that looked at cones only).
+    /// The faces of <paramref name="shape"/> whose offset by <paramref name="distance"/> is cut or carried on at a point they
+    /// come to, for the check of faces crossing: a cone's apex (<see cref="Apexes"/>), and a pole of any other surface whose
+    /// offset goes towards its axis there (<c>Offset.WayAtItsPoint</c>), where OCCT's offset is cut at the axis (review 3: a
+    /// crater of revolution and a loft to a point came out with faces crossing, past a check that looked at cones only). A pole
+    /// whose offset goes away from its axis is left as OCCT always left it, and checking it cost 17 to 33 s where the offset
+    /// took 0.005 to 0.13 s (OCCT's checker on the round cap), so it isn't checked.
     /// </summary>
-    internal static IEnumerable<Face> Pointed(Shape shape)
+    internal static IEnumerable<Face> Pointed(Shape shape, double distance)
     {
         Face[] apexes = [.. Apexes(shape).Select(static a => a.Face)];
         foreach (Face face in shape.AllFaces())
         {
             if (apexes.Any(a => a.IsSame(face))
-                || (new FaceSurfaceAdaptor(face).GetType() != SurfaceKind.Sphere && face.AllEdges().Any(static e => e.IsDegenerated)))
+                || (face.AllEdges().Any(static e => e.IsDegenerated)
+                    && global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance) == global::Kerf.Engine.Offsets.PointWay.Towards))
             {
                 yield return face;
             }
