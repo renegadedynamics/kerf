@@ -614,9 +614,7 @@ internal sealed class Offset
                             pfirst = theSurf.Value(uf1, vf1);
                             pquart = theSurf.Value(uf1, 0.75 * vf1 + 0.25 * vf2);
                             pmid = theSurf.Value(uf1, 0.5 * (vf1 + vf2));
-                            // Kerf: the axis the face closes about at its pole, read from the face, where OCCT's, from three points of the
-                            // offset's pole, is good only to about the confusion tolerance there (review 4)
-                            Vector3D dirApex = PoleAxis(basisSurf, true, uf1, 1.0, vf1, vf2) ?? new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
+                            Vector3D dirApex = new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
                             var lineApex = new LineCurve3D(papex, new Direction3D(dirApex));
                             Vector3D dirGeneratrix = basisSurf.DN(uf1, vf1, 1, 0);
                             var lineGeneratrix = new LineCurve3D(pfirst, new Direction3D(dirGeneratrix));
@@ -653,9 +651,7 @@ internal sealed class Offset
                             pfirst = theSurf.Value(uf2, vf1);
                             pquart = theSurf.Value(uf2, 0.75 * vf1 + 0.25 * vf2);
                             pmid = theSurf.Value(uf2, 0.5 * (vf1 + vf2));
-                            // Kerf: the axis the face closes about at its pole, read from the face, where OCCT's, from three points of the
-                            // offset's pole, is good only to about the confusion tolerance there (review 4)
-                            Vector3D dirApex = PoleAxis(basisSurf, true, uf2, -1.0, vf1, vf2) ?? new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
+                            Vector3D dirApex = new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
                             var lineApex = new LineCurve3D(papex, new Direction3D(dirApex));
                             Vector3D dirGeneratrix = basisSurf.DN(uf2, vf1, 1, 0);
                             var lineGeneratrix = new LineCurve3D(pfirst, new Direction3D(dirGeneratrix));
@@ -692,9 +688,7 @@ internal sealed class Offset
                             pfirst = theSurf.Value(uf1, vf1);
                             pquart = theSurf.Value(0.75 * uf1 + 0.25 * uf2, vf1);
                             pmid = theSurf.Value(0.5 * (uf1 + uf2), vf1);
-                            // Kerf: the axis the face closes about at its pole, read from the face, where OCCT's, from three points of the
-                            // offset's pole, is good only to about the confusion tolerance there (review 4)
-                            Vector3D dirApex = PoleAxis(basisSurf, false, vf1, 1.0, uf1, uf2) ?? new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
+                            Vector3D dirApex = new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
                             var lineApex = new LineCurve3D(papex, new Direction3D(dirApex));
                             Vector3D dirGeneratrix = basisSurf.DN(uf1, vf1, 0, 1);
                             var lineGeneratrix = new LineCurve3D(pfirst, new Direction3D(dirGeneratrix));
@@ -733,9 +727,7 @@ internal sealed class Offset
                             pfirst = theSurf.Value(uf1, vf2);
                             pquart = theSurf.Value(0.75 * uf1 + 0.25 * uf2, vf2);
                             pmid = theSurf.Value(0.5 * (uf1 + uf2), vf2);
-                            // Kerf: the axis the face closes about at its pole, read from the face, where OCCT's, from three points of the
-                            // offset's pole, is good only to about the confusion tolerance there (review 4)
-                            Vector3D dirApex = PoleAxis(basisSurf, false, vf2, -1.0, uf1, uf2) ?? new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
+                            Vector3D dirApex = new Vector3D(pfirst, pquart) ^ new Vector3D(pfirst, pmid);
                             var lineApex = new LineCurve3D(papex, new Direction3D(dirApex));
                             Vector3D dirGeneratrix = basisSurf.DN(uf1, vf2, 0, 1);
                             var lineGeneratrix = new LineCurve3D(pfirst, new Direction3D(dirGeneratrix));
@@ -1044,8 +1036,9 @@ internal sealed class Offset
     // tenth of the face's tolerance, and never under a part in 1e12 of the pole's coordinates and the offset, which the
     // rounding of the iso's points grows with. OCCT's check of the cut face for crossing itself still turns on rounding at the
     // cut's corner: review 4 found the crater refused moved, tilted or scaled by 1000 with a hundredth of the confusion
-    // tolerance, and no margin from 1e-9 to 1e-5 makes its verdict the same in every placement (round 5); a tenth of the
-    // tolerance builds the crater exactly in the most of them. Where the check refuses, the refusal is loud, never wrong
+    // tolerance, and no margin from 1e-9 to 1e-5, with OCCT's axis or one read from the face, makes its verdict the same in
+    // every placement (round 5); this, with OCCT's axis, builds the crater in the most of them. Where the check refuses, the
+    // refusal is loud, never wrong
     private static double CutMargin(in Face face, Point3D apex, Point3D across)
     {
         double tolerance = Math.Max(Tool.Tolerance(face), global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -1311,17 +1304,6 @@ internal sealed class Offset
         normal = limit / limitLength;
         return true;
     }
-
-    /// <summary>
-    /// Kerf (decision 6805): the axis <paramref name="s"/> closes about at its pole at <paramref name="at"/> (of u where
-    /// <paramref name="inU"/>, else of v), entered the way <paramref name="into"/> says and run round over
-    /// [<paramref name="from"/>, <paramref name="to"/>]: the one <see cref="WayAtItsPoint"/> reads and proves round, or null
-    /// where there's none. Init finds its offset's axis from three points of the offset's pole instead, which an offset surface
-    /// gives only to about the confusion tolerance there, so the cut at the axis landed a little off it, by how the face was
-    /// placed (review 4: a loft crater exact unmoved, its faces crossing moved by (1, 2, 3), turned or scaled by 1000).
-    /// </summary>
-    private static Vector3D? PoleAxis(Surface s, bool inU, double at, double into, double from, double to) =>
-        Limits(s, inU, at, into, from, to, new Vector3D[RoundThePole], new Vector3D[RoundThePole], out _, out Vector3D axis) ? axis : null;
 
     // The way at a pole at parameter `at` (of u where inU, else of v) of the face's range [first, last] across it, the face
     // running round it over [from, to].
