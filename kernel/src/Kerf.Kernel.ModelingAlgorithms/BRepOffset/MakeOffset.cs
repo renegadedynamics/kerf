@@ -1122,7 +1122,8 @@ internal sealed partial class MakeOffset
         Dictionary<Shape, Shape> shapeTgt = new(ShapeHasher.Instance);
         NCollection_List<Shape>.Iterator itLF = new();
         // Kerf: OCCT's reading for every face, whatever its normal; each face is offset the way its own normal points at an apex
-        // (Offset.AwayFromItsAxis, decision 6805), and this stands only where it has none
+        // or pole (Offset.WayAtItsPoint, decision 6805), and this stands only where it has none. Where the way there can't be
+        // read soundly the offset fails, as a guess can be silently wrong (review 3: a crater whose meridian turns over)
         bool offsetOutside = (_offset > 0.0);
         //
         BrepLibrary.SortFaces(_faceComp, lf);
@@ -1138,7 +1139,13 @@ internal sealed partial class MakeOffset
             }
             Face f = ShapeCasts.Face(itLF.Value());
             curOffset = _faceOffset.ContainsKey(f) ? _faceOffset.GetValue(f) : _offset;
-            Offset of = new(f, curOffset, shapeTgt, Offset.AwayFromItsAxis(f, curOffset) ?? offsetOutside, _join);
+            PointWay way = Offset.WayAtItsPoint(f, curOffset);
+            if (way == PointWay.Unread)
+            {
+                _error = global::Kerf.Engine.Offsets.Error.BadNormalsOnGeometry;
+                return;
+            }
+            Offset of = new(f, curOffset, shapeTgt, way == PointWay.None ? offsetOutside : way == PointWay.Away, _join);
             NCollection_List<Shape> Let = new();
             _analyse.Edges(f, TypeOfConcavity.Tangential, Let);
             NCollection_List<Shape>.Iterator itl = new(Let);
@@ -1236,6 +1243,11 @@ internal sealed partial class MakeOffset
         //--------------------------------------------------------
         Dictionary<Shape, Offset> mapSF = new(ShapeHasher.Instance);
         MakeOffsetFaces(mapSF, psOuter.Next(steps[BuildOffsetByInter_MakeOffsetFaces]));
+        // Kerf: a face whose way at its point can't be read fails the offset there (decision 6805)
+        if (_error != global::Kerf.Engine.Offsets.Error.NoError)
+        {
+            return;
+        }
         if (!psOuter.More())
         {
             _error = global::Kerf.Engine.Offsets.Error.UserBreak;

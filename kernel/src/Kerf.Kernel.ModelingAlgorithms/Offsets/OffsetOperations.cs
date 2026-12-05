@@ -480,6 +480,10 @@ public static class OffsetOperations
     {
         Result<Built<Solid>> made = EngineOperation.Run<Solid>(range =>
         {
+            if (OffsetLimits.PointUnread(s, thickness, [], "The thickened solid") is { } unread)
+            {
+                return new EngineOutcome(false, static () => default, Failure: unread);
+            }
             var offset = new MakeOffset();
             // The skin, the only mode OCCT builds, and no removal of self-intersections, which it never does; OffsetShape and Thick pass the same
             offset.Initialize(s, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
@@ -610,6 +614,10 @@ public static class OffsetOperations
                                                     CancellationToken cancellationToken) =>
         EngineOperation.Run<Shape>(range =>
         {
+            if (OffsetLimits.PointUnread(s, distance, [], "The offset") is { } unread)
+            {
+                return new EngineOutcome(false, static () => default, Failure: unread);
+            }
             var offset = new MakeOffsetShape();
             offset.PerformByJoin(s, distance, options.Tolerance, OffsetMode.Skin, options.Intersection, selfInter: false,
                                  options.Join, options.RemoveInternalEdges, range);
@@ -622,6 +630,11 @@ public static class OffsetOperations
         where T : struct, IShape<T> =>
         EngineOperation.Run<T>(range =>
         {
+            // The openings aren't offset, so their way at a point doesn't matter
+            if (OffsetLimits.PointUnread(s, thickness, [.. faces.Select(static f => (Face)f)], what) is { } unread)
+            {
+                return new EngineOutcome(false, static () => default, Failure: unread);
+            }
             var thick = new MakeThickSolid();
             thick.MakeThickSolidByJoin(s, faces, thickness, options.Tolerance, OffsetMode.Skin, options.Intersection,
                                        selfInter: false, options.Join, options.RemoveInternalEdges, range);
@@ -800,7 +813,9 @@ public static class OffsetOperations
     // faces with one drill-pointed hole), and only a crossing with an offset cone is looked for
     private static Diagnostic? Crossing(Shape input, Shape result, ShapeHistory history, string what)
     {
-        Face[] apexes = [.. OffsetLimits.Apexes(input).Select(static a => a.Face)];
+        // Every face that comes to a point, not only a cone's side: a crater of revolution and a loft to a point came out with
+        // faces crossing (review 3)
+        Face[] apexes = [.. OffsetLimits.Pointed(input)];
         if (apexes.Length == 0)
         {
             return null;
@@ -811,7 +826,9 @@ public static class OffsetOperations
         // with the seam's two strips back to back, its volume exact): only those apart are faces crossing
         return check.InternalResult().Any(static fault => fault.GetCheckStatus() != global::Kerf.Engine.Booleans.CheckStatus.SelfIntersect
                                                           || !Coincide([.. fault.InternalGetFaultyShapes1(), .. fault.InternalGetFaultyShapes2()]))
-            ? Diagnostic.Error(DiagnosticCode.InvalidResult, $"{what} is wrong: its faces cross each other where an offset cone runs on towards its apex.")
+            ? Diagnostic.Error(DiagnosticCode.InvalidResult, OffsetLimits.Apexes(input).Any()
+                ? $"{what} is wrong: its faces cross each other where an offset cone runs on towards its apex."
+                : $"{what} is wrong: its faces cross each other near a point a face comes to.")
             : null;
     }
 

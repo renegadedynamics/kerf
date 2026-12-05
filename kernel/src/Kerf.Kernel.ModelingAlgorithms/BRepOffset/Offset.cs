@@ -28,6 +28,25 @@ using static Kerf.Topology.Orientation;
 
 namespace Kerf.Engine.Offsets;
 
+/// <summary>
+/// Kerf (decision 6805): which way a face's offset goes at a point the face comes to, an apex or a pole
+/// (<see cref="Offset.WayAtItsPoint"/>).
+/// </summary>
+internal enum PointWay
+{
+    /// <summary>No point the offset turns at: no apex or pole, or one where the normal hardly turns (a sphere's).</summary>
+    None,
+    /// <summary>Away from the axis the face closes about there.</summary>
+    Away,
+    /// <summary>Towards that axis, across it.</summary>
+    Towards,
+    /// <summary>
+    /// A point whose way can't be read soundly: the normal has no single limit there, the face leaves it along its axis, or
+    /// the face turns over within the offset's reach of it. The offset is refused, never guessed.
+    /// </summary>
+    Unread,
+}
+
 /// <summary>Builds the offset of a face, or the pipe or sphere joining offsets along an edge or at a vertex.</summary>
 /// <remarks>
 /// <para>
@@ -601,7 +620,7 @@ internal sealed class Offset
                             {
                                 Curve3D viso = theSurf.VIso(vf1);
                                 var projector = new ProjectPointOnCurve(pint1, viso);
-                                double newFirstU = projector.LowerDistanceParameter();
+                                double newFirstU = MeetsTheAxis(viso, uf1, uf2, projector.LowerDistanceParameter(), papex, dirApex, pfirst);
                                 theSurf = new TrimmedSurface(theSurf, newFirstU, uf2, vf1, vf2);
                                 minApex = theSurf.Value(newFirstU, vf1);
                             }
@@ -638,7 +657,7 @@ internal sealed class Offset
                             {
                                 Curve3D viso = theSurf.VIso(vf1);
                                 var projector = new ProjectPointOnCurve(pint1, viso);
-                                double newLastU = projector.LowerDistanceParameter();
+                                double newLastU = MeetsTheAxis(viso, uf2, uf1, projector.LowerDistanceParameter(), papex, dirApex, pfirst);
                                 theSurf = new TrimmedSurface(theSurf, uf1, newLastU, vf1, vf2);
                                 maxApex = theSurf.Value(newLastU, vf1);
                             }
@@ -675,7 +694,7 @@ internal sealed class Offset
                             {
                                 Curve3D uiso = theSurf.UIso(uf1);
                                 var projector = new ProjectPointOnCurve(pint1, uiso);
-                                double newFirstV = projector.LowerDistanceParameter();
+                                double newFirstV = MeetsTheAxis(uiso, vf1, vf2, projector.LowerDistanceParameter(), papex, dirApex, pfirst);
                                 theSurf = new TrimmedSurface(theSurf, uf1, uf2, newFirstV, vf2);
                                 minApex = theSurf.Value(uf1, newFirstV);
                                 // TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1+length, vf2);
@@ -714,7 +733,7 @@ internal sealed class Offset
                             {
                                 Curve3D uiso = theSurf.UIso(uf1);
                                 var projector = new ProjectPointOnCurve(pint1, uiso);
-                                double newLastV = projector.LowerDistanceParameter();
+                                double newLastV = MeetsTheAxis(uiso, vf2, vf1, projector.LowerDistanceParameter(), papex, dirApex, pfirst);
                                 theSurf = new TrimmedSurface(theSurf, uf1, uf2, vf1, newLastV);
                                 maxApex = theSurf.Value(uf1, newLastV);
                                 // TheSurf = new Geom_RectangularTrimmedSurface(TheSurf, uf1, uf2, vf1, vf2-length);
@@ -999,20 +1018,86 @@ internal sealed class Offset
         BrepTools.Update(_face);
     }
 
+    // Kerf (decision 6805): the parameter where the offset's iso through the pole, running from the pole at `from` towards `to`,
+    // meets the axis through `apex` along `axis`, OCCT's own `guess` refined. OCCT cuts the offset where the tangent at the pole
+    // meets the axis, projected back on the iso: right for a cone, whose iso is that tangent, and off the axis for a curved
+    // meridian, so the offset's point there wasn't on the axis and the solid came out a little wrong, nothing said (a crater
+    // lofted to a point, offset 0.3 mitred: 1913.9778667 for 1913.9787168). `across`, the offset of the pole, lies across the
+    // axis from the face: the iso's side of the axis is read against it, the first change of side found by samples and then
+    // halved to the last bit. Where no change is found the guess stands. The crater's offsets become exact (round: 1910.9896525
+    // for 1910.9896250)
+    private static double MeetsTheAxis(Curve3D iso, double from, double to, double guess, Point3D apex, Vector3D axis, Point3D across)
+    {
+        if (!(axis.Magnitude > 0.0))
+        {
+            return guess;
+        }
+        Vector3D a = axis.Normalized();
+        Vector3D w = new(apex, across);
+        Vector3D side = (w - a * w.Dot(a)) * -1.0;
+        if (side.Magnitude <= global::Kerf.Engine.Foundation.Precision.Confusion())
+        {
+            return guess;
+        }
+        side = side.Normalized();
+        double Side(double t)
+        {
+            Vector3D r = new(apex, iso.Value(t));
+            return (r - a * r.Dot(a)).Dot(side);
+        }
+        const int Samples = 256;
+        // The cut lands on the face's side of the axis, by a hundredth of the confusion tolerance, so that rounding never leaves
+        // the offset folded over the axis by a hair (OCCT's check of faces crossing found one so at a crater lofted to a point)
+        double Nudge = global::Kerf.Engine.Foundation.Precision.Confusion() / 100;
+        double lo = from, hi = double.NaN;
+        for (int k = 1; k <= Samples; k++)
+        {
+            double t = from + (to - from) * k / Samples;
+            if (Side(t) > Nudge)
+            {
+                hi = t;
+                break;
+            }
+            lo = t;
+        }
+        if (double.IsNaN(hi))
+        {
+            return guess;
+        }
+        for (int i = 0; i < 200 && lo != hi; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (mid == lo || mid == hi)
+            {
+                break;
+            }
+            if (Side(mid) > Nudge)
+            {
+                hi = mid;
+            }
+            else
+            {
+                lo = mid;
+            }
+        }
+        return hi;
+    }
+
     /// <summary>
-    /// Kerf (decision 6805): whether <paramref name="face"/>'s offset by <paramref name="offset"/> (along its normal, with its
-    /// orientation) moves away from the axis the face closes about at an apex, which <see cref="Init(in Face, double, Dictionary{Shape, Shape}, bool, JoinKind)"/>
-    /// reads as offsetOutside; null where the face has no apex to read it at, or it can't be told. OCCT's BRepOffset_MakeOffset
-    /// passes the sign of the shape's offset for every face, whatever the face's normal, so a cone's side whose normal points
-    /// towards its axis (in a reversed shell, a pointed hole) was offset the wrong way at its apex. A cone's offset, turned for
-    /// the face's orientation, its nappe and its frame as Init turns it, is positive exactly where it moves away from the axis;
-    /// any other surface is read from its normals near its degenerate edge.
+    /// Kerf (decision 6805): which way <paramref name="face"/>'s offset by <paramref name="offset"/> (along its normal, with its
+    /// orientation) goes at a point the face comes to (a cone's apex, a surface's pole), which
+    /// <see cref="Init(in Face, double, Dictionary{Shape, Shape}, bool, JoinKind)"/> reads as offsetOutside: away from the axis
+    /// the face closes about there, or towards it. OCCT's BRepOffset_MakeOffset passes the sign of the shape's offset for every
+    /// face, whatever its normal, so a face whose normal points towards its axis at the point (in a reversed shell, a pointed
+    /// hole, a crater) was offset the wrong way there. A cone's way, turned for the face's orientation, its nappe and its frame
+    /// as Init turns it, is read from its geometry; any other surface's at the point itself, from its derivatives there, and
+    /// <see cref="PointWay.Unread"/> where that has no single answer (<see cref="AtPole"/>).
     /// </summary>
-    internal static bool? AwayFromItsAxis(in Face face, double offset)
+    internal static PointWay WayAtItsPoint(in Face face, double offset)
     {
         if (offset == 0.0)
         {
-            return null;
+            return PointWay.None;
         }
         double myOffset = face.Orientation == global::Kerf.Topology.Orientation.Reversed ? -offset : offset;
         Surface? s = Tool.Surface(face, out _);
@@ -1023,7 +1108,7 @@ internal sealed class Offset
         switch (s)
         {
             case null or PlaneSurface or CylindricalSurface or SphericalSurface or ToroidalSurface:
-                return null;
+                return PointWay.None;
             case ConicalSurface co:
             {
                 // As Init turns it
@@ -1037,21 +1122,35 @@ internal sealed class Offset
                 {
                     myOffset *= -1;
                 }
-                return myOffset > 0.0;
+                return myOffset > 0.0 ? PointWay.Away : PointWay.Towards;
             }
             default:
-                return AwayFromItsAxis(face, s, myOffset);
+                return AtPoles(face, s, myOffset);
         }
     }
 
-    // Two points round the face near its degenerate edge, a quarter and three quarters of the way across, are moved apart by
-    // the offset exactly where it moves away from the axis: (n1 - n2) . (P1 - P2) has the sign of the face's turning about it
-    // (a cone's side with its normal away from its axis gives r cos(α) |ρ1 - ρ2|² > 0). Near the edge is a quarter of the way
-    // to the face's other side (its middle where both sides close)
-    private static bool? AwayFromItsAxis(in Face face, Surface s, double offset)
+    /// <summary>
+    /// <see cref="WayAtItsPoint"/> as true (away from the axis), false (towards it) or null (no point to read it at, or
+    /// unread).
+    /// </summary>
+    internal static bool? AwayFromItsAxis(in Face face, double offset) => WayAtItsPoint(face, offset) switch
+    {
+        PointWay.Away => true,
+        PointWay.Towards => false,
+        _ => null,
+    };
+
+    // The way at each pole of the face: a degenerate edge whose ends are one point of the surface, as Init takes them. Init takes
+    // one way for the whole face, so two poles read different ways are unread
+    private static PointWay AtPoles(in Face face, Surface s, double offset)
     {
         BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
-        bool turnsInV = false, found = false, atFirst = false, atLast = false;
+        if (!(double.IsFinite(u1) && double.IsFinite(u2) && double.IsFinite(v1) && double.IsFinite(v2)))
+        {
+            return PointWay.None;
+        }
+        double tolerance = Math.Max(Tool.Tolerance(face), global::Kerf.Engine.Foundation.Precision.Confusion());
+        PointWay way = PointWay.None;
         for (var explo = new Explorer(face, ShapeType.Edge); explo.More(); explo.Next())
         {
             Edge edge = ShapeCasts.Edge(explo.Current());
@@ -1060,33 +1159,175 @@ internal sealed class Offset
                 continue;
             }
             Point2D p = c2d.Value(f), q = c2d.Value(l);
+            if (s.Value(p.X, p.Y).SquareDistanceTo(s.Value(q.X, q.Y)) >= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
+            {
+                continue;
+            }
             // A degenerate edge at constant u runs round in v
-            turnsInV = Math.Abs(p.X - q.X) <= global::Kerf.Engine.Foundation.Precision.PConfusion();
-            double at = turnsInV ? p.X : p.Y, first = turnsInV ? u1 : v1, last = turnsInV ? u2 : v2;
-            atFirst |= Math.Abs(at - first) <= Math.Abs(at - last);
-            atLast |= Math.Abs(at - first) > Math.Abs(at - last);
-            found = true;
+            PointWay pole = Math.Abs(p.X - q.X) <= global::Kerf.Engine.Foundation.Precision.PConfusion()
+                ? AtPole(s, inU: true, p.X, u1, u2, v1, v2, offset, tolerance)
+                : AtPole(s, inU: false, p.Y, v1, v2, u1, u2, offset, tolerance);
+            if (pole == PointWay.Unread || (pole != PointWay.None && way != PointWay.None && pole != way))
+            {
+                return PointWay.Unread;
+            }
+            if (pole != PointWay.None)
+            {
+                way = pole;
+            }
         }
-        if (!found || !(double.IsFinite(u1) && double.IsFinite(u2) && double.IsFinite(v1) && double.IsFinite(v2)))
+        return way;
+    }
+
+    // Points round the pole the reading is taken at
+    private const int RoundThePole = 16;
+
+    // The way at a pole at parameter `at` (of u where inU, else of v) of the face's range [first, last] across it, the face
+    // running round it over [from, to].
+    //
+    // At the pole itself the derivative round it vanishes, growing as the distance h from the pole times the mixed derivative
+    // d2P/dudv, so the normal dP/du x dP/dv tends to the direction of the mixed derivative crossed with the derivative across,
+    // taken into the face: the limit of the normal at each point round the pole, from the surface's own derivatives there. With
+    // the axis the face closes about (along the vector area the limits of its tangents across and of its normals sweep round
+    // the pole, which for a surface of revolution is its axis exactly, however its meridian leaves the pole), the offset at the
+    // pole goes away from the axis where the normal's part across the axis has the sign of the tangent's: their product,
+    // -(t.a)(n.a) as t and n are square, is positive. Unread, never guessed:
+    // - where the normal has no limit there (the mixed derivative along the derivative across, or nought), or no axis is found;
+    // - where the tangent across has no part away from the axis (a meridian tangent to its axis at the pole, sine under 1e-4),
+    //   along which Init's extension or trim would run parallel to the axis;
+    // - where the readings round the pole differ in sign, or are nought;
+    // - where a reading further out disagrees: from the pole across the face as far as the offset can reach back across the
+    //   axis (twice the offset and twice where a face moving towards its axis meets it), each point's normal across the axis
+    //   against its own place across it (r.n, both across the axis) keeps the pole's sign. Init's trim or extension at the pole
+    //   follows the face's tangent there, and is wrong where the face turns over within that reach. The points are taken
+    //   evenly over the reach and halving the way to the pole until within ten times the confusion tolerance of it (closer,
+    //   the face isn't told from its point), or to a part in 1e12 of the face's range.
+    // A pole where the normal hardly turns (a sphere's, a dome's: its offset's pole is a circle within the face's tolerance) is
+    // no point the offset turns at: None, as the way there makes no difference.
+    private static PointWay AtPole(Surface s, bool inU, double at, double first, double last, double from, double to,
+                                   double offset, double tolerance)
+    {
+        double into = Math.Abs(at - first) <= Math.Abs(at - last) ? 1.0 : -1.0;
+        double across = Math.Abs(last - first);
+        (double U, double V) Uv(double w, double h) => inU ? (at + into * h, w) : (w, at + into * h);
+        double Round(int i) => from + (i + 0.5) / RoundThePole * (to - from);
+
+        var tangents = new Vector3D[RoundThePole];
+        var normals = new Vector3D[RoundThePole];
+        double x = 0, y = 0, z = 0;
+        for (int i = 0; i < RoundThePole; i++)
         {
-            return null;
+            var (u, v) = Uv(Round(i), 0);
+            s.D2(u, v, out Point3D p, out Vector3D du, out Vector3D dv, out _, out _, out Vector3D duv);
+            Vector3D off = inU ? du : dv;
+            Vector3D limit = (inU ? off.Crossed(duv) : duv.Crossed(off)) * into;
+            double offLength = off.Magnitude, limitLength = limit.Magnitude;
+            if (!(offLength > 0.0 && double.IsFinite(offLength)) || !(limitLength > 1e-12 * offLength * duv.Magnitude && double.IsFinite(limitLength)))
+            {
+                return PointWay.Unread;
+            }
+            tangents[i] = off * (into / offLength);
+            normals[i] = limit / limitLength;
+            (x, y, z) = (x + p.X, y + p.Y, z + p.Z);
         }
-        double near = atFirst && atLast ? 0.5 : atFirst ? 0.25 : 0.75;
-        (double u, double v) One(double round) => turnsInV
-            ? (u1 + near * (u2 - u1), v1 + round * (v2 - v1))
-            : (u1 + round * (u2 - u1), v1 + near * (v2 - v1));
-        var (ua, va) = One(0.25);
-        var (ub, vb) = One(0.75);
-        s.D1(ua, va, out Point3D pa, out Vector3D dua, out Vector3D dva);
-        s.D1(ub, vb, out Point3D pb, out Vector3D dub, out Vector3D dvb);
-        Vector3D na = dua.Crossed(dva), nb = dub.Crossed(dvb);
-        if (na.Magnitude <= 1e-12 || nb.Magnitude <= 1e-12)
+        var apex = new Point3D(x / RoundThePole, y / RoundThePole, z / RoundThePole);
+
+        // The vector area the tangents and normals sweep, closed by the chord where the face is part of a turn
+        Vector3D swept = new(0, 0, 0);
+        for (int i = 0; i < RoundThePole; i++)
         {
-            return null;
+            int j = (i + 1) % RoundThePole;
+            swept += tangents[i].Crossed(tangents[j]) + normals[i].Crossed(normals[j]);
         }
-        double apart = (na.Normalized() - nb.Normalized()).Dot(new Vector3D(pb, pa)) * Math.Sign(offset);
-        double scale = pa.DistanceTo(pb);
-        return Math.Abs(apart) <= 1e-9 * scale ? null : apart > 0;
+        if (!(swept.Magnitude > 1e-9))
+        {
+            return PointWay.Unread;
+        }
+        Vector3D axis = swept.Normalized();
+
+        double widest = 0, steepest = 1;
+        for (int i = 0; i < RoundThePole; i++)
+        {
+            double n = normals[i].Dot(axis), t = tangents[i].Dot(axis);
+            widest = Math.Max(widest, Math.Sqrt(Math.Max(0.0, 1 - n * n)));
+            steepest = Math.Min(steepest, Math.Sqrt(Math.Max(0.0, 1 - t * t)));
+        }
+        if (Math.Abs(offset) * widest <= tolerance)
+        {
+            return PointWay.None;
+        }
+        if (steepest < 1e-4)
+        {
+            return PointWay.Unread;
+        }
+        int sign = 0;
+        for (int i = 0; i < RoundThePole; i++)
+        {
+            double c = -tangents[i].Dot(axis) * normals[i].Dot(axis);
+            if (!(Math.Abs(c) > 1e-12) || (sign != 0 && Math.Sign(c) != sign))
+            {
+                return PointWay.Unread;
+            }
+            sign = Math.Sign(c);
+        }
+
+        double reach = 2 * Math.Abs(offset) * (1 + widest / steepest);
+        double near = 10 * global::Kerf.Engine.Foundation.Precision.Confusion();
+        for (int i = 0; i < RoundThePole; i++)
+        {
+            double w = Round(i);
+            // The parameter the reach ends at, doubling out from the pole
+            double h = across * 1e-6;
+            while (h < across && Place(w, h) is { } r && r.Magnitude <= reach)
+            {
+                h = Math.Min(across, 2 * h);
+            }
+            const int Evenly = 64;
+            for (int k = 1; k <= Evenly; k++)
+            {
+                if (!Agrees(w, h * k / Evenly))
+                {
+                    return PointWay.Unread;
+                }
+            }
+            for (double hh = h / (2 * Evenly); hh > across * 1e-12; hh /= 2)
+            {
+                if (Place(w, hh) is not { } r || r.Magnitude < near)
+                {
+                    break;
+                }
+                if (!Agrees(w, hh))
+                {
+                    return PointWay.Unread;
+                }
+            }
+        }
+        return sign * offset > 0 ? PointWay.Away : PointWay.Towards;
+
+        Vector3D? Place(double w, double h)
+        {
+            var (u, v) = Uv(w, h);
+            Vector3D r = new(apex, s.Value(u, v));
+            return double.IsFinite(r.Magnitude) ? r : null;
+        }
+
+        // Whether the reading at (w, h) has the pole's sign, or is past the reach, or is nought (a rim at the point itself, or a
+        // normal too short to read: the points either side decide)
+        bool Agrees(double w, double h)
+        {
+            var (u, v) = Uv(w, h);
+            s.D1(u, v, out Point3D p, out Vector3D du, out Vector3D dv);
+            Vector3D r = new(apex, p);
+            Vector3D normal = du.Crossed(dv);
+            double length = normal.Magnitude;
+            if (r.Magnitude > reach || !(length > 0.0) || !double.IsFinite(length))
+            {
+                return true;
+            }
+            Vector3D n = normal / length;
+            Vector3D rAcross = r - axis * r.Dot(axis), nAcross = n - axis * n.Dot(axis);
+            return rAcross.Dot(nAcross) * sign >= -1e-9 * rAcross.Magnitude;
+        }
     }
 
     //=================================================================================================

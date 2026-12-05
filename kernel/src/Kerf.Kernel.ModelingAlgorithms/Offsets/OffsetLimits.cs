@@ -466,6 +466,52 @@ internal static class OffsetLimits
     }
 
     /// <summary>
+    /// The faces of <paramref name="shape"/> that come to a point: a cone's apex (<see cref="Apexes"/>), or a degenerate edge of
+    /// any other surface but a sphere's (whose poles are smooth), for the check of faces crossing (review 3: a crater of
+    /// revolution and a loft to a point came out with faces crossing, past a check that looked at cones only).
+    /// </summary>
+    internal static IEnumerable<Face> Pointed(Shape shape)
+    {
+        Face[] apexes = [.. Apexes(shape).Select(static a => a.Face)];
+        foreach (Face face in shape.AllFaces())
+        {
+            if (apexes.Any(a => a.IsSame(face))
+                || (new FaceSurfaceAdaptor(face).GetType() != SurfaceKind.Sphere && face.AllEdges().Any(static e => e.IsDegenerated)))
+            {
+                yield return face;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The refusal of offsetting <paramref name="shape"/>'s faces (but <paramref name="openings"/>) by
+    /// <paramref name="distance"/> where one comes to a point at which the way its offset goes can't be read soundly
+    /// (<c>Offset.WayAtItsPoint</c>, decision 6805): <c>offset.cone-apex</c>, naming the face and saying where the point is;
+    /// null where there's none. OCCT's offset would take a way there by the sign of the distance, which can be silently wrong.
+    /// </summary>
+    internal static Diagnostic? PointUnread(Shape shape, double distance, IReadOnlyCollection<Face> openings, string what)
+    {
+        foreach (Face face in shape.AllFaces())
+        {
+            if (openings.Any(o => o.IsSame(face)) || global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance) != global::Kerf.Engine.Offsets.PointWay.Unread)
+            {
+                continue;
+            }
+            Edge? pole = face.AllEdges().FirstOrDefault(static e => e.IsDegenerated);
+            string where = pole is { } e && e.AllVertices() is { Length: > 0 } ends
+                ? $" at ({Number(ends[0].Point.X)}, {Number(ends[0].Point.Y)}, {Number(ends[0].Point.Z)})"
+                : "";
+            return Diagnostic.Error(OffsetOperations.ConeApex,
+                                    $"{what} couldn't be built: a face comes to a point{where}, and which way its offset goes there, "
+                                    + "away from the axis it closes about or across it, can't be told for sure: the face turns over "
+                                    + "near the point, leaves it along that axis, or has no single normal there. It is refused rather "
+                                    + "than guessed, as the wrong way gives a solid of the wrong size.")
+                             .WithShapes([face]);
+        }
+        return null;
+    }
+
+    /// <summary>
     /// The face of <paramref name="input"/> coming to a cone's apex that a thickening reaching past the input's box grown by
     /// <paramref name="reach"/> passed it at, with the apex, or null if none did: the one whose axis lies most along the way
     /// <paramref name="result"/>'s box goes past (a pointed cone's offset left open runs on along its axis); null where it
