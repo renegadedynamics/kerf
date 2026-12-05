@@ -586,9 +586,9 @@ internal sealed class Lineage
         public int Length => _places.Length;
 
         // Where each kind's entries start (vertices at 0, then edges, faces, solids: ModelHistory.TrackedTypes' order)
-        private (int Edges, int Faces, int Solids) _starts;
+        private (int Edges, int Faces, int Solids) Starts { get; init; }
 
-        public int Start(int kind) => kind switch { 0 => 0, 1 => _starts.Edges, 2 => _starts.Faces, 3 => _starts.Solids, _ => Length };
+        public int Start(int kind) => kind switch { 0 => 0, 1 => Starts.Edges, 2 => Starts.Faces, 3 => Starts.Solids, _ => Length };
 
         // The paths the packed keys name (KeyPacker), null where none is refined
         public CopyPath[]? Paths { get; private init; }
@@ -641,7 +641,7 @@ internal sealed class Lineage
                 for (int i = 0; i < entries.Length; i++)
                     tails[i] = entries[i].Tail;
             }
-            return new Entries([.. table], small, large, tails, entries.Length, born, bornElse) { _starts = starts, Paths = paths };
+            return new Entries([.. table], small, large, tails, entries.Length, born, bornElse) { Starts = starts, Paths = paths };
         }
 
         public Entry this[int at]
