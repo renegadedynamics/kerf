@@ -247,7 +247,13 @@ public class ThickenLimitTests
         for (int i = 0; i < p.Length; i++)
             moment += (p[i].R * p[(i + 1) % 4].Z - p[(i + 1) % 4].R * p[i].Z) * (p[i].R + p[(i + 1) % 4].R) / 6;
         Assert.Equal(Math.PI / 2 * Math.Abs(moment), Thicken(round, 1).Value.Volume, 6);
-        Refused(Thicken(round, -1), "comes to a point on its axis");
+        // Inwards, built in halves split through its middle (kernel decision 6804, which refused it as half a cone was): the
+        // cone carried up its axis 1 / sin(10°), the quarter of its section turned
+        (double R, double Z)[] q = [(0, 0), (rim, 10), (rim - c, 10 + s), (0, 1 / s)];
+        double inwards = 0;
+        for (int i = 0; i < q.Length; i++)
+            inwards += (q[i].R * q[(i + 1) % 4].Z - q[(i + 1) % 4].R * q[i].Z) * (q[i].R + q[(i + 1) % 4].R) / 6;
+        Assert.Equal(Math.PI / 2 * Math.Abs(inwards), Thicken(round, -1).Value.Volume, 6);
     }
 
     [Fact]

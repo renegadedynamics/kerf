@@ -236,9 +236,10 @@ internal static class OffsetLimits
     }
 
     /// <summary>The error for a cone's side that comes to its apex, thickened towards its axis, where built in two halves it
-    /// failed or came out wrong (decision 6804). It gives no size: thinner may build, or may not.</summary>
+    /// failed or came out wrong (decision 6804): <c>offset.cone-apex</c>, as nothing was found too large. It gives no size:
+    /// thinner may build, or may not.</summary>
     internal static Diagnostic PointedRefused(Face face) =>
-        Diagnostic.Error(OffsetOperations.TooLarge,
+        Diagnostic.Error(OffsetOperations.ConeApex,
                          "The conical face comes to a point on its axis, and thickened towards its axis it couldn't be built, even "
                          + "split in two halves along the cone. A thick cone can be made as one cone less another.")
                   .WithShapes([face]);

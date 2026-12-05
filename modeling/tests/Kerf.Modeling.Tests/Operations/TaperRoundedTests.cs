@@ -682,11 +682,35 @@ public class TaperRoundedTests
         Assert.Equal(738.1854214, exact, 6);
         foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
         {
+            // It fails, saying why; were it ever built, it would have to be the exact solid, and this test would change
             var offset = Offset(Built(square, 5, -10), t, new OffsetOptions { Kind = Kind.Intersection });
-            if (offset.IsSuccess)
-                Assert.Equal(exact, offset.Value.Volume, 6);
-            else
-                Assert.Contains("rounded corners", offset.Error!.Message);
+            Assert.False(offset.IsSuccess, offset.IsSuccess ? $"built {offset.Value.Volume} where {exact} is exact: pin the new outcome" : "");
+            Assert.Contains("rounded corners", offset.Error!.Message);
+        }
+    }
+
+    [Fact]
+    public void A_rounded_tapers_shell_thickened_mitred_is_never_a_solid_of_the_wrong_size()
+    {
+        // The kernel's Thicken of the taper's closed shell by 0.3 with mitred joins gave 148.8232707 (the square at the origin's
+        // corner) and 148.8324743 (centred), the offset cones crossing the floor's offset, with nothing said: the thickening
+        // wasn't checked for crossing faces, as the offset was (review 1). The exact thickening is the exact offset less the taper
+        double tan = Math.Tan(10 * Math.PI / 180), t = 0.3, grown = t / Math.Cos(10 * Math.PI / 180);
+        double Section(double z) => 100 + 40 * (z * tan + grown) + Math.PI * Math.Pow(z * tan + grown, 2);
+        double offsetExact = (5 + 2 * t) / 6 * (Section(-t) + 4 * Section(2.5) + Section(5 + t));
+        var mitred = new Kerf.Offsets.OffsetOptions { Tolerance = 1e-5, Intersection = true, Join = Kerf.Geometry.JoinKind.Intersection, RemoveInternalEdges = true };
+        foreach (var square in new[] { Face.Make(Wire.MakePolygon([P(0, 0), P(10, 0), P(10, 10), P(0, 10)])), Face.MakeRect(10, 10) })
+        {
+            Kerf.Topology.Shape part = Built(square, 5, -10);
+            double exact = offsetExact - Kerf.Measurement.MeasureOperations.IntegrateVolume(part);
+            Assert.Equal(145.9521020, exact, 6);
+            var thick = Kerf.Offsets.OffsetOperations.Thicken(part.AllShells().Single(), t, mitred);
+            Assert.False(thick.IsSuccess, thick.IsSuccess ? $"built {Kerf.Measurement.MeasureOperations.IntegrateVolume(thick.Value.Shape)} where {exact} is exact: pin the new outcome" : "");
+            Assert.Equal(Kerf.DiagnosticCode.InvalidResult, thick.Error!.Code);
+            Assert.Contains("its faces cross each other where an offset cone runs on towards its apex", thick.Error.Message);
+            // What was made is carried, and is the wrong solid
+            Assert.True(thick.TryGetInvalid(out var made));
+            Assert.InRange(Kerf.Measurement.MeasureOperations.IntegrateVolume(made.Shape), 148.82, 148.84);
         }
     }
 
