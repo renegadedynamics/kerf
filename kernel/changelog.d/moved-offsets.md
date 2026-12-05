@@ -35,6 +35,20 @@
   such an offset can't be built (a pointed hole grown, or offset with mitred joins, where the hole's cone was made tip
   down; a cone made as a surface of revolution, towards its axis) it fails, as before or where it was wrong. **What a
   caller does:** nothing; results that were wrong are right or fail.
+- **Fixed: a face that comes to a point on its axis other than a cone's apex (a surface of revolution's pole, a loft to a
+  point) was offset the wrong way there, or cut short of the axis** (decision 6805, review 3). Its way at the point is
+  now read at the point itself, from the limit of the face's normal there; a crater whose meridian rises from its apex and
+  then falls (a revolved Bezier (0, 10), (3, 13), (10, 0) offset by 0.3 with round joins: 1894.5747 for 1894.5776,
+  nothing said) is now refused, and the same crater turned inside out is exact again. Where the way can't be read soundly
+  (the face turns over within the offset's reach of the point, leaves it along its axis, or has no single normal there)
+  `Offset`, `ThickSolid`, `Hollow` and `Thicken` fail with `offset.cone-apex`, naming the face and where its point is,
+  rather than guess. Where such a face's offset is cut at the axis, it is cut where the offset meets the axis, not where
+  the tangent at the point does (a loft of a point and four circles offset by 0.3, round: 1910.98965 for 1910.98963; it
+  was 1910.98383 with faces crossing). The check for faces crossing (decision 6803) now covers every face that comes to
+  a point, not only cones; its failure there reads "… its faces cross each other near a point a face comes to.".
+  **Results change:** such offsets that were wrong are right or fail; a few that built may now fail with
+  `offset.cone-apex`. **What a caller does:** nothing; a refusal names the face, which can be offset in parts or made
+  with its point's region rounded.
 - **Fixed: the history of `Offset`, and of `ThickSolid` with no openings, of a shape placed by a reflection named faces
   that weren't in the result** (decision 6803): every face was recorded as modified into its mirror copy. It now answers
   as the mirror image's history does. **What a caller does:** nothing.

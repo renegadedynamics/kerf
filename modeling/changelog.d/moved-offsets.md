@@ -16,3 +16,8 @@
   (kernel decision 6805): the kernel's offset took every cone's face as offset away from its axis, whatever the face's
   normal. Each face is now offset the way its normal points; where that can't be built (a pointed hole grown) the
   offset fails rather than giving the wrong solid. **What a caller does:** nothing.
+- **Fixed: a revolved or lofted part coming to a point on its axis (not a cone) was offset the wrong way at its point**
+  (kernel decision 6805): a crater whose profile rises from its point and then falls, offset outwards with round joins,
+  came out slightly too small, nothing said. It is now read at the point itself; where the kernel's offset can't be built
+  there, or the way there can't be told for sure, the offset fails rather than giving the wrong solid. **What a caller
+  does:** nothing.

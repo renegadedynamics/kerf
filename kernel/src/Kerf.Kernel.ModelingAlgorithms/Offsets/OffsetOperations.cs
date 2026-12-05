@@ -139,7 +139,11 @@ public static class OffsetOperations
     /// reaching the whole space), but builds each half, so the thickening is built in halves and their history carried back;
     /// this is the failure where that too comes out wrong (decision 6801; Swarf's request 68). It is also the failure of a
     /// cone's side that comes to its apex thickened towards its axis, built only in halves, where they failed or came out
-    /// wrong (decision 6804): that one names the face and carries nothing, as nothing right was made.
+    /// wrong (decision 6804): that one names the face and carries nothing, as nothing right was made. And, from <c>Offset</c>,
+    /// <c>ThickSolid</c> and <c>Hollow</c> too, a face that comes to a point other than a cone's apex (a surface of revolution's
+    /// pole, a loft to a point) where the way its offset goes there can't be read soundly: the face turns over within the
+    /// offset's reach of the point, leaves it along its axis, or has no single normal there (decision 6805). It names the face and
+    /// where its point is, and carries nothing: refused before anything is made, rather than guessed.
     /// </summary>
     public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
 
