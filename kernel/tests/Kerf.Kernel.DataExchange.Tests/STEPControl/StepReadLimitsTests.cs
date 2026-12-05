@@ -101,6 +101,20 @@ public class StepReadLimitsTests
     }
 
     [Fact]
+    public void Roots_given_one_shared_representation_read_it_once()
+    {
+        // Five more products given the representation of 111,111 mapped boxes: each root's shape was encoded again, a
+        // walk of every place each sub-shape is used (6 s and 3.5 GB); now the encoding of the first is kept (decision 7007)
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+
+        Result<ModelNode> read = Read(HostileStep.MappedForProducts(5, 10, 10, 10, 10, 10));
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal(HostileStep.Nodes(10, 10, 10, 10, 10), Walk(read.Value));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 300_000_000);
+    }
+
+    [Fact]
     public void A_model_at_the_node_limit_is_read_and_one_node_more_is_refused()
     {
         string step = HostileStep.Assembly(HostileStep.Names.Long, false, 10, 10, 10);

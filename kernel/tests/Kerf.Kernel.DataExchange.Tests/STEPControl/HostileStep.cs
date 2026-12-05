@@ -92,7 +92,15 @@ internal static partial class HostileStep
     /// <paramref name="item"/> through <paramref name="map"/>; with a <paramref name="scale"/> other than 1, each placing a
     /// <c>CARTESIAN_TRANSFORMATION_OPERATOR_3D</c> of that scale, whose copies are geometry (decision 2452).
     /// </summary>
-    public static string Mapped(string item, string map, double scale, params int[] fans)
+    public static string Mapped(string item, string map, double scale, params int[] fans) => Mapped(item, map, scale, 0, fans);
+
+    /// <summary>
+    /// <see cref="Mapped(string, string, double, int[])"/> by <c>MAPPED_ITEM</c>, with <paramref name="products"/> more
+    /// products given the same shape representation, each a root of its own (decision 7007's case).
+    /// </summary>
+    public static string MappedForProducts(int products, params int[] fans) => Mapped("MAPPED_ITEM", "REPRESENTATION_MAP", 1.0, products, fans);
+
+    private static string Mapped(string item, string map, double scale, int products, int[] fans)
     {
         var box = new Box(BoxStep.Value);
         int child = box.Representation;
@@ -115,6 +123,13 @@ internal static partial class HostileStep
         }
 
         box.Represent(child);
+        for (int i = 0; i < products; i++)
+        {
+            int definition = box.Product($"X{i}");
+            int shape = box.New($"PRODUCT_DEFINITION_SHAPE('','',#{definition})");
+            box.New($"SHAPE_DEFINITION_REPRESENTATION(#{shape},#{child})");
+        }
+
         return box.Text();
     }
 
