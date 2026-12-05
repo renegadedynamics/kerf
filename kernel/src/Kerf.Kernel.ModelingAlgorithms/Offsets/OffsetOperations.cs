@@ -143,7 +143,11 @@ public static class OffsetOperations
     /// <c>ThickSolid</c> and <c>Hollow</c> too, a face that comes to a point other than a cone's apex (a surface of revolution's
     /// pole, a loft to a point) where the way its offset goes there can't be read soundly: the face turns over within the
     /// offset's reach of the point, leaves it along its axis, or has no single normal there (decision 6805). It names the face and
-    /// where its point is, and carries nothing: refused before anything is made, rather than guessed.
+    /// where its point is, and carries nothing: refused before anything is made, rather than guessed. Likewise where the way is
+    /// read but the point isn't round enough for an offset across it: its offset there isn't proved a circle about an axis
+    /// through the point (the face isn't a cone, a surface of revolution about such an axis, or a B-spline or Bezier surface
+    /// whose normals round the point all make one angle with it), or, the offset going away from that axis, the face bends
+    /// somewhere across it more tightly than the offset (decision 6805, review 4).
     /// </summary>
     public static DiagnosticCode ConeApex { get; } = new("offset.cone-apex");
 
@@ -412,7 +416,7 @@ public static class OffsetOperations
             {
                 return null;
             }
-            if (Crossing(input, distance, outward, result.History, what) is { } crossing)
+            if (Crossing(input, distance, join, openings, outward, result.History, what) is { } crossing)
             {
                 return crossing;
             }
@@ -537,7 +541,7 @@ public static class OffsetOperations
         }
         // A thickening is an offset too, and across a cone's apex its faces can cross as an offset's can (a rounded taper's
         // shell thickened 0.3, mitred: 148.82 for 145.95), the halves included (decision 6803)
-        if (Crossing(s, thickness, built.Shape, built.History, what) is { } crossing)
+        if (Crossing(s, thickness, options.Join, [], built.Shape, built.History, what) is { } crossing)
         {
             return Result<Built<Solid>>.Invalid(built, crossing, made.Diagnostics);
         }
@@ -815,11 +819,13 @@ public static class OffsetOperations
     // (OCCT's self-interference check, decision 6803): only the faces the apex's faces became and those whose boxes meet
     // theirs, as the check costs about as much as a Boolean of the whole result (twice the offset itself, for a plate of 232
     // faces with one drill-pointed hole), and only a crossing with an offset cone is looked for
-    private static Diagnostic? Crossing(Shape input, double distance, Shape result, ShapeHistory history, string what)
+    private static Diagnostic? Crossing(Shape input, double distance, JoinKind join, IReadOnlyCollection<Face> openings, Shape result,
+                                        ShapeHistory history, string what)
     {
-        // Every face whose offset is cut at a point it comes to, not only a cone's side: a crater of revolution and a loft to a
-        // point came out with faces crossing (review 3)
-        Face[] apexes = [.. OffsetLimits.Pointed(input, distance)];
+        // Every face whose offset is cut or carried on at a point it comes to, not only a cone's side: a crater of revolution and a
+        // loft to a point came out with faces crossing (review 3), and mitred, a loft of coaxial circles read away from its axis
+        // (review 4); not the openings, which aren't offset
+        Face[] apexes = [.. OffsetLimits.Pointed(input, distance, join, openings)];
         if (apexes.Length == 0)
         {
             return null;

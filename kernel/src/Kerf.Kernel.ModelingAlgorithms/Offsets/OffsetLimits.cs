@@ -466,21 +466,30 @@ internal static class OffsetLimits
     }
 
     /// <summary>
-    /// The faces of <paramref name="shape"/> whose offset by <paramref name="distance"/> is cut or carried on at a point they
-    /// come to, for the check of faces crossing: a cone's apex (<see cref="Apexes"/>), and a pole of any other surface whose
-    /// offset goes towards its axis there (<c>Offset.WayAtItsPoint</c>), where OCCT's offset is cut at the axis (review 3: a
-    /// crater of revolution and a loft to a point came out with faces crossing, past a check that looked at cones only). A pole
-    /// whose offset goes away from its axis is left as OCCT always left it, and checking it cost 17 to 33 s where the offset
-    /// took 0.005 to 0.13 s (OCCT's checker on the round cap), so it isn't checked.
+    /// The faces of <paramref name="shape"/> (but <paramref name="openings"/>, which aren't offset) whose offset by
+    /// <paramref name="distance"/> with <paramref name="join"/> is cut or carried on at a point they come to, for the check of
+    /// faces crossing: a cone's apex (<see cref="Apexes"/>); a pole of any other surface whose offset goes towards its axis
+    /// there (<c>Offset.WayAtItsPoint</c>), where OCCT's offset is cut at the axis (review 3: a crater of revolution and a loft
+    /// to a point came out with faces crossing, past a check that looked at cones only); and, with mitred joins, one whose
+    /// offset goes away from its axis, where OCCT carries the face on to the axis along its own extension (review 4: a loft of
+    /// coaxial circles offset 0.3 mitred came out with faces crossing, on the base too). With round joins a pole read away is
+    /// capped by a sphere, proved right by the reading (a circle, the face not bending within the offset), and checking it
+    /// cost 17 to 33 s where the offset took 0.005 to 0.13 s (OCCT's checker on the round cap), so it isn't checked.
     /// </summary>
-    internal static IEnumerable<Face> Pointed(Shape shape, double distance)
+    internal static IEnumerable<Face> Pointed(Shape shape, double distance, JoinKind join, IReadOnlyCollection<Face> openings)
     {
         Face[] apexes = [.. Apexes(shape).Select(static a => a.Face)];
         foreach (Face face in shape.AllFaces())
         {
+            if (openings.Any(o => o.IsSame(face)))
+            {
+                continue;
+            }
             if (apexes.Any(a => a.IsSame(face))
                 || (face.AllEdges().Any(static e => e.IsDegenerated)
-                    && global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance) == global::Kerf.Engine.Offsets.PointWay.Towards))
+                    && global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance) is var way
+                    && (way == global::Kerf.Engine.Offsets.PointWay.Towards
+                        || (way == global::Kerf.Engine.Offsets.PointWay.Away && join != JoinKind.Arc))))
             {
                 yield return face;
             }
@@ -489,15 +498,23 @@ internal static class OffsetLimits
 
     /// <summary>
     /// The refusal of offsetting <paramref name="shape"/>'s faces (but <paramref name="openings"/>) by
-    /// <paramref name="distance"/> where one comes to a point at which the way its offset goes can't be read soundly
+    /// <paramref name="distance"/> where one comes to a point OCCT's offset can't be trusted across
     /// (<c>Offset.WayAtItsPoint</c>, decision 6805): <c>offset.cone-apex</c>, naming the face and saying where the point is;
-    /// null where there's none. OCCT's offset would take a way there by the sign of the distance, which can be silently wrong.
+    /// null where there's none. Either the way its offset goes there can't be read soundly, and OCCT would take a way by the
+    /// sign of the distance, which can be silently wrong; or the point isn't round enough (review 4): its offset isn't proved a
+    /// circle about an axis through it, or the face bends more tightly near it than the offset, and OCCT's cap or offset there
+    /// came out a valid solid of the wrong size.
     /// </summary>
     internal static Diagnostic? PointUnread(Shape shape, double distance, IReadOnlyCollection<Face> openings, string what)
     {
         foreach (Face face in shape.AllFaces())
         {
-            if (openings.Any(o => o.IsSame(face)) || global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance) != global::Kerf.Engine.Offsets.PointWay.Unread)
+            if (openings.Any(o => o.IsSame(face)))
+            {
+                continue;
+            }
+            var way = global::Kerf.Engine.Offsets.Offset.WayAtItsPoint(face, distance);
+            if (way is not (global::Kerf.Engine.Offsets.PointWay.Unread or global::Kerf.Engine.Offsets.PointWay.NotRound))
             {
                 continue;
             }
@@ -505,12 +522,17 @@ internal static class OffsetLimits
             string where = pole is { } e && e.AllVertices() is { Length: > 0 } ends
                 ? $" at ({Number(ends[0].Point.X)}, {Number(ends[0].Point.Y)}, {Number(ends[0].Point.Z)})"
                 : "";
-            return Diagnostic.Error(OffsetOperations.ConeApex,
-                                    $"{what} couldn't be built: a face comes to a point{where}, and which way its offset goes there, "
-                                    + "away from the axis it closes about or across it, can't be told for sure: the face turns over "
-                                    + "near the point, leaves it along that axis, or has no single normal there. It is refused rather "
-                                    + "than guessed, as the wrong way gives a solid of the wrong size.")
-                             .WithShapes([face]);
+            string why = way == global::Kerf.Engine.Offsets.PointWay.Unread
+                ? $"{what} couldn't be built: a face comes to a point{where}, and which way its offset goes there, "
+                  + "away from the axis it closes about or across it, can't be told for sure: the face turns over "
+                  + "near the point, leaves it along that axis, or has no single normal there. It is refused rather "
+                  + "than guessed, as the wrong way gives a solid of the wrong size."
+                : $"{what} couldn't be built: a face comes to a point{where} that isn't round enough for an offset "
+                  + "across it: the face isn't a cone or a surface of revolution about an axis through the point, or it "
+                  + "bends more tightly near the point than the offset. The offset there can't be made right, so it is "
+                  + "refused. A thick pointed shape can be made as one shape less another, as a thick cone is one cone "
+                  + "less another, or the point can be rounded or cut off first.";
+            return Diagnostic.Error(OffsetOperations.ConeApex, why).WithShapes([face]);
         }
         return null;
     }

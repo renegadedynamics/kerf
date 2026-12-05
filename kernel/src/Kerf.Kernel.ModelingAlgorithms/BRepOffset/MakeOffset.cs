@@ -1123,7 +1123,8 @@ internal sealed partial class MakeOffset
         NCollection_List<Shape>.Iterator itLF = new();
         // Kerf: OCCT's reading for every face, whatever its normal; each face is offset the way its own normal points at an apex
         // or pole (Offset.WayAtItsPoint, decision 6805), and this stands only where it has none. Where the way there can't be
-        // read soundly the offset fails, as a guess can be silently wrong (review 3: a crater whose meridian turns over)
+        // read soundly the offset fails, as a guess can be silently wrong (review 3: a crater whose meridian turns over), and so
+        // does one OCCT can't be trusted to offset across its point (review 4: an elliptic cone made by a loft)
         bool offsetOutside = (_offset > 0.0);
         //
         BrepLibrary.SortFaces(_faceComp, lf);
@@ -1140,7 +1141,7 @@ internal sealed partial class MakeOffset
             Face f = ShapeCasts.Face(itLF.Value());
             curOffset = _faceOffset.ContainsKey(f) ? _faceOffset.GetValue(f) : _offset;
             PointWay way = Offset.WayAtItsPoint(f, curOffset);
-            if (way == PointWay.Unread)
+            if (way is PointWay.Unread or PointWay.NotRound)
             {
                 _error = global::Kerf.Engine.Offsets.Error.BadNormalsOnGeometry;
                 return;
