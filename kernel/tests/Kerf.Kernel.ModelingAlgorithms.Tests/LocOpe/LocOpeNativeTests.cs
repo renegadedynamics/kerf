@@ -40,8 +40,14 @@ public class LocOpeNativeTests(ITestOutputHelper output)
     // decision 5006), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
+        // CFE900_cts20gap.rle: 'SPLITTER 5 369546293e09e639 18 40 25 1 18 159586b9c8559d8b 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1'
+        // natively, 'SPLITTER 5 55d487b592462116 18 40 25 1 18 7fe87e0941b24d7e 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1' in the port
         ["32AE26C055CB30B5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts20gap.rle: 'SPLITTER 5 369546293e09e639 18 40 25 1 18 159586b9c8559d8b 1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1' natively, 'SPLITTER 5 55d487b59246",
+        // CFE900_cts60gdk.rle: 'SPLITC 5 1 c22e33ba6c3652ad 8 16 11 2' natively, 'SPLITC 5 1 96d075e288775eaf 8 16 11 2' in
+        // the port
         ["191C82EFD42402ED"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITC 5 1 c22e33ba6c3652ad 8 16 11 2' natively, 'SPLITC 5 1 96d075e288775eaf 8 16 11 2' in the port",
+        // CFE900_cts60gdk.rle: 'SPLITTER 5 497823e040420b67 8 18 12 1 8 2c9d0fc8067d60ae 1,1,1,1,2,1,1' natively, 'SPLITTER 5
+        // fb49b7dbebc35ad6 8 18 12 1 8 763d715b939391c6 1,1,1,1,2,1,1' in the port
         ["D36FEDE478A1FCE8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): CFE900_cts60gdk.rle: 'SPLITTER 5 497823e040420b67 8 18 12 1 8 2c9d0fc8067d60ae 1,1,1,1,2,1,1' natively, 'SPLITTER 5 fb49b7dbebc35ad6 8 18 12 1 8 763d7",
     };
 

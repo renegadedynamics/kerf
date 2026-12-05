@@ -14,6 +14,9 @@ using Xunit.Abstractions;
 internal static class KnownDifferences
 {
     /// <summary>The hash a difference is listed by: the first 16 hex digits of SHA-256 of its text, line ends as LF.</summary>
+    // KERF_KNOWN_WRITE=1: every difference met is written out whole (MET), to write the words beside each hash
+    private static readonly bool s_write = Environment.GetEnvironmentVariable("KERF_KNOWN_WRITE") == "1";
+
     public static string Hash(string theDifference)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(theDifference.Replace("\r\n", "\n", StringComparison.Ordinal))))[..16];
 
@@ -39,6 +42,10 @@ internal static class KnownDifferences
             if (theKnown.ContainsKey(aHash))
             {
                 aMet.Add(aHash);
+                if (s_write)
+                {
+                    theOutput?.WriteLine($"MET [{aHash}] {aDifference.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)}");
+                }
             }
             else
             {

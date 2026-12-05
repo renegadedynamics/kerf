@@ -29,90 +29,719 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </remarks>
 public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
 {
-    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
-    // decision 5006), with its cause
+    private const string LooseBoxes = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690)";
+
+    // Kerf's differences from native's recording, each written down by the hash of its whole text (KnownDifferences,
+    // decision 5006), the text beside it: where, and the port's cells' figures to the last digit
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
-        ["77C39D3FF68FD159"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A1 call 5 (bcbuild r): the same cells, split otherwise",
-        ["286EDF26D39BFD27"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A2 call 5 (bcbuild r): the same cells, split otherwise",
-        ["5D001F01D3772A1B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A2 call 7 (bcadd result s1 0 s2 1): the same cells, split otherwise",
-        ["F4BD6B4CB802F638"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A3 call 5 (bcbuild r): the same cells, split otherwise",
-        ["320F3193AF64D5C4"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A3 call 8 (bcadd result s1 0 s2 1): the same cells, split otherwise",
-        ["514B6AB35CF56468"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A4 call 5 (bcbuild r): the same cells, split otherwise",
-        ["4DBC000142DD2010"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A4 call 7 (bcadd result s1 1 s2 1): the same cells, split otherwise",
-        ["8EB07EC4E9C8CA70"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A5 call 5 (bcbuild r): the same cells, split otherwise",
-        ["ED361B456C05FADE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A5 call 7 (bcadd result s1 1 s3 1): the same cells, split otherwise",
-        ["6947C5B317751135"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A6 call 5 (bcbuild r): the same cells, split otherwise",
-        ["100C7F5B2DD515D7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A6 call 7 (bcadd result s2 1 s3 1): the same cells, split otherwise",
-        ["4E2FBC9BC2E01FB3"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A7 call 5 (bcbuild r): the same cells, split otherwise",
-        ["5F2B5D330A95814D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A7 call 7 (bcadd result s1 1 s3 1): the same cells, split otherwise",
-        ["301E6B4295B6B41D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A7 call 8 (bcadd result s2 1 s3 2): the same cells, split otherwise",
-        ["7FF2D6AE1D0DC6A1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A8 call 5 (bcbuild r): the same cells, split otherwise",
-        ["6BFC07870D413CA1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/A9 call 5 (bcbuild r): the same cells, split otherwise",
-        ["17898BDBCCCF8FE2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B1 call 5 (bcbuild r): the same cells, split otherwise",
-        ["DEC91F5846BC2D15"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B1 call 7 (bcadd result s1 0 s3 1): the same cells, split otherwise",
-        ["D85988A4247DED66"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B2 call 5 (bcbuild r): the same cells, split otherwise",
-        ["3405DC39250A7C38"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B2 call 8 (bcadd result s1 0 s3 1): the same cells, split otherwise",
-        ["F69AD12534EC221E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B3 call 5 (bcbuild r): the same cells, split otherwise",
-        ["3D442691B5BAD983"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B3 call 7 (bcadd result s3 1): the same cells, split otherwise",
-        ["9BACA5DAB7205207"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B4 call 5 (bcbuild r): the same cells, split otherwise",
-        ["875BA7E32F57DC3C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B4 call 6 (bcaddall result): the same cells, split otherwise",
-        ["0A5896544BAFEA9B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B4 call 7 (bcremove result s1 1 s2 1): the same cells, split otherwise",
-        ["22E4A0A1744A489F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B4 call 8 (bcremove result s2 0 s3 1): the same cells, split otherwise",
-        ["E74B0D4AB9A85983"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 10 (bcadd result s1 1 s2 1): the same cells, split otherwise",
-        ["97E529567ED7EC5E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 11 (bcadd result s1 0 s2 1): the same cells, split otherwise",
-        ["4A77550C87447E72"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 12 (bcremoveint result): the same cells, split otherwise",
-        ["16300570F84AE92E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 5 (bcbuild r): the same cells, split otherwise",
-        ["0A0C9169AC262FD5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B5 call 9 (bcadd result s1 1 s2 1): the same cells, split otherwise",
-        ["F816A363DAD6F8FA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 10 (bcadd result s1 1 s2 1): the same cells, split otherwise",
-        ["CF8DDD0A94552342"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 11 (bcadd result s1 0 s2 1): the same cells, split otherwise",
-        ["294288309BFFB48A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 12 (bcremoveint result): the same cells, split otherwise",
-        ["1BC74D24D7F7509F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 5 (bcbuild r): the same cells, split otherwise",
-        ["10E5FDEBCF5DF85E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/cells_test/B6 call 9 (bcadd result s1 1 s2 1): the same cells, split otherwise",
-        ["90903B7E58A9537F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/A8 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
-        ["292CCD7A50A785B6"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/B1 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
-        ["2834143075B4AECE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/B2 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
-        ["1C87348FD69C6E23"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/G8 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
-        ["BE265F657ACE93BE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/G9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
-        ["3EF5E0D06F350E7C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/H1 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
-        ["C17F04868AD9A91C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/H3 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
-        ["147C1D10D45A93E7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): boolean/volumemaker/H9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise",
-        ["D73AE60B00843B08"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-1 call 10 (bcmakecontainers res): the same cells, split otherwise",
-        ["07F361CE869BF4E7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-1 call 5 (bcbuild r): the same cells, split otherwise",
-        ["D0B4118518724771"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-1 call 8 (bcaddall res): the same cells, split otherwise",
-        ["13B6EE8FD43EFCAF"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-1 call 9 (bcremove res s2 1): the same cells, split otherwise",
-        ["7E16F96B58282A75"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-11 call 10 (bcaddall res -m 1 -u): the same cells, split otherwise",
-        ["447E04D94D1C1D00"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-11 call 11 (bcadd res s2 1 -m 2): the same cells, split otherwise",
-        ["65DBCC8369685FF1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-11 call 12 (bcmakecontainers res): the same cells, split otherwise",
-        ["838FF206EB68E1B2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-11 call 5 (bcbuild r): the same cells, split otherwise",
-        ["384E752438AFB5B2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-13 call 10 (bcadd res s1 1 s2 0): the same cells, split otherwise",
-        ["D76C0A0B6AC1ED9B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-13 call 11 (bcmakecontainers res): the same cells, split otherwise",
-        ["96FDDE598C32315E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-13 call 5 (bcbuild r): the same cells, split otherwise",
-        ["B1FFB73824DFAE7B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-13 call 8 (bcadd res s1 0 s2 0): the same cells, split otherwise",
-        ["6599CA9575B38EBB"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-17 call 5 (bcbuild r): the same cells, split otherwise",
-        ["0CC8C32D621159BE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-17 call 6 (bcadd res s1 0 s2 1): the same cells, split otherwise",
-        ["86BE031C1AD4ECE2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 10 (bcadd res s3 1): the same cells, split otherwise",
-        ["AEBCB3EBFD1E2A0D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 5 (bcbuild r): the same cells, split otherwise",
-        ["C41DCF2AA33C858F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 7 (bcaddall res -m 1 -u): the same cells, split otherwise",
-        ["34B15F84DCB58E85"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 8 (bcremove res s1 1): the same cells, split otherwise",
-        ["141E5AF396F7B2A1"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-21 call 9 (bcremove res s2 1): the same cells, split otherwise",
-        ["4A84EB93EBCD2CA5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 10 (bcadd res s1 1 s2 0): the same cells, split otherwise",
-        ["829C43E88F5A9D3C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 11 (bcadd res s1 1 s3 0): the same cells, split otherwise",
-        ["4554E5AA33D84E7E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 12 (bcmakecontainers res): the same cells, split otherwise",
-        ["AD4706D147295B1C"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 5 (bcbuild r): the same cells, split otherwise",
-        ["ECEC7A4A201889ED"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-25 call 9 (bcadd res s2 1 -m 2): the same cells, split otherwise",
-        ["5B196BB636EFAE14"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-5 call 10 (bcmakecontainers res): the same cells, split otherwise",
-        ["EDB82563F1533011"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-5 call 5 (bcbuild r): the same cells, split otherwise",
-        ["925FF37B022DDE34"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-5 call 8 (bcadd res s1 0 s2 1): the same cells, split otherwise",
-        ["1B427B9C91425371"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 10 (bcremoveint res): the same cells, split otherwise",
-        ["8E8C058705386EDB"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 11 (bcaddall res): the same cells, split otherwise",
-        ["6F3FD449D403CCCB"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 12 (bcmakecontainers res): the same cells, split otherwise",
-        ["0221F8355554883E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 5 (bcbuild r): the same cells, split otherwise",
-        ["99FA01CF7AC28661"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 8 (bcadd res s1 0 s2 1): the same cells, split otherwise",
-        ["127FC7B73C0A0D37"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/cells-9 call 9 (bcremoveint res): the same cells, split otherwise",
-        ["D8FDEE04679897A3"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/mkvolume-2 call 1 (mkvolume r s1 s2 s3 s4): the same cells, split otherwise",
-        ["9250312FC67235AD"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/mkvolume-29 call 1 (mkvolume r s1 s2 s3): the same cells, split otherwise",
-        ["195CA848062A44A2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): random/mkvolume-8 call 1 (mkvolume r s1 s2 s3 s4): the same cells, split otherwise",
+        // boolean/cells_test/A1 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["2B61C3E536569C17"] = LooseBoxes,
+        // boolean/cells_test/A2 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["2D4464BAC4870320"] = LooseBoxes,
+        // boolean/cells_test/A2 call 7 (bcadd result s1 0 s2 1): the same cells, split otherwise: 1 cells, volume
+        // 3256.8487058023265 in all; from native's, volumes up to 1.40E-016 of the total, centres up to 2.43E-016 of its cube
+        // root; 3256.8487058023265 at (17.493686798654128, -6.608734027608099E-10, 3.392314695054678)
+        ["7934FF61BC03BF6D"] = LooseBoxes,
+        // boolean/cells_test/A3 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["3CEA69570D8B9544"] = LooseBoxes,
+        // boolean/cells_test/A3 call 8 (bcadd result s1 0 s2 1): the same cells, split otherwise: 2 cells, volume
+        // 6513.697377051608 in all; from native's, volumes up to 6.98E-017 of the total, centres up to 1.93E-016 of its cube
+        // root; 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08, 3.392314760837011); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678)
+        ["93F9424AA4BC5698"] = LooseBoxes,
+        // boolean/cells_test/A4 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["6C7C701293AE3874"] = LooseBoxes,
+        // boolean/cells_test/A4 call 7 (bcadd result s1 1 s2 1): the same cells, split otherwise: 1 cells, volume
+        // 1624.3121153585466 in all; from native's, volumes up to 0.00E+000 of the total, centres up to 1.56E-016 of its cube
+        // root; 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934)
+        ["4B7C4CF44BEE137D"] = LooseBoxes,
+        // boolean/cells_test/A5 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["1CE5F51BEF45B192"] = LooseBoxes,
+        // boolean/cells_test/A5 call 7 (bcadd result s1 1 s3 1): the same cells, split otherwise: 2 cells, volume
+        // 4881.160786607828 in all; from native's, volumes up to 0.00E+000 of the total, centres up to 1.08E-016 of its cube
+        // root; 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08, 3.392314760837011); 1624.3121153585466 at
+        // (10.00000000957793, -4.645837401910432E-10, 8.223510861457934)
+        ["8A792090367F1F8D"] = LooseBoxes,
+        // boolean/cells_test/A6 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["6769DF7B88F3D968"] = LooseBoxes,
+        // boolean/cells_test/A6 call 7 (bcadd result s2 1 s3 1): the same cells, split otherwise: 2 cells, volume
+        // 4881.160821160873 in all; from native's, volumes up to 9.32E-017 of the total, centres up to 2.12E-016 of its cube
+        // root; 3256.8487058023265 at (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 1624.3121153585466 at
+        // (10.00000000957793, -4.645837401910432E-10, 8.223510861457934)
+        ["142B1F8A225F978A"] = LooseBoxes,
+        // boolean/cells_test/A7 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["2B76ECB85935537E"] = LooseBoxes,
+        // boolean/cells_test/A7 call 7 (bcadd result s1 1 s3 1): the same cells, split otherwise: 2 cells, volume
+        // 4881.160786607828 in all; from native's, volumes up to 0.00E+000 of the total, centres up to 1.08E-016 of its cube
+        // root; 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08, 3.392314760837011); 1624.3121153585466 at
+        // (10.00000000957793, -4.645837401910432E-10, 8.223510861457934)
+        ["8256AF8990F080D5"] = LooseBoxes,
+        // boolean/cells_test/A7 call 8 (bcadd result s2 1 s3 2): the same cells, split otherwise: 3 cells, volume
+        // 8138.009492410155 in all; from native's, volumes up to 5.59E-017 of the total, centres up to 1.79E-016 of its cube
+        // root; 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08, 3.392314760837011); 1624.3121153585466 at
+        // (10.00000000957793, -4.645837401910432E-10, 8.223510861457934); 3256.8487058023265 at (17.493686798654128,
+        // -6.608734027608099E-10, 3.392314695054678)
+        ["49897A95A816D183"] = LooseBoxes,
+        // boolean/cells_test/A8 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["6437E0660B9B23B6"] = LooseBoxes,
+        // boolean/cells_test/A9 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["274775789F5C6F68"] = LooseBoxes,
+        // boolean/cells_test/B1 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["092525966EEE5CAF"] = LooseBoxes,
+        // boolean/cells_test/B1 call 7 (bcadd result s1 0 s3 1): the same cells, split otherwise: 2 cells, volume
+        // 9256.006146219199 in all; from native's, volumes up to 4.91E-017 of the total, centres up to 1.71E-016 of its cube
+        // root; 3256.8487058023265 at (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at
+        // (9.999999973528746, 2.602488441923208E-08, -5.9098399041116165)
+        ["82F831A07F2ECA0B"] = LooseBoxes,
+        // boolean/cells_test/B2 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["8CA5B5567E30C14D"] = LooseBoxes,
+        // boolean/cells_test/B2 call 8 (bcadd result s1 0 s3 1): the same cells, split otherwise: 3 cells, volume
+        // 12512.85481746848 in all; from native's, volumes up to 3.63E-017 of the total, centres up to 1.55E-016 of its cube
+        // root; 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08, 3.392314760837011); 5999.157440416873 at
+        // (9.999999973528746, 2.602488441923208E-08, -5.9098399041116165); 3256.8487058023265 at (17.493686798654128,
+        // -6.608734027608099E-10, 3.392314695054678)
+        ["FB53423A7EF36FF5"] = LooseBoxes,
+        // boolean/cells_test/B3 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["C8B5A71959FEDBC5"] = LooseBoxes,
+        // boolean/cells_test/B3 call 7 (bcadd result s3 1): the same cells, split otherwise: 4 cells, volume
+        // 14137.166932827027 in all; from native's, volumes up to 3.22E-017 of the total, centres up to 1.49E-016 of its cube
+        // root; 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 3256.8486712492813 at (2.5063132190869797,
+        // -3.882002495642583E-08, 3.392314760837011); 5999.157440416873 at (9.999999973528746, 2.602488441923208E-08,
+        // -5.9098399041116165)
+        ["6C5182B6F5D359C6"] = LooseBoxes,
+        // boolean/cells_test/B4 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["AA8B0815B5D83DED"] = LooseBoxes,
+        // boolean/cells_test/B4 call 6 (bcaddall result): the same cells, split otherwise: 7 cells, volume 32179.096241419233
+        // in all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root;
+        // 8785.92319315729 at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at
+        // (9.999999976766453, 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797,
+        // -3.882002495642583E-08, 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10,
+        // 8.223510861457934); 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834);
+        // 3256.8487058023265 at (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at
+        // (9.999999973528746, 2.602488441923208E-08, -5.9098399041116165)
+        ["439E21A5D76CEB3F"] = LooseBoxes,
+        // boolean/cells_test/B4 call 7 (bcremove result s1 1 s2 1): the same cells, split otherwise: 6 cells, volume
+        // 30554.78412606068 in all; from native's, volumes up to 1.79E-016 of the total, centres up to 2.56E-016 of its cube
+        // root; 8785.92319315729 at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at
+        // (9.999999976766453, 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797,
+        // -3.882002495642583E-08, 3.392314760837011); 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10,
+        // 12.449399004551834); 3256.8487058023265 at (17.493686798654128, -6.608734027608099E-10, 3.392314695054678);
+        // 5999.157440416873 at (9.999999973528746, 2.602488441923208E-08, -5.9098399041116165)
+        ["4D4AE16EDB59F47D"] = LooseBoxes,
+        // boolean/cells_test/B4 call 8 (bcremove result s2 0 s3 1): the same cells, split otherwise: 4 cells, volume
+        // 21298.778014394527 in all; from native's, volumes up to 2.56E-016 of the total, centres up to 2.89E-016 of its cube
+        // root; 8785.92319315729 at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at
+        // (9.999999976766453, 2.5765683525895007E-09, 16.138432833317317); 8785.923128866387 at (23.312871454680295,
+        // -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at (17.493686798654128, -6.608734027608099E-10,
+        // 3.392314695054678)
+        ["5266683F2A2041BA"] = LooseBoxes,
+        // boolean/cells_test/B5 call 10 (bcadd result s1 1 s2 1): the same cells, split otherwise: 4 cells, volume
+        // 14137.166966333642 in all; from native's, volumes up to 2.81E-017 of the total, centres up to 3.10E-016 of its cube
+        // root; 8785.92319315729 at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 3256.8486712492813 at
+        // (2.5063132190869797, -3.882002495642583E-08, 3.392314760837011); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10,
+        // 8.223510861457934)
+        ["166A0A6BD99345BF"] = LooseBoxes,
+        // boolean/cells_test/B5 call 11 (bcadd result s1 0 s2 1): the same cells, split otherwise: 5 cells, volume
+        // 17394.015672135967 in all; from native's, volumes up to 2.61E-017 of the total, centres up to 2.89E-016 of its cube
+        // root; 8785.92319315729 at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 3256.8486712492813 at
+        // (2.5063132190869797, -3.882002495642583E-08, 3.392314760837011); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10,
+        // 8.223510861457934); 3256.8487058023265 at (17.493686798654128, -6.608734027608099E-10, 3.392314695054678)
+        ["9DFC3B4A9A7D837D"] = LooseBoxes,
+        // boolean/cells_test/B5 call 12 (bcremoveint result): the same cells, split otherwise: 2 cells, volume
+        // 17394.01564940194 in all; from native's, volumes up to 5.23E-017 of the total, centres up to 6.98E-017 of its cube
+        // root; 12042.77183929018 at (-1.7391304347836147, -9.516631443856245E-13, 9.999999999163657); 5351.243810111758 at
+        // (14.560772230258108, 3.424496501784705E-10, 5.978461809885278)
+        ["0CB94E20BF72D175"] = LooseBoxes,
+        // boolean/cells_test/B5 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["9F5E698FA5F2ECCC"] = LooseBoxes,
+        // boolean/cells_test/B5 call 9 (bcadd result s1 1 s2 1): the same cells, split otherwise: 3 cells, volume
+        // 12512.854850975094 in all; from native's, volumes up to 3.18E-017 of the total, centres up to 3.23E-016 of its cube
+        // root; 8785.92319315729 at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 3256.8486712492813 at
+        // (2.5063132190869797, -3.882002495642583E-08, 3.392314760837011); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317)
+        ["07EC8F9B51A328ED"] = LooseBoxes,
+        // boolean/cells_test/B6 call 10 (bcadd result s1 1 s2 1): the same cells, split otherwise: 3 cells, volume
+        // 14137.16694121725 in all; from native's, volumes up to 2.81E-017 of the total, centres up to 3.10E-016 of its cube
+        // root; 12042.77183929018 at (-1.7391304347836147, -9.516631443856245E-13, 9.999999999163657); 470.0829865685233 at
+        // (9.999999976766453, 2.5765683525895007E-09, 16.138432833317317); 1624.3121153585466 at (10.00000000957793,
+        // -4.645837401910432E-10, 8.223510861457934)
+        ["60F5D440DB580306"] = LooseBoxes,
+        // boolean/cells_test/B6 call 11 (bcadd result s1 0 s2 1): the same cells, split otherwise: 2 cells, volume
+        // 17394.01564940194 in all; from native's, volumes up to 5.23E-017 of the total, centres up to 6.98E-017 of its cube
+        // root; 12042.77183929018 at (-1.7391304347836147, -9.516631443856245E-13, 9.999999999163657); 5351.243810111758 at
+        // (14.560772230258108, 3.424496501784705E-10, 5.978461809885278)
+        ["96C5DD5F52EF00E3"] = LooseBoxes,
+        // boolean/cells_test/B6 call 12 (bcremoveint result): the same cells, split otherwise: 2 cells, volume
+        // 17394.01564940194 in all; from native's, volumes up to 5.23E-017 of the total, centres up to 6.98E-017 of its cube
+        // root; 12042.77183929018 at (-1.7391304347836147, -9.516631443856245E-13, 9.999999999163657); 5351.243810111758 at
+        // (14.560772230258108, 3.424496501784705E-10, 5.978461809885278)
+        ["C904CBA1C89E5ECE"] = LooseBoxes,
+        // boolean/cells_test/B6 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 32179.096241419233 in
+        // all; from native's, volumes up to 1.70E-016 of the total, centres up to 2.51E-016 of its cube root; 8785.92319315729
+        // at (-3.3128714209121704, 2.085725273900825E-08, 12.449398919899512); 470.0829865685233 at (9.999999976766453,
+        // 2.5765683525895007E-09, 16.138432833317317); 3256.8486712492813 at (2.5063132190869797, -3.882002495642583E-08,
+        // 3.392314760837011); 1624.3121153585466 at (10.00000000957793, -4.645837401910432E-10, 8.223510861457934);
+        // 8785.923128866387 at (23.312871454680295, -7.16645963973169E-10, 12.449399004551834); 3256.8487058023265 at
+        // (17.493686798654128, -6.608734027608099E-10, 3.392314695054678); 5999.157440416873 at (9.999999973528746,
+        // 2.602488441923208E-08, -5.9098399041116165)
+        ["D3A81D5CA4FBB2CD"] = LooseBoxes,
+        // boolean/cells_test/B6 call 9 (bcadd result s1 1 s2 1): the same cells, split otherwise: 2 cells, volume
+        // 12512.854825858703 in all; from native's, volumes up to 3.18E-017 of the total, centres up to 3.23E-016 of its cube
+        // root; 12042.77183929018 at (-1.7391304347836147, -9.516631443856245E-13, 9.999999999163657); 470.0829865685233 at
+        // (9.999999976766453, 2.5765683525895007E-09, 16.138432833317317)
+        ["26AB225EA1782968"] = LooseBoxes,
+        // boolean/volumemaker/A8 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, volume
+        // 641431014.9461259 in all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube
+        // root; 6674894.7240321785 at (-302.0751877881019, 292.377184599124, -175.22434372665205); 7429400.117305614 at
+        // (205.0411993411629, 300.22033483955687, -261.5275982667967); 5103645.701785735 at (-323.4806590127223,
+        // -208.35762187452494, -271.5128064764763); 5661621.605632336 at (195.41667842277386, -214.92757365704486,
+        // -362.5255026812188); 69354398.78805804 at (-230.58613486772165, 222.941144571482, -133.57106528798957);
+        // 81480651.50754292 at (147.11269909599991, 227.23804846940342, -196.67099445235885); 632958.3828794886 at
+        // (-321.1739485470915, 327.5626040103017, 145.86952819565903); 677715.7895938812 at (328.88194003398814,
+        // 339.38732481495623, 46.350165915913905); 679522.9220350389 at (-362.1780439950077, -305.11626501112414,
+        // -31.127258945154875); 724280.3298701145 at (312.73739289746385, -317.56785227283433, -141.64390474514002);
+        // 55494664.559415385 at (-245.2202197658817, -149.43287409556106, -204.73481236948606); 64989312.79855071 at
+        // (138.88401067677395, -152.99905579949527, -270.3626294451581); 10047247.749880582 at (-219.64250330858385,
+        // 224.24332894882002, 99.68981448603121); 11511360.31490785 at (210.7110047684903, 229.21958157975803,
+        // 32.97927635201501); 4470687.316166297 at (-215.4209998767352, 237.86990292860688, 353.71814854431557);
+        // 4983905.82677383 at (288.22136876651774, 244.16534194093813, 282.4075020873264); 7307853.120025555 at
+        // (-237.42250882140956, -267.06138880040555, 271.2319216277714); 8107115.905250774 at (283.6030684516628,
+        // -275.1305756869082, 194.86657724988376); 11573653.148527484 at (-243.69802610839682, -194.66872318227016,
+        // -17.744223053456324); 13207096.6442709 at (196.99324112876968, -199.78873975791998, -89.03388431311814);
+        // 45447416.84849088 at (-164.8152910117627, 182.51067762912723, 271.32307875145744); 53477952.44804892 at
+        // (210.87168178539483, 185.97248068427683, 216.47134015938533); 79401646.58498035 at (-179.9431631333791,
+        // -194.75491167223453, 206.94908847149782); 92992011.81210089 at (205.27557306524548, -199.1313861689815,
+        // 149.27645036163545)
+        ["3F8D29C9E538DAEE"] = LooseBoxes,
+        // boolean/volumemaker/B1 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 28 cells, volume
+        // 588977415.0446073 in all; from native's, volumes up to 1.27E-016 of the total, centres up to 3.56E-015 of its cube
+        // root; 1321241.862101878 at (300.591161509004, 223.4371904223807, 300.5911614485851); 6339203.760302322 at
+        // (-185.5292020914079, 242.92501043596684, 270.4271825744572); 1174404.5538896597 at (293.1780408016385,
+        // -251.37382869560963, 293.1780404369089); 5698750.045427844 at (-179.78012603819863, -270.22612455553417,
+        // 263.1255427201912); 19337320.265021533 at (236.485149852028, 164.35661464312315, 236.48514978510943);
+        // 107608254.9568194 at (-133.55544929363916, 175.32592238434538, 204.3290695450267); 651258.8895754904 at
+        // (376.9504920621426, 241.061145331864, 168.08617947943384); 5926.612355104755 at (34.767368734885906,
+        // 511.7289322824018, 42.89900009767886); 585005.057420525 at (366.21574119698954, -268.3621484418386,
+        // 164.12484739643034); 5926.612353095943 at (34.76736862849145, -511.7289322893564, 42.899000095426494);
+        // 16273760.146964787 at (232.35790672676552, -195.2969973841286, 232.35790672007877); 91571114.83078995 at
+        // (-130.45149841101144, -206.03130794053837, 200.37800570876396); 590931.6700504657 at (-381.7458630704447,
+        // -270.8029392519606, -111.80220660096009); 657185.5026333631 at (-392.7189321179746, 243.50207425931853,
+        // -115.85038549815883); 10892285.8707572 at (281.0229320795162, 173.91311761828146, 132.67633347901838);
+        // 314472.0297257923 at (34.676246683494576, 239.70330358917568, 42.855358383702324); 11206757.905294796 at
+        // (-292.9645210614656, 175.75925135756606, -79.04904176827645); 6345127.602229846 at (219.4857887223583,
+        // 243.17619572882515, -243.28316963144863); 2228539.269290875 at (-269.82737114671784, 260.8315915810612,
+        // -269.84899655278906); 5704679.509417273 at (213.7159917980866, -270.4768930534736, -235.96822437065867);
+        // 2022022.801093704 at (-261.03918751123825, -287.4712611307184, -261.06302166116035); 9257783.873080403 at
+        // (275.27192111028575, -204.61823489988805, 130.55301542550384); 282318.2592108221 at (34.67114313464562,
+        // -267.0035746022689, 42.85291506186426); 9540102.13605645 at (-287.00617792938465, -206.46439128707823,
+        // -76.85089299338026); 107922682.10589813 at (167.16251809086123, 175.51357694600554, -176.97838341724466);
+        // 42828081.16124233 at (-187.50906921437357, 184.544563678406, -187.56912564610724); 91853479.86364698 at
+        // (164.03586613560563, -206.21862143411835, -173.01802396566382); 36758797.891957395 at (-182.89879226962617,
+        // -215.0149079256753, -182.96163084874627)
+        ["5226566AC5564190"] = LooseBoxes,
+        // boolean/volumemaker/B2 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 19 cells, volume
+        // 523606928.3849633 in all; from native's, volumes up to 4.45E-019 of the total, centres up to 1.41E-016 of its cube
+        // root; 8152.744558704465 at (19.117148413936157, -521.0533589958758, 120.70092505150328); 9097.255439938144 at
+        // (15.883323433001571, -448.95902514818033, 100.28335769150264); 28851.313247834496 at (130.67541604809156,
+        // -440.5005086233431, 79.64659939972621); 832373.1551102349 at (32.917910417511045, -410.97899884489414,
+        // 207.83550702778896); 2329493.4052274213 at (138.31082882064862, -408.2368847550388, 177.72191817109234);
+        // 105697.2554341836 at (-5.637794477085485, 30.813166278764825, -35.59563330108662); 814487.1944706909 at
+        // (221.9008110534071, 8.14049181624098, -65.05182402356006); 624318.1731698005 at (1.6542376606091875,
+        // -465.9551683494845, 10.444445552320598); 1667226.6633434356 at (107.35988542729278, -457.4047254345173,
+        // 2.938452817608438); 28851.313266918285 at (-99.66755355125427, -440.5005085278301, 116.12934169466675);
+        // 20035176.194390353 at (29.749187001369528, 74.11162428313575, 187.82897450755226); 2329493.4031224246 at
+        // (-76.6223221008289, -408.236884752515, 211.76398494943967); 127945721.62023145 at (228.2707993803099,
+        // 55.57813330335251, 130.20677953976494); 17630521.214269664 at (-35.3938233810524, -48.26969364641193,
+        // -223.46780601770612); 109395015.96800664 at (167.73123165727384, -49.28307879427228, -225.4968137856553);
+        // 814487.1961143444 at (-231.1423318276762, 8.140491832165605, 6.703160365461105); 1667226.663119292 at
+        // (-101.19728676105, -457.4047254377309, 35.97066381830052); 127945721.67910424 at (-176.86232355749763,
+        // 55.57813316488634, 194.37356235512775); 109395015.97333565 at (-229.20422847763362, -49.28307881492741,
+        // -162.6284131029466)
+        ["29EEA0E9F5BACD17"] = LooseBoxes,
+        // boolean/volumemaker/G8 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 43 cells, volume
+        // 671088551.1752863 in all; from native's, volumes up to 2.45E-017 of the total, centres up to 7.83E-015 of its cube
+        // root; 540203.6412811832 at (483.73868149945866, -101.51229649218166, 41.596767022616106); 329384.8252457329 at
+        // (478.85633838178785, 124.87564249934631, 64.85833245869297); 479834.71298792993 at (432.58301020842384,
+        // -86.16729995777705, 228.19062891765742); 357630.4175892442 at (431.20237816308975, 115.6111438398426,
+        // 222.41878874697943); 1621845.4934010087 at (465.08584790401363, -67.71499277909454, 52.4853018735885);
+        // 989477.5751191003 at (461.58879282482775, 96.82475900809393, 64.49892308076531); 91676.07018311172 at
+        // (493.2951872628252, -34.63589789871975, -93.13045074472063); 150449.88774465176 at (485.445034970279,
+        // 112.19984135164006, -56.38378974981561); 679611.8289002997 at (400.4655148413017, 377.0523137787543,
+        // 98.13502615576073); 115306.20670753246 at (395.1979629523925, 297.0315153744899, 85.29333802054536);
+        // 2049932.0645061661 at (240.78694309137745, -274.11615705460594, 281.40263033928267); 1696335.378542008 at
+        // (254.57619591817317, 270.51758426847954, 294.0447560162569); 1161082.5655875348 at (427.02893995251276,
+        // -61.47427693372375, 201.42883541115526); 768290.4069129552 at (426.4155480350077, 92.90329611159734,
+        // 197.91647689447487); 1277176.2489720925 at (258.11466310030534, -394.65538431656455, -21.696154055532993);
+        // 28621029.649752904 at (227.08754450771775, -234.5633495904303, 2.50435322778713); 5781844.255259917 at
+        // (325.1310399010415, 138.2425282572888, 59.69893014138931); 98724.6806659376 at (483.14447775471837,
+        // -18.681661139955732, -75.17449675074378); 171604.99056576865 at (476.7631910184901, 92.43128120594184,
+        // -46.21956641946337); 4454440.061745862 at (146.98937629590523, -222.45928673844955, -336.2346535012416);
+        // 5132146.286687118 at (165.49447420824407, 284.62285953833555, -261.23741666931494); 114761732.52464789 at
+        // (260.09316233987994, 840.485361223253, 432.79365969963794); 4899038.546213942 at (-191.51871316358876,
+        // -244.07985996217582, 289.1118493677072); 3242649.7252206365 at (-158.42921229751423, 231.93409842969152,
+        // 348.6906494141145); 41116247.260843 at (194.209422814507, -175.13070923072482, 206.0450611013096); 31386453.22381962
+        // at (204.4594417981488, 188.2217823950721, 216.73669972921772); 215931.57947040856 at (109.25743541107171,
+        // 477.14628634443613, 96.59529479993458); 170493.8112296361 at (-133.80528525205108, -480.1783129938818,
+        // -42.158140651918266); 80439882.06006394 at (109.9866898773736, -156.1649341410751, -236.9121696949827);
+        // 87334660.77092683 at (125.9951969884052, 211.55445096187768, -184.5358469234628); 2359272.9684944972 at
+        // (-324.15638023171084, -220.9994936167351, -244.98064197649896); 2269897.375853535 at (-302.7420199020576,
+        // 265.7677691167256, -223.97860946242773); 568382.1710805718 at (-468.479149886142, -139.48133264407326,
+        // -10.633185936042882); 1648250.9798359422 at (-324.2224927589466, 317.27835155293894, 58.560105765205634);
+        // 78056258.75890236 at (-145.32239685354534, -178.16681220969613, 220.52355652708638); 48270373.490253 at
+        // (-121.471021931637, 178.72714723383726, 268.3642121952093); 5502.523608658197 at (-7.919068391096526,
+        // 13.063017576864167, 29.66761844079287); 3722803.8054403123 at (76.31123742966172, 347.3273263886505,
+        // 77.77457567498732); 2606421.899523844 at (-104.31684323419833, -363.9809474396718, -25.312641940328415);
+        // 39676410.465771385 at (-243.30507279459212, -159.37264462733953, -175.13307949748858); 35877547.44269623 at
+        // (-230.07638943906602, 202.69006364796917, -161.91685981608225); 9816051.352195872 at (-342.4022087770895,
+        // -97.50012792554413, 0.3411799817750057); 26076261.19083609 at (-242.86776595316627, 239.17827084338055,
+        // 50.86111956203641)
+        ["09B704440BEC752D"] = LooseBoxes,
+        // boolean/volumemaker/G9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 24 cells, volume
+        // 641431014.8282455 in all; from native's, volumes up to 9.29E-017 of the total, centres up to 2.68E-015 of its cube
+        // root; 160485.20444302587 at (-69.02311811602058, 489.91112222196375, -173.96774862273764); 411033.50410700624 at
+        // (14.832759706018848, 511.1815066541872, -110.64470016521283); 1151996.101978106 at (188.92667115337045,
+        // -68.24978528241148, -327.6821570694599); 11367506.920450417 at (370.94745196796845, 59.651665454494726,
+        // -124.86611551188288); 225834.25116997998 at (-80.71411879342938, 476.1980211595567, -142.3615226459226);
+        // 361559.8003805055 at (-13.755427616809648, 495.86211196532525, -98.79505399284066); 205242.61200564532 at
+        // (-170.0005094595642, 493.5531589587357, 21.911189946485198); 571518.7096166551 at (-63.5116423970263,
+        // 514.7808182248612, 52.64977653937475); 1196754.0026714667 at (-143.4499941630666, -84.64407578072544,
+        // 334.9985587926437); 12519503.13370572 at (137.6254111683395, 57.463265647702194, 355.1155317703335);
+        // 21395066.656796623 at (108.85755153228362, -5.026477709103061, -210.47019570854596); 124487503.55601418 at
+        // (273.84338782746113, 56.14971644134867, -94.69484794381864); 411033.50465313485 at (-165.57681410311028,
+        // 453.1217602386851, -202.56796934298262); 11367507.063231096 at (-108.1101656355937, -94.51954977897583,
+        // -368.95816172151626); 341710.7961712087 at (-149.1202091929584, 477.73001079701675, -9.074632740382546);
+        // 587394.0520217916 at (-71.24771753457365, 497.86090002556404, 20.194882433153083); 361559.80046594003 at
+        // (-153.84678015893863, 450.77765091370185, -170.17516338089112); 571518.7077773464 at (-252.7485206610907,
+        // 453.8802522293821, -43.77122904438772); 24376745.811012756 at (-92.70435490692627, -6.69677211590154,
+        // 186.17229736069194); 145882570.14343393 at (101.93272927878189, 56.75633624852142, 251.8110152122249);
+        // 12519502.37839225 at (-356.89092819786924, -101.68291309309002, 103.14686538453873); 124487503.43364418 at
+        // (-83.64891180583932, -58.8991241802384, -276.8462727296283); 587394.0527864503 at (-216.88397148261126,
+        // 450.99196845244865, -54.010495250832456); 145882570.63131607 at (-262.6578275315688, -60.5768782852326,
+        // 66.04284830080817)
+        ["B37394CB9EE8CB51"] = LooseBoxes,
+        // boolean/volumemaker/H1 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 44 cells, volume
+        // 767259151.3250953 in all; from native's, volumes up to 1.55E-016 of the total, centres up to 3.07E-015 of its cube
+        // root; 6923949.716253626 at (-212.675344922401, 234.48623741815024, -344.2352626072978); 6151447.868945098 at
+        // (267.3345624314324, 297.76046915276476, -249.8654344370336); 7389390.920500796 at (-138.31878889370353,
+        // -272.8819225807646, -348.5326954145049); 2113517.314352206 at (371.1141787462623, -196.34775870395228,
+        // -304.41298341872766); 84389976.54131408 at (-174.8714270141074, 160.6594329653471, -247.81392903235835);
+        // 71832676.07343706 at (194.40893875572502, 215.97704983196232, -190.40650876376907); 988638.0780807004 at
+        // (-370.95914096493874, 371.89550343016884, 50.69986695435953); 1299442.4221232305 at (57.8921113088443,
+        // 502.00471586403427, 41.51414603644198); 1213271.7364386637 at (-80.75591461701762, -494.59526080495436,
+        // -93.95519485676171); 1384389.6491406357 at (390.57937273778117, -317.7051252348613, -100.03902837362064);
+        // 83466837.79281846 at (-118.25440543448207, -202.01241123056, -256.87306724917255); 23179629.880643252 at
+        // (273.81312189452365, -151.53562838447388, -233.7601561700288); 553106.6275956777 at (-520.2414408095074,
+        // 74.40117731038839, -109.12739874740774); 395691.36427784147 at (-518.0771542469101, -103.99970268620466,
+        // -103.99970269795854); 218873.3554689549 at (529.1061183231942, 73.53248059889489, -58.989389817309736);
+        // 1670.1173161178588 at (-22.45969733853411, -21.49397270719605, -29.45549704355506); 2813207.8090764135 at
+        // (376.67558825124524, 47.674592881759516, -50.70957786541268); 15296261.089044733 at (-303.4253939226836,
+        // 221.68952939042524, 25.431138138049963); 15244161.870372277 at (39.57952262572525, 370.08100379875987,
+        // 23.5791822889886); 523444.21290931245 at (-510.364814167787, 48.98428858673479, -83.66049799845067);
+        // 2166191.100127136 at (-391.493492772199, 182.1183173352409, 284.51295669180263); 10078400.950842697 at
+        // (152.23894205277327, 249.9311049531714, 318.8032272518585); 31945648.387944423 at (-413.45033735729066,
+        // 721.776181140478, 79.8196721000357); 389200.94459604286 at (-526.8622521903565, 102.76109399343393,
+        // 26.65150637931682); 826.806752165203 at (-494.92989215866925, -247.42540901167987, -24.78453553948457);
+        // 5779.714205854175 at (-491.3900824691822, -224.33063601235332, -21.75038030426455); 5399235.563453054 at
+        // (-267.35415867868176, -340.22152829038185, 209.4462627909121); 7889239.349865789 at (219.80536865288062,
+        // -265.57344857364916, 296.6824392418711); 13731491.224734772 at (-63.040782729080355, -366.9833781617981,
+        // -76.60646815511556); 15930862.447541712 at (285.6989760144367, -238.10590479513203, -81.32428327223529);
+        // 318795.2499505568 at (-509.2714461205411, -80.42949945457853, -80.42949945945045); 1213176.0966248487 at
+        // (-388.03451770206465, -86.43438727098568, -9.844205259248099); 133473.58731082256 at (-530.3818013003578,
+        // -101.19172442812408, -0.7512776308464575); 30202027.622843035 at (-301.58410964633396, 115.81307651511072,
+        // 186.90638770946404); 124103134.62472838 at (109.37648879758599, 178.90560302174558, 228.35630631389435);
+        // 522096.39393032907 at (-512.9562381474701, 63.50973811223351, 19.58708603662363); 38402710.237889335 at
+        // (-431.80016014333563, 293.38981199938326, 418.33360415648434); 366076.1671787017 at (-518.2069795000443,
+        // 55.6287856275222, 136.54616310222414); 65685613.38616246 at (-212.90643981604606, -244.87309001267988,
+        // 143.8615392762612); 92138752.29624079 at (159.7893550373008, -201.25768799879106, 214.55301728875);
+        // 419633.04010289157 at (-517.0160744559881, -111.65151581565219, 98.30508093059977); 201536.18775562523 at
+        // (-513.0762443146257, -79.52970480044215, 1.0001420096148363); 313757.47907152266 at (-509.2579899780141,
+        // 33.89050141818688, 106.97834729172278); 321908.025133291 at (-508.6672755765826, -86.2466538312074,
+        // 79.02560851825851)
+        ["49F59402EE596246"] = LooseBoxes,
+        // boolean/volumemaker/H3 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 19 cells, volume
+        // 523607626.626086 in all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube
+        // root; 8851.014980759745 at (-133.2920651857093, -32.50030438001581, 517.4171212498158); 9748.985026870825 at
+        // (-114.5221636923197, -32.49972364983917, 444.8049883458724); 24034.390816916493 at (-228.45039604256397,
+        // -32.499541096487775, 406.03538737013275); 742082.6242628425 at (-112.29969167525773, -121.77173191957048,
+        // 436.2006848175246); 1524643.818945432 at (-216.22713338819744, -110.42722356653499, 403.3221056220548);
+        // 113908.98498001008 at (10.326290552619238, -32.49997635067184, -37.933235630995476); 697212.1747190878 at
+        // (-220.80448971029662, -32.499888862642806, -73.13789413333525); 1061765.17564796 at (-112.99544909517063,
+        // 85.40638532989014, 438.8942336998113); 2317431.758817038 at (-220.59933358582032, 72.98738787119719,
+        // 404.30062743147613); 23878.434282659524 at (3.5312365969599453, -32.49953959128544, 465.9713094990747);
+        // 1512836.339768533 at (-5.822548963314853, -110.34224875803794, 457.6916587095205); 21499927.469007134 at
+        // (4.375526962895128, -234.03061736834314, -14.926559291112532); 105297200.14793468 at (-195.39093397974773,
+        // -205.47189878829195, -57.18109892453588); 25204810.066939566 at (5.263208919141747, 199.77707971845985,
+        // -18.358496883070362); 128013933.24396959 at (-199.9498910299317, 169.18685656022052, -60.062385583931835);
+        // 695375.4329474403 at (229.0764238317608, -32.499921845555974, 43.27360428334759); 2300509.817756217 at
+        // (-2.477448256834056, 72.89940720916165, 460.663033772956); 104951228.68986353 at (199.1578241860914,
+        // -205.37876987964285, 44.88653961160196); 127608248.05541971 at (204.53702768824726, 169.09058945729925,
+        // 44.58053025021895)
+        ["D217EBCDF9FBC810"] = LooseBoxes,
+        // boolean/volumemaker/H9 call 1 (mkvolume result f1 f2 f3 f4): the same cells, split otherwise: 13 cells, volume
+        // 0.9696015432870773 in all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube
+        // root; 0.07642488308150988 at (1.2439839781652349, 0.4507717211414795, -0.799979302478165); 0.23531717676255337 at
+        // (1.4572172847054348, 0.3438268776846532, -0.7999911856790588); 0.019566346287929602 at (1.2006020934747006,
+        // 0.3990428900963626, -1.2000808301420693); 0.025672603843273915 at (1.258279394409569, 0.25307007173135143,
+        // -1.2000808273528878); 0.019566346287927652 at (1.2006020934747144, 0.39904289009646066, -0.4000000001420261);
+        // 0.025672603843290877 at (1.258279394409611, 0.2530700717314551, -0.3999999973528927); 0.011645697469686201 at
+        // (1.5073075454377307, 0.7929057577843553, -0.7999999999999998); 6.295369082752605E-05 at (1.0128662587189077,
+        // 0.1058221913815942, -1.2000808299996204); 6.295369082757547E-05 at (1.012866258718908, 0.10582219138155494,
+        // -0.399999999998986); 0.03444423029363451 at (1.1562201125305382, 0.5869863050908185, -1.2000808304012733);
+        // 0.03444423029362672 at (1.1562201125304543, 0.5869863050907455, -0.40000000040128686); 0.24336075887099962 at
+        // (1.1721126958620751, 1.7939101558150379, -1.2000808302555985); 0.24336075887098985 at (1.1721126958620913,
+        // 1.7939101558149229, -0.4000000002555972)
+        ["E9F89F3AEA51AFA8"] = LooseBoxes,
+        // random/cells-1 call 10 (bcmakecontainers res): the same cells, split otherwise: 4 cells, volume 1.253729053915847 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 0.14841374985775604 at (-0.113036861718631, -0.6996062447230655, -0.05970525890818166); 0.8015890904844263 at
+        // (0.28342523524304924, -0.9806682706749208, 0.5648603105033065); 0.2857122331005115 at (-0.3072408010803835,
+        // -0.44283997766983224, -0.4035132478437481); 0.018013980473153238 at (-0.4148144432427159, 0.41844958503381025,
+        // 1.7572868294250434)
+        ["E1CA46767D0ED055"] = LooseBoxes,
+        // random/cells-1 call 5 (bcbuild r): the same cells, split otherwise: 8 cells, volume 11.645711514991545 in all; from
+        // native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root; 0.8072943415677325 at
+        // (0.1507960163110464, -0.3071714322763853, 0.3336065437797477); 2.0516693954519516 at (-0.008372795454916038,
+        // 0.23314367840304115, -0.07075645159428033); 0.14841374985775604 at (-0.113036861718631, -0.6996062447230655,
+        // -0.05970525890818166); 0.2857122331005115 at (-0.3072408010803835, -0.44283997766983224, -0.4035132478437481);
+        // 6.609559263655955 at (0.008708206820431483, 0.6714833976376803, 0.5105624438081697); 0.9234594604000586 at
+        // (0.0059708118459134325, -0.15972252402909784, 1.0506272674725334); 0.018013980473153238 at (-0.4148144432427159,
+        // 0.41844958503381025, 1.7572868294250434); 0.8015890904844263 at (0.28342523524304924, -0.9806682706749208,
+        // 0.5648603105033065)
+        ["5DD2C0D1AAD69036"] = LooseBoxes,
+        // random/cells-1 call 8 (bcaddall res): the same cells, split otherwise: 8 cells, volume 11.645711514991545 in all;
+        // from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root; 0.8072943415677325 at
+        // (0.1507960163110464, -0.3071714322763853, 0.3336065437797477); 2.0516693954519516 at (-0.008372795454916038,
+        // 0.23314367840304115, -0.07075645159428033); 0.14841374985775604 at (-0.113036861718631, -0.6996062447230655,
+        // -0.05970525890818166); 0.2857122331005115 at (-0.3072408010803835, -0.44283997766983224, -0.4035132478437481);
+        // 6.609559263655955 at (0.008708206820431483, 0.6714833976376803, 0.5105624438081697); 0.9234594604000586 at
+        // (0.0059708118459134325, -0.15972252402909784, 1.0506272674725334); 0.018013980473153238 at (-0.4148144432427159,
+        // 0.41844958503381025, 1.7572868294250434); 0.8015890904844263 at (0.28342523524304924, -0.9806682706749208,
+        // 0.5648603105033065)
+        ["8BB247176633102C"] = LooseBoxes,
+        // random/cells-1 call 9 (bcremove res s2 1): the same cells, split otherwise: 4 cells, volume 1.253729053915847 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 0.14841374985775604 at (-0.113036861718631, -0.6996062447230655, -0.05970525890818166); 0.2857122331005115 at
+        // (-0.3072408010803835, -0.44283997766983224, -0.4035132478437481); 0.018013980473153238 at (-0.4148144432427159,
+        // 0.41844958503381025, 1.7572868294250434); 0.8015890904844263 at (0.28342523524304924, -0.9806682706749208,
+        // 0.5648603105033065)
+        ["8B63F36F7DBDAC21"] = LooseBoxes,
+        // random/cells-11 call 10 (bcaddall res -m 1 -u): the same cells, split otherwise: 1 cells, volume 7.406365781823674
+        // in all; from native's, volumes up to 7.61E-014 of the total, centres up to 7.14E-015 of its cube root;
+        // 7.406365781823674 at (0.28529229694486247, -0.23742353917045167, 0.15523112533866737)
+        ["0FE5CC6F1109FFE0"] = LooseBoxes,
+        // random/cells-11 call 11 (bcadd res s2 1 -m 2): the same cells, split otherwise: 1 cells, volume 7.406365781823674 in
+        // all; from native's, volumes up to 7.61E-014 of the total, centres up to 7.14E-015 of its cube root;
+        // 7.406365781823674 at (0.28529229694486247, -0.23742353917045167, 0.15523112533866737)
+        ["3EB9FCF8469C8A75"] = LooseBoxes,
+        // random/cells-11 call 12 (bcmakecontainers res): the same cells, split otherwise: 1 cells, volume 7.406365781823674
+        // in all; from native's, volumes up to 7.61E-014 of the total, centres up to 7.14E-015 of its cube root;
+        // 7.406365781823674 at (0.28529229694486247, -0.23742353917045167, 0.15523112533866737)
+        ["9A6A2734DA59CB4D"] = LooseBoxes,
+        // random/cells-11 call 5 (bcbuild r): the same cells, split otherwise: 9 cells, volume 7.406366136366722 in all; from
+        // native's, volumes up to 1.29E-013 of the total, centres up to 1.63E-012 of its cube root; 0.8696201733668928 at
+        // (-0.12515080992575642, 0.21491372258948913, -0.032516571387379574); 0.6372920046103098 at (0.16329108178916749,
+        // -0.16654004565282857, 0.11692709486054025); 0.0017498469981504393 at (-0.4984137657917822, -0.2728416517371463,
+        // 0.633426901954774); 0.3256150876354927 at (0.13359650489565683, -0.2209823068249647, -0.7749227253947134);
+        // 0.3199130087832804 at (0.3490296807027411, -0.5584424879774569, -0.3739059093849652); 0.00015023522525963503 at
+        // (-0.22527259969423694, -0.3137026179343833, 0.7742210246570191); 3.182354136256325 at (0.59502198777296,
+        // -0.8677418299795377, 0.3233273830241833); 0.18792185184634008 at (0.5416955598725481, -0.07566760818828067,
+        // 0.43084777712949224); 1.8817497916446697 at (-0.016937848052974457, 0.6311201475131554, 0.1935806085912498)
+        ["788F12A4A9FD15EE"] = LooseBoxes,
+        // random/cells-13 call 10 (bcadd res s1 1 s2 0): the same cells, split otherwise: 4 cells, volume 7.907194790272839 in
+        // all; from native's, volumes up to 5.78E-021 of the total, centres up to 6.97E-017 of its cube root;
+        // 2.5980188298380766 at (-0.0002747289437451088, -1.0399598329294717, -0.08776023794350177); 3.797695668420204 at
+        // (-0.32966479647472463, 0.6299598904346306, -0.2957557680344308); 1.5114685288300984 at (-0.010959077449006913,
+        // -0.4019048043923581, -0.12529876359318418); 1.1763184459324115E-05 at (0.20511653896327556, -0.8013118445969082,
+        // 0.9616166729946196)
+        ["3F48A578A32B8406"] = LooseBoxes,
+        // random/cells-13 call 11 (bcmakecontainers res): the same cells, split otherwise: 4 cells, volume 7.907194790272839
+        // in all; from native's, volumes up to 5.78E-021 of the total, centres up to 6.97E-017 of its cube root;
+        // 2.5980188298380766 at (-0.0002747289437451088, -1.0399598329294717, -0.08776023794350177); 1.5114685288300984 at
+        // (-0.010959077449006913, -0.4019048043923581, -0.12529876359318418); 3.797695668420204 at (-0.32966479647472463,
+        // 0.6299598904346306, -0.2957557680344308); 1.1763184459324115E-05 at (0.20511653896327556, -0.8013118445969082,
+        // 0.9616166729946196)
+        ["390AE449A65704F8"] = LooseBoxes,
+        // random/cells-13 call 5 (bcbuild r): the same cells, split otherwise: 9 cells, volume 12.902880446942591 in all; from
+        // native's, volumes up to 3.44E-017 of the total, centres up to 1.14E-016 of its cube root; 3.797695668420204 at
+        // (-0.32966479647472463, 0.6299598904346306, -0.2957557680344308); 1.2672727829910682 at (0.6008937343292153,
+        // 0.2184760885082717, 0.5252273732672667); 0.792427285085009 at (0.35226361709195797, -0.18099877003738374,
+        // 0.26093105765462793); 1.5114685288300984 at (-0.010959077449006913, -0.4019048043923581, -0.12529876359318418);
+        // 1.1763184459324115E-05 at (0.20511653896327556, -0.8013118445969082, 0.9616166729946196); 0.07870600769217931 at
+        // (0.8032560141927948, -0.7128965284234651, 0.32653317755288247); 0.008828859216763296 at (-0.11422057036021058,
+        // -0.35566672988407244, 0.9310354700170093); 2.8484507216847317 at (0.9676443920854034, 0.10705480533429654,
+        // 0.9844695729205262); 2.5980188298380766 at (-0.0002747289437451088, -1.0399598329294717, -0.08776023794350177)
+        ["1F677826E65F02A8"] = LooseBoxes,
+        // random/cells-13 call 8 (bcadd res s1 0 s2 0): the same cells, split otherwise: 1 cells, volume 2.5980188298380766 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 1.46E-018 of its cube root;
+        // 2.5980188298380766 at (-0.0002747289437451088, -1.0399598329294717, -0.08776023794350177)
+        ["E1AF6FDFEEF2FD82"] = LooseBoxes,
+        // random/cells-17 call 5 (bcbuild r): the same cells, split otherwise: 8 cells, volume 8.16278835116075 in all; from
+        // native's, volumes up to 9.25E-016 of the total, centres up to 4.49E-015 of its cube root; 3.905900535879227 at
+        // (-0.21421601728242273, -0.2082019654729336, 0.19731186004485707); 0.4226658926648081 at (0.4891160964731759,
+        // -0.24241288089082438, -0.0843406334859426); 0.8112913527170119 at (-0.17352106007190943, 0.4525376936622681,
+        // -0.3788538884770695); 0.8888089196818292 at (0.3472574714025655, 0.08276123856389121, -0.5019883588943114);
+        // 4.91434540750868E-05 at (0.7335684303445618, 0.38754163550915866, -0.9802570165490347); 0.3671879847882311 at
+        // (0.8958114214385549, -0.3633413465303529, -0.7045774047170504); 0.28237592493830926 at (0.5767965573304608,
+        // 0.3191812074409485, -0.8224040308149599); 1.484508597037258 at (0.2393796876960421, 0.685092041902909,
+        // -0.9268759558572116)
+        ["9EDE1975B61FDE7E"] = LooseBoxes,
+        // random/cells-17 call 6 (bcadd res s1 0 s2 1): the same cells, split otherwise: 2 cells, volume 0.6495639097265404 in
+        // all; from native's, volumes up to 8.55E-016 of the total, centres up to 1.44E-015 of its cube root;
+        // 0.3671879847882311 at (0.8958114214385549, -0.3633413465303529, -0.7045774047170504); 0.28237592493830926 at
+        // (0.5767965573304608, 0.3191812074409485, -0.8224040308149599)
+        ["709B3377DDADC4AC"] = LooseBoxes,
+        // random/cells-21 call 10 (bcadd res s3 1): the same cells, split otherwise: 4 cells, volume 12.086255025049969 in
+        // all; from native's, volumes up to 9.19E-018 of the total, centres up to 9.97E-017 of its cube root;
+        // 10.487376196699016 at (-0.06462756671298332, 0.5625632955510654, 0.08153779936504284); 0.722316526812 at
+        // (0.2699430541578229, 0.9708939075776934, 0.2622761306798854); 0.12701668016476914 at (-0.10864603393815153,
+        // 0.6386556391529751, 0.2140114649398277); 0.7495456213741855 at (0.15089483114632343, 0.30902231457466006,
+        // 0.5933621800344189)
+        ["73BEEE54BAB02E5C"] = LooseBoxes,
+        // random/cells-21 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 10.48737626957967 in all; from
+        // native's, volumes up to 8.47E-017 of the total, centres up to 1.83E-016 of its cube root; 3.3358181281467822 at
+        // (-0.34261580375629824, -0.269354322707786, 0.10838694577471192); 0.5620831624339288 at (-0.5399500820765953,
+        // 0.4956062172181311, -0.3264880871016718); 0.7495456213741855 at (0.15089483114632343, 0.30902231457466006,
+        // 0.5933621800344189); 0.12701668016476914 at (-0.10864603393815153, 0.6386556391529751, 0.2140114649398277);
+        // 3.043857171375658 at (-0.24054062510919477, 1.2710984871643336, -0.5265953241850773); 0.722316526812 at
+        // (0.2699430541578229, 0.9708939075776934, 0.2622761306798854); 1.9467389792723464 at (0.6197603660267571,
+        // 0.8407274433828675, 0.831427096447081)
+        ["89D7E9573FD3504F"] = LooseBoxes,
+        // random/cells-21 call 7 (bcaddall res -m 1 -u): the same cells, split otherwise: 1 cells, volume 10.487376196699016
+        // in all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 10.487376196699016 at (-0.06462756671298332, 0.5625632955510654, 0.08153779936504284)
+        ["95674F694902DDD1"] = LooseBoxes,
+        // random/cells-21 call 8 (bcremove res s1 1): the same cells, split otherwise: 1 cells, volume 10.487376196699016 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 10.487376196699016 at (-0.06462756671298332, 0.5625632955510654, 0.08153779936504284)
+        ["8CE196C2228F4AAA"] = LooseBoxes,
+        // random/cells-21 call 9 (bcremove res s2 1): the same cells, split otherwise: 1 cells, volume 10.487376196699016 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 10.487376196699016 at (-0.06462756671298332, 0.5625632955510654, 0.08153779936504284)
+        ["C35A2B1DEECF3D30"] = LooseBoxes,
+        // random/cells-25 call 10 (bcadd res s1 1 s2 0): the same cells, split otherwise: 3 cells, volume 2.9078772850037424
+        // in all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 2.6860278043985018 at (0.2551983957080944, -0.3718613998557259, 0.40639418405023986); 0.20830526429418153 at
+        // (0.31621439394963063, 0.3824987998988645, 0.05503413142957028); 0.01354421631105914 at (-0.06249352056821599,
+        // -0.742904456753971, -0.07319885012338385)
+        ["2FE5A728B56E3A07"] = LooseBoxes,
+        // random/cells-25 call 11 (bcadd res s1 1 s3 0): the same cells, split otherwise: 3 cells, volume 3.773902486180839 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 0.20830526429418153 at (0.31621439394963063, 0.3824987998988645, 0.05503413142957028); 0.01354421631105914 at
+        // (-0.06249352056821599, -0.742904456753971, -0.07319885012338385); 3.552053005575598 at (0.14461545525395936,
+        // -0.23521763244485877, 0.25606747491457044)
+        ["E194D6E64C78BA48"] = LooseBoxes,
+        // random/cells-25 call 12 (bcmakecontainers res): the same cells, split otherwise: 3 cells, volume 3.773902486180839
+        // in all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 0.20830526429418153 at (0.31621439394963063, 0.3824987998988645, 0.05503413142957028); 3.552053005575598 at
+        // (0.14461545525395936, -0.23521763244485877, 0.25606747491457044); 0.01354421631105914 at (-0.06249352056821599,
+        // -0.742904456753971, -0.07319885012338385)
+        ["030A815079884741"] = LooseBoxes,
+        // random/cells-25 call 5 (bcbuild r): the same cells, split otherwise: 9 cells, volume 8.264965246384586 in all; from
+        // native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root; 0.866224112840157 at
+        // (0.17971631426118975, -0.16952939528640906, 0.2506543624897785); 0.20830526429418153 at (0.31621439394963063,
+        // 0.3824987998988645, 0.05503413142957028); 0.25942009651684284 at (-0.18842561410436698, -0.33190092459692344,
+        // -0.1755354042359606); 0.01354421631105914 at (-0.06249352056821599, -0.742904456753971, -0.07319885012338385);
+        // 0.8469568413560029 at (-0.1983681400118353, 0.20739298337667214, -0.20804314989124167); 0.01906659016596419 at
+        // (-0.19826987960297973, -0.6465614668609725, -0.3051440509209741); 1.3943631462115071 at (0.4179923576696349,
+        // -0.4788437479695, 0.6598881929624866); 0.16588435525177983 at (-0.02528292402554214, -0.5919579332465361,
+        // -0.001082244451671312); 4.491200623437091 at (0.678540933886863, -0.27479663506008734, 0.6779280117170381)
+        ["955FB3B27C7399D8"] = LooseBoxes,
+        // random/cells-25 call 9 (bcadd res s2 1 -m 2): the same cells, split otherwise: 1 cells, volume 2.6860278043985018 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 2.6860278043985018 at (0.2551983957080944, -0.3718613998557259, 0.40639418405023986)
+        ["2E1B494399BF4BA8"] = LooseBoxes,
+        // random/cells-5 call 10 (bcmakecontainers res): the same cells, split otherwise: 3 cells, volume 5.632710971405386 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 1.87E-016 of its cube root;
+        // 2.562729848340248 at (1.1853093508749124, -0.6127707038543779, -0.0302570470565747); 3.0695600300950154 at
+        // (0.36521285976074214, -0.8493138666650348, 0.28516070946341615); 0.00042109297012270653 at (-0.7699729176065472,
+        // -0.026779393321604894, -0.49960461557058344)
+        ["5BF3102EA9EFA11E"] = LooseBoxes,
+        // random/cells-5 call 5 (bcbuild r): the same cells, split otherwise: 9 cells, volume 10.445799698201618 in all; from
+        // native's, volumes up to 2.13E-017 of the total, centres up to 1.52E-016 of its cube root; 1.5399112683260838 at
+        // (0.05827598315510728, -0.3082302028224805, 0.009869973221486694); 0.6933723806715747 at (0.028836599187242656,
+        // 0.24734911358484113, 0.16530697963727775); 0.08107141933734256 at (-0.13152645472662194, -0.0297899970027075,
+        // -0.7390983396093984); 0.0034854377923067303 at (-0.7532797034015564, -0.3558306878601441, -0.02515031239339301);
+        // 0.7038686749218656 at (-0.13702807312801413, 0.4358728904034541, -0.09918092479905068); 2.562729848340248 at
+        // (1.1853093508749124, -0.6127707038543779, -0.0302570470565747); 0.00042109297012270653 at (-0.7699729176065472,
+        // -0.026779393321604894, -0.49960461557058344); 3.0695600300950154 at (0.36521285976074214, -0.8493138666650348,
+        // 0.28516070946341615); 1.7913795457470585 at (0.054809360381166565, -1.0931686180587463, -0.05482060475313429)
+        ["471599B340620D96"] = LooseBoxes,
+        // random/cells-5 call 8 (bcadd res s1 0 s2 1): the same cells, split otherwise: 3 cells, volume 5.632710971405386 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 1.87E-016 of its cube root;
+        // 2.562729848340248 at (1.1853093508749124, -0.6127707038543779, -0.0302570470565747); 0.00042109297012270653 at
+        // (-0.7699729176065472, -0.026779393321604894, -0.49960461557058344); 3.0695600300950154 at (0.36521285976074214,
+        // -0.8493138666650348, 0.28516070946341615)
+        ["CDBE44CFB1A84A9B"] = LooseBoxes,
+        // random/cells-9 call 10 (bcremoveint res): the same cells, split otherwise: 1 cells, volume 2.144550533265445 in all;
+        // from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root; 2.144550533265445 at
+        // (-0.28160645293902403, -0.5429202934689319, -0.9737608929430331)
+        ["EC7B8DCE8C74E971"] = LooseBoxes,
+        // random/cells-9 call 11 (bcaddall res): the same cells, split otherwise: 7 cells, volume 12.279212705844566 in all;
+        // from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root; 2.366428907371046 at
+        // (-0.13949958041162205, -0.17587585008399703, -0.2980979458461209); 0.4241774299201544 at (-0.6554770292866728,
+        // 0.0018553395991451269, 0.23920083266865755); 0.7973712433166188 at (0.5436878092140068, 0.039988822112604724,
+        // -0.116183641354375); 1.4652410602765586 at (0.11918405315734298, 0.2617485878173542, 0.47542040835962834);
+        // 1.6930304708062573 at (0.6414409138310261, -0.370509893700036, -0.9640703502869181); 2.144550533265445 at
+        // (-0.28160645293902403, -0.5429202934689319, -0.9737608929430331); 3.3884130608884866 at (-1.0894283390426711,
+        // -0.5222790289519821, -0.6426242791127463)
+        ["D2383395ACCA3C65"] = LooseBoxes,
+        // random/cells-9 call 12 (bcmakecontainers res): the same cells, split otherwise: 7 cells, volume 12.279212705844564
+        // in all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 2.366428907371046 at (-0.13949958041162205, -0.17587585008399703, -0.2980979458461209); 2.144550533265445 at
+        // (-0.28160645293902403, -0.5429202934689319, -0.9737608929430331); 0.4241774299201544 at (-0.6554770292866728,
+        // 0.0018553395991451269, 0.23920083266865755); 0.7973712433166188 at (0.5436878092140068, 0.039988822112604724,
+        // -0.116183641354375); 3.3884130608884866 at (-1.0894283390426711, -0.5222790289519821, -0.6426242791127463);
+        // 1.6930304708062573 at (0.6414409138310261, -0.370509893700036, -0.9640703502869181); 1.4652410602765586 at
+        // (0.11918405315734298, 0.2617485878173542, 0.47542040835962834)
+        ["FB619F4CD1EC1D8C"] = LooseBoxes,
+        // random/cells-9 call 5 (bcbuild r): the same cells, split otherwise: 7 cells, volume 12.279212705844566 in all; from
+        // native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root; 2.366428907371046 at
+        // (-0.13949958041162205, -0.17587585008399703, -0.2980979458461209); 0.4241774299201544 at (-0.6554770292866728,
+        // 0.0018553395991451269, 0.23920083266865755); 0.7973712433166188 at (0.5436878092140068, 0.039988822112604724,
+        // -0.116183641354375); 1.4652410602765586 at (0.11918405315734298, 0.2617485878173542, 0.47542040835962834);
+        // 1.6930304708062573 at (0.6414409138310261, -0.370509893700036, -0.9640703502869181); 2.144550533265445 at
+        // (-0.28160645293902403, -0.5429202934689319, -0.9737608929430331); 3.3884130608884866 at (-1.0894283390426711,
+        // -0.5222790289519821, -0.6426242791127463)
+        ["EB1F45DFFF2E100A"] = LooseBoxes,
+        // random/cells-9 call 8 (bcadd res s1 0 s2 1): the same cells, split otherwise: 1 cells, volume 2.144550533265445 in
+        // all; from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root;
+        // 2.144550533265445 at (-0.28160645293902403, -0.5429202934689319, -0.9737608929430331)
+        ["2D6058F8CA79513C"] = LooseBoxes,
+        // random/cells-9 call 9 (bcremoveint res): the same cells, split otherwise: 1 cells, volume 2.144550533265445 in all;
+        // from native's, volumes up to 0.00E+000 of the total, centres up to 0.00E+000 of its cube root; 2.144550533265445 at
+        // (-0.28160645293902403, -0.5429202934689319, -0.9737608929430331)
+        ["FFD421B54A6D7A22"] = LooseBoxes,
+        // random/mkvolume-2 call 1 (mkvolume r s1 s2 s3 s4): the same cells, split otherwise: 7 cells, volume
+        // 14.850559578221667 in all; from native's, volumes up to 3.17E-015 of the total, centres up to 8.20E-015 of its cube
+        // root; 3.413967126969567 at (-0.10648847222272169, -0.10975457319736469, -0.4866128665696408); 0.8069557882357301 at
+        // (0.270245644123336, 0.3426332852810121, -0.05711618250862205); 2.74687949693572 at (0.5159589876444548,
+        // 0.9104186212691836, 1.117464409004329); 1.1708032605383432 at (-0.20074508432230903, -0.6720212115540081,
+        // 0.0752106270430602); 3.5330416368604345 at (-0.011276430959959187, -0.7360356614601926, 1.1961918173855062);
+        // 2.2373364112502867 at (0.08874721174843335, 0.03660853300168426, 0.5285918811933696); 0.9415758574315833 at
+        // (0.5853523531180472, -0.07842359541088653, 0.9376598988082872)
+        ["9121DBE7B9147F4E"] = LooseBoxes,
+        // random/mkvolume-29 call 1 (mkvolume r s1 s2 s3): the same cells, split otherwise: 7 cells, volume 11.588343566727215
+        // in all; from native's, volumes up to 1.20E-014 of the total, centres up to 1.76E-014 of its cube root;
+        // 3.8817163989699957 at (-0.1265819909327906, 0.10322228988782943, 0.043019800860964214); 1.464239031550481 at
+        // (-0.028397120383366996, 0.047825901672136746, 0.011384161228499239); 2.247139810606889 at (1.263703773701639,
+        // 0.40594796369488223, -0.03087446852558614); 0.9673063035957913 at (0.5463924722679789, -0.484865846617619,
+        // -0.19432466220510378); 3.0147632440132197 at (1.0256520725639795, -0.919562356446041, -0.42794947795232297);
+        // 0.007188595590950363 at (1.1909603472693053, -0.060285884282663196, 0.5637927203425396); 0.005990182399888621 at
+        // (0.7353127661161281, -0.2826520776858737, 0.7197290207768772)
+        ["4D87E6197E419591"] = LooseBoxes,
+        // random/mkvolume-8 call 1 (mkvolume r s1 s2 s3 s4): the same cells, split otherwise: 9 cells, volume
+        // 9.649415507220814 in all; from native's, volumes up to 5.80E-015 of the total, centres up to 4.27E-014 of its cube
+        // root; 3.1296475227523075 at (-0.10993517286008342, -0.12885020812986853, 0.3197243654759166); 2.6258320644128563 at
+        // (0.07239127243171858, 0.21106446039992727, -0.30557251600116303); 2.506141449431231 at (0.2756020147985624,
+        // 0.4995657621364788, -0.9848024277388994); 0.009410778291292641 at (-0.9191752965208205, 0.25814716622586625,
+        // -0.540824381902118); 0.830888583722801 at (-0.6873557589659491, -0.06936996665001605, 0.6318240952168563);
+        // 0.1475386932616687 at (0.6568123202696765, -0.5878213327771789, 0.3165172123834904); 9.968910576060112E-06 at
+        // (1.010723118518636, -0.17149099106567803, 0.5122060364959752); 0.33245252957634647 at (0.19765440781305774,
+        // -0.200520669953831, -0.7214490010835952); 0.06749391686173416 at (-0.46471060568572353, 0.09326800205652043,
+        // -1.0547549778386844)
+        ["980B01E364621FCA"] = LooseBoxes,
     };
 
     internal sealed record Call(List<string> Words, Dictionary<string, string> Shapes, string Native);
@@ -576,10 +1205,11 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
                     aDifferences.Add($"{aWhere}: canonically identical; history {(aNT == aPT ? "equal" : DeterminismHarness.FirstDifference(aNT, aPT))}");
                     continue;
                 }
-                if (aNT == aPT && SameCells(Read(aNS), Read(aPS)))
+                if (aNT == aPT && SameCells(Read(aNS), Read(aPS)) is { } aCells)
                 {
-                    // Decision 12601's boxes: the same cells, each of the same volume and centre, split otherwise (decision 5006)
-                    aSameCells.Add($"{aWhere}: the same cells, split otherwise");
+                    // Decision 12601's boxes: the same cells, each of the same volume and centre, split otherwise (decision 5006);
+                    // the port's cells' figures, exactly, are in the text listed, so any change in them shows
+                    aSameCells.Add($"{aWhere}: the same cells, split otherwise: {aCells}");
                     continue;
                 }
                 aDifferences.Add($"{aWhere}: {aCanon}");
@@ -599,8 +1229,10 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
 
     // Whether two results hold the same cells: as many solids, matched one to one by volume (to a millionth of the total)
     // and centre (to 1e-5 of the total's cube root). Measured on Windows (decision 5006): the 80 calls decision 12601's
-    // boxes moved all hold native's cells, a vertex one unit in the last place off and circles split at other points
-    private static bool SameCells(in Shape theNative, in Shape thePort)
+    // boxes moved all hold native's cells, a vertex one unit in the last place off and circles split at other points.
+    // Returns the port's cells' figures (each volume and centre to the last digit, and the largest difference from
+    // native's), or null if they aren't native's cells
+    private static string? SameCells(in Shape theNative, in Shape thePort)
     {
         static List<(double V, global::Kerf.Geometry.Point3D C)> Cells(in Shape theS)
         {
@@ -616,21 +1248,26 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         var aP = Cells(thePort);
         if (aN.Count != aP.Count || aN.Count == 0)
         {
-            return false;
+            return null;
         }
         double aTotal = Math.Max(aN.Sum(c => Math.Abs(c.V)), aP.Sum(c => Math.Abs(c.V)));
         bool[] aUsed = new bool[aP.Count];
+        double aLargestV = 0, aLargestC = 0;
         foreach (var aCell in aN)
         {
             int k = Enumerable.Range(0, aP.Count).FirstOrDefault(
                 j => !aUsed[j] && Math.Abs(aP[j].V - aCell.V) <= 1e-6 * aTotal && aP[j].C.DistanceTo(aCell.C) <= 1e-5 * Math.Cbrt(aTotal), -1);
             if (k < 0)
             {
-                return false;
+                return null;
             }
             aUsed[k] = true;
+            aLargestV = Math.Max(aLargestV, Math.Abs(aP[k].V - aCell.V) / aTotal);
+            aLargestC = Math.Max(aLargestC, aP[k].C.DistanceTo(aCell.C) / Math.Cbrt(aTotal));
         }
-        return true;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{aP.Count} cells, volume {aP.Sum(c => c.V):R} in all; from native's, volumes up to {aLargestV:E2} of the total, centres up to {aLargestC:E2} of its cube root; ")
+            + string.Join("; ", aP.Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.V:R} at ({c.C.X:R}, {c.C.Y:R}, {c.C.Z:R})")));
     }
 
     /// <summary>Every fourth case also in parallel: the port's parallel outputs are its serial ones.</summary>

@@ -33,37 +33,797 @@ public class BOPAlgo_ConnectedNativeTests(ITestOutputHelper output)
     // decision 5006), with its cause
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
+        // published, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result
+        // different (canonically different: TopAbs_VERTEX vertex (-0.480857825359537 0.29582697256571 1.10587300550595):
+        // native tol=1.50000004014113E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex (-0.480857825359537 -1.44803569975815 1.10587300550595):
+        // native tol=1.50000004014113E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1
+        // orientable=1 convex=1 infinite=0), history sets, extra identical
         ["8FC5BE650C734E19"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result different (canonically different:",
+        // published, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different: TopAbs_VERTEX
+        // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 2.03968964488957 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 3.78355231721343 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets
+        // (multiplicity), extra identical
         ["99E88A03C0017FEA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different:",
+        // published, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different: TopAbs_VERTEX
+        // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
+        // identical
         ["99A48AA194FFBC56"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different:",
+        // published, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different: TopAbs_VERTEX
+        // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -3.19189837208201 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -4.93576104440587 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
+        // identical
         ["6E720466B053D17A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different:",
+        // published, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim
+        // -1.1793937894101916): result different (canonically different: unmatched TopAbs_VERTEX vertex (0.116052498358242
+        // -0.477861504925499 -1.11378906932061) [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port
+        // unmatched TopAbs_VERTEX vertex (0.116052498358242 -1.17939378941019 -1.11378906932061)
+        // [V3FBDB59DD511579CBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -0.477861504925499 -1.11378906932062) [V3FBDB59DD5115D86BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.116052498358263 -1.17939378941019 -1.11378906932062)
+        // [V3FBDB59DD5115D86BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [0.301283992804926, 1.68609400196177] [112530767451F58C401423FCB08044A8]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Line [0.301283992804916, 1.68609400196177] [3C019A77DC4E386C193CAAE01BF92F7C]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [7.54909999090299, 7.57259739799359] [5B50E0AF10F78A0B293D40108FFC2961]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916, 1.68609400196177] [61E5C2EBE3395AF24C567D89850D91F9]:
+        // 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.291841635459976, 0.301283992804916]
+        // [66C1BA6D140372B0DF763A3E9571CA26]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926,
+        // 1.68609400196177] [6BB3A3630A1BA6A2C7258D48B142BB10]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [5.01727062345618, 7.54909999090301] [6D27EC8C053CC9DD4B5D3F29F5DB7BC5]: 0 native, 1 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [5.01727062345618, 7.54909999090299] [7B9C4D8AE5DBACA58FB3E400E8F3D3DC]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Line [0.291841635459976, 0.301283992804926] [896FE3D7E45CA1457743E586F7D9A7B6]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301, 7.57259739799359]
+        // [92416398B2F31D32D42EFAA08EF49F34]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301,
+        // 7.57259739799359] [A563A69570FC306E17381D1F84B852F4]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [7.54909999090299, 7.57259739799359] [BE19FF88C2A1A829BBBE7BD7A5B58BA3]: 1 native, 0 port unmatched TopAbs_WIRE
+        // TopAbs_WIRE of 5 children [1D43C101763C7E76D2C9138724E25D45]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of
+        // 5 children [295A501859C111482770A8A659CA4C53]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [32F9132E8A7B17893C5FE2BE2DCBAF68]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [57279E20262510454F6328669036E3FB]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
         ["9E4EE22FAA713D1F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim -1.1793937894101916): result different (can",
+        // published, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
+        // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358242 -1.17939378941019 -1.11378906932061) [V3FBDB59DD511579CBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.116052498358242 -1.880926073894883 -1.11378906932061)
+        // [V3FBDB59DD511579CBFFE1845F05927BDBFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -0.477861504925499 -1.11378906932062) [V3FBDB59DD5115D86BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.116052498358263 -1.17939378941019 -1.11378906932062)
+        // [V3FBDB59DD5115D86BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -1.880926073894883 -1.11378906932062) [V3FBDB59DD5115D86BFFE1845F05927BDBFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (2.19304470950641 -1.17939378941019 -1.11378906932061)
+        // [V40018B5B064FF781BFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (2.193044709506412 -0.477861504925499 -1.11378906932061) [V40018B5B064FF785BFDE95486BEB07F7BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (2.193044709506412 -1.880926073894883 -1.11378906932061)
+        // [V40018B5B064FF785BFFE1845F05927BDBFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (2.19304470950643 -1.17939378941019 -1.11378906932062) [V40018B5B064FF7AEBFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (2.1930447095064327 -0.477861504925499 -1.11378906932062)
+        // [V40018B5B064FF7B4BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (2.1930447095064327 -1.880926073894883 -1.11378906932062) [V40018B5B064FF7B4BFFE1845F05927BDBFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926, 1.68609400196177]
+        // [0E0D3D55C064E6CC5F26EEF8930235FE]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926,
+        // 1.68609400196177] [112530767451F58C401423FCB08044A8]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [0.291841635459976, 0.301283992804926] [1DF5537EA1A327B5E0D40936FF80D3E9]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Line [0.301283992804916, 1.68609400196177] [218F07635DAAEEB0DDE6BB68924A0DB5]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Line [0.291841635459976, 0.301283992804916] [3086D5965DCA8264293A417C1301BDB5]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916, 1.68609400196177] [3C019A77DC4E386C193CAAE01BF92F7C]:
+        // 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916, 1.68609400196177]
+        // [50EB726F15642F2C7118522C034BC397]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926,
+        // 1.68609400196177] [5658A75AA36AE077FC539C8899675C21]: 1 native, 0 port ... 138 more unmatched), history sets
+        // (multiplicity), extra identical
         ["5A277389307AC594"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:",
+        // published, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
+        // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358242 -1.17939378941019 -1.11378906932061) [V3FBDB59DD511579CBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.116052498358263 -0.477861504925499 -1.11378906932062)
+        // [V3FBDB59DD5115D86BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -1.17939378941019 -1.11378906932062) [V3FBDB59DD5115D86BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926, 1.68609400196177]
+        // [112530767451F58C401423FCB08044A8]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916,
+        // 1.68609400196177] [3C019A77DC4E386C193CAAE01BF92F7C]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [7.54909999090299, 7.57259739799359] [5B50E0AF10F78A0B293D40108FFC2961]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Line [0.301283992804916, 1.68609400196177] [61E5C2EBE3395AF24C567D89850D91F9]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Line [0.291841635459976, 0.301283992804916] [66C1BA6D140372B0DF763A3E9571CA26]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926, 1.68609400196177] [6BB3A3630A1BA6A2C7258D48B142BB10]:
+        // 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.01727062345618, 7.54909999090301]
+        // [6D27EC8C053CC9DD4B5D3F29F5DB7BC5]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.01727062345618,
+        // 7.54909999090299] [7B9C4D8AE5DBACA58FB3E400E8F3D3DC]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [0.291841635459976, 0.301283992804926] [896FE3D7E45CA1457743E586F7D9A7B6]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Ellipse [7.54909999090301, 7.57259739799359] [92416398B2F31D32D42EFAA08EF49F34]: 0 native, 1 port
+        // unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301, 7.57259739799359] [A563A69570FC306E17381D1F84B852F4]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090299, 7.57259739799359]
+        // [BE19FF88C2A1A829BBBE7BD7A5B58BA3]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 5 children
+        // [1D43C101763C7E76D2C9138724E25D45]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 5 children
+        // [295A501859C111482770A8A659CA4C53]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [32F9132E8A7B17893C5FE2BE2DCBAF68]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [57279E20262510454F6328669036E3FB]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
         ["76CCDDB690B2D0F8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different:",
+        // published, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
+        // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358242 -1.17939378941019 -1.11378906932061) [V3FBDB59DD511579CBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.116052498358263 -0.477861504925499 -1.11378906932062)
+        // [V3FBDB59DD5115D86BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -1.17939378941019 -1.11378906932062) [V3FBDB59DD5115D86BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-1.9609397127899069 -0.477861504925499 -1.11378906932062)
+        // [VBFFF600251FDC3B8BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-1.9609397127899069 -1.17939378941019 -1.11378906932062) [VBFFF600251FDC3B8BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-1.9609397127899277 -0.477861504925499 -1.11378906932061)
+        // [VBFFF600251FDC416BFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-1.9609397127899277 -1.17939378941019 -1.11378906932061) [VBFFF600251FDC416BFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-4.037931923938067 -0.477861504925499 -1.11378906932062)
+        // [VC01026D7A0532747BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-4.037931923938067 -1.17939378941019 -1.11378906932062) [VC01026D7A0532747BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-4.037931923938088 -0.477861504925499 -1.11378906932061)
+        // [VC01026D7A053275FBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-4.037931923938088 -1.17939378941019 -1.11378906932061) [VC01026D7A053275FBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090299, 7.57259739799359]
+        // [0DC872CD47A27B9F48AB8566984E369B]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916,
+        // 1.68609400196177] [0E7A5A411BBA9FCF2A0CF7A5D367C918]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line
+        // [0.301283992804926, 1.68609400196177] [112530767451F58C401423FCB08044A8]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Line [0.301283992804926, 1.68609400196177] [12CD448EC5ABEEDBE4BB23E163EED09B]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [5.01727062345618, 7.54909999090301] [16FF7CED97C5D60774C1B69F24C467CF]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926, 1.68609400196177] [23AD728DCF8CC96F7C7EC3E7BED33834]:
+        // 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916, 1.68609400196177]
+        // [3C019A77DC4E386C193CAAE01BF92F7C]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301,
+        // 7.57259739799359] [3CC50C950FEEB4738AE1CA551F81D1B6]: 0 native, 1 port ... 114 more unmatched), history sets, extra
+        // identical
         ["8BD010AC73AE264B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different:",
+        // published, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z
+        // 1.4367525113198707 -trim -1.4808198239940626): result different (canonically different: unmatched TopAbs_VERTEX
+        // vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
+        // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -0.784907939714606 -1.48081982399406) [VBFC931FFC00AD255BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 -0.0440673126741919)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -0.784907939714605 -1.48081982399406) [VBFC931FFC00AD279BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [189D45B41419AEECE4CA0B20FFC86478]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [4.52118204120898,
+        // 8.04518857315022] [2F0806D11E86D79C7BBC475664159917]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [38D8096A84C226206A65EB23F34F3745]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-0.450442038772223, -0.03640875865596] [4AF3259574611796DE5BA03E6067175A]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [8.04518857315022, 10.4635951632299] [4BBA622AC618E6792C922DEF69F47C39]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [8.04518857315022, 10.4635951632299]
+        // [5218F1DAFAF5C18F98BF67B4087E97AC]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-0.450442038772223,
+        // -0.03640875865596] [5B4723C7617E8DB92EFD70FB1D582747]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [6E553600941A26E8C854E840AA043222]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [4.52118204120898, 8.04518857315022] [925F23A2408A91F8C3BE78A10CA1AB6B]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223] [D1BA0B2C35452C2DCB7B466788E75150]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [D74605B11A9F47E4B88E5B09C8A9CBC1]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496,
+        // -0.450442038772223] [D8F5403BC4EBCB50201AD8690CEF38F4]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 2
+        // children [421D6CFCA7F4DDC7E4EDC940AFB3EA36]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [4C87848640EB256C94F3A8E8E57F4E6D]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [4E00157D0192A2D5015B653492BD51C0]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 10 children
+        // [5297F7860375C53985EF4A20AEFAE6C0]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
         ["8D0039DB0363401E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z 1.4367525113198707 -trim -1.4808198239940626): ",
+        // published, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:
+        // unmatched TopAbs_VERTEX vertex (1.96059699961768 -0.784907939714605 -0.0440673126741919)
+        // [V3FFF5E9AF59FE608BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (1.96059699961768 -0.784907939714606 -0.0440673126741919) [V3FFF5E9AF59FE608BFE91DF7416E3D37BFA68FFDA5843AB9]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (1.9605969996176869 -0.784907939714605 1.392685198645678)
+        // [V3FFF5E9AF59FE627BFE91DF7416E3D2E3FF64870465CE739]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (1.9605969996176869 -0.784907939714605 -1.48081982399406) [V3FFF5E9AF59FE627BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (1.9605969996176869 -3.6701222677580647 1.392685198645678)
+        // [V3FFF5E9AF59FE627C00D5C691042BCEA3FF64870465CE739]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (1.9605969996176869 -3.6701222677580647 -1.48081982399406) [V3FFF5E9AF59FE627C00D5C691042BCEABFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (1.9605969996176877 -0.784907939714606 1.392685198645678)
+        // [V3FFF5E9AF59FE62BBFE91DF7416E3D373FF64870465CE739]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (1.9605969996176877 -0.784907939714606 -1.48081982399406) [V3FFF5E9AF59FE62BBFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (1.9605969996176877 -3.670122267758066 1.392685198645678)
+        // [V3FFF5E9AF59FE62BC00D5C691042BCED3FF64870465CE739]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (1.9605969996176877 -3.670122267758066 -1.48081982399406) [V3FFF5E9AF59FE62BC00D5C691042BCEDBFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 1.392685198645678)
+        // [VBFC931FFC00AD255BFE91DF7416E3D373FF64870465CE739]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -0.784907939714606 -0.0440673126741919) [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -1.48081982399406)
+        // [VBFC931FFC00AD255BFE91DF7416E3D37BFF7B17020B52ADC]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -3.670122267758066 1.392685198645678) [VBFC931FFC00AD255C00D5C691042BCED3FF64870465CE739]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123612 -3.670122267758066 -1.48081982399406)
+        // [VBFC931FFC00AD255C00D5C691042BCEDBFF7B17020B52ADC]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -3.67012226775807 -0.0440673126741919) [VBFC931FFC00AD255C00D5C691042BCF6BFA68FFDA5843AB9]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 1.392685198645678)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2E3FF64870465CE739]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -0.784907939714605 -0.0440673126741919) [VBFC931FFC00AD279BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 -1.48081982399406)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2EBFF7B17020B52ADC]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -3.6701222677580647 1.392685198645678) [VBFC931FFC00AD279C00D5C691042BCEA3FF64870465CE739]: 0
+        // native, 1 port ... 264 more unmatched TopAbs_VERTEX vertex (1.96059699961768 -3.67012226775807 -0.0440673126741919):
+        // native tol=1.50000006928061E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000005730837E-07 closed=1
+        // orientable=1 convex=1 infinite=0), history sets (multiplicity), extra identical
         ["EB41DBC406A71834"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:",
+        // published, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
+        // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -0.784907939714606 -1.48081982399406) [VBFC931FFC00AD255BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 -0.0440673126741919)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -0.784907939714605 -1.48081982399406) [VBFC931FFC00AD279BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [189D45B41419AEECE4CA0B20FFC86478]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [4.52118204120898,
+        // 8.04518857315022] [2F0806D11E86D79C7BBC475664159917]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [38D8096A84C226206A65EB23F34F3745]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-0.450442038772223, -0.03640875865596] [4AF3259574611796DE5BA03E6067175A]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [8.04518857315022, 10.4635951632299] [4BBA622AC618E6792C922DEF69F47C39]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [8.04518857315022, 10.4635951632299]
+        // [5218F1DAFAF5C18F98BF67B4087E97AC]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-0.450442038772223,
+        // -0.03640875865596] [5B4723C7617E8DB92EFD70FB1D582747]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [6E553600941A26E8C854E840AA043222]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [4.52118204120898, 8.04518857315022] [925F23A2408A91F8C3BE78A10CA1AB6B]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223] [D1BA0B2C35452C2DCB7B466788E75150]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [D74605B11A9F47E4B88E5B09C8A9CBC1]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496,
+        // -0.450442038772223] [D8F5403BC4EBCB50201AD8690CEF38F4]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 2
+        // children [421D6CFCA7F4DDC7E4EDC940AFB3EA36]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [4C87848640EB256C94F3A8E8E57F4E6D]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [4E00157D0192A2D5015B653492BD51C0]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 10 children
+        // [5297F7860375C53985EF4A20AEFAE6C0]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
         ["173089D5ACE326B2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different:",
+        // published, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
+        // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -0.784907939714606 -1.48081982399406) [VBFC931FFC00AD255BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 -0.0440673126741919)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -0.784907939714605 -1.48081982399406) [VBFC931FFC00AD279BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-2.3542736978649117 -0.784907939714606 -0.0440673126741919)
+        // [VC002D58D72D14D60BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-2.3542736978649117 -0.784907939714606 -1.48081982399406) [VC002D58D72D14D60BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-2.354273697864913 -0.784907939714605 -0.0440673126741919)
+        // [VC002D58D72D14D63BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-2.354273697864913 -0.784907939714605 -1.48081982399406) [VC002D58D72D14D63BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-4.511709046606202 -0.784907939714606 -0.0440673126741919)
+        // [VC0120BFD74D0F6C3BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-4.511709046606202 -0.784907939714606 -1.48081982399406) [VC0120BFD74D0F6C3BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-4.511709046606203 -0.784907939714605 -0.0440673126741919)
+        // [VC0120BFD74D0F6C4BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-4.511709046606203 -0.784907939714605 -1.48081982399406) [VC0120BFD74D0F6C4BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [012A54B7B8B8D6292F92C9DE04408660]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [-0.450442038772223,
+        // -0.03640875865596] [16214633E6CE5919AE31E30E6E10D440]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [17C5F05CA8BD33D60C20DFE4AF8904CF]: 0 native, 1 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-1.70202233639496, -0.450442038772223] [189D45B41419AEECE4CA0B20FFC86478]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223] [18FF0D115A35DC36B695716521694142]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [4.52118204120898, 8.04518857315022]
+        // [2F0806D11E86D79C7BBC475664159917]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [8.04518857315022,
+        // 10.4635951632299] [38D8096A84C226206A65EB23F34F3745]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [-0.450442038772223, -0.03640875865596] [4235C4A20F66B3C2DB706A03646F34E0]: 0 native, 1 port ... 114 more
+        // unmatched), history sets, extra identical
         ["99EFC34631B4EDFA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different:",
+        // published, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result
+        // different (canonically different: unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853
+        // 0.302693614343228) [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX
+        // vertex (0.0581366862726715 -0.409408124916853 -0.695807045610403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0323BFE6440D23272351]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 0.302693614343228) [V3FADC4177C7A55DABFDA33BE22CF03353FD35F550993FB19]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 -0.695807045610403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0335BFE6440D23272351]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 0.302693614343228) [VBFBF93C840FAE22EBFE7B9D018720DCB3FD35F550993FB19]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 -0.695807045610403)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCBBFE6440D23272351]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 0.302693614343228) [VBFBF93C840FAE276BFE7B9D018720DCB3FD35F550993FB19]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 -0.695807045610403)
+        // [VBFBF93C840FAE276BFE7B9D018720DCBBFE6440D23272351]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line
+        // [-1.04719879017288, -0.752477680475343] [104797E5B510DB5715F2A6E7E6F29B8D]: 0 native, 1 port unmatched TopAbs_EDGE
+        // edge Geom_Ellipse [5.90838386278173, 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port
+        // unmatched TopAbs_EDGE edge Geom_Line [-0.752477680475343, -0.292971408131013] [318B74B5EB70FDC0CA75C808C08CF078]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [2.40369853795933, 3.8794867692202]
+        // [3C4F60BEF47AD88D2FC4795DD87D0308]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [4521EB04135EE383C064AC90A6955993]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line
+        // [-0.752477680475343, -0.292971408131013] [616CDCA9AD214B18F84279E66E350427]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Ellipse [6.65798675157742, 7.02107942280996] [6E7D611BA5E5B996FEEB0317B465BE28]: 0 native, 1 port
+        // unmatched TopAbs_EDGE edge Geom_Ellipse [6.65798675157742, 7.02107942280996] [7CC46F4AD24383C6B2D17CC4DFB3DC45]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.04719879017288, -0.752477680475343]
+        // [8412F33984B3A5D7ADF4E5D90810B318]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [2.40369853795933,
+        // 3.8794867692202] [87A765434623F40D61144718A4020475]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [6.65798675157742, 7.02107942280996] [8F251E92EF7C2299CA77C7037737FC8C]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [2.40369853795933, 3.8794867692202] [99379B4E512E6EDC0DC72D18DA239839]: 1 native, 0 port ... 42 more
+        // unmatched), history sets, extra identical
         ["9DC7D02617199EDF"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result different (canonically different:",
+        // published, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916853 1.301194274296859) [V3FADC4177C7A55DABFDA33BE22CF03233FF4D1B1165D8F35]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 -0.695807045610403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0323BFE6440D23272351]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 0.302693614343228) [V3FADC4177C7A55DABFDA33BE22CF03353FD35F550993FB19]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 1.301194274296859)
+        // [V3FADC4177C7A55DABFDA33BE22CF03353FF4D1B1165D8F35]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0335BFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCB3FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 1.301194274296859) [VBFBF93C840FAE22EBFE7B9D018720DCB3FF4D1B1165D8F35]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 -0.695807045610403)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCBBFE6440D23272351]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 0.302693614343228) [VBFBF93C840FAE276BFE7B9D018720DCB3FD35F550993FB19]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 1.301194274296859)
+        // [VBFBF93C840FAE276BFE7B9D018720DCB3FF4D1B1165D8F35]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE276BFE7B9D018720DCBBFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.04719879017288, -0.752477680475343]
+        // [104797E5B510DB5715F2A6E7E6F29B8D]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [2.15219514107284, 2.40369853795933] [1CDA2FD3179C2F8753FB5E40E70EBD5A]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-0.752477680475343, -0.292971408131013] [318B74B5EB70FDC0CA75C808C08CF078]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [2.40369853795933, 3.8794867692202] [3C4F60BEF47AD88D2FC4795DD87D0308]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [7.02107942280996, 8.00501630656969]
+        // [42BD52E399648FE1EB029C6BB125D4BF]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [4521EB04135EE383C064AC90A6955993]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [7.02107942280996, 8.00501630656969] [552BE2086078109B6708A8FB9CD55FAA]: 0 native, 1 port ... 88 more unmatched),
+        // history sets (multiplicity), extra identical
         ["F3C261D4DBCCB68F"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different:",
+        // published, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916853 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0323BFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03353FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0335BFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCB3FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE22EBFE7B9D018720DCBBFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE276BFE7B9D018720DCB3FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE276BFE7B9D018720DCBBFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.04719879017288, -0.752477680475343]
+        // [104797E5B510DB5715F2A6E7E6F29B8D]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [-0.752477680475343, -0.292971408131013] [318B74B5EB70FDC0CA75C808C08CF078]: 0 native, 1 port unmatched TopAbs_EDGE
+        // edge Geom_Ellipse [2.40369853795933, 3.8794867692202] [3C4F60BEF47AD88D2FC4795DD87D0308]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [5.90838386278173, 6.65798675157742] [4521EB04135EE383C064AC90A6955993]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Line [-0.752477680475343, -0.292971408131013]
+        // [616CDCA9AD214B18F84279E66E350427]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [6.65798675157742,
+        // 7.02107942280996] [6E7D611BA5E5B996FEEB0317B465BE28]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [6.65798675157742, 7.02107942280996] [7CC46F4AD24383C6B2D17CC4DFB3DC45]: 0 native, 1 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-1.04719879017288, -0.752477680475343] [8412F33984B3A5D7ADF4E5D90810B318]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [2.40369853795933, 3.8794867692202] [87A765434623F40D61144718A4020475]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [6.65798675157742, 7.02107942280996]
+        // [8F251E92EF7C2299CA77C7037737FC8C]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [2.40369853795933,
+        // 3.8794867692202] [99379B4E512E6EDC0DC72D18DA239839]: 1 native, 0 port ... 42 more unmatched), history sets, extra
+        // identical
         ["3A27EBBC28D69127"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different:",
+        // published, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916853 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0323BFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 -1.69430770556403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0323BFFB1BE2658C2206]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916853 -2.692808365517663) [V3FADC4177C7A55DABFDA33BE22CF0323C0058ADF1CC2593F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03353FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0335BFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 -1.69430770556403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0335BFFB1BE2658C2206]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 -2.692808365517663) [V3FADC4177C7A55DABFDA33BE22CF0335C0058ADF1CC2593F]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCB3FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE22EBFE7B9D018720DCBBFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 -1.69430770556403)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCBBFFB1BE2658C2206]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 -2.692808365517663) [VBFBF93C840FAE22EBFE7B9D018720DCBC0058ADF1CC2593F]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE276BFE7B9D018720DCB3FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE276BFE7B9D018720DCBBFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 -1.69430770556403)
+        // [VBFBF93C840FAE276BFE7B9D018720DCBBFFB1BE2658C2206]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 -2.692808365517663) [VBFBF93C840FAE276BFE7B9D018720DCBC0058ADF1CC2593F]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.04719879017288, -0.752477680475343]
+        // [104797E5B510DB5715F2A6E7E6F29B8D]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [1254230945C4EDA8F9F36C39859B96C1]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [2.15219514107284, 2.40369853795933] [138DA7755030C6D8F5907939BBB9E8D2]: 0 native, 1 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [5.90838386278173, 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port ... 134 more
+        // unmatched), history sets, extra identical
         ["F2D500ADCE4FA2C9"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): published, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different:",
+        // unpublished, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result
+        // different (canonically different: TopAbs_VERTEX vertex (-0.480857825359537 0.29582697256571 1.10587300550595):
+        // native tol=1.50000004014113E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1
+        // orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex (-0.480857825359537 -1.44803569975815 1.10587300550595):
+        // native tol=1.50000004014113E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1
+        // orientable=1 convex=1 infinite=0), history sets, extra identical
         ["6F18FAA307503D62"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 1 (makeperiodic r s1 -y 1.7438626723238608 -trim -1.4480356997581509): result different (canonically different:",
+        // unpublished, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different: TopAbs_VERTEX
+        // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 2.03968964488957 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 3.78355231721343 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
+        // identical
         ["C29DE15A58DFB7A8"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 2 (repeatshape r -y 2): result different (canonically different:",
+        // unpublished, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different: TopAbs_VERTEX
+        // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
+        // identical
         ["9C4FD6F3CB7DC5EA"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 3 (clearrepetitions r): result different (canonically different:",
+        // unpublished, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different: TopAbs_VERTEX
+        // vertex (-0.480857825359537 0.29582697256571 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -1.44803569975815 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -3.19189837208201 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0 TopAbs_VERTEX vertex
+        // (-0.480857825359537 -4.93576104440587 1.10587300550595): native tol=1.50000004014113E-07 closed=1 orientable=1
+        // convex=1 infinite=0; port tol=1.50000003367931E-07 closed=1 orientable=1 convex=1 infinite=0), history sets, extra
+        // identical
         ["E3FF107760008993"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-37 step 4 (repeatshape r -y -2): result different (canonically different:",
+        // unpublished, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim
+        // -1.1793937894101916): result different (canonically different: unmatched TopAbs_VERTEX vertex (0.116052498358242
+        // -0.477861504925499 -1.11378906932061) [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port
+        // unmatched TopAbs_VERTEX vertex (0.116052498358242 -1.17939378941019 -1.11378906932061)
+        // [V3FBDB59DD511579CBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -0.477861504925499 -1.11378906932062) [V3FBDB59DD5115D86BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.116052498358263 -1.17939378941019 -1.11378906932062)
+        // [V3FBDB59DD5115D86BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [0.301283992804926, 1.68609400196177] [112530767451F58C401423FCB08044A8]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Line [0.301283992804916, 1.68609400196177] [3C019A77DC4E386C193CAAE01BF92F7C]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [7.54909999090299, 7.57259739799359] [5B50E0AF10F78A0B293D40108FFC2961]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916, 1.68609400196177] [61E5C2EBE3395AF24C567D89850D91F9]:
+        // 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.291841635459976, 0.301283992804916]
+        // [66C1BA6D140372B0DF763A3E9571CA26]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926,
+        // 1.68609400196177] [6BB3A3630A1BA6A2C7258D48B142BB10]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [5.01727062345618, 7.54909999090301] [6D27EC8C053CC9DD4B5D3F29F5DB7BC5]: 0 native, 1 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [5.01727062345618, 7.54909999090299] [7B9C4D8AE5DBACA58FB3E400E8F3D3DC]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Line [0.291841635459976, 0.301283992804926] [896FE3D7E45CA1457743E586F7D9A7B6]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301, 7.57259739799359]
+        // [92416398B2F31D32D42EFAA08EF49F34]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301,
+        // 7.57259739799359] [A563A69570FC306E17381D1F84B852F4]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [7.54909999090299, 7.57259739799359] [BE19FF88C2A1A829BBBE7BD7A5B58BA3]: 1 native, 0 port unmatched TopAbs_WIRE
+        // TopAbs_WIRE of 5 children [1D43C101763C7E76D2C9138724E25D45]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of
+        // 5 children [295A501859C111482770A8A659CA4C53]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [32F9132E8A7B17893C5FE2BE2DCBAF68]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [57279E20262510454F6328669036E3FB]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
         ["69AA14D91E386DD7"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 1 (makeperiodic r s1 -x 2.0769922111481653 -y 0.70153228448469296 -trim -1.1793937894101916): result different (c",
+        // unpublished, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:
+        // unmatched TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
+        // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358242 -1.17939378941019 -1.11378906932061) [V3FBDB59DD511579CBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.116052498358242 -1.880926073894883 -1.11378906932061)
+        // [V3FBDB59DD511579CBFFE1845F05927BDBFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -0.477861504925499 -1.11378906932062) [V3FBDB59DD5115D86BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.116052498358263 -1.17939378941019 -1.11378906932062)
+        // [V3FBDB59DD5115D86BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -1.880926073894883 -1.11378906932062) [V3FBDB59DD5115D86BFFE1845F05927BDBFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (2.19304470950641 -1.17939378941019 -1.11378906932061)
+        // [V40018B5B064FF781BFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (2.193044709506412 -0.477861504925499 -1.11378906932061) [V40018B5B064FF785BFDE95486BEB07F7BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (2.193044709506412 -1.880926073894883 -1.11378906932061)
+        // [V40018B5B064FF785BFFE1845F05927BDBFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (2.19304470950643 -1.17939378941019 -1.11378906932062) [V40018B5B064FF7AEBFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (2.1930447095064327 -0.477861504925499 -1.11378906932062)
+        // [V40018B5B064FF7B4BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (2.1930447095064327 -1.880926073894883 -1.11378906932062) [V40018B5B064FF7B4BFFE1845F05927BDBFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926, 1.68609400196177]
+        // [0E0D3D55C064E6CC5F26EEF8930235FE]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926,
+        // 1.68609400196177] [112530767451F58C401423FCB08044A8]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [0.291841635459976, 0.301283992804926] [1DF5537EA1A327B5E0D40936FF80D3E9]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Line [0.301283992804916, 1.68609400196177] [218F07635DAAEEB0DDE6BB68924A0DB5]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Line [0.291841635459976, 0.301283992804916] [3086D5965DCA8264293A417C1301BDB5]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916, 1.68609400196177] [3C019A77DC4E386C193CAAE01BF92F7C]:
+        // 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916, 1.68609400196177]
+        // [50EB726F15642F2C7118522C034BC397]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926,
+        // 1.68609400196177] [5658A75AA36AE077FC539C8899675C21]: 1 native, 0 port ... 138 more unmatched), history sets, extra
+        // identical
         ["962B66D79D67DF6E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 2 (repeatshape r -x 1 -y -1): result different (canonically different:",
+        // unpublished, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
+        // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358242 -1.17939378941019 -1.11378906932061) [V3FBDB59DD511579CBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.116052498358263 -0.477861504925499 -1.11378906932062)
+        // [V3FBDB59DD5115D86BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -1.17939378941019 -1.11378906932062) [V3FBDB59DD5115D86BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926, 1.68609400196177]
+        // [112530767451F58C401423FCB08044A8]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916,
+        // 1.68609400196177] [3C019A77DC4E386C193CAAE01BF92F7C]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [7.54909999090299, 7.57259739799359] [5B50E0AF10F78A0B293D40108FFC2961]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Line [0.301283992804916, 1.68609400196177] [61E5C2EBE3395AF24C567D89850D91F9]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Line [0.291841635459976, 0.301283992804916] [66C1BA6D140372B0DF763A3E9571CA26]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926, 1.68609400196177] [6BB3A3630A1BA6A2C7258D48B142BB10]:
+        // 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.01727062345618, 7.54909999090301]
+        // [6D27EC8C053CC9DD4B5D3F29F5DB7BC5]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.01727062345618,
+        // 7.54909999090299] [7B9C4D8AE5DBACA58FB3E400E8F3D3DC]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [0.291841635459976, 0.301283992804926] [896FE3D7E45CA1457743E586F7D9A7B6]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Ellipse [7.54909999090301, 7.57259739799359] [92416398B2F31D32D42EFAA08EF49F34]: 0 native, 1 port
+        // unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301, 7.57259739799359] [A563A69570FC306E17381D1F84B852F4]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090299, 7.57259739799359]
+        // [BE19FF88C2A1A829BBBE7BD7A5B58BA3]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 5 children
+        // [1D43C101763C7E76D2C9138724E25D45]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 5 children
+        // [295A501859C111482770A8A659CA4C53]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [32F9132E8A7B17893C5FE2BE2DCBAF68]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [57279E20262510454F6328669036E3FB]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
         ["537F138937C07272"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 3 (clearrepetitions r): result different (canonically different:",
+        // unpublished, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.116052498358242 -0.477861504925499 -1.11378906932061)
+        // [V3FBDB59DD511579CBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358242 -1.17939378941019 -1.11378906932061) [V3FBDB59DD511579CBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.116052498358263 -0.477861504925499 -1.11378906932062)
+        // [V3FBDB59DD5115D86BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.116052498358263 -1.17939378941019 -1.11378906932062) [V3FBDB59DD5115D86BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-1.9609397127899069 -0.477861504925499 -1.11378906932062)
+        // [VBFFF600251FDC3B8BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-1.9609397127899069 -1.17939378941019 -1.11378906932062) [VBFFF600251FDC3B8BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-1.9609397127899277 -0.477861504925499 -1.11378906932061)
+        // [VBFFF600251FDC416BFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-1.9609397127899277 -1.17939378941019 -1.11378906932061) [VBFFF600251FDC416BFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-4.037931923938067 -0.477861504925499 -1.11378906932062)
+        // [VC01026D7A0532747BFDE95486BEB07F7BFF1D2147CB5FD4C]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-4.037931923938067 -1.17939378941019 -1.11378906932062) [VC01026D7A0532747BFF2DECC05A9F4D9BFF1D2147CB5FD4C]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-4.037931923938088 -0.477861504925499 -1.11378906932061)
+        // [VC01026D7A053275FBFDE95486BEB07F7BFF1D2147CB5FD1F]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-4.037931923938088 -1.17939378941019 -1.11378906932061) [VC01026D7A053275FBFF2DECC05A9F4D9BFF1D2147CB5FD1F]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090299, 7.57259739799359]
+        // [0DC872CD47A27B9F48AB8566984E369B]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916,
+        // 1.68609400196177] [0E7A5A411BBA9FCF2A0CF7A5D367C918]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line
+        // [0.301283992804926, 1.68609400196177] [112530767451F58C401423FCB08044A8]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Line [0.301283992804926, 1.68609400196177] [12CD448EC5ABEEDBE4BB23E163EED09B]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [5.01727062345618, 7.54909999090301] [16FF7CED97C5D60774C1B69F24C467CF]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804926, 1.68609400196177] [23AD728DCF8CC96F7C7EC3E7BED33834]:
+        // 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [0.301283992804916, 1.68609400196177]
+        // [3C019A77DC4E386C193CAAE01BF92F7C]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [7.54909999090301,
+        // 7.57259739799359] [3CC50C950FEEB4738AE1CA551F81D1B6]: 0 native, 1 port ... 114 more unmatched), history sets, extra
+        // identical
         ["0A73232EF92DB767"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-46 step 4 (repeatshape r -x -2): result different (canonically different:",
+        // unpublished, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z
+        // 1.4367525113198707 -trim -1.4808198239940626): result different (canonically different: unmatched TopAbs_VERTEX
+        // vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
+        // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -0.784907939714606 -1.48081982399406) [VBFC931FFC00AD255BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 -0.0440673126741919)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -0.784907939714605 -1.48081982399406) [VBFC931FFC00AD279BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [189D45B41419AEECE4CA0B20FFC86478]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [4.52118204120898,
+        // 8.04518857315022] [2F0806D11E86D79C7BBC475664159917]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [38D8096A84C226206A65EB23F34F3745]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-0.450442038772223, -0.03640875865596] [4AF3259574611796DE5BA03E6067175A]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [8.04518857315022, 10.4635951632299] [4BBA622AC618E6792C922DEF69F47C39]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [8.04518857315022, 10.4635951632299]
+        // [5218F1DAFAF5C18F98BF67B4087E97AC]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-0.450442038772223,
+        // -0.03640875865596] [5B4723C7617E8DB92EFD70FB1D582747]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [6E553600941A26E8C854E840AA043222]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [4.52118204120898, 8.04518857315022] [925F23A2408A91F8C3BE78A10CA1AB6B]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223] [D1BA0B2C35452C2DCB7B466788E75150]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [D74605B11A9F47E4B88E5B09C8A9CBC1]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496,
+        // -0.450442038772223] [D8F5403BC4EBCB50201AD8690CEF38F4]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 2
+        // children [421D6CFCA7F4DDC7E4EDC940AFB3EA36]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [4C87848640EB256C94F3A8E8E57F4E6D]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [4E00157D0192A2D5015B653492BD51C0]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 10 children
+        // [5297F7860375C53985EF4A20AEFAE6C0]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
         ["A10F279D95439A6D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 1 (makeperiodic r s1 -x 2.1574353487412954 -y 2.8852143280434608 -z 1.4367525113198707 -trim -1.4808198239940626)",
+        // unpublished, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:
+        // unmatched TopAbs_VERTEX vertex (1.96059699961768 -0.784907939714605 -0.0440673126741919)
+        // [V3FFF5E9AF59FE608BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (1.96059699961768 -0.784907939714606 -0.0440673126741919) [V3FFF5E9AF59FE608BFE91DF7416E3D37BFA68FFDA5843AB9]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (1.9605969996176869 -0.784907939714605 1.392685198645678)
+        // [V3FFF5E9AF59FE627BFE91DF7416E3D2E3FF64870465CE739]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (1.9605969996176869 -0.784907939714605 -1.48081982399406) [V3FFF5E9AF59FE627BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (1.9605969996176869 -3.6701222677580647 1.392685198645678)
+        // [V3FFF5E9AF59FE627C00D5C691042BCEA3FF64870465CE739]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (1.9605969996176869 -3.6701222677580647 -1.48081982399406) [V3FFF5E9AF59FE627C00D5C691042BCEABFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (1.9605969996176877 -0.784907939714606 1.392685198645678)
+        // [V3FFF5E9AF59FE62BBFE91DF7416E3D373FF64870465CE739]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (1.9605969996176877 -0.784907939714606 -1.48081982399406) [V3FFF5E9AF59FE62BBFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (1.9605969996176877 -3.670122267758066 1.392685198645678)
+        // [V3FFF5E9AF59FE62BC00D5C691042BCED3FF64870465CE739]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (1.9605969996176877 -3.670122267758066 -1.48081982399406) [V3FFF5E9AF59FE62BC00D5C691042BCEDBFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 1.392685198645678)
+        // [VBFC931FFC00AD255BFE91DF7416E3D373FF64870465CE739]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -0.784907939714606 -0.0440673126741919) [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -1.48081982399406)
+        // [VBFC931FFC00AD255BFE91DF7416E3D37BFF7B17020B52ADC]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -3.670122267758066 1.392685198645678) [VBFC931FFC00AD255C00D5C691042BCED3FF64870465CE739]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123612 -3.670122267758066 -1.48081982399406)
+        // [VBFC931FFC00AD255C00D5C691042BCEDBFF7B17020B52ADC]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -3.67012226775807 -0.0440673126741919) [VBFC931FFC00AD255C00D5C691042BCF6BFA68FFDA5843AB9]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 1.392685198645678)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2E3FF64870465CE739]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -0.784907939714605 -0.0440673126741919) [VBFC931FFC00AD279BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 -1.48081982399406)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2EBFF7B17020B52ADC]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -3.6701222677580647 1.392685198645678) [VBFC931FFC00AD279C00D5C691042BCEA3FF64870465CE739]: 0
+        // native, 1 port ... 264 more unmatched TopAbs_VERTEX vertex (1.96059699961768 -3.67012226775807 -0.0440673126741919):
+        // native tol=1.50000006928061E-07 closed=1 orientable=1 convex=1 infinite=0; port tol=1.50000005730837E-07 closed=1
+        // orientable=1 convex=1 infinite=0), history sets, extra identical
         ["CF1632FB870D1CCF"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 2 (repeatshape r -x 1 -y -1 -z 1): result different (canonically different:",
+        // unpublished, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
+        // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -0.784907939714606 -1.48081982399406) [VBFC931FFC00AD255BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 -0.0440673126741919)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -0.784907939714605 -1.48081982399406) [VBFC931FFC00AD279BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [189D45B41419AEECE4CA0B20FFC86478]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [4.52118204120898,
+        // 8.04518857315022] [2F0806D11E86D79C7BBC475664159917]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [38D8096A84C226206A65EB23F34F3745]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-0.450442038772223, -0.03640875865596] [4AF3259574611796DE5BA03E6067175A]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [8.04518857315022, 10.4635951632299] [4BBA622AC618E6792C922DEF69F47C39]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [8.04518857315022, 10.4635951632299]
+        // [5218F1DAFAF5C18F98BF67B4087E97AC]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-0.450442038772223,
+        // -0.03640875865596] [5B4723C7617E8DB92EFD70FB1D582747]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [6E553600941A26E8C854E840AA043222]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [4.52118204120898, 8.04518857315022] [925F23A2408A91F8C3BE78A10CA1AB6B]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223] [D1BA0B2C35452C2DCB7B466788E75150]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [D74605B11A9F47E4B88E5B09C8A9CBC1]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496,
+        // -0.450442038772223] [D8F5403BC4EBCB50201AD8690CEF38F4]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 2
+        // children [421D6CFCA7F4DDC7E4EDC940AFB3EA36]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [4C87848640EB256C94F3A8E8E57F4E6D]: 1 native, 0 port unmatched TopAbs_WIRE TopAbs_WIRE of 3 children
+        // [4E00157D0192A2D5015B653492BD51C0]: 0 native, 1 port unmatched TopAbs_WIRE TopAbs_WIRE of 10 children
+        // [5297F7860375C53985EF4A20AEFAE6C0]: 0 native, 1 port ... 26 more unmatched), history sets, extra identical
         ["400EB28B08BF893D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 3 (clearrepetitions r): result different (canonically different:",
+        // unpublished, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (-0.196838349123612 -0.784907939714606 -0.0440673126741919)
+        // [VBFC931FFC00AD255BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123612 -0.784907939714606 -1.48081982399406) [VBFC931FFC00AD255BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.196838349123613 -0.784907939714605 -0.0440673126741919)
+        // [VBFC931FFC00AD279BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.196838349123613 -0.784907939714605 -1.48081982399406) [VBFC931FFC00AD279BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-2.3542736978649117 -0.784907939714606 -0.0440673126741919)
+        // [VC002D58D72D14D60BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-2.3542736978649117 -0.784907939714606 -1.48081982399406) [VC002D58D72D14D60BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-2.354273697864913 -0.784907939714605 -0.0440673126741919)
+        // [VC002D58D72D14D63BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-2.354273697864913 -0.784907939714605 -1.48081982399406) [VC002D58D72D14D63BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-4.511709046606202 -0.784907939714606 -0.0440673126741919)
+        // [VC0120BFD74D0F6C3BFE91DF7416E3D37BFA68FFDA5843AB9]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-4.511709046606202 -0.784907939714606 -1.48081982399406) [VC0120BFD74D0F6C3BFE91DF7416E3D37BFF7B17020B52ADC]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-4.511709046606203 -0.784907939714605 -0.0440673126741919)
+        // [VC0120BFD74D0F6C4BFE91DF7416E3D2EBFA68FFDA5843AB9]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-4.511709046606203 -0.784907939714605 -1.48081982399406) [VC0120BFD74D0F6C4BFE91DF7416E3D2EBFF7B17020B52ADC]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223]
+        // [012A54B7B8B8D6292F92C9DE04408660]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line [-0.450442038772223,
+        // -0.03640875865596] [16214633E6CE5919AE31E30E6E10D440]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [8.04518857315022, 10.4635951632299] [17C5F05CA8BD33D60C20DFE4AF8904CF]: 0 native, 1 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-1.70202233639496, -0.450442038772223] [189D45B41419AEECE4CA0B20FFC86478]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Line [-1.70202233639496, -0.450442038772223] [18FF0D115A35DC36B695716521694142]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [4.52118204120898, 8.04518857315022]
+        // [2F0806D11E86D79C7BBC475664159917]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [8.04518857315022,
+        // 10.4635951632299] [38D8096A84C226206A65EB23F34F3745]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [-0.450442038772223, -0.03640875865596] [4235C4A20F66B3C2DB706A03646F34E0]: 0 native, 1 port ... 114 more
+        // unmatched), history sets, extra identical
         ["5A1DD7B0C8CC0C9E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-47 step 4 (repeatshape r -x -2): result different (canonically different:",
+        // unpublished, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result
+        // different (canonically different: unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853
+        // 0.302693614343228) [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX
+        // vertex (0.0581366862726715 -0.409408124916853 -0.695807045610403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0323BFE6440D23272351]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 0.302693614343228) [V3FADC4177C7A55DABFDA33BE22CF03353FD35F550993FB19]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 -0.695807045610403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0335BFE6440D23272351]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 0.302693614343228) [VBFBF93C840FAE22EBFE7B9D018720DCB3FD35F550993FB19]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 -0.695807045610403)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCBBFE6440D23272351]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 0.302693614343228) [VBFBF93C840FAE276BFE7B9D018720DCB3FD35F550993FB19]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 -0.695807045610403)
+        // [VBFBF93C840FAE276BFE7B9D018720DCBBFE6440D23272351]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line
+        // [-1.04719879017288, -0.752477680475343] [104797E5B510DB5715F2A6E7E6F29B8D]: 0 native, 1 port unmatched TopAbs_EDGE
+        // edge Geom_Ellipse [5.90838386278173, 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port
+        // unmatched TopAbs_EDGE edge Geom_Line [-0.752477680475343, -0.292971408131013] [318B74B5EB70FDC0CA75C808C08CF078]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [2.40369853795933, 3.8794867692202]
+        // [3C4F60BEF47AD88D2FC4795DD87D0308]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [4521EB04135EE383C064AC90A6955993]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Line
+        // [-0.752477680475343, -0.292971408131013] [616CDCA9AD214B18F84279E66E350427]: 1 native, 0 port unmatched TopAbs_EDGE
+        // edge Geom_Ellipse [6.65798675157742, 7.02107942280996] [6E7D611BA5E5B996FEEB0317B465BE28]: 0 native, 1 port
+        // unmatched TopAbs_EDGE edge Geom_Ellipse [6.65798675157742, 7.02107942280996] [7CC46F4AD24383C6B2D17CC4DFB3DC45]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.04719879017288, -0.752477680475343]
+        // [8412F33984B3A5D7ADF4E5D90810B318]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [2.40369853795933,
+        // 3.8794867692202] [87A765434623F40D61144718A4020475]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [6.65798675157742, 7.02107942280996] [8F251E92EF7C2299CA77C7037737FC8C]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [2.40369853795933, 3.8794867692202] [99379B4E512E6EDC0DC72D18DA239839]: 1 native, 0 port ... 42 more
+        // unmatched), history sets, extra identical
         ["26FA090DFD2784B5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 1 (makeperiodic r s1 -z 0.99850065995363069 -trim -0.69580704561040263): result different (canonically different:",
+        // unpublished, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916853 1.301194274296859) [V3FADC4177C7A55DABFDA33BE22CF03233FF4D1B1165D8F35]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 -0.695807045610403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0323BFE6440D23272351]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 0.302693614343228) [V3FADC4177C7A55DABFDA33BE22CF03353FD35F550993FB19]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 1.301194274296859)
+        // [V3FADC4177C7A55DABFDA33BE22CF03353FF4D1B1165D8F35]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0335BFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCB3FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 1.301194274296859) [VBFBF93C840FAE22EBFE7B9D018720DCB3FF4D1B1165D8F35]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 -0.695807045610403)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCBBFE6440D23272351]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 0.302693614343228) [VBFBF93C840FAE276BFE7B9D018720DCB3FD35F550993FB19]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 1.301194274296859)
+        // [VBFBF93C840FAE276BFE7B9D018720DCB3FF4D1B1165D8F35]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE276BFE7B9D018720DCBBFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.04719879017288, -0.752477680475343]
+        // [104797E5B510DB5715F2A6E7E6F29B8D]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [2.15219514107284, 2.40369853795933] [1CDA2FD3179C2F8753FB5E40E70EBD5A]: 1 native, 0 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-0.752477680475343, -0.292971408131013] [318B74B5EB70FDC0CA75C808C08CF078]: 0 native, 1 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [2.40369853795933, 3.8794867692202] [3C4F60BEF47AD88D2FC4795DD87D0308]: 1 native, 0
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [7.02107942280996, 8.00501630656969]
+        // [42BD52E399648FE1EB029C6BB125D4BF]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [4521EB04135EE383C064AC90A6955993]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [7.02107942280996, 8.00501630656969] [552BE2086078109B6708A8FB9CD55FAA]: 0 native, 1 port ... 88 more unmatched),
+        // history sets, extra identical
         ["F017E0BF14E9C4F2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 2 (repeatshape r -z 1): result different (canonically different:",
+        // unpublished, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916853 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0323BFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03353FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0335BFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCB3FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE22EBFE7B9D018720DCBBFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE276BFE7B9D018720DCB3FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE276BFE7B9D018720DCBBFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.04719879017288, -0.752477680475343]
+        // [104797E5B510DB5715F2A6E7E6F29B8D]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Line
+        // [-0.752477680475343, -0.292971408131013] [318B74B5EB70FDC0CA75C808C08CF078]: 0 native, 1 port unmatched TopAbs_EDGE
+        // edge Geom_Ellipse [2.40369853795933, 3.8794867692202] [3C4F60BEF47AD88D2FC4795DD87D0308]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [5.90838386278173, 6.65798675157742] [4521EB04135EE383C064AC90A6955993]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Line [-0.752477680475343, -0.292971408131013]
+        // [616CDCA9AD214B18F84279E66E350427]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [6.65798675157742,
+        // 7.02107942280996] [6E7D611BA5E5B996FEEB0317B465BE28]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [6.65798675157742, 7.02107942280996] [7CC46F4AD24383C6B2D17CC4DFB3DC45]: 0 native, 1 port unmatched TopAbs_EDGE edge
+        // Geom_Line [-1.04719879017288, -0.752477680475343] [8412F33984B3A5D7ADF4E5D90810B318]: 1 native, 0 port unmatched
+        // TopAbs_EDGE edge Geom_Ellipse [2.40369853795933, 3.8794867692202] [87A765434623F40D61144718A4020475]: 0 native, 1
+        // port unmatched TopAbs_EDGE edge Geom_Ellipse [6.65798675157742, 7.02107942280996]
+        // [8F251E92EF7C2299CA77C7037737FC8C]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Ellipse [2.40369853795933,
+        // 3.8794867692202] [99379B4E512E6EDC0DC72D18DA239839]: 1 native, 0 port ... 42 more unmatched), history sets, extra
+        // identical
         ["1F17F28E9673C57B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 3 (clearrepetitions r): result different (canonically different:",
+        // unpublished, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different: unmatched
+        // TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03233FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916853 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0323BFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916853 -1.69430770556403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0323BFFB1BE2658C2206]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916853 -2.692808365517663) [V3FADC4177C7A55DABFDA33BE22CF0323C0058ADF1CC2593F]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 0.302693614343228)
+        // [V3FADC4177C7A55DABFDA33BE22CF03353FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 -0.695807045610403) [V3FADC4177C7A55DABFDA33BE22CF0335BFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (0.0581366862726715 -0.409408124916854 -1.69430770556403)
+        // [V3FADC4177C7A55DABFDA33BE22CF0335BFFB1BE2658C2206]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (0.0581366862726715 -0.409408124916854 -2.692808365517663) [V3FADC4177C7A55DABFDA33BE22CF0335C0058ADF1CC2593F]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCB3FD35F550993FB19]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE22EBFE7B9D018720DCBBFE6440D23272351]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050481 -0.741432235474741 -1.69430770556403)
+        // [VBFBF93C840FAE22EBFE7B9D018720DCBBFFB1BE2658C2206]: 1 native, 0 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050481 -0.741432235474741 -2.692808365517663) [VBFBF93C840FAE22EBFE7B9D018720DCBC0058ADF1CC2593F]: 1
+        // native, 0 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 0.302693614343228)
+        // [VBFBF93C840FAE276BFE7B9D018720DCB3FD35F550993FB19]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 -0.695807045610403) [VBFBF93C840FAE276BFE7B9D018720DCBBFE6440D23272351]: 0
+        // native, 1 port unmatched TopAbs_VERTEX vertex (-0.123348728050482 -0.741432235474741 -1.69430770556403)
+        // [VBFBF93C840FAE276BFE7B9D018720DCBBFFB1BE2658C2206]: 0 native, 1 port unmatched TopAbs_VERTEX vertex
+        // (-0.123348728050482 -0.741432235474741 -2.692808365517663) [VBFBF93C840FAE276BFE7B9D018720DCBC0058ADF1CC2593F]: 0
+        // native, 1 port unmatched TopAbs_EDGE edge Geom_Line [-1.04719879017288, -0.752477680475343]
+        // [104797E5B510DB5715F2A6E7E6F29B8D]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse [5.90838386278173,
+        // 6.65798675157742] [1254230945C4EDA8F9F36C39859B96C1]: 0 native, 1 port unmatched TopAbs_EDGE edge Geom_Ellipse
+        // [2.15219514107284, 2.40369853795933] [138DA7755030C6D8F5907939BBB9E8D2]: 0 native, 1 port unmatched TopAbs_EDGE edge
+        // Geom_Ellipse [5.90838386278173, 6.65798675157742] [185347844CCEB30A325450F8E397B0E8]: 1 native, 0 port ... 134 more
+        // unmatched), history sets, extra identical
         ["B552C538EA041A86"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): unpublished, random/periodic-6 step 4 (repeatshape r -z -2): result different (canonically different:",
     };
 
