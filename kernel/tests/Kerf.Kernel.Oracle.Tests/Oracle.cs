@@ -21,6 +21,47 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
     private int myValues;
     private int myExact;
 
+    // Known differences (decision 5006): each comparison named here may differ from native, for the recorded reason;
+    // Report checks that every one named did differ, so a difference that goes, or a new one, fails
+    private readonly Dictionary<string, string> myKnown = new(StringComparer.Ordinal);
+    private readonly HashSet<string> myKnownMet = new(StringComparer.Ordinal);
+    private readonly List<string> myCollected = [];
+
+    // KERF_ORACLE_COLLECT=1: every difference is listed rather than failing at the first, to write the known ones down
+    private static readonly bool s_collect = Environment.GetEnvironmentVariable("KERF_ORACLE_COLLECT") == "1";
+
+    /// <summary>
+    /// Names comparisons (as their messages name them: "scene 55 (natural surface) Add(True) Xmin") that differ from
+    /// native on purpose, for <paramref name="theCause"/>, a decision's reason (decision 5006). Each must differ.
+    /// </summary>
+    public void Known(string theCause, params string[] theWhats)
+    {
+        foreach (string aWhat in theWhats)
+        {
+            myKnown[aWhat] = theCause;
+        }
+    }
+
+    // Whether a difference in theWhat is known (and noted as met), or collected
+    private bool Accepted(string theWhat, string theMessage)
+    {
+        lock (myKnownMet)
+        {
+            if (myKnown.ContainsKey(theWhat))
+            {
+                myKnownMet.Add(theWhat);
+                return true;
+            }
+            if (s_collect)
+            {
+                myCollected.Add(theMessage);
+                output.WriteLine("COLLECT " + theMessage);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>
     /// Held around every native call that reaches AppDef_Variational (GeomAPI_PointsToBSpline and
     /// GeomAPI_PointsToBSplineSurface with criterion weights, ThruSections with smoothing): OCCT's FEmTool linear
@@ -428,6 +469,10 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
         }
 
         myValues++;
+        if (theNative != thePort && Accepted(theWhat, $"{theWhat}: native {theNative}, port {thePort}"))
+        {
+            return;
+        }
         Assert.True(theNative == thePort, $"{theWhat}: native {theNative}, port {thePort}");
         myExact++;
     }
@@ -447,6 +492,11 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
         }
 
         double aDiff = Math.Abs(theNative - thePort) / theScale;
+        if (aDiff > theTolerance
+            && Accepted(theWhat, string.Create(CultureInfo.InvariantCulture, $"{theWhat}: native {theNative:R}, port {thePort:R} (relative difference {aDiff:E2})")))
+        {
+            return;
+        }
         myMaxDiff = Math.Max(myMaxDiff, aDiff);
         Assert.True(aDiff <= theTolerance,
                     string.Create(CultureInfo.InvariantCulture, $"{theWhat}: native {theNative:R}, port {thePort:R} (relative difference {aDiff:E2})"));
@@ -511,12 +561,31 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
         }
 
         myValues++;
+        if (theNative != thePort && Accepted(theWhat, $"{theWhat}: native {theNative}, port {thePort}"))
+        {
+            return;
+        }
         Assert.True(theNative == thePort, $"{theWhat}: native {theNative}, port {thePort}");
         myExact++;
     }
 
-    /// <summary>Writes how many values matched bit for bit, and the largest difference among the rest.</summary>
+    /// <summary>
+    /// Writes how many values matched bit for bit, and the largest difference among the rest; and checks that every known
+    /// difference (<see cref="Known"/>) was met.
+    /// </summary>
     public void Report(string theWhat)
-        => output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                                          $"{theWhat}: {myExact}/{myValues} values bit-identical, largest relative difference {myMaxDiff:E2}"));
+    {
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                                       $"{theWhat}: {myExact}/{myValues} values bit-identical, largest relative difference {myMaxDiff:E2}, "
+                                       + $"{myKnownMet.Count} known differences"));
+        CheckKnown();
+    }
+
+    /// <summary>Checks that every known difference (<see cref="Known"/>) was met; for a replay that stops at its known divergence.</summary>
+    public void CheckKnown()
+    {
+        string[] aMissed = [.. myKnown.Keys.Where(k => !myKnownMet.Contains(k)).Order(StringComparer.Ordinal)];
+        Assert.True(aMissed.Length == 0, "known differences no longer met (remove them): " + string.Join("; ", aMissed));
+        Assert.True(myCollected.Count == 0, $"{myCollected.Count} differences collected (KERF_ORACLE_COLLECT)");
+    }
 }

@@ -120,6 +120,36 @@ public static partial class Tape
     /// </summary>
     public static void SkipRecorded(int theLastCall, uint theRunning, string theReason) => Current.SkipRecorded(theLastCall, theRunning, theReason);
 
+    /// <summary>
+    /// A known difference that derails the replay (decision 5006): the port's results, changed for the recorded reason
+    /// <paramref name="theReason"/>, feed native's arguments, so native call <paramref name="theCall"/> is no longer the one
+    /// recorded, and the recording can't be made again. The replay runs and compares as before up to that call; there it
+    /// stops (<see cref="KnownDivergenceException"/>, which <see cref="UpToKnownDivergence"/> takes), and the rest of the
+    /// recording is passed over as known. The test fails if the replay diverges anywhere else, or doesn't diverge there.
+    /// </summary>
+    public static void DivergesAt(int theCall, string theReason) => Current.DivergesAt(theCall, theReason);
+
+    /// <summary>Runs the test's body up to its known divergence (<see cref="DivergesAt"/>), if it declared one.</summary>
+    public static void UpToKnownDivergence(Action theBody)
+    {
+        try
+        {
+            theBody();
+        }
+        catch (Exception e) when (IsKnownDivergence(e))
+        {
+        }
+    }
+
+    /// <summary>Whether <paramref name="theException"/> is, or holds, the running test's known divergence.</summary>
+    public static bool IsKnownDivergence(Exception theException) => theException switch
+    {
+        KnownDivergenceException => true,
+        AggregateException anAggregate => anAggregate.InnerExceptions.Count > 0 && anAggregate.InnerExceptions.All(IsKnownDivergence),
+        TargetInvocationException { InnerException: { } anInner } => IsKnownDivergence(anInner),
+        _ => false,
+    };
+
     // ---------------------------------------------------------------------------------------------------------------
     // Calls
 
@@ -273,6 +303,11 @@ public static partial class Tape
             lock (myLock)
             {
                 string? aStep = Reader.String();
+                if (aStep != "take" && myCalls + 1 == myDivergesAt && !myDiverged)
+                {
+                    myDiverged = true;
+                    throw new KnownDivergenceException($"{File}.{Key}: a budgeted loop's item where native call {myCalls + 1} was recorded, as known: {myDivergence}");
+                }
                 if (aStep != "take")
                 {
                     throw new InvalidOperationException($"{File}.{Key}: a budgeted loop's item, where the recording has {aStep}");
@@ -301,8 +336,31 @@ public static partial class Tape
             }
         }
 
+        private int myDivergesAt;
+        private string? myDivergence;
+        private bool myDiverged;
+
+        public void DivergesAt(int theCall, string theReason)
+        {
+            if (string.IsNullOrWhiteSpace(theReason) || theCall <= myCalls)
+            {
+                throw new InvalidOperationException($"{File}.{Key}: no reason, or call {theCall} already made");
+            }
+            myDivergesAt = theCall;
+            myDivergence = theReason;
+        }
+
         public void Finish(bool theCheck = true)
         {
+            if (myDivergence is not null)
+            {
+                if (theCheck && !myDiverged)
+                {
+                    throw new InvalidOperationException($"{File}.{Key}: the replay was to diverge at native call {myDivergesAt} ({myDivergence}), "
+                                                        + $"and made {myCalls} calls as recorded: the difference has gone, so the known divergence should too");
+                }
+                return;
+            }
             if (theCheck && myReader is not null && !myReader.AtEnd)
             {
                 throw new InvalidOperationException($"{File}.{Key}: the test made {myCalls} native calls, fewer than recorded");
@@ -381,6 +439,15 @@ public static partial class Tape
             string aRecorded = aReader.String()!;
             byte aHeader = aReader.Byte();
             byte aCheck = aReader.Byte();
+            if ((aRecorded != theSignature || (aCheck != theCheck && OtherArgumentsReason is null)) && myCalls == myDivergesAt && !myDiverged)
+            {
+                myDiverged = true;
+                throw new KnownDivergenceException($"{File}.{Key}: native call {myCalls} diverges as known: {myDivergence}");
+            }
+            if (myDiverged)
+            {
+                throw new KnownDivergenceException($"{File}.{Key}: native call {myCalls} after the known divergence");
+            }
             if (aRecorded != theSignature || (aCheck != theCheck && OtherArgumentsReason is null))
             {
                 throw new InvalidOperationException(
@@ -677,6 +744,9 @@ public sealed class TapeReader(byte[] theBytes)
         return new InvalidOperationException($"{theType}: {theMessage}");
     }
 }
+
+/// <summary>Where a replay stops at its known divergence (<see cref="Tape.DivergesAt"/>).</summary>
+public sealed class KnownDivergenceException(string theMessage) : Exception(theMessage);
 
 /// <summary>Starts and ends each test's tape (<see cref="Tape"/>).</summary>
 [AttributeUsage(AttributeTargets.Assembly | AttributeTargets.Class | AttributeTargets.Method)]

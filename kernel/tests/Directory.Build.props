@@ -33,6 +33,8 @@
   <!-- OCCT's source and test dataset found under the checkout the tests run in, not where they were built (decision 5003) -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingData.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingAlgorithms.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.DataExchange.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.Oracle.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.DrawLite.Tests'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/OcctDeps.cs" Link="Shared/OcctDeps.cs" />
+    <!-- Kerf's differences from native OCCT's recordings, each written down (decision 5006) -->
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/KnownDifferences.cs" Link="Shared/KnownDifferences.cs" />
   </ItemGroup>
   <!-- A shape moved by a placement with a scale through the internal forms, which the public ones refuse (decision 2452) -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingData.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingAlgorithms.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.DataExchange.Tests' Or '$(MSBuildProjectName)' == 'Kerf.Kernel.Oracle.Tests'">
