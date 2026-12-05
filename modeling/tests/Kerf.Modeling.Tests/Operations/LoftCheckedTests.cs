@@ -70,9 +70,51 @@ public class LoftCheckedTests
     public void A_closed_loft_of_five_hexagons_that_crosses_itself_fails(bool ruled)
     {
         // Smooth it was valid at a volume of -2,670, ruled at 1,853, where straight segments hold about 12,243: inside out where
-        // it crosses itself, and crossing itself without folding (decision 10207)
+        // it crosses itself, and crossing itself without folding (decision 10207). Ruled, it was still valid on Windows, where the
+        // crossing test's samples met only at their edges: the sections are matched mirror-wise (decision 5001)
         var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(Ring(Hexagon, 0, 72, 144, 216, 288), ruled));
         Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
+    }
+
+    // A regular polygon of radius 5 with the given sides, its first corner turned by the given degrees from the plane's X
+    private static Wire RegularPolygon(Plane plane, int sides, double degrees) =>
+        Wire.MakePolygon([.. Enumerable.Range(0, sides).Select(k => plane.FromLocalCoords(
+            P(5 * Math.Cos(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 5 * Math.Sin(degrees * Math.PI / 180 + 2 * k * Math.PI / sides), 0)))]);
+
+    [Theory]
+    [InlineData(6, 5, true, 0)]
+    [InlineData(6, 5, false, 0)]
+    [InlineData(6, 4, true, 0)]
+    [InlineData(4, 5, true, 0)]
+    [InlineData(4, 5, true, 15)]
+    [InlineData(4, 3, false, 0)]
+    [InlineData(3, 3, false, 15)]
+    public void A_ring_whose_sections_are_matched_mirror_wise_fails_wherever_it_is_built(int sides, int count, bool ruled, double turned)
+    {
+        // The loft matches each section to the next one turned over (BRepFill_CompatibleWires' choice), so between them the
+        // surface turns inside out and crosses itself: the hexagons ruled were valid at 1,853 on Windows, where the crossing
+        // check's samples happened to touch only at their edges (decision 5001). The ring closes on its first wire itself
+        List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, turned))];
+        sections.Add(sections[0]);
+        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
+        Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
+        if (ruled)
+        {
+            Assert.Contains("matched mirror-wise", failure.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(4, 8)]
+    [InlineData(6, 6)]
+    [InlineData(8, 8)]
+    [InlineData(3, 6)]
+    public void A_ring_whose_sections_are_matched_alike_is_built(int sides, int count)
+    {
+        List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, 0))];
+        sections.Add(sections[0]);
+        Assert.True(Solid.MakeLoft(sections, ruled: true).IsValid);
     }
 
     [Fact]

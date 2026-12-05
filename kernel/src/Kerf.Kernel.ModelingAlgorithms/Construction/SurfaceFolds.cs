@@ -31,6 +31,10 @@ namespace Kerf.Construction;
 /// of chords that the surfaces don't make (two walls closer than a cell's sag) isn't taken.</item>
 /// <item>For a ruled loft, whose planes and ruled patches mesh cheaply, a coarse mesh of it (2% of its size, an angle of 1)
 /// tested for triangles that cross and share no point: a ruled ring of five hexagons crossed itself where no grid saw.</item>
+/// <item>Before any of these, for a loft, its sections as it matched them (<see cref="Mirrored"/>, decision 5001): two
+/// consecutive ones matched mirror-wise turn the surface between them inside out. The tests above sample the result, and
+/// the ring of hexagons' crossing fell exactly on their samples' edges, seen on one platform and not on another; this
+/// one samples nothing of the result.</item>
 /// </list>
 /// </summary>
 /// <remarks>
@@ -198,17 +202,145 @@ internal static class SurfaceFolds
     /// (a ruled loft, whose planes and ruled patches mesh cheaply and exactly), a coarse mesh of it is tested for crossing
     /// triangles too, its points shared along edges so faces that meet don't count.
     /// </summary>
-    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false)
+    /// <remarks>With <paramref name="matched"/>, a loft's sections as it matched them (<see cref="Mirrored"/>), those are
+    /// checked first: the one test here that reads no sample of the result, so no rounding can make it pass.</remarks>
+    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false,
+                                      IReadOnlyList<Shape>? matched = null)
     {
-        if (shape.IsNull || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found)
+        if (shape.IsNull
+            || ((matched is null ? null : Mirrored(matched)) ?? Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found)
         {
             return null;
         }
 
         string where = string.Create(CultureInfo.InvariantCulture, $"({found.At.X:G6}, {found.At.Y:G6}, {found.At.Z:G6})");
+        string which = found.Face > 0 ? $"face {found.Face} {found.What}" : found.What;
         return Diagnostic.Error(code,
-            $"The {what}'s surface folds back on itself or crosses itself: face {found.Face} {found.What} near {where}, so the {what} crosses itself and "
+            $"The {what}'s surface folds back on itself or crosses itself: {which} near {where}, so the {what} crosses itself and "
             + $"its volume is wrong. {advice}");
+    }
+
+    // Points along each edge of a section, in the wire's order, from each edge's start as the wire runs
+    private const int PerEdge = 16;
+
+    // Steps across the loft between two sections at which the section in between is formed
+    private const int Across = 32;
+
+    /// <summary>
+    /// The first two consecutive sections, as the loft matched them, between which the loft turns inside out, or null
+    /// (decision 5001). The loft joins each point of a section to the point in the same place on the next one; where the
+    /// sections are matched mirror-wise (a ring's section matched to the next one turned over, which
+    /// BRepFill_CompatibleWires can choose), the sections in between, formed point by point, face one way at the first
+    /// section and the other way at the next, so between them they pass through nothing and the surface passes through
+    /// itself. Each closed section is taken as a polygon of <see cref="PerEdge"/> points an edge, and the polygons in
+    /// between at <see cref="Across"/> steps; each one's area as a vector, measured along the line from the first
+    /// section's centre to the next one's, keeps its sign in a loft that doesn't turn over, and changes it in one that
+    /// does. The measure is of whole areas, far from nothing at both sections where it turns over, so the verdict
+    /// doesn't hang on the last bits of any point. Sections that are a point, open, or of different numbers of edges are
+    /// passed over.
+    /// </summary>
+    internal static Finding? Mirrored(IReadOnlyList<Shape> matched)
+    {
+        var polygons = new List<Point3D[]?>(matched.Count);
+        foreach (Shape section in matched)
+        {
+            polygons.Add(section.Type == ShapeType.Wire ? Polygon(ShapeCasts.Wire(section)) : null);
+        }
+
+        for (int k = 0; k + 1 < polygons.Count; k++)
+        {
+            if (polygons[k] is not { } a || polygons[k + 1] is not { } b || a.Length != b.Length)
+            {
+                continue;
+            }
+
+            Vector3D along = new(Centre(a), Centre(b));
+            Vector3D first = Area(a), last = Area(b);
+            double size = Math.Sqrt(Math.Max(first.Magnitude, last.Magnitude));
+            if (!(along.Magnitude > 1e-9 * size) || !(first.Magnitude > 1e-12 * size * size) || !(last.Magnitude > 1e-12 * size * size))
+            {
+                // Sections in one place, or a section of no area: no direction to read the areas along
+                continue;
+            }
+
+            var between = new Point3D[a.Length];
+            var measures = new double[Across + 1];
+            double largest = 0;
+            for (int j = 0; j <= Across; j++)
+            {
+                double t = (double)j / Across;
+                for (int i = 0; i < a.Length; i++)
+                {
+                    between[i] = new Point3D(a[i].X + t * (b[i].X - a[i].X), a[i].Y + t * (b[i].Y - a[i].Y), a[i].Z + t * (b[i].Z - a[i].Z));
+                }
+
+                measures[j] = Area(between).Dot(along);
+                largest = Math.Max(largest, Math.Abs(measures[j]));
+            }
+
+            // Turned over: clearly one way somewhere and clearly the other somewhere else, a thousandth of the largest
+            double clear = 1e-3 * largest;
+            int forward = Array.FindIndex(measures, m => m > clear), backward = Array.FindIndex(measures, m => m < -clear);
+            if (forward >= 0 && backward >= 0)
+            {
+                double t = 0.5 * (forward + backward) / Across;
+                Point3D at = Centre([.. a.Select((p, i) => new Point3D(p.X + t * (b[i].X - p.X), p.Y + t * (b[i].Y - p.Y), p.Z + t * (b[i].Z - p.Z)))]);
+                return new Finding(0, at, string.Create(CultureInfo.InvariantCulture,
+                    $"sections {k + 1} and {k + 2} are matched mirror-wise, one turned over against the other, so the surface between them turns inside out"));
+            }
+        }
+
+        return null;
+    }
+
+    // A closed section's points, PerEdge an edge in the wire's order; null for one that is open or a point
+    private static Point3D[]? Polygon(in Wire wire)
+    {
+        var points = new List<Point3D>();
+        Point3D? start = null, end = null;
+        for (WireExplorer edges = new(wire); edges.More(); edges.Next())
+        {
+            Edge edge = edges.Current();
+            if (Tool.Degenerated(edge))
+            {
+                continue;
+            }
+
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            bool reversed = edge.Orientation == Orientation.Reversed;
+            for (int k = 0; k < PerEdge; k++)
+            {
+                double s = (double)k / PerEdge;
+                points.Add(curve.Value(reversed ? last - (last - first) * s : first + (last - first) * s));
+            }
+
+            start ??= points[^PerEdge];
+            end = curve.Value(reversed ? first : last);
+        }
+
+        if (start is not { } from || end is not { } to || points.Count < 3)
+        {
+            return null;
+        }
+
+        double size = points.Max(p => p.DistanceTo(from));
+        return from.DistanceTo(to) <= 1e-6 * size ? [.. points] : null;
+    }
+
+    private static Point3D Centre(Point3D[] points) =>
+        new(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+
+    // A closed polygon's area as a vector: half the sum of its sides' cross products about its first point
+    private static Vector3D Area(Point3D[] points)
+    {
+        Vector3D sum = default;
+        for (int i = 1; i + 1 < points.Length; i++)
+        {
+            sum += new Vector3D(points[0], points[i]).Crossed(new Vector3D(points[0], points[i + 1]));
+        }
+
+        return sum * 0.5;
     }
 
     // The first crossing of two triangles of a coarse mesh of the shape that share no point (2% of its size, an angle of

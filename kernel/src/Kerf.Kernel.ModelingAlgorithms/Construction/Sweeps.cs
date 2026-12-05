@@ -481,6 +481,8 @@ public static class Sweeps
         {
             throw new KernelArgumentException("A loft needs at least two sections.", nameof(sections));
         }
+        // The sections as the loft matched them, for the check of its result (decision 5001)
+        IReadOnlyList<Shape>? matched = null;
         return EngineOperation.Run<Shape>(range =>
         {
             var loft = new ThruSections(options.MakeSolid, options.Ruled, options.Tolerance);
@@ -501,10 +503,12 @@ public static class Sweeps
             loft.SetMaxDegree(options.MaxDegree);
             loft.SetSmoothing(options.Smoothing);
             EngineOutcome outcome = MakerOutcome.Of(loft, range, inputs, () => StatusDiagnostics.ToDiagnostic(loft.GetStatus()));
+            matched = outcome.IsDone ? loft.MatchedSections() : null;
             // Checked below, a fold first: a folded loft is often invalid too, and the fold is what went wrong
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The loft's result" : null,
-           made => SurfaceFolds.Problem(made, LoftFolds, "loft", LoftAdvice, meshed: options.Ruled) ?? Validity.Problem(made, "The loft's result")
+           made => SurfaceFolds.Problem(made, LoftFolds, "loft", LoftAdvice, meshed: options.Ruled, matched: matched)
+                   ?? Validity.Problem(made, "The loft's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", LoftFolds) : null));
     }
 
