@@ -21,5 +21,5 @@
   edge generate each other's edge along the path; the other vertices, every section's edges and the caps are named
   right, and through one section every vertex is right. A selection Kerf.Modeling builds on that history
   (`ModelHistory.FromHistory`) takes the same wrong edges for those vertices; its own sweep through sections keeps no
-  history, so its selections don't meet it. **What a caller does:** where it needs the edge along the path from a section's vertex, find
-  it from the geometry (the edge through the vertex) until the fix.
+  history, so its selections don't meet it. **What a caller does:** where it needs the edge along the path from a
+  section's vertex, find it from the geometry (the edge through the vertex) until the fix.
