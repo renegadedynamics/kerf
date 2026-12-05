@@ -58,13 +58,49 @@ public class DrawCheapGapsCorpusTests(ITestOutputHelper output) : ICorpusTest
         ["lowalgos/extss/bug29712_44"] = "OCCT's script: a plane's extrema with itself",
         // Draw's plugin loader (decision 1311): Draw-lite's commands are built in and its pload loads nothing
         ["bugs/fclasses/bug1281"] = "pload's plugins",
+    };
+
+    /// <summary>
+    /// Corpus cases that fail for a recorded reason, each pinned exactly (decision 5006): its status and every line of its
+    /// log that names an error, as they are now. <see cref="CheckExact"/> fails the case if it ends otherwise in any way:
+    /// another figure, another error, a crash, or a pass.
+    /// </summary>
+    internal static readonly Dictionary<string, (string Status, string[] Errors, string Reason)> ExactFailures = new(StringComparer.Ordinal)
+    {
         // Correct over OCCT (decision 11801, fix/sweep-through-sections, 29 November 2026; recorded on Windows, decision
         // 5006): a sweep through several sections runs through its section law by length along the path, not by the
         // path's parameter. This case's path is two rational quadratic Béziers (middle weight 3), whose parameter is far
         // from proportional to length, so the blend from the square to the circle comes out otherwise and the shell's area
-        // is 27,405.7 where OCCT's script expects 28,569.4 (OCCT's blend depends on how the path is parametrised)
-        ["bugs/modalg_6/bug28468_2"] = "decision 11801: the sweep blends its sections by length, area 27405.7",
+        // is 27,405.7 where OCCT's script expects 28,569.4 (OCCT's blend depends on how the path is parametrised). The
+        // shell is valid, with OCCT's counts (1 shell, 10 faces, 10 wires, 25 edges, 15 vertices), which the script checks
+        ["bugs/modalg_6/bug28468_2"] = ("FAILED (error)",
+                                        ["Relative error of mass computation :     6.40443e-06",
+                                         "Error : The area of result shape is 27405.7, expected 28569.4"],
+                                        "decision 11801: the sweep blends its sections by length, area 27405.7"),
     };
+
+    /// <summary>
+    /// For a case listed in <see cref="ExactFailures"/>, checks that it ended exactly as listed, and returns true; false for
+    /// any other case.
+    /// </summary>
+    internal static bool CheckExact(DrawCaseRun theRun)
+    {
+        if (!ExactFailures.TryGetValue(theRun.Case.Id, out var anExact))
+        {
+            return false;
+        }
+        string[] anErrors = ErrorLines(theRun.Log);
+        Assert.True(theRun.Status == anExact.Status && anErrors.SequenceEqual(anExact.Errors, StringComparer.Ordinal),
+                    $"{theRun.Case.Id} is listed as failing exactly ({anExact.Reason}): {anExact.Status} with \"{string.Join("\", \"", anExact.Errors)}\"; "
+                    + $"it now ends {theRun.Status} with \"{string.Join("\", \"", anErrors)}\"");
+        return true;
+    }
+
+    // The lines of a case's log that name an error, an exception or a fault, trimmed, in order
+    private static string[] ErrorLines(string theLog)
+        => [.. theLog.Split('\n').Select(l => l.Trim()).Where(l => l.Contains("rror", StringComparison.Ordinal)
+                                                                 || l.Contains("xception", StringComparison.Ordinal)
+                                                                 || l.Contains("Faulty", StringComparison.Ordinal))];
 
     /// <summary>
     /// The cases that measure memory (<c>meminfo</c>), each in a process of its own (DrawCaseProcess, decision 1699):
@@ -79,8 +115,8 @@ public class DrawCheapGapsCorpusTests(ITestOutputHelper output) : ICorpusTest
 
     // a case passes, or has no data, or fails for an attributed reason
     private static void Check(DrawCaseRun theRun)
-        => Assert.True(theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal) || KnownFailures.ContainsKey(theRun.Case.Id)
-                       || DrawFilletCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id),
+        => Assert.True(CheckExact(theRun) || theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
+                       || KnownFailures.ContainsKey(theRun.Case.Id) || DrawFilletCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id),
                        $"{theRun.Case.Id}: {theRun.Status}");
 
     [Fact]
