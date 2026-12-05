@@ -58,6 +58,12 @@ public class DrawCheapGapsCorpusTests(ITestOutputHelper output) : ICorpusTest
         ["lowalgos/extss/bug29712_44"] = "OCCT's script: a plane's extrema with itself",
         // Draw's plugin loader (decision 1311): Draw-lite's commands are built in and its pload loads nothing
         ["bugs/fclasses/bug1281"] = "pload's plugins",
+        // Correct over OCCT (decision 11801, fix/sweep-through-sections, 29 November 2026; recorded on Windows, decision
+        // 5006): a sweep through several sections runs through its section law by length along the path, not by the
+        // path's parameter. This case's path is two rational quadratic Béziers (middle weight 3), whose parameter is far
+        // from proportional to length, so the blend from the square to the circle comes out otherwise and the shell's area
+        // is 27,405.7 where OCCT's script expects 28,569.4 (OCCT's blend depends on how the path is parametrised)
+        ["bugs/modalg_6/bug28468_2"] = "decision 11801: the sweep blends its sections by length, area 27405.7",
     };
 
     /// <summary>

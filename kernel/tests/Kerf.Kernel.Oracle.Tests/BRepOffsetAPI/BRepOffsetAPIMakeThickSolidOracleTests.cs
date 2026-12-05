@@ -414,6 +414,10 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
             {
                 theTally.HistoriesSame++;
             }
+            else if (KeptWallsNamed(aN.History, aP.History))
+            {
+                theTally.Attributed.Add($"{aWhat}: the kept walls named modified (decision 32710)");
+            }
             else
             {
                 theTally.HistoryDifferences.Add($"{aWhat}: histories differ: {DeterminismHarness.FirstDifference(aN.History, aP.History)}");
@@ -426,10 +430,41 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         {
             theTally.HistoriesCanonical++;
         }
+        else if (KeptWallsNamed(aNKeyed, aPKeyed))
+        {
+            theTally.Attributed.Add($"{aWhat}: the kept walls named modified (decision 32710)");
+        }
         else
         {
             theTally.HistoryDifferences.Add($"{aWhat}: histories differ canonically: {DeterminismHarness.FirstDifference(aNKeyed, aPKeyed)}");
         }
+    }
+
+    // Decision 32710 (feature/history-records, 24 November 2026; recorded as known on Windows, decision 5006): the offset
+    // writes into the caller's faces it keeps as walls, which OCCT, keeping them in place, never names; the port's Modified
+    // names each, where native's is empty. The histories are otherwise line for line the same
+    internal static bool KeptWallsNamed(string theNative, string thePort)
+    {
+        string[] aN = theNative.Split('\n'), aP = thePort.Split('\n');
+        if (aN.Length != aP.Length)
+        {
+            return false;
+        }
+        bool aNamed = false;
+        for (int i = 0; i < aN.Length; i++)
+        {
+            if (aN[i] == aP[i])
+            {
+                continue;
+            }
+            if (!aN[i].EndsWith("M[]", StringComparison.Ordinal) || !aP[i].StartsWith(aN[i][..^1], StringComparison.Ordinal)
+                || !aP[i].EndsWith(']'))
+            {
+                return false;
+            }
+            aNamed = true;
+        }
+        return aNamed;
     }
 
     // Null if the two results agree geometrically: the same number of each type of sub-shape, the same volume, area and
