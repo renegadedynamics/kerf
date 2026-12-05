@@ -29,7 +29,12 @@ public sealed class ModelHistory
 {
     // The kernel's record, immutable
     private readonly ShapeHistory _wrapped;
-    private (ShapeTrace Before, ShapeTrace Brought)? _traces;
+    // Both traces, worked out when first asked for and then shared. One object, published by one reference write, as a
+    // record is read from many threads at once: a nullable pair, as this was, is written a field at a time, and a thread
+    // reading while another wrote it saw it set with its traces still null (Swarf's report of 4 December 2026)
+    private Traced? _traces;
+
+    private sealed record Traced(ShapeTrace Before, ShapeTrace Brought);
 
     /// <summary>The sub-shape types BRepTools_History records; wires, shells and compounds are containers.</summary>
     internal static readonly ShapeType[] TrackedTypes =
@@ -455,7 +460,17 @@ public sealed class ModelHistory
     public ModelHistory WithInputs(IEnumerable<Shape> before, IEnumerable<Shape> brought) =>
         new(_wrapped, before, brought);   // the kernel's history is immutable, so it is shared
 
-    private (ShapeTrace Before, ShapeTrace Brought) Traces => _traces ??= (new ShapeTrace(this, Before), new ShapeTrace(this, Brought));
+    // Two threads that both work it out make equal traces, and whichever is kept answers the same
+    private Traced Traces
+    {
+        get
+        {
+            if (Volatile.Read(ref _traces) is { } kept)
+                return kept;
+            var made = new Traced(new ShapeTrace(this, Before), new ShapeTrace(this, Brought));
+            return Interlocked.CompareExchange(ref _traces, made, null) ?? made;
+        }
+    }
 
     /// <summary>
     /// Did the operation bring this sub-shape of the result in, or create it? A sub-shape that descends from
