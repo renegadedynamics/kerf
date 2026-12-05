@@ -1121,7 +1121,8 @@ internal sealed partial class MakeOffset
         NCollection_List<Shape> lf = new();
         Dictionary<Shape, Shape> shapeTgt = new(ShapeHasher.Instance);
         NCollection_List<Shape>.Iterator itLF = new();
-        //
+        // Kerf: OCCT's reading for every face, whatever its normal; each face is offset the way its own normal points at an apex
+        // (Offset.AwayFromItsAxis, decision 6805), and this stands only where it has none
         bool offsetOutside = (_offset > 0.0);
         //
         BrepLibrary.SortFaces(_faceComp, lf);
@@ -1137,7 +1138,7 @@ internal sealed partial class MakeOffset
             }
             Face f = ShapeCasts.Face(itLF.Value());
             curOffset = _faceOffset.ContainsKey(f) ? _faceOffset.GetValue(f) : _offset;
-            Offset of = new(f, curOffset, shapeTgt, offsetOutside, _join);
+            Offset of = new(f, curOffset, shapeTgt, Offset.AwayFromItsAxis(f, curOffset) ?? offsetOutside, _join);
             NCollection_List<Shape> Let = new();
             _analyse.Edges(f, TypeOfConcavity.Tangential, Let);
             NCollection_List<Shape>.Iterator itl = new(Let);
@@ -2288,6 +2289,8 @@ internal sealed partial class MakeOffset
             bool isFirstFace = true;
             Point3D firstPoint = new();
             Vertex theFirstVertex = new(), curFirstVertex = new();
+            // Kerf: the first cone's circle, as it lies in that cone's offset (decision 6805)
+            Edge firstCircle = new();
             for (; itFaces.More(); itFaces.Next())
             {
                 Face face = ShapeCasts.Face(itFaces.Value()); // TopoDS::Face(Faces.First());
@@ -2304,6 +2307,10 @@ internal sealed partial class MakeOffset
                             break;
                         }
                     }
+                }
+                if (isFirstFace)
+                {
+                    firstCircle = degEdge;
                 }
                 Shape localDegShape = degEdge.Oriented(Forward);
                 Edge curEdge = ShapeCasts.Edge(localDegShape);
@@ -2332,7 +2339,9 @@ internal sealed partial class MakeOffset
                     Vector3D xdir = ydir ^ norm;
                     // Xdir.Rotate(gp_Ax1(theApex, aNorm), -f);
                     Frame3D ax2 = new(theApex, new Direction3D(norm), new Direction3D(xdir));
-                    theSphere = theSphere.WithRadius(_offset);
+                    // Its size: a face's offset away from its axis keeps the apex's circle whichever way the shape is offset
+                    // (decision 6805), so a negative offset makes one too (OCCT's offset was positive wherever it did)
+                    theSphere = theSphere.WithRadius(Math.Abs(_offset));
                     theSphere = theSphere.WithPosition(new CoordinateSystem(ax2) /*gp_Ax3(theApex, gp_Dir(aNorm))*/);
                     sphSurf = new SphericalSurface(theSphere);
                     firstPoint = fPnt;
@@ -2539,6 +2548,22 @@ internal sealed partial class MakeOffset
             {
                 NCollection_List<Shape> listSh = theSubstitutor.InternalCopy(newSphericalFace);
                 newSphericalFace = ShapeCasts.Face(listSh.First());
+            }
+
+            // Kerf: OCCT's sphere faces away from the apex, which is right for a cone's tip, where the material is inside the
+            // sphere. Now that a face's offset keeps the apex's circle wherever it moves away from the axis (decision 6805), the
+            // apex can be a pointed hole's, whose material is outside it: the sphere is turned to agree with the cone's offset
+            // across their circle, which a shell's two faces run along opposite ways
+            for (explo.Init(newSphericalFace, ShapeType.Edge); explo.More(); explo.Next())
+            {
+                if (explo.Current().IsSame(firstCircle))
+                {
+                    if (explo.Current().Orientation == firstCircle.Orientation)
+                    {
+                        newSphericalFace = ShapeCasts.Face(newSphericalFace.Reversed());
+                    }
+                    break;
+                }
             }
 
             // Adding NewSphericalFace to the shell

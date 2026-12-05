@@ -999,6 +999,96 @@ internal sealed class Offset
         BrepTools.Update(_face);
     }
 
+    /// <summary>
+    /// Kerf (decision 6805): whether <paramref name="face"/>'s offset by <paramref name="offset"/> (along its normal, with its
+    /// orientation) moves away from the axis the face closes about at an apex, which <see cref="Init(in Face, double, Dictionary{Shape, Shape}, bool, JoinKind)"/>
+    /// reads as offsetOutside; null where the face has no apex to read it at, or it can't be told. OCCT's BRepOffset_MakeOffset
+    /// passes the sign of the shape's offset for every face, whatever the face's normal, so a cone's side whose normal points
+    /// towards its axis (in a reversed shell, a pointed hole) was offset the wrong way at its apex. A cone's offset, turned for
+    /// the face's orientation, its nappe and its frame as Init turns it, is positive exactly where it moves away from the axis;
+    /// any other surface is read from its normals near its degenerate edge.
+    /// </summary>
+    internal static bool? AwayFromItsAxis(in Face face, double offset)
+    {
+        if (offset == 0.0)
+        {
+            return null;
+        }
+        double myOffset = face.Orientation == global::Kerf.Topology.Orientation.Reversed ? -offset : offset;
+        Surface? s = Tool.Surface(face, out _);
+        if (s is TrimmedSurface rt)
+        {
+            s = rt.BasisSurface;
+        }
+        switch (s)
+        {
+            case null or PlaneSurface or CylindricalSurface or SphericalSurface or ToroidalSurface:
+                return null;
+            case ConicalSurface co:
+            {
+                // As Init turns it
+                global::Kerf.Engine.Geometry.ElSLib.Parameters(co.Cone, co.Apex, out _, out double vc);
+                BrepTools.UVBounds(face, out _, out _, out double vv1, out double vv2);
+                if ((vv2 < vc && co.SemiAngle > 0) || (vv1 > vc && co.SemiAngle < 0))
+                {
+                    myOffset *= -1;
+                }
+                if (!co.Position.IsDirect)
+                {
+                    myOffset *= -1;
+                }
+                return myOffset > 0.0;
+            }
+            default:
+                return AwayFromItsAxis(face, s, myOffset);
+        }
+    }
+
+    // Two points round the face near its degenerate edge, a quarter and three quarters of the way across, are moved apart by
+    // the offset exactly where it moves away from the axis: (n1 - n2) . (P1 - P2) has the sign of the face's turning about it
+    // (a cone's side with its normal away from its axis gives r cos(α) |ρ1 - ρ2|² > 0). Near the edge is a quarter of the way
+    // to the face's other side (its middle where both sides close)
+    private static bool? AwayFromItsAxis(in Face face, Surface s, double offset)
+    {
+        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+        bool turnsInV = false, found = false, atFirst = false, atLast = false;
+        for (var explo = new Explorer(face, ShapeType.Edge); explo.More(); explo.Next())
+        {
+            Edge edge = ShapeCasts.Edge(explo.Current());
+            if (!Tool.Degenerated(edge) || Tool.CurveOnSurface(edge, face, out double f, out double l) is not { } c2d)
+            {
+                continue;
+            }
+            Point2D p = c2d.Value(f), q = c2d.Value(l);
+            // A degenerate edge at constant u runs round in v
+            turnsInV = Math.Abs(p.X - q.X) <= global::Kerf.Engine.Foundation.Precision.PConfusion();
+            double at = turnsInV ? p.X : p.Y, first = turnsInV ? u1 : v1, last = turnsInV ? u2 : v2;
+            atFirst |= Math.Abs(at - first) <= Math.Abs(at - last);
+            atLast |= Math.Abs(at - first) > Math.Abs(at - last);
+            found = true;
+        }
+        if (!found || !(double.IsFinite(u1) && double.IsFinite(u2) && double.IsFinite(v1) && double.IsFinite(v2)))
+        {
+            return null;
+        }
+        double near = atFirst && atLast ? 0.5 : atFirst ? 0.25 : 0.75;
+        (double u, double v) One(double round) => turnsInV
+            ? (u1 + near * (u2 - u1), v1 + round * (v2 - v1))
+            : (u1 + round * (u2 - u1), v1 + near * (v2 - v1));
+        var (ua, va) = One(0.25);
+        var (ub, vb) = One(0.75);
+        s.D1(ua, va, out Point3D pa, out Vector3D dua, out Vector3D dva);
+        s.D1(ub, vb, out Point3D pb, out Vector3D dub, out Vector3D dvb);
+        Vector3D na = dua.Crossed(dva), nb = dub.Crossed(dvb);
+        if (na.Magnitude <= 1e-12 || nb.Magnitude <= 1e-12)
+        {
+            return null;
+        }
+        double apart = (na.Normalized() - nb.Normalized()).Dot(new Vector3D(pb, pa)) * Math.Sign(offset);
+        double scale = pa.DistanceTo(pb);
+        return Math.Abs(apart) <= 1e-9 * scale ? null : apart > 0;
+    }
+
     //=================================================================================================
 
     /// <summary>
