@@ -31,10 +31,11 @@ namespace Kerf.Construction;
 /// of chords that the surfaces don't make (two walls closer than a cell's sag) isn't taken.</item>
 /// <item>For a ruled loft, whose planes and ruled patches mesh cheaply, a coarse mesh of it (2% of its size, an angle of 1)
 /// tested for triangles that cross and share no point: a ruled ring of five hexagons crossed itself where no grid saw.</item>
-/// <item>Before any of these, for a loft, its sections as it matched them (<see cref="Mirrored"/>, decision 5001): two
-/// consecutive ones matched mirror-wise turn the surface between them inside out. The tests above sample the result, and
-/// the ring of hexagons' crossing fell exactly on their samples' edges, seen on one platform and not on another; this
-/// one samples nothing of the result.</item>
+/// <item>After these and the loft's other checks, for a loft they all pass, its sections as it matched them
+/// (<see cref="MirroredProblem"/>, decision 5001): two consecutive ones matched mirror-wise turn the surface between them
+/// inside out. The tests above sample the result, and the ring of hexagons' crossing fell exactly on their samples'
+/// edges, seen on one platform and not on another; this one samples nothing of the result. It comes last so that a loft
+/// the others refuse keeps the reason they give (sections in one plane enclose no volume, say).</item>
 /// </list>
 /// </summary>
 /// <remarks>
@@ -202,17 +203,19 @@ internal static class SurfaceFolds
     /// (a ruled loft, whose planes and ruled patches mesh cheaply and exactly), a coarse mesh of it is tested for crossing
     /// triangles too, its points shared along edges so faces that meet don't count.
     /// </summary>
-    /// <remarks>With <paramref name="matched"/>, a loft's sections as it matched them (<see cref="Mirrored"/>), those are
-    /// checked first: the one test here that reads no sample of the result, so no rounding can make it pass.</remarks>
-    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false,
-                                      IReadOnlyList<Shape>? matched = null)
-    {
-        if (shape.IsNull
-            || ((matched is null ? null : Mirrored(matched)) ?? Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found)
-        {
-            return null;
-        }
+    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false)
+        => shape.IsNull || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found ? null : Folds(found, code, what, advice);
 
+    /// <summary>
+    /// The error for a loft whose sections, as it matched them (<paramref name="matched"/>), turn it inside out
+    /// (<see cref="Mirrored"/>, decision 5001), with <paramref name="code"/>, or null. It reads no sample of the result, so no
+    /// rounding can make it pass; the loft runs it after its other checks, so one they refuse keeps their reason.
+    /// </summary>
+    public static Diagnostic? MirroredProblem(in Shape shape, IReadOnlyList<Shape>? matched, DiagnosticCode code, string what, string advice)
+        => shape.IsNull || matched is null || Mirrored(matched) is not { } found ? null : Folds(found, code, what, advice);
+
+    private static Diagnostic Folds(Finding found, DiagnosticCode code, string what, string advice)
+    {
         string where = string.Create(CultureInfo.InvariantCulture, $"({found.At.X:G6}, {found.At.Y:G6}, {found.At.Z:G6})");
         string which = found.Face > 0 ? $"face {found.Face} {found.What}" : found.What;
         return Diagnostic.Error(code,

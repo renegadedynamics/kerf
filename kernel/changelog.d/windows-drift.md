@@ -3,12 +3,16 @@
   it can match a section to the next one turned over, so the surface between them turns inside out and crosses itself.
   A ruled ring of five hexagons was built and valid on Windows at 1,853 mm³ where its segments hold 9,266 (the Mac
   refused it, by the luck of its rounding), and so were ruled rings of five squares and four hexagons and smooth rings of
-  three squares and three triangles. The check now reads the sections as matched, which no rounding decides. **What a
-  caller does:** nothing new: the code was already the loft's; such rings now fail everywhere.
+  three squares and three triangles. The check now reads the sections as matched, which no rounding decides. It runs
+  after the loft's other checks, so a loft they refused fails as before, with the same code and message: two sections in
+  one plane (half a ring apart, or a closed ring of two) still fail `construction.no-volume`. **What a caller does:** a
+  loft built before and refused now fails `construction.loft-folds`, the code a folded loft already had; no loft refused
+  before changes its code.
 - **Breaking: an approximation kept past its tolerance where no operation watches for it is refused with
   `geometry.conversion-inexact` as an error, thrown as an `ArithmeticException`, where it threw `InvalidOperationException`**
   (decision 5002). `Diagnostic.FromException` gives the error, with `largest` and `tolerance`, and `IsKernelFailure` is true
   for it, as for an unconfirmed measure. Booleans now watch the whole of their work, so a fit past its tolerance in their
   volume check or retries is a warning on the result, as in the Boolean itself. **What a caller does:** where it caught
   `InvalidOperationException` from a kernel member for this, catch `ArithmeticException` or read the code; no route was
-  found to throw it from the public API with a real input, but the call graph has them.
+  found to throw it from the public API with a real input, but the call graph has them. Where the fit's distance couldn't
+  be bounded, the message says so ("kept by an amount that couldn't be bounded within its tolerance").

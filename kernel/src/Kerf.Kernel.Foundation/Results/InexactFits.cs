@@ -105,9 +105,11 @@ internal static class InexactFits
         {
             Expect($"a report of {what}");
             var culture = System.Globalization.CultureInfo.InvariantCulture;
-            string by = double.IsFinite(largest) ? string.Create(culture, $"up to {largest:G3} from it") : "by more than it couldn't be proved";
+            string kept = double.IsFinite(largest)
+                ? string.Create(culture, $"up to {largest:G3} from it, past its tolerance of {tolerance:G3}")
+                : string.Create(culture, $"by an amount that couldn't be bounded within its tolerance of {tolerance:G3}");
             var error = Diagnostic.Error(Code, string.Create(culture,
-                $"An approximation of {what} was kept {by}, past its tolerance of {tolerance:G3}, where nothing could warn of it: the result can't be trusted to its tolerance, so it is refused."))
+                $"An approximation of {what} was kept {kept}, where nothing could warn of it: the result can't be trusted to its tolerance, so it is refused."))
                 .WithValue("tolerance", tolerance);
             throw new Kerf.Engine.Foundation.UnwatchedFitException(double.IsFinite(largest) ? error.WithValue("largest", largest) : error);
         }

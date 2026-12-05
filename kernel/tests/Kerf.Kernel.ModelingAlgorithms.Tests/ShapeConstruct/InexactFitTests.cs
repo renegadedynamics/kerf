@@ -130,6 +130,15 @@ public class InexactFitTests
         Assert.Equal("geometry.conversion-inexact", refused.Code.Value);
         Assert.True(refused.TryGetValue("largest", out double largest) && largest == 1);
         Assert.True(refused.TryGetValue("tolerance", out double tolerance) && tolerance == 0.1);
+        Assert.Equal("An approximation of an offset curve was kept up to 1 from it, past its tolerance of 0.1, where nothing could warn of it: "
+                     + "the result can't be trusted to its tolerance, so it is refused.", refused.Message);
+
+        // A fit whose distance couldn't be bounded says so plainly (review 1 of fix/windows-drift)
+        Diagnostic unbounded = Diagnostic.FromException(Assert.Throws<Kerf.Engine.Foundation.UnwatchedFitException>(
+            () => InexactFits.Report(double.PositiveInfinity, 1e-6, "an offset curve")));
+        Assert.Equal("An approximation of an offset curve was kept by an amount that couldn't be bounded within its tolerance of 1E-06, "
+                     + "where nothing could warn of it: the result can't be trusted to its tolerance, so it is refused.", unbounded.Message);
+        Assert.False(unbounded.TryGetValue("largest", out double _));
     }
 
     [Fact]

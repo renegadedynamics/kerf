@@ -93,15 +93,34 @@ public class LoftCheckedTests
     {
         // The loft matches each section to the next one turned over (BRepFill_CompatibleWires' choice), so between them the
         // surface turns inside out and crosses itself: the hexagons ruled were valid at 1,853 on Windows, where the crossing
-        // check's samples happened to touch only at their edges (decision 5001). The ring closes on its first wire itself
+        // check's samples happened to touch only at their edges (decision 5001). The ring closes on its first wire itself.
+        // Which check names the fold first may differ by platform (the sampled ones run first); the code may not
         List<Shape> sections = [.. Enumerable.Range(0, count).Select(k => (Shape)RegularPolygon(RingPlane(360.0 * k / count), sides, turned))];
         sections.Add(sections[0]);
         var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
         Assert.Equal("construction.loft-folds", failure.Diagnostics[0].Code.Value);
-        if (ruled)
+    }
+
+    [Theory]
+    [InlineData(4, true, false)]
+    [InlineData(4, false, false)]
+    [InlineData(3, true, false)]
+    [InlineData(6, false, false)]
+    [InlineData(4, true, true)]
+    [InlineData(6, false, true)]
+    public void Sections_in_one_plane_enclose_no_volume_whichever_way_they_are_matched(int sides, bool ruled, bool closed)
+    {
+        // Two sections half a ring apart lie in one plane (or a closed ring of two): the loft encloses nothing, and says so,
+        // as before decision 5001's check of the sections' matching, which runs after the loft's other checks so that their
+        // reason stands (review 1 of fix/windows-drift, S1)
+        List<Shape> sections = [RegularPolygon(RingPlane(0), sides, 0), RegularPolygon(RingPlane(180), sides, 0)];
+        if (closed)
         {
-            Assert.Contains("matched mirror-wise", failure.Message);
+            sections.Add(sections[0]);
         }
+        var failure = Assert.Throws<ModelingException>(() => Solid.MakeLoft(sections, ruled));
+        Assert.Equal("construction.no-volume", failure.Diagnostics[0].Code.Value);
+        Assert.DoesNotContain("mirror-wise", failure.Message);
     }
 
     [Theory]

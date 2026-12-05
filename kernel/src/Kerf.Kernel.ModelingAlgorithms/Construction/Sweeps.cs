@@ -507,9 +507,11 @@ public static class Sweeps
             // Checked below, a fold first: a folded loft is often invalid too, and the fold is what went wrong
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The loft's result" : null,
-           made => SurfaceFolds.Problem(made, LoftFolds, "loft", LoftAdvice, meshed: options.Ruled, matched: matched)
+           made => SurfaceFolds.Problem(made, LoftFolds, "loft", LoftAdvice, meshed: options.Ruled)
                    ?? Validity.Problem(made, "The loft's result")
-                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", LoftFolds) : null));
+                   ?? (options.MakeSolid ? EnclosesNothing(made, "The loft", LoftFolds) : null)
+                   // last, so that a loft refused above keeps the reason given there (decision 5001)
+                   ?? SurfaceFolds.MirroredProblem(made, matched, LoftFolds, "loft", LoftAdvice));
     }
 
     /// <summary>The ruled face between two edges (OCCT's <c>BRepFill::Face</c>).</summary>
