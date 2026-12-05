@@ -174,6 +174,18 @@ public class MovedOffsetTests
         // Its history answers for the reflected shape's own faces
         var offset = reflected.Offset(-1, Mitred).Value;
         Assert.All(reflected.AllFaces(), f => Assert.NotEmpty(offset.History.Modified(f).Concat(offset.History.Generated(f))));
+        // ... as the mirror image's answers for its own, sub-shape for sub-shape, naming only shapes in the result. The mirror
+        // step recorded each face as modified into its copy, which an offset doesn't keep, so every face of a reflected box
+        // offset named a face the result didn't hold (review 2)
+        Shape box = ((Shape)Solid.Box(10, 20, 30).Value.Shape).Moved(new Placement(t));
+        Shape boxMirrored = ((Shape)Solid.Box(10, 20, 30).Value.Shape).Transformed(t, copyGeometry: true).Value.Shape;
+        foreach (var options in new[] { Mitred, Round })
+        {
+            SameHistory(box, box.Offset(1, options).Value, boxMirrored, boxMirrored.Offset(1, options).Value);
+            SameHistory(reflected, reflected.Offset(1, options).Value, mirrored, mirrored.Offset(1, options).Value);
+            SameHistory(box, box.ThickSolid([box.AllFaces()[0]], -1, options).Value, boxMirrored,
+                        boxMirrored.ThickSolid([boxMirrored.AllFaces()[0]], -1, options).Value);
+        }
         // A face alone placed by a reflection is the face mirrored alone, whose normal is the mirror image's turned round (a
         // face's own normal has no material to follow): its side thickens towards the axis with a positive thickness
         Face side = Of<ConicalSurface>(reflected);
@@ -193,6 +205,35 @@ public class MovedOffsetTests
         Assert.True(compoundMirrored.TryGetInvalid(out var made));
         Assert.True(compoundReflected.TryGetInvalid(out var madeReflected));
         Assert.Equal(made.Shape.IntegrateVolume(), madeReflected.Shape.IntegrateVolume(), 1e-7 * 1233);
+    }
+
+    // Each vertex, edge and face of the reflected shape and the one of its mirror image in the same place became the same: what
+    // it was modified into, or itself where the result holds it as it was, and what it generated, compared by where they are;
+    // and everything the history names is in the result
+    private static void SameHistory(Shape reflected, Built<Shape> made, Shape mirrored, Built<Shape> madeMirrored)
+    {
+        Shape[] Subs(Shape s) => [.. s.AllFaces().Select(static f => (Shape)f), .. s.AllEdges().Select(static e => (Shape)e), .. s.AllVertices().Select(static v => (Shape)v)];
+        Shape[] mine = Subs(reflected), theirs = Subs(mirrored), held = Subs(made.Shape);
+        bool In(Shape x) => held.Any(h => h.IsSame(x));
+        IEnumerable<Shape> Image(ShapeHistory history, Shape x, Func<Shape, bool> kept) => history.Modified(x) is { Count: > 0 } modified ? modified : kept(x) ? [x] : [];
+        Shape[] heldMirrored = Subs(madeMirrored.Shape);
+        foreach (Shape x in mine)
+        {
+            Shape y = theirs.Where(z => z.Type == x.Type && (z.Type != ShapeType.Edge || ((Edge)z).IsDegenerated == ((Edge)x).IsDegenerated))
+                            .MinBy(z => Centre(z).DistanceTo(Centre(x)))!;
+            Assert.All(made.History.Modified(x).Concat(made.History.Generated(x)), r => Assert.True(In(r), $"{x.Type}: names a shape not in the result"));
+            Assert.Equal(Places(Image(madeMirrored.History, y, z => heldMirrored.Any(h => h.IsSame(z)))), Places(Image(made.History, x, In)));
+            Assert.Equal(Places(madeMirrored.History.Generated(y)), Places(made.History.Generated(x)));
+        }
+
+        static Point3D Centre(Shape s)
+        {
+            BoundingBox b = s.BoundingBox();
+            return new Point3D((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2);
+        }
+
+        static string[] Places(IEnumerable<Shape> shapes) =>
+            [.. shapes.Select(Centre).Select(static p => FormattableString.Invariant($"{p.X:F6} {p.Y:F6} {p.Z:F6}")).Order(StringComparer.Ordinal)];
     }
 
     private static void AsMirrored(Result<Built<Shape>> mirrored, Result<Built<Shape>> reflected)
@@ -215,6 +256,12 @@ public class MovedOffsetTests
         Assert.Equal(DiagnosticCode.InvalidInput, made.Error!.Code);
         Assert.Contains("placed by a reflection inside the shape", made.Error.Message, StringComparison.Ordinal);
         Assert.Contains(made.Error.Shapes.Single(), shell.AllFaces().Select(f => (Shape)f), ShapeComparer.Same);
+        // One solid placed by a reflection put in a compound twice: mirrored part by part, it would come apart into two copies.
+        // Said as that, not as a face placed by a reflection inside a shell (review 2)
+        Shape solid = ((Shape)Solid.Box(10, 10, 10).Value.Shape).Moved(new Placement(Reflection("mirror")));
+        var twice = ((Shape)Compound.Create([solid, solid])).Offset(1, Mitred);
+        Assert.Equal(DiagnosticCode.InvalidInput, twice.Error!.Code);
+        Assert.Contains("placed by a reflection is in it more than once", twice.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -226,7 +273,10 @@ public class MovedOffsetTests
         Assert.Equal(335.7669338, Turned((0, 20), (10, 0), (10 - 0.5 * C, -0.5 * S), (0, 20 - 0.5 / S)), 7);
         // The rim's normal meets the axis 10 / cos(α) away: up to it the halves build, past it the offset is inside out
         double wide = 10 / C;
-        foreach (double t in new[] { 0.5, 2, 5, 11, wide - 1e-6 })
+        // At the limit itself, given to the digits it is printed with or exactly, it builds: at it the rim's offset closes to a
+        // point on the axis, which the halves couldn't make (offset.cone-apex, review 2), so it is built a tenth of the face's
+        // tolerance under it, the same solid to within that tolerance (decision 6804)
+        foreach (double t in new[] { 0.5, 2, 5, 11, wide - 1e-6, 11.1803398875, wide, wide + 5e-8 })
         {
             foreach (var options in new[] { Mitred, Round })
             {
