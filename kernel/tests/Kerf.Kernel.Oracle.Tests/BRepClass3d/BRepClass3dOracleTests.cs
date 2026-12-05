@@ -29,8 +29,8 @@ public class BRepClass3dOracleTests(ITestOutputHelper output)
         var anOracle = new Oracle(output, 20261031);
         // Known differences from native's recording, each listed (decision 5006): decision 11307's classifier fallback (2f974a079): a point no line reads is decided by its nearest boundary, where native rejected it
         anOracle.Known("decision 11307's classifier fallback (2f974a079): a point no line reads is decided by its nearest boundary, where native rejected it",
-            "scene 44 (holed face), point Point3D(3.6941297607067876, -2.8667154008493596, -6.093065239616164) tol 1E-07 Rejected",
-            "scene 84 (holed face), point Point3D(9.691472590717487, 6.283121444085447, -1.577915442158867) tol 1E-07 Rejected");
+            "scene 44 (holed face), point Point3D(3.6941297607067876, -2.8667154008493596, -6.093065239616164) tol 1E-07 Rejected: native True, port False",
+            "scene 84 (holed face), point Point3D(9.691472590717487, 6.283121444085447, -1.577915442158867) tol 1E-07 Rejected: native True, port False");
         int aNbPoints = 0, aNbIn = 0, aNbOn = 0, aNbOut = 0;
         for (int aScene = 0; aScene < Scenes; aScene++)
         {

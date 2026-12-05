@@ -135,11 +135,17 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Context_projectors_match_native_projectors_initialised_alike() => Tape.UpToKnownDivergence(() =>
+    public void Context_projectors_match_native_projectors_initialised_alike()
     {
-        // Known: decision 12504's boxes past a B-spline's knots (21f26b033) moved the port's results that feed native's arguments (decision 5006)
-        Tape.DivergesAt(8233, "decision 12504's boxes past a B-spline's knots (21f26b033): the port's results that feed native's arguments changed, so native call 8233 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
-        var aRnd = new Random(64402);
+        var aRnd = new CountedRandom(64402);
+        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
+        // passed over to where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("Ball.brep face 16", 8233, new Tape.TapePoint(8280, 61514, 3343966972, 1687, 5280), KnownCauses.BoxesPastTheKnots);
+        Tape.KnownItem("CrankArm.brep face 14", 20546, new Tape.TapePoint(20577, 148717, 3482964281, 4320, 13440), KnownCauses.LooseBoxes);
+        Tape.KnownItem("Motor-c.brep face 1", 89840, new Tape.TapePoint(89887, 639441, 4158893268, 19230, 59568), KnownCauses.LooseBoxes);
+        Tape.KnownItem("Motor-c.brep face 16", 90752, new Tape.TapePoint(90799, 646285, 98687966, 19395, 60108), KnownCauses.LooseBoxes);
+        Tape.KnownItem("Motor-c.brep face 77", 94470, new Tape.TapePoint(94517, 674243, 3079117464, 20066, 62304), KnownCauses.LooseBoxes);
+        Tape.KnownItem("Motor-c.brep face 79", 94592, new Tape.TapePoint(94639, 675161, 2304076399, 20088, 62376), KnownCauses.LooseBoxes);
         int aFaces = 0, aEdges = 0, aPoints = 0;
         foreach (string aFile in Files())
         {
@@ -154,81 +160,89 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
             var aPExp = new Explorer(aShapes.P, ShapeType.Face);
             for (int iF = 0; aNExp.More() && iF < MaxFacesPerFile; aNExp.Next(), aPExp.Next(), iF++)
             {
-                Face aPF = ShapeCasts.Face(aPExp.Current());
-                if (Tool.Surface(aPF) is null)
+                int aFace = iF;
+                Tape.Item($"{aName} face {aFace}", () =>
                 {
-                    continue;
-                }
-                N.TopoDS_Face aNF = N.TopoDS.Face(aNExp.Current());
-                using var aNBAS = new N.BRepAdaptor_Surface(aNF, true);
-                using var aNProj = new N.GeomAPI_ProjectPointOnSurf();
-                aNProj.Init(N.BRep_Tool.Surface(aNF), aNBAS.FirstUParameter(), aNBAS.LastUParameter(),
-                            aNBAS.FirstVParameter(), aNBAS.LastVParameter(), 1.0e-12);
-                aNProj.SetExtremaFlag(N.Extrema_ExtFlag.Extrema_ExtFlag_MIN);
-                ProjectPointOnSurface aPProj = aCtx.ProjPS(aPF);
-                aFaces++;
-                BrepTools.UVBounds(aPF, out double u1, out double u2, out double v1, out double v2);
-                Surface aS = Tool.Surface(aPF)!;
-                for (int i = 0; i < PointsPerFace; i++)
-                {
-                    Point3D aOn = aS.Value(u1 + (u2 - u1) * aRnd.NextDouble(), v1 + (v2 - v1) * aRnd.NextDouble());
-                    double d = aRnd.Next(3) switch { 0 => 0.0, 1 => 1e-4, _ => 0.1 };
-                    Point3D aP = new(aOn.X + d * (aRnd.NextDouble() - 0.5), aOn.Y + d * (aRnd.NextDouble() - 0.5),
-                                    aOn.Z + d * (aRnd.NextDouble() - 0.5));
-                    using N.gp_Pnt aNP = Oracle.ToNative(aP);
-                    aNProj.Perform(aNP);
-                    aPProj.Perform(aP);
-                    aPoints++;
-                    string aWhat = $"{aName} face {iF} point {i}";
-                    Same(aNProj.IsDone() ? 1 : 0, aPProj.IsDone ? 1 : 0, $"{aWhat} IsDone");
-                    Same(aNProj.NbPoints(), aPProj.NbPoints(), $"{aWhat} NbPoints");
-                    if (aNProj.IsDone() && aPProj.IsDone && aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0)
+                    Face aPF = ShapeCasts.Face(aPExp.Current());
+                    if (Tool.Surface(aPF) is null)
                     {
-                        Same(aNProj.LowerDistance(), aPProj.LowerDistance(), $"{aWhat} LowerDistance");
-                        double nu = 0, nv = 0;
-                        aNProj.LowerDistanceParameters(ref nu, ref nv);
-                        aPProj.LowerDistanceParameters(out double pu, out double pv);
-                        Same(nu, pu, $"{aWhat} U");
-                        Same(nv, pv, $"{aWhat} V");
+                        return;
                     }
-                }
+                    N.TopoDS_Face aNF = N.TopoDS.Face(aNExp.Current());
+                    using var aNBAS = new N.BRepAdaptor_Surface(aNF, true);
+                    using var aNProj = new N.GeomAPI_ProjectPointOnSurf();
+                    aNProj.Init(N.BRep_Tool.Surface(aNF), aNBAS.FirstUParameter(), aNBAS.LastUParameter(),
+                                aNBAS.FirstVParameter(), aNBAS.LastVParameter(), 1.0e-12);
+                    aNProj.SetExtremaFlag(N.Extrema_ExtFlag.Extrema_ExtFlag_MIN);
+                    ProjectPointOnSurface aPProj = aCtx.ProjPS(aPF);
+                    aFaces++;
+                    BrepTools.UVBounds(aPF, out double u1, out double u2, out double v1, out double v2);
+                    Surface aS = Tool.Surface(aPF)!;
+                    for (int i = 0; i < PointsPerFace; i++)
+                    {
+                        Point3D aOn = aS.Value(u1 + (u2 - u1) * aRnd.NextDouble(), v1 + (v2 - v1) * aRnd.NextDouble());
+                        double d = aRnd.Next(3) switch { 0 => 0.0, 1 => 1e-4, _ => 0.1 };
+                        Point3D aP = new(aOn.X + d * (aRnd.NextDouble() - 0.5), aOn.Y + d * (aRnd.NextDouble() - 0.5),
+                                        aOn.Z + d * (aRnd.NextDouble() - 0.5));
+                        using N.gp_Pnt aNP = Oracle.ToNative(aP);
+                        aNProj.Perform(aNP);
+                        aPProj.Perform(aP);
+                        aPoints++;
+                        string aWhat = $"{aName} face {iF} point {i}";
+                        Same(aNProj.IsDone() ? 1 : 0, aPProj.IsDone ? 1 : 0, $"{aWhat} IsDone");
+                        Same(aNProj.NbPoints(), aPProj.NbPoints(), $"{aWhat} NbPoints");
+                        if (aNProj.IsDone() && aPProj.IsDone && aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0)
+                        {
+                            Same(aNProj.LowerDistance(), aPProj.LowerDistance(), $"{aWhat} LowerDistance");
+                            double nu = 0, nv = 0;
+                            aNProj.LowerDistanceParameters(ref nu, ref nv);
+                            aPProj.LowerDistanceParameters(out double pu, out double pv);
+                            Same(nu, pu, $"{aWhat} U");
+                            Same(nv, pv, $"{aWhat} V");
+                        }
+                    }
+                }, aRnd, () => [myMismatches]);
             }
             // edges: ProjPC
             var aNEExp = new N.TopExp_Explorer(aShapes.N, N.TopAbs_ShapeEnum.TopAbs_EDGE);
             var aPEExp = new Explorer(aShapes.P, ShapeType.Edge);
             for (int iE = 0; aNEExp.More() && iE < MaxFacesPerFile; aNEExp.Next(), aPEExp.Next(), iE++)
             {
-                Edge aPE = ShapeCasts.Edge(aPEExp.Current());
-                Curve3D? aC = Tool.Curve(aPE, out double f, out double l);
-                if (aC is null || Tool.Degenerated(aPE))
+                int anEdge = iE;
+                Tape.Item($"{aName} edge {anEdge}", () =>
                 {
-                    continue;
-                }
-                N.TopoDS_Edge aNE = N.TopoDS.Edge(aNEExp.Current());
-                double nf = 0, nl = 0;
-                N.Geom_Curve? aNC = N.BRep_Tool.Curve(aNE, ref nf, ref nl);
-                using var aNProj = new N.GeomAPI_ProjectPointOnCurve();
-                aNProj.Init(aNC, nf, nl);
-                ProjectPointOnCurve aPProj = aCtx.ProjPC(aPE);
-                aEdges++;
-                for (int i = 0; i < PointsPerFace; i++)
-                {
-                    Point3D aOn = aC.Value(f + (l - f) * (1.2 * aRnd.NextDouble() - 0.1));
-                    double d = aRnd.Next(3) switch { 0 => 0.0, 1 => 1e-4, _ => 0.1 };
-                    Point3D aP = new(aOn.X + d * (aRnd.NextDouble() - 0.5), aOn.Y + d * (aRnd.NextDouble() - 0.5),
-                                    aOn.Z + d * (aRnd.NextDouble() - 0.5));
-                    using N.gp_Pnt aNP = Oracle.ToNative(aP);
-                    aNProj.Perform(aNP);
-                    aPProj.Perform(aP);
-                    aPoints++;
-                    string aWhat = $"{aName} edge {iE} point {i}";
-                    Same(aNProj.NbPoints(), aPProj.NbPoints(), $"{aWhat} NbPoints");
-                    if (aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0)
+                    Edge aPE = ShapeCasts.Edge(aPEExp.Current());
+                    Curve3D? aC = Tool.Curve(aPE, out double f, out double l);
+                    if (aC is null || Tool.Degenerated(aPE))
                     {
-                        Same(aNProj.LowerDistance(), aPProj.LowerDistance(), $"{aWhat} LowerDistance");
-                        Same(aNProj.LowerDistanceParameter(), aPProj.LowerDistanceParameter(), $"{aWhat} parameter");
+                        return;
                     }
-                }
+                    N.TopoDS_Edge aNE = N.TopoDS.Edge(aNEExp.Current());
+                    double nf = 0, nl = 0;
+                    N.Geom_Curve? aNC = N.BRep_Tool.Curve(aNE, ref nf, ref nl);
+                    using var aNProj = new N.GeomAPI_ProjectPointOnCurve();
+                    aNProj.Init(aNC, nf, nl);
+                    ProjectPointOnCurve aPProj = aCtx.ProjPC(aPE);
+                    aEdges++;
+                    for (int i = 0; i < PointsPerFace; i++)
+                    {
+                        Point3D aOn = aC.Value(f + (l - f) * (1.2 * aRnd.NextDouble() - 0.1));
+                        double d = aRnd.Next(3) switch { 0 => 0.0, 1 => 1e-4, _ => 0.1 };
+                        Point3D aP = new(aOn.X + d * (aRnd.NextDouble() - 0.5), aOn.Y + d * (aRnd.NextDouble() - 0.5),
+                                        aOn.Z + d * (aRnd.NextDouble() - 0.5));
+                        using N.gp_Pnt aNP = Oracle.ToNative(aP);
+                        aNProj.Perform(aNP);
+                        aPProj.Perform(aP);
+                        aPoints++;
+                        string aWhat = $"{aName} edge {iE} point {i}";
+                        Same(aNProj.NbPoints(), aPProj.NbPoints(), $"{aWhat} NbPoints");
+                        if (aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0)
+                        {
+                            Same(aNProj.LowerDistance(), aPProj.LowerDistance(), $"{aWhat} LowerDistance");
+                            Same(aNProj.LowerDistanceParameter(), aPProj.LowerDistanceParameter(), $"{aWhat} parameter");
+                        }
+                    }
+                }, aRnd, () => [myMismatches]);
             }
         }
         output.WriteLine($"Projections: {aFaces} faces, {aEdges} edges, {aPoints} points, {myComparisons} comparisons, "
@@ -238,5 +252,5 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
             output.WriteLine(aM);
         }
         Assert.Empty(myMismatches);
-    });
+    }
 }

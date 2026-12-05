@@ -761,11 +761,22 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public void ShapeAnalysis_Surface_on_native_shapes_as_native_OCCT() => Tape.UpToKnownDivergence(() =>
+    public void ShapeAnalysis_Surface_on_native_shapes_as_native_OCCT()
     {
-        // Known: decision 12601's loose boxes (41aa2c690) moved the port's results that feed native's arguments (decision 5006)
-        Tape.DivergesAt(8371, "decision 12601's loose boxes (41aa2c690): the port's results that feed native's arguments changed, so native call 8371 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var anOracle = new Oracle(output, 42014);
+        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
+        // passed over to where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("shape 9 face 1", 8371, new Tape.TapePoint(8586, 229187, 809121842, 3551, 3371), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 9 face 2", 8621, new Tape.TapePoint(8836, 231725, 2678147684, 3654, 3467), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 14 face 4", 18303, new Tape.TapePoint(18518, 424417, 2046292667, 7577, 7148), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 14 face 5", 18558, new Tape.TapePoint(18768, 426955, 74326878, 7680, 7244), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 20 face 1", 24877, new Tape.TapePoint(25092, 528300, 648538378, 10270, 9699), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 20 face 2", 25127, new Tape.TapePoint(25342, 530838, 26365075, 10373, 9795), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 38 face 4", 53059, new Tape.TapePoint(53274, 1060180, 3290592427, 21704, 20432), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 38 face 5", 53309, new Tape.TapePoint(53524, 1062718, 1815421486, 21807, 20528), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 44 face 1", 59083, new Tape.TapePoint(59298, 1150708, 3875641039, 24172, 22766), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 44 face 2", 59333, new Tape.TapePoint(59548, 1153246, 1657827501, 24275, 22862), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 45 face 6", 62141, new Tape.TapePoint(62356, 1195057, 3849836489, 25425, 23940), KnownCauses.LooseBoxes);
         var aCounts = new Counts();
         for (int i = 0; i < 48; i++)
         {
@@ -778,11 +789,15 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             Assert.Equal(aNMap.Extent(), aPMap.Count);
             for (int f = 1; f <= aPMap.Count; f++)
             {
-                Face aPF = ShapeCasts.Face(aPMap[f - 1]);
-                BrepTools.UVBounds(aPF, out double u1, out double u2, out double v1, out double v2);
-                using N.Geom_Surface aNS = N.BRep_Tool.Surface(N.TopoDS.Face(aNMap.FindKey(f)))!;
-                Surface aPS = Tool.Surface(aPF)!;
-                CompareSurface(anOracle, aNS, aPS, u1, u2, v1, v2, $"shape {i} ({aWhat}) face {f}", aCounts);
+                int aFace = f;
+                Tape.Item($"shape {i} face {aFace}", () =>
+                {
+                    Face aPF = ShapeCasts.Face(aPMap[aFace - 1]);
+                    BrepTools.UVBounds(aPF, out double u1, out double u2, out double v1, out double v2);
+                    using N.Geom_Surface aNS = N.BRep_Tool.Surface(N.TopoDS.Face(aNMap.FindKey(aFace)))!;
+                    Surface aPS = Tool.Surface(aPF)!;
+                    CompareSurface(anOracle, aNS, aPS, u1, u2, v1, v2, $"shape {i} ({aWhat}) face {aFace}", aCounts);
+                }, anOracle);
             }
 
             aN.Dispose();
@@ -790,5 +805,5 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
 
         output.WriteLine($"{aCounts.Surfaces} faces, {aCounts.Projections} points, {aCounts.Singular} found in singularities");
         anOracle.Report("ShapeAnalysis_Surface on the faces of native shapes");
-    });
+    }
 }

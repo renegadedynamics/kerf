@@ -42,10 +42,8 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Build123d_Booleans_and_cleans_as_native() => Tape.UpToKnownDivergence(() =>
+    public void Build123d_Booleans_and_cleans_as_native()
     {
-        // Known: decision 12601's loose boxes (41aa2c690) moved the port's results that feed native's arguments (decision 5006)
-        Tape.DivergesAt(2866, "decision 12601's loose boxes (41aa2c690): the port's results that feed native's arguments changed, so native call 2866 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var aFailures = new List<string>();
         List<Call> aCalls = Build123dBooleanCapture.Recorded(aFailures);
         foreach (string aFailure in aFailures)
@@ -57,29 +55,36 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
         var aBoolean = new BooleanOracleTests(output);
         var aUnify = new ShapeUpgradeUnifySameDomainOracleTests(output);
         var anOracle = new Oracle(output, 20261131);
+        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
+        // passed over to where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("call 4: Generic.MirrorChangingObjectType #1", 2866, new Tape.TapePoint(3513, 380302, 2041243263, 1849, 0), KnownCauses.LooseBoxes);
         using var aRun = new ShapeFixOracleRun(output, "b3db");
         var aTally = new Tally();
+        int anItem = 0;
         foreach (Call aCall in aCalls)
         {
-            aTally.Calls++;
-            if (aCall.Kind == Kind.Clean)
-            {
-                aTally.Cleans++;
-                CompareClean(aRun, aUnify, anOracle, aTally, aCall.Name, aCall.Arguments[0]);
-                continue;
-            }
-            aTally.Booleans++;
-            N.TopoDS_Shape? aNResult = CompareBoolean(aRun, aBoolean, aTally, aCall);
-            CheckTranscription(aTally, aCall, aNResult);
-            if (aCall.Clean && aNResult is not null && !aNResult.IsNull())
+            Tape.Item($"call {anItem++}: {aCall.Name}", () =>
             {
                 aTally.Calls++;
-                aTally.Cleans++;
-                CompareClean(aRun, aUnify, anOracle, aTally, aCall.Name + " clean", aNResult);
-            }
+                if (aCall.Kind == Kind.Clean)
+                {
+                    aTally.Cleans++;
+                    CompareClean(aRun, aUnify, anOracle, aTally, aCall.Name, aCall.Arguments[0]);
+                    return;
+                }
+                aTally.Booleans++;
+                N.TopoDS_Shape? aNResult = CompareBoolean(aRun, aBoolean, aTally, aCall);
+                CheckTranscription(aTally, aCall, aNResult);
+                if (aCall.Clean && aNResult is not null && !aNResult.IsNull())
+                {
+                    aTally.Calls++;
+                    aTally.Cleans++;
+                    CompareClean(aRun, aUnify, anOracle, aTally, aCall.Name + " clean", aNResult);
+                }
+            }, anOracle, () => [aTally.Failing, aTally.TranscriptionDifferences]);
         }
         Report(aTally);
-    });
+    }
 
     internal static Run RunOf(ShapeFixOracleRun theRun, Call theCall) =>
         new(theCall.Name, BooleanOracleTests.ArgsText(theRun, [.. theCall.Arguments, .. theCall.Tools]), theCall.Arguments.Length,

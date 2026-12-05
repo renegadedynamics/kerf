@@ -1,0 +1,39 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+namespace Kerf.Kernel.Oracle.Tests;
+
+/// <summary>
+/// The causes of the known items of the oracle's replays (<see cref="Tape.KnownItem"/>, decision 5006): each a decision of
+/// Kerf's that moved the port's results away from native's after the recordings, with the merge it came in by, found by
+/// bisecting each item on Windows x64 over <c>a84c2d4c7..055188589</c>.
+/// </summary>
+internal static class KnownCauses
+{
+    /// <summary>Cause A: decision 12601.</summary>
+    public const string LooseBoxes =
+        "decision 12601's loose boxes (41aa2c690): an analytic face's box encloses its arcs, so the port's results that feed native's arguments changed";
+
+    /// <summary>Cause B: decision 12504.</summary>
+    public const string BoxesPastTheKnots =
+        "decision 12504's boxes past a B-spline's knots (21f26b033), so the port's results that feed native's arguments changed";
+
+    /// <summary>Cause F: decision 11801.</summary>
+    public const string SweepsBySections =
+        "decision 11801's sweeps through several sections (d2a587c08: 896ea447d, 824ef5617): blended by length and the sections placed where the sweep shows them, so the port's results differ from native's and feed its arguments";
+
+    /// <summary>Cause C: decision 11303.</summary>
+    public const string ExactForms =
+        "decision 11303's approximations kept only within their tolerance (7eb774e08, the loud batch): a primitive's B-spline form is GeomConvert's exact one where OCCT's approximation was kept, so the port's results that feed native's arguments changed";
+
+    /// <summary>Decision 11302.</summary>
+    public const string PointJustInside =
+        "decision 11302 (56e2b2aad, the loud batch): a vertex less than 0.001 inside a solid is inside, at no distance, where native gave its distance to the boundary";
+
+    /// <summary>Decision 11901.</summary>
+    public const string SearchCredit =
+        "decision 11901's search credit (e188a8175): every distance search credited with the bound it proves, so the port settles a distance where native's search found none";
+
+    /// <summary>Cause I: decision 10701.</summary>
+    public const string DistancePairs =
+        "decision 10701's distance pairs (d3cd51256): an edge's or face's nearest points searched by branch and bound, which finds a nearer pair or one where native's search failed";
+}

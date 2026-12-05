@@ -14,52 +14,74 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// Each comparison records the largest difference and how many results were bit-identical, and writes both to
 /// the test output, so a drift in the port shows up even while it stays within tolerance.
 /// </remarks>
-internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
+internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Tape.IDraws
 {
-    private readonly Random myRandom = new(seed);
+    private readonly CountedRandom myRandom = new(seed);
     private double myMaxDiff;
     private int myValues;
     private int myExact;
 
-    // Known differences (decision 5006): each comparison named here may differ from native, for the recorded reason;
-    // Report checks that every one named did differ, so a difference that goes, or a new one, fails
+    // Known differences (decision 5006): each comparison listed here differs from native on purpose, for the recorded
+    // reason, by exactly the text listed (native's value and the port's); a listed one met otherwise, one not met by
+    // Report, or one not listed, fails
     private readonly Dictionary<string, string> myKnown = new(StringComparer.Ordinal);
     private readonly HashSet<string> myKnownMet = new(StringComparer.Ordinal);
     private readonly List<string> myCollected = [];
 
-    // KERF_ORACLE_COLLECT=1: every difference is listed rather than failing at the first, to write the known ones down
+    // KERF_ORACLE_COLLECT=1: every difference is written out (COLLECT, the known ones too) rather than failing at the
+    // first, to write the known ones down
     private static readonly bool s_collect = Environment.GetEnvironmentVariable("KERF_ORACLE_COLLECT") == "1";
 
+    /// <inheritdoc/>
+    public long Draws => myRandom.Draws;
+
+    /// <inheritdoc/>
+    public void DrawTo(long theDraws) => myRandom.DrawTo(theDraws);
+
     /// <summary>
-    /// Names comparisons (as their messages name them: "scene 55 (natural surface) Add(True) Xmin") that differ from
-    /// native on purpose, for <paramref name="theCause"/>, a decision's reason (decision 5006). Each must differ.
+    /// Lists comparisons that differ from native on purpose, for <paramref name="theCause"/>, a decision's reason
+    /// (decision 5006), each by the whole text its failure would give, native's value and the port's to the last digit
+    /// ("scene 55 (natural surface) Add(True) Xmin: native -15.36..., port -15.40... (relative difference 2.83E-003)").
+    /// Each must be met, with exactly that text: a listed value that changes fails, as does one that no longer differs.
     /// </summary>
-    public void Known(string theCause, params string[] theWhats)
+    public void Known(string theCause, params string[] theDifferences)
     {
-        foreach (string aWhat in theWhats)
+        if (s_collect)
         {
-            myKnown[aWhat] = theCause;
+            return; // every difference is written out, to be listed again
+        }
+        foreach (string aDifference in theDifferences)
+        {
+            int anAt = aDifference.LastIndexOf(": native ", StringComparison.Ordinal);
+            Assert.True(anAt > 0 && !string.IsNullOrWhiteSpace(theCause), $"a known difference needs a cause and its whole text: {aDifference}");
+            Assert.True(myKnown.TryAdd(aDifference[..anAt], aDifference), $"listed twice: {aDifference}");
         }
     }
 
-    // Whether a difference in theWhat is known (and noted as met), or collected
+    // Whether a difference in theWhat is the one listed (and noted as met), or collected
     private bool Accepted(string theWhat, string theMessage)
     {
         lock (myKnownMet)
         {
-            if (myKnown.ContainsKey(theWhat))
+            bool isListed = myKnown.TryGetValue(theWhat, out string? aListed);
+            if (s_collect)
             {
+                output.WriteLine("COLLECT " + theMessage);
+                if (aListed != theMessage)
+                {
+                    myCollected.Add(theMessage);
+                }
                 myKnownMet.Add(theWhat);
                 return true;
             }
-            if (s_collect)
+            if (!isListed)
             {
-                myCollected.Add(theMessage);
-                output.WriteLine("COLLECT " + theMessage);
-                return true;
+                return false;
             }
+            Assert.True(aListed == theMessage, $"a known difference has changed (decision 5006): listed \"{aListed}\", met \"{theMessage}\"");
+            myKnownMet.Add(theWhat);
+            return true;
         }
-        return false;
     }
 
     /// <summary>

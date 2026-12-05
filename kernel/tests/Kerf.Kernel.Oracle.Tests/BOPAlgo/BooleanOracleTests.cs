@@ -132,19 +132,32 @@ public class BooleanOracleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Random_primitives_as_native() => Tape.UpToKnownDivergence(() =>
+    public void Random_primitives_as_native()
     {
-        // Known: decision 12601's loose boxes (41aa2c690) moved the port's results that feed native's arguments (decision 5006)
-        Tape.DivergesAt(2791, "decision 12601's loose boxes (41aa2c690): the port's results that feed native's arguments changed, so native call 2791 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
         var anOracle = new Oracle(output, 20261102);
+        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
+        // passed over to where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("run 6: 6: spheres Section", 2791, new Tape.TapePoint(2929, 159947, 21561074, 1202, 115), KnownCauses.LooseBoxes,
+            // 6: spheres [Section]: BRep texts differ at line 15: native "1.00000119108667e-07", port
+            // "1.00000000888178e-07"; canonically canonically different: unmatched TopAbs_VERTEX vertex (4.82880868551829
+            // 95.4220648927636 45.1233579931719) [V401350B3395BC4684057DB031C77CD6740468FCA31D92FCF]: 0 native, 1 port
+            // unmatched TopAbs_VERTEX vertex (4.82880868551835 95.4220648927636 45.1233579931719)
+            // [V401350B3395BC4AC4057DB031C77CD6740468FCA31D92FCF]: 1 native, 0 port unmatched TopAbs_EDGE edge Geom_Circle
+            // [5.58005231136343, 11.863237618543] [C99F1DD7D03756ADD2F82B342B8B34CB]: 0 native, 1 port unmatched
+            // TopAbs_EDGE edge Geom_Circle [5.58005231136343, 11.863237618543] [FF153602B1537FA033F706ED06DED036]: 1
+            // native, 0 port unmatched TopAbs_COMPOUND TopAbs_COMPOUND of 1 children [5586C79C2876CF3132BB884C0A7653C4]: 0
+            // native, 1 port unmatched TopAbs_COMPOUND TopAbs_COMPOUND of 1 children [929E8AF4D8D33F0A05064C7C74CF46BC]: 1
+            // native, 0 port
+            "353462D2E24CB2A6");
         var aTally = new Tally();
         using var aRun = new ShapeFixOracleRun(output, "bop");
+        int anItem = 0;
         foreach (Run aCase in Tape.Budget(RandomRuns(anOracle, aRun, 240)))
         {
-            Compare(aRun, aTally, aCase);
+            Tape.Item($"run {anItem++}: {aCase.Name} {aCase.Op}", () => Compare(aRun, aTally, aCase), anOracle, () => [aTally.Differences, aTally.HistoryDifferences]);
         }
         Report(aTally, "random primitives");
-    });
+    }
 
     [Fact]
     public void Fuzzy_values_on_near_coincident_primitives_as_native()

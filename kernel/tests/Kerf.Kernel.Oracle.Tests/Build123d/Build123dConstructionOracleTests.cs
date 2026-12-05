@@ -332,9 +332,10 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     /// <summary>The recorded cases of a test, each run in turn.</summary>
     private void Cases()
     {
+        int anItem = 0;
         while (Recorded() is Case aCase)
         {
-            Run(aCase);
+            Tape.Item($"case {anItem++}: {aCase.Name}", () => Run(aCase), null, () => [.. myTallies.Values.Select(t => t.Failures)]);
         }
     }
 
@@ -487,13 +488,15 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     }
 
     [Fact]
-    public void Sweeps_of_build123d_tests_as_native() => Tape.UpToKnownDivergence(() =>
+    public void Sweeps_of_build123d_tests_as_native()
     {
-        // Known: decision 11801: a sweep's sections placed where the sweep shows them (896ea447d) moved the port's results that feed native's arguments (decision 5006)
-        Tape.DivergesAt(139, "decision 11801: a sweep's sections placed where the sweep shows them (896ea447d): the port's results that feed native's arguments changed, so native call 139 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
+        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
+        // passed over to where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("case 4: SweepMultiSection", 139, new Tape.TapePoint(138, 385139, 706561360, 49, 0), KnownCauses.SweepsBySections);
+        Tape.KnownItem("case 22: SweepMulti binormal vector", 542, new Tape.TapePoint(541, 1880413, 4036514670, 206, 0), KnownCauses.SweepsBySections);
         Cases();
         Report();
-    });
+    }
 
     // ---------------------------------------------------------------------------------------------------------------
     // Lofts: BRepOffsetAPI_ThruSections
@@ -726,13 +729,14 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     }
 
     [Fact]
-    public void Projections_of_build123d_tests_as_native() => Tape.UpToKnownDivergence(() =>
+    public void Projections_of_build123d_tests_as_native()
     {
-        // Known: decision 12601's loose boxes (41aa2c690) moved the port's results that feed native's arguments (decision 5006)
-        Tape.DivergesAt(33423, "decision 12601's loose boxes (41aa2c690): the port's results that feed native's arguments changed, so native call 33423 is not the one recorded, and the rest of the recording is passed over as known (decision 5006)");
+        // Known items (decision 5006): each diverges from the recording at the native call named, for its cause, and is
+        // passed over to where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("case 2: ProjectCleanWire", 33423, new Tape.TapePoint(33422, 161741, 1791939147, 33355, 0), KnownCauses.LooseBoxes);
         Cases();
         Report();
-    });
+    }
 
     // ---------------------------------------------------------------------------------------------------------------
     // 2D chamfers: BRepFilletAPI_MakeFillet2d
