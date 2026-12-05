@@ -7,19 +7,30 @@
   cone's axis isn't along z (failing, or a valid solid of the wrong volume, 1664.08 for 1665.55, with or without a
   location); and a face placed by a reflection came out inside out. **Results change:** an offset or thickening of a
   moved, turned or tilted cone or sphere that failed now succeeds, and a tilted cone's round-joined tip that came out
-  wrong now comes out right. **Breaking:** `Offset`, `Thicken`, `ThickSolid` and `Hollow` refuse a shape with a face
-  placed by a reflection (a mirroring `Placement` given to `Moved` or `Located`) with `input.invalid`, naming the face.
-  **What a caller does:** mirror with `ShapeTransforms.Mirrored`, which mirrors the geometry, not with a mirroring
-  placement.
+  wrong now comes out right.
+- **Fixed, a behaviour change: a shape placed by a reflection** (a mirroring `Placement` given to `Moved` or `Located`,
+  its own or a compound's part's) **is offset as its mirror image** by `Offset`, `Thicken`, `ThickSolid` and `Hollow`,
+  as `ShapeTransforms.Mirrored` would make it, with its history and the faces a diagnostic names its own (decision
+  6803). It came out inside out (−2.3e102) or wrong. A face on its own placed so is thickened as that face mirrored on
+  its own. **Breaking:** a face placed by a reflection inside a shell or solid (its own placement, as `Shell.Create` of
+  such faces makes) is refused with `input.invalid`, naming it. **What a caller does:** mirror the faces or the shell
+  with `ShapeTransforms.Mirrored` before building the shell.
 - **Changed: a pointed cone's side thickened towards its axis is built, where it was refused** (decision 6804, amending
   2582). Split in two halves along the cone, as outwards (decision 6801), the thickening is the cone carried down its
   axis by the thickness over the sine of its half-angle (1168.6218053 for `Cone(10, 0, 20)` thickened by −2), with either
-  join, checked as any thickening is. Past the thickness where the wide end's rim reaches the axis (its radius over the
-  cosine of the half-angle) it is refused with `offset.too-large`, saying the most that fits and carrying it as a
-  `DiagnosticValue.Bound`; where the halves fail too (half a cone's side), with `offset.too-large` and no size. **What a
-  caller does:** nothing; a caller that relied on the refusal gets the solid.
+  join, checked as any thickening is; part of a turn is its part of that (half a cone's side by −2: 584.3109027). A
+  thickening is the solid bounded by the face, its offset and the strips joining their edges, not every point its
+  normals sweep (the owner's ruling): near the tip the normals cross the axis. Past the thickness where the wide end's
+  rim reaches the axis (its radius over the cosine of the half-angle) it is refused with `offset.too-large`, saying the
+  most that fits and carrying it as a `DiagnosticValue.Bound`; where the halves fail, with `offset.cone-apex`, naming
+  the face, with no size. **What a caller does:** nothing; a caller that relied on the refusal gets the solid.
+- **Fixed: a cone's side whose normal points towards its axis, thickened with round joins** (reversed, or mirrored by
+  its geometry and the other way round) gave the mitred solid away from the axis (1671.28 for 1665.55, nothing said)
+  and failed towards it (decision 6804). It is thickened as the face turned round, the same solid. **What a caller
+  does:** nothing.
 - **Fixed: an offset of a solid with a cone's apex could be a valid solid whose faces cross** (decision 6803). A rounded
   taper (Kerf.Modeling's) offset whole with mitred joins came out 0.4% too big, its offset cones running on past the
-  floor, and every check passed it. `Offset`, `ThickSolid` and `Hollow` of a solid with a cone closed at its apex now
-  check the result for faces that cross, failing with `result.invalid` and carrying it. **What a caller does:**
+  floor, and every check passed it; its shell thickened by 0.3 came out 148.82 for 145.95. `Offset`, `ThickSolid`,
+  `Hollow` and `Thicken` of a shape with a cone closed at its apex now check the faces near the cone's offset for faces
+  that cross, failing with `result.invalid` and carrying what was made. **What a caller does:**
   nothing; a result that was wrong now fails.

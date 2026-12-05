@@ -3,8 +3,9 @@
   pointed cone or sphere (`offset.bad-normals`); `Cone(5, 0, 5)` offset by ±0.3 now gives the exact solid with either join
   (192.6410664 round, 196.4208556 mitred outwards; 81.8580216 inwards), and a pointed cone's side thickened inwards is
   built (its sharp inner tip, 1168.6218053 for `Solid.MakeCone(10, 0, 20)`'s side by −2) up to where its wide end's rim
-  reaches the axis, past which it is refused saying the most that fits. **What a caller does:** nothing; results that
-  failed now succeed.
+  reaches the axis, past which it is refused saying the most that fits; part of a cone's side (half, a quarter, a
+  rounded taper's corner) is built inwards too, its part of the whole. A part placed by a mirroring placement is offset
+  as its mirror image. **What a caller does:** nothing; results that failed now succeed.
 - **Fixed: a rounded taper offset whole with the intersection join was a valid solid of the wrong volume** (kernel decision
   6803, amending 3228). The kernel's offset left each round's offset cone running on past the floor, faces crossing,
   a solid 0.4% too big (741.08 for 738.19, a 10 × 10 square widening 10° over 5,

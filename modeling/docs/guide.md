@@ -684,8 +684,10 @@ than its shape allows fails, with the kernel's `offset.cone-apex` where it was a
 its apex, and `result.invalid` otherwise. Inwards it is built the same way: the cone carried down its axis by the
 thickness over the sine of its half-angle (1168.62 for the same side thickened by −2), up to where the normal at its
 wide end's rim reaches the axis (its radius over the cosine of the half-angle, 11.18 there), past which it is refused
-with `offset.too-large`, saying so. Half a cone's side inwards is refused: its normals reach across the axis, where
-there is no face. A `Cone`, being centred, is moved, and is offset and thickened exactly as one made where it stands.
+with `offset.too-large`, saying so. Part of a cone's side, half or a quarter, is built inwards the same way, its part of
+the whole: a thickening is the solid the face, its offset and the strips joining their edges bound, so near the tip,
+where the normals cross the axis, it holds nothing past the strips. A `Cone`, being centred, is moved, and is offset and
+thickened exactly as one made where it stands; a shape placed by a mirroring placement is offset as its mirror image.
 
 **A shell too thick for the solid.** Hollowing a box 20 tall and 30 wide by 16 with its top open makes walls that meet:
 the two sides 30 apart meet at 15. It fails with the kernel's `offset.faces-meet`, naming the two faces and carrying 15
