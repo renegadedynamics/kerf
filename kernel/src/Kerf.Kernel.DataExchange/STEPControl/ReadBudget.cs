@@ -120,9 +120,19 @@ internal sealed class ReadBudget
     /// <exception cref="ReadLimitExceededException">The read's expansions pass the limit.</exception>
     public void ChargeCopy(in Shape shape) => Charge(Uses(shape), "copied as geometry, as a mapped item or a placement with a scale is");
 
-    /// <summary>Charges a walk that visits every place a shared sub-shape is used: <paramref name="visits"/>.</summary>
+    /// <summary>
+    /// Charges a walk that visits every place a shared sub-shape is used: <paramref name="visits"/>, for the reason
+    /// <paramref name="why"/> gives (the words of the refusal: "sub-shapes walked one place at a time {why}"), so that a
+    /// refusal names what the data made the read do.
+    /// </summary>
     /// <exception cref="ReadLimitExceededException">The read's expansions pass the limit.</exception>
-    public void ChargeWalk(long visits) => Charge(visits, "walked one place at a time, as a representation listing a shape and a piece of it is");
+    public void ChargeWalk(long visits, string why) => Charge(visits, "walked one place at a time " + why);
+
+    /// <summary>The reason of decision 7002's walk: OCCT's map of the items a representation lists.</summary>
+    public const string ItemPieceWalk = "to tell whether a representation lists a shape and a piece of it";
+
+    /// <summary>The reason of decision 7007's walk: the encoding of a published shape's edges' regularity into a copy.</summary>
+    public const string RegularityWalk = "to encode the regularity of a shared shape's edges into a copy of it";
 
     private void Charge(long count, string how)
     {
@@ -135,22 +145,11 @@ internal sealed class ReadBudget
 
         if (spent > Limit)
         {
-            throw new ReadLimitExceededException(Diagnostic.Error(global::Kerf.Exchange.ExchangeTree.LimitExceeded, FormattableString.Invariant(
-                    $"The STEP data needs at least {spent} sub-shapes {how}, each counted at every place it is used, more than the limit of {Limit} (ReadLimits.MaxExpandedShapes): a shape placed many times is expanded once a place there, and copies of copies multiply. Data this small that needs so much may be made to fill memory; a real model this large can be read with a higher limit."))
-                .WithValue("count", spent).WithValue(DiagnosticValue.Limit, Limit));
+            throw new ReadLimitExceededException(FormattableString.Invariant(
+                    $"The STEP data needs at least {spent} sub-shapes {how}, each counted at every place it is used, more than the limit of {Limit} (ReadLimits.MaxExpandedShapes): a shape placed many times is expanded once a place there, and copies of copies multiply. Data this small that needs so much may be made to fill memory; a real model this large can be read with a higher limit."),
+                spent, Limit);
         }
     }
 
     private static long Add(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;
-}
-
-/// <summary>
-/// A STEP read refused past one of its limits deep in the translation: it passes the catches that turn an entity's
-/// failure into a missing entity (<see cref="Import.ImportRoot.CaughtBySignals"/>, the transfer's), and <c>Step.Read</c>
-/// gives its <see cref="Diagnostic"/> as the read's failure.
-/// </summary>
-internal sealed class ReadLimitExceededException(Diagnostic diagnostic) : Exception(diagnostic.Message)
-{
-    /// <summary>The read's failure: <c>exchange.limit-exceeded</c> with the <c>count</c> and the <c>limit</c>.</summary>
-    public Diagnostic Diagnostic { get; } = diagnostic;
 }

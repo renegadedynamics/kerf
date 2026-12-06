@@ -42,6 +42,7 @@ internal class ImportRoot
         => exception is not OutOfMemoryException and not OperationCanceledException and not ImmutableObjectException
            // Kerf: data nested too deep fails the read: caught here, its entity would just be missing (decision 1859)
            and not InsufficientExecutionStackException
-           // Kerf: nor a read past its limits, which fails the read (Swarf's request 70, decision 7003)
+           // Kerf: nor a read past its limits, its own or a guard of the engine's on a shape, which fails the read (Swarf's
+           // request 70, decisions 7003 and 7008)
            and not ReadLimitExceededException;
 }

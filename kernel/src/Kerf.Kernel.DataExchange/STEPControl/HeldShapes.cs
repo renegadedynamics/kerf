@@ -67,7 +67,7 @@ internal sealed class HeldShapes
                 visits = visits > long.MaxValue - budget.Uses(taken) ? long.MaxValue : visits + budget.Uses(taken);
             }
 
-            budget.ChargeWalk(visits);
+            budget.ChargeWalk(visits, ReadBudget.ItemPieceWalk);
         }
 
         _map = new IndexedSet<Shape>(ShapeHasher.Instance);
@@ -88,7 +88,7 @@ internal sealed class HeldShapes
             // The walk below is charged as it goes on: the map is OCCT's from here
             if (ReadBudget.Current is { } budget)
             {
-                budget.ChargeWalk(budget.Uses(result));
+                budget.ChargeWalk(budget.Uses(result), ReadBudget.ItemPieceWalk);
             }
 
             _map.Add(result);

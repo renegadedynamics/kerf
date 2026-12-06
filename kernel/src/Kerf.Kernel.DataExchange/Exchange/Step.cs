@@ -545,6 +545,8 @@ public static class Step
         var indicator = new ProgressIndicator(cancellationToken, progress);
         // What the read may expand one place at a time where the data shares a shape (decision 7003)
         using OperationContext.Scope budget = ReadBudget.Enter(limits.MaxExpandedShapes);
+        // The engine's own guards on a shape refuse the read, not an entity (decision 7008)
+        using OperationContext.Scope inRead = ReadLimitExceededException.EnterRead();
         try
         {
             var status = reader.ReadStream(name, stream, indicator.Start(), stepLimits);
@@ -613,7 +615,8 @@ public static class Step
         catch (ReadLimitExceededException e)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Result<ModelNode>.Failure(e.Diagnostic);
+            return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, e.Message)
+                .WithValue("count", e.Count).WithValue(DiagnosticValue.Limit, e.Limit));
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {

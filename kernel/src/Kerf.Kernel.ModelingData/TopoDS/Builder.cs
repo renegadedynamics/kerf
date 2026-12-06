@@ -235,6 +235,13 @@ internal class Builder
                     int nesting = componentTShape._compoundNesting + 1;
                     if (nesting > MaxCompoundNesting)
                     {
+                        // Kerf: in a read, the read is refused, not the entity whose shape this is (decision 7008)
+                        if (ReadLimitExceededException.InRead)
+                        {
+                            throw new ReadLimitExceededException(FormattableString.Invariant(
+                                $"The data nests its shapes in compounds {nesting} deep, more than the {MaxCompoundNesting} Kerf allows any shape, a limit no option raises: most walks of a shape go down a level at a time, and so deep a walk could end the process."), nesting, MaxCompoundNesting);
+                        }
+
                         throw new ConstructionErrorException($"Compounds are nested more than {MaxCompoundNesting} deep.");
                     }
 
@@ -251,6 +258,14 @@ internal class Builder
                     long leaves = compound._walkLeaves + 1 + (componentTShape is TCompound inner ? inner._walkLeaves : 0);
                     if (leaves > MaxWalkLeaves)
                     {
+                        // Kerf: in a read, the read is refused, not the entity whose shape this is: caught per entity, the
+                        // root went missing and the read said nothing was read, or gave the rest as read (decision 7008)
+                        if (ReadLimitExceededException.InRead)
+                        {
+                            throw new ReadLimitExceededException(FormattableString.Invariant(
+                                $"The data places its shapes so many times over that a walk of one of its compounds would visit at least {leaves} shapes, each counted at every place it is used, more than the {MaxWalkLeaves} Kerf allows any compound, a limit no option raises. Data that places so many may be made to fill memory."), leaves, MaxWalkLeaves);
+                        }
+
                         throw new ConstructionErrorException($"A walk of this compound would visit more than {MaxWalkLeaves} shapes.");
                     }
 

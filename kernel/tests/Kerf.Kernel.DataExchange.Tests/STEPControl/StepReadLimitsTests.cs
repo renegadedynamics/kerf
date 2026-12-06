@@ -197,6 +197,74 @@ public class StepReadLimitsTests
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 2_000_000_000);
     }
 
+    [Theory]
+    [InlineData("assemblies 10 wide 8 deep")]
+    [InlineData("mapped items 10 wide 8 deep")]
+    [InlineData("assemblies 10 wide 63 deep")]
+    [InlineData("diamond 40 deep")]
+    [InlineData("beside a box")]
+    [InlineData("a scaled part placed 100,000 times")]
+    public void Data_past_the_engines_walk_guard_is_refused_whole_with_the_count_never_read_in_part(string kind)
+    {
+        // Kerf's guard on a compound's walk (decision 1857) was caught per entity: the root went missing and the read said
+        // "Nothing was read or written", or, for the scaled part, gave one node of 2 KB as read with a vague warning. In a
+        // read it refuses the whole read now (decision 7008), with what it counted and its limit
+        string step = kind switch
+        {
+            "assemblies 10 wide 8 deep" => HostileStep.Assembly(HostileStep.Names.Long, false, [.. Enumerable.Repeat(10, 8)]),
+            "mapped items 10 wide 8 deep" => HostileStep.Mapped("MAPPED_ITEM", "REPRESENTATION_MAP", 1.0, [.. Enumerable.Repeat(10, 8)]),
+            "assemblies 10 wide 63 deep" => HostileStep.Assembly(HostileStep.Names.Long, false, [.. Enumerable.Repeat(10, 63)]),
+            "diamond 40 deep" => HostileStep.Diamond(40),
+            "beside a box" => HostileStep.BesideABox([.. Enumerable.Repeat(10, 8)]),
+            _ => HostileStep.ScaledPartPlaced(3, 10, 10, 10, 10, 10),
+        };
+
+        Result<ModelNode> read = Read(step);
+
+        Assert.False(read.IsSuccess, "read as a model");
+        Assert.Equal("exchange.limit-exceeded", read.Error!.Code.Value);
+        Assert.Equal(100_000_000, Value(read.Error, "limit"));
+        Assert.True(Value(read.Error, "count") > 100_000_000);
+        Assert.Contains("a limit no option raises", read.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(read.Diagnostics, d => d.Code.Value == "exchange.entity-skipped");
+    }
+
+    [Fact]
+    public void Shapes_nested_in_compounds_past_64_are_refused_whole_and_64_are_read()
+    {
+        // Kerf's guard on a compound's nesting (decision 1854) was caught per entity: the part went missing and the read
+        // gave an empty model as read, with a vague warning. In a read it refuses the whole read now (decision 7008)
+        Result<ModelNode> deep = Read(HostileStep.Spine(65));
+        Result<ModelNode> deepest = Read(HostileStep.Spine(64));
+
+        Assert.False(deep.IsSuccess, "read as a model");
+        Assert.Equal("exchange.limit-exceeded", deep.Error!.Code.Value);
+        Assert.Equal(65, Value(deep.Error, "count"));
+        Assert.Equal(64, Value(deep.Error, "limit"));
+        Assert.Contains("compounds 65 deep", deep.Error.Message, StringComparison.Ordinal);
+        Assert.True(deepest.IsSuccess, deepest.Error?.Message);
+        Assert.Equal(65, Solids(deepest.Value.ToShape()));
+    }
+
+    [Fact]
+    public void A_single_scaled_copy_refused_for_the_encoding_of_its_regularity_says_so()
+    {
+        // One copy is charged twice: as the copy, and as the walk that encodes its edges' regularity into another copy
+        // (decision 7007). With the limit at the first charge, the copy is made and the encoding refused, in its own words
+        string step = HostileStep.ScaledCopy(10, 10);
+        Result<ModelNode> none = Read(step, new ReadLimits { MaxExpandedShapes = 0 });
+        Assert.Contains("copied as geometry", none.Error!.Message, StringComparison.Ordinal);
+        long copy = Value(none.Error, "count");
+
+        Result<ModelNode> read = Read(step, new ReadLimits { MaxExpandedShapes = copy });
+
+        Assert.False(read.IsSuccess);
+        Assert.Equal(2 * copy, Value(read.Error!, "count"));
+        Assert.Contains("to encode the regularity of a shared shape's edges into a copy of it", read.Error!.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("a piece of it", read.Error.Message, StringComparison.Ordinal);
+        Assert.True(Read(step, new ReadLimits { MaxExpandedShapes = 2 * copy }).IsSuccess);
+    }
+
     [Fact]
     public void Held_shapes_answer_as_OCCTs_map_of_every_sub_shape_at_every_place()
     {

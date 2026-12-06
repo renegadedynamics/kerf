@@ -643,7 +643,7 @@ internal class TransferReader : Transient
             // Into a copy: its walk charged to the read's expansion bound first (decision 7003)
             if (ReadBudget.Current is { } budget)
             {
-                budget.ChargeWalk(budget.Uses(sh));
+                budget.ChargeWalk(budget.Uses(sh), ReadBudget.RegularityWalk);
             }
             sh = BrepLibrary.RegularityEncoded(sh, tolang);
         }

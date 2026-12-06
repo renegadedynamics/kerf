@@ -88,6 +88,121 @@ internal static partial class HostileStep
     }
 
     /// <summary>
+    /// Two assemblies a level, <paramref name="depth"/> levels deep, each placing both of the level below once, under a top
+    /// placing both of the last: 2^(depth + 1) paths to the box (review 1's <c>diamond</c>).
+    /// </summary>
+    public static string Diamond(int depth)
+    {
+        var box = new Box(BoxStep.Value);
+        (int, int) x = (box.Definition, box.Representation), y = x;
+        for (int level = 1; level <= depth; level++)
+        {
+            (x, y) = (box.Level($"X{level}", [x, y], 30.0), box.Level($"Y{level}", [x, y], 30.0));
+        }
+
+        box.Level("T", [x, y], 30.0);
+        return box.Text();
+    }
+
+    /// <summary>
+    /// A top assembly placing the box and, beside it, an assembly whose levels each place the one below
+    /// <c>fans[i]</c> times (innermost first): a bomb beside a part (review 1's <c>mixed</c>).
+    /// </summary>
+    public static string BesideABox(params int[] fans)
+    {
+        var box = new Box(BoxStep.Value);
+        (int, int) part = (box.Definition, box.Representation);
+        box.Level("T", [part, box.Chain(part, fans)], 30.0);
+        return box.Text();
+    }
+
+    /// <summary>
+    /// A part whose shape representation is mapped items scaled by 1.01, ten a level, <paramref name="depth"/> deep (a copy
+    /// of the boxes a level, decision 2452), placed by an assembly whose levels each place the one below <c>fans[i]</c>
+    /// times (review 1's <c>scaledleaf</c>).
+    /// </summary>
+    public static string ScaledPartPlaced(int depth, params int[] fans)
+    {
+        var box = new Box(BoxStep.Value);
+        int child = box.Representation;
+        for (int level = 1; level <= depth; level++)
+        {
+            int representationMap = box.New($"REPRESENTATION_MAP(#{box.Origin},#{child})");
+            var items = new List<int>();
+            for (int i = 0; i < 10; i++)
+            {
+                int point = box.New(FormattableString.Invariant($"CARTESIAN_POINT('',({i * 3 * Math.Pow(10, level - 1):0.0###},0.,0.))"));
+                int scaled = box.New($"CARTESIAN_TRANSFORMATION_OPERATOR_3D('','',$,#{box.X},$,#{point},1.01,$)");
+                items.Add(box.New($"MAPPED_ITEM('',#{representationMap},#{scaled})"));
+            }
+
+            child = box.New($"SHAPE_REPRESENTATION('',(#{box.Origin},{string.Join(",", items.Select(a => $"#{a}"))}),#{box.Context})");
+        }
+
+        int part = box.Product("LEAF");
+        int shape = box.New($"PRODUCT_DEFINITION_SHAPE('','',#{part})");
+        box.New($"SHAPE_DEFINITION_REPRESENTATION(#{shape},#{child})");
+        box.Chain((part, child), fans);
+        return box.Text();
+    }
+
+    /// <summary>
+    /// One part whose shape representation maps, at each of <paramref name="depth"/> levels, the level below and a box
+    /// beside it: a box a level, in compounds nested <paramref name="depth"/> deep.
+    /// </summary>
+    public static string Spine(int depth)
+    {
+        var box = new Box(BoxStep.Value);
+        int Placed(double y)
+        {
+            int point = box.New(FormattableString.Invariant($"CARTESIAN_POINT('',(0.,{y:0.0###},0.))"));
+            return box.New($"AXIS2_PLACEMENT_3D('',#{point},#{box.Z},#{box.X})");
+        }
+
+        int boxMap = box.New($"REPRESENTATION_MAP(#{box.Origin},#{box.Representation})");
+        int child = box.Representation;
+        for (int level = 1; level <= depth; level++)
+        {
+            int representationMap = box.New($"REPRESENTATION_MAP(#{box.Origin},#{child})");
+            int below = box.New($"MAPPED_ITEM('',#{representationMap},#{Placed(0)})");
+            int beside = box.New($"MAPPED_ITEM('',#{boxMap},#{Placed(30.0 * level)})");
+            child = box.New($"SHAPE_REPRESENTATION('',(#{box.Origin},#{below},#{beside}),#{box.Context})");
+        }
+
+        box.Represent(child);
+        return box.Text();
+    }
+
+    /// <summary>
+    /// One part whose shape representation is one mapped item, scaled by 1.01, of a representation that maps the one below
+    /// <c>fans[i]</c> times at each level (innermost first) unscaled: a single copy of the whole (review 1's
+    /// <c>bigscaled</c>, decision 7007's charge).
+    /// </summary>
+    public static string ScaledCopy(params int[] fans)
+    {
+        var box = new Box(BoxStep.Value);
+        int child = box.Representation;
+        for (int level = 1; level <= fans.Length; level++)
+        {
+            int representationMap = box.New($"REPRESENTATION_MAP(#{box.Origin},#{child})");
+            var items = new List<int>();
+            for (int i = 0; i < fans[level - 1]; i++)
+            {
+                int point = box.New(FormattableString.Invariant($"CARTESIAN_POINT('',({i * 30 * Math.Pow(10, level - 1):0.0###},0.,0.))"));
+                items.Add(box.New($"MAPPED_ITEM('',#{representationMap},#{box.New($"AXIS2_PLACEMENT_3D('',#{point},#{box.Z},#{box.X})")})"));
+            }
+
+            child = box.New($"SHAPE_REPRESENTATION('',(#{box.Origin},{string.Join(",", items.Select(a => $"#{a}"))}),#{box.Context})");
+        }
+
+        int wholeMap = box.New($"REPRESENTATION_MAP(#{box.Origin},#{child})");
+        int at = box.New("CARTESIAN_POINT('',(0.,100.,0.))");
+        int scaled = box.New($"CARTESIAN_TRANSFORMATION_OPERATOR_3D('','',$,#{box.X},$,#{at},1.01,$)");
+        box.Represent(box.New($"SHAPE_REPRESENTATION('',(#{box.Origin},#{box.New($"MAPPED_ITEM('',#{wholeMap},#{scaled})")}),#{box.Context})"));
+        return box.Text();
+    }
+
+    /// <summary>
     /// One part whose shape representation maps the one below <c>fans[i]</c> times at each level (innermost first), by
     /// <paramref name="item"/> through <paramref name="map"/>; with a <paramref name="scale"/> other than 1, each placing a
     /// <c>CARTESIAN_TRANSFORMATION_OPERATOR_3D</c> of that scale, whose copies are geometry (decision 2452).
@@ -223,6 +338,45 @@ internal static partial class HostileStep
             int product = New($"PRODUCT('{name}','{name}','',(#{productContext}))");
             int formation = New($"PRODUCT_DEFINITION_FORMATION('','',#{product})");
             return New($"PRODUCT_DEFINITION('design','',#{formation},#{definitionContext})");
+        }
+
+        // An assembly placing each of the children (a definition and its shape representation), along x
+        public (int Definition, int Representation) Level(string name, IReadOnlyList<(int Definition, int Representation)> children, double step)
+        {
+            int definition = Product(name);
+            int shape = New($"PRODUCT_DEFINITION_SHAPE('','',#{definition})");
+            var axes = new List<int>();
+            for (int i = 0; i < children.Count; i++)
+            {
+                int point = New(FormattableString.Invariant($"CARTESIAN_POINT('',({i * step:0.0###},0.,0.))"));
+                axes.Add(New($"AXIS2_PLACEMENT_3D('',#{point},#{Z},#{X})"));
+            }
+
+            int representation = New($"SHAPE_REPRESENTATION('',(#{Origin},{string.Join(",", axes.Select(a => $"#{a}"))}),#{Context})");
+            New($"SHAPE_DEFINITION_REPRESENTATION(#{shape},#{representation})");
+            for (int i = 0; i < children.Count; i++)
+            {
+                int transformation = New($"ITEM_DEFINED_TRANSFORMATION('','',#{Origin},#{axes[i]})");
+                int relationship = New($"( REPRESENTATION_RELATIONSHIP('','',#{children[i].Representation},#{representation}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{transformation}) SHAPE_REPRESENTATION_RELATIONSHIP() )");
+                int occurrence = New($"NEXT_ASSEMBLY_USAGE_OCCURRENCE('{name}-{i}','','',#{definition},#{children[i].Definition},$)");
+                int placed = New($"PRODUCT_DEFINITION_SHAPE('Placement','Placement of an item',#{occurrence})");
+                New($"CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#{relationship},#{placed})");
+            }
+
+            return (definition, representation);
+        }
+
+        // Levels over the child, each placing the one below fans[i] times (innermost first)
+        public (int Definition, int Representation) Chain((int Definition, int Representation) child, int[] fans)
+        {
+            double step = 30.0;
+            for (int level = 1; level <= fans.Length; level++)
+            {
+                child = Level($"L{level}", [.. Enumerable.Repeat(child, fans[level - 1])], step);
+                step *= fans[level - 1];
+            }
+
+            return child;
         }
 
         private int? _represented;
