@@ -250,6 +250,33 @@ public class math_SVDTest
         checkSolution(aMatrix, aX, aB);
     }
 
+    // Upstream's 88cc61507b (#1616): a single row whose bidiagonalisation reaches a zero Givens pair. 8.0.1 divided 0 by 0
+    // there and the solution came back NaN; the rotation is now skipped (decision 6007). Upstream also asks that no
+    // floating-point exception be raised, which .NET doesn't trap; the finite solution says the same.
+    [Fact]
+    public void SingleRowWithZeroRotation()
+    {
+        foreach (double aScale in new[] { 1.0, 1.0e-12, 1.0e12 })
+        {
+            Matrix aMatrix = new(1, 1, 1, 2);
+            aMatrix[1, 1] = -0.96366013252215466 * aScale;
+            aMatrix[1, 2] = 0.99806295961297586 * aScale;
+            Svd aSVD = new(aMatrix);
+            Assert.True(aSVD.IsDone);
+
+            math_Vector aRightHandSide = new(1, 1), aSolution = new(1, 2);
+            aRightHandSide[1] = aScale;
+            aSVD.Solve(aRightHandSide, aSolution);
+            double aNormSquared = aMatrix[1, 1] * aMatrix[1, 1] + aMatrix[1, 2] * aMatrix[1, 2];
+            for (int anIndex = 1; anIndex <= 2; ++anIndex)
+            {
+                Assert.True(double.IsFinite(aSolution[anIndex]));
+                Assert.Equal(aMatrix[1, anIndex] * aRightHandSide[1] / aNormSquared, aSolution[anIndex], 1.0e-12);
+            }
+            checkSolution(aMatrix, aSolution, aRightHandSide, Math.Abs(aScale) * 1.0e-12);
+        }
+    }
+
     [Fact]
     public void SingleColumnMatrix()
     {

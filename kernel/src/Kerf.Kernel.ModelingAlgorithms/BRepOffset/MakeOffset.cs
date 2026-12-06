@@ -1055,6 +1055,14 @@ internal sealed partial class MakeOffset
             _offsetShape = glue.InternalShells();
             for (exp.Init(_offsetShape, ShapeType.Shell); exp.More(); exp.Next())
             {
+                // Kerf: upstream's 88cc61507b (#1616): a shell the glue left open isn't the wall of a solid; 8.0.1 put it
+                // in the solid and marked it closed (decision 6008)
+                if (!Tool.IsClosed(exp.Current()))
+                {
+                    _done = false;
+                    _error = global::Kerf.Engine.Offsets.Error.UnknownError;
+                    return;
+                }
                 b.Add(res, exp.Current());
             }
             res.Closed(true);
