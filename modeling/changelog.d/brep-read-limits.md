@@ -13,7 +13,8 @@
   too (source). BREP data past the new limits, or holding a placement that isn't rigid, which was read, is refused.
   **Breaking:** `Location.Pow` refuses a power whose location can't be held, rather than wrap it to a wrong location:
   where an item of the location would be raised past the 2,147,483,647 either way that it holds
-  (`loc.Pow(65536).Pow(65536)` gave the identity), or the exponent is `int.MinValue` (which threw `OverflowException`, or
-  overflowed the stack), it throws `ArgumentException` holding the kernel's overflow (`Diagnostic.IsKernelFailure` is
-  true of it). A caller keeps the composed power within that range, or builds the location it wants directly rather
-  than by so large a power, and catches `ArgumentException` where the power comes from data.
+  (`loc.Pow(65536).Pow(65536)` gave the identity), or the exponent is `int.MinValue` on any location but the identity
+  (which threw `OverflowException`, or overflowed the stack), it throws `ArgumentException` holding the kernel's
+  overflow (`Diagnostic.IsKernelFailure` is true of it). A caller keeps the composed power within that range, or builds
+  the location it wants directly rather than by so large a power, and catches `ArgumentException` where the power comes
+  from data.

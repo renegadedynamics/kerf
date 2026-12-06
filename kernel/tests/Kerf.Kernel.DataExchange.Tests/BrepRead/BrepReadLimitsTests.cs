@@ -221,8 +221,9 @@ public class BrepReadLimitsTests
             Assert.False(Diagnostic.IsKernelBug(refused));
         }
 
-        // One past it is held, and inverts
+        // One past it is held, and inverts; the identity to it is the identity, a right answer, as before
         Assert.Equal(-int.MaxValue, move.Powered(-int.MaxValue).FirstPower());
+        Assert.True(new Placement().Powered(int.MinValue).IsIdentity);
     }
 
     [Theory]

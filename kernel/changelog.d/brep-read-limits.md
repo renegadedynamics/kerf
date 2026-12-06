@@ -45,5 +45,5 @@
   composition where a datum meets itself, worked out the power in 32 bits as OCCT does, so a power past 2,147,483,647
   either way silently became another, and `Powered(int.MinValue)` of a placement of several items recursed until the
   stack ran out (of one item, it threw `OverflowException`). Both now throw `ArgumentException`
-  (`ArgumentOutOfRangeException` for `Powered(int.MinValue)`, of any placement, with the power as asked), holding the
-  engine's `Standard_Overflow`, as a public type's guards do.
+  (`ArgumentOutOfRangeException` for `Powered(int.MinValue)` of any placement but the identity, with the power as
+  asked), holding the engine's `Standard_Overflow`, as a public type's guards do.

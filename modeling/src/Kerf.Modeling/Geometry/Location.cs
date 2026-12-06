@@ -152,9 +152,9 @@ public class Location : IEquatable<Location>, IFormattable, IGeometry
 
     /// <summary>This location applied <paramref name="exponent"/> times (negative for the inverse).</summary>
     /// <exception cref="ArgumentException">The location can't be held at this power: an item of it would be raised past
-    /// the 2,147,483,647 either way that it holds, or <paramref name="exponent"/> is <see cref="int.MinValue"/>. It was
-    /// wrapped to a wrong location before; the exception holds the kernel's overflow, so
-    /// <see cref="Kerf.Diagnostic.IsKernelFailure"/> is true of it.</exception>
+    /// the 2,147,483,647 either way that it holds, or <paramref name="exponent"/> is <see cref="int.MinValue"/> (but for
+    /// the identity, which stays itself). It was wrapped to a wrong location before; the exception holds the kernel's
+    /// overflow, so <see cref="Kerf.Diagnostic.IsKernelFailure"/> is true of it.</exception>
     public Location Pow(int exponent) => Own(Wrapped.Powered(exponent));
 
     /// <summary>The centre of a location is its position, which is useful for sorting.</summary>
