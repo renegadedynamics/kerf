@@ -455,15 +455,17 @@ public class GalleryTests(ITestOutputHelper output)
     public void CastBearingUnit_builds() =>
         ModelCheck.Solid(output, "cast bearing unit", CastBearingUnit(), solids: 1, faces: 37, edges: 85);
 
-    // About 8 s, so only with KERF_GALLERY_SLOW=1
+    // Only with KERF_GALLERY_SLOW=1. build123d's truck rounds its body's top 1, but the top's corners, arcs of 1 tapered 4 degrees
+    // over 10, are arcs of 0.3007 there, round which no ball of more than 0.3225 rolls (kernel decision 5804): OCCT, and Kerf
+    // before, built a valid body that isn't that fillet. It's refused now, saying what fits; what the example should round it
+    // by instead is the owner's to say
     [Fact]
-    public void ToyTruck_builds()
+    public void ToyTruck_is_refused_at_its_tops_fillet()
     {
         if (!ModelCheck.SlowEnabled)
             return;
-        var (body, cab) = ToyTruck();
-        ModelCheck.Solid(output, "truck body", body, solids: 1, faces: 145, edges: 353);
-        ModelCheck.Solid(output, "truck cab", cab, solids: 1, faces: 43, edges: 111);
+        var e = Assert.Throws<InvalidOperationException>(() => ToyTruck());
+        Assert.Contains("the most that fits is 0.322495458", e.Message, StringComparison.Ordinal);
     }
 
     // The tea cup's bowl (a revolved spline, open at its planar top and bottom) shelled 3 inwards. Kerf refused it until
