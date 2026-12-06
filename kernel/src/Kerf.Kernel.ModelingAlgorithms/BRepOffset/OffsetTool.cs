@@ -3291,6 +3291,12 @@ internal static class OffsetTool
         {
             return false;
         }
+        // (first straight through its basis, where that is exact: its basis keeps its degree and the offset is as cheap to
+        // read as the base's, where OCCT's continuation raised a loft's degree and slowed its shell 1.5x, review 2's MUST 2)
+        if (global::Kerf.Engine.Geometry.Library.GeomLib.TryExtendOffsetStraight(ref surf, length, inU, after))
+        {
+            return true;
+        }
         surf.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         Surface inner = offset.BasisSurface is TrimmedSurface bt ? bt.BasisSurface : offset.BasisSurface;
         // (where the basis so carried on can't be offset, not C1 across the join, OCCT's continuation of the offset itself)
@@ -3365,7 +3371,8 @@ internal static class OffsetTool
         // times longer on a loft cup's wall, made its offset surface's every evaluation and integration slower (review 2's MUST 2)
         double reach = Min(size, 10 * Math.Abs(straight.Offset));
         double Length(double given, bool inU, bool after, double at) =>
-            Min(given == -1 ? Max(coeff * (inU ? acrossU : acrossV), reach) : given, ShortOfTheAxis(original, inU, after, at, uf1, uf2, vf1, vf2));
+            Min(given == -1 ? Max(coeff * (inU ? acrossU : acrossV), straight.At(inU, after) ? reach : 0) : given,
+                ShortOfTheAxis(original, inU, after, at, uf1, uf2, vf1, vf2));
         Surface surf = new TrimmedSurface(original, uf1, uf2, vf1, vf2);
         // The bounds carried on straight first, so a surface curved round its axis is made a B-spline (or a whole turn a
         // surface of revolution) once; then the others, as OCCT carries them on

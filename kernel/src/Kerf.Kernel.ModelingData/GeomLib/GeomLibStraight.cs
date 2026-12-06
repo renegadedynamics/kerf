@@ -112,6 +112,21 @@ internal static partial class GeomLib
     /// along one tangent. False, and nothing made, where the basis isn't so or would come within the offset of an axis it
     /// turns about (its offset would fold there).
     /// </summary>
+    /// <summary>
+    /// Kerf (decision 5306): <paramref name="surface"/>, an offset surface, carried on straight as the offset of its basis
+    /// carried on straight, exactly, where that is so (see the private overload); false, and the surface unchanged, elsewhere.
+    /// A bound never read is carried on so where it can be: cheap, and its basis keeps its degree.
+    /// </summary>
+    internal static bool TryExtendOffsetStraight(ref Surface surface, double length, bool inU, bool after)
+    {
+        if (TryExtendOffsetStraight(surface, length, inU, after, 0, out Surface? result))
+        {
+            surface = result!;
+            return true;
+        }
+        return false;
+    }
+
     private static bool TryExtendOffsetStraight(Surface surface, double length, bool inU, bool after, double tolerance, out Surface? result)
     {
         result = null;
