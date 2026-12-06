@@ -3300,10 +3300,18 @@ internal static class OffsetTool
         }
         surf.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
         Surface inner = offset.BasisSurface is TrimmedSurface bt ? bt.BasisSurface : offset.BasisSurface;
-        BoundedSurface basis = new TrimmedSurface(inner, u1, u2, v1, v2);
-        global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref basis, length, 1, inU, after);
-        surf = offset.WithBasisSurface(basis);
-        return true;
+        // (where the basis so carried on can't be offset, not C1 across the join, OCCT's continuation of the offset itself)
+        try
+        {
+            BoundedSurface basis = new TrimmedSurface(inner, u1, u2, v1, v2);
+            global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref basis, length, 1, inU, after);
+            surf = offset.WithBasisSurface(basis);
+            return true;
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return false;
+        }
     }
 
     private static BoundedSurface TrimmedToItsBounds(Surface s)
