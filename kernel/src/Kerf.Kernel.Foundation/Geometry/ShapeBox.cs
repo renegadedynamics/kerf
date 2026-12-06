@@ -119,8 +119,9 @@ public readonly struct ShapeBox : IEquatable<ShapeBox>
         return has;
     }
 
-    /// <summary>The code of the failure a box that isn't known gives where its size is asked: <c>measurement.box-unknown</c>.</summary>
-    public static DiagnosticCode UnknownCode { get; } = new("measurement.box-unknown");
+    /// <summary>The code of the failure a box that isn't known gives where its size is asked: <c>measurement.box-unknown</c>,
+    /// public as the kernel's <c>MeasureOperations.BoxUnknown</c>, beside the other measurement codes.</summary>
+    internal static DiagnosticCode UnknownCode { get; } = new("measurement.box-unknown");
 
     /// <inheritdoc/>
     public bool Equals(ShapeBox other) => Kind == other.Kind && _box == other._box && Equals(Reason, other.Reason);

@@ -1211,7 +1211,6 @@ public readonly struct Kerf.Geometry.ShapeBox : IEquatable<ShapeBox>
   public Diagnostic? Reason { get; }
   public ShapeBoxKind Kind { get; }
   public bool IsKnown { get; }
-  public static DiagnosticCode UnknownCode { get; }
   public bool Equals(ShapeBox other)
   public bool TryGetBox(out BoundingBox box)
   public bool TryGetEnclosure(out BoundingBox box)

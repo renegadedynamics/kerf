@@ -31,7 +31,12 @@ namespace Kerf.Measurement;
 /// <see cref="Interlocked.CompareExchange{T}(ref T, T, T)"/>. Two threads working out the same box at once work out the
 /// same value, as it is a function of the frozen geometry and the placement alone, and the first published is kept: a box
 /// worked out twice, never a different one. Placements are told apart by identity (<c>Placement.IsEqual</c>), as the
-/// engine reads them; at most four are kept a shape, as for <c>ValidMemory</c>.
+/// engine reads them; two placements of equal transformations built apart are two keys, as a sub-shape's box is worked
+/// out through the placement's own chain. At most four are kept a shape, as for <c>ValidMemory</c>, the least recently
+/// read giving way to a new one: a caller that makes a new <c>Placement</c> each time it moves a shared shape (a view
+/// rebuilding a node) pushes out only its own stale keys, never fills the shape's places for good. An eviction rebuilds
+/// the short list of placements and publishes it by compare-and-swap; the nodes kept share their slots with the list they
+/// were in, so a box published into either is kept, and one lost in the race is only worked out again.
 /// </para>
 /// </remarks>
 internal static class ShapeBoxes
@@ -59,13 +64,14 @@ internal static class ShapeBoxes
 
         ShapeBox box = Compute(shape, optimal, useTriangulation);
         node ??= placed.Add(shape.Placement);
-        if (node is not null)
-        {
-            Interlocked.CompareExchange(ref node.Slots[slot], new StrongBox<ShapeBox>(box), null);
-        }
-
+        Interlocked.CompareExchange(ref node.Slots[slot], new StrongBox<ShapeBox>(box), null);
         return box;
     }
+
+    /// <summary>Whether the shape's box is kept at its placement (for the tests), marking it read.</summary>
+    internal static bool IsKept(Shape shape, bool optimal, bool useTriangulation) =>
+        shape.TShape() is { } tShape && Kept.TryGetValue(tShape, out Placed? placed) && placed.Find(shape.Placement) is { } node
+        && Volatile.Read(ref node.Slots[(optimal ? 1 : 0) | (useTriangulation ? 2 : 0)]) is not null;
 
     /// <summary>The box worked out: its kind from the box and from what fell back, said by the box's own reports.</summary>
     internal static ShapeBox Compute(Shape shape, bool optimal, bool useTriangulation)
@@ -106,16 +112,22 @@ internal static class ShapeBoxes
             "The box isn't finite though no face of the shape fell back: its geometry reaches infinity (a face on a whole plane, a line), or Kerf couldn't bound it and didn't say why.")
         .WithValue("faces", 0);
 
+    // The placements of one shape: an immutable list of at most KeptPerShape nodes, replaced whole by compare-and-swap
     private sealed class Placed
     {
         private Node? _first;
 
+        // The clock of reads, for the least recently read
+        private long _clock;
+
+        // The placement's node, marked as read now; null where it isn't kept
         public Node? Find(in Placement placement)
         {
             for (Node? node = Volatile.Read(ref _first); node is not null; node = node.Next)
             {
                 if (node.Placement.IsEqual(placement))
                 {
+                    Volatile.Write(ref node.Read.Value, Interlocked.Increment(ref _clock));
                     return node;
                 }
             }
@@ -123,8 +135,9 @@ internal static class ShapeBoxes
             return null;
         }
 
-        // The placement's node, a new one or one another thread added meanwhile; null once the shape keeps as many as it may
-        public Node? Add(Placement placement)
+        // The placement's node: a new one or one another thread added meanwhile. Where the shape keeps as many as it may, the
+        // least recently read gives way
+        public Node Add(Placement placement)
         {
             while (true)
             {
@@ -134,12 +147,24 @@ internal static class ShapeBoxes
                     return found;
                 }
 
+                Node? rest = first;
                 if ((first?.Count ?? 0) >= KeptPerShape)
                 {
-                    return null;
+                    // The others rebuilt without the least recently read, each sharing its slots and clock with the node it
+                    // copies
+                    Node stale = first!;
+                    for (Node? n = first; n is not null; n = n.Next)
+                    {
+                        if (Volatile.Read(ref n.Read.Value) < Volatile.Read(ref stale.Read.Value))
+                        {
+                            stale = n;
+                        }
+                    }
+
+                    rest = Without(first, stale);
                 }
 
-                var node = new Node(placement, first);
+                var node = new Node(placement, rest, new StrongBox<long>(Interlocked.Increment(ref _clock)), new StrongBox<ShapeBox>?[4]);
                 if (ReferenceEquals(Interlocked.CompareExchange(ref _first, node, first), first))
                 {
                     return node;
@@ -147,12 +172,23 @@ internal static class ShapeBoxes
             }
         }
 
-        public sealed class Node(Placement placement, Node? next)
+        // The list without one node, in its order
+        private static Node? Without(Node? list, Node stale) =>
+            list is null ? null
+            : ReferenceEquals(list, stale) ? list.Next
+            : new Node(list.Placement, Without(list.Next, stale), list.Read, list.Slots);
+
+        public sealed class Node(Placement placement, Node? next, StrongBox<long> read, StrongBox<ShapeBox>?[] slots)
         {
             public readonly Placement Placement = placement;
             public readonly Node? Next = next;
             public readonly int Count = (next?.Count ?? 0) + 1;
-            public readonly StrongBox<ShapeBox>?[] Slots = new StrongBox<ShapeBox>?[4];
+
+            // When it was last read (the shape's clock), shared by its copies
+            public readonly StrongBox<long> Read = read;
+
+            // The four boxes (optimal or not, triangulation or not), shared by its copies
+            public readonly StrongBox<ShapeBox>?[] Slots = slots;
         }
     }
 }
