@@ -88,6 +88,23 @@ public static class BooleanOperations
     /// vertex of its own, where OCCT grows the one over them: <c>boolean.crossings-apart</c>.</summary>
     public static DiagnosticCode BuiltWithCrossingsApart { get; } = new("boolean.crossings-apart");
 
+    /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 5605), so its faces meet, and its volume
+    /// and area are sure, only to within that tolerance; the message names both: <c>boolean.tolerance-grown</c>. Inputs nearly
+    /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results.</summary>
+    public static DiagnosticCode ToleranceGrown { get; } = new("boolean.tolerance-grown");
+
+    /// <summary>
+    /// The warning <see cref="ToleranceGrown"/> if <paramref name="result"/>, a Boolean of <paramref name="arguments"/> and
+    /// <paramref name="tools"/>, has a tolerance grown far past theirs (decision 5605); null otherwise. The kernel's checked
+    /// Booleans attach it themselves; this is for a caller that makes its own result of them, as Kerf.Modeling does.
+    /// </summary>
+    public static Diagnostic? ToleranceGrowth(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
+        KernelArgumentNullException.ThrowIfNull(arguments);
+        KernelArgumentNullException.ThrowIfNull(tools);
+        return BooleanVolumes.ToleranceGrowth(arguments, tools, result);
+    }
+
     private static readonly Diagnostic Failure = Diagnostic.Error(OperationDiagnostics.BooleanFailed, "The Boolean operation failed.");
 
     extension<TShape>(TShape a) where TShape : struct, IShape<TShape>
@@ -371,7 +388,14 @@ public static class BooleanOperations
         }
 
         // The volumes' check and the closing of gaps run after the Boolean's own scope: watched too (decision 5002)
-        return WithWarnings(InexactFits.Watched(() => RunSolids(operation, arguments, tools, options, progress, cancellationToken)), warnings);
+        Result<Built<Shape>> made = InexactFits.Watched(() => RunSolids(operation, arguments, tools, options, progress, cancellationToken));
+        // A checked Boolean says where its result's tolerance grew far past its inputs' (decision 5605)
+        if (options is not { CheckResult: false } && RuleOf(operation) is not null && made.TryGetValue(out Built<Shape>? built)
+            && BooleanVolumes.ToleranceGrowth(arguments, tools, built.Shape) is { } grown)
+        {
+            warnings.Add(grown);
+        }
+        return WithWarnings(made, warnings);
     }
 
     private static Result<Built<Shape>> RunSolids(BooleanOperation operation, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,

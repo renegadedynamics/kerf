@@ -80,6 +80,10 @@ public static partial class ShapeExtensions
                                           ModelHistory.FromHistory(again.History, arg, tool), made, proved: true);
         }
 
+        // Where the result's tolerance grew far past its inputs', it is said (kernel decision 5605)
+        if (made && RuleOf(operation) is not null && BooleanOperations.ToleranceGrowth(arg, tool, result) is { } grown)
+            Warnings.Warn(grown);
+
         // Remove an unnecessary compound around a single shape
         if (result.IsCompound())
             result = TopoUtil.UnwrapCompound((Compound)result);

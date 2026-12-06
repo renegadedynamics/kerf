@@ -188,6 +188,35 @@ public class BOPTools_AlgoTools_1Tests
         Assert.Equal(aCS.MaxDistance(), aD);
         Assert.Equal(aCS.MaxParameter(), aT);
     }
+
+    // Upstream's WireCorrectionUsesTheShorterEdgeLength (3f3d32d9f3; decision 5603): a face whose wire crosses itself 4 from
+    // its start vertex, on a long edge (a Bézier 10 long whose y is 100 t (t - 0.4) (t - 1), crossing the x axis at 4) that
+    // comes first at the vertex, with a short one (the line to 11 along the axis). The crossing is within 0.3 of the long
+    // edge but past 0.3 of the short one, so the vertex mustn't grow over it: 8.0.1 took the long edge's length twice, and
+    // grew the vertex to about 4, hiding the wire's crossing
+    [Fact]
+    public void Wire_correction_uses_the_shorter_edge_length()
+    {
+        Vertex aStart = new MakeVertex(new Point3D(0, 0, 0)).InternalVertex();
+        Vertex aLongEnd = new MakeVertex(new Point3D(10, 0, 0)).InternalVertex();
+        Vertex aShortEnd = new MakeVertex(new Point3D(11, 0, 0)).InternalVertex();
+        var aCurve = new Kerf.Geometry.BezierCurve3D([new Point3D(0, 0, 0), new Point3D(10.0 / 3.0, 40.0 / 3.0, 0),
+                                                      new Point3D(20.0 / 3.0, -20, 0), new Point3D(10, 0, 0)]);
+        var aLong = new MakeEdge(aCurve, aStart, aLongEnd);
+        var aShort = new MakeEdge(aStart, aShortEnd);
+        var aClosing = new MakeEdge(aLongEnd, aShortEnd);
+        Assert.True(aLong.IsDone && aShort.IsDone && aClosing.IsDone);
+        var aWire = new MakeWire();
+        aWire.Add(aLong.InternalEdge());
+        aWire.Add(aClosing.InternalEdge());
+        aWire.Add(ShapeCasts.Edge(aShort.InternalEdge().Reversed()));
+        Assert.True(aWire.IsDone);
+        var aFace = new MakeFace(new Plane3D(new Point3D(0, 0, 0), Direction3D.UnitZ), aWire.InternalWire());
+        Assert.True(aFace.IsDone);
+        double aTolerance = Tool.Tolerance(aStart);
+        AlgoTools.CorrectCurveOnSurface(aFace.InternalFace(), new IndexedSet<Shape>(ShapeHasher.Instance));
+        Assert.Equal(aTolerance, Tool.Tolerance(aStart));
+    }
 }
 
 /// <summary>BOPTools_Set: equality as sets of sub-shapes, and a hash that agrees with it.</summary>
