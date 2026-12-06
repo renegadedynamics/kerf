@@ -139,6 +139,8 @@ public class EmptyFaceExportTests
         Diagnostic nothing = Assert.Single(written.Diagnostics, d => d.Code.Value == "exchange.part-not-written");
         Assert.False(nothing.IsError);
         Assert.StartsWith("wire has no faces, so nothing of it is written", nothing.Message, StringComparison.Ordinal);
+        // The formats could hold lines (glTF, OBJ); it is Kerf's writers that write only triangles
+        Assert.Contains("Kerf's mesh writers write only faces' triangles", nothing.Message, StringComparison.Ordinal);
         if (writer == "stl")
         {
             // STL has nothing to write at all, and refuses, as before

@@ -1,9 +1,11 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Construction;
+using Kerf.Engine.Construction.Api;
 using Kerf.Drawing;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Meshing.Model;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Meshing;
 using Kerf.Topology;
@@ -165,8 +167,9 @@ public class MesherEmptyFaceTests
         // Kerf's readers' status says it failed, and names it
         IncrementalMesh.Meshed(face, parameters, out _, out _, out int status, out var unmeshed);
         Assert.NotEqual(0, status & (int)StatusModel.Failure);
-        var (index, named) = Assert.Single(unmeshed);
+        var (index, named, empty) = Assert.Single(unmeshed);
         Assert.Equal(0, index);
+        Assert.True(empty);
         Assert.True(named.IsSame(face.Explore<Face>().Single()));
     }
 
@@ -178,6 +181,113 @@ public class MesherEmptyFaceTests
         Assert.False(IncrementalMesh.HasArea(Of(new(0, 0, 0), new(1, 2, 3), new(2, 4, 6))));
         Assert.True(IncrementalMesh.HasArea(Of(new(0, 0, 0), new(1, 0, 0), new(0, 1e-9, 0))));
         Assert.True(IncrementalMesh.HasArea(Of(new(0, 0, 0), new(1e-6, 0, 0), new(0, 1e-6, 0))));
+    }
+
+    // Review 1, MUST 1: in relative mode the rule read the face's own deflection, which the mesher raises to twice its
+    // edges' tolerances (587 and 1,021 on shading_170, a part about 80 across), so its threshold was about 2,000 and its
+    // three tori, meshed to strips of no area, passed in silence at every relative deflection. It now reads the deflection
+    // asked: the relative share of the face's size (0.5, 0.7 and 2.4 for faces 0, 1 and 3 at 0.1)
+    [Theory]
+    [InlineData(0.001)]
+    [InlineData(0.01)]
+    [InlineData(0.1)]
+    [InlineData(1.0)]
+    public void A_corpus_part_whose_tori_mesh_to_no_area_names_them_at_a_relative_deflection(double relative)
+    {
+        if (Dataset("shading_170.brep") is not { } part)
+        {
+            return;
+        }
+
+        Result<ShapeMesh> meshed = part.Mesh(Renderer.DefaultMeshOptions(part).Value with { LinearDeflection = relative, Relative = true });
+
+        Assert.True(meshed.IsSuccess);
+        Diagnostic missing = Assert.Single(meshed.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Assert.Equal("3 faces (faces 0, 1, 3) couldn't be meshed: they have no triangle of any area.", missing.Message);
+        Shape[] faces = [.. part.Explore<Face>()];
+        Assert.Equal(new[] { 0, 1, 3 }, missing.Shapes.Select(s => Array.FindIndex(faces, f => f.IsSame(s))));
+    }
+
+    [Fact]
+    public void At_a_relative_deflection_a_face_left_empty_is_said_and_a_face_of_no_area_isnt()
+    {
+        var relative = new MeshOptions { LinearDeflection = 0.1, AngularDeflection = 0.5, Relative = true };
+
+        Result<ShapeMesh> both = Beside(Cusp(), Cube()).Mesh(relative);
+        Diagnostic missing = Assert.Single(both.Diagnostics, d => d.Code == Mesher.FacesNotMeshed);
+        Assert.StartsWith("Face 0 couldn't be meshed: it has no triangle of any area", missing.Message, StringComparison.Ordinal);
+        Assert.False(Cusp().Mesh(relative).IsSuccess);
+
+        // The patch whose poles lie on one line: its triangles of no area are right, at a relative deflection too
+        foreach (Shape shape in new[] { Flat(), Beside(Flat(), Cube()) })
+        {
+            Result<ShapeMesh> meshed = shape.Mesh(relative);
+            Assert.True(meshed.IsSuccess);
+            Assert.Empty(meshed.Diagnostics);
+        }
+    }
+
+    // Review 1, SHOULD 2: the face's length is the smaller of its mesh's extent and its box's diagonal, so a mesh wrong in
+    // a second way (a node far off) can't widen its own allowance
+    [Fact]
+    public void A_stray_node_doesnt_lengthen_a_face_meshed_to_no_area()
+    {
+        // A 10 by 10 square, 5 from a strip of no area along its middle, at a deflection of 0.1
+        Face square = Planar(new(0, 0, 0), new(10, 0, 0), new(10, 10, 0), new(0, 10, 0));
+        Assert.True(IncrementalMesh.WiderThanItsDeflection(square, Of(new(0, 5, 0), new(5, 5, 0), new(10, 5, 0)), 0.1));
+        // The same strip with one node 2,000 away: its extent would allow a face 2,000 long and 0.1 wide
+        Assert.True(IncrementalMesh.WiderThanItsDeflection(square, Of(new(0, 5, 0), new(10, 5, 0), new(2000, 5, 0)), 0.1));
+    }
+
+    [Fact]
+    public void The_rule_compares_a_faces_mean_width_not_its_greatest()
+    {
+        // The rule's known limit (decision 5201): an L of an arm 1000 by 0.05 and a square 2 by 2 at its end, meshed to a
+        // strip along the arm, is 53.9 in area, under 0.1 times its length of 1,000, so it passes, though the square's far
+        // corner is about 2 from the strip. A greatest width needs the face sampled; no mesher makes such a mesh known
+        Face l = Planar(new(0, 0, 0), new(1000, 0, 0), new(1000, 2, 0), new(998, 2, 0), new(998, 0.05, 0), new(0, 0.05, 0));
+        Assert.False(IncrementalMesh.WiderThanItsDeflection(l, Of(new(0, 0.025, 0), new(500, 0.025, 0), new(1000, 0.025, 0)), 0.1));
+    }
+
+    // Review 1, NIT 4: a face a step of the mesher failed may keep triangles with area, so the message says why only where
+    // no face named has a triangle of any area
+    [Fact]
+    public void A_face_a_step_failed_that_keeps_triangles_is_named_without_a_reason()
+    {
+        Shape[] faces = [.. Cube().Explore<Face>().Select(f => f.AsShape())];
+
+        Assert.Equal("Face 2 couldn't be meshed.", Mesher.NotMeshedWarning([new UnmeshedFace(2, faces[2], false)], null).Message);
+        Assert.Equal("Face 2 of cube couldn't be meshed, so the file lacks it.",
+                     Mesher.NotMeshedWarning([new UnmeshedFace(2, faces[2], false)], "cube").Message);
+        Assert.Equal("2 faces (faces 0, 2) couldn't be meshed.",
+                     Mesher.NotMeshedWarning([new UnmeshedFace(0, faces[0], true), new UnmeshedFace(2, faces[2], false)], null).Message);
+        Assert.Equal("2 faces (faces 0, 2) couldn't be meshed: they have no triangle of any area.",
+                     Mesher.NotMeshedWarning([new UnmeshedFace(0, faces[0], true), new UnmeshedFace(2, faces[2], true)], null).Message);
+    }
+
+    private static Face Planar(params Point3D[] corners)
+    {
+        var polygon = new MakePolygon();
+        foreach (Point3D corner in corners)
+        {
+            polygon.Add(corner);
+        }
+
+        polygon.Close();
+        return new MakeFace(polygon.Wire()).Face();
+    }
+
+    private static Shape? Dataset(string file)
+    {
+        string path = Path.Combine(typeof(MesherEmptyFaceTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+                                       .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", file);
+        if (!File.Exists(path))
+        {
+            // The corpus (tools/get-occt-testdata.ps1) isn't here
+            return null;
+        }
+
+        return BrepTools.Read(out Shape shape, path) ? shape : null;
     }
 
     [Fact]
