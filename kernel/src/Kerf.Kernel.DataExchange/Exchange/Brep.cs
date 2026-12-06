@@ -16,11 +16,27 @@ public static class Brep
     // The binary format's first line after a line end (BinTools_ShapeSet), which text's never is
     private static ReadOnlySpan<byte> BinaryHeader => "Open CASCADE Topology V"u8;
 
+    // The types whose placements HasScale checks
+    private static readonly ShapeType[] ScaleTypes = [ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid];
+
     /// <summary>
     /// The shape of BREP data, text or binary (recognised by its first line), within <see cref="ReadLimits.MaxBytes"/>.
     /// The shape keeps any meshes stored with it; the public API reads them only through <see cref="Brep.Write"/>.
     /// </summary>
-    /// <returns>The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>.</returns>
+    /// <remarks>
+    /// The read is bounded by what the data makes it do, not only by its size (decisions 5100 to 5104): the items its
+    /// table of placements makes (<see cref="ReadLimits.MaxPlacementItems"/>); the steps of its walks where shapes are
+    /// listed many times over, of each edge's curves and of version-1 faces (<see cref="ReadLimits.MaxWalkSteps"/>);
+    /// and, where the root's placement has a scale, the sub-shapes of the copy that makes it part of the geometry
+    /// (<see cref="ReadLimits.MaxExpandedShapes"/>). Each is counted before the work, and past its limit the data is
+    /// refused with <c>exchange.limit-exceeded</c>, its <c>count</c> and <c>limit</c>. Cancellation is heard throughout.
+    /// A placement that isn't rigid (a shear, or a scale that differs along its axes), which OCCT squares up without a
+    /// word, is refused with <c>exchange.malformed</c> and the placement's number as <c>placement</c> (decision 5105).
+    /// </remarks>
+    /// <returns>
+    /// The shape, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>; <c>engine.fault</c> for a fault
+    /// of the reader's own.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<Shape> Read(Stream stream, ReadLimits? limits = null, CancellationToken cancellationToken = default)
@@ -30,6 +46,11 @@ public static class Brep
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        // What the data may make the read do, counted before it is done (decisions 5100 to 5102)
+        using OperationContext.Scope budgetScope = BrepReadBudget.Enter(limits.MaxPlacementItems, limits.MaxWalkSteps);
+        BrepReadBudget budget = BrepReadBudget.Current!;
+        // The engine's own guards on a shape refuse the read with its limit, as STEP's do (decisions 7008, 5104)
+        using OperationContext.Scope inRead = ReadLimitExceededException.EnterRead();
         Shape shape;
         try
         {
@@ -47,38 +68,98 @@ public static class Brep
                 StreamUtilities.SetInputLength(reader, text.Length);
                 BrepTools.Read(out shape, reader, range);
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (shape.IsNull)
+            {
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The BREP data holds no shape."));
+            }
+
+            // Kerf (unit 15E17, decision 2452): a shape's placement with a scale, which the kernel's operations don't hold
+            // under, is made part of the geometry where it is the root's own; anywhere below, the data is refused. The
+            // check walks every sub-shape at every place it is used, so it is counted first (decision 5101)
+            Shape inner = shape.Located(new Placement());
+            (long steps, long uses) = budget.ExplorationSteps(inner, ScaleTypes);
+            budget.ChargeWalk(steps, BrepReadBudget.ScaleWalk);
+            // The copy that makes a root's scale part of the geometry holds each sub-shape at every place it is used, as a
+            // STEP read's scaled copies do: counted with the check's steps, so refused before the check is walked (decision 5102)
+            double scale = shape.Placement.Transformation.ScaleFactor;
+            bool scaled = Math.Abs(Math.Abs(scale) - 1.0) > Placement.ScalePrec();
+            if (scaled && uses > limits.MaxExpandedShapes)
+            {
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, FormattableString.Invariant(
+                        $"The BREP data places its shape with a scale of {scale:G}, which Kerf makes part of the geometry by a copy holding {uses} sub-shapes, each at every place the shape uses it, more than the limit of {limits.MaxExpandedShapes} (ReadLimits.MaxExpandedShapes). Data this small that needs so large a copy may be made to fill memory; a real shape this large can be read with a higher limit, or scaled after it is read unscaled."))
+                    .WithValue("count", uses).WithValue(DiagnosticValue.Limit, limits.MaxExpandedShapes));
+            }
+
+            if (HasScale(inner))
+            {
+                return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed,
+                    "The BREP data places a shape inside it with a scale, which Kerf doesn't take: scale its geometry instead."));
+            }
+
+            if (shape.Placement.IsIdentity)
+            {
+                return shape;
+            }
+
+            if (scaled)
+            {
+                try
+                {
+                    return global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+                }
+                catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
+                {
+                    // A scale so large or small that the geometry can't take it, which threw (decision 5104)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, FormattableString.Invariant(
+                        $"The BREP data places its shape with a scale of {scale:G}, which Kerf couldn't make part of its geometry: its numbers would pass what the geometry can hold. A scale this far from one is likely damaged data.")));
+                }
+            }
+
+            return global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
+        }
+        catch (ReadLimitExceededException e)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, e.Message)
+                .WithValue("count", e.Count).WithValue(DiagnosticValue.Limit, e.Limit));
+        }
+        catch (BrepDataRefusedException e)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Diagnostic refused = Diagnostic.Error(ExchangeTree.Malformed, e.Message).WithValue("placement", e.Placement);
+            return Result<Shape>.Failure(e.Departure is { } departure ? refused.WithValue("departure", departure) : refused);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<Shape>.Failure(ExchangeTree.BadData(e, "BREP"));
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        if (shape.IsNull)
+        catch (Exception e) when (Diagnostic.IsKernelBug(e))
         {
-            return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed, "The BREP data holds no shape."));
+            // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
+            // (decisions 7005, 5104)
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<Shape>.Failure(ExchangeTree.ReaderFault(e, "BREP"));
         }
-
-        // Kerf (unit 15E17, decision 2452): a shape's placement with a scale, which the kernel's operations don't hold
-        // under, is made part of the geometry where it is the root's own; anywhere below, the data is refused
-        Shape inner = shape.Located(new Placement());
-        if (HasScale(inner))
-        {
-            return Result<Shape>.Failure(Diagnostic.Error(ExchangeTree.Malformed,
-                "The BREP data places a shape inside it with a scale, which Kerf doesn't take: scale its geometry instead."));
-        }
-
-        return shape.Placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(inner, shape.Placement);
     }
 
-    // Whether any shape in the shape is placed with a scale
+    // Whether any shape in the shape is placed with a scale. Its explorers hear the cancellation, as does the loop over
+    // what they find (decision 5103)
     private static bool HasScale(in Shape shape)
     {
-        foreach (ShapeType type in (ReadOnlySpan<ShapeType>)[ShapeType.Vertex, ShapeType.Edge, ShapeType.Face, ShapeType.Solid])
+        int found = 0;
+        foreach (ShapeType type in ScaleTypes)
         {
-            for (var exp = new Explorer(shape, type); exp.More(); exp.Next())
+            for (var exp = new Explorer(shape, type, ShapeType.Shape, hearCancel: true); exp.More(); exp.Next())
             {
+                if ((++found & 0xFFF) == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
                 if (Math.Abs(Math.Abs(exp.Current().Placement.Transformation.ScaleFactor) - 1.0) > 1e-14)
                 {
                     return true;

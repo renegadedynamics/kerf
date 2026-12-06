@@ -79,7 +79,9 @@ public sealed record Kerf.Exchange.ReadLimits : IEquatable<ReadLimits>
   public int MaxNodes { get; init; }
   public long MaxBytes { get; init; }
   public long MaxExpandedShapes { get; init; }
+  public long MaxPlacementItems { get; init; }
   public long MaxTriangles { get; init; }
+  public long MaxWalkSteps { get; init; }
   public static ReadLimits Default { get; }
 public static class Kerf.Exchange.Step
   public static DiagnosticCode EntitySkipped { get; }
