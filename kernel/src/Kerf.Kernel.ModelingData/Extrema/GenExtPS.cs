@@ -508,7 +508,7 @@ internal class GenExtPS
 
             // Kerf (decision 12701): a grid evaluator gives an empty grid where a point can't be evaluated; OCCT returned here
             // with the samples unfilled, so a projection ran over default points without a word. It is an undefined value
-            NCollection_Array2<Point3D> gridPoints = global::Kerf.Engine.Geometry.Bounds.Computation.OtherSurfaceBounds.Evaluated(
+            NCollection_Array2<Point3D> gridPoints = GridEvaluated.Checked(
                 gridEval.EvaluateGrid(_uParams.Array1(), _vParams.Array1()));
 
             for (int noU = 1; noU <= _myusample; noU++)
@@ -841,7 +841,7 @@ internal class GenExtPS
         SurfaceGrid gridEval = new(_s);
 
         // Kerf (decision 12701): an empty grid, where a point can't be evaluated, is an undefined value, not an index past it
-        NCollection_Array2<Point3D> gridPoints = global::Kerf.Engine.Geometry.Bounds.Computation.OtherSurfaceBounds.Evaluated(
+        NCollection_Array2<Point3D> gridPoints = GridEvaluated.Checked(
             gridEval.EvaluateGrid(_uParams.Array1(), _vParams.Array1()));
 
         for (noU = 1; noU <= _myusample; noU++)

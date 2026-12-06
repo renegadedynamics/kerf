@@ -73,7 +73,9 @@ internal sealed class GridEvaluator
         where TGridEval : GeomGridEvalGrid.ICurveEvaluator
     {
         // Use Array1() accessor to pass to GeomGridEval which expects NCollection_Array1
-        NCollection_Array1<Curve3D.ResD1> d1Grid = eval.EvaluateGridD1(theParams.Array1());
+        // Kerf (decision 5053): an empty grid, where a point can't be evaluated (an offset curve whose normal isn't defined), is
+        // an undefined value, not an index past it
+        NCollection_Array1<Curve3D.ResD1> d1Grid = Kerf.Engine.Geometry.Evaluation.Grid.GridEvaluated.Checked(eval.EvaluateGridD1(theParams.Array1()), theParams.Length());
 
         int nbParams = theParams.Length();
 
