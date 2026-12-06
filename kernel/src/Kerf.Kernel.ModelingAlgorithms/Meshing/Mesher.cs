@@ -200,6 +200,7 @@ public static class Mesher
         ShapeMesh? mesh;
         int status;
         ImmutableArray<ExceededFace> exceeded;
+        ImmutableArray<(int Index, Shape Face)> unmeshed;
         ToolParameters parameters = options.ToEngine();
         // A rigid placement of the shape's own is applied last, once, to the as-drawn mesh (decision 4701): so the
         // shape moved or turned meshes as it does where drawn, and a point isn't worked out through two compositions
@@ -209,7 +210,7 @@ public static class Mesher
         try
         {
             mesh = IncrementalMesh.ReadMeshed(drawn, parameters, target => Read(input, drawn, target, options, last), indicator.Start(),
-                                              out status, out exceeded, out int unproven);
+                                              out status, out exceeded, out int unproven, out unmeshed);
             if (mesh is not null)
             {
                 mesh.UnprovenFaces = unproven;
@@ -239,6 +240,7 @@ public static class Mesher
         {
             // The faces the caller knows: the input's, placed
             exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
+            unmeshed = [.. unmeshed.Select(f => (f.Index, f.Face.Moved(own)))];
         }
 
         ImmutableArray<Diagnostic> warnings = exceeded.IsEmpty ? [] : [DeflectionWarning(exceeded, options.Relative, null)];
@@ -255,13 +257,18 @@ public static class Mesher
 
         if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
         {
-            if (mesh.TriangleCount == 0)
+            // A face left without a triangle of any area counts as not meshed, whether or not a step of the mesher said so
+            // (decision 5201): a revolved offset of a cusp meshed to no triangles in silence
+            if (mesh.TriangleCount == 0 || unmeshed.Length >= mesh.Faces.Count)
             {
                 // Not one face meshed: an invalid result, never a success (decision 1742), carrying the edges' polylines
-                return Result<ShapeMesh>.Invalid(mesh, Diagnostic.Error(MeshFailed, "No face could be meshed: the mesh has no triangles."), warnings);
+                var failed = Diagnostic.Error(MeshFailed, mesh.TriangleCount == 0
+                    ? "No face could be meshed: the mesh has no triangles."
+                    : "No face could be meshed: the mesh has no triangle of any area.");
+                return Result<ShapeMesh>.Invalid(mesh, unmeshed.IsEmpty ? failed : failed.WithShapes(unmeshed.Select(f => f.Face)), warnings);
             }
 
-            return Result<ShapeMesh>.Success(mesh, [Diagnostic.Warning(FacesNotMeshed, "Some faces couldn't be meshed: they have no triangles."), .. warnings]);
+            return Result<ShapeMesh>.Success(mesh, [NotMeshedWarning(unmeshed, null), .. warnings]);
         }
 
         return Result<ShapeMesh>.Success(mesh, warnings);
@@ -324,6 +331,30 @@ public static class Mesher
             // Whether the mesh is off or only may be, as the words say, for a caller that can't read them: 1 where a point
             // is proven past its deflection, 0 where only the bound couldn't confirm the mesh within it
             .WithValue("proven", past ? 1 : 0);
+    }
+
+    /// <summary>
+    /// The warning (<see cref="FacesNotMeshed"/>) for faces left without a triangle of any area, naming them (their places
+    /// among the shape's faces, and <c>Shapes</c>), of the part named <paramref name="part"/> if given, which a file then
+    /// lacks (decision 5201).
+    /// </summary>
+    internal static Diagnostic NotMeshedWarning(ImmutableArray<(int Index, Shape Face)> faces, string? part)
+    {
+        string of = part is null ? "" : $" of {part}";
+        string lacks = part is null ? "" : faces.Length == 1 ? ", so the file lacks it" : ", so the file lacks them";
+        if (faces.IsEmpty)
+        {
+            // Failed by a step of the mesher that names no face
+            return Diagnostic.Warning(FacesNotMeshed, $"Some faces{of} couldn't be meshed: they have no triangles{lacks}.");
+        }
+
+        const int listed = 10;
+        string indices = string.Join(", ", faces.Take(listed).Select(f => f.Index.ToString(CultureInfo.InvariantCulture)))
+                         + (faces.Length > listed ? $" and {faces.Length - listed} more" : "");
+        string message = faces.Length == 1
+            ? $"Face {indices}{of} couldn't be meshed: it has no triangle of any area{lacks}."
+            : string.Create(CultureInfo.InvariantCulture, $"{faces.Length} faces{of} (faces {indices}) couldn't be meshed: they have no triangle of any area{lacks}.");
+        return Diagnostic.Warning(FacesNotMeshed, message).WithShapes(faces.Select(f => f.Face));
     }
 
     /// <summary>

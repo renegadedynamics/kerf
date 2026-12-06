@@ -8,7 +8,9 @@ using Kerf.Engine.Foundation;
 using Kerf.Engine.Meshing.Model;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
 using Kerf.Topology;
 
 namespace Kerf.Engine.Meshing;
@@ -64,6 +66,9 @@ internal class IncrementalMesh : DiscretRoot
     // face not measured), for a reader that may only trust a proven mesh
     private int _unproven;
     private Shape _target;
+    // Kerf (decision 5201): the faces left without a triangle of any area, by their places in MeshExtraction.Faces of the
+    // shape meshed, whether or not a step of the mesher marked them failed
+    private List<int>? _unmeshed;
 
     /// <summary>An algorithm without a shape.</summary>
     public IncrementalMesh()
@@ -149,7 +154,8 @@ internal class IncrementalMesh : DiscretRoot
     /// <param name="parameters">The meshing parameters.</param>
     /// <param name="read">What to read of the meshes, given the shape they are on.</param>
     /// <param name="range">The progress range.</param>
-    /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing.</param>
+    /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing, with
+    /// <see cref="StatusModel.Failure"/> where a face was left without a triangle of any area (decision 5201).</param>
     /// <returns>What <paramref name="read"/> returned, or default if the meshing was stopped.</returns>
     /// <exception cref="NumericErrorException">The deflection or the angle is too small.</exception>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
@@ -164,20 +170,24 @@ internal class IncrementalMesh : DiscretRoot
     /// <param name="parameters">The meshing parameters.</param>
     /// <param name="read">What to read of the meshes, given the shape they are on.</param>
     /// <param name="range">The progress range.</param>
-    /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing.</param>
+    /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing, with
+    /// <see cref="StatusModel.Failure"/> where a face was left without a triangle of any area (decision 5201).</param>
     /// <param name="exceeded">Those faces, as <paramref name="shape"/>'s, in the order of <see cref="MeshExtraction.Faces"/>.</param>
     /// <returns>What <paramref name="read"/> returned, or default if the meshing was stopped.</returns>
     /// <exception cref="NumericErrorException">The deflection or the angle is too small.</exception>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
                                      out int status, out ImmutableArray<ExceededFace> exceeded)
-        => ReadMeshed(shape, parameters, read, range, out status, out exceeded, out _);
+        => ReadMeshed(shape, parameters, read, range, out status, out exceeded, out _, out _);
 
     /// <summary>
     /// <see cref="ReadMeshed{T}(in Shape, in ToolParameters, Func{Shape, T}, ProgressRange, out int, out ImmutableArray{ExceededFace})"/>,
-    /// with how many faces' bounds on their distance from the surface weren't proven (Kerf, decision 11307).
+    /// with how many faces' bounds on their distance from the surface weren't proven (Kerf, decision 11307), and the faces
+    /// left without a triangle of any area (<paramref name="unmeshed"/>, decision 5201): each by its place in
+    /// <see cref="MeshExtraction.Faces"/> of <paramref name="shape"/>, and as <paramref name="shape"/>'s.
     /// </summary>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
-                                     out int status, out ImmutableArray<ExceededFace> exceeded, out int unproven)
+                                     out int status, out ImmutableArray<ExceededFace> exceeded, out int unproven,
+                                     out ImmutableArray<(int Index, Shape Face)> unmeshed)
     {
         KernelArgumentNullException.ThrowIfNull(read);
         IncrementalMesh algo = new();
@@ -187,9 +197,10 @@ internal class IncrementalMesh : DiscretRoot
         Shape target = WorkingOverlay.WithUnfrozenCopied(shape, out Dictionary<TShape, TShape>? copies);
         using WorkingOverlay overlay = WorkingOverlay.Begin(target);
         algo.Perform(new MeshContext(algo._parameters.MeshAlgo), target, overlay, copies, range, finish: false);
-        status = algo._status;
+        status = algo.ReaderStatus;
         exceeded = algo.ExceededFaces(shape, target);
         unproven = algo._unproven;
+        unmeshed = algo.UnmeshedFaces(shape, target);
         return algo.IsDone ? read(target) : default;
     }
 
@@ -203,9 +214,12 @@ internal class IncrementalMesh : DiscretRoot
     /// <param name="history">The history from the input's sub-shapes to the result's.</param>
     /// <param name="exceeded">Those faces, as <paramref name="shape"/>'s, in the order of <see cref="MeshExtraction.Faces"/>.</param>
     /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing: <see cref="StatusModel.Failure"/>
-    /// where a face couldn't be meshed.</param>
+    /// where a face couldn't be meshed, a step of the mesher said so or not: a face left without a triangle of any area
+    /// (decision 5201).</param>
+    /// <param name="unmeshed">Those faces, each by its place in <see cref="MeshExtraction.Faces"/> of
+    /// <paramref name="shape"/>, and as <paramref name="shape"/>'s.</param>
     internal static Shape Meshed(in Shape shape, in ToolParameters parameters, out History history, out ImmutableArray<ExceededFace> exceeded,
-                                 out int status)
+                                 out int status, out ImmutableArray<(int Index, Shape Face)> unmeshed)
     {
         IncrementalMesh algo = new();
         algo._parameters = parameters;
@@ -214,9 +228,87 @@ internal class IncrementalMesh : DiscretRoot
         algo.Perform();
         history = algo.History();
         exceeded = algo.ExceededFaces(shape, algo._target);
-        status = algo._status;
+        status = algo.ReaderStatus;
+        unmeshed = algo.UnmeshedFaces(shape, algo._target);
         return algo.Shape();
     }
+
+    // Kerf (decision 5201): the status Kerf's readers take, OCCT's with Failure where a face was left without a triangle of
+    // any area, though no step of the mesher said so (a revolved offset of a cusp, whose face's grid gives no triangle).
+    // GetStatusFlags stays OCCT's, as the port's comparisons with native OCCT read it
+    private int ReaderStatus => _unmeshed is null ? _status : _status | (int)StatusModel.Failure;
+
+    // The faces left without a triangle of any area, from the shape meshed to the input's, by their places in
+    // MeshExtraction.Faces (the same in both, as the target is the input or a copy of it with the same structure)
+    private ImmutableArray<(int Index, Shape Face)> UnmeshedFaces(in Shape input, in Shape target)
+    {
+        if (_unmeshed is null)
+        {
+            return [];
+        }
+
+        List<Shape> inputFaces = ReferenceEquals(input.TShape(), target.TShape()) ? MeshExtraction.Faces(target) : MeshExtraction.Faces(input);
+        return [.. _unmeshed.Where(i => i < inputFaces.Count).Select(i => (i, inputFaces[i]))];
+    }
+
+    // Kerf (decision 5201): the faces of the shape meshed, as MeshExtraction.Faces lists them, that hold no triangle of any
+    // area: a face a step of the mesher marked failed, and one it left without triangles, or with triangles all of no
+    // area, without a word (a step that found nothing to mesh, or an error the mesher swallows, as OCCT's does). A face
+    // without a surface isn't meshed, and is one only if it holds no triangles of its own either
+    private void FindUnmeshed(ModelModel? model, in Shape target)
+    {
+        _unmeshed = null;
+        HashSet<object>? failed = null;
+        if (model is not null)
+        {
+            for (int faceIt = 0; faceIt < model.FacesNb(); ++faceIt)
+            {
+                FaceModel dFace = model.GetFace(faceIt);
+                if (dFace.IsSet(StatusModel.Failure))
+                {
+                    (failed ??= new(ReferenceEqualityComparer.Instance)).Add(dFace.GetFace().TShape()!);
+                }
+            }
+        }
+
+        List<Shape> faces = MeshExtraction.Faces(target);
+        for (int i = 0; i < faces.Count; i++)
+        {
+            Face face = ShapeCasts.Face(faces[i]);
+            if (failed?.Contains(face.TShape()!) == true || !HasArea(Tool.Triangulation(face, out _)))
+            {
+                (_unmeshed ??= []).Add(i);
+            }
+        }
+    }
+
+    // Whether a triangulation holds a triangle of any area: one whose sides' cross product isn't negligible against its
+    // longest side squared (decision 5201), so a triangle of three coincident or collinear nodes has none
+    internal static bool HasArea(Triangulation? triangulation)
+    {
+        if (triangulation is null)
+        {
+            return false;
+        }
+
+        for (int i = 1; i <= triangulation.TriangleCount; ++i)
+        {
+            triangulation.Triangle(i).Get(out int n1, out int n2, out int n3);
+            Point3D a = triangulation.Node(n1);
+            Vector3D ab = triangulation.Node(n2) - a, ac = triangulation.Node(n3) - a, bc = ac - ab;
+            double longest = Math.Max(ab.SquareMagnitude, Math.Max(ac.SquareMagnitude, bc.SquareMagnitude));
+            if (ab.Crossed(ac).Magnitude > DegenerateRatio * longest)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A triangle's twice-area under this share of its longest side squared has no area: its height is under a millionth
+    // of a millionth of that side, below any tolerance a model is drawn to (decision 5201)
+    internal const double DegenerateRatio = 1e-12;
 
     // The faces the guards marked, from the shape meshed (the input, or a copy of it with the same structure) to the
     // input's, in the order of MeshExtraction.Faces: each place a marked face's TShape takes in the shape
@@ -291,6 +383,9 @@ internal class IncrementalMesh : DiscretRoot
             }
         }
 
+        // Kerf: read while the meshes are still on the faces, before the overlay is finished (decision 5201)
+        FindUnmeshed(model, target);
+
         // Kerf: publish the meshed shape, sharing what meshing left unchanged (unit 10H6)
         if (overlay is not null && finish)
         {
@@ -317,7 +412,7 @@ internal class IncrementalMesh : DiscretRoot
     /// </summary>
     public static Shape Meshed(in Shape shape, in ToolParameters parameters,
                                       out History history)
-        => Meshed(shape, parameters, out history, out _, out _);
+        => Meshed(shape, parameters, out history, out _, out _, out _);
 
     // accessing to parameters
 
