@@ -120,9 +120,10 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         // Unit 7Y: bug5805_3 and _4 pass (decision 1101): OK 416, FAILED 1. Unit 7Q2's view commands: 2 more, SKIPPED
         // (data not public). With 7N3's fillet commands (blend): 1,713 newly runnable, OK 425, FAILED 7 (six draft/angle
         // cases drafting a reconstructed fillet, attributed in DrawFilletCorpusTests.KnownFailures). With unit 8W's exec:
-        // 1,714 (bugs/modalg_2/bug22864_1, SKIPPED: data not public)
+        // 1,714 (bugs/modalg_2/bug22864_1, SKIPPED: data not public). With the straight mitre (decision 5001): OK 422, nine
+        // of the cases its mitres move were OK by OCCT's figures (the other eight were OCCT's TODOs), attributed in KnownFailures
         Assert.Equal(1714, aNew.Count);
-        Assert.Equal(431, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
+        Assert.Equal(422, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
         Assert.All(aRuns, Check);
     }
 
@@ -131,5 +132,25 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
     {
         // the progress indicator's output (XProgress), which Draw-lite's commands don't make (decision 954)
         ["bugs/modalg_7/bug32330"] = "progress",
+        // Mitred offsets of curved faces are the straight mitre (decision 5001; the owner's decision 9 of 5 December 2026):
+        // these cases' figures are OCCT's, which carried each face on round its own curve, or OCCT's broken results; Draw-lite
+        // runs the engine unchecked, where the public API checks and refuses what isn't right
+        ["offset/faces_type_i/L5"] = "straight mitre (decision 5001, the owner's decision 9): OCCT's figure carries the face on round its own curve: 347.429051, worked out independently, for OCCT's 352.331",
+        ["offset/faces_type_i/L3"] = "straight mitre (decision 5001, the owner's decision 9): OCCT's figure carries the face on round its own curve: 330.761 for OCCT's 340.505 (the same prism as L5, two sides open; not worked out independently)",
+        ["offset/faces_type_i/F6"] = "straight mitre (decision 5001, the owner's decision 9): OCCT's figure carries the face on round its own curve: 911.719 for OCCT's 925.617 (a pipe of a circle along a Bezier, an end open; not worked out independently)",
+        ["offset/faces_type_i/K2"] = "straight mitre (decision 5001): a horn torus' sector, sides open, 2027.71 for OCCT's 838.074; not worked out independently",
+        ["offset/faces_type_i/D4"] = "straight mitre (decision 5001): a horn torus' sector, a side open, 2339.6 for OCCT's TODO of 0; not worked out independently",
+        ["offset/faces_type_i/J7"] = "straight mitre (decision 5001): a cone's sector, its sides open, 1566.87 and faulty faces for OCCT's TODO of 0",
+        ["offset/faces_type_i/C1"] = "straight mitre (decision 5001): a sphere's sector, a side open: not built (OCCT built a faulty shape, its TODO)",
+        ["offset/faces_type_i/F1"] = "straight mitre (decision 5001): a revolved profile's quarter eroded, sides open: not built",
+        ["offset/faces_type_i/F5"] = "straight mitre (decision 5001): a revolved profile's three quarters eroded, sides open: not built",
+        ["offset/shape_type_i/A5"] = "straight mitre (decision 5001): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
+        ["offset/shape_type_i/A7"] = "straight mitre (decision 5001): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
+        ["offset/shape_type_i/A9"] = "straight mitre (decision 5001): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
+        ["offset/shape_type_i/B2"] = "straight mitre (decision 5001): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
+        ["offset/shape_type_i/B6"] = "straight mitre (decision 5001): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
+        ["offset/shape_type_i/B8"] = "straight mitre (decision 5001): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
+        ["offset/shape_type_i/C7"] = "straight mitre (decision 5001): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
+        ["offset/shape_type_i/D4"] = "straight mitre (decision 5003): a sphere carried on towards its axis; the public API refuses it (offset.mitre-not-straight), where it built OCCT's curved mitre: straight 16962.7932, OCCT 16962.8",
     };
 }
