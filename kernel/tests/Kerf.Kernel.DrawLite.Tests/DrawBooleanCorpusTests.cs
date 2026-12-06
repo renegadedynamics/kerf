@@ -128,7 +128,9 @@ public class DrawBooleanCorpusTests(ITestOutputHelper output) : ICorpusTest
         // and unit 7W's attributed failures among the cases using the Boolean commands (bugs/modalg_7/bug21264: progress)
         Assert.DoesNotContain(aRuns, r => !DrawCheapGapsCorpusTests.CheckExact(r) && r.Status.StartsWith("FAILED", StringComparison.Ordinal)
                                           && !KnownFailures.Contains(r.Case.Id) && !DrawCheapGapsCorpusTests.KnownFailures.ContainsKey(r.Case.Id)
-                                          && !DrawFilletCorpusTests.KnownFailures.ContainsKey(r.Case.Id));
+                                          && !DrawFilletCorpusTests.KnownFailures.ContainsKey(r.Case.Id)
+                                          // offset/faces_type_i/J7, with mitred joins (decision 5301)
+                                          && !DrawOffsetDraftCorpusTests.KnownFailures.ContainsKey(r.Case.Id));
     }
 
     /// <summary>The corpus cases that fail for an attributed reason (see docs/occt-issues.md, unit 6L).</summary>
