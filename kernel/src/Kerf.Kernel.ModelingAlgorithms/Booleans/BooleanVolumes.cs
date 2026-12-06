@@ -2076,7 +2076,7 @@ public static class BooleanVolumes
         return false;
     }
 
-    private static double LargestTolerance(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape? result)
+    internal static double LargestTolerance(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape? result)
     {
         var analysis = new ShapeToleranceAnalysis();
         double largest = result is { } made ? analysis.Tolerance(made, 1) : 0;

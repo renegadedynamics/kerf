@@ -9,8 +9,9 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Booleans of a solid and its copy moved a little (decision 5602; OCCT #1766): right, or refused, never an empty cut or a
-/// common of the whole first solid passed as a success. Exact figures: two spheres of radius r, d apart, differ by
+/// Booleans of a solid and its copy moved a little (decisions 5602 and 5901; OCCT #1766): right, or refused, never an empty
+/// cut or a common of the whole first solid passed as a success; spheres crossing near their poles right, made with the spheres
+/// turned. Exact figures: two spheres of radius r, d apart, differ by
 /// π r² d − π d³ / 12; a box moved along its diagonal keeps a cube of its side less the move along each axis; tori moved
 /// along their axis keep, by Pappus, their circle's lens with its copy times 2π R.
 /// </summary>
@@ -20,53 +21,201 @@ public class NearCoincidentBooleanTests
 
     private static double SphereCut(double r, double d) => Math.PI * r * r * d - Math.PI * d * d * d / 12;
 
-    private static double Lens(double r, double d) => 2 * r * r * Math.Acos(d / (2 * r)) - d / 2 * Math.Sqrt(4 * r * r - d * d);
+    private static double Lens(double r, double d) => 2 * r > d ? 2 * r * r * Math.Acos(d / (2 * r)) - d / 2 * Math.Sqrt(4 * r * r - d * d) : 0;
 
     private static double Volume(Result<Built<Shape>> made) => made.Value.Shape.Children.Any() ? made.Value.Shape.IntegrateVolume() : 0;
 
-    // Spheres of radius 100 moved along x: the circle where they cross passes within d / 2 of both spheres' poles, which
-    // OCCT can't split by, and the cut came back empty, the common the whole first sphere, the fuse short by 0.14 at 1e-3
-    [Theory]
-    [InlineData(1e-3)]
-    [InlineData(1e-4)]
-    [InlineData(1e-5)]
-    public void Spheres_moved_past_their_poles_are_cut_loudly_and_their_common_and_fuse_kept_to_their_tolerance(double d)
+    private static double LargestEdgeTolerance(Shape shape) => shape.Explore<Edge>().Max(static e => e.Tolerance);
+
+    // Gauss-Legendre, five points on each of 4000 panels
+    private static double Integrate(Func<double, double> f, double from, double to)
     {
-        Shape a = Sphere(100, new Vector3D(0, 0, 0)), b = Sphere(100, new Vector3D(d, 0, 0));
-        double cut = SphereCut(100, d), whole = 4.0 / 3 * Math.PI * 1e6;
-
-        Result<Built<Shape>> cutMade = BooleanOperations.Cut([a], [b]);
-        Assert.True(cutMade.IsFailure);
-        Assert.Equal(DiagnosticCode.InvalidResult, cutMade.Error!.Code);
-        Assert.Contains("it's empty", cutMade.Error.Message, StringComparison.Ordinal);
-
-        // Made the other way round, the common is the lens: the section's edges, grown to d / 2 over the poles, leave its
-        // volume 4.5e-3 of the crescent off, within that tolerance; no point of a 90 by 90 grid through the crescent is
-        // on the wrong side
-        Result<Built<Shape>> common = BooleanOperations.Common([a], [b]);
-        Assert.True(common.IsSuccess, common.Error?.Message);
-        Assert.Equal(whole - cut, Volume(common), 0.01 * cut);
-        Result<Built<Shape>> fuse = BooleanOperations.Fuse([a], [b]);
-        Assert.True(fuse.IsSuccess, fuse.Error?.Message);
-        Assert.Equal(whole + cut, Volume(fuse), 0.01 * cut);
-        // Each says its section circles' tolerance grew from the inputs' 1e-7 (decision 5605): to d / 2 at 1e-3 and 1e-4,
-        // 5000 and 500 times; at 1e-5, 50 times, it isn't said
-        if (d >= 1e-4)
+        double[] x = [-0.9061798459386640, -0.5384693101056831, 0, 0.5384693101056831, 0.9061798459386640];
+        double[] w = [0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891];
+        const int panels = 4000;
+        double h = (to - from) / panels, sum = 0;
+        for (int i = 0; i < panels; i++)
         {
-            Assert.Contains(common.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown && !w.IsError);
-            Assert.Contains(fuse.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown && !w.IsError);
+            double middle = from + (i + 0.5) * h;
+            for (int k = 0; k < 5; k++)
+            {
+                sum += w[k] * f(middle + x[k] * h / 2);
+            }
+        }
+        return sum * h / 2;
+    }
+
+    // Spheres moved along x or y: the circle where they cross passes within d / 2 of both spheres' poles, which lie on the other
+    // sphere within its tolerance; along y, each sphere's seam lies on the other too. OCCT grew the section to d / 2 over the
+    // poles and split the faces along their meridians: the cut came back empty, then refused, the common and fuse right only to
+    // that tolerance (5000 times the inputs'), and along y every Boolean refused or a common of the whole sphere. Made with the
+    // spheres turned, their poles along the move, each is right to the crescent's closed form with the inputs' tolerance
+    // (decision 5901). Along z the poles lie on the line of the move already, and nothing is turned
+    [Theory]
+    [InlineData(1.0, 1e-3, 'x')]
+    [InlineData(1.0, 1e-4, 'x')]
+    [InlineData(1.0, 1e-5, 'x')]
+    [InlineData(100.0, 1e-3, 'x')]
+    [InlineData(100.0, 1e-4, 'x')]
+    [InlineData(100.0, 1e-5, 'x')]
+    [InlineData(1.0, 1e-3, 'y')]
+    [InlineData(1.0, 1e-4, 'y')]
+    [InlineData(1.0, 1e-5, 'y')]
+    [InlineData(100.0, 1e-3, 'y')]
+    [InlineData(100.0, 1e-4, 'y')]
+    [InlineData(100.0, 1e-5, 'y')]
+    [InlineData(1.0, 1e-3, 'z')]
+    [InlineData(100.0, 1e-3, 'z')]
+    [InlineData(100.0, 1e-5, 'z')]
+    public void Spheres_moved_past_their_poles_are_right(double r, double d, char along)
+    {
+        Vector3D move = along switch { 'x' => new Vector3D(d, 0, 0), 'y' => new Vector3D(0, d, 0), _ => new Vector3D(0, 0, d) };
+        Shape a = Sphere(r, new Vector3D(0, 0, 0)), b = Sphere(r, move);
+        double cut = SphereCut(r, d), whole = 4.0 / 3 * Math.PI * r * r * r;
+        foreach ((Result<Built<Shape>> made, double exact) in new[] { (BooleanOperations.Cut([a], [b]), cut), (BooleanOperations.Common([a], [b]), whole - cut),
+                                                                       (BooleanOperations.Fuse([a], [b]), whole + cut) })
+        {
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(exact, Volume(made), 1e-5 * cut);
+            Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown);
+            Assert.True(LargestEdgeTolerance(made.Value.Shape) < 1e-6, $"edges' tolerance {LargestEdgeTolerance(made.Value.Shape)}");
+            // Turned where OCCT's own was wrong: not along z, nor the small spheres 1e-3 apart along x, whose poles lie 5e-7 from
+            // the other, outside its tolerance
+            Assert.Equal(along != 'z' && !(r == 1 && d == 1e-3 && along == 'x'), made.Diagnostics.Any(w => w.Code == BooleanOperations.BuiltWithSpheresTurned));
         }
     }
 
-    // Of radius 1, 1e-4 apart, the check's refusal makes it again with its crossings held apart, which is right
-    [Fact]
-    public void Small_spheres_moved_past_their_poles_are_made_right_again()
+    // The same pairs turned and moved together, 0.7 about (1, 2, 3) through (1, -2, 3): the poles keep their place against the
+    // crossing, and the spheres are turned alike, to one axis
+    [Theory]
+    [InlineData(1.0, 1e-3)]
+    [InlineData(1.0, 1e-4)]
+    [InlineData(1.0, 1e-5)]
+    [InlineData(100.0, 1e-3)]
+    [InlineData(100.0, 1e-4)]
+    [InlineData(100.0, 1e-5)]
+    public void Spheres_moved_past_their_poles_and_posed_are_right(double r, double d)
     {
-        Shape a = Sphere(1, new Vector3D(0, 0, 0)), b = Sphere(1, new Vector3D(1e-4, 0, 0));
-        double cut = SphereCut(1, 1e-4), whole = 4.0 / 3 * Math.PI;
-        Assert.Equal(cut, Volume(BooleanOperations.Cut([a], [b])), 1e-3 * cut);
-        Assert.Equal(whole - cut, Volume(BooleanOperations.Common([a], [b])), 1e-3 * cut);
-        Assert.Equal(whole + cut, Volume(BooleanOperations.Fuse([a], [b])), 1e-3 * cut);
+        Transform3D pose = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 3), new Direction3D(1, 2, 3)), 0.7);
+        Shape a = Sphere(r, new Vector3D(0, 0, 0)).Transformed(pose).Value.Shape, b = Sphere(r, new Vector3D(d, 0, 0)).Transformed(pose).Value.Shape;
+        double cut = SphereCut(r, d), whole = 4.0 / 3 * Math.PI * r * r * r;
+        Assert.Equal(cut, Volume(BooleanOperations.Cut([a], [b])), 1e-5 * cut);
+        Assert.Equal(whole - cut, Volume(BooleanOperations.Common([a], [b])), 1e-5 * cut);
+        Assert.Equal(whole + cut, Volume(BooleanOperations.Fuse([a], [b])), 1e-5 * cut);
+    }
+
+    // A sphere cut by the plane z = r / 2, its face keeping its south pole and part of its seam, and its copy moved along x: the
+    // face, bounded by the plane's circle, is remade on its sphere turned, and the Boolean is right by Cavalieri: each slice is
+    // two discs of the sphere's radius there, d apart
+    [Theory]
+    [InlineData(1.0, 1e-4)]
+    [InlineData(1.0, 1e-5)]
+    [InlineData(100.0, 1e-3)]
+    [InlineData(100.0, 1e-4)]
+    [InlineData(100.0, 1e-5)]
+    public void A_cut_sphere_moved_past_its_pole_is_right(double r, double d)
+    {
+        Shape slab = Solid.Box(new Point3D(-2 * r, -2 * r, r / 2), new Point3D(2 * r, 2 * r, 2 * r)).Value.Shape;
+        Shape a = BooleanOperations.Cut([Sphere(r, new Vector3D(0, 0, 0))], [slab]).Value.Shape;
+        Shape b = a.Transformed(Transform3D.Translation(new Vector3D(d, 0, 0))).Value.Shape;
+        double whole = Integrate(z => Math.PI * (r * r - z * z), -r, r / 2);
+        double common = Integrate(z => Lens(Math.Sqrt(r * r - z * z), d), -r, r / 2);
+        double less = whole - common;
+        foreach ((Result<Built<Shape>> made, double exact) in new[] { (BooleanOperations.Cut([a], [b]), less), (BooleanOperations.Common([a], [b]), common),
+                                                                       (BooleanOperations.Fuse([a], [b]), whole + less) })
+        {
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            // To a ten-thousandth of what they differ by, or, for the common and fuse of the large ones, 2e-11 of their volume, the
+            // precision their volume is integrated to
+            Assert.Equal(exact, Volume(made), Math.Max(1e-4 * less, 1e-10 * whole));
+            Assert.Contains(made.Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned);
+            Assert.True(LargestEdgeTolerance(made.Value.Shape) < 1e-6);
+        }
+    }
+
+    // The turned spheres' faces stand for the faces given: a face of the first sphere is modified into the result's faces
+    [Fact]
+    public void A_Boolean_made_with_its_spheres_turned_keeps_its_history()
+    {
+        Shape a = Sphere(100, new Vector3D(0, 0, 0)), b = Sphere(100, new Vector3D(1e-3, 0, 0));
+        Result<Built<Shape>> cut = BooleanOperations.Cut([a], [b]);
+        Assert.Contains(cut.Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned);
+        Shape face = a.Explore<Face>().First();
+        IReadOnlyList<Shape> images = cut.Value.History.Modified(face);
+        Assert.NotEmpty(images);
+        Assert.All(images, image => Assert.Contains(cut.Value.Shape.Explore<Face>(), f => ((Shape)f).IsSame(image)));
+        Assert.False(cut.Value.History.IsRemoved(face));
+    }
+
+    // Spheres whose poles lie away from the other input, or which only touch it, are made as given: a block cut by a ball at its
+    // corner, a ball fused on a block's face at its pole, a ball cut by a slab through its middle
+    [Fact]
+    public void Spheres_whose_poles_lie_off_the_other_input_are_made_as_given()
+    {
+        Shape block = Solid.Box(40, 40, 20).Value.Shape;
+        foreach (Result<Built<Shape>> made in new[]
+        {
+            BooleanOperations.Cut([block], [Sphere(8, new Vector3D(40, 40, 20))]),
+            BooleanOperations.Fuse([block], [Sphere(5, new Vector3D(20, 20, 25))]),
+            BooleanOperations.Cut([Sphere(10, new Vector3D(0, 0, 0))], [Solid.Box(new Point3D(-20, -20, -1), new Point3D(20, 20, 1)).Value.Shape]),
+        })
+        {
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned);
+        }
+    }
+
+    // Cones of radius 10 at 20 high, apex at the origin: the second moved sideways, their crossing passing within d of both
+    // apexes; apex to apex, the second upside down with its apex d above the first's (the common is a double cone); and one apex
+    // d into a block's top face. An apex is a point of the surface, not of its parameters, and these are right as OCCT makes them
+    [Theory]
+    [InlineData(1e-2)]
+    [InlineData(1e-3)]
+    [InlineData(1e-4)]
+    public void Cones_near_their_apexes_are_right(double d)
+    {
+        Shape a = Solid.Cone(0, 10, 20).Value.Shape;
+        double whole = Math.PI * 100 * 20 / 3;
+        Shape side = Solid.Cone(0, 10, 20, new Frame3D(new Point3D(d, 0, 0), Direction3D.UnitZ)).Value.Shape;
+        double common = Integrate(z => Lens(0.5 * z, d), 0, 20);
+        Assert.Equal(whole - common, Volume(BooleanOperations.Cut([a], [side])), 1e-4 * (whole - common));
+        Assert.Equal(common, Volume(BooleanOperations.Common([a], [side])), 1e-4 * (whole - common));
+        Assert.Equal(2 * whole - common, Volume(BooleanOperations.Fuse([a], [side])), 1e-4 * (whole - common));
+
+        Shape over = Solid.Cone(0, 10, 20, new Frame3D(new Point3D(0, 0, d), new Direction3D(0, 0, -1))).Value.Shape;
+        double both = Math.PI * d * d * d / 48;
+        Assert.Equal(both, Volume(BooleanOperations.Common([a], [over])), 1e-6 * both);
+        Assert.Equal(2 * whole - both, Volume(BooleanOperations.Fuse([a], [over])), 1e-9 * whole);
+
+        Shape block = Solid.Box(new Point3D(-20, -20, -10), new Point3D(20, 20, 0)).Value.Shape;
+        Shape dipped = Solid.Cone(0, 10, 20, new Frame3D(new Point3D(0, 0, -d), Direction3D.UnitZ)).Value.Shape;
+        double tip = Math.PI * d * d * d / 12;
+        Assert.Equal(tip, Volume(BooleanOperations.Common([dipped], [block])), 1e-6 * tip);
+        Assert.Equal(whole - tip, Volume(BooleanOperations.Cut([dipped], [block])), 1e-9 * whole);
+    }
+
+    // Tori whose minor radius nearly reaches their axis, R 20 and r 19.99, the hole 0.01 across, moved along their axis: right as
+    // OCCT makes them, by Pappus, and the same turned and moved together. (A torus has seams but no poles, and isn't turned)
+    [Theory]
+    [InlineData(1e-2)]
+    [InlineData(1e-4)]
+    [InlineData(1e-5)]
+    public void Tori_nearly_closed_on_their_axis_are_right(double d)
+    {
+        Transform3D pose = Transform3D.Rotation(new Axis3D(new Point3D(1, -2, 3), new Direction3D(1, 2, 3)), 0.7);
+        foreach (Transform3D? at in new Transform3D?[] { null, pose })
+        {
+            Shape a = Solid.Torus(20, 19.99).Value.Shape;
+            Shape b = Solid.Torus(20, 19.99, new Frame3D(new Point3D(0, 0, d), Direction3D.UnitZ)).Value.Shape;
+            if (at is { } t)
+            {
+                (a, b) = (a.Transformed(t).Value.Shape, b.Transformed(t).Value.Shape);
+            }
+            double common = 2 * Math.PI * 20 * Lens(19.99, d), whole = 2 * Math.PI * 20 * Math.PI * 19.99 * 19.99;
+            Assert.Equal(whole - common, Volume(BooleanOperations.Cut([a], [b])), 1e-4 * (whole - common));
+            Assert.Equal(common, Volume(BooleanOperations.Common([a], [b])), 1e-4 * (whole - common));
+            Assert.Equal(2 * whole - common, Volume(BooleanOperations.Fuse([a], [b])), 1e-4 * (whole - common));
+        }
     }
 
     // Moved along their diagonal, the circle keeps clear of the poles, and every Boolean is right down to 1e-6

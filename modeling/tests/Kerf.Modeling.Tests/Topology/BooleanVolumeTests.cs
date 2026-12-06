@@ -156,26 +156,36 @@ public class BooleanVolumeTests
         Assert.Equal(75, a.Cut(b).Area, 6);
     }
 
-    // OCCT #1766 (kernel decision 5602): spheres of radius 100, 1e-3 apart along x. The subtraction succeeded empty, where
-    // 31.416 should be left, and the common was the whole first sphere, with nothing said. The subtraction now fails, saying
-    // why; the common, made again the other way round, is the lens, to the result's tolerance
-    [Fact]
-    public void Near_coincident_spheres_subtract_loudly_and_keep_their_common()
+    // OCCT #1766 (kernel decisions 5602 and 5901): spheres of radius 100, 1e-3, 1e-4 and 1e-5 apart along x, whose crossing
+    // passes within 5e-4 of both poles. The subtraction succeeded empty, where 31.416 should be left, and then failed loudly; the
+    // common was right only to a tolerance grown 5000 times. Each is now made with the spheres turned, their poles away from the
+    // crossing, right to the crescent's closed form, with the inputs' tolerance
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-4)]
+    [InlineData(1e-5)]
+    public void Near_coincident_spheres_subtract_and_keep_their_common_right(double d)
     {
         var a = new Part(new Sphere(100));
-        var b = new Part(new Pos(1e-3, 0, 0) * new Sphere(100));
-        double cut = Math.PI * 1e4 * 1e-3 - Math.PI * 1e-9 / 12, whole = 4.0 / 3 * Math.PI * 1e6;
+        var b = new Part(new Pos(d, 0, 0) * new Sphere(100));
+        double cut = Math.PI * 1e4 * d - Math.PI * d * d * d / 12, whole = 4.0 / 3 * Math.PI * 1e6;
 
         Result<Part> subtracted = a.Subtract(b);
-        Assert.True(subtracted.IsFailure);
-        Assert.Equal(DiagnosticCode.InvalidResult, subtracted.Error!.Code);
-        Assert.Contains("it's empty", subtracted.Error.Message, StringComparison.Ordinal);
+        Assert.True(subtracted.IsSuccess, subtracted.Error?.Message);
+        Assert.Equal(cut, subtracted.Value.Volume, 1e-5 * cut);
+        Assert.Contains(subtracted.Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned && !w.IsError);
 
         Result<Part> common = a.Common(b);
         Assert.True(common.IsSuccess, common.Error?.Message);
-        Assert.Equal(whole - cut, common.Value.Volume, 0.01 * cut);
-        // and says its tolerance grew far past its inputs' (kernel decision 5605)
-        Assert.Contains(common.Diagnostics, d => d.Code == BooleanOperations.ToleranceGrown && !d.IsError);
-        Assert.DoesNotContain(a.Subtract(new Part(new Pos(50, 0, 0) * new Sphere(10))).Diagnostics, d => d.Code == BooleanOperations.ToleranceGrown);
+        Assert.Equal(whole - cut, common.Value.Volume, 1e-5 * cut);
+        Result<Part> added = a.Add(b);
+        Assert.True(added.IsSuccess, added.Error?.Message);
+        Assert.Equal(whole + cut, added.Value.Volume, 1e-5 * cut);
+        // Their tolerance no longer grows 5000 times, and nothing says it did (kernel decision 5605)
+        foreach (Result<Part> made in new[] { subtracted, common, added })
+        {
+            Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown);
+        }
+        Assert.DoesNotContain(a.Subtract(new Part(new Pos(50, 0, 0) * new Sphere(10))).Diagnostics, w => w.Code == BooleanOperations.BuiltWithSpheresTurned);
     }
 }
