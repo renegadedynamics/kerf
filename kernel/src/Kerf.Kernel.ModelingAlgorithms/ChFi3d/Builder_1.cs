@@ -899,11 +899,12 @@ internal partial class FilletBuilderBase
     //=================================================================================================
 
     /// <summary>
-    /// Whether the edge has nothing to round, so that its being in no contour is right (Kerf's, decision 5802): it's
-    /// degenerate, or smooth between its two faces by <see cref="global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge"/>.
-    /// An edge of the shape in no contour that isn't so was passed over by ChFi3d with a corner there.
+    /// Whether the edge has nothing to round, so that its being in no contour is right (Kerf's, decisions 5802 and 5803): it's
+    /// degenerate, or between two faces stored G1 or more, or tangent within <paramref name="angle"/> all along it, at least
+    /// <see cref="global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle"/>, by which ChFi3d chooses its edges. An edge of the shape in no
+    /// contour that isn't so was passed over by ChFi3d with a corner there.
     /// </summary>
-    internal bool HasNothingToRound(in Edge e)
+    internal bool IsSmooth(in Edge e, double angle)
     {
         if (Tool.Degenerated(e))
         {
@@ -914,7 +915,9 @@ internal partial class FilletBuilderBase
             return false;
         }
         ChFi3d_conexfaces(e, out Face f1, out Face f2, _efMap);
-        return !f1.IsNull && !f2.IsNull && global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge(e, f1, f2);
+        return !f1.IsNull && !f2.IsNull
+               && (global::Kerf.Engine.Fillets.ChFi3d.IsRegularEdge(e, f1, f2)
+                   || (angle > global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle && global::Kerf.Engine.Fillets.ChFi3d.IsTangentFacesWithin(e, f1, f2, angle)));
     }
 
     //=================================================================================================

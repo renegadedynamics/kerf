@@ -182,7 +182,8 @@ public static class FilletOperations
     /// An edge asked for would be left as it is: the fillet's or chamfer's algorithm made nothing of it, though it isn't smooth, as
     /// where it doesn't lie between two faces of the shape (decision 5802): <c>fillet.not-rounded</c>. The
     /// diagnostic's shapes are those edges. An edge with nothing to round, smooth between its faces (stored G1 or more, or tangent
-    /// within 1e-6 radians) or degenerate, is left out without a word, as the shape there is already what was asked.
+    /// within 1e-6 radians, or for a fillet of radius r within √(8e-7/r), where its fillet would differ from the corner by under
+    /// 1e-7) or degenerate, is left out without a word, as the shape there is already what was asked.
     /// </summary>
     public static DiagnosticCode NotRounded { get; } = new("fillet.not-rounded");
 
@@ -235,13 +236,14 @@ public static class FilletOperations
     }
 
     // Edges asked for that ChFi3d made no contour of, though each has a corner to round (decision 5802): it would have built
-    // the rest and left these sharp, without a word. Null where every edge is in a contour, or has nothing to round
-    private static Diagnostic? PassedOver(global::Kerf.Engine.Fillets.FilletBuilderBase builder, IEnumerable<Edge> asked, string what)
+    // the rest and left these sharp, without a word. Null where every edge is in a contour, or has nothing to round within the
+    // angle given with it
+    private static Diagnostic? PassedOver(global::Kerf.Engine.Fillets.FilletBuilderBase builder, IEnumerable<(Edge Edge, double Smooth)> asked, string what)
     {
         var passed = new List<Edge>();
-        foreach (Edge edge in asked)
+        foreach ((Edge edge, double smooth) in asked)
         {
-            if (builder.Contains(edge) == 0 && !builder.HasNothingToRound(edge) && !passed.Any(e => e.IsSame(edge)))
+            if (builder.Contains(edge) == 0 && !builder.IsSmooth(edge, smooth) && !passed.Any(e => e.IsSame(edge)))
             {
                 passed.Add(edge);
             }
@@ -255,8 +257,19 @@ public static class FilletOperations
         string more = passed.Count > 1 ? FormattableString.Invariant($" and {passed.Count - 1} more") : "";
         return Diagnostic.Error(NotRounded, FormattableString.Invariant(
                                     $"The {what} couldn't be built: the edge at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}){more} would be left as it is, as the {what}'s algorithm makes nothing of it: ")
-                                + $"it doesn't lie between two faces of the shape (it bounds one face only, or more than two). Leave it out of the {what}.")
+                                + $"it doesn't lie between two faces of the shape (it bounds one face only). Leave it out of the {what}.")
                          .WithShapes(passed.Select(static e => (Shape)e));
+    }
+
+    /// <summary>
+    /// The angle within which a fillet's edge has nothing to round (decision 5803): its faces within it of tangent, the fillet of
+    /// radius r there differs from the corner by r·θ²/8, so within the confusion tolerance below √(8·tol/r); never less than
+    /// <c>ChFi3d.SmoothAngle</c>, the angle ChFi3d itself chooses by, nor more than 0.1 radians, OCCT's own.
+    /// </summary>
+    internal static double SmoothAngle(FilletSpec spec)
+    {
+        double largest = Math.Max(spec.Radius, spec.EndRadius ?? 0.0);
+        return Math.Clamp(Math.Sqrt(8 * Tolerances.Confusion / largest), global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle, 0.1);
     }
 
     internal static Diagnostic LateFailure(TimeSpan limit) =>
@@ -326,37 +339,28 @@ public static class FilletOperations
                         return FilletLimits.AfterAlgorithm(solid, specs, options) ?? new EngineOutcome(false, static () => default, Failure: usedUp, MoreFailures: [usedUp]);
                     }
                 }
-                var fillet = new MakeFillet(solid, options.Shape);
-                FilletTolerances t = options.Tolerances;
-                fillet.SetParams(t.Angular, t.Spine, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
-                fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
-                foreach (FilletSpec spec in specs)
-                {
-                    Cancellation.ThrowIfRequested(); // Kerf: finding a contour takes time on a large shape
-                    if (spec.EndRadius is { } end)
-                    {
-                        fillet.Add(spec.Radius, end, spec.Edge);
-                    }
-                    else
-                    {
-                        fillet.Add(spec.Radius, spec.Edge);
-                    }
-                }
+                MakeFillet fillet = Contours(specs);
 
                 // An edge asked for in no contour would be left sharp in a result that says it's done (decision 5802)
-                if (PassedOver(fillet.InternalBuilder(), specs.Select(static s => s.Edge), "fillet") is { } passedOver)
+                if (PassedOver(fillet.InternalBuilder(), specs.Select(static s => (s.Edge, SmoothAngle(s))), "fillet") is { } passedOver)
                 {
                     return new EngineOutcome(false, static () => default, Failure: passedOver, MoreFailures: [passedOver]);
                 }
 
-                // Where the contour bends in a plane beside it, past where the ball's contact there closes to a point no fillet fits
-                // (decision 5804): refused before ChFi3d, which built valid solids that were wrong. The contours are found by now
-                // At it ChFi3d is still asked: a rim's corner at its arc's radius is a sphere, which it builds right
-                if (options.CheckResult && FilletLimits.FilletBends(solid, fillet) is { Count: > 0 } bends
-                    && FilletLimits.TightestBend(bends, specs, static (b, r) => b.Above(r)) is { } past)
+                // Where a contour bends in a plane beside it, past where the ball's contact there closes to a point no fillet fits
+                // (decision 5804): refused before ChFi3d, which built valid solids that were wrong. Each contour by its own radius;
+                // within the band above its limit, the limit, where ChFi3d is right (it was wrong at the band's edge)
+                if (options.CheckResult && FilletLimits.FilletBends(solid, fillet) is { Count: > 0 } bends)
                 {
-                    Diagnostic bent = FilletLimits.BendError(past, bends, specs);
-                    return new EngineOutcome(false, static () => default, Failure: bent, MoreFailures: [bent]);
+                    if (FilletLimits.JudgeBends(bends, fillet, specs, out FilletSpec[] taken) is { } bent)
+                    {
+                        return new EngineOutcome(false, static () => default, Failure: bent, MoreFailures: [bent]);
+                    }
+                    if (taken != specs)
+                    {
+                        specs = taken;
+                        fillet = Contours(specs);
+                    }
                 }
                 EngineOutcome outcome = MakerOutcome.Of(fillet, range, [solid]);
                 if (outcome.IsDone)
@@ -437,6 +441,32 @@ public static class FilletOperations
                 return outcome with { Failure = faulty[0], MoreFailures = faulty[1..] };
             }, Failure, progress, cancellationToken, options.CheckResult ? "The fillet's result" : null, Check);
 
+            // ChFi3d's contours of the specs: an edge whose corner is within the radius's tolerance of flat isn't asked (decision 5803)
+            MakeFillet Contours(FilletSpec[] radii)
+            {
+                var fillet = new MakeFillet(solid, options.Shape);
+                FilletTolerances t = options.Tolerances;
+                fillet.SetParams(t.Angular, t.Spine, t.Parametric, t.Approximation3D, t.Approximation2D, t.Deflection);
+                fillet.SetContinuity(options.InternalContinuity, options.AngularTolerance);
+                foreach (FilletSpec spec in radii)
+                {
+                    Cancellation.ThrowIfRequested(); // Kerf: finding a contour takes time on a large shape
+                    if (fillet.InternalBuilder().IsSmooth(spec.Edge, SmoothAngle(spec)))
+                    {
+                        continue;
+                    }
+                    if (spec.EndRadius is { } end)
+                    {
+                        fillet.Add(spec.Radius, end, spec.Edge);
+                    }
+                    else
+                    {
+                        fillet.Add(spec.Radius, spec.Edge);
+                    }
+                }
+                return fillet;
+            }
+
             // ChFi3d on one edge alone, at the radius asked
             Shape? Alone(Edge edge)
             {
@@ -502,7 +532,7 @@ public static class FilletOperations
             if (bends.Count > 0)
             {
                 FilletLimits.FilletBend tightest = bends.MinBy(static b => b.Limit);
-                bend = new SizeLimit(Math.Round(tightest.Limit, 9), tightest.Band);
+                bend = new SizeLimit(tightest.Said, tightest.Band);
             }
             return bend is { } b && width is { } w ? (b.Value <= w.Value ? b : w) : bend ?? width;
         }
@@ -602,7 +632,7 @@ public static class FilletOperations
                 MakeChamfer chamfer = Contours(specs);
 
                 // An edge asked for in no contour would be left sharp in a result that says it's done (decision 5802)
-                if (PassedOver(chamfer.InternalBuilder(), specs.Select(static s => s.Edge), "chamfer") is { } passedOver)
+                if (PassedOver(chamfer.InternalBuilder(), specs.Select(static s => (s.Edge, global::Kerf.Engine.Fillets.ChFi3d.SmoothAngle)), "chamfer") is { } passedOver)
                 {
                     return new EngineOutcome(false, static () => default, Failure: passedOver, MoreFailures: [passedOver]);
                 }

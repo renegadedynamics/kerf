@@ -28,17 +28,21 @@ internal static partial class FilletLimits
     /// <param name="ContactPerRadius">How far the ball's contact on the plane lies from the edge, for each unit of radius.</param>
     /// <param name="Tolerance">How closely the shape knows the edge: the largest of the face's, the edge's and its vertices'.</param>
     /// <param name="IsCircle">A circle, rather than an ellipse.</param>
-    public readonly record struct FilletBend(Edge Edge, double Radius, double ContactPerRadius, double Tolerance, bool IsCircle)
+    /// <param name="Contour">The contour of the fillet it lies on.</param>
+    public readonly record struct FilletBend(Edge Edge, double Radius, double ContactPerRadius, double Tolerance, bool IsCircle, int Contour)
     {
         /// <summary>The radius at which the contact closes to a point, or comes to a cusp.</summary>
         public double Limit => Radius / ContactPerRadius;
+
+        /// <summary>The limit to nine places, never above it (beyond the last bits of its arithmetic): what's said fits, and
+        /// what a radius within the band is taken as.</summary>
+        public double Said => Math.Floor(Limit * 1e9 + 1e-3) / 1e9;
 
         /// <summary>The band about the limit, in units of radius.</summary>
         public double Band => Tolerance / ContactPerRadius;
 
         /// <summary>Past the limit by more than the band: proved not to fit.</summary>
         public bool Above(double radius) => radius > Limit + Band;
-
     }
 
     /// <summary>The bends in the contours <paramref name="fillet"/> has found, edges it carries on to along a tangent chain
@@ -84,7 +88,7 @@ internal static partial class FilletLimits
                     if (Bending(neighbours, edge, plane) is { } bend && ContactRate(neighbours, edge, plane, other, bend.IsCircle) is { } rate
                         && !bends.Any(b => b.Edge.IsSame(edge) && b.Radius == bend.Radius))
                     {
-                        bends.Add(new FilletBend(edge, bend.Radius, rate, bend.Tolerance, bend.IsCircle));
+                        bends.Add(new FilletBend(edge, bend.Radius, rate, bend.Tolerance, bend.IsCircle, ic));
                     }
                 }
             }
@@ -117,34 +121,59 @@ internal static partial class FilletLimits
         return surface.GetType() == SurfaceKind.SurfaceOfExtrusion && Math.Abs(Math.Abs(surface.Direction().Dot(up)) - 1) <= 1e-9 ? 1.0 : null;
     }
 
-    /// <summary>The bend that a fillet of one radius on all its edges is past or at, the tightest first; null if none, or the radii
-    /// differ or vary.</summary>
-    public static FilletBend? TightestBend(IReadOnlyList<FilletBend> bends, FilletSpec[] specs, Func<FilletBend, double, bool> where)
+    /// <summary>
+    /// How a fillet stands against the bends of its contours, each contour judged by its own radius (decision 5804, review 1): the
+    /// largest of its specs', at either end where it varies. Past a contour's tightest bend by more than its band, a refusal; within
+    /// the band above it, a constant radius is taken as the limit (as a face's width's, decision 1898), as ChFi3d is right there
+    /// and wrong at the band's edge; a radius that varies or differs along the contour isn't, and is refused past the limit.
+    /// </summary>
+    /// <returns>The refusal, or null and the specs to build (the same array where nothing is taken as a limit).</returns>
+    public static Diagnostic? JudgeBends(IReadOnlyList<FilletBend> bends, MakeFillet fillet, FilletSpec[] specs, out FilletSpec[] taken)
     {
-        if (bends.Count == 0 || specs.Any(static s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius))
+        taken = specs;
+        foreach (IGrouping<int, FilletBend> contour in bends.GroupBy(static b => b.Contour))
         {
-            return null;
+            int[] own = [.. Enumerable.Range(0, specs.Length).Where(i => fillet.Contour(specs[i].Edge) == contour.Key)];
+            if (own.Length == 0)
+            {
+                continue;
+            }
+            double radius = own.Max(i => Math.Max(specs[i].Radius, specs[i].EndRadius ?? 0.0));
+            bool constant = own.All(i => specs[i].EndRadius is null && specs[i].Radius == radius);
+            FilletBend tightest = contour.MinBy(static b => b.Limit);
+            FilletSpec[] mine = [.. own.Select(i => specs[i])];
+            if (tightest.Above(radius) || (!constant && radius > tightest.Said))
+            {
+                return BendError(tightest, [.. contour], mine, radius);
+            }
+            if (radius > tightest.Said)
+            {
+                taken = taken == specs ? [.. specs] : taken;
+                foreach (int i in own)
+                {
+                    taken[i] = specs[i] with { Radius = tightest.Said };
+                }
+            }
         }
-        double radius = specs[0].Radius;
-        FilletBend[] matching = [.. bends.Where(b => where(b, radius))];
-        return matching.Length == 0 ? null : matching.MinBy(static b => b.Limit);
+        return null;
     }
 
     /// <summary>The error for a fillet past the tightest bend beside its contour, saying the most that fits.</summary>
-    public static Diagnostic BendError(FilletBend tightest, IReadOnlyList<FilletBend> bends, FilletSpec[] specs)
+    public static Diagnostic BendError(FilletBend tightest, IReadOnlyList<FilletBend> bends, FilletSpec[] specs, double radius)
     {
         Edge[] named = [.. specs.Select(static s => s.Edge)];
         string them = named.Length == 1 ? "it" : "them";
         string what = tightest.IsCircle
             ? $"where its contact on a face beside {them} closes to the centre of a convex arc of radius {Math.Round(tightest.Radius, 9).ToString("G12", CultureInfo.CurrentCulture)}"
             : $"where its contact on a face beside {them} comes to a cusp at the tightest curvature of a convex curve, radius {Math.Round(tightest.Radius, 9).ToString("G12", CultureInfo.CurrentCulture)}";
-        double limit = Math.Round(tightest.Limit, 9);
+        double limit = tightest.Said;
         string most = limit.ToString("G12", CultureInfo.CurrentCulture);
-        double radius = specs[0].Radius;
         string asked = radius.ToString("G6", CultureInfo.CurrentCulture);
         asked = asked == limit.ToString("G6", CultureInfo.CurrentCulture) ? radius.ToString("G15", CultureInfo.CurrentCulture) : asked;
-        Shape[] shapes = [.. bends.Where(b => b.Above(radius)).Select(static b => b.Edge).DistinctBy(static e => e, ShapeHasher.Instance).Select(static e => (Shape)e)];
-        return Diagnostic.Error(FilletOperations.TooLarge, $"The fillet with a radius of {asked} is too large for {Edges(named)}: the most that fits is {most}, {what}.")
+        bool varies = specs.Any(static s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
+        string size = varies ? $"reaching a radius of {asked}" : $"with a radius of {asked}";
+        Shape[] shapes = [.. bends.Where(b => b.Above(radius) || radius > b.Said).Select(static b => b.Edge).DistinctBy(static e => e, ShapeHasher.Instance).Select(static e => (Shape)e)];
+        return Diagnostic.Error(FilletOperations.TooLarge, $"The fillet {size} is too large for {Edges(named)}: the most that fits is {most}, {what}.")
                          .WithShapes(shapes)
                          .WithValue(DiagnosticValue.Limit, limit);
     }

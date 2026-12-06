@@ -10,6 +10,7 @@ using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Fillets;
 using Kerf.Geometry;
+using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -47,8 +48,8 @@ public class FilletUpstreamU4Tests
     private static Edge TopArc => Trefoil.AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle
                                                                 && e.AllVertices().All(v => Math.Abs(v.Point.Z - 111) < 1e-9));
 
-    // The tightest lobe, from its three points: 9.9999996456
-    private const double Tightest = 9.999999646;
+    // The tightest lobe, from its three points: 9.9999996456, said to nine places without rounding up
+    private const double Tightest = 9.999999645;
 
     // The top loop filleted r, by Pappus: the section r²(1 - π/4) swept round the outline, its centroid
     // r(10 - 3π)/(12 - 3π) in from it, so along the outline's perimeter less 2π times that (the lobes turn 2π in all)
@@ -123,6 +124,93 @@ public class FilletUpstreamU4Tests
         Assert.Equal(expected, prism.Fillet(top, r).Value.Shape.IntegrateVolume(), 1e-6);
     }
 
+    // A 40 by 30 by 20 box with its upright edges rounded rho, and its top loop, and the top loop filleted r by Pappus: straight
+    // runs of 2(40 - 2rho) + 2(30 - 2rho), and the arcs' centroid path 2π(rho - d)
+    private static (Shape Prism, Edge[] Top, Func<double, double> Expected) RoundedBox(double rho)
+    {
+        Solid box = Solid.Box(40, 30, 20).Value;
+        Edge[] upright = [.. box.AllEdges().Where(e => Math.Abs(e.AllVertices()[0].Point.Z - e.AllVertices()[1].Point.Z) > 1e-9)];
+        Shape prism = box.Fillet(upright, rho).Value.Shape;
+        Edge[] top = [.. prism.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 20) < 1e-9))];
+        double volume = prism.IntegrateVolume();
+        return (prism, top, r =>
+        {
+            double a = r * r * (1 - Math.PI / 4), d = r * (10 - 3 * Math.PI) / (12 - 3 * Math.PI);
+            return volume - a * (2 * (40 - 2 * rho) + 2 * (30 - 2 * rho) + 2 * Math.PI * (rho - d));
+        });
+    }
+
+    [Theory]
+    [InlineData(5 - 1e-7)]
+    [InlineData(5.0)]
+    [InlineData(5 + 5e-8)]
+    [InlineData(5 + 1e-7)]
+    public void A_radius_within_the_band_of_a_bend_is_its_limit_and_right(double r)
+    {
+        // Review 1's finding 1: at 5 + 1e-7, the band's edge, ChFi3d built a valid solid 2.145 mm³ low; within the band the radius
+        // is now the limit, where ChFi3d is right
+        (Shape prism, Edge[] top, Func<double, double> expected) = RoundedBox(5);
+        Result<Built<Shape>> made = prism.Fillet([top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)], r);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(expected(Math.Min(r, 5)), made.Value.Shape.IntegrateVolume(), 1e-5);
+    }
+
+    [Fact]
+    public void Past_the_band_of_a_bend_is_refused()
+    {
+        (Shape prism, Edge[] top, _) = RoundedBox(5);
+        Result<Built<Shape>> made = prism.Fillet([top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle)], 5 + 1.01e-7);
+        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+    }
+
+    [Fact]
+    public void Each_contour_is_judged_by_its_own_radius()
+    {
+        // Review 1's finding 2: a bottom edge at another radius took the check away from the whole call, and the top loop past its
+        // arcs built 6.5 mm³ low (on the trefoil, 185 to 307)
+        (Shape prism, Edge[] top, Func<double, double> expected) = RoundedBox(5);
+        Edge arc = top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle);
+        Edge bottom = prism.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line);
+        Result<Built<Shape>> past = prism.Fillet([new FilletSpec(arc, 5.5), new FilletSpec(bottom, 1)]);
+        Assert.Equal(FilletOperations.TooLarge, past.Error!.Code);
+        Assert.True(past.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(5, most, 1e-12);
+
+        // Below, both contours built: the top loop as alone, and the bottom loop's own (its arcs' path the same, its d of 1)
+        Result<Built<Shape>> below = prism.Fillet([new FilletSpec(arc, 4.5), new FilletSpec(bottom, 1)]);
+        double bottomLoop = expected(1) - prism.IntegrateVolume();
+        Assert.Equal(expected(4.5) + bottomLoop, below.Value.Shape.IntegrateVolume(), 1e-5);
+
+        // The trefoil's top loop past its lobes with a bottom edge at 1
+        Edge trefoilBottom = Trefoil.AllEdges().First(e => e.AllVertices().All(v => Math.Abs(v.Point.Z) < 1e-9) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line);
+        Assert.Equal(FilletOperations.TooLarge, Trefoil.Fillet([new FilletSpec(TopArc, 10.5), new FilletSpec(trefoilBottom, 1)]).Error!.Code);
+    }
+
+    [Fact]
+    public void A_variable_fillet_reaching_past_a_bend_is_refused()
+    {
+        (Shape prism, Edge[] top, _) = RoundedBox(5);
+        Edge line = top.First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Line);
+        Result<Built<Shape>> made = prism.Fillet([new FilletSpec(line, 2, 6)]);
+        Assert.Equal(FilletOperations.TooLarge, made.Error!.Code);
+        Assert.Contains("reaching a radius of 6", made.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(5e-7)]
+    [InlineData(2e-6)]
+    [InlineData(1e-5)]
+    [InlineData(1e-4)]
+    public void A_corner_within_the_radiuss_tolerance_of_flat_is_left_and_the_rest_built(double angle)
+    {
+        // Review 1's finding 4: every edge filleted 1 failed from 2e-6 to 1e-4, where the base left the corner, within r·θ²/8 of its
+        // fillet; it's left again, so the rest builds
+        Shape prism = ShallowPrism(angle);
+        Result<Built<Shape>> made = prism.Fillet(prism.AllEdges(), 1);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Shape.Validate().IsValid);
+    }
+
     // A prism whose profile turns by `angle` at the origin: its upright edge there is a shallow corner
     private static Shape ShallowPrism(double angle)
     {
@@ -157,7 +245,18 @@ public class FilletUpstreamU4Tests
         double chamfer = volume - r * r / 2 * h - r * r / 2 * Math.Sin(angle) * h;
         Assert.Equal(fillet, prism.Fillet([shallow, sharp], r).Value.Shape.IntegrateVolume(), 1e-6);
         Assert.Equal(chamfer, prism.Chamfer([shallow, sharp], r).Value.Shape.IntegrateVolume(), 1e-6);
-        Assert.Equal(volume - r * r * (Math.Tan(angle / 2) - angle / 2) * h, prism.Fillet([shallow], r).Value.Shape.IntegrateVolume(), 1e-6);
+
+        // Alone: rounded where its fillet differs from the corner by more than the tolerance; under √(8e-7/r) radians there's nothing
+        // to round, as for any smooth edge asked alone
+        Result<Built<Shape>> alone = prism.Fillet([shallow], r);
+        if (angle > Math.Sqrt(8e-7 / r))
+        {
+            Assert.Equal(volume - r * r * (Math.Tan(angle / 2) - angle / 2) * h, alone.Value.Shape.IntegrateVolume(), 1e-6);
+        }
+        else
+        {
+            Assert.True(alone.IsFailure);
+        }
     }
 
     [Fact]
