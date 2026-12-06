@@ -169,7 +169,7 @@ if (args.Length > 0 && args[0] == "images")
             if (printPasses)
             {
                 long t0 = GC.GetTotalAllocatedBytes(true), s0 = GC.GetAllocatedBytesForCurrentThread();
-                var mesh = global::Kerf.Meshing.Mesher.Mesh(part, global::Kerf.Drawing.Renderer.DefaultMeshOptions(part)).Value;
+                var mesh = global::Kerf.Meshing.Mesher.Mesh(part, global::Kerf.Drawing.Renderer.DefaultMeshOptions(part).Value).Value;
                 long t1 = GC.GetTotalAllocatedBytes(true), s1 = GC.GetAllocatedBytesForCurrentThread();
                 var again = global::Kerf.Drawing.Renderer.Render(mesh, global::Kerf.Drawing.Camera.Isometric).Value;
                 long t2 = GC.GetTotalAllocatedBytes(true), s2 = GC.GetAllocatedBytesForCurrentThread();

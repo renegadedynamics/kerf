@@ -48,7 +48,7 @@ public class DrawConstructionCorpusTests(ITestOutputHelper output) : ICorpusTest
     // unit 7W's dversion made bugs/mesh/bug32241 runnable: it reads the triangulation DRAWEXE's checkview -display makes
     // (an attributed failure of DrawCheapGapsCorpusTests)
     private static void Check(DrawCaseRun theRun)
-        => Assert.True(theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
+        => Assert.True(DrawCheapGapsCorpusTests.CheckExact(theRun) || theRun.Passed || theRun.Status.StartsWith("SKIPPED", StringComparison.Ordinal)
                        || DrawCheapGapsCorpusTests.KnownFailures.ContainsKey(theRun.Case.Id), $"{theRun.Case.Id}: {theRun.Status}");
 
     /// <summary>The cases the corpus test runs, a row each in DrawConstructionCorpusShard*Tests (decision 2082).</summary>

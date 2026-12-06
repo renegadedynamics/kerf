@@ -282,7 +282,7 @@ internal sealed class BezierSurfaceBounds : SurfaceBounds.ISurfaceEvaluator
         }
 
         SurfaceGrid evaluator = new(aGASurf);
-        NCollection_Array2<Point3D> fineGrid = OtherSurfaceBounds.Evaluated(evaluator.EvaluateGrid(uParams, vParams));
+        NCollection_Array2<Point3D> fineGrid = GridEvaluated.Checked(evaluator.EvaluateGrid(uParams, vParams));
 
         NCollection_Array2<Xyz> pnts = new(1, nbUSamples, 1, nbVSamples);
         for (int i = 1; i <= nbUSamples; i++)

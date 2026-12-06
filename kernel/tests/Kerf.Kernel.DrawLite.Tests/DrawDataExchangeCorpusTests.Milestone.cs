@@ -122,15 +122,18 @@ public partial class DrawDataExchangeCorpusTests
         var aKnown = new HashSet<string>(StringComparer.Ordinal);
         foreach (Type aType in typeof(DrawDataExchangeCorpusTests).Assembly.GetTypes())
         {
-            FieldInfo? aField = aType.GetField("KnownFailures", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-            switch (aField?.GetValue(null))
+            foreach (string aName in new[] { "KnownFailures", "ExactFailures" })
             {
-                case HashSet<string> aSet:
-                    aKnown.UnionWith(aSet);
-                    break;
-                case IDictionary aMap:
-                    aKnown.UnionWith(aMap.Keys.Cast<string>());
-                    break;
+                FieldInfo? aField = aType.GetField(aName, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+                switch (aField?.GetValue(null))
+                {
+                    case HashSet<string> aSet:
+                        aKnown.UnionWith(aSet);
+                        break;
+                    case IDictionary aMap:
+                        aKnown.UnionWith(aMap.Keys.Cast<string>());
+                        break;
+                }
             }
         }
         return aKnown;

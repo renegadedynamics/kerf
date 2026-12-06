@@ -69,7 +69,7 @@ public static class Importers
         ArgumentNullException.ThrowIfNull(stream);
         var name = options?.Name ?? "STEP data";
         var read = Step.Read(stream, StepOptions(options, externalFiles: false), cancellationToken: cancellationToken);
-        return FromStep(read, name);
+        return FromStep(read, name, cancellationToken);
     }
 
     /// <summary>
@@ -81,7 +81,7 @@ public static class Importers
         using var file = OpenRead(fileName);
         var path = Path.GetFullPath(fileName);
         var read = Step.Read(path, StepOptions(options, externalFiles: true), cancellationToken: cancellationToken);
-        return FromStep(read, options?.Name ?? path);
+        return FromStep(read, options?.Name ?? path, cancellationToken);
     }
 
     private static StepReadOptions StepOptions(ImportOptions? options, bool externalFiles) =>
@@ -101,7 +101,7 @@ public static class Importers
         return Read();
 
         async Task<Result<ModelShape>> Read() =>
-            FromStep(await Step.ReadAsync(stream, stepOptions, cancellationToken: cancellationToken).ConfigureAwait(false), name);
+            FromStep(await Step.ReadAsync(stream, stepOptions, cancellationToken: cancellationToken).ConfigureAwait(false), name, cancellationToken);
     }
 
     /// <summary>
@@ -118,29 +118,36 @@ public static class Importers
         var name = options?.Name ?? path;
         return Read();
 
-        async Task<Result<ModelShape>> Read() => FromStep(await reading.ConfigureAwait(false), name);
+        async Task<Result<ModelShape>> Read() => FromStep(await reading.ConfigureAwait(false), name, cancellationToken);
     }
 
-    // The model of STEP data read, or the reader's failure, saying which data
-    private static Result<ModelShape> FromStep(Result<ModelNode> read, string name)
+    // The model of STEP data read, or the reader's failure, saying which data. A model read shares its repeated nodes, each
+    // made an object of its own at every place it is placed, as many as the reader's limit allows: so the walk hears
+    // the cancellation (Swarf's request 70)
+    private static Result<ModelShape> FromStep(Result<ModelNode> read, string name, CancellationToken cancellationToken)
     {
         if (read.Error is { } error)
         {
-            // Data refused for its references says so; other data that can't be read says which and why
+            // Data refused for its references says so; data past a limit says so, naming the limit as this caller sets it
+            // (Swarf's request 70, review 1); other data that can't be read says which and why
             if (error.Code.Value is "exchange.external-references")
                 return Result<ModelShape>.Failure(read.Diagnostics);
+            if (error.Code == LimitExceeded)
+                return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it is past the import's limits. {AsImportLimits(error.Message)}" });
             return Result<ModelShape>.Failure(error with { Message = $"Could not import {name}: it isn't readable STEP data. {error.Message}" });
         }
         var root = read.Value;
-        ModelShape model = root.Shape is null && root.Children.IsEmpty ? new Assembly(TopoUtil.EmptyCompound()) : FromModel(root);
+        var token = AsyncIo.Effective(cancellationToken);
+        ModelShape model = root.Shape is null && root.Children.IsEmpty ? new Assembly(TopoUtil.EmptyCompound()) : FromModel(root, token);
         // The units the file declares, on the root, as the kernel's model has them (Swarf's request 49)
         model = model.WithFileUnits(root.FileUnits);
         // The reader's warnings come with the model: the entities it had to leave out (the kernel's decision 2308)
         return Result<ModelShape>.Success(model, [.. read.Diagnostics]);
     }
 
-    private static ModelShape FromModel(ModelNode node)
+    private static ModelShape FromModel(ModelNode node, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var label = node.Name ?? "";
         Color? color = node.Color;
         if (node.Shape is { } shape)
@@ -152,7 +159,7 @@ public static class Importers
         // its parts with the scale made part of their geometry
         if (Math.Abs(Math.Abs(node.Placement.Transformation.ScaleFactor) - 1.0) > 1e-14)
             return Leaf(node.ToShape(), label, color);
-        var children = node.Children.Select(FromModel).ToList();
+        var children = node.Children.Select(child => FromModel(child, cancellationToken)).ToList();
         var assembly = new Assembly(children, label, color);
         return node.Placement.IsIdentity ? assembly : assembly.Located(new Location(node.Placement));
     }
@@ -226,7 +233,7 @@ public static class Importers
                                                 CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return Gltf.Read(stream, GltfOptions(modelUnit, options), cancellationToken).Map(FromModel);
+        return Gltf.Read(stream, GltfOptions(modelUnit, options), cancellationToken).Map(node => FromModel(node, AsyncIo.Effective(cancellationToken)));
     }
 
     private static GltfReadOptions GltfOptions(Unit modelUnit, ImportOptions? options) =>
@@ -252,7 +259,7 @@ public static class Importers
         return Read();
 
         async Task<Result<ModelShape>> Read() =>
-            (await Gltf.ReadAsync(stream, gltfOptions, cancellationToken).ConfigureAwait(false)).Map(FromModel);
+            (await Gltf.ReadAsync(stream, gltfOptions, cancellationToken).ConfigureAwait(false)).Map(node => FromModel(node, AsyncIo.Effective(cancellationToken)));
     }
 
     /// <summary>The model of a glTF 2.0 file, read asynchronously (see the stream form). A missing file throws at once. External buffers aren't read.</summary>
@@ -272,6 +279,18 @@ public static class Importers
     }
 
     private static readonly DiagnosticCode LimitExceeded = new("exchange.limit-exceeded");
+
+    // The kernel's words name its ReadLimits; a caller of the importers sets ImportLimits, which has the same names for
+    // the limits it passes on (no name of theirs begins another's)
+    private static string AsImportLimits(string message)
+    {
+        foreach (string limit in (ReadOnlySpan<string>)["MaxBytes", "MaxEntities", "MaxDepth", "MaxTriangles", "MaxNodes", "MaxExpandedShapes"])
+        {
+            message = message.Replace($"ReadLimits.{limit}", $"ImportLimits.{limit}", StringComparison.Ordinal);
+        }
+
+        return message;
+    }
 
     // The stream's bytes, or null past the limit
     private static byte[]? ReadAll(Stream stream, long maxBytes, CancellationToken cancellationToken)

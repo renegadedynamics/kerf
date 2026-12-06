@@ -53,7 +53,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
 
     private sealed class Tally
     {
-        public int Cases, Identical, FreeMasked, SameError, Canonical, Attributed, Intended;
+        public int Cases, Identical, FreeMasked, SameError, Canonical, Attributed, Intended, Snapshot;
         public readonly List<string> Failures = [];
         public readonly Dictionary<string, int> Attributions = [];
     }
@@ -150,6 +150,14 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         {
             aTally.Failures.Add($"{theName}: the port changed its frozen operands");
         }
+        // in a known item, the port's result or error is compared with its snapshot, and nothing more is asked of native
+        // (decision 5006)
+        if (Tape.PortOnly(theName + " result", aPErr is null ? Tape.TextOf(aPText!) : "error " + aPErr, aNErr is null ? Tape.TextOf(aNText!) : "error " + aNErr,
+                          aNErr == aPErr && (aNErr is not null || BRepTextComparison.Compare(aNText!, aPText!).IsIdenticalMaskingFree)))
+        {
+            aTally.Snapshot++;
+            return;
+        }
 
         if (aNErr is not null || aPErr is not null)
         {
@@ -245,7 +253,12 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         G.Rec aP = thePort(PortOperands(theOperands));
         List<string> aDiff = G.Differences(aN, aP, theMasked ?? (_ => false), out _, out _);
         string aWhy = "";
-        if (aDiff.Count == 0)
+        static string Text(G.Rec theRec) => string.Join(" ", theRec.T.Select(t => $"{t.Name}={t.Value}"));
+        if (Tape.PortOnly(theName + " record", Tape.TextOf(Text(aP)), Tape.TextOf(Text(aN)), aDiff.Count == 0))
+        {
+            aTally.Snapshot++; // a known item's, compared with its snapshot of the port's own (decision 5006)
+        }
+        else if (aDiff.Count == 0)
         {
             aTally.Identical++;
         }
@@ -272,7 +285,8 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
         foreach ((string anAlgo, Tally t) in myTallies)
         {
             output.WriteLine($"{anAlgo}: {t.Cases} cases: {t.Identical} byte-identical, {t.FreeMasked} Free-masked, {t.SameError} the same error, "
-                             + $"{t.Canonical} canonical (native varies), {t.Attributed} attributed, {t.Intended} intended differences (laws), {t.Failures.Count} failing");
+                             + $"{t.Canonical} canonical (native varies), {t.Attributed} attributed, {t.Intended} intended differences (laws), "
+                             + $"{t.Snapshot} a known item's snapshot, {t.Failures.Count} failing");
             foreach ((string aWhy, int aCount) in t.Attributions)
             {
                 output.WriteLine($"  attributed ({aCount}): {aWhy}");
@@ -332,9 +346,10 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     /// <summary>The recorded cases of a test, each run in turn.</summary>
     private void Cases()
     {
+        int anItem = 0;
         while (Recorded() is Case aCase)
         {
-            Run(aCase);
+            Tape.Item($"case {anItem++}: {aCase.Name}", () => Run(aCase));
         }
     }
 
@@ -489,6 +504,11 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     [Fact]
     public void Sweeps_of_build123d_tests_as_native()
     {
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("case 4: SweepMultiSection", new Tape.TapePoint(138, 385139, 706561360, 49, 0), KnownCauses.SweepsBySections);
+        Tape.KnownItem("case 22: SweepMulti binormal vector", new Tape.TapePoint(541, 1880413, 4036514670, 206, 0), KnownCauses.SweepsBySections);
         Cases();
         Report();
     }
@@ -726,6 +746,10 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     [Fact]
     public void Projections_of_build123d_tests_as_native()
     {
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("case 2: ProjectCleanWire", new Tape.TapePoint(33422, 161741, 1791939147, 33355, 0), KnownCauses.LooseBoxes);
         Cases();
         Report();
     }

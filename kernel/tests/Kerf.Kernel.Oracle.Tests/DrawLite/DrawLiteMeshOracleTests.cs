@@ -42,7 +42,7 @@ public sealed partial class DrawLiteMeshOracleTests(ITestOutputHelper output) : 
     public void Dispose() => Directory.Delete(myDirectory, true);
 
     private static string Metadata(string theKey)
-        => typeof(DrawLiteMeshOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(DrawLiteMeshOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string ResourcesDirectory => Path.Combine(Metadata("OcctSourceDir"), "resources", "DrawResources");
 

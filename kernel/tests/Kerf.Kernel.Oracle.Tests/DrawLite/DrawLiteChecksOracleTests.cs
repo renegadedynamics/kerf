@@ -22,6 +22,43 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// </remarks>
 public partial class DrawLiteChecksOracleTests(ITestOutputHelper output) : IDisposable
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        // dataset: brep\BUC60035-bspl-361.rle bounding -obb [13]: native 1.3041903854173487, port 1.3041903854196426
+        ["21AD216865CB9F4A"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\BUC60035-bspl-361.rle bounding -obb [13]: native 1.3041903854173487, port 1.3041903854196426",
+        // dataset: brep\BUG-CAPAR.brep bounding -obb [0]: native 490.84278289490004, port 490.84276590895087
+        ["D2828C4745EE784A"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\BUG-CAPAR.brep bounding -obb [0]: native 490.84278289490004, port 490.84276590895087",
+        // dataset: brep\BUG-CAPAR.brep bounding -obb [12]: native 6.008284816013417, port 6.009189603695253
+        ["63D80AFF0E06275F"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\BUG-CAPAR.brep bounding -obb [12]: native 6.008284816013417, port 6.009189603695253",
+        // dataset: brep\BUG-CAPAR.brep bounding -obb [1]: native -724.7145055649526, port -724.7153699018224
+        ["00900ED12D537E7D"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\BUG-CAPAR.brep bounding -obb [1]: native -724.7145055649526, port -724.7153699018224",
+        // dataset: brep\BUG-CAPAR.brep bounding -obb [2]: native 802.2014135070351, port 802.2016804789479
+        ["DE13DDE6397C8134"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\BUG-CAPAR.brep bounding -obb [2]: native 802.2014135070351, port 802.2016804789479",
+        // dataset: brep\CCH_blendhdv.rle bounding -obb [0]: native 61.787122218034995, port 61.783684813098255
+        ["5E9F3F862047EDCC"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_blendhdv.rle bounding -obb [0]: native 61.787122218034995, port 61.783684813098255",
+        // dataset: brep\CCH_blendhdv.rle bounding -obb [12]: native 6.550250972172165, port 6.585649088903418
+        ["DBB7FA49C392C0CC"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_blendhdv.rle bounding -obb [12]: native 6.550250972172165, port 6.585649088903418",
+        // dataset: brep\CCH_blendhdv.rle bounding -obb [13]: native 7.360706882448328, port 7.422234546583793
+        ["438043EB2BA8B9EC"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_blendhdv.rle bounding -obb [13]: native 7.360706882448328, port 7.422234546583793",
+        // dataset: brep\CCH_blendhdv.rle bounding -obb [1]: native 2.2132913712611906, port 2.222555493088019
+        ["EDA4778A06C11355"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_blendhdv.rle bounding -obb [1]: native 2.2132913712611906, port 2.222555493088019",
+        // dataset: brep\CCH_blendhdv.rle bounding -obb [2]: native 8.047686312401776, port 8.117978846970818
+        ["BF6BDC3E8DE7767A"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_blendhdv.rle bounding -obb [2]: native 8.047686312401776, port 8.117978846970818",
+        // dataset: brep\CCH_indusheo.rle bounding -obb [0]: native -1.5876183700156833E-08, port -1.5848518551625224E-08
+        ["A4D05311132BA45A"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_indusheo.rle bounding -obb [0]: native -1.5876183700156833E-08, port -1.5848518551625224E-08",
+        // dataset: brep\CCH_indusheo.rle bounding -obb [12]: native 0.07425283641122588, port 0.07425283734618277
+        ["FCD388AE36F91268"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_indusheo.rle bounding -obb [12]: native 0.07425283641122588, port 0.07425283734618277",
+        // dataset: brep\CCH_indusheo.rle bounding -obb [13]: native 0.100006012097546, port 0.10000601212521228
+        ["A1DEBEB6229140DA"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_indusheo.rle bounding -obb [13]: native 0.100006012097546, port 0.10000601212521228",
+        // dataset: brep\CCH_indusheo.rle bounding -obb [2]: native 0.008144765560869714, port 0.008144766495826636
+        ["716DFBC2B17ED89F"] = "decisions 12401 and 12504's boxes (3893948b3, K-40: a B-spline surface's box is the hull of the poles acting over its range, looser and holding what it bounds; then 21f26b033, the last digits): the oriented box built from them is looser, its half-sizes ([12], [13]) the port's the larger by up to 0.84%, and its centre ([0] to [2]) moves with them, by up to 0.07 either way (CCH_blendhdv's [2], 0.87%): dataset: brep\\CCH_indusheo.rle bounding -obb [2]: native 0.008144765560869714, port 0.008144766495826636",
+        // dataset: brep\CFE900_cts20geh.rle bclassify s (-367.58383188711 344.7744141625001 -500.0000001) 0.001: native The
+        // point is OUT of shape, port The point is ON shape
+        ["5F6C32F220174BA1"] = "decision 11307's classifier fallback (ea8635cb6, the loud batch): the fallback's lines read past edges on analytic solids, and the point, 1.73e-7 from the solid (measured independently, review 1) where 0.001 was asked, is ON: native's OUT was wrong: dataset: brep\\CFE900_cts20geh.rle bclassify s (-367.58383188711 344.7744141625001 -500.0000001) 0.001: native The point is OUT of shape, port The poin",
+    };
+
     private readonly string myDirectory = Directory.CreateTempSubdirectory("occtnet-drawchecks-").FullName;
     private readonly List<string> myDisagreements = [];
     private int myFileNumber;
@@ -34,7 +71,7 @@ public partial class DrawLiteChecksOracleTests(ITestOutputHelper output) : IDisp
     }
 
     private static string Metadata(string theKey)
-        => typeof(DrawLiteChecksOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(DrawLiteChecksOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string ResourcesDirectory => Path.Combine(Metadata("OcctSourceDir"), "resources", "DrawResources");
 
@@ -413,7 +450,7 @@ public partial class DrawLiteChecksOracleTests(ITestOutputHelper output) : IDisp
         output.WriteLine($"data/occ: {aFiles.Length} files ({aValid} valid): {aCheckshape} checkshape verdicts, {aBounding} bounding boxes, "
                          + $"{aClassify} bclassify points, {myExceptions} boxes failing on both sides, {myDisagreements.Count} disagreements");
         anOracle.Report("bounding on data/occ");
-        Assert.Empty(myDisagreements);
+        KnownDifferences.Check(output, myDisagreements.Select(d => "data_occ: " + d), Known, k => k.Contains(": data_occ: ", StringComparison.Ordinal));
     }
 
     private const int MaxOccurrences = 200_000;
@@ -491,6 +528,6 @@ public partial class DrawLiteChecksOracleTests(ITestOutputHelper output) : IDisp
                          + $"bclassify points, {myExceptions} boxes failing on both sides, {myDisagreements.Count} disagreements, "
                          + $"{aWatch.Elapsed.TotalSeconds:F0} s");
         anOracle.Report("bounding on the dataset");
-        Assert.Empty(myDisagreements);
+        KnownDifferences.Check(output, myDisagreements.Select(d => "dataset: " + d), Known, k => k.Contains(": dataset: ", StringComparison.Ordinal));
     }
 }

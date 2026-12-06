@@ -41,13 +41,20 @@ internal static class ExchangeTree
     /// (<paramref name="scale"/> from the model's): <c>exchange.out-of-range</c> (decision 4805), with the mesh's
     /// <c>point</c> (from 0) and the <c>limit</c>; null where every number fits. A file holds single precision (STL, 3MF,
     /// glTF), whose range ends at about 3.4e38, past which a number is written as infinity; and Kerf's readers refuse a
-    /// corner past the limit, so no writer writes a file Kerf would refuse. A shape part is judged by its bounding box.
+    /// corner past the limit, so no writer writes a file Kerf would refuse. A shape part is judged by its bounding box
+    /// where that is known, or is an enclosure within the limit; otherwise by its points meshed as the writer meshes it,
+    /// with <paramref name="meshing"/>, as a box that isn't known is no figure to judge by (decision 5054: a damaged part's box
+    /// is the whole space, and was refused as reaching infinity though its mesh fits); its meshing's failure where it can't
+    /// be meshed. A part judged by its mesh adds the box's reason to <paramref name="warnings"/>, naming the part
+    /// (<c>measurement.box-fallback</c>: a damaged face, say), so the file's result says the part couldn't be bounded;
+    /// the writer's own meshing (<see cref="ToTree(IReadOnlyList{ModelNode}, MeshOptions?, List{Diagnostic}?)"/>) says
+    /// which of its faces have no triangles.
     /// </summary>
-    public static Diagnostic? OutOfRange(IReadOnlyList<ModelNode> roots, double scale, string format)
+    public static Diagnostic? OutOfRange(IReadOnlyList<ModelNode> roots, double scale, string format, MeshOptions meshing, List<Diagnostic> warnings)
     {
         foreach (ModelNode root in roots)
         {
-            if (OutOfRange(root, new Placement(), scale, format) is { } failure)
+            if (OutOfRange(root, new Placement(), scale, format, meshing, warnings) is { } failure)
             {
                 return failure;
             }
@@ -56,7 +63,8 @@ internal static class ExchangeTree
         return null;
     }
 
-    private static Diagnostic? OutOfRange(ModelNode node, Placement placement, double scale, string format)
+    private static Diagnostic? OutOfRange(ModelNode node, Placement placement, double scale, string format, MeshOptions meshing,
+                                          List<Diagnostic> warnings)
     {
         if (node.Mesh is { } mesh)
         {
@@ -66,14 +74,47 @@ internal static class ExchangeTree
         if (node.Shape is { } shape)
         {
             Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
-            Kerf.Geometry.BoundingBox box = Kerf.Measurement.MeasureOperations.BoundingBox(placed);
-            if (box.IsEmpty)
+            Kerf.Geometry.ShapeBox checkedBox = Kerf.Measurement.MeasureOperations.CheckedBoundingBox(placed);
+            double furthest;
+            if (checkedBox.TryGetEnclosure(out Kerf.Geometry.BoundingBox box)
+                && (box.IsEmpty || checkedBox.IsKnown || Furthest(box, scale) <= Stl.MaxCoordinate))
             {
-                return null;
+                if (box.IsEmpty)
+                {
+                    return null;
+                }
+
+                furthest = Furthest(box, scale);
+            }
+            else
+            {
+                // No box to judge by: its points, meshed as the writer will mesh it. One that can't be meshed can't be judged,
+                // and fails with its meshing's error (a part on a whole plane, which can't be meshed, was refused as
+                // reaching infinity, and a writer writes a part with no triangles without a word)
+                Result<ShapeMesh> meshed = Mesher.Mesh(placed, meshing);
+                if (!meshed.TryGetValue(out ShapeMesh? points))
+                {
+                    return meshed.Error;
+                }
+
+                // Written, but not in silence: the box's reason says the part couldn't be bounded (a damaged face,
+                // which may also have no triangles: the writer's meshing says so). Its meshing's other warnings are the
+                // writer's own to give, as it meshes the part again with the same options
+                if (checkedBox.Reason is { } reason)
+                {
+                    warnings.Add(reason with
+                    {
+                        Message = $"{node.Name ?? "A part"} was judged by its mesh, as its box isn't known: {reason.Message}",
+                    });
+                }
+
+                furthest = 0;
+                foreach (Kerf.Geometry.Point3D p in points.GetPoints())
+                {
+                    furthest = Math.Max(furthest, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))) * Math.Abs(scale));
+                }
             }
 
-            double furthest = box.IsInfinite ? double.PositiveInfinity
-                : new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.Max(v => Math.Abs(v)) * Math.Abs(scale);
             return furthest > Stl.MaxCoordinate
                 ? Diagnostic.Error(Stl.OutOfRange, FormattableString.Invariant(
                     $"{node.Name ?? "A part"} reaches {furthest:G} from the origin in the {format} file's unit, past the {Stl.MaxCoordinate:G} a mesh file may hold and Kerf reads back, so it isn't written."))
@@ -84,7 +125,7 @@ internal static class ExchangeTree
         Placement inner = placement * node.Placement;
         foreach (ModelNode child in node.Children)
         {
-            if (OutOfRange(child, inner, scale, format) is { } failure)
+            if (OutOfRange(child, inner, scale, format, meshing, warnings) is { } failure)
             {
                 return failure;
             }
@@ -93,7 +134,11 @@ internal static class ExchangeTree
         return null;
     }
 
-    /// <summary>A mesh's first coordinate past <see cref="Stl.MaxCoordinate"/> once scaled, as <see cref="OutOfRange(IReadOnlyList{ModelNode}, double, string)"/>.</summary>
+    // The furthest a box reaches from the origin along an axis, scaled
+    private static double Furthest(in Kerf.Geometry.BoundingBox box, double scale) =>
+        new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.Max(v => Math.Abs(v)) * Math.Abs(scale);
+
+    /// <summary>A mesh's first coordinate past <see cref="Stl.MaxCoordinate"/> once scaled, as <see cref="OutOfRange(IReadOnlyList{ModelNode}, double, string, MeshOptions, List{Diagnostic})"/>.</summary>
     public static Diagnostic? OutOfRange(TriangleMesh mesh, double scale, string format, string? name)
     {
         ReadOnlySpan<double> p = mesh.Positions.Span;
@@ -128,6 +173,16 @@ internal static class ExchangeTree
             ? Diagnostic.Error(LimitExceeded, $"The {format} data is larger than the limits: {FailureDiagnostics.PublicText(e)}")
             : Diagnostic.Error(Malformed, $"The {format} data couldn't be read: it is malformed or truncated ({FailureDiagnostics.PublicText(e)}).");
 
+    /// <summary>
+    /// The failure of a reader that met a fault of its own (<see cref="Diagnostic.IsKernelBug"/>: a null reference, a bad
+    /// cast, an index out of range): <c>engine.fault</c>, the kernel's code for a bug in the port, naming the exception's
+    /// kind, and that the data may be damaged too. The exception's own text says nothing to the reader of the message, so
+    /// it is left out.
+    /// </summary>
+    public static Diagnostic ReaderFault(Exception e, string format)
+        => Diagnostic.Error(FailureDiagnostics.Fault,
+            $"The {format} data couldn't be read: Kerf's reader met a fault of its own (a {e.GetType().Name}), which is a bug in Kerf. The data may also be damaged: saving it again from the program that made it may help, and the fault is worth reporting with the data.");
+
     /// <summary>The stream read to its end, refusing more than <paramref name="maxBytes"/>.</summary>
     /// <exception cref="InvalidDataException">The stream holds more.</exception>
     public static MemoryStream ReadAll(Stream stream, long maxBytes, CancellationToken cancellationToken)
@@ -159,7 +214,9 @@ internal static class ExchangeTree
     /// <paramref name="mesh"/>, each part's shape is meshed first (the mesh formats), as drawn, its own rigid placement
     /// left to its instance (decision 4701); a mesh part is written as one face holding its triangles on its points, in
     /// its order (decision 4801). A part whose faces are meshed further from their surfaces than the deflection adds a
-    /// warning to <paramref name="warnings"/> (<c>meshing.deflection-exceeded</c>, decision 2071).
+    /// warning to <paramref name="warnings"/> (<c>meshing.deflection-exceeded</c>, decision 2071), and one with faces
+    /// that couldn't be meshed, so the file lacks them, <c>meshing.faces-not-meshed</c>, as the mesher and the STL writer
+    /// say.
     /// </summary>
     public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)
         => ToTree([root], mesh, warnings);
@@ -197,7 +254,8 @@ internal static class ExchangeTree
             // Meshed as drawn, its own rigid placement its instance's (decision 4701): the same triangles wherever it is
             Placement own = shape.Placement;
             bool rigid = !own.IsIdentity && Math.Abs(own.Transformation.ScaleFactor) == 1.0;
-            Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded);
+            Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
+                                                  out int status);
             part = rigid ? meshed.Located(own) : meshed;
             if (rigid)
             {
@@ -209,6 +267,14 @@ internal static class ExchangeTree
                 // Kerf: a part written with faces missing would be a success for an invalid result (decision 1942)
                 throw new MeshFaceRefusedException($"{refused} {(refused == 1 ? "face" : "faces")} of {node.Name ?? "a part"} couldn't be meshed: "
                                                    + "their mesh would take far more memory than their size and the deflection justify, as a damaged surface or range does.");
+            }
+
+            if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
+            {
+                // A face left without triangles leaves the part written with a hole: said, as the mesher says it, so a
+                // 3MF, glTF or OBJ of a damaged part isn't written in silence where its STL is warned of
+                warnings?.Add(Diagnostic.Warning(Mesher.FacesNotMeshed,
+                    $"Some faces of {node.Name ?? "a part"} couldn't be meshed: they have no triangles, so the file lacks them."));
             }
 
             if (!exceeded.IsEmpty)
@@ -265,11 +331,16 @@ internal static class ExchangeTree
     /// whose nodes name instances); coloured by the instance's surface, generic or curve colour, else the product's.
     /// With <paramref name="meshes"/>, parts are meshes (the mesh formats), each its faces' triangles in one
     /// <see cref="TriangleMesh"/>; a triangle with two corners at one node is left out, and said in
-    /// <paramref name="warnings"/> (<c>exchange.triangles-dropped</c>, decision 4803).
+    /// <paramref name="warnings"/> (<c>exchange.triangles-dropped</c>, decision 4803). With <paramref name="share"/>, an
+    /// instance placed in several assemblies gives one node, held by each (decision 7004): the model is the same in value,
+    /// built once an instance rather than once a place.
     /// </summary>
-    public static ModelNode? FromTree(Tree tree, bool productNames, bool meshes, List<Diagnostic>? warnings = null)
+    /// <exception cref="InvalidDataException">The tree's assemblies are nested more than <see cref="ModelNode.MaxNesting"/> deep.</exception>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static ModelNode? FromTree(Tree tree, bool productNames, bool meshes, List<Diagnostic>? warnings = null, bool share = false)
     {
-        List<ModelNode> roots = [.. tree.Roots.Select(r => FromInstance(r, productNames, meshes, 0, warnings))];
+        Dictionary<Instance, ModelNode>? built = share ? new(ReferenceEqualityComparer.Instance) : null;
+        List<ModelNode> roots = [.. tree.Roots.Select(r => FromInstance(r, productNames, meshes, 0, warnings, built))];
         return roots.Count switch
         {
             0 => null,
@@ -278,13 +349,99 @@ internal static class ExchangeTree
         };
     }
 
-    private static ModelNode FromInstance(Instance instance, bool productNames, bool meshes, int depth, List<Diagnostic>? warnings)
+    /// <summary>
+    /// The nodes <see cref="FromTree"/> makes of <paramref name="tree"/>, each shared product counted at every place it is
+    /// placed (as a walk of the model meets them), saturating at <see cref="long.MaxValue"/>; and how deep it nests its
+    /// assemblies (a part at the root is 0). The same walk as <see cref="FromTree"/>'s over the same tree, memoised by
+    /// product, so linear in the products and their components (Swarf's request 70, decision 7004).
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
+    public static (long Nodes, int Nesting) Measure(Tree tree)
+    {
+        var known = new Dictionary<DocumentProduct, (long Nodes, int Height)>(ReferenceEqualityComparer.Instance);
+        long nodes = tree.Roots.Length > 1 ? 1 : 0;
+        int nesting = 0;
+        foreach (Instance root in tree.Roots)
+        {
+            (long rootNodes, int height) = Measure(root.Product, known);
+            nodes = Add(nodes, rootNodes);
+            nesting = Math.Max(nesting, height);
+        }
+
+        return (nodes, nesting);
+
+        static long Add(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;
+
+        // Children before their parent, without recursion: FromInstance recurses only after this has bounded the nesting
+        static (long Nodes, int Height) Measure(DocumentProduct product, Dictionary<DocumentProduct, (long Nodes, int Height)> known)
+        {
+            var stack = new Stack<(DocumentProduct Product, bool Expanded)>();
+            stack.Push((product, false));
+            while (stack.Count > 0)
+            {
+                (DocumentProduct current, bool expanded) = stack.Pop();
+                if (known.ContainsKey(current))
+                {
+                    continue;
+                }
+
+                Cancellation.ThrowIfRequested();
+                if (!current.IsAssembly)
+                {
+                    known[current] = (1, 0);
+                    continue;
+                }
+
+                if (!expanded)
+                {
+                    stack.Push((current, true));
+                    foreach (Instance component in current.Components)
+                    {
+                        stack.Push((component.Product, false));
+                    }
+
+                    continue;
+                }
+
+                // An assembly is a node of its own and its components'; FromInstance goes a level deeper for each
+                long count = 1;
+                int height = 0;
+                foreach (Instance component in current.Components)
+                {
+                    (long Nodes, int Height) below = known[component.Product];
+                    count = Add(count, below.Nodes);
+                    height = Math.Max(height, below.Height + 1);
+                }
+
+                known[current] = (count, height);
+            }
+
+            return known[product];
+        }
+    }
+
+    private static ModelNode FromInstance(Instance instance, bool productNames, bool meshes, int depth, List<Diagnostic>? warnings,
+                                          Dictionary<Instance, ModelNode>? built)
     {
         if (depth > ModelNode.MaxNesting)
         {
             throw new InvalidDataException($"Its assemblies are nested more than {ModelNode.MaxNesting} deep.");
         }
 
+        if (built is not null && built.TryGetValue(instance, out ModelNode? known))
+        {
+            return known;
+        }
+
+        Cancellation.ThrowIfRequested();
+        ModelNode node = Build(instance, productNames, meshes, depth, warnings, built);
+        built?.Add(instance, node);
+        return node;
+    }
+
+    private static ModelNode Build(Instance instance, bool productNames, bool meshes, int depth, List<Diagnostic>? warnings,
+                                   Dictionary<Instance, ModelNode>? built)
+    {
         string? name = productNames ? instance.Product.Name ?? instance.Name : instance.DisplayName;
         DocumentProduct product = instance.Product;
         ColorWithAlpha? colour = instance.Attributes.SurfaceColor ?? instance.Attributes.GenericColor ?? instance.Attributes.CurveColor
@@ -310,6 +467,6 @@ internal static class ExchangeTree
             return triangles is null ? ModelNode.Assembly([], name, null, color) : ModelNode.Part(triangles, name, color);
         }
 
-        return ModelNode.Assembly(product.Components.Select(c => FromInstance(c, productNames, meshes, depth + 1, warnings)), name, instance.Location, color);
+        return ModelNode.Assembly(product.Components.Select(c => FromInstance(c, productNames, meshes, depth + 1, warnings, built)), name, instance.Location, color);
     }
 }

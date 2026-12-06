@@ -28,7 +28,7 @@ public class OffsetInputsUnchangedTests
 {
     private static string Metadata(string key) =>
         typeof(OffsetInputsUnchangedTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                          .Single(a => a.Key == key).Value!;
+                                          .Single(a => a.Key == key).Value.InThisCheckout()!;
 
     private static Shape Box() => new MakeBox(10, 20, 30).Shape();
 

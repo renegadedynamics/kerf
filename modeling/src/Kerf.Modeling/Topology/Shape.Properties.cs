@@ -14,9 +14,25 @@ public static partial class ShapeExtensions
     {
         if (shape.IsEmpty)
             return BoundingBox.Empty;
+        var box = CheckedBoxOf(shape, optimal);
+        if (box.TryGetBox(out var known))
+            return known;
         // The kernel's warning measurement.box-fallback, where a face is held by a coarser enclosure (decision 12701), raised
-        var box = Failures.GetWarned(shape.CheckedBoundingBox(optimal), () => "bounding box");
-        return box.IsEmpty ? shape.BoundingBox(optimal: false, useTriangulation: true) : box;
+        // each time the box is asked; a box that isn't finite though no face fell back is the geometry's, and not warned of
+        if (box.Reason is { } reason && reason.TryGetValue("faces", out var faces) && faces > 0)
+            Warnings.Note(reason);
+        var figure = shape.BoundingBox(optimal);
+        return figure.IsEmpty ? shape.BoundingBox(optimal: false, useTriangulation: true) : figure;
+    }
+
+    // The box as far as it is known (the kernel's decision 5051), kept with the shape's geometry; by a mesh's triangles where
+    // the shape has nothing else to bound, as BoxOf
+    private static ShapeBox CheckedBoxOf(Shape shape, bool optimal)
+    {
+        if (shape.IsEmpty)
+            return default;
+        var box = shape.CheckedBoundingBox(optimal);
+        return box.TryGetBox(out var known) && known.IsEmpty ? shape.CheckedBoundingBox(optimal: false, useTriangulation: true) : box;
     }
 
     extension<TSelf>(TSelf self) where TSelf : IShape
@@ -196,9 +212,25 @@ public static partial class ShapeExtensions
         /// on a mesh for a shape with no geometry to bound, and empty for an empty shape. The kernel's <c>BoundingBox()</c>
         /// is the fast, loose one, and doesn't fall back. Where a face's surface couldn't be evaluated where the box reads
         /// it, so the box holds that face by a coarser enclosure, the kernel's warning <c>measurement.box-fallback</c> is
-        /// raised (<see cref="Warnings"/>).
+        /// raised (<see cref="Warnings"/>), each time it is asked. A figure even where the box isn't known (the whole space,
+        /// ±1e100, or a box larger than the shape): <see cref="CheckedBounds"/> says which.
         /// </summary>
         public BoundingBox Bounds(bool optimal = true) => BoxOf(self.AsShape(), optimal);
+
+        /// <summary>
+        /// This shape's box as far as it is known (the kernel's <see cref="ShapeBox"/>, decision 5051), tight unless
+        /// <paramref name="optimal"/> is false: <see cref="ShapeBoxKind.Known"/>, the box <see cref="Bounds"/> gives; only an
+        /// <see cref="ShapeBoxKind.Enclosure"/>, a finite box holding it but larger by an amount not known (a face held by a
+        /// coarser enclosure than asked); or <see cref="ShapeBoxKind.Unknown"/>, where no finite box is known to hold it (a
+        /// damaged face, a spline continued through a zero of its weight, an unbounded face), with the reason. Its size where
+        /// it isn't known throws (<c>measurement.box-unknown</c>): an unknown box is never a figure.
+        /// </summary>
+        /// <remarks>
+        /// Worked out once for the shape's geometry at its placement and kept with it, so a part asked again, or a moved copy
+        /// moved back, isn't bounded again; safe between threads. It raises nothing into <see cref="Warnings"/>: the reason
+        /// is in the value, for every reader alike. An empty shape's box is known and empty.
+        /// </remarks>
+        public ShapeBox CheckedBounds(bool optimal = true) => CheckedBoxOf(self.AsShape(), optimal);
 
         /// <summary>The smallest box in any orientation containing this shape.</summary>
         public OrientedBoundBox OrientedBoundingBox()

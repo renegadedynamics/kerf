@@ -311,6 +311,121 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
 
     private static N.gp_Dir ToN(in Direction3D theD) => Oracle.ToNative(theD);
 
+    // In a known item (decision 11801's sweeps through several sections blend by length, native's by the path's parameter,
+    // so the two differ wherever the path isn't parametrised by length: decision 5006) the result is compared with its
+    // snapshot, and checked against its own inputs too, which native's recording can't do: valid, through each of its
+    // sections, and within the sections' reach of the spine. A result that fails that is a difference of its own
+    private void ThroughItsSections(string theWhat, in Shape theResult, Case theCase)
+    {
+        bool isValid = new global::Kerf.Engine.Healing.Checks.Analyzer(theResult).IsValid();
+        var aDistances = new List<double>();
+        foreach (Section aS in theCase.Sections)
+        {
+            if (aS.WithContact || aS.WithCorrection)
+            {
+                aDistances.Add(double.PositiveInfinity); // the sweep moves it onto the spine, or turns it square to it
+                continue;
+            }
+            var aD = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape();
+            aD.LoadS1(aS.Profile);
+            aD.LoadS2(theResult);
+            aDistances.Add(aD.Perform() ? aD.Value() : double.NaN);
+        }
+        (double aFarthest, double aReach) = WithinReach(theResult, theCase);
+        if (!isValid || aDistances.Any(d => !double.IsPositiveInfinity(d) && !(d <= SweepTolerance)) || !(aFarthest <= aReach))
+        {
+            string aFigures = string.Join(", ", aDistances.Select(d => double.IsPositiveInfinity(d) ? "(moved by contact or correction)"
+                                                                       : d.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+            myDifferences.Add($"{theWhat}: the port's result fails its own check: valid {isValid}, its sections {aFigures} from it, "
+                              + $"past the sweep's tolerance of {SweepTolerance:G3}, or its farthest point {aFarthest:G6} from the spine, past "
+                              + $"the sections' reach {aReach:G6}");
+        }
+    }
+
+    /// <summary>
+    /// A bound from the inputs alone on how far a sweep through sections reaches from its spine (review 2 of
+    /// fix/windows-drift, S1). In the sweep's moving frame a section between two placed ones is a blend of their points,
+    /// so it reaches no further from the spine than the farther of them; contact moves a section towards the spine by at
+    /// most its distance from it, and correction turns it about its place on the spine; a right corner's mitre reaches
+    /// out by the secant of half the corner's turn. So every point of the result lies within each section's spread about
+    /// its centre plus twice the centre's distance from the spine, the largest of them, times that secant, and the
+    /// sweep's tolerance. Returns the result's farthest sampled point from the spine (its vertices and nine points along
+    /// each edge), and the bound. It holds whatever the sections are moved by, but it is coarse: a sweep wrong between
+    /// its sections, but within that tube, passes it.
+    /// </summary>
+    private static (double Farthest, double Reach) WithinReach(in Shape theResult, Case theCase)
+    {
+        Shape aSpine = theCase.Spine;
+        double ToSpine(Point3D theP)
+        {
+            var aD = new global::Kerf.Engine.Measurement.Distance.DistanceShapeShape();
+            aD.LoadS1(new MakeVertex(theP).Vertex());
+            aD.LoadS2(aSpine);
+            return aD.Perform() ? aD.Value() : double.PositiveInfinity;
+        }
+        double aReach = 0;
+        foreach (Section aS in theCase.Sections)
+        {
+            List<Point3D> aPoints = Samples(aS.Profile);
+            var aCentre = new Point3D(aPoints.Average(q => q.X), aPoints.Average(q => q.Y), aPoints.Average(q => q.Z));
+            aReach = Math.Max(aReach, aPoints.Max(q => q.DistanceTo(aCentre)) + 2 * ToSpine(aCentre));
+        }
+        // the largest turn at a vertex where two of the spine's edges meet, capped short of a reversal
+        double aTurn = 0;
+        var anEdges = new List<Edge>();
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(aSpine, ShapeType.Edge); anExp.More(); anExp.Next())
+        {
+            anEdges.Add(global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current()));
+        }
+        for (int i = 0; i < anEdges.Count; i++)
+        {
+            for (int j = 0; j < anEdges.Count; j++)
+            {
+                if (i == j)
+                {
+                    continue;
+                }
+                var aA = new EdgeCurveAdaptor(anEdges[i]);
+                var aB = new EdgeCurveAdaptor(anEdges[j]);
+                aA.D1(aA.LastParameter(), out Point3D aAEnd, out Vector3D aAOut);
+                aB.D1(aB.FirstParameter(), out Point3D aBStart, out Vector3D aBIn);
+                if (aAEnd.DistanceTo(aBStart) <= 1e-6 && aAOut.Magnitude > 1e-12 && aBIn.Magnitude > 1e-12)
+                {
+                    aTurn = Math.Max(aTurn, aAOut.AngleTo(aBIn));
+                }
+            }
+        }
+        double aSecant = 1 / Math.Cos(Math.Min(aTurn, 170 * Math.PI / 180) / 2);
+        return (Samples(theResult).Max(ToSpine), aReach * aSecant + SweepTolerance);
+    }
+
+    // A shape's vertices, and nine points along each edge that isn't degenerate
+    private static List<Point3D> Samples(in Shape theShape)
+    {
+        var aPoints = new List<Point3D>();
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeType.Vertex); anExp.More(); anExp.Next())
+        {
+            aPoints.Add(Tool.Pnt(global::Kerf.Engine.Topology.ShapeCasts.Vertex(anExp.Current())));
+        }
+        for (var anExp = new global::Kerf.Engine.Topology.Explorer(theShape, ShapeType.Edge); anExp.More(); anExp.Next())
+        {
+            Edge anEdge = global::Kerf.Engine.Topology.ShapeCasts.Edge(anExp.Current());
+            if (Tool.Degenerated(anEdge))
+            {
+                continue;
+            }
+            var aC = new EdgeCurveAdaptor(anEdge);
+            for (int k = 1; k <= 9; k++)
+            {
+                aPoints.Add(aC.Value(aC.FirstParameter() + (aC.LastParameter() - aC.FirstParameter()) * k / 10));
+            }
+        }
+        return aPoints;
+    }
+
+    // MakePipeShell's default 3D tolerance, which a section must be within of the shell made through it
+    private const double SweepTolerance = 1e-4;
+
     private void Run(Case theCase, bool theRerun = false)
     {
         myCases++;
@@ -417,7 +532,11 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         }
         catch (Exception e)
         {
-            myDifferences.Add($"{aWhat}: native {aNError ?? "no exception"}, the port throws {Kerf.Engine.Foundation.OcctTypeNames.Of(Refusal.Unwrapped(e).GetType())} {e.StackTrace?.Split('\n')[0]}");
+            string aThrown = Kerf.Engine.Foundation.OcctTypeNames.Of(Refusal.Unwrapped(e).GetType());
+            if (!Tape.PortOnly(aWhat + " build", "throws " + aThrown, aNError ?? "no exception", false))
+            {
+                myDifferences.Add($"{aWhat}: native {aNError ?? "no exception"}, the port throws {aThrown} {e.StackTrace?.Split('\n')[0]}");
+            }
             return;
         }
 
@@ -434,7 +553,17 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             }
         }
 
-        if (aNError is not null || aPError is not null)
+        if ((aNError is not null || aPError is not null)
+            && Tape.PortOnly(aWhat + " build", aPError is null ? "no exception" : "throws " + aPError, aNError is null ? "no exception" : "throws " + aNError,
+                             aNError == aPError))
+        {
+            // a known item's, compared with its snapshot of the port's own (decision 5006)
+            if (aPError is not null)
+            {
+                return;
+            }
+        }
+        else if (aNError is not null || aPError is not null)
         {
             // Native reads uninitialised memory on a few cases and then crashes only now and then (case 220 once in a
             // Release gate on 1 November 2026, never before): run such a case again once, and keep the difference only
@@ -461,19 +590,29 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             return;
         }
 
-        if ((int)aN.GetStatus() != (int)aP!.GetStatus() || aN.IsDone() != aP.IsDone || aN.IsReady() != aP.IsReady)
+        bool isSameStatus = (int)aN.GetStatus() == (int)aP!.GetStatus() && aN.IsDone() == aP.IsDone && aN.IsReady() == aP.IsReady;
+        if (Tape.PortOnly(aWhat + " status", $"{aP.GetStatus()}/{aP.IsDone}/{aP.IsReady}", "another", isSameStatus))
+        {
+            // a known item's, compared with its snapshot of the port's own (decision 5006); the rest goes on from the port's
+        }
+        else if (!isSameStatus)
         {
             myDifferences.Add($"{aWhat}: status native {aN.GetStatus()}/{aN.IsDone()}, port {aP.GetStatus()}/{aP.IsDone}");
             return;
         }
-        if (!aN.IsDone())
+        bool isNativeDone = aN.IsDone();
+        if (!(Tape.IsPortOnly ? aP.IsDone : isNativeDone))
         {
             myNotDone++;
             return;
         }
         myBuilt++;
         double aNErrorOnSurface = aN.ErrorOnSurface();
-        if (BitConverter.DoubleToInt64Bits(aNErrorOnSurface) != BitConverter.DoubleToInt64Bits(aP.ErrorOnSurface()))
+        if (Tape.PortOnly(aWhat + " ErrorOnSurface", aP.ErrorOnSurface(), aNErrorOnSurface))
+        {
+            // a known item's, compared with its snapshot of the port's own (decision 5006)
+        }
+        else if (BitConverter.DoubleToInt64Bits(aNErrorOnSurface) != BitConverter.DoubleToInt64Bits(aP.ErrorOnSurface()))
         {
             if (myIsGuided)
             {
@@ -484,7 +623,11 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
                 myDifferences.Add($"{aWhat}: ErrorOnSurface native {aNErrorOnSurface:R}, port {aP.ErrorOnSurface():R}");
             }
         }
-        if (aNSolid != aPSolid)
+        if (Tape.PortOnly(aWhat + " MakeSolid", aPSolid, aNSolid))
+        {
+            // a known item's, compared with its snapshot of the port's own (decision 5006)
+        }
+        else if (aNSolid != aPSolid)
         {
             myDifferences.Add($"{aWhat}: MakeSolid native {aNSolid}, port {aPSolid}");
             return;
@@ -496,6 +639,10 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         if (!CompareShapes(aWhat + " result", aNRes, aPRes, true))
         {
             return;
+        }
+        if (Tape.IsPortOnly)
+        {
+            ThroughItsSections(aWhat, aPRes, theCase);
         }
         bool aBounds = CompareShapes(aWhat + " FirstShape", aN.FirstShape(), aP.FirstShape(), false)
                        & CompareShapes(aWhat + " LastShape", aN.LastShape(), aP.LastShape(), false);
@@ -518,7 +665,8 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             N.TopExp.MapShapes(aNIn[k], aNInMap);
             IndexedSet<Shape> aPInMap = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
             global::Kerf.Engine.Topology.Exploration.MapShapes(aPIn[k], aPInMap);
-            for (int i = 1; i <= aNInMap.Extent(); i++)
+            // native's map read as recorded; in a known item the port's sub-shapes are the ones its snapshot holds
+            for (int i = 1; Tape.IsPortOnly ? aNInMap.Extent() >= 0 && i <= aPInMap.Count : i <= aNInMap.Extent(); i++)
             {
                 aNH.Add($"{k}.{i}:" + string.Join(",", aN.Generated(aNInMap.FindKey(i)).Select(s => aNResMap.FindIndex(s))));
                 aPH.Add($"{k}.{i}:" + string.Join(",", aP.Generated(aPInMap[i - 1]).Select(s => (aPResMap.IndexOf(s) + 1))));
@@ -529,7 +677,11 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             string[] aParts = theEntry.Split(':');
             return aParts[0] + ":" + string.Join(",", aParts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).Order());
         }
-        if (aNH.SequenceEqual(aPH))
+        if (Tape.PortOnly(aWhat + " Generated", Tape.TextOf(string.Join(" ", aPH)), Tape.TextOf(string.Join(" ", aNH)), aNH.SequenceEqual(aPH)))
+        {
+            myHistory++; // a known item's, compared with its snapshot of the port's own (decision 5006)
+        }
+        else if (aNH.SequenceEqual(aPH))
         {
             myHistory++;
         }
@@ -566,12 +718,18 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             {
                 aPSecs.Add(anIt.Value());
             }
-            bool isSame = aNSecs.Length == aPSecs.Count;
-            for (int i = 0; isSame && i < aNSecs.Length; i++)
+            bool isPortOnly = Tape.PortOnly($"{aWhat} Simulate's sections", aPSecs.Count, aNSecs.Length);
+            bool isSame = aNSecs.Length == aPSecs.Count || isPortOnly;
+            for (int i = 0; isSame && i < aNSecs.Length && i < aPSecs.Count; i++)
             {
                 isSame = CompareShapes($"{aWhat} Simulate {i}", aNSecs[i], aPSecs[i], false);
             }
-            if (aNSecs.Length != aPSecs.Count)
+            // in a known item every section of the port's is pinned, however many native's stand-in has (decision 5006)
+            for (int i = aNSecs.Length; isPortOnly && i < aPSecs.Count; i++)
+            {
+                Tape.PortOnly($"{aWhat} Simulate {i}", aPSecs[i].IsNull ? "null" : Tape.TextOf(PortText(aPSecs[i])), "no section", false);
+            }
+            if (aNSecs.Length != aPSecs.Count && !isPortOnly)
             {
                 myDifferences.Add($"{aWhat}: Simulate gives {aNSecs.Length} sections natively, {aPSecs.Count} in the port");
             }
@@ -602,13 +760,22 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
         {
             if (theN.IsNull() != theP.IsNull)
             {
+                if (Tape.PortOnly(theWhat, theP.IsNull ? "null" : Tape.TextOf(PortText(theP)), theP.IsNull ? "a shape" : "null", false))
+                {
+                    return true; // a known item's, compared with its snapshot of the port's own (decision 5006)
+                }
                 myDifferences.Add($"{theWhat}: null natively {theN.IsNull()}, in the port {theP.IsNull}");
                 return false;
             }
+            Tape.PortOnly(theWhat, "null", "null", true);
             return true;
         }
         string aNT = NativeText(theN), aPT = PortText(theP);
         BRepTextDiff aDiff = BRepTextComparison.Compare(aNT, aPT);
+        if (Tape.PortOnly(theWhat, Tape.TextOf(aPT), Tape.TextOf(aNT), aDiff.IsIdentical || aDiff.IsIdenticalMaskingFree))
+        {
+            return true; // a known item's, compared with its snapshot of the port's own (decision 5006)
+        }
         if (myIsGuided && !aDiff.IsIdentical && !aDiff.IsIdenticalMaskingFree)
         {
             myGuidedDiffers = true;
@@ -835,48 +1002,60 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
     public void Several_sections_punctual_sections_contact_and_correction()
     {
         var anOracle = new Oracle(output, 20261104);
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("sections item 0", new Tape.TapePoint(215, 39637, 445782933, 137, 24), KnownCauses.SweepsBySections);
+        Tape.KnownItem("sections item 1", new Tape.TapePoint(411, 125096, 3059530337, 259, 64), KnownCauses.SweepsBySections);
+        Tape.KnownItem("sections item 2", new Tape.TapePoint(555, 662195, 171116605, 337, 87), KnownCauses.SweepsBySections);
+        Tape.KnownItem("sections item 3", new Tape.TapePoint(675, 690896, 3805728325, 399, 119), KnownCauses.SweepsBySections);
+        Tape.KnownItem("sections item 4", new Tape.TapePoint(796, 731752, 60332617, 461, 150), KnownCauses.SweepsBySections);
+        Tape.KnownItem("sections item 5", new Tape.TapePoint(913, 799241, 4146234976, 520, 175), KnownCauses.SweepsBySections);
         int aCase = 0;
         foreach (int i in Tape.Budget(40))
         {
-            (Wire aSpine, string aKind) = RandomSpine(anOracle, anOracle.Int(0, 2));
-            IndexedSet<Shape> aVertices = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
-            global::Kerf.Engine.Topology.Exploration.MapShapes(aSpine, ShapeType.Vertex, aVertices);
-            WireCurveAdaptor aC = new(aSpine);
-            List<Section> aSections = [];
-            int aShape = anOracle.Int(0, 3);
-            if (aShape == 0)
+            Tape.Item($"sections item {i}", () =>
             {
-                // a punctual section at the end
-                Frame3D aFrame = StartFrame(aSpine);
-                aSections.Add(new Section(RandomProfile(anOracle, aFrame, anOracle.Real(0.5, 1.5), true).Shape, -1, false, false));
-                aC.D0(aC.LastParameter(), out Point3D anEnd);
-                aSections.Add(new Section(new MakeVertex(anEnd).Vertex(), -1, false, false));
-            }
-            else
-            {
-                // sections along the spine: at its start, at its vertices or between, sometimes off it or tilted
-                int aNb = anOracle.Int(2, 3);
-                for (int k = 0; k < aNb; k++)
+                (Wire aSpine, string aKind) = RandomSpine(anOracle, anOracle.Int(0, 2));
+                IndexedSet<Shape> aVertices = new(global::Kerf.Engine.Topology.ShapeHasher.Instance);
+                global::Kerf.Engine.Topology.Exploration.MapShapes(aSpine, ShapeType.Vertex, aVertices);
+                WireCurveAdaptor aC = new(aSpine);
+                List<Section> aSections = [];
+                int aShape = anOracle.Int(0, 3);
+                if (aShape == 0)
                 {
-                    double t = k == 0 ? aC.FirstParameter() : aC.FirstParameter() + (aC.LastParameter() - aC.FirstParameter()) * k / (aNb - 1);
-                    aC.D1(t, out Point3D aP, out Vector3D aV);
-                    bool isOff = aShape == 3;
-                    Frame3D aFrame = new(isOff ? aP.Translated(new Vector3D(anOracle.Real(-0.5, 0.5), anOracle.Real(-0.5, 0.5), anOracle.Real(-0.5, 0.5))) : aP,
-                                        new Direction3D(isOff ? aV + new Vector3D(anOracle.Real(-0.2, 0.2), anOracle.Real(-0.2, 0.2), 0) * aV.Magnitude : aV));
-                    int aVertex = aShape == 2 && k > 0 ? (k == aNb - 1 ? aVertices.Count - 1 : anOracle.Int(0, aVertices.Count - 1)) : -1;
-                    aSections.Add(new Section(RandomProfile(anOracle, aFrame, anOracle.Real(0.5, 1.5), true).Shape, aVertex,
-                                              isOff && anOracle.Bool(), isOff && anOracle.Bool()));
+                    // a punctual section at the end
+                    Frame3D aFrame = StartFrame(aSpine);
+                    aSections.Add(new Section(RandomProfile(anOracle, aFrame, anOracle.Real(0.5, 1.5), true).Shape, -1, false, false));
+                    aC.D0(aC.LastParameter(), out Point3D anEnd);
+                    aSections.Add(new Section(new MakeVertex(anEnd).Vertex(), -1, false, false));
                 }
-            }
-            Run(new Case
-            {
-                Name = $"sections case {aCase++} {aKind} kind {aShape} {aSections.Count} sections",
-                Spine = aSpine,
-                Sections = aSections,
-                Mode = anOracle.Int(0, 2) switch { 0 => Mode.Default, 1 => Mode.Frenet, _ => Mode.Discrete },
-                Transition = RandomTransition(anOracle),
-                Solid = anOracle.Bool(),
-            });
+                else
+                {
+                    // sections along the spine: at its start, at its vertices or between, sometimes off it or tilted
+                    int aNb = anOracle.Int(2, 3);
+                    for (int k = 0; k < aNb; k++)
+                    {
+                        double t = k == 0 ? aC.FirstParameter() : aC.FirstParameter() + (aC.LastParameter() - aC.FirstParameter()) * k / (aNb - 1);
+                        aC.D1(t, out Point3D aP, out Vector3D aV);
+                        bool isOff = aShape == 3;
+                        Frame3D aFrame = new(isOff ? aP.Translated(new Vector3D(anOracle.Real(-0.5, 0.5), anOracle.Real(-0.5, 0.5), anOracle.Real(-0.5, 0.5))) : aP,
+                                            new Direction3D(isOff ? aV + new Vector3D(anOracle.Real(-0.2, 0.2), anOracle.Real(-0.2, 0.2), 0) * aV.Magnitude : aV));
+                        int aVertex = aShape == 2 && k > 0 ? (k == aNb - 1 ? aVertices.Count - 1 : anOracle.Int(0, aVertices.Count - 1)) : -1;
+                        aSections.Add(new Section(RandomProfile(anOracle, aFrame, anOracle.Real(0.5, 1.5), true).Shape, aVertex,
+                                                  isOff && anOracle.Bool(), isOff && anOracle.Bool()));
+                    }
+                }
+                Run(new Case
+                {
+                    Name = $"sections case {aCase++} {aKind} kind {aShape} {aSections.Count} sections",
+                    Spine = aSpine,
+                    Sections = aSections,
+                    Mode = anOracle.Int(0, 2) switch { 0 => Mode.Default, 1 => Mode.Frenet, _ => Mode.Discrete },
+                    Transition = RandomTransition(anOracle),
+                    Solid = anOracle.Bool(),
+                });
+            }, anOracle);
         }
         Report("sections");
         Assert.Empty(myDifferences);

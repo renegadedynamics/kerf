@@ -50,7 +50,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
     {
         public int Runs, SameError, Identical, FreeMasked, FreeFlags, Canonical, NativeVaries, NativeVariesCanonical, Histories,
                    HistoriesSame, HistoriesSameButInPlace, NonEmpty, SplitFaces, InputsChanged, NotFrozen, NotDeterministic, Skipped,
-                   DestructiveOnly, DestructiveOnlyHistories, HistoriesSameButOrder;
+                   DestructiveOnly, DestructiveOnlyHistories, HistoriesSameButOrder, PortOnly;
         public readonly Dictionary<Op, (int Runs, int Identical, int FreeMasked, int Canonical)> ByOp = [];
         public readonly List<string> Differences = [];
         public readonly List<string> HistoryDifferences = [];
@@ -135,11 +135,16 @@ public class BooleanOracleTests(ITestOutputHelper output)
     public void Random_primitives_as_native()
     {
         var anOracle = new Oracle(output, 20261102);
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("run 6: 6: spheres Section", new Tape.TapePoint(2929, 159947, 21561074, 1202, 115), KnownCauses.LooseBoxes);
         var aTally = new Tally();
         using var aRun = new ShapeFixOracleRun(output, "bop");
+        int anItem = 0;
         foreach (Run aCase in Tape.Budget(RandomRuns(anOracle, aRun, 240)))
         {
-            Compare(aRun, aTally, aCase);
+            Tape.Item($"run {anItem++}: {aCase.Name} {aCase.Op}", () => Compare(aRun, aTally, aCase), anOracle);
         }
         Report(aTally, "random primitives");
     }
@@ -237,9 +242,22 @@ public class BooleanOracleTests(ITestOutputHelper output)
             theTally.InputsChanged++;
             theTally.Differences.Add($"{aWhat}: the port's arguments changed");
         }
+        // in a known item, the port's result or error and its history are compared with its snapshot, and the comparisons
+        // below go on as if they were native's (decision 5006)
+        bool isPortOnly = Tape.PortOnly(aWhat + " result or error, and history", Tape.TextOf(aPRecord), Tape.TextOf(aNText ?? aNErr ?? ""),
+                                        aNErr == aPErr && (aNText is null || aPText is null || BRepTextComparison.Compare(aNText, aPText).IsIdenticalMaskingFree));
         if (aNErr is not null || aPErr is not null)
         {
-            if (aNErr == aPErr)
+            if (isPortOnly)
+            {
+                theTally.PortOnly++;
+                // the port's own check of its result runs on the port's answer, whatever native's (decision 5006)
+                if (aPErr is null)
+                {
+                    CheckFrozen(theTally, aWhat, aPRes!.Value);
+                }
+            }
+            else if (aNErr == aPErr)
             {
                 theTally.SameError++;
             }
@@ -250,11 +268,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
             return;
         }
         Shape aPR = aPRes!.Value;
-        if (!aPR.IsNull && !aPR.TShape()!.IsFrozen)
-        {
-            theTally.NotFrozen++;
-            theTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
-        }
+        CheckFrozen(theTally, aWhat, aPR);
 
         (int Runs, int Identical, int FreeMasked, int Canonical) aByOp = theTally.ByOp.GetValueOrDefault(theCase.Op);
         aByOp.Runs++;
@@ -270,7 +284,12 @@ public class BooleanOracleTests(ITestOutputHelper output)
         Shape aNResP = ReadPort(aNText!);
         Shape aPResP = ReadPort(aPText!);
         bool isSameMap = false;
-        if (aDiff.IsIdentical)
+        if (isPortOnly)
+        {
+            theTally.PortOnly++;
+            isSameMap = true;
+        }
+        else if (aDiff.IsIdentical)
         {
             theTally.Identical++;
             aByOp.Identical++;
@@ -331,7 +350,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
         // the histories, over the results read back
         if (aNHist is null || aPHist is null)
         {
-            if ((aNHist is null) != (aPHist is null))
+            if ((aNHist is null) != (aPHist is null) && !isPortOnly)
             {
                 theTally.HistoryDifferences.Add($"{aWhat}: history native {(aNHist is null ? "none" : "present")}, port {(aPHist is null ? "none" : "present")}");
             }
@@ -342,7 +361,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
         History aPH = PortHistory(aPHist, aPArgs, aPR, aPResP);
         List<string> aHDiff = isSameMap ? IndexedHistoryDiff(aNH, aPH, aPArgs, aNResP, aPResP)
                                         : HistoryComparison.Compare(aPArgs, aNResP, aNH, aPArgs, aPResP, aPH);
-        if (aHDiff.Count == 0)
+        if (aHDiff.Count == 0 || isPortOnly)
         {
             theTally.HistoriesSame++;
             return;
@@ -371,6 +390,16 @@ public class BooleanOracleTests(ITestOutputHelper output)
         else
         {
             theTally.HistoryDifferences.Add($"{aWhat}: histories differ: {string.Join("; ", aHDiff.Take(4))}");
+        }
+    }
+
+    // The port's result must be frozen, a check of the port against itself
+    private static void CheckFrozen(Tally theTally, string theWhat, in Shape theResult)
+    {
+        if (!theResult.IsNull && !theResult.TShape()!.IsFrozen)
+        {
+            theTally.NotFrozen++;
+            theTally.Differences.Add($"{theWhat}: the port's result isn't frozen");
         }
     }
 

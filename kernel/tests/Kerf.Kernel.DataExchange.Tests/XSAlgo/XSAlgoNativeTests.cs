@@ -31,7 +31,7 @@ namespace Kerf.Kernel.DataExchange.Tests.XSAlgo;
 public class XSAlgoNativeTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(XSAlgoNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(XSAlgoNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static List<string> Lines()
     {

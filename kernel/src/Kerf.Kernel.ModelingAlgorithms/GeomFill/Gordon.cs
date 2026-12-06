@@ -223,7 +223,8 @@ internal class Gordon
         for (int profileIdx = 0; profileIdx < profiles.Size(); ++profileIdx)
         {
             CurveGrid evaluator = new(profiles.At(profileIdx));
-            NCollection_Array1<Point3D> profilePoints = evaluator.EvaluateGrid(uParams);
+            // Kerf (decision 5053): never an empty grid read as points; a B-spline always evaluates, so this is a guard
+            NCollection_Array1<Point3D> profilePoints = GridEvaluated.Checked(evaluator.EvaluateGrid(uParams), uParams.Size());
             for (int uIdx = 0; uIdx < nbUSamples; ++uIdx)
             {
                 points.ChangeAt(uIdx, profileIdx) = profilePoints.At(uIdx);
@@ -241,7 +242,7 @@ internal class Gordon
         for (int guideIdx = 0; guideIdx < guides.Size(); ++guideIdx)
         {
             CurveGrid evaluator = new(guides.At(guideIdx));
-            NCollection_Array1<Point3D> guidePoints = evaluator.EvaluateGrid(vParams);
+            NCollection_Array1<Point3D> guidePoints = GridEvaluated.Checked(evaluator.EvaluateGrid(vParams), vParams.Size());
             for (int vIdx = 0; vIdx < nbVSamples; ++vIdx)
             {
                 points.ChangeAt(guideIdx, vIdx) = guidePoints.At(vIdx);
@@ -272,9 +273,10 @@ internal class Gordon
         SurfaceGrid profileEvaluator = new(profileSurface);
         SurfaceGrid guideEvaluator = new(guideSurface);
         SurfaceGrid referenceEvaluator = new(referenceSurface);
-        NCollection_Array2<Point3D> profilePoints = profileEvaluator.EvaluateGrid(uParams, vParams);
-        NCollection_Array2<Point3D> guidePoints = guideEvaluator.EvaluateGrid(uParams, vParams);
-        NCollection_Array2<Point3D> referencePoints = referenceEvaluator.EvaluateGrid(uParams, vParams);
+        // Kerf (decision 5053): never an empty grid read as points, as in the sample grids above
+        NCollection_Array2<Point3D> profilePoints = GridEvaluated.Checked(profileEvaluator.EvaluateGrid(uParams, vParams));
+        NCollection_Array2<Point3D> guidePoints = GridEvaluated.Checked(guideEvaluator.EvaluateGrid(uParams, vParams));
+        NCollection_Array2<Point3D> referencePoints = GridEvaluated.Checked(referenceEvaluator.EvaluateGrid(uParams, vParams));
         for (int uIdx = 0; uIdx < nbUSamples; ++uIdx)
         {
             for (int vIdx = 0; vIdx < nbVSamples; ++vIdx)

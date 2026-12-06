@@ -54,7 +54,7 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
 
     private static string DataOcc
         => Path.Combine(typeof(BRepMeshEdgeDiscretOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                                       .Single(a => a.Key == "OcctSourceDir").Value!,
+                                                                       .Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!,
                         "data", "occ");
 
     private static Shape PortRead(string theFile)
@@ -393,6 +393,10 @@ public sealed class BRepMeshEdgeDiscretOracleTests(ITestOutputHelper output) : I
     public void Random_primitive_edge_polygons_match_native()
     {
         var anOracle = new Oracle(output, 40302);
+        // Known differences from native's recording, each listed (decision 5006): decision 12601's loose boxes (41aa2c690): a relative deflection is taken from the box, which now encloses the torus's tube
+        anOracle.Known("decision 12601's loose boxes (41aa2c690): a relative deflection is taken from the box, which now encloses the torus's tube",
+            "primitive 3 (0.05 rel) edge 1 deflection: native 0.947156317821163, port 0.9486783718582483 (relative difference 1.52E-003)",
+            "primitive 8 (0.05 rel) edge 1 deflection: native 0.530025062187001, port 0.5337201868929642 (relative difference 3.70E-003)");
         var aTally = new Tally();
         foreach (int i in Tape.Budget(60))
         {

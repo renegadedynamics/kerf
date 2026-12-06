@@ -640,10 +640,20 @@ internal class StepReader : FrameworkReader
                 // Kerf (decision 4804, Swarf's request 51): a length unit found is a unit whatever its name, so one
                 // converted from another and named '' is kept, with its size, not taken for none (its lengths are
                 // converted by its factor all the same)
-                if (FindUnits(context, names, factors) && !double.IsNaN(factors[0]))
+                try
                 {
-                    unit = names[0];
-                    millimetres = LengthMillimetres(context);
+                    if (FindUnits(context, names, factors) && !double.IsNaN(factors[0]))
+                    {
+                        unit = names[0];
+                        millimetres = LengthMillimetres(context);
+                    }
+                }
+                // Kerf (Swarf's request 70, decision 7005): units of damaged data whose records are missing or of the
+                // wrong kind: the transfer couldn't read them either, and failed the representation (said as
+                // exchange.entity-skipped), so it is passed over here too
+                catch (Exception e) when (Diagnostic.IsKernelBug(e))
+                {
+                    continue;
                 }
             }
 
@@ -845,6 +855,12 @@ internal class StepReader : FrameworkReader
             {
                 MeasureWithUnit measWithUnit = null;
                 Transient convFactor = convUnit.ConversionFactor();
+                // Kerf (Swarf's request 70, decision 7005): a factor that couldn't be read (damaged data) is null: the
+                // unit is passed over, as one of no kind known
+                if (convFactor is null)
+                {
+                    continue;
+                }
                 if (convFactor.IsKind(typeof(MeasureWithUnit)))
                 {
                     measWithUnit = convFactor as MeasureWithUnit;
@@ -876,7 +892,7 @@ internal class StepReader : FrameworkReader
                 {
                     continue;
                 }
-                name = convUnit.Name().String();
+                name = convUnit.Name()?.String() ?? "";
                 unitFact = measWithUnit.ValueComponent();
             }
             else

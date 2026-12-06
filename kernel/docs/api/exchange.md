@@ -74,6 +74,7 @@ public sealed record ReadLimits                                 // hostile input
     public long MaxBytes { get; init; } = 1L << 30;
     public int MaxEntities { get; init; } = 20_000_000;   public int MaxDepth { get; init; } = 1_000;
     public long MaxTriangles { get; init; } = 50_000_000; public int MaxNodes { get; init; } = 1_000_000;
+    public long MaxExpandedShapes { get; init; } = 2_000_000;   // STEP: sub-shapes copied for a scale (decision 7003)
 }
 
 public sealed record StepReadOptions { public ReadLimits Limits { get; init; } = ReadLimits.Default; public bool Heal { get; init; } = true;
@@ -98,6 +99,19 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   uncertainty and those bounded by two edges or fewer, slivers (decision 2427), as `Validate` checks a face; an invalid one is a warning (`exchange.invalid-face`) with how many faces and
   the STEP ids of the faces they were read from, on a read that still succeeds. `Step.InvalidFace` and
   `Step.EntitySkipped` are the two warnings' codes. Assemblies nest at most `ModelNode.MaxNesting`, 64 levels, in a file or in code (decision 1854).
+  A STEP read is bounded by what the data makes it do, not only by its size (Swarf's request 70): its model's nodes,
+  each shared assembly or part counted at every place it is placed, are counted before any is built and refused past
+  `MaxNodes` (decision 7004), and the sub-shapes it copies to give a mapped item or a placement a scale are counted
+  before each copy and refused past `MaxExpandedShapes` (decision 7003), each with the `count` and the `limit`; so data
+  of a few kilobytes that places a shared assembly in a shared assembly many deep is refused in a fraction of a second.
+  Data that passes Kerf's own guards on a shape during the read (a compound whose walk would visit more than 100,000,000
+  shapes, compounds nested more than 64 deep) is refused whole the same way, with what was counted and the limit, which
+  no option raises (decision 7008); never read in part.
+  A model read holds one node for a shared assembly or part, in every place it is placed, and roots given one shared
+  representation read it once (decision 7007). Cancel is heard throughout the read: within 25 ms at nearly
+  every point measured, 0.21 s at worst (decision 7006). An attribute record of damaged data (a colour, a name, a validation
+  property, a layer) whose references are missing or of the wrong kind is passed over and named in
+  `exchange.entity-skipped`; a fault of the reader's own is `engine.fault`, never an exception (decision 7005).
 - **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `TriangleMesh`
   (meshing.md, decision 4801), as a part of a `ModelNode` (or, for STL, alone), and writes it as it is: its triangles in
   its order on its points in its order, each to the format's precision, so the bytes written are the mesh a caller
@@ -139,7 +153,11 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   the first ten). A triangle with three corners in a line is kept: it holds the mesh closed through those points. glTF's
   reader says the same of a triangle with two corners at one node.
 - **No writer writes what Kerf wouldn't read back** (decision 4805): a coordinate further than `Stl.MaxCoordinate` (1e9)
-  from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`.
+  from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`. A part
+  whose box isn't known (a damaged face, whose box is the whole space) is judged by its mesh, as STL judges every part
+  (decision 5054), and written where it fits, with the box's reason (`measurement.box-fallback`, naming the part); a part
+  that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces left without triangles
+  (`meshing.faces-not-meshed`), so a file missing a face is never written in silence.
 - **What the readers pass over is said** (decision 4805): bytes after a binary STL's counted triangles that aren't
   another binary file (`exchange.trailing-data`, its `bytes`; a count one short leaves 50), a glTF primitive of points
   or lines (`exchange.primitive-skipped`, its `mesh` and `primitive`), a glTF extension of the looks only

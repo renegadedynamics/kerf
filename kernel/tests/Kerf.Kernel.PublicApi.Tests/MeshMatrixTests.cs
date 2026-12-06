@@ -92,7 +92,7 @@ public class MeshMatrixTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.InRange(box.Min.X, -1e-5, 1e-9);
             Assert.InRange(box.Max.X, maxX - 1e-9, maxX + 1e-5);
             Assert.InRange(box.Max.Z, 30 - 1e-9, 30 + 1e-5);
-            Assert.InRange(shape.CheckedBoundingBox(optimal).Value.Max.X, maxX - 1e-9, maxX + 1e-5);
+            Assert.InRange(shape.CheckedBoundingBox(optimal).Box.Max.X, maxX - 1e-9, maxX + 1e-5);
         }
 
         if (open)
