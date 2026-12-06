@@ -155,4 +155,24 @@ public class BooleanVolumeTests
         var b = Face.MakeRect(5, 5);
         Assert.Equal(75, a.Cut(b).Area, 6);
     }
+
+    // OCCT #1766 (kernel decision 5602): spheres of radius 100, 1e-3 apart along x. The subtraction succeeded empty, where
+    // 31.416 should be left, and the common was the whole first sphere, with nothing said. The subtraction now fails, saying
+    // why; the common, made again the other way round, is the lens, to the result's tolerance
+    [Fact]
+    public void Near_coincident_spheres_subtract_loudly_and_keep_their_common()
+    {
+        var a = new Part(new Sphere(100));
+        var b = new Part(new Pos(1e-3, 0, 0) * new Sphere(100));
+        double cut = Math.PI * 1e4 * 1e-3 - Math.PI * 1e-9 / 12, whole = 4.0 / 3 * Math.PI * 1e6;
+
+        Result<Part> subtracted = a.Subtract(b);
+        Assert.True(subtracted.IsFailure);
+        Assert.Equal(DiagnosticCode.InvalidResult, subtracted.Error!.Code);
+        Assert.Contains("it's empty", subtracted.Error.Message, StringComparison.Ordinal);
+
+        Result<Part> common = a.Common(b);
+        Assert.True(common.IsSuccess, common.Error?.Message);
+        Assert.Equal(whole - cut, common.Value.Volume, 0.01 * cut);
+    }
 }

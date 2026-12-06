@@ -113,6 +113,13 @@ public static class BooleanVolumes
     // as both inputs' faces are asked, and a corpus cut of complex faces took 11.6 s more at 9 by 9
     private const int OffBoundaryGrid = 5;
 
+    // The points tried in each direction on each face of an input a result says lies inside the other (decision 5602)
+    private const int ContainedGrid = 5;
+
+    // How far outside the other input, for the inputs' box, a point of an input must be past the inputs' tolerances to show it
+    // isn't inside it (decision 5602): a floor for the distance's rounding, far below any tolerance on parts of ordinary size
+    private const double ContainedFloor = 1e-9;
+
     // The points tried in each direction on each face of each input, for where it lies against the result (unit 15AM): 2 by 2
     // catches what 3 by 3 did (#344, bug25983_1 and bcut_complex/F2) at less than half the classifications
     private const int InputFaceGrid = 2;
@@ -205,7 +212,8 @@ public static class BooleanVolumes
                 BooleanVolumeRule.Fuse when r <= least + margin && ProvedLost(shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) is { } lost => lost,
                 BooleanVolumeRule.Fuse when r >= most - margin => ProvedToOverlap(rule, shared, fuzzyValue, Math.Max(0, most - r), Math.Min(a.Sum, b.Sum)),
                 _ => null,
-            }) ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
+            }) ?? ProvedNotContained(rule, shared, fuzzyValue, a.Sum, b.Sum, r, margin, outcome.Count == 0)
+              ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
               ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum));
         }
 
@@ -792,6 +800,150 @@ public static class BooleanVolumes
             bool should = found > 0 ? firstShould : hiddenShould;
             return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
                 $"The cut's result can't be shown right: the point ({Figure(at.X)}, {Figure(at.Y)}, {Figure(at.Z)}) and others, inside the object and {(should ? "outside every tool, aren't in it" : "a tool, are in it")}, and its tolerance, {Figure(shared.ResultTolerance)}, which its inputs' don't explain, is too large to tell."));
+        }
+        return null;
+    }
+
+    // Kerf (decision 5602): a result as large as one input (a common or a fuse within the margin of it), or a cut that left
+    // nothing, says that input lies inside the other, or, for a fuse, the other inside it. Every rule of volume allows that, and
+    // the other proofs ask points deep in or out of the inputs by a thousandth of their size, far more than a crescent of two
+    // spheres of radius 100 one 1e-3 apart (OCCT #1766): the cut came back empty, the common as the whole first sphere,
+    // with warnings alone. But such a claim is proved false by a point of the input said to be inside that lies outside the
+    // other by more than ten times the inputs' tolerances, as the volumes' margin of tolerance is, however near they are: the
+    // inputs decide it, not the result. So each face of that input is asked at the points of a 5 by 5 grid over its
+    // parameters inside it, and two such points where the result isn't what the operation makes there (a cut's boundary,
+    // outside a common, a fuse's boundary) prove it wrong. A point is measured only where the classifier puts it outside the
+    // other input, so a right result, whose input does lie inside the other, costs classifications alone. Within ten
+    // tolerances nothing is said, as the rules' margin says nothing there either
+    private static Diagnostic? ProvedNotContained(BooleanVolumeRule rule, Shared shared, double fuzzyValue, double a, double b, double r,
+                                                  double margin, bool empty)
+    {
+        if (!shared.OneEach)
+        {
+            return null;
+        }
+        // Each input the result says is inside the other, and whether it's the object
+        var claims = new List<bool>(2);
+        switch (rule)
+        {
+            case BooleanVolumeRule.Cut when empty || r <= margin:
+                claims.Add(true);
+                break;
+            case BooleanVolumeRule.Common:
+                if (Math.Abs(r - a) <= margin)
+                {
+                    claims.Add(true);
+                }
+                if (Math.Abs(r - b) <= margin)
+                {
+                    claims.Add(false);
+                }
+                break;
+            case BooleanVolumeRule.Fuse:
+                // A fuse as large as the object says the tool is inside it
+                if (Math.Abs(r - a) <= margin)
+                {
+                    claims.Add(false);
+                }
+                if (Math.Abs(r - b) <= margin)
+                {
+                    claims.Add(true);
+                }
+                break;
+        }
+        if (claims.Count == 0)
+        {
+            return null;
+        }
+
+        BoundingBox both = shared.Argument.Box.Union(shared.Tool.Box);
+        if (both.IsEmpty)
+        {
+            return null;
+        }
+        double depth = -1;
+        Classified result = shared.Result;
+        foreach (bool innerIsArgument in claims)
+        {
+            Classified inner = innerIsArgument ? shared.Argument : shared.Tool, outer = innerIsArgument ? shared.Tool : shared.Argument;
+            var faces = inner.Shape.AllFaces();
+            if (faces.Length > FacesLooked)
+            {
+                continue;
+            }
+            int found = 0;
+            string said = "";
+            foreach (Face face in faces)
+            {
+                BoundingBox faceBox = face.BoundingBox();
+                if (faceBox.IsEmpty || !(faceBox.Min.DistanceTo(faceBox.Max) <= UnboundedFace))
+                {
+                    continue;
+                }
+                FaceSurfaceAdaptor surface = Bounded(face, out double fromU, out double toU, out double fromV, out double toV);
+                if (!double.IsFinite(fromU + toU + fromV + toV))
+                {
+                    continue;
+                }
+                var inFace = new FaceClassifier2D(face, Tolerances.Confusion);
+                for (int i = 1; i <= ContainedGrid; i++)
+                {
+                    for (int j = 1; j <= ContainedGrid; j++)
+                    {
+                        double u = fromU + (toU - fromU) * i / (ContainedGrid + 1), v = fromV + (toV - fromV) * j / (ContainedGrid + 1);
+                        if (inFace.Perform(new Point2D(u, v)) != Containment.In)
+                        {
+                            continue;
+                        }
+                        Point3D point = surface.Value(u, v);
+                        if (outer.Quick(point) != Containment.Out)
+                        {
+                            continue;
+                        }
+                        if (depth < 0)
+                        {
+                            if (!shared.Trustworthy)
+                            {
+                                return null;
+                            }
+                            depth = MarginOfTolerance * (shared.InputTolerance + fuzzyValue) + ContainedFloor * both.Min.DistanceTo(both.Max);
+                        }
+                        if (!outer.Deep(point, depth))
+                        {
+                            continue;
+                        }
+                        // Where the operation puts the point: a cut's and a fuse's boundary, outside a common
+                        Containment inResult = empty ? Containment.Out : result.Quick(point);
+                        bool wrong = rule == BooleanVolumeRule.Common
+                            ? inResult != Containment.Out
+                            : inResult != Containment.On && (empty || result.Deep(point, depth));
+                        if (!wrong)
+                        {
+                            continue;
+                        }
+                        if (found++ == 0)
+                        {
+                            string where = inResult switch
+                            {
+                                Containment.On => "on its boundary",
+                                Containment.In => "inside it",
+                                _ => "outside it",
+                            };
+                            said = string.Create(CultureInfo.InvariantCulture,
+                                $"the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) and others, on {(innerIsArgument ? "the object's" : "the tool's")} faces outside {(innerIsArgument ? "the tool" : "the object")} by more than ten times their tolerances, are {(empty ? "left out of it" : where)}");
+                        }
+                        if (found >= 2)
+                        {
+                            string claim = rule switch
+                            {
+                                BooleanVolumeRule.Cut => empty ? "it's empty" : "it removed nearly all of the object",
+                                _ => $"it's as large as the {(rule == BooleanVolumeRule.Common == innerIsArgument ? "object" : "tool")}",
+                            };
+                            return Diagnostic.Error(DiagnosticCode.InvalidResult, $"The {Name(rule)}'s result is wrong: {claim}, but {said}.");
+                        }
+                    }
+                }
+            }
         }
         return null;
     }
