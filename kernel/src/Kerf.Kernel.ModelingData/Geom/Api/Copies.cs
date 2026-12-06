@@ -21,7 +21,7 @@ public sealed partial class BSplineCurve3D
     /// <summary>A copy with the pole <paramref name="index"/> (from 0) moved to <paramref name="pole"/> and given
     /// <paramref name="weight"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't a pole's, or the weight isn't
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BSplineCurve3D WithPole(int index, Point3D pole, double weight)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -33,7 +33,7 @@ public sealed partial class BSplineCurve3D
     /// <summary>A copy with the weight of the pole <paramref name="index"/> (from 0) changed; the copy is rational
     /// unless every weight is then equal.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't a pole's, or the weight isn't
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BSplineCurve3D WithWeight(int index, double weight)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -80,7 +80,7 @@ public sealed partial class BSplineCurve2D
     /// <summary>A copy with the pole <paramref name="index"/> (from 0) moved to <paramref name="pole"/> and given
     /// <paramref name="weight"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't a pole's, or the weight isn't
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BSplineCurve2D WithPole(int index, Point2D pole, double weight)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -92,7 +92,7 @@ public sealed partial class BSplineCurve2D
     /// <summary>A copy with the weight of the pole <paramref name="index"/> (from 0) changed; the copy is rational
     /// unless every weight is then equal.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't a pole's, or the weight isn't
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BSplineCurve2D WithWeight(int index, double weight)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -139,7 +139,7 @@ public sealed partial class BezierCurve3D
     /// <summary>A copy with the pole <paramref name="index"/> (from 0) moved to <paramref name="pole"/> and given
     /// <paramref name="weight"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't a pole's, or the weight isn't
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BezierCurve3D WithPole(int index, Point3D pole, double weight)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -151,7 +151,7 @@ public sealed partial class BezierCurve3D
     /// <summary>A copy with the weight of the pole <paramref name="index"/> (from 0) changed; the copy is rational
     /// unless every weight is then equal.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't a pole's, or the weight isn't
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BezierCurve3D WithWeight(int index, double weight)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -175,7 +175,7 @@ public sealed partial class BezierCurve2D
     /// <summary>A copy with the pole <paramref name="index"/> (from 0) moved to <paramref name="pole"/> and given
     /// <paramref name="weight"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't a pole's, or the weight isn't
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BezierCurve2D WithPole(int index, Point2D pole, double weight)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -187,7 +187,7 @@ public sealed partial class BezierCurve2D
     /// <summary>A copy with the weight of the pole <paramref name="index"/> (from 0) changed; the copy is rational
     /// unless every weight is then equal.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> isn't a pole's, or the weight isn't
-    /// positive.</exception>
+    /// positive and finite.</exception>
     public BezierCurve2D WithWeight(int index, double weight)
     {
         KernelArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -210,7 +210,7 @@ public sealed partial class BSplineSurface
 
     /// <summary>A copy with the pole at (<paramref name="uIndex"/>, <paramref name="vIndex"/>), from 0, moved to
     /// <paramref name="pole"/> and given <paramref name="weight"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An index isn't a pole's, or the weight isn't positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An index isn't a pole's, or the weight isn't positive and finite.</exception>
     public BSplineSurface WithPole(int uIndex, int vIndex, Point3D pole, double weight)
     {
         CheckPoleIndex(uIndex, vIndex);
@@ -220,7 +220,7 @@ public sealed partial class BSplineSurface
 
     /// <summary>A copy with the weight of the pole at (<paramref name="uIndex"/>, <paramref name="vIndex"/>), from 0,
     /// changed.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An index isn't a pole's, or the weight isn't positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An index isn't a pole's, or the weight isn't positive and finite.</exception>
     public BSplineSurface WithWeight(int uIndex, int vIndex, double weight)
     {
         CheckPoleIndex(uIndex, vIndex);
@@ -250,7 +250,7 @@ public sealed partial class BezierSurface
 
     /// <summary>A copy with the pole at (<paramref name="uIndex"/>, <paramref name="vIndex"/>), from 0, moved to
     /// <paramref name="pole"/> and given <paramref name="weight"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An index isn't a pole's, or the weight isn't positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An index isn't a pole's, or the weight isn't positive and finite.</exception>
     public BezierSurface WithPole(int uIndex, int vIndex, Point3D pole, double weight)
     {
         CheckPoleIndex(uIndex, vIndex);
@@ -260,7 +260,7 @@ public sealed partial class BezierSurface
 
     /// <summary>A copy with the weight of the pole at (<paramref name="uIndex"/>, <paramref name="vIndex"/>), from 0,
     /// changed.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">An index isn't a pole's, or the weight isn't positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An index isn't a pole's, or the weight isn't positive and finite.</exception>
     public BezierSurface WithWeight(int uIndex, int vIndex, double weight)
     {
         CheckPoleIndex(uIndex, vIndex);
@@ -282,9 +282,9 @@ internal static class CopyChecks
     // OCCT refuses a weight at most gp::Resolution()
     public static void Weight(double weight, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(weight))] string? name = null)
     {
-        if (!(weight > Kerf.Engine.Geometry.Constants.Resolution()))
+        if (!Kerf.Engine.Geometry.RationalWeights.IsAllowed(weight))
         {
-            throw new KernelArgumentOutOfRangeException(name, weight, "A weight must be positive.");
+            throw new KernelArgumentOutOfRangeException(name, weight, "A weight must be positive and finite.");
         }
     }
 

@@ -916,7 +916,7 @@ internal class NetworkSurface
             for (int poleIdx = 0; poleIdx < poles.Length; ++poleIdx)
             {
                 double weight = weights[poleIdx];
-                if (weight <= Constants.Resolution())
+                if (!RationalWeights.IsAllowed(weight))
                 {
                     status = ResultStatus.ReferenceSurfaceFailed;
                     return null;

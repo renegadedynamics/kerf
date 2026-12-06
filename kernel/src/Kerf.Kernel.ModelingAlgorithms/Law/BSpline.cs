@@ -245,7 +245,7 @@ internal sealed class BSpline : Transient
         int i;
         for (i = weights.Lower(); i <= weights.Upper(); i++)
         {
-            if (weights[i] <= Constants.Resolution())
+            if (!RationalWeights.IsAllowed(weights[i]))
             {
                 throw new ConstructionErrorException("Law_BSpline");
             }
