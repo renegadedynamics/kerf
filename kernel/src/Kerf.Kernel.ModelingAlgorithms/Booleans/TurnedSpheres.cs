@@ -51,6 +51,19 @@ internal static class TurnedSpheres
     /// </summary>
     internal static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turn(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue)
     {
+        try
+        {
+            return Turned(arguments, tools, fuzzyValue);
+        }
+        catch (Exception e) when (Refusal.IsFailure(e))
+        {
+            // A sphere that couldn't be turned leaves the Boolean to the other ways of making it again
+            return null;
+        }
+    }
+
+    private static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turned(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue)
+    {
         var reshape = new ReShape();
         var chosen = new List<Direction3D>();
         double tolerance = LargestTolerance(arguments.Concat(tools)) + fuzzyValue;

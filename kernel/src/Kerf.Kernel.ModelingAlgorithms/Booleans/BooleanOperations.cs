@@ -642,8 +642,8 @@ public static class BooleanOperations
         ?? WithCrossingsApart(rule, arguments, tools, options, cancellationToken);
 
     // A Boolean made with the inputs' spheres turned, where a pole of one lies on the other inputs within ten times their
-    // tolerances (decision 5901), kept if it's valid, passes the same check against the inputs as given, its exact edges'
-    // tolerance didn't grow past the margin of tolerance, and, standing in for a result right only to its grown tolerance, its
+    // tolerances (decision 5901), kept if it's valid, passes the same check against the inputs as given, its edges' tolerance,
+    // approximated ones' too, didn't grow past the margin of tolerance, and, standing in for a result right only to its grown tolerance, its
     // volume is that one's to within what that tolerance over its faces holds; its history from the inputs as given, through the
     // turning. It costs a look at the poles of the inputs' spheres, and a Boolean only where one lies on the other inputs
     private static Result<Built<Shape>>? WithSpheresTurned(BooleanVolumeRule rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
@@ -666,7 +666,7 @@ public static class BooleanOperations
                                                         Run((BuilderAlgo)again, turned.Arguments, options, null, cancellationToken), cancellationToken);
         if (!result.TryGetValue(out Built<Shape>? built) || built is null || !built.Shape.Children.Any()
             || (options is { CheckResult: false } && !built.Shape.Validate().IsValid)
-            || GrownOverAPole(arguments, tools, built.Shape)
+            || EdgesGrown(arguments, tools, built.Shape)
             || (grown is { } first && !WithinTolerance(first, built.Shape))
             || BooleanVolumes.Check(rule, arguments, tools, built.Shape, options?.FuzzyValue ?? 0) is not null)
         {
@@ -674,6 +674,23 @@ public static class BooleanOperations
         }
         return Result<Built<Shape>>.Success(new Built<Shape>(built.Shape, turned.History.Then(built.History)), [.. result.Diagnostics,
             Diagnostic.Warning(BuiltWithSpheresTurned, "This Boolean was made with its inputs' spheres turned, their poles and seams away from where the inputs cross: made as given, it was wrong, or its tolerance grew over a pole.")]);
+    }
+
+    // Whether any edge of a result has a tolerance past ten times its inputs': a result made with its spheres turned is kept only
+    // if not, as it stands in for the other ways of making it again. OCCT #245's sphere, its seam in a flat face, cut right so,
+    // had a section approximated to 1.75e-3, where made with a fuzzy value of 1e-4 its edges stayed at 5e-6 (decision 5901)
+    private static bool EdgesGrown(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+    {
+        double limit = TurnedSpheres.Band * Math.Max(BooleanVolumes.LargestTolerance(arguments, tools, null), Kerf.Geometry.Tolerances.Confusion);
+        for (var edges = new Engine.Topology.Explorer(result, ShapeType.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = Engine.Topology.ShapeCasts.Edge(edges.Current());
+            if (!Engine.Topology.Brep.Tool.Degenerated(edge) && Engine.Topology.Brep.Tool.Tolerance(edge) > limit)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Whether a result's volume is a first one's to within what the first's largest tolerance over its faces holds: the band a
