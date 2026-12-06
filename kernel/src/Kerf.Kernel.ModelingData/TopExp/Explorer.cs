@@ -83,9 +83,9 @@ internal struct Explorer
 
     /// <summary>
     /// Kerf: an explorer as <see cref="Explorer(in Shape, ShapeType, ShapeType)"/> that, with <paramref name="hearCancel"/>,
-    /// hears the cancellation in force every 4,096 shapes it enters (decision 7006): a walk that finds little, such as
-    /// one for the vertices outside every edge, otherwise passes every place of a large shape with nothing to check
-    /// between.
+    /// hears the cancellation in force every 256 shapes it enters or passes over (decisions 7006 and 5103): a walk that
+    /// finds little, such as one for the vertices outside every edge, or one for solids among a million faces, otherwise
+    /// passes every place of a large shape with nothing to check between.
     /// </summary>
     /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
     public Explorer(in Shape s, ShapeType toFind, ShapeType toAvoid, bool hearCancel)
@@ -181,7 +181,7 @@ internal struct Explorer
                 }
                 else if (IsMoreComplex(ty, _toFind) && !ShouldAvoid(ty, _toAvoid))
                 {
-                    if (_hearCancel && (++_entered & 0xFFF) == 0)
+                    if (_hearCancel && (++_entered & 0xFF) == 0)
                     {
                         Cancellation.ThrowIfRequested();
                     }
@@ -190,6 +190,12 @@ internal struct Explorer
                 }
                 else
                 {
+                    // Kerf: a child passed over is composed with its parent's placement too (decision 5103)
+                    if (_hearCancel && (++_entered & 0xFF) == 0)
+                    {
+                        Cancellation.ThrowIfRequested();
+                    }
+
                     AdvanceTop();
                 }
             }

@@ -17,16 +17,26 @@ namespace Kerf.Modeling;
 /// it is placed, before any is built (the kernel's <c>ReadLimits.MaxNodes</c>).</param>
 /// <param name="MaxExpandedShapes">The most sub-shapes a STEP read expands one place at a time where the data shares a
 /// shape in many: those copied to give a mapped item a scale, each counted at every place it is used (the kernel's
-/// <c>ReadLimits.MaxExpandedShapes</c>).</param>
+/// <c>ReadLimits.MaxExpandedShapes</c>); also a BREP shape's copy where its root placement has a scale.</param>
+/// <param name="MaxPlacementItems">The most placement items a BREP file's table of placements makes, each item of every
+/// placement it builds, counted before each is made (the kernel's <c>ReadLimits.MaxPlacementItems</c>).</param>
+/// <param name="MaxWalkSteps">The most steps a BREP read's walks may take where the file lists shapes, curves or faces many
+/// times over: each sub-shape at every place it is used, each curve of an edge compared as another is added, each
+/// version-1 face's edge uses (the kernel's <c>ReadLimits.MaxWalkSteps</c>).</param>
 public sealed record ImportLimits(long MaxBytes = 1L << 30, int MaxEntities = 20_000_000, int MaxDepth = 1_000,
-                                  long MaxTriangles = 50_000_000, int MaxNodes = 1_000_000, long MaxExpandedShapes = 2_000_000)
+                                  long MaxTriangles = 50_000_000, int MaxNodes = 1_000_000, long MaxExpandedShapes = 2_000_000,
+                                  long MaxPlacementItems = 2_000_000, long MaxWalkSteps = 200_000_000)
 {
     /// <summary>The default limits: a gigabyte, 20 million STEP records, 50 million triangles, a million nodes.</summary>
     public static ImportLimits Default { get; } = new();
 
 
     internal ReadLimits ToReadLimits() =>
-        new() { MaxBytes = MaxBytes, MaxEntities = MaxEntities, MaxDepth = MaxDepth, MaxTriangles = MaxTriangles, MaxNodes = MaxNodes, MaxExpandedShapes = MaxExpandedShapes };
+        new()
+        {
+            MaxBytes = MaxBytes, MaxEntities = MaxEntities, MaxDepth = MaxDepth, MaxTriangles = MaxTriangles, MaxNodes = MaxNodes,
+            MaxExpandedShapes = MaxExpandedShapes, MaxPlacementItems = MaxPlacementItems, MaxWalkSteps = MaxWalkSteps,
+        };
 }
 
 /// <summary>

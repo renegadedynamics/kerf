@@ -529,13 +529,15 @@ public class Kerf.Modeling.HyperbolicCenterArc : BaseEdgeObject, IEquatable<Mode
   public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, double startAngle = 0, double arcSize = 90, double rotation = 0)
   public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, double startAngle, CurveLimit arcLimit, double rotation = 0)
 public sealed record Kerf.Modeling.ImportLimits : IEquatable<ImportLimits>
-  public ImportLimits(long MaxBytes = 1073741824, int MaxEntities = 20000000, int MaxDepth = 1000, long MaxTriangles = 50000000, int MaxNodes = 1000000, long MaxExpandedShapes = 2000000)
+  public ImportLimits(long MaxBytes = 1073741824, int MaxEntities = 20000000, int MaxDepth = 1000, long MaxTriangles = 50000000, int MaxNodes = 1000000, long MaxExpandedShapes = 2000000, long MaxPlacementItems = 2000000, long MaxWalkSteps = 200000000)
   public int MaxDepth { get; init; }
   public int MaxEntities { get; init; }
   public int MaxNodes { get; init; }
   public long MaxBytes { get; init; }
   public long MaxExpandedShapes { get; init; }
+  public long MaxPlacementItems { get; init; }
   public long MaxTriangles { get; init; }
+  public long MaxWalkSteps { get; init; }
   public static ImportLimits Default { get; }
 public sealed record Kerf.Modeling.ImportOptions : IEquatable<ImportOptions>
   public ImportOptions()

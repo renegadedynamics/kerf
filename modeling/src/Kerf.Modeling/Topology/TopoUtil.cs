@@ -215,9 +215,39 @@ internal static partial class TopoUtil
         ShapeType.Edge or ShapeType.Wire => 1,
         ShapeType.Face or ShapeType.Shell => 2,
         ShapeType.Solid => 3,
-        ShapeType.Compound => TopLevelShapes(shape).Select(Dim).Distinct().ToList() is [var d] ? d : null,
+        ShapeType.Compound => CompoundDim(shape),
         _ => null,
     };
+
+    // The one dimension of a compound's shapes below its compounds, as TopLevelShapes lists them, or null: walked without
+    // listing them, as compounds placed in compounds can hold tens of millions (a BREP file of kilobytes), and hearing the
+    // cancellation in force every 4,096 (the kernel's decision 5103)
+    private static int? CompoundDim(Shape shape)
+    {
+        int? found = null;
+        bool any = false;
+        int walked = 0;
+        var stack = new Stack<Shape>([shape]);
+        while (stack.Count > 0)
+        {
+            foreach (var child in stack.Pop().Children)
+            {
+                if ((++walked & 0xFFF) == 0)
+                    Kerf.Cancellation.Current.ThrowIfCancellationRequested();
+                if (child.IsCompound())
+                {
+                    stack.Push(child);
+                    continue;
+                }
+                var d = Dim(child);
+                if (!any)
+                    (found, any) = (d, true);
+                else if (d != found)
+                    return null;
+            }
+        }
+        return found;
+    }
 
     /// <summary>Strips compounds holding a single shape; with <paramref name="fully"/> false one compound is kept.</summary>
     internal static Shape UnwrapCompound(Compound compound, bool fully = true)

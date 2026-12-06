@@ -4,6 +4,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
 using Kerf.Topology;
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
@@ -583,7 +584,10 @@ internal static class BinTools
     /// The location <c>theLocation.Powered(thePower) * theRight</c>, checked first: a location read from a stream can
     /// make Powered recurse once per power (when it isn't a single datum) and the product recurse once per item.
     /// </summary>
-    internal static Placement PoweredTimes(in Placement location, int power, in Placement right)
+    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 5100),
+    // each item made weighed by its power's bits, and an item to a power past what an item holds refused (decision 5106);
+    // index is the placement's number in the table, factor location's
+    internal static Placement PoweredTimes(in Placement location, int power, in Placement right, BrepReadBudget? budget = null, int index = 0, int factor = 0)
     {
         // Kerf: untrusted input: bound the recursion of Powered and Multiplied
         long nbItems = NbItems(location);
@@ -597,11 +601,25 @@ internal static class BinTools
             throw new StreamFormatErrorException("BinTools: a location with too many items");
         }
 
-        return location.Powered(power) * right;
+        if (budget is null)
+        {
+            return location.Powered(power) * right;
+        }
+
+        budget.ChargePlacementItems(BrepReadBudget.ProductCost(location, power, right, index, factor));
+        try
+        {
+            return location.Powered(power) * right;
+        }
+        catch (Exception x) when (PowerOverflowException.In(x) is { } e)
+        {
+            // a datum meeting itself where a chain of several items is powered or joined: the engine adds the powers
+            throw BrepReadBudget.PowerRefused(index, e.Power, FormattableString.Invariant($"makes an item to the power {e.Power} where a datum meets itself, raising placement {factor} to the power {power}"));
+        }
     }
 
     // the number of items of a location, counted up to MaxLocationItems + 1
-    private static long NbItems(in Placement location)
+    internal static long NbItems(in Placement location)
     {
         long nb = 0;
         for (Placement loc = location; !loc.IsIdentity && nb <= MaxLocationItems; loc = loc.NextLocation())
