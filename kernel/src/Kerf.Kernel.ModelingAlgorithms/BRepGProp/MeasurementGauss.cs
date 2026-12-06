@@ -709,7 +709,8 @@ internal sealed class MeasurementGauss
         double errorU, errorL, errorLMax = 0.0, Eps = 0.0, epsL = 0.0, epsU = 0.0;
         iGLEnd = isErrorCalculation ? 2 : 1;
 
-        nbUGaussP[0] = surface.SIntOrder(epsilon);
+        // Kerf: by the basis's degrees on a swept or offset surface (decision 5402)
+        nbUGaussP[0] = surface.IntegrationSIntOrder(epsilon);
         nbUGaussP[1] = RealToInt(Math.Ceiling(ERROR_ALGEBR_RATIO * nbUGaussP[0]));
 
         NumericTables.GaussPoints(nbUGaussP[0], uGaussP[0]);
@@ -753,10 +754,17 @@ internal sealed class MeasurementGauss
                 lKnots = new NCollection_Array1<double>(1, vSpans.Length);
                 vSpans.CopyTo(lKnots.AsSpan());
             }
-            else
+            else if (surface.LKnotsSuffice)
             {
                 lKnots = new NCollection_Array1<double>(1, surface.LIntSubs() + 1);
                 surface.LKnots(lKnots);
+            }
+            else
+            {
+                // Kerf: the arc's own spans and where it crosses the surface's V spans (decision 5401)
+                double[] lSpans = surface.IntegrationLKnots();
+                lKnots = new NCollection_Array1<double>(1, lSpans.Length);
+                lSpans.CopyTo(lKnots.AsSpan());
             }
 
             if (isNaturalRestriction)
@@ -782,7 +790,17 @@ internal sealed class MeasurementGauss
 
                 if (lMaxSubs > Sm)
                 {
-                    lMaxSubs = Sm;
+                    // Kerf: as many subdivisions past the arc's own intervals as OCCT allows in all, where 5401's breaks
+                    // give it more than a few dozen (a B-spline face with a hundred knots, crossed); the vectors made long enough
+                    lMaxSubs = Max(Sm, iLSubEnd + Sm);
+                    if (lMaxSubs + GaussWork.Spare > Min(Min(inertiaL.Upper(), L1.Upper()), Min(L2.Upper(), Min(errL.Upper(), errUL!.Upper()))))
+                    {
+                        int longer = lMaxSubs + GaussWork.Spare;
+                        var grown = new NCollection_Array1<Inertia>(1, longer);
+                        inertiaL.AsSpan().CopyTo(grown.AsSpan());
+                        (inertiaL, L1, L2, errL, errUL) = (grown, Longer(L1, longer), Longer(L2, longer), Longer(errL, longer), Longer(errUL!, longer));
+                        (work.InertiaL, work.L1, work.L2, work.ErrL, work.ErrUL) = (inertiaL, L1, L2, errL, errUL);
+                    }
                 }
 
                 MeasurementGauss.InitMass(0.0, 1, lMaxSubs, inertiaL);
@@ -893,7 +911,16 @@ internal sealed class MeasurementGauss
 
                                     if (uMaxSubs > Sm)
                                     {
-                                        uMaxSubs = Sm;
+                                        // Kerf: as L's (decision 5401)
+                                        uMaxSubs = Max(Sm, iUSubEnd + Sm);
+                                        if (uMaxSubs + GaussWork.Spare > Min(Min(inertiaU.Upper(), U1.Upper()), Min(U2.Upper(), errU.Upper())))
+                                        {
+                                            int longer = uMaxSubs + GaussWork.Spare;
+                                            var grown = new NCollection_Array1<Inertia>(1, longer);
+                                            inertiaU.AsSpan().CopyTo(grown.AsSpan());
+                                            (inertiaU, U1, U2, errU) = (grown, Longer(U1, longer), Longer(U2, longer), Longer(errU, longer));
+                                            (work.InertiaU, work.U1, work.U2, work.ErrU) = (inertiaU, U1, U2, errU);
+                                        }
                                     }
 
                                     MeasurementGauss.InitMass(0.0, 1, uMaxSubs, inertiaU);

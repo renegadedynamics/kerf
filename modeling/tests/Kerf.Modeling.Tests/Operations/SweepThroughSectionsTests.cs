@@ -115,8 +115,10 @@ public class SweepThroughSectionsTests
         Assert.Equal(SingleRoundedVolume, Sweep(wavy.LocationAt(0) * new RectangleRounded(1.8, 1.1, 0.3), wavy).Value.Volume, 12);
     }
 
-    private const double SingleCircleVolume = 81.45778651125124;
-    private const double SingleRoundedVolume = 35.55690672777819;
+    // The figures every precision gives since the integration breaks where a boundary crosses the surface's knots
+    // (decision 5401): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them
+    private const double SingleCircleVolume = 81.45779243261475;
+    private const double SingleRoundedVolume = 35.55690673435213;
 
     [Fact]
     public void A_sweep_further_from_a_section_than_its_tolerance_says_so()
