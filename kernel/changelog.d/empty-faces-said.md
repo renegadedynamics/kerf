@@ -1,8 +1,11 @@
 - **Breaking (behaviour): a face that meshes to nothing is never passed in silence** (decision 5201). A face left
-  without triangles, or with triangles of no area though it is wider than its deflection, now counts as not meshed
-  whether or not a step of the mesher said so: the revolved offset of a cusp meshed to no triangles, and three torus
-  faces of the OCCT corpus's `shading_170` (area up to 891) to strips of no area, without a word. A face of no area, or a
-  sliver no wider than the deflection, meshed to no area is meshed as it is. `Mesh`, `Render`, `ModelNode.ToScene()`, the polygonal drawing and the STL, glTF, 3MF and OBJ writers now say it,
+  without triangles, or with triangles of no area though it is wider than the deflection asked (at a relative
+  deflection, its share of the face's size, not the face's own, which the mesher raises to its edges' tolerances), now
+  counts as not meshed whether or not a step of the mesher said so: the revolved offset of a cusp meshed to no
+  triangles, and three torus faces of the OCCT corpus's `shading_170` (area up to 891) to strips of no area, without a
+  word, at an absolute or a relative deflection. A face of no area, or a sliver no wider than the deflection, meshed to
+  no area is meshed as it is. `Mesh`, `Render`, `ModelNode.ToScene()`, the polygonal drawing and the STL, glTF, 3MF and
+  OBJ writers now say it,
   `meshing.faces-not-meshed`, which names the faces (`Shapes`, and their places among the shape's faces in the message;
   STL puts the part's name before it, as the other writers name it);
   beside a cube in one compound, every format wrote the cube's 12 triangles alone with no warning. A shape none of whose

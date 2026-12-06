@@ -160,9 +160,10 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   (`meshing.faces-not-meshed`, naming the faces), whether or not a step of the mesher said so (decision 5201), so
   a file missing a face is never written in silence; a part none of whose faces is meshed fails the write with
   `meshing.failed`, as `Mesh` does, rather than being written as nothing. A part with no faces (a line, an edge, a wire)
-  puts nothing in a mesh file, which holds only triangles, and is said with the warning `exchange.part-not-written`,
-  naming it (decision 5202); STL, with nothing at all to write, still refuses (`exchange.write-failed`). A writer that
-  stops at a part keeps the warnings it had already collected for the parts before it (decision 5203).
+  puts nothing in a mesh file, as Kerf's mesh writers write only faces' triangles (glTF and OBJ could hold lines), and is
+  said with the warning `exchange.part-not-written`, naming it (decision 5202); STL, with nothing at all to write, still
+  refuses (`exchange.write-failed`). A writer that stops at a part keeps the warnings it had already collected for the
+  parts before it (decision 5203).
 - **What the readers pass over is said** (decision 4805): bytes after a binary STL's counted triangles that aren't
   another binary file (`exchange.trailing-data`, its `bytes`; a count one short leaves 50), a glTF primitive of points
   or lines (`exchange.primitive-skipped`, its `mesh` and `primitive`), a glTF extension of the looks only
