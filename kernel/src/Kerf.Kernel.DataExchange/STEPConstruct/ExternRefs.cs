@@ -12,7 +12,6 @@ using Kerf.Engine.Exchange.Step.Ap214;
 using Kerf.Engine.Exchange.Step.Basic;
 using Kerf.Engine.Exchange.Step.Data;
 using Kerf.Engine.Exchange.Step.Representation;
-using Kerf.Engine.Exchange.Step.Shapes;
 using Kerf.Engine.Foundation;
 
 namespace Kerf.Engine.Exchange.Step.Construct;
@@ -231,7 +230,12 @@ internal class ExternRefs : ConstructTool
                             }
                             // Kerf (Swarf's request 70, decision 7005): a representation that couldn't be read (damaged
                             // data) is null, and isn't a format
-                            if (pdr.UsedRepresentation() is { } used && used.IsKind(typeof(StepShapeRepresentation)))
+                            // Kerf (lane U2, decision 5703): the format from any representation, as upstream 8f95c78c7c
+                            // takes it, where OCCT 8.0.1 took it only from a SHAPE_REPRESENTATION; the recommended
+                            // practice and OCCT's own writer give it in a plain REPRESENTATION. Taken with STEP AP242
+                            // read and a reference passed over for its format said (STEPCAFControl_Reader), so that a
+                            // file read today isn't passed over silently
+                            if (pdr.UsedRepresentation() is { } used)
                             {
                                 format = pdr;
                             }
@@ -582,9 +586,9 @@ internal class ExternRefs : ConstructTool
         StepRepresentation rep = pdr.UsedRepresentation();
         for (int i = 1; i <= rep.NbItems(); i++)
         {
-            if (rep.ItemsValue(i).IsKind(typeof(DescriptiveRepresentationItem)))
+            // Kerf: an item that couldn't be read (damaged data) is null, and isn't the format
+            if (rep.ItemsValue(i) is DescriptiveRepresentationItem dri)
             {
-                DescriptiveRepresentationItem dri = rep.ItemsValue(i) as DescriptiveRepresentationItem;
                 format = dri.Description();
                 break;
             }

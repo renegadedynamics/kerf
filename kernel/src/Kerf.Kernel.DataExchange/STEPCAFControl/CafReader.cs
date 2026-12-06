@@ -556,6 +556,38 @@ internal class CafReader
             : $"the record, or one it refers to, is likely missing or of the wrong kind, which Kerf's reader met as a {e.GetType().Name}, though a fault of Kerf's own is possible too"));
     }
 
+    /// <summary>
+    /// Kerf (lane U2, decision 5703): the external references passed over for their format, each by the file it names
+    /// (its document's name where it names none), the format, and the file that refers to it (null for the file read), in
+    /// the order met; <c>Step.Read</c> warns of them (<c>exchange.external-references</c>). OCCT passes them over without a
+    /// word, and the parts they hold are empty in the model.
+    /// </summary>
+    internal IReadOnlyList<(string Reference, string Format, string? From)> ExternFormatsPassedOver => _externFormatsPassedOver;
+
+    private readonly List<(string Reference, string Format, string? From)> _externFormatsPassedOver = [];
+
+    /// <summary>
+    /// Kerf (lane U2, decision 5703): whether an external reference of <paramref name="format"/> (null where the data
+    /// gives none) is read. STEP AP203 and AP214, as OCCT 8.0.1, and STEP AP242, as upstream 8f95c78c7c adds; another
+    /// format is passed over, and said (<see cref="ExternFormatsPassedOver"/>). The one place that decides: to read every
+    /// reference whatever its format names, the file saying by its content whether it is STEP, return true here.
+    /// </summary>
+    internal static bool ReadsExternFormat(TCollection_HAsciiString? format)
+    {
+        if (format is null)
+        {
+            return true;
+        }
+        foreach (string known in (ReadOnlySpan<string>)["STEP AP203", "STEP AP214", "STEP AP242"])
+        {
+            if (format.IsSameString(new TCollection_HAsciiString(known), false))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>The map of the shapes read to their labels</summary>
     public Dictionary<Shape, Label> GetShapeLabelMap() => _map;
 
@@ -756,15 +788,19 @@ internal class CafReader
             {
                 ProgressRange range = pse.Next();
                 // check extern ref format
+                // Kerf (lane U2, decision 5703): STEP AP242 is read too (upstream 8f95c78c7c), and a reference passed over
+                // for its format is said, where its part is one this transfer reads; OCCT passed it over without a word
                 TCollection_HAsciiString format = extRefs.Format(i);
-                if (format is not null)
+                if (!ReadsExternFormat(format))
                 {
-                    TCollection_HAsciiString ap203 = new TCollection_HAsciiString("STEP AP203");
-                    TCollection_HAsciiString ap214 = new TCollection_HAsciiString("STEP AP214");
-                    if (!format.IsSameString(ap203, false) && !format.IsSameString(ap214, false))
+                    if (extRefs.ProdDef(i) is { } skipped && pdFileMap.ContainsKey(skipped))
                     {
-                        continue;
+                        string named = extRefs.FileName(i) is { Length: > 0 } file ? file
+                            : extRefs.DocFile(i)?.Id()?.ToString() is { Length: > 0 } id ? id
+                            : "a document without a name";
+                        _externFormatsPassedOver.Add((named, format.ToString(), isTopFile ? null : Path.GetFileName(loadedFile)));
                     }
+                    continue;
                 }
 
                 // get and check filename of the current extern ref
