@@ -116,8 +116,10 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   of weight 1e8 measured 76% low; decision 5406).
 - Edge lengths along a parameter (`GCPnts_AbscissaPoint`) are on `EdgeCurve` (topology.md): `Length()`,
   `ParameterAtLength`. They break at every knot of the curve as the integration does (decision 5409), and
-  `ParameterAtLength` gives a parameter within the range for any length that doesn't run past the end (or throws
-  `InvalidOperationException`); a length past the end runs on along the curve.
+  `ParameterAtLength` gives a parameter within the range for any length that doesn't run past the end; a length past
+  the end runs on along the curve, and where that search can't give a parameter beyond the end it throws with
+  `MeasureOperations.LengthPastEnd` (`measurement.length-past-end`, a kernel failure; decision 5411). From outside the
+  range, or along a periodic curve, it walks as OCCT does.
 
 ## Examples
 

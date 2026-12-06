@@ -21,4 +21,8 @@
   5409): `EdgeCurve.Length`, `EdgeCurve.LengthBetween`, `WireCurve`'s, `Curve3D.LengthBetween` and `ParameterAtLength`
   were up to a fifth short on a quintic with a short span, and `ParameterAtLength` could return a parameter past the end,
   so Kerf.Modeling's positions by length and `TrimToLength` landed wrong. A length within the curve now always gives a
-  parameter within its range, or `InvalidOperationException`; a length past the end runs on along the curve as before.
+  parameter within its range, and a length past the end one past it, run on along the curve as before; where a spline's
+  extension turns back and the search comes back within the curve, `ParameterAtLength` throws an
+  `InvalidOperationException` with the new `measurement.length-past-end` (`MeasureOperations.LengthPastEnd`,
+  `Diagnostic.FromException`; decision 5411), which Kerf.Modeling's positions and trims by length return as a failure. A
+  walk from outside the curve's range, or along a periodic curve, is as it was.
