@@ -99,9 +99,13 @@ public sealed class EdgeCurve
 
     /// <summary>
     /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
-    /// negative length; OCCT's <c>GCPnts_AbscissaPoint</c>).
+    /// negative length; OCCT's <c>GCPnts_AbscissaPoint</c>), measured span by span over a spline's knots (decision 5409).
+    /// A length within the curve gives a parameter within its range; a length that runs past the end runs on along the
+    /// curve's extension past it, as OCCT's search does; a walk from outside the range, or along a periodic curve, is OCCT's.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found, or was found past the curve's end for a length within it (decision 5409).</exception>
+    /// <exception cref="InvalidOperationException">The point couldn't be found; or, with <c>measurement.length-past-end</c>
+    /// (<see cref="Diagnostic.FromException"/>, decision 5411), a length within the curve came back past its end, or one past
+    /// its end came back within it, where the extension of a spline turns back.</exception>
     public double ParameterAtLength(double length, double from) => CurveMeasures.ParameterAtLength(_curve, length, from);
 
     /// <summary>
@@ -272,8 +276,15 @@ public sealed class WireCurve
     /// <paramref name="u2"/> comes first.</summary>
     public double LengthBetween(double u1, double u2) => CurveMeasures.Length(_curve, u1, u2);
 
-    /// <summary>The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/>.</summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found, or was found past the curve's end for a length within it (decision 5409).</exception>
+    /// <summary>
+    /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
+    /// negative length; OCCT's <c>GCPnts_AbscissaPoint</c>), measured span by span over a spline's knots (decision 5409).
+    /// A length within the curve gives a parameter within its range; a length that runs past the end runs on along the
+    /// curve's extension past it, as OCCT's search does; a walk from outside the range, or along a periodic curve, is OCCT's.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The point couldn't be found; or, with <c>measurement.length-past-end</c>
+    /// (<see cref="Diagnostic.FromException"/>, decision 5411), a length within the curve came back past its end, or one past
+    /// its end came back within it, where the extension of a spline turns back.</exception>
     public double ParameterAtLength(double length, double from) => CurveMeasures.ParameterAtLength(_curve, length, from);
 
     /// <summary>
@@ -324,31 +335,61 @@ internal static class CurveMeasures
 
     public static double ParameterAtLength(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)
     {
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        double slack = Engine.Foundation.Precision.PConfusion() * Math.Max(1, last - first);
+        // A periodic curve, or a walk from outside the range (Kerf.Modeling's positions past 0 and 1), is OCCT's as it was
+        if (curve.IsPeriodic || from < first - slack || from > last + slack)
+        {
+            return Occt(curve, length, from);
+        }
+
+        bool forward = length >= 0, ranOn;
         double u;
         if (Breaks(curve) is { } breaks)
         {
-            u = Walk(curve, breaks, length, from);
+            (u, ranOn) = Walk(curve, breaks, length, from, first, last);
         }
         else
         {
-            var abscissa = new Engine.Measurement.AbscissaPoint(Settled, curve, length, from);
-            u = abscissa.IsDone ? abscissa.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
+            u = Occt(curve, length, from);
+            // OCCT's search is right within a line's or conic's length and runs on along it exactly; a spline's run-on can
+            // come back within the curve where its extension turns back, so whether the length runs past the end is measured
+            ranOn = IsSpline(curve) && Math.Abs(length) > Length(curve, from, forward ? last : first) * (1 + Settled) + Engine.Foundation.Precision.Confusion();
         }
 
-        // Kerf (decision 5409): a parameter past the curve's range only where the length runs past its end, and there it
-        // runs on along the curve as OCCT's search does (Kerf.Modeling's positions past 0 and 1, which its full round's search
-        // for a normal's foot uses); a length within the curve that OCCT's search put past its end is refused
-        double first = curve.FirstParameter(), last = curve.LastParameter();
-        double slack = Engine.Foundation.Precision.PConfusion() * Math.Max(1, last - first);
-        if (!curve.IsPeriodic && (u < first - slack || u > last + slack)
-            && Math.Abs(length) < Length(curve, from, length > 0 ? last : first) * (1 - Settled) - Engine.Foundation.Precision.Confusion())
+        // Kerf (decisions 5409, 5411): a length within the curve gives a parameter within its range, and one past its end a
+        // parameter past that end, run on along the curve as OCCT's search does; anything else is refused, loudly
+        bool beyond = forward ? u > last + slack : u < first - slack;
+        if (beyond && !ranOn && Math.Abs(length) < Length(curve, from, forward ? last : first) * (1 - Settled) - Engine.Foundation.Precision.Confusion())
         {
-            throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The point at {length:G6} from {from:G6} couldn't be found on the curve: the search ran past its end."));
+            throw PastEnd(length, from, "the search for it ran past the curve's end, though the length is within the curve");
+        }
+
+        // OCCT's search held at the end gives the end for a length past it, as it always has (Kerf.Modeling's full round
+        // reads that as the end, and its tests with it); a point within the curve for such a length is refused
+        if (ranOn && !beyond && Math.Abs(u - (forward ? last : first)) > slack)
+        {
+            throw PastEnd(length, from, "the length runs past the curve's end, and the search along the curve's extension came back within it");
         }
 
         return u;
     }
+
+    private static double Occt(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)
+    {
+        var abscissa = new Engine.Measurement.AbscissaPoint(Settled, curve, length, from);
+        return abscissa.IsDone ? abscissa.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
+    }
+
+    private static Engine.Foundation.LengthPastEndException PastEnd(double length, double from, string why) =>
+        new(Diagnostic.Error(Engine.Foundation.LengthPastEndException.Code, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"The point {length:G6} along the curve from {from:G6} can't be given: {why}.")).WithValue("length", length).WithValue("from", from));
+
+    // Whether a curve may have spans: a B-spline or Bézier, or an offset of one (an adaptor reads through trims); a line or
+    // conic has none, and is measured as OCCT measures it without making anything (review 2)
+    private static bool IsSpline(Engine.Geometry.Adaptors.CurveAdaptorBase curve) => curve is Engine.Topology.Adaptors.WireCurveAdaptor wire
+        ? wire.AnySplines()
+        : curve.GetType() is CurveKind.BSplineCurve or CurveKind.BezierCurve or CurveKind.OffsetCurve or CurveKind.OtherCurve;
 
     // Kerf (decision 5409): where the curve has knots or rational spans its intervals of CN don't break at (a quintic's
     // simple knot, which the adaptor calls CN; a cubic's 1e-3 span; an extreme weight), the length is integrated span by
@@ -356,6 +397,11 @@ internal static class CurveMeasures
     // such a curve's figures are OCCT's to the bit. OCCT's own algorithms keep GCPnts_AbscissaPoint as it is
     private static double[]? Breaks(Engine.Geometry.Adaptors.CurveAdaptorBase curve)
     {
+        if (!IsSpline(curve))
+        {
+            return null;
+        }
+
         double[] breaks = curve is Engine.Topology.Adaptors.WireCurveAdaptor wire
             ? Engine.Measurement.IntegrationSpans.Merge(wire.IntegrationBreaks(), [curve.FirstParameter(), curve.LastParameter()])
             : Engine.Measurement.IntegrationSpans.Of(curve);
@@ -380,27 +426,21 @@ internal static class CurveMeasures
         return sum + Piece(curve, at, b);
     }
 
-    // The parameter length along from from, span by span, and within the span where it ends by bracketed Newton steps
-    private static double Walk(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double length, double from)
+    // The parameter length along from from (within the range), span by span, and within the span where it ends by bracketed
+    // Newton steps; past the end, run on along the curve by OCCT's search, and said so
+    private static (double U, bool RanOn) Walk(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double length, double from,
+                                               double first, double last)
     {
-        double first = curve.FirstParameter(), last = curve.LastParameter();
-        if (curve.IsPeriodic)
-        {
-            // A periodic curve's walk past its seam is OCCT's to make
-            var abscissa = new Engine.Measurement.AbscissaPoint(Settled, curve, length, from);
-            return abscissa.IsDone ? abscissa.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
-        }
-
         bool forward = length >= 0;
-        double remaining = Math.Abs(length), u = from;
-        var stops = forward ? breaks.Where(k => k > u).Append(last).Where(k => k <= last).Distinct().Order().ToList()
-                            : breaks.Where(k => k < u).Prepend(first).Where(k => k >= first).Distinct().OrderDescending().ToList();
+        double remaining = Math.Abs(length), u = Math.Clamp(from, first, last);
+        var stops = forward ? breaks.Where(k => k > u && k < last).Append(last).Where(k => k > u).Distinct().Order().ToList()
+                            : breaks.Where(k => k < u && k > first).Append(first).Where(k => k < u).Distinct().OrderDescending().ToList();
         foreach (double stop in stops)
         {
             double l = forward ? Piece(curve, u, stop) : Piece(curve, stop, u);
             if (l >= remaining)
             {
-                return Solve(curve, u, stop, remaining, forward);
+                return (Solve(curve, u, stop, remaining, forward), false);
             }
 
             remaining -= l;
@@ -410,11 +450,10 @@ internal static class CurveMeasures
         // Past the end: the end where it's within the length's own precision, else on along the curve as OCCT's search runs on
         if (remaining <= Settled * Math.Max(1, Math.Abs(length)))
         {
-            return u;
+            return (u, false);
         }
 
-        var on = new Engine.Measurement.AbscissaPoint(Settled, curve, forward ? remaining : -remaining, u);
-        return on.IsDone ? on.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
+        return (Occt(curve, forward ? remaining : -remaining, u), true);
     }
 
     private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward)
