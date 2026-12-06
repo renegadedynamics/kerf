@@ -104,9 +104,12 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   `MaxNodes` (decision 7004), and the sub-shapes it copies to give a mapped item or a placement a scale are counted
   before each copy and refused past `MaxExpandedShapes` (decision 7003), each with the `count` and the `limit`; so data
   of a few kilobytes that places a shared assembly in a shared assembly many deep is refused in a fraction of a second.
+  Data that passes Kerf's own guards on a shape during the read (a compound whose walk would visit more than 100,000,000
+  shapes, compounds nested more than 64 deep) is refused whole the same way, with what was counted and the limit, which
+  no option raises (decision 7008); never read in part.
   A model read holds one node for a shared assembly or part, in every place it is placed, and roots given one shared
-  representation read it once (decision 7007). Cancel is heard throughout the read, within tens of milliseconds
-  (decision 7006). An attribute record of damaged data (a colour, a name, a validation
+  representation read it once (decision 7007). Cancel is heard throughout the read: within 25 ms at nearly
+  every point measured, 0.21 s at worst (decision 7006). An attribute record of damaged data (a colour, a name, a validation
   property, a layer) whose references are missing or of the wrong kind is passed over and named in
   `exchange.entity-skipped`; a fault of the reader's own is `engine.fault`, never an exception (decision 7005).
 - **Writers take the mesh or tree they write.** Each mesh writer (STL, 3MF, OBJ, glTF) takes a `TriangleMesh`
