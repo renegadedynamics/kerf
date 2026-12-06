@@ -49,8 +49,8 @@ public class NearCoincidentBooleanTests
         Result<Built<Shape>> fuse = BooleanOperations.Fuse([a], [b]);
         Assert.True(fuse.IsSuccess, fuse.Error?.Message);
         Assert.Equal(whole + cut, Volume(fuse), 0.01 * cut);
-        // Each says its tolerance grew from the inputs' 1e-7 (decision 5605): to d / 2 at 1e-3 and 1e-4, 5000 and 500
-        // times; at 1e-5, 50 times, it isn't said
+        // Each says its section circles' tolerance grew from the inputs' 1e-7 (decision 5605): to d / 2 at 1e-3 and 1e-4,
+        // 5000 and 500 times; at 1e-5, 50 times, it isn't said
         if (d >= 1e-4)
         {
             Assert.Contains(common.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown && !w.IsError);
@@ -144,7 +144,9 @@ public class NearCoincidentBooleanTests
         Assert.Equal(0, Volume(cut));
     }
 
-    // An ordinary Boolean says nothing of its tolerance (decision 5605)
+    // An ordinary Boolean says nothing of its tolerance (decision 5605): a T of two cylinders grows a vertex to 5.3e-4 where
+    // its crossings meet, which says only where that point is, and a hole widened from a tube's bore has B-spline sections
+    // approximated to 1.3e-4, their approximation's error, not a growth
     [Fact]
     public void An_ordinary_cut_and_fuse_say_nothing_of_their_tolerance()
     {
@@ -152,8 +154,13 @@ public class NearCoincidentBooleanTests
         Shape hole = Solid.Cylinder(5, 40, new Frame3D(new Point3D(30, 30, -10), Direction3D.UnitZ)).Value.Shape;
         Shape boss = Solid.Cylinder(3, 5, new Frame3D(new Point3D(70, 30, 20), Direction3D.UnitZ)).Value.Shape;
         Shape ball = Solid.Sphere(8, new Frame3D(new Point3D(100, 60, 20), Direction3D.UnitZ)).Value.Shape;
+        Shape rod = Solid.Cylinder(10, 100).Value.Shape;
+        Shape branch = Solid.Cylinder(6, 50, new Frame3D(new Point3D(0, -40, 50), Direction3D.UnitY)).Value.Shape;
+        Shape tube = BooleanOperations.Cut([Solid.Cylinder(20, 60).Value.Shape], [Solid.Cylinder(15, 80, new Frame3D(new Point3D(0, 0, -10), Direction3D.UnitZ)).Value.Shape]).Value.Shape;
+        Shape radial = Solid.Cylinder(3, 30, new Frame3D(new Point3D(0, 0, 30), Direction3D.UnitY)).Value.Shape;
         foreach (Result<Built<Shape>> made in new[] { BooleanOperations.Cut([block], [hole]), BooleanOperations.Fuse([block], [boss]),
-                                                       BooleanOperations.Cut([block], [ball]) })
+                                                       BooleanOperations.Cut([block], [ball]), BooleanOperations.Fuse([rod], [branch]),
+                                                       BooleanOperations.Cut([tube], [radial]) })
         {
             Assert.True(made.IsSuccess);
             Assert.DoesNotContain(made.Diagnostics, w => w.Code == BooleanOperations.ToleranceGrown);

@@ -16,9 +16,11 @@
   nothing; a cut that came back empty there now fails.
 - **A Boolean whose result's tolerance grew far past its inputs' says so** (decision 5605): the warning
   `boolean.tolerance-grown` (`BooleanOperations.ToleranceGrown`, new) on a checked `Cut`, `Common` or `Fuse` whose
-  result's tolerance is at least 300 times its inputs' and 1e-7 of its size, naming both ("5e-4, grown from its inputs'
-  1e-7"): its faces meet, and its volume and area are sure, only to within it. `BooleanOperations.ToleranceGrowth`
-  (new) gives it for a result made otherwise. On OCCT's corpus it is on 28 of 3803 Booleans. **What a caller does:**
+  result's exact edges' (lines, circles, conics) tolerance is at least 300 times its inputs' and 1e-7 of its size, naming both ("5e-4, grown from its
+  inputs' 1e-7"): its faces meet, and its volume and area are sure, only to within it. `BooleanOperations.ToleranceGrowth`
+  (new) gives it for a result made otherwise. It is on none of the 3803 Booleans of OCCT's corpus; a T of two cylinders,
+  whose crossings' vertex grows, and a hole widened from a tube's bore, whose B-spline sections are approximated to
+  1.3e-4, say nothing. **What a caller does:**
   nothing; read it where a near-coincident Boolean's figures matter.
 - **The wire correction after a Boolean measures the shorter edge at a vertex** (decision 5603; upstream's 3f3d32d9f3),
   so a wire that crosses itself near a vertex isn't hidden under a grown vertex tolerance.

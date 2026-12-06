@@ -88,7 +88,7 @@ public static class BooleanOperations
     /// vertex of its own, where OCCT grows the one over them: <c>boolean.crossings-apart</c>.</summary>
     public static DiagnosticCode BuiltWithCrossingsApart { get; } = new("boolean.crossings-apart");
 
-    /// <summary>A warning: the result's tolerance grew far past its inputs' (decision 5605), so its faces meet, and its volume
+    /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 5605), so its faces meet, and its volume
     /// and area are sure, only to within that tolerance; the message names both: <c>boolean.tolerance-grown</c>. Inputs nearly
     /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results.</summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("boolean.tolerance-grown");

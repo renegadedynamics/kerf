@@ -942,30 +942,54 @@ public static class BooleanVolumes
         return null;
     }
 
-    // Kerf (decision 5605): how far a result's tolerance may grow past its inputs' before it is said, as a factor of their
-    // largest tolerance (at least the kernel's confusion, 1e-7), and as a part of the result's box's diagonal
+    // Kerf (decision 5605): how far a result's exact edges' tolerance may grow past its inputs' before it is said, as a factor
+    // of their largest tolerance (at least the kernel's confusion, 1e-7), and as a part of the result's box's diagonal
     private const double GrownFactor = 300;
     private const double GrownOfSize = 1e-7;
 
-    // The warning that a result's tolerance grew far past its inputs' (decision 5605): two spheres 1e-3 apart (OCCT #1766) made a
-    // lens and a union whose section edges grew to 5e-4 from the inputs' 1e-7 to take in the poles, right only to that
+    // The warning that a result's exact edges' tolerance grew far past its inputs' (decision 5605): two spheres 1e-3 apart
+    // (OCCT #1766) made a lens and a union whose section circles grew to 5e-4 from the inputs' 1e-7 to take in the poles,
+    // right only to that. Edges, not vertices: a vertex grows where crossings are brought to one point, as a T of two
+    // cylinders' did to 5.3e-4 with its edges at 1.5e-7, and says only where that point is. Exact edges (lines, circles and
+    // conics), not approximated ones: a B-spline section's tolerance is its approximation's error, as everyday work makes
+    // (1.3e-4 widening a hole from a tube's bore), where an exact curve's grown tolerance says something near it was pulled
+    // onto it
     internal static Diagnostic? ToleranceGrowth(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {
         if (result.IsNull || !result.Children.Any())
         {
             return null;
         }
-        var analysis = new ShapeToleranceAnalysis();
-        double grown = analysis.Tolerance(result, 1);
+        double grown = ExactEdgesTolerance(result);
         double inputs = Math.Max(LargestTolerance(arguments, tools, null), Tolerances.Confusion);
+        if (!(grown >= GrownFactor * inputs))
+        {
+            return null;
+        }
         BoundingBox box = result.BoundingBox();
         double size = box.IsEmpty ? 0 : box.Min.DistanceTo(box.Max);
-        if (!(grown >= GrownFactor * inputs) || !(grown >= GrownOfSize * size))
+        if (!(grown >= GrownOfSize * size))
         {
             return null;
         }
         return Diagnostic.Warning(BooleanOperations.ToleranceGrown, string.Create(CultureInfo.InvariantCulture,
-            $"The result's tolerance is {grown:G2}, grown from its inputs' {inputs:G2}: its faces meet, and its volume and area are sure, only to within that. Inputs nearly coincident make such results."));
+            $"The tolerance of the result's exact edges is {grown:G2}, grown from its inputs' {inputs:G2}: its faces meet, and its volume and area are sure, only to within that. Inputs nearly coincident make such results."));
+    }
+
+    // The largest tolerance of a shape's exact edges: lines, circles and conics, not degenerate
+    internal static double ExactEdgesTolerance(Shape shape)
+    {
+        double largest = 0;
+        for (var edges = new Explorer(shape, ShapeType.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (!Tool.Degenerated(edge) && Tool.Tolerance(edge) > largest
+                && new EdgeCurveAdaptor(edge).GetType() is CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse or CurveKind.Hyperbola or CurveKind.Parabola)
+            {
+                largest = Tool.Tolerance(edge);
+            }
+        }
+        return largest;
     }
 
     private static string Name(BooleanVolumeRule rule) => rule switch

@@ -852,7 +852,7 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   operators.
   A retry is checked as the first attempt was, at the fuzzy value you asked for (none by default), so a fuzzy value
   that only hides what was wrong doesn't make it a success.
-- **A Boolean whose result's tolerance grew far past its inputs' says so** with the warning `boolean.tolerance-grown`
+- **A Boolean whose result's exact edges' tolerance grew far past its inputs' says so** with the warning `boolean.tolerance-grown`
   (kernel decision 5605), naming both tolerances: its faces meet, and its volume and area are sure, only to within it.
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
   `Diagnostics` from `Add`, `Subtract` and `Common`, and raised to `Warnings` from the others, as the retries' warnings are.
