@@ -76,6 +76,11 @@ public class Build123dBooleanOracleTests(ITestOutputHelper output)
                 aTally.Booleans++;
                 N.TopoDS_Shape? aNResult = CompareBoolean(aRun, aBoolean, aTally, aCall);
                 CheckTranscription(aTally, aCall, aNResult);
+                if (aCall.Clean)
+                {
+                    // the clean takes native's result in both: past a known item's divergence that is a stand-in (decision 5006)
+                    Tape.NeedsNative("the clean of native's result");
+                }
                 if (aCall.Clean && aNResult is not null && !aNResult.IsNull())
                 {
                     aTally.Calls++;

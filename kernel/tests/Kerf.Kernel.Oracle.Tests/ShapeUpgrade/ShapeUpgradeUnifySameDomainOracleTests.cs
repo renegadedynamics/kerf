@@ -115,6 +115,16 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
         Assert.Empty(theTally.Differences);
     }
 
+    // The port's result must be frozen, a check of the port against itself
+    private static void CheckFrozen(Tally theTally, string theWhat, in Shape theResult)
+    {
+        if (!theResult.TShape()!.IsFrozen)
+        {
+            theTally.NotFrozen++;
+            theTally.Differences.Add($"{theWhat}: the port's result isn't frozen");
+        }
+    }
+
     internal void Compare(ShapeFixOracleRun theRun, Tally theTally, string theName, N.TopoDS_Shape theNative,
                          Options[] theOptions, Oracle theOracle)
     {
@@ -223,6 +233,11 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
                 if (Tape.PortOnly(aWhat + " result or error, and history", aPRecord, aNError is null ? "done" : "error " + aNError, aNError == aPError))
                 {
                     theTally.PortOnly++;
+                    // the port's own check of its result runs on the port's answer, whatever native's (decision 5006)
+                    if (aPError is null)
+                    {
+                        CheckFrozen(theTally, aWhat, aPRes!.Value);
+                    }
                 }
                 else if (aNError == aPError)
                 {
@@ -237,11 +252,7 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
             }
 
             Shape aPR = aPRes!.Value;
-            if (!aPR.TShape()!.IsFrozen)
-            {
-                theTally.NotFrozen++;
-                theTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
-            }
+            CheckFrozen(theTally, aWhat, aPR);
             if (ReferenceEquals(aPR.TShape(), aPIn.TShape()))
             {
                 theTally.Itself++;

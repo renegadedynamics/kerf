@@ -196,7 +196,11 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
                         string aWhat = $"{aName} face {iF} point {i}";
                         Same(aNProj.IsDone() ? 1 : 0, aPProj.IsDone ? 1 : 0, $"{aWhat} IsDone");
                         Same(aNProj.NbPoints(), aPProj.NbPoints(), $"{aWhat} NbPoints");
-                        if (aNProj.IsDone() && aPProj.IsDone && aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0)
+                        // in a known item the distance and parameters are compared (with its snapshot) where the port's
+                        // projection is done and has points: past its divergence native's answers are stand-ins, which
+                        // mustn't decide what is pinned (decision 5006); native is still asked as recorded
+                        bool isBothDone = aNProj.IsDone() && aPProj.IsDone && aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0;
+                        if (Tape.IsPortOnly ? aPProj.IsDone && aPProj.NbPoints() > 0 : isBothDone)
                         {
                             Same(aNProj.LowerDistance(), aPProj.LowerDistance(), $"{aWhat} LowerDistance");
                             double nu = 0, nv = 0;
@@ -241,7 +245,8 @@ public class BOPToolsOracleTests(ITestOutputHelper output)
                         aPoints++;
                         string aWhat = $"{aName} edge {iE} point {i}";
                         Same(aNProj.NbPoints(), aPProj.NbPoints(), $"{aWhat} NbPoints");
-                        if (aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0)
+                        bool isBothFound = aNProj.NbPoints() > 0 && aPProj.NbPoints() > 0;
+                        if (Tape.IsPortOnly ? aPProj.NbPoints() > 0 : isBothFound) // as for faces
                         {
                             Same(aNProj.LowerDistance(), aPProj.LowerDistance(), $"{aWhat} LowerDistance");
                             Same(aNProj.LowerDistanceParameter(), aPProj.LowerDistanceParameter(), $"{aWhat} parameter");

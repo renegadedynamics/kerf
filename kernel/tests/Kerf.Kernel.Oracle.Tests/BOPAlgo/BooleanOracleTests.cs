@@ -251,6 +251,11 @@ public class BooleanOracleTests(ITestOutputHelper output)
             if (isPortOnly)
             {
                 theTally.PortOnly++;
+                // the port's own check of its result runs on the port's answer, whatever native's (decision 5006)
+                if (aPErr is null)
+                {
+                    CheckFrozen(theTally, aWhat, aPRes!.Value);
+                }
             }
             else if (aNErr == aPErr)
             {
@@ -263,11 +268,7 @@ public class BooleanOracleTests(ITestOutputHelper output)
             return;
         }
         Shape aPR = aPRes!.Value;
-        if (!aPR.IsNull && !aPR.TShape()!.IsFrozen)
-        {
-            theTally.NotFrozen++;
-            theTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
-        }
+        CheckFrozen(theTally, aWhat, aPR);
 
         (int Runs, int Identical, int FreeMasked, int Canonical) aByOp = theTally.ByOp.GetValueOrDefault(theCase.Op);
         aByOp.Runs++;
@@ -389,6 +390,16 @@ public class BooleanOracleTests(ITestOutputHelper output)
         else
         {
             theTally.HistoryDifferences.Add($"{aWhat}: histories differ: {string.Join("; ", aHDiff.Take(4))}");
+        }
+    }
+
+    // The port's result must be frozen, a check of the port against itself
+    private static void CheckFrozen(Tally theTally, string theWhat, in Shape theResult)
+    {
+        if (!theResult.IsNull && !theResult.TShape()!.IsFrozen)
+        {
+            theTally.NotFrozen++;
+            theTally.Differences.Add($"{theWhat}: the port's result isn't frozen");
         }
     }
 

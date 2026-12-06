@@ -724,6 +724,11 @@ public sealed class BRepOffsetAPIMakePipeShellOracleTests(ITestOutputHelper outp
             {
                 isSame = CompareShapes($"{aWhat} Simulate {i}", aNSecs[i], aPSecs[i], false);
             }
+            // in a known item every section of the port's is pinned, however many native's stand-in has (decision 5006)
+            for (int i = aNSecs.Length; isPortOnly && i < aPSecs.Count; i++)
+            {
+                Tape.PortOnly($"{aWhat} Simulate {i}", aPSecs[i].IsNull ? "null" : Tape.TextOf(PortText(aPSecs[i])), "no section", false);
+            }
             if (aNSecs.Length != aPSecs.Count && !isPortOnly)
             {
                 myDifferences.Add($"{aWhat}: Simulate gives {aNSecs.Length} sections natively, {aPSecs.Count} in the port");

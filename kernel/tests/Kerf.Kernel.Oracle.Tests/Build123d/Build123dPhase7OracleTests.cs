@@ -371,7 +371,10 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         {
             return;
         }
-        if (aN.Result is null || aN.Result.IsNull())
+        // in a known item the history is compared (with its snapshot) where the port gave a result: past its divergence
+        // native's result is a stand-in, which mustn't decide what is pinned (decision 5006); native is still asked as recorded
+        bool isNativeNull = aN.Result is null || aN.Result.IsNull();
+        if (Tape.IsPortOnly ? aP.Result is not Shape { IsNull: false } : isNativeNull)
         {
             aTally.NullAfterSuccess++;
         }
@@ -553,7 +556,8 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     private static void CompareHistories(Tally theTally, string theWhat, string theNHistory, string theNText, string thePHistory, string thePText,
                                          Match theMatch)
     {
-        if (theNHistory.Length == 0 && thePHistory.Length == 0)
+        // in a known item, whether there is a history to compare is the port's answer (decision 5006)
+        if (thePHistory.Length == 0 && (Tape.IsPortOnly || theNHistory.Length == 0))
         {
             return;
         }
@@ -610,6 +614,11 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
 
     private void ComparePost(P7Call theCall, P7Native theN, string theWhat)
     {
+        if (theCall.Post != P7Post.None)
+        {
+            // the finishing step takes native's result in both: past a known item's divergence that is a stand-in (decision 5006)
+            Tape.NeedsNative($"build123d.NET's {theCall.Post} of native's result");
+        }
         if (theCall.Post == P7Post.None || (theCall.Post == P7Post.SewSides ? theN.Left is null : theN.Result is null || theN.Result.IsNull()))
         {
             return; // nothing to finish: build123d.NET reports the failure

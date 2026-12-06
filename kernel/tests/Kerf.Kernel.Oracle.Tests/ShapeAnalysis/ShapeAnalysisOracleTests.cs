@@ -608,7 +608,9 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             bool aPOk = aSAS.Singularity(num, ref aPPreci, ref aPP, ref aPF2, ref aPL2, ref aPF, ref aPL, ref aPU);
             string aWhat = $"{theCase}, Singularity({num})";
             theOracle.Same(aNOk, aPOk, aWhat);
-            if (aNOk)
+            // in a known item the figures are compared (with its snapshot) where the port finds a singularity: past its
+            // divergence native's answer is a stand-in, which mustn't decide what is pinned (decision 5006)
+            if (Tape.IsPortOnly ? aPOk : aNOk)
             {
                 theOracle.Same(aNPreci, aPPreci, aWhat + " preci");
                 theOracle.Same(aNP, aPP, aWhat + " point");
@@ -689,7 +691,7 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             bool aNOk = aNSAS.DegeneratedValues(aNP, aDegPreci, aNF, aNL, ref aNFP, ref aNLP);
             bool aPOk = aSAS.DegeneratedValues(aP, aDegPreci, ref aPF, ref aPL, ref aPFP, ref aPLP);
             theOracle.Same(aNOk, aPOk, aStep + ", DegeneratedValues");
-            if (aNOk)
+            if (Tape.IsPortOnly ? aPOk : aNOk) // the port's answer in a known item, as for the singularities
             {
                 theCounts.Singular++;
                 theOracle.Same(aNF, aPF, aStep + ", DegeneratedValues first");
@@ -727,7 +729,8 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             using N.Bnd_Box aNBox = aNGet();
             Box aPBox = aPGet();
             theOracle.Same(aNBox.IsVoid(), aPBox.IsVoid, $"{theCase}, box {aWhat} void");
-            if (!aNBox.IsVoid())
+            bool isNativeVoid = aNBox.IsVoid(); // native still asked as recorded
+            if (!(Tape.IsPortOnly ? aPBox.IsVoid : isNativeVoid)) // the port's answer in a known item, as above
             {
                 double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
                 aNBox.Get(ref x0, ref y0, ref z0, ref x1, ref y1, ref z1);

@@ -167,6 +167,21 @@ public static partial class Tape
     public static bool IsPortOnly => s_holder.Value?.Value is { IsInKnownItem: true };
 
     /// <summary>
+    /// Refuses the running known item if it is past its divergence (<see cref="Item"/>): the body is about to give the port
+    /// native's result as its input, or to decide by native's answer whether to compare at all, and past the divergence
+    /// native's answers are stand-ins, which mustn't decide what the port is given or what is pinned (decision 5006). Does
+    /// nothing outside a known item or before its divergence, where native's answers are the recording's own.
+    /// <paramref name="theWhat"/> says what needs native's answer.
+    /// </summary>
+    public static void NeedsNative(string theWhat)
+    {
+        if (s_holder.Value?.Value is { IsPastDivergence: true } aSession)
+        {
+            aSession.RefuseNeedsNative(theWhat);
+        }
+    }
+
+    /// <summary>
     /// A comparison of the port's value <paramref name="thePort"/> with native's <paramref name="theNative"/>, as text
     /// (<see cref="Text(double)"/>, <see cref="TextOf(string)"/>), in which the comparison helper found them the same or
     /// not (<paramref name="isSame"/>, by its own rule). Outside a known item it does nothing and returns false: the helper
@@ -664,6 +679,16 @@ public static partial class Tape
             myDivergence = theWhat;
             AddEntry(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                                    $"tape: diverges at step {myDivergedAt}, {theWhat}; the arguments' running check {myRunning:X8}"));
+        }
+
+        // Tape.NeedsNative: the body needs native's own answer past the divergence, and has only a stand-in
+        [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+        public void RefuseNeedsNative(string theWhat)
+        {
+            lock (myLock)
+            {
+                Refuse(theWhat);
+            }
         }
 
         // The body can't go on without native's answers: the item is refused (EndKnownItem says why, whatever the body did
