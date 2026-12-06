@@ -32,7 +32,8 @@ internal static partial class GeomLib
     /// <exception cref="ConstructionErrorException">No straight extension could be made.</exception>
     internal static void ExtendSurfStraight(ref Surface surface, double length, bool inU, bool after)
     {
-        if (!(length > 0.0))
+        // Nothing to carry on (a bound on the axis it would go towards): a span of no length would make knots that coincide
+        if (!(length > 10 * global::Kerf.Engine.Foundation.Precision.Confusion()))
         {
             return;
         }
@@ -476,6 +477,20 @@ internal static partial class GeomLib
         {
             return false;
         }
+        // An end at a pole, or carried on to the axis, within the tolerance of the axis, put on it: approximated or carried
+        // on, it may fall a hair across, and the surface would cross itself there
+        Vector3D along = new(axis.Direction);
+        foreach (int end in new[] { 1, curve.PoleCount })
+        {
+            Point3D q = curve.Pole(end);
+            Vector3D r = new(axis.Location, q);
+            Vector3D radial = r - along * r.Dot(along);
+            if (radial.Magnitude > 0 && radial.Magnitude <= 10 * global::Kerf.Engine.Foundation.Precision.Confusion() * (1 + q.Distance0()))
+            {
+                curve.SetPole(end, new Point3D(q.X - radial.X, q.Y - radial.Y, q.Z - radial.Z));
+            }
+        }
+
         result = new RevolutionSurface(curve, axis);
         return true;
     }

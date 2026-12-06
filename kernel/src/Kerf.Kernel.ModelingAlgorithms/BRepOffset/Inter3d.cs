@@ -55,6 +55,14 @@ internal sealed class Inter3d
         _tol = tol;
     }
 
+    /// <summary>
+    /// Kerf (decision 5001): the offset's distance, whose sign says at which edges its faces part (convex outwards, concave
+    /// inwards), where a mitred offset carries an analytic face on straight. Nought where unknown: every edge counts.
+    /// </summary>
+    internal double Offset { get; init; }
+
+    private OffsetTool.StraightBounds Straight(in Face f, Analyse analyse) => OffsetTool.Straight(f, analyse, Offset);
+
     //=================================================================================================
 
     private static void ExtentEdge(in Edge e, out Edge ne)
@@ -721,7 +729,7 @@ internal sealed class Inter3d
                     bool enlargeU = true;
                     bool enlargeVfirst = true, enlargeVlast = true;
                     OffsetTool.CheckBounds(F1, analyse, out enlargeU, out enlargeVfirst, out enlargeVlast);
-                    OffsetTool.EnLargeFace(of1, ref NF1, true, true, enlargeU, enlargeVfirst, enlargeVlast, straight: OffsetTool.Straight(F1, analyse));
+                    OffsetTool.EnLargeFace(of1, ref NF1, true, true, enlargeU, enlargeVfirst, enlargeVlast, straight: Straight(F1, analyse));
                     mes[of1] = NF1;
                 }
                 else
@@ -734,7 +742,7 @@ internal sealed class Inter3d
                     bool enlargeU = true;
                     bool enlargeVfirst = true, enlargeVlast = true;
                     OffsetTool.CheckBounds(F2, analyse, out enlargeU, out enlargeVfirst, out enlargeVlast);
-                    OffsetTool.EnLargeFace(of2, ref NF2, true, true, enlargeU, enlargeVfirst, enlargeVlast, straight: OffsetTool.Straight(F2, analyse));
+                    OffsetTool.EnLargeFace(of2, ref NF2, true, true, enlargeU, enlargeVfirst, enlargeVlast, straight: Straight(F2, analyse));
                     mes[of2] = NF2;
                 }
                 else
@@ -1054,7 +1062,7 @@ internal sealed class Inter3d
             _touched.Add(cf);
             if (extentContext)
             {
-                OffsetTool.EnLargeFace(cf, ref nf, false, false, straight: OffsetTool.Straight(cf, analyse));
+                OffsetTool.EnLargeFace(cf, ref nf, false, false, straight: Straight(cf, analyse));
                 mes[cf] = nf;
             }
         }
@@ -1201,7 +1209,7 @@ internal sealed class Inter3d
                     //      OE = TopoDS::Edge(MapSF(F).Generated(E));
                     if (!mes.ContainsKey(of))
                     {
-                        OffsetTool.EnLargeFace(of, ref nf, true, true, straight: OffsetTool.Straight(F, analyse));
+                        OffsetTool.EnLargeFace(of, ref nf, true, true, straight: Straight(F, analyse));
                         mes[of] = nf;
                     }
                     else
