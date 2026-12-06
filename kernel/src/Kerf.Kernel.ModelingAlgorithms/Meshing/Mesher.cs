@@ -57,15 +57,17 @@ public static class Mesher
     /// <summary>
     /// A default deflection estimated where the shape's size isn't known: <c>meshing.deflection-estimated</c> (decision
     /// 5052), a warning giving the deflection (its value <c>deflection</c>), what it was taken from (a box larger than the
-    /// shape, or the extent of its edges) and why the box isn't known, so a mesh with the defaults may be coarser than they
-    /// mean. Kerf's defaults (<c>Renderer.DefaultMeshOptions</c>, Kerf.Modeling's <c>MeshTolerances.For</c> and so
-    /// <c>Triangulate()</c>) give it.
+    /// shape, so the mesh may be coarser than the defaults mean; or the extent of its edges, so it may be finer or coarser, as
+    /// the shape's size isn't known; its value <c>unbounded-edges</c> counting any edges left out as they have no finite box)
+    /// and why the box isn't known (the box's reason, whose value <c>faces</c> it carries). Kerf's defaults
+    /// (<c>Renderer.DefaultMeshOptions</c>, Kerf.Modeling's <c>MeshTolerances.For</c> and so <c>Triangulate()</c>) give it.
     /// </summary>
     public static DiagnosticCode DeflectionEstimated { get; } = new("meshing.deflection-estimated");
 
     /// <summary>
     /// No default deflection can be had: <c>meshing.deflection-unknown</c> (decision 5052), an error where no finite box is
-    /// known to hold the shape and its edges give no extent either, saying why: a deflection must be given.
+    /// known to hold the shape and no edge of it has a finite box with an extent either, saying why: a deflection must be
+    /// given.
     /// </summary>
     public static DiagnosticCode DeflectionUnknown { get; } = new("meshing.deflection-unknown");
 
@@ -73,9 +75,11 @@ public static class Mesher
     /// A default deflection, <paramref name="fraction"/> of the shape's size, for a shape whose box may not be known
     /// (decision 5052): of the box's diagonal where it is known, with no warning; where only an enclosure is, of its
     /// diagonal, with the warning <see cref="DeflectionEstimated"/>; where no finite box is known, of the diagonal of its
-    /// edges' extent (their 3D curves bound where its faces meet, not how far a face bulges between them), with that
-    /// warning; and where that has no size either, a failure with <see cref="DeflectionUnknown"/>. Never a figure of the
-    /// whole space: the defaults took a thousandth of 3.5e100 from a damaged face's box, and meshed it with six triangles.
+    /// edges' extent, each edge by its tight box (their 3D curves bound where its faces meet, not how far a face bulges
+    /// between them; a rational edge's loose box is its control polygon's, which may be far larger), with that warning, which
+    /// also says how many edges have no finite box and were left out (an infinite line beside a part); and where no edge has
+    /// a finite box with an extent, a failure with <see cref="DeflectionUnknown"/>. Never a figure of the whole space: the
+    /// defaults took a thousandth of 3.5e100 from a damaged face's box, and meshed it with six triangles.
     /// </summary>
     /// <param name="shape">The shape to mesh.</param>
     /// <param name="box">Its box (its <c>CheckedBoundingBox</c>).</param>
@@ -100,37 +104,51 @@ public static class Mesher
             double deflection = size * fraction;
             return box.IsKnown
                 ? deflection
-                : Result<double>.Success(deflection, [Diagnostic.Warning(DeflectionEstimated, string.Create(culture,
+                : Result<double>.Success(deflection, [WithFaces(Diagnostic.Warning(DeflectionEstimated, string.Create(culture,
                         $"The default deflection, {deflection:G6}, is taken from a box larger than the shape by an amount not known, so the mesh may be coarser than the default means. {box.Reason!.Message}"))
-                    .WithValue("deflection", deflection)]);
+                    .WithValue("deflection", deflection), box)]);
         }
 
         string why = box.Reason?.Message ?? "The shape has no size.";
+        // Each edge by its tight box, as Swarf's rule took it: a rational edge's loose box is its control polygon's (306,158
+        // across for an edge whose curve spans 2,558). An edge with no finite box (an infinite line beside a part) is left
+        // out, and said; only where no edge has one is there nothing to estimate from
         BoundingBox edges = BoundingBox.Empty;
+        int unbounded = 0;
         var edgeSet = new Kerf.Engine.Collections.IndexedSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(shape, ShapeType.Edge, edgeSet);
         foreach (Shape edge in edgeSet)
         {
-            if (!edge.CheckedBoundingBox().TryGetEnclosure(out BoundingBox edgeBox))
+            if (edge.CheckedBoundingBox(optimal: true).TryGetEnclosure(out BoundingBox edgeBox))
             {
-                return Result<double>.Failure(Diagnostic.Error(DeflectionUnknown,
-                    $"No default deflection can be had: no finite box is known to hold the shape, nor its edges, so give a deflection. {why}"));
+                edges = edges.Union(edgeBox);
             }
-
-            edges = edges.Union(edgeBox);
+            else
+            {
+                unbounded++;
+            }
         }
 
         if (Diagonal(edges) is > 0 and var extent)
         {
             double deflection = extent * fraction;
-            return Result<double>.Success(deflection, [Diagnostic.Warning(DeflectionEstimated, string.Create(culture,
-                    $"The default deflection, {deflection:G6}, is taken from the extent of the shape's edges, as no finite box is known to hold it; a face may reach past its edges, where the mesh may be coarser than the default means. {why}"))
-                .WithValue("deflection", deflection)]);
+            string leftOut = unbounded == 0 ? ""
+                : string.Create(culture, $" {unbounded} of its {edgeSet.Count} edges {(unbounded == 1 ? "has" : "have")} no finite box either, and {(unbounded == 1 ? "is" : "are")} left out.");
+            var warning = Diagnostic.Warning(DeflectionEstimated, string.Create(culture,
+                    $"The default deflection, {deflection:G6}, is taken from the extent of the shape's edges, as no finite box is known to hold it; a face may reach past its edges, and the shape's size isn't known, so the mesh may be finer or coarser than the default would be for its size.{leftOut} {why}"))
+                .WithValue("deflection", deflection);
+            return Result<double>.Success(deflection, [WithFaces(unbounded == 0 ? warning : warning.WithValue("unbounded-edges", unbounded), box)]);
         }
 
+        string edgesSay = edgeSet.Count == 0 ? "it has no edges" : unbounded == edgeSet.Count ? "no edge of it has a finite box" : "its edges have no extent";
         return Result<double>.Failure(Diagnostic.Error(DeflectionUnknown,
-            $"No default deflection can be had: no finite box is known to hold the shape, and its edges have no extent, so give a deflection. {why}"));
+            $"No default deflection can be had: no finite box is known to hold the shape, and {edgesSay}, so give a deflection. {why}"));
     }
+
+    // The warning with the box's reason's count of faces fallen back (its value faces), so a caller that read it from the
+    // box's own warning still can
+    private static Diagnostic WithFaces(Diagnostic warning, in ShapeBox box) =>
+        box.Reason is { } reason && reason.TryGetValue("faces", out double faces) ? warning.WithValue("faces", faces) : warning;
 
     // A box's diagonal; 0 for an empty one
     private static double Diagonal(in BoundingBox box)
