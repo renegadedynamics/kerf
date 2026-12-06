@@ -331,6 +331,71 @@ public class ShortSpanMeasureTests
         Assert.InRange(nearEnd, 0, 1);
     }
 
+    private static double SpanLength(BSplineCurve3D curve, double a, double b) =>
+        Integrate(t => [curve.Derivatives(t, 1).D1.Magnitude], 1, [a, .. curve.Knots.Where(k => k > a && k < b), b])[0];
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-5)]
+    public void Points_by_length_backwards_past_the_end_and_from_outside_are_right_or_refused(double span)
+    {
+        // The quintic arch with a short span at its end (review 2 of this branch; decisions 5409, 5411)
+        BSplineCurve3D curve = ShortSpan(5, "end", span, 1).Curve(q => new Point3D(q.X, q.Y, 0));
+        double length = SpanLength(curve, 0, 1);
+
+        // Backwards from the end
+        double back = curve.ParameterAtLength(-0.4 * length, 1);
+        Assert.InRange(back, 0, 1);
+        Right(SpanLength(curve, back, 1), 0.4 * length, length, "the length back to the point 0.4 of it from the end", 1e-8);
+
+        // Past the end: on past it (or the end, where OCCT's search is held there), or refused with its code; never a point
+        // within the curve (the extension turns back here)
+        foreach (double past in new[] { 1e-3, 0.5 })
+        {
+            try
+            {
+                Assert.True(curve.ParameterAtLength(length + past, 0) >= 1, $"{past} past the end came back within the curve");
+            }
+            catch (InvalidOperationException e)
+            {
+                Assert.Equal(MeasureOperations.LengthPastEnd, Diagnostic.FromException(e).Code);
+                Assert.True(Diagnostic.IsKernelFailure(e));
+            }
+        }
+
+        // From outside the range, OCCT's walk as it was: no refusal
+        _ = curve.ParameterAtLength(-0.1, 1.2);
+        _ = curve.ParameterAtLength(0.1, -0.2);
+    }
+
+    [Fact]
+    public void A_plain_cubic_walked_from_outside_its_range_is_as_it_was()
+    {
+        var curve = new BSplineCurve3D([new Point3D(0, 0, 0), new Point3D(3, 5, 0), new Point3D(7, -2, 0), new Point3D(10, 0, 0)], [0, 1], [4, 4], 3);
+        double inward = curve.ParameterAtLength(-0.1, 1.2), outward = curve.ParameterAtLength(0.1, -0.2);
+        Assert.True(double.IsFinite(inward) && double.IsFinite(outward));
+        // A line runs on past its end exactly
+        var line = new BSplineCurve3D([new Point3D(0, 0, 0), new Point3D(10, 0, 0)], [0, 1], [2, 2], 1);
+        Assert.Equal(1.05, line.ParameterAtLength(10.5, 0), 1e-9);
+    }
+
+    [Fact]
+    public void A_wire_with_a_reversed_spline_edge_measures_and_walks_its_length()
+    {
+        BSplineCurve3D curve = ShortSpan(5, "end", 1e-3, 1).Curve(q => new Point3D(q.X, q.Y, 0));
+        double length = SpanLength(curve, 0, 1);
+        Edge spline = ShapeFactory.FromCurve(curve).Value;
+        Edge line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, -5, 0)).Value;
+        foreach (Edge[] edges in new[] { new[] { spline, ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(10, -5, 0)).Value }, new[] { spline.Reversed(), line } })
+        {
+            WireCurve wire = ShapeFactory.FromEdges(edges).Value.ToCurve();
+            Right(wire.Length, length + 5, length, "the wire's length", 1e-8);
+            double half = wire.ParameterAtLength(0.5 * (length + 5), wire.Range.Min);
+            Assert.InRange(half, wire.Range.Min, wire.Range.Max);
+            Right(wire.LengthBetween(wire.Range.Min, half), 0.5 * (length + 5), length, "the length to the wire's half-way point", 1e-8);
+        }
+    }
+
     [Fact]
     public void A_prism_of_a_conic_of_weight_1e8_is_right_or_loud()
     {
