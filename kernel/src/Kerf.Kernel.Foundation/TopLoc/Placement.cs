@@ -124,6 +124,7 @@ public readonly partial struct Placement : IEquatable<Placement>
     }
 
     /// <summary><c>this * Other</c>: the datums are concatenated, and powers of the same datum meeting at the join are added (dropped if they cancel).</summary>
+    /// <exception cref="PowerOverflowException">The powers added would pass what an item holds (decision 5106).</exception>
     public readonly Placement Multiplied(in Placement other)
     {
         // prepend the chain Other in front of this
@@ -203,7 +204,8 @@ public readonly partial struct Placement : IEquatable<Placement>
         {
             if (other.FirstDatum() == head.FirstDatum())
             {
-                p += head.FirstPower();
+                // Kerf: added in 64 bits, as an item holds 32 (decision 5106): OCCT wraps past it without a word
+                p = PowerOverflowException.Checked((long)p + head.FirstPower());
                 result.ToTail();
             }
         }
@@ -270,13 +272,13 @@ public readonly partial struct Placement : IEquatable<Placement>
             {
                 if (items[top - 1]._datum == datum)
                 {
-                    power += items[top - 1]._power;
+                    power = PowerOverflowException.Checked((long)power + items[top - 1]._power);
                     top--;
                 }
             }
             else if (!below.IsEmpty && below.Value()._datum == datum)
             {
-                power += below.Value()._power;
+                power = PowerOverflowException.Checked((long)power + below.Value()._power);
                 below.ToTail();
             }
 
@@ -334,6 +336,7 @@ public readonly partial struct Placement : IEquatable<Placement>
     }
 
     /// <summary>This location to the power pwr; the identity for 0, and negative powers invert.</summary>
+    /// <exception cref="PowerOverflowException">An item would be raised to a power past what it holds (decision 5106).</exception>
     public readonly Placement Powered(int power)
     {
         if (IsIdentity)
@@ -354,8 +357,9 @@ public readonly partial struct Placement : IEquatable<Placement>
         // optimisation when just one element
         if (_items.Tail().IsEmpty)
         {
+            // Kerf: multiplied in 64 bits, as an item holds 32 (decision 5106): OCCT wraps past it without a word
             SListOfItemLocation result = new SListOfItemLocation();
-            result.Construct(new ItemLocation(FirstDatum(), FirstPower() * power));
+            result.Construct(new ItemLocation(FirstDatum(), PowerOverflowException.Checked((long)FirstPower() * power)));
             return new Placement(result);
         }
 
@@ -372,6 +376,12 @@ public readonly partial struct Placement : IEquatable<Placement>
         }
         else
         {
+            // Kerf: -int.MinValue is itself, so OCCT recursed until the stack ran out
+            if (power == int.MinValue)
+            {
+                throw new PowerOverflowException(-(long)power);
+            }
+
             return Inverted().Powered(-power);
         }
     }
