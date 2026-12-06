@@ -147,7 +147,7 @@ public static class Brep
     }
 
     // Whether any shape in the shape is placed with a scale. Its explorers hear the cancellation, as does the loop over
-    // what they find (decision 5103)
+    // what they find, every 256 steps: a step may compose a placement of a thousand items (decision 5103)
     private static bool HasScale(in Shape shape)
     {
         int found = 0;
@@ -155,7 +155,7 @@ public static class Brep
         {
             for (var exp = new Explorer(shape, type, ShapeType.Shape, hearCancel: true); exp.More(); exp.Next())
             {
-                if ((++found & 0xFFF) == 0)
+                if ((++found & 0xFF) == 0)
                 {
                     Cancellation.ThrowIfRequested();
                 }
