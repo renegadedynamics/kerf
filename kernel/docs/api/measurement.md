@@ -115,7 +115,9 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   OCCT's fixed points, unchecked, which miss a short span or an extreme weight's turn as the integration did (a conic
   of weight 1e8 measured 76% low; decision 5406).
 - Edge lengths along a parameter (`GCPnts_AbscissaPoint`) are on `EdgeCurve` (topology.md): `Length()`,
-  `ParameterAtLength`.
+  `ParameterAtLength`. They break at every knot of the curve as the integration does (decision 5409), and
+  `ParameterAtLength` throws `InvalidOperationException` where the length runs past a non-periodic curve's end rather
+  than give a parameter outside its range.
 
 ## Examples
 
