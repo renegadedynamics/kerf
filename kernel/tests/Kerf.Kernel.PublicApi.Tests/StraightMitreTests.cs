@@ -9,11 +9,11 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A mitred offset of a curved face is the straight mitre (decision 5001, the owner's decision 9 of 5 December 2026): each
+/// A mitred offset of a curved face is the straight mitre (decision 5301, the owner's decision 9 of 5 December 2026): each
 /// face is carried on along its tangent past its edge until it meets its neighbour's offset, as flat faces are mitred, where
 /// OCCT carried it on along its own curve. Each figure is the exact straight mitre (Pappus on the straight profile, or the
 /// section's area by hand), placed every way; where the straight mitre can't be built exactly, the offset is refused
-/// (<c>offset.mitre-not-straight</c>, decision 5003); a pole a hair off its axis is refused quickly (decision 5002).
+/// (<c>offset.mitre-not-straight</c>, decision 5303); a pole a hair off its axis is refused quickly (decision 5302).
 /// </summary>
 public class StraightMitreTests
 {
@@ -90,7 +90,7 @@ public class StraightMitreTests
         Exactly(Math.PI * Math.PI / 2 * 10 * 16 + 2 * Math.PI * 16, Solid.Torus(10, 3, new TorusOptions { Angle = Math.PI / 2 }).Value.Shape, place, 1, "torus quarter +1");
     }
 
-    // A tip-down cone mitred is the tip-up cone's offset turned over (decision 5005): both are the cone grown along its axis
+    // A tip-down cone mitred is the tip-up cone's offset turned over (decision 5305): both are the cone grown along its axis
     [Theory]
     [InlineData(1.0)]
     [InlineData(-1.0)]
@@ -137,5 +137,101 @@ public class StraightMitreTests
 
         Assert.False(made.IsSuccess);
         Assert.Equal(OffsetOperations.ConeApex, made.Error!.Code);
+    }
+
+    // Review 1's MUST 1: prisms (height 10) of the region bounded by a B-spline from (0, 0) to (10, 0) with a C1 knot (degree 2
+    // with single knots, degree 3 with a double one) and the polyline (10, 0), (3, -5), (0, 0), offset +d closed: A_d (10 + 2d),
+    // A_d the 2D straight-mitred offset's area (Green's theorem, Gauss-Legendre per knot span: review 1's rv_exact.py). The
+    // branch's first approximation of the offset surface was 3.4e-3 out here, unsaid; the base, OCCT's, exact
+    [Theory]
+    [InlineData(2, new[] { 0.0, 2, 6, 10 }, new[] { 0.0, 10, 8, 0 }, new[] { 0.0, 0.5, 1 }, new[] { 3, 1, 3 }, 1.0, 1448.8560254823)]
+    [InlineData(2, new[] { 0.0, 2, 6, 10 }, new[] { 0.0, 10, 8, 0 }, new[] { 0.0, 0.5, 1 }, new[] { 3, 1, 3 }, 0.3, 979.5054463503)]
+    [InlineData(2, new[] { 0.0, 2, 5, 8, 10 }, new[] { 0.0, 10, 7, 3, 0 }, new[] { 0.0, 0.5, 0.98, 1 }, new[] { 3, 1, 1, 3 }, 1.0, 1366.0332861741)]
+    [InlineData(2, new[] { 0.0, 2, 5, 8, 10 }, new[] { 0.0, 10, 7, 3, 0 }, new[] { 0.0, 0.5, 0.98, 1 }, new[] { 3, 1, 1, 3 }, 0.3, 911.9110366866)]
+    [InlineData(2, new[] { 0.0, 2, 5, 8, 10 }, new[] { 0.0, 10, 7, 3, 0 }, new[] { 0.0, 0.3, 0.7, 1 }, new[] { 3, 1, 1, 3 }, 1.0, 1375.7481764402)]
+    [InlineData(3, new[] { 0.0, 2, 4, 6, 8, 10 }, new[] { 0.0, 10, 8, 6, 3, 0 }, new[] { 0.0, 0.5, 1 }, new[] { 4, 2, 4 }, 1.0, 1328.8478850512)]
+    [InlineData(3, new[] { 0.0, 2, 4, 6, 8, 10 }, new[] { 0.0, 10, 8, 6, 3, 0 }, new[] { 0.0, 0.5, 1 }, new[] { 4, 2, 4 }, 0.3, 888.3521149128)]
+    public void A_prism_of_a_spline_with_a_C1_knot_is_mitred_straight(int degree, double[] x, double[] y, double[] knots, int[] mults, double distance, double expected)
+    {
+        var spline = new BSplineCurve3D([.. x.Zip(y, (a, b) => new Point3D(a, b, 0))], knots, mults, degree);
+        Wire wire = ShapeFactory.FromEdges([ShapeFactory.FromCurve(spline).Value, ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(3, -5, 0)).Value,
+                                            ShapeFactory.Line(new Point3D(3, -5, 0), new Point3D(0, 0, 0)).Value]).Value;
+        Shape prism = ShapeFactory.FromWire(wire, onlyPlane: true).Value.Extrude(new Vector3D(0, 0, 10)).Value.Shape.AllSolids().Single();
+        prism = prism.IntegrateVolume() < 0 ? prism.Reversed() : prism;
+
+        Exactly(expected, prism, "none", distance, $"C1 prism +{distance}");
+    }
+
+    // Review 1's MUST 2: the bead (a sphere r 15 from its south pole to latitude 60 degrees) open at its top. Outwards its wall is the
+    // sphere r 15 + t cut by the opening's plane, nothing carried on: built, exact, and still a sphere. Inwards the wall must be
+    // carried on past its rim to reach the opening's plane, towards the axis, which isn't built straight yet: refused, as the
+    // same carried on past a parting edge is (it built OCCT's sphere carried on round itself, 2505.0673948 for the straight
+    // 2502.3466957, unsaid)
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.3)]
+    [InlineData(-1.0)]
+    [InlineData(-0.3)]
+    public void A_bead_open_at_its_top_is_built_straight_or_refused(double thickness)
+    {
+        Shape bead = Solid.Sphere(15, new SphereOptions { MinLatitude = -Math.PI / 2, MaxLatitude = Math.PI / 3 }).Value.Shape;
+        Face top = bead.AllFaces().Single(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface);
+        double zt = 15 * Math.Sin(Math.PI / 3), r = 15 + thickness, h = r - zt;
+        double below = 4.0 / 3 * Math.PI * r * r * r - Math.PI * h * h * (3 * r - h) / 3;
+
+        Result<Built<Shape>> thick = bead.ThickSolid([top], thickness, Mitred);
+        Result<Built<Solid>> hollow = ((Solid)bead).Hollow([top], thickness, Mitred);
+
+        if (thickness > 0)
+        {
+            Assert.True(thick.IsSuccess, thick.Error?.Message);
+            Assert.Equal(below - bead.IntegrateVolume(Measured), thick.Value.Shape.IntegrateVolume(Measured), 1e-7 * below);
+            Assert.Contains(thick.Value.Shape.AllFaces(), f => f.TryGetSurface(out Surface? s) && (s is SphericalSurface || (s is TrimmedSurface t && t.BasisSurface is SphericalSurface)));
+        }
+        else
+        {
+            Assert.Equal(OffsetOperations.MitreNotStraight, thick.Error?.Code);
+            Assert.Equal(OffsetOperations.MitreNotStraight, hollow.Error?.Code);
+        }
+    }
+
+    // Review 1's SHOULD 6: a quarter of a cylinder whose curved face runs across the cylinder's seam (u from -pi/4 to pi/4) is
+    // mitred as any quarter (it failed, offset.failed: the face's range was cut at the seam)
+    [Fact]
+    public void A_quarter_cylinder_across_its_seam_is_mitred_straight()
+    {
+        Shape cylinder = Solid.Cylinder(10, 10).Value.Shape;
+        Wire triangle = ShapeFactory.FromEdges([ShapeFactory.Line(new Point3D(0, 0, -1), new Point3D(30, -30, -1)).Value,
+                                                ShapeFactory.Line(new Point3D(30, -30, -1), new Point3D(30, 30, -1)).Value,
+                                                ShapeFactory.Line(new Point3D(30, 30, -1), new Point3D(0, 0, -1)).Value]).Value;
+        Shape wedge = ShapeFactory.FromWire(triangle, onlyPlane: true).Value.Extrude(new Vector3D(0, 0, 12)).Value.Shape;
+        Shape quarter = Kerf.Booleans.BooleanOperations.Common([cylinder], [wedge]).Value.Shape.AllSolids().Single();
+
+        foreach (double d in new[] { 1.0, 0.3 })
+        {
+            double r = 10 + d;
+            Exactly((Math.PI * r * r / 4 + 2 * r * d + d * d) * (10 + 2 * d), quarter, "none", d, $"quarter across the seam +{d}");
+        }
+    }
+
+    // Review 1's MUST 3: the lofts to a point lo0.5_0.2 and lo2.5_1.5 (r4loftfam) +1 mitred ran without end in the result's
+    // crossing check, its walk along a face checked against itself deaf to Cancel. Each now finishes in moments, and an
+    // operation cancelled while checking stops
+    [Theory]
+    [InlineData(0.5, 0.2)]
+    [InlineData(2.5, 1.5)]
+    public void A_loft_to_a_point_mitred_finishes(double a, double b)
+    {
+        static Shape Ring(double r, double z) => ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, z), new Direction3D(0, 0, 1)), r)).Value]).Value;
+        Shape loft = Kerf.Construction.Sweeps.Loft([ShapeFactory.At(new Point3D(0, 0, 10)), Ring(a, 10 - b), Ring(6, 6.5), Ring(8.5, 3), Ring(10, 0)],
+                                                   LoftOptions.Default with { MakeSolid = true }).Value.Shape.AllSolids().Single();
+        loft = loft.IntegrateVolume() < 0 ? loft.Reversed() : loft;
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+
+        Result<Built<Shape>> made = loft.Offset(1, Mitred, cancellationToken: cancel.Token);
+
+        Assert.False(cancel.IsCancellationRequested, "the offset ran for 120 s");
+        Assert.True(made.IsSuccess || made.Error!.Code == OffsetOperations.MitreNotStraight || made.Error.Code == DiagnosticCode.InvalidResult,
+                    made.Error?.Code.ToString());
     }
 }
