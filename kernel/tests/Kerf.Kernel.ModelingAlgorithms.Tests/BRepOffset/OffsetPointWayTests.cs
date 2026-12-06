@@ -176,7 +176,9 @@ public class OffsetPointWayTests
         Face face = Pointed(Revolved([1, 1e-4, 1], (0, 10), (6, 6), (10, 0)));
         Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, 0.3));
         Assert.Equal(PointWay.NotRound, Offset.WayAtItsPoint(face, 1));
-        Assert.Equal(PointWay.Towards, Offset.WayAtItsPoint(face, -0.3));
+        // Inwards its offset turns round within a millionth of the face of the point, so isn't whole there: unread (decision
+        // 5002; it was read towards its axis, and the offset failed, engine.undefined-value)
+        Assert.Equal(PointWay.Unread, Offset.WayAtItsPoint(face, -0.3));
         // With a weight of 0.5 it is round and gently bent: read away
         Assert.Equal(PointWay.Away, Offset.WayAtItsPoint(Pointed(Revolved([1, 0.5, 1], (0, 10), (6, 6), (10, 0))), 1));
     }

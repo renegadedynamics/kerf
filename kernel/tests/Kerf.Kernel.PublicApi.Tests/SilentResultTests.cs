@@ -53,20 +53,22 @@ public class SilentResultTests
         }
     }
 
-    // The inverted cone, apex at the origin, fails inwards with either join, and outwards with mitres: the retry can't save
-    // it, so it stays a failure holding the shape (decision 1918's rule)
+    // The inverted cone, apex at the origin (its reference radius there), failed inwards with either join and outwards with
+    // mitres (result.invalid); it is now made as the upright cone is (decision 5005). Eroded, with either join (a convex
+    // solid's inner offset is its faces' moved inwards), and grown with mitres, it is a cone of the same half-angle, its apex
+    // moved 13 d / 5 along the axis and its top d: height 12 - 18 |d| / 5 inwards, 12 + 18 d / 5 outwards
     [Theory]
     [InlineData(-0.1, JoinKind.Arc)]
     [InlineData(-1, JoinKind.Arc)]
     [InlineData(-1, JoinKind.Intersection)]
     [InlineData(1, JoinKind.Intersection)]
-    public void An_inverted_cone_still_fails_where_neither_join_helps(double distance, JoinKind join)
+    public void An_inverted_cone_is_offset_exactly(double distance, JoinKind join)
     {
         Result<Built<Shape>> offset = Solid.Cone(0, 5, 12).Value.Shape.Offset(distance, new OffsetOptions { Join = join });
 
-        Assert.False(offset.IsSuccess);
-        Assert.Equal("result.invalid", offset.Error!.Code.Value);
-        Assert.True(offset.TryGetInvalid(out _));
+        Assert.True(offset.IsSuccess, offset.Error?.Message);
+        double h = 12 + 3.6 * distance, r = 5 * h / 12;
+        Assert.Equal(Math.PI * r * r * h / 3, offset.Value.Shape.IntegrateVolume(Measured), 1e-6);
     }
 
     // Hollowed through its base, inwards by t, the cone's cavity is a cone with its apex lowered by t / sin(half-angle) =
@@ -88,18 +90,19 @@ public class SilentResultTests
         Assert.Contains(hollow.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
     }
 
-    // The inverted cone hollowed inwards with mitres gave a "valid" solid holding all of its input: now a failure
-    // (decision 1939)
+    // The inverted cone (its reference radius at its apex) hollowed inwards with mitres gave a "valid" solid holding all of its
+    // input, then a failure (decision 1939); it is now built exactly as the upright cone is (decision 5005): the cone less
+    // the cone 2.6 (1 / sin of its half-angle) higher, to its top
     [Fact]
-    public void A_hollow_that_takes_nothing_out_fails()
+    public void The_inverted_cone_hollowed_inwards_is_exact()
     {
         Solid cone = Solid.Cone(0, 5, 12).Value.Shape;
         Face top = cone.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface);
 
         Result<Built<Solid>> hollow = cone.Hollow([top], -1, new OffsetOptions { Join = JoinKind.Intersection });
 
-        Assert.False(hollow.IsSuccess);
-        Assert.Equal("result.invalid", hollow.Error!.Code.Value);
+        Assert.True(hollow.IsSuccess, hollow.Error?.Message);
+        Assert.Equal(100 * Math.PI - Math.PI * 25.0 / 144 * 9.4 * 9.4 * 9.4 / 3, hollow.Value.Shape.AsShape().IntegrateVolume(Measured), 1e-6);
     }
 
     // ThickSolid, which Kerf.Modeling's Offset3D and Hollow call, had neither check nor retry: with no openings, the cone inwards
@@ -127,18 +130,19 @@ public class SilentResultTests
         Assert.DoesNotContain(thick.Diagnostics, d => d.Code == OffsetOperations.JoinChanged);
     }
 
+    // The inverted cone's thick solids inwards failed (result.invalid); they are now made as the upright cone's (decision 5005):
+    // with no opening the cone eroded by 1 (apex 2.6 up, top 1 down), with its top open the cone less the cone 2.6 higher
     [Fact]
-    public void A_thick_solid_of_the_inverted_cone_inwards_fails()
+    public void A_thick_solid_of_the_inverted_cone_inwards_is_exact()
     {
         Solid cone = Solid.Cone(0, 5, 12).Value.Shape;
         Face top = cone.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s is PlaneSurface);
 
-        foreach (Result<Built<Shape>> thick in new[] { cone.ThickSolid([], -1), cone.ThickSolid([top], -1) })
-        {
-            Assert.False(thick.IsSuccess);
-            Assert.Equal("result.invalid", thick.Error!.Code.Value);
-            Assert.True(thick.TryGetInvalid(out _));
-        }
+        Result<Built<Shape>> closed = cone.ThickSolid([], -1), open = cone.ThickSolid([top], -1);
+        Assert.True(closed.IsSuccess, closed.Error?.Message);
+        Assert.True(open.IsSuccess, open.Error?.Message);
+        Assert.Equal(Math.PI * 3.5 * 3.5 * 8.4 / 3, closed.Value.Shape.IntegrateVolume(Measured), 1e-6);
+        Assert.Equal(100 * Math.PI - Math.PI * 25.0 / 144 * 9.4 * 9.4 * 9.4 / 3, open.Value.Shape.IntegrateVolume(Measured), 1e-6);
     }
 
     // A wall made outwards lies outside its input: one that holds the input's centre is wrong, as the inverted cone's hollow

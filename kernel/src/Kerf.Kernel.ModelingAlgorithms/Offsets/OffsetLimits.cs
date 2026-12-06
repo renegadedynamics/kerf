@@ -538,6 +538,60 @@ internal static class OffsetLimits
     }
 
     /// <summary>
+    /// Kerf (decision 5003): the refusal of a mitred offset of <paramref name="shape"/> by <paramref name="distance"/> whose
+    /// straight mitre (the owner's decision 9: each face carried on along its tangent past its edge) can't be built exactly:
+    /// <c>offset.mitre-not-straight</c>, naming the face and edge; null where there is none, or the join isn't mitred. Where
+    /// two faces part at an edge (convex for an outward offset, concave for an inward one, not tangent), each is carried on
+    /// past it to meet the other's offset. The offset carries a face on past the bounds of its parameters, along each iso's
+    /// tangent there: that is the straight mitre where the edge lies on such a bound and the iso across it is square to it
+    /// (a surface of revolution's rim or meridian, a sector's side, a sphere's latitude), or where the face is straight
+    /// across the edge anyway (a cylinder's or cone's lines, a plane). Elsewhere (a sphere cut by an oblique plane, a
+    /// freeform face cut by a Boolean, a skewed spline's side) what lies between the edge and the bound is the face's own
+    /// curved continuation, OCCT's mitre, not the straight one: refused, not built wrong. Round joins build them.
+    /// </summary>
+    internal static Diagnostic? NotStraight(Shape shape, double distance, JoinKind join, double tolerance,
+                                            IReadOnlyCollection<Face> openings, string what)
+    {
+        if (join != JoinKind.Intersection || distance == 0)
+        {
+            return null;
+        }
+        double tol = Math.Max(tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
+        double angle = 4 * Math.Asin(Math.Min(tol / (Math.Abs(distance * 0.5) + global::Kerf.Engine.Foundation.Precision.Confusion()), 1.0));
+        var analyse = new global::Kerf.Engine.Offsets.Analyse(shape, angle);
+        var parting = distance > 0 ? global::Kerf.Engine.Fillets.Data.TypeOfConcavity.Convex : global::Kerf.Engine.Fillets.Data.TypeOfConcavity.Concave;
+        foreach (Edge edge in shape.AllEdges())
+        {
+            if (edge.IsDegenerated)
+            {
+                continue;
+            }
+            var types = analyse.Type(edge);
+            if (types.IsEmpty() || !types.Any(i => i.Type() == parting))
+            {
+                continue;
+            }
+            foreach (Shape ancestor in analyse.Ancestors(edge))
+            {
+                Face face = (Face)ancestor;
+                if (openings.Any(o => o.IsSame(face)) || Tool.IsClosed(edge, face))
+                {
+                    continue;
+                }
+                if (!global::Kerf.Engine.Offsets.OffsetTool.CarriedOnStraight(face, edge))
+                {
+                    return Diagnostic.Error(OffsetOperations.MitreNotStraight,
+                        $"{what} couldn't be built with mitred joins: a face meets another at an edge across which it is "
+                        + "curved and where it can't be carried on straight, along its tangent, exactly: the edge doesn't run "
+                        + "along the face's own lines there. It is refused rather than carried on round its own curve. Round "
+                        + "joins build it.").WithShapes([face, edge]);
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
     /// The face of <paramref name="input"/> coming to a cone's apex that a thickening reaching past the input's box grown by
     /// <paramref name="reach"/> passed it at, with the apex, or null if none did: the one whose axis lies most along the way
     /// <paramref name="result"/>'s box goes past (a pointed cone's offset left open runs on along its axis); null where it

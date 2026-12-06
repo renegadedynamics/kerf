@@ -721,7 +721,7 @@ internal sealed class Inter3d
                     bool enlargeU = true;
                     bool enlargeVfirst = true, enlargeVlast = true;
                     OffsetTool.CheckBounds(F1, analyse, out enlargeU, out enlargeVfirst, out enlargeVlast);
-                    OffsetTool.EnLargeFace(of1, ref NF1, true, true, enlargeU, enlargeVfirst, enlargeVlast);
+                    OffsetTool.EnLargeFace(of1, ref NF1, true, true, enlargeU, enlargeVfirst, enlargeVlast, straight: OffsetTool.Straight(F1, analyse));
                     mes[of1] = NF1;
                 }
                 else
@@ -734,7 +734,7 @@ internal sealed class Inter3d
                     bool enlargeU = true;
                     bool enlargeVfirst = true, enlargeVlast = true;
                     OffsetTool.CheckBounds(F2, analyse, out enlargeU, out enlargeVfirst, out enlargeVlast);
-                    OffsetTool.EnLargeFace(of2, ref NF2, true, true, enlargeU, enlargeVfirst, enlargeVlast);
+                    OffsetTool.EnLargeFace(of2, ref NF2, true, true, enlargeU, enlargeVfirst, enlargeVlast, straight: OffsetTool.Straight(F2, analyse));
                     mes[of2] = NF2;
                 }
                 else
@@ -745,7 +745,7 @@ internal sealed class Inter3d
                 if (!IsDone(NF1, NF2))
                 {
                     NCollection_List<Shape> LInt1 = new(), LInt2 = new();
-                    OffsetTool.Inter3D(NF1, NF2, LInt1, LInt2, curSide, E, F1, F2);
+                    OffsetTool.Inter3D(NF1, NF2, LInt1, LInt2, curSide, E, F1, F2, straight: true);
                     SetDone(NF1, NF2);
                     if (!LInt1.IsEmpty())
                     {
@@ -1054,7 +1054,7 @@ internal sealed class Inter3d
             _touched.Add(cf);
             if (extentContext)
             {
-                OffsetTool.EnLargeFace(cf, ref nf, false, false);
+                OffsetTool.EnLargeFace(cf, ref nf, false, false, straight: OffsetTool.Straight(cf, analyse));
                 mes[cf] = nf;
             }
         }
@@ -1201,7 +1201,7 @@ internal sealed class Inter3d
                     //      OE = TopoDS::Edge(MapSF(F).Generated(E));
                     if (!mes.ContainsKey(of))
                     {
-                        OffsetTool.EnLargeFace(of, ref nf, true, true);
+                        OffsetTool.EnLargeFace(of, ref nf, true, true, straight: OffsetTool.Straight(F, analyse));
                         mes[of] = nf;
                     }
                     else
@@ -1213,7 +1213,7 @@ internal sealed class Inter3d
                         NCollection_List<Shape> lInt1 = new(), lInt2 = new();
                         NCollection_List<Shape> loe = new();
                         loe.Append(oe);
-                        OffsetTool.Inter3D(wcf, nf, lInt1, lInt2, side, E, cf, F);
+                        OffsetTool.Inter3D(wcf, nf, lInt1, lInt2, side, E, cf, F, straight: true);
                         SetDone(nf, cf);
                         if (!lInt1.IsEmpty())
                         {

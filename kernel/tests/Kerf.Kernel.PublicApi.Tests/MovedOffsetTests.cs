@@ -122,8 +122,10 @@ public class MovedOffsetTests
             // Inwards the flat face moves up and the sphere shrinks, either join
             Exactly(27 * Math.PI, hemisphere.Offset(-1, options), "hemisphere solid -1");
         }
-        // Outwards, mitred: the sphere of radius 6 down to the flat face's plane moved down by 1; round, by Steiner's formula
-        Exactly(Math.PI * (252 - 217.0 / 3), hemisphere.Offset(1, Mitred), "hemisphere solid +1 mitred");
+        // Outwards, mitred: the hemisphere of radius 6 carried on straight down to the flat face's plane moved down by 1, a band
+        // of radius 6 and height 1 (decision 5001, the owner's decision 9: OCCT carried the sphere on round itself,
+        // pi (252 - 217 / 3)); round, by Steiner's formula
+        Exactly(2 * Math.PI / 3 * 216 + Math.PI * 36, hemisphere.Offset(1, Mitred), "hemisphere solid +1 mitred");
         Exactly(250 * Math.PI / 3 + 75 * Math.PI + 10 * Math.PI + 2.5 * Math.PI * Math.PI + 4 * Math.PI / 3, hemisphere.Offset(1, Round), "hemisphere solid +1 round");
     }
 
