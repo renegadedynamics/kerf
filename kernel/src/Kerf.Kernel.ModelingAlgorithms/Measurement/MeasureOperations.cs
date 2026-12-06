@@ -59,6 +59,14 @@ public static class MeasureOperations
     public static DiagnosticCode BoxUnknown { get; } = ShapeBox.UnknownCode;
 
     /// <summary>
+    /// The code of a point by length that can't be given: <c>measurement.length-past-end</c> (decision 5411), the error
+    /// <c>ParameterAtLength</c> throws (an <see cref="InvalidOperationException"/>; <see cref="Diagnostic.FromException"/>)
+    /// where a length within the curve's range came back past its end, or one past its end came back within it because the
+    /// curve's extension turns back.
+    /// </summary>
+    public static DiagnosticCode LengthPastEnd { get; } = LengthPastEndException.Code;
+
+    /// <summary>
     /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
     /// <c>measurement.unconfirmed</c> (decision 2460). The message names the face and why.
     /// </summary>
