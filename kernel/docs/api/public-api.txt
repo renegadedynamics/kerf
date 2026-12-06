@@ -1211,6 +1211,7 @@ public readonly struct Kerf.Geometry.ShapeBox : IEquatable<ShapeBox>
   public Diagnostic? Reason { get; }
   public ShapeBoxKind Kind { get; }
   public bool IsKnown { get; }
+  public double Tolerance { get; }
   public bool Equals(ShapeBox other)
   public bool TryGetBox(out BoundingBox box)
   public bool TryGetEnclosure(out BoundingBox box)
@@ -1223,6 +1224,7 @@ public enum Kerf.Geometry.ShapeBoxKind
   Known = 0
   Enclosure = 1
   Unknown = 2
+  Measured = 3
 public readonly struct Kerf.Geometry.Sphere3D : IEquatable<Sphere3D>
   public Sphere3D()
   public Sphere3D(in CoordinateSystem position, double radius)
@@ -2531,6 +2533,7 @@ public sealed record Kerf.Measurement.MassProperties : IEquatable<MassProperties
   public double RadiusOfGyration(in Axis3D axis)
 public static class Kerf.Measurement.MeasureOperations
   public static DiagnosticCode BoxFallback { get; }
+  public static DiagnosticCode BoxMeasured { get; }
   public static DiagnosticCode BoxUnknown { get; }
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode DistanceFailed { get; }

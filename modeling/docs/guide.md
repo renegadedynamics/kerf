@@ -902,8 +902,9 @@ var m = result.Value;                                            // Positions, N
 - `Kerf.Modeling` and `Kerf.Meshing` both have a `ShapeMesh`: write `Kerf.Meshing.ShapeMesh` or use `var`.
 - **Deflection is a distance in the model's units,** the most a triangle may be from the surface. Pick it from the
   part's size: `MeshTolerances.For(part.Shape)` gives 0.1% of the bounding box's diagonal. Where the box isn't known (a
-  damaged face, whose box is the whole space: `part.CheckedBounds()` says so), it takes 0.1% of a box that holds the part
-  or of its edges' extent, and warns `meshing.deflection-estimated`; where neither has a size it throws
+  damaged face, whose box is the whole space: `part.CheckedBounds()` says so), it takes 0.1% of the box measured from a
+  fine mesh (`ShapeBoxKind.Measured`, a size to within its `Tolerance`), of a box that holds the part, or of its edges'
+  extent, and warns `meshing.deflection-estimated`; where neither has a size it throws
   `meshing.deflection-unknown`, so give tolerances. `Renderer.DefaultMeshOptions` does the same as a result. A tiny deflection on a
   large part asks for millions of triangles. `MeshOptions.MaxTriangles` (10 million by default) refuses a mesh it
   expects to go past the limit, as `meshing.too-large`.
