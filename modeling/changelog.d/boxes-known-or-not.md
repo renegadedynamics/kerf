@@ -20,5 +20,6 @@
   `Triangulate()` looks for `meshing.deflection-estimated`, or asks `CheckedBounds()`. `Bounds()` still raises it.
 - **3MF and glTF exports write a part whose box isn't known when its mesh fits, and say so** (the kernel's decision
   5054); they refused it as reaching infinity. The result carries the box's reason (`measurement.box-fallback`), and,
-  as STL's does, `meshing.faces-not-meshed` where a face of a part (any part) was left without triangles, which 3MF
-  and glTF never said.
+  as STL's does, `meshing.faces-not-meshed` where the mesher reports a face of a part (any part) it couldn't mesh, which
+  3MF and glTF never said (a face it left without triangles without reporting it is said since the kernel's decision
+  5201).

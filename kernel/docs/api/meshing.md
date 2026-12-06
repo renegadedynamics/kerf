@@ -191,11 +191,16 @@ Shape holed = solid.Value.Cut(Solid.Cylinder(2, 100, frame).Value).Value.Shape;
 
 ## What a mesh reports
 
-`Mesh` fails with `meshing.failed` (no face could be meshed: the failure carries the edges' polylines),
+`Mesh` fails with `meshing.failed` (no face could be meshed, so none has a triangle of any area: the failure carries the
+edges' polylines and names the faces),
 `meshing.too-large` (past `MaxTriangles`) or `meshing.faces-refused` (the failure carries the other faces' mesh). It
 succeeds with these warnings:
 
-- `meshing.faces-not-meshed` (`Mesher.FacesNotMeshed`): some faces have no triangles.
+- `meshing.faces-not-meshed` (`Mesher.FacesNotMeshed`): some faces have no triangle of any area, named (`Shapes`, and
+  their places among the shape's faces in the message). A face counts as not meshed whether or not a step of the mesher
+  said so (decision 5201): one it left without triangles in silence (the revolved offset of a cusp, whose grid gives no
+  point) and one whose triangles all have no area (a patch whose poles lie on one line). A triangle has no area where
+  its sides' cross product is under 1e-12 of its longest side squared: its corners lie on one line, or at one point.
 - `meshing.deflection-exceeded` (`Mesher.DeflectionExceeded`, decision 2071): some faces are, or may be, further from
   their surfaces than the deflection. Every face's mesh is bounded once it's made, whatever its surface (decisions 10201,
   10209, 10210): a plane's, a sphere's and a cylinder's triangles exactly, a cone's by a bound in closed form, any other
