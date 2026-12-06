@@ -318,8 +318,41 @@ public partial class ExchangeTests
     [Fact]
     public void ImportLimitsGiveTheKernelEveryLimit()
     {
-        var limits = new ImportLimits(1, 2, 3, 4, 5, 6).ToReadLimits();
-        Assert.Equal(new Kerf.Exchange.ReadLimits { MaxBytes = 1, MaxEntities = 2, MaxDepth = 3, MaxTriangles = 4, MaxNodes = 5, MaxExpandedShapes = 6 }, limits);
+        var limits = new ImportLimits(1, 2, 3, 4, 5, 6, 7, 8).ToReadLimits();
+        Assert.Equal(new Kerf.Exchange.ReadLimits { MaxBytes = 1, MaxEntities = 2, MaxDepth = 3, MaxTriangles = 4, MaxNodes = 5, MaxExpandedShapes = 6,
+                                                    MaxPlacementItems = 7, MaxWalkSteps = 8 }, limits);
+    }
+
+    // A box whose solid lists its shell `copies` times: each copy is walked again by the read's check of the placements
+    private static byte[] BrepListingTheShell(int copies)
+    {
+        var text = Encoding.Latin1.GetString(WrittenBrep(new Box(10, 10, 10))).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var shell = Regex.Match(text, @"\nSo\n\n\d+\n(\+\d+ \d+ )\*\n");
+        Assert.True(shell.Success);
+        var listed = string.Concat(Enumerable.Repeat(shell.Groups[1].Value, copies));
+        return Encoding.Latin1.GetBytes(text[..shell.Groups[1].Index] + listed + text[(shell.Groups[1].Index + shell.Groups[1].Length)..]);
+    }
+
+    private static byte[] WrittenBrep(ModelShape shape)
+    {
+        var stream = new MemoryStream();
+        Exporters3D.ExportBrep(shape, stream);
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public void BrepPastTheWalkLimitIsRefusedNamingTheImportLimit()
+    {
+        // Each listing of the shell is walked again (the kernel's decision 5101): 1,000 listings pass a limit of 10,000 steps
+        var data = BrepListingTheShell(1_000);
+
+        var read = Importers.ImportBrep(new MemoryStream(data));
+        var refused = Importers.ImportBrep(new MemoryStream(data), new ImportOptions { Limits = new ImportLimits(MaxWalkSteps: 10_000) });
+
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        Assert.Equal("exchange.limit-exceeded", refused.Error!.Code.Value);
+        Assert.Contains("(ImportLimits.MaxWalkSteps)", refused.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReadLimits", refused.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -347,6 +380,33 @@ public partial class ExchangeTests
         stream.Position = 0;
         Assert.ThrowsAny<OperationCanceledException>(() => Importers.ImportStep(stream, cancellationToken: cancelled.Token));
         Assert.ThrowsAny<OperationCanceledException>(() => Exporters3D.ExportStep(Block(), new MemoryStream(), cancellationToken: cancelled.Token));
+        // The BREP importer gives the kernel's read its token, which it ignored before (the kernel's decision 5103)
+        Assert.ThrowsAny<OperationCanceledException>(() => Importers.ImportBrep(new MemoryStream(WrittenBrep(new Box(1, 1, 1))), cancellationToken: cancelled.Token));
+    }
+
+    [Fact]
+    public void BrepImportHearsCancelInTheKernelsRead()
+    {
+        // 200,000 listings of the shell: about 26 million steps of the kernel's check of the placements, a second or so,
+        // with the limit raised past them. Cancelled part-way through, the read stops soon after: the importer gives the
+        // kernel its token, which it didn't before (the kernel's decision 5103)
+        var data = BrepListingTheShell(200_000);
+        var options = new ImportOptions { Limits = new ImportLimits(MaxWalkSteps: 1_000_000_000) };
+        using var cancel = new CancellationTokenSource();
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        long asked = -1;
+        using var timer = new Timer(_ => { Interlocked.Exchange(ref asked, time.ElapsedMilliseconds); cancel.Cancel(); }, null, 100, Timeout.Infinite);
+        try
+        {
+            _ = Importers.ImportBrep(new MemoryStream(data), options, cancel.Token);
+            // Read whole before the Cancel was asked: only a very fast machine; nothing to judge
+            Assert.Equal(-1, Interlocked.Read(ref asked));
+        }
+        catch (OperationCanceledException)
+        {
+            // A generous ceiling for a loaded machine
+            Assert.InRange(time.ElapsedMilliseconds - Interlocked.Read(ref asked), 0, 3_000);
+        }
     }
 
     // ---- STL, glTF and 3MF ----

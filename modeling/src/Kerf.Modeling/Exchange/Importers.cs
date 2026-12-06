@@ -15,14 +15,29 @@ namespace Kerf.Modeling;
 /// <remarks>STEP keeps its names, colours and assemblies (Kerf's STEPCAFControl).</remarks>
 public static class Importers
 {
-    /// <summary>The model of BREP data (OCCT's text format): a part, sketch or curve by its dimension, else an assembly leaf.</summary>
+    /// <summary>
+    /// The model of BREP data (OCCT's text format): a part, sketch or curve by its dimension, else an assembly leaf. Data
+    /// that makes the read do more than <see cref="ImportLimits.MaxPlacementItems"/>, <see cref="ImportLimits.MaxWalkSteps"/>
+    /// or <see cref="ImportLimits.MaxExpandedShapes"/> allow is refused with <c>exchange.limit-exceeded</c>, before the
+    /// work (the kernel's decisions 5100 to 5102), and the token is heard throughout.
+    /// </summary>
     public static Result<ModelShape> ImportBrep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var maxBytes = LimitsOf(options).MaxBytes;
+        var limits = LimitsOf(options);
+        var maxBytes = limits.MaxBytes;
         if (ReadAll(stream, maxBytes, cancellationToken) is not { } bytes)
             return Result<ModelShape>.Failure(Diagnostic.Error(LimitExceeded, $"The BREP data is larger than the limit of {maxBytes} bytes"));
-        return Extras.ReadBRep(bytes).Map(ModelShape.For);
+        return FromBrep(Extras.ReadBRep(bytes, limits.ToReadLimits(), cancellationToken), cancellationToken);
+    }
+
+    // The kernel's read as a model, its walk of the compounds hearing the token; a limit named as this caller sets it
+    private static Result<ModelShape> FromBrep(Result<Shape> read, CancellationToken cancellationToken)
+    {
+        if (read.Error is { } error && error.Code == LimitExceeded)
+            return Result<ModelShape>.Failure(error with { Message = AsImportLimits(error.Message) });
+        using var cancellation = Kerf.Cancellation.Use(AsyncIo.Effective(cancellationToken));
+        return read.Map(ModelShape.For);
     }
 
     /// <summary>The model of a BREP file.</summary>
@@ -46,7 +61,7 @@ public static class Importers
         {
             if (await AsyncIo.ReadAllAsync(stream, maxBytes, AsyncIo.Effective(cancellationToken)).ConfigureAwait(false) is not { } bytes)
                 return Result<ModelShape>.Failure(Diagnostic.Error(LimitExceeded, $"The BREP data is larger than the limit of {maxBytes} bytes"));
-            return Extras.ReadBRep(bytes).Map(ModelShape.For);
+            return FromBrep(Extras.ReadBRep(bytes, LimitsOf(options).ToReadLimits(), cancellationToken), cancellationToken);
         }
     }
 
@@ -284,7 +299,7 @@ public static class Importers
     // the limits it passes on (no name of theirs begins another's)
     private static string AsImportLimits(string message)
     {
-        foreach (string limit in (ReadOnlySpan<string>)["MaxBytes", "MaxEntities", "MaxDepth", "MaxTriangles", "MaxNodes", "MaxExpandedShapes"])
+        foreach (string limit in (ReadOnlySpan<string>)["MaxBytes", "MaxEntities", "MaxDepth", "MaxTriangles", "MaxNodes", "MaxExpandedShapes", "MaxPlacementItems", "MaxWalkSteps"])
         {
             message = message.Replace($"ReadLimits.{limit}", $"ImportLimits.{limit}", StringComparison.Ordinal);
         }

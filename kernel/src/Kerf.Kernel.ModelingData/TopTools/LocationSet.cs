@@ -5,6 +5,7 @@
 
 using Kerf.Engine.Collections;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
 
 using Kerf.Engine.Geometry;
 
@@ -252,7 +253,7 @@ internal class LocationSet
         StreamUtilities.Precision(os, prec);
     }
 
-    private static void ReadTrsf(ref Transform3D t, TextReader IS)
+    private static void ReadTrsf(ref Transform3D t, TextReader IS, int index, BrepReadBudget? budget)
     {
         double v10, v11, v12, v20, v21, v22, v30, v31, v32;
         double v0, v1, v2;
@@ -271,6 +272,25 @@ internal class LocationSet
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v31);
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v32);
         global::Kerf.Engine.Exchange.Brep.GeomTools.GetReal(IS, out v2);
+
+        // Kerf: in a read through Kerf.Exchange, a placement that isn't rigid is refused, not squared up, and a turn written
+        // short read as the turn (decision 5105)
+        if (budget is not null)
+        {
+            double size = BrepReadBudget.CheckRigid(index, [v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2]);
+            if (size != 1.0)
+            {
+                v10 /= size;
+                v11 /= size;
+                v12 /= size;
+                v20 /= size;
+                v21 /= size;
+                v22 /= size;
+                v30 /= size;
+                v31 /= size;
+                v32 /= size;
+            }
+        }
 
         t = t.WithValues(v10, v11, v12, v0, v20, v21, v22, v1, v30, v31, v32, v2);
     }
@@ -305,6 +325,8 @@ internal class LocationSet
 
         Placement l = new();
         Transform3D t = new();
+        // Kerf: in a read through Kerf.Exchange, the items the table makes are counted before each is made (decision 5100)
+        BrepReadBudget? budget = BrepReadBudget.Current;
 
         // OCC19559
         using var ps = new ProgressScope(progress, "Locations", nbLoc);
@@ -316,7 +338,8 @@ internal class LocationSet
 
             if (typLoc == 1)
             {
-                ReadTrsf(ref t, IS);
+                budget?.ChargePlacementItems(1);
+                ReadTrsf(ref t, IS, i, budget);
                 l = new Placement(t);
             }
 
@@ -336,13 +359,19 @@ internal class LocationSet
                     }
 
                     Placement L1 = _map[l1 - 1];
-                    l = PoweredTimes(L1, p, l);
+                    l = PoweredTimes(L1, p, l, budget, i, l1);
                     StreamUtilities.Read(IS, ref l1);
                 }
             }
 
             if (!l.IsIdentity)
             {
+                // Kerf: its numbering's hash reads every item (decision 5100)
+                if (budget is not null)
+                {
+                    budget.ChargePlacementItems(NbItems(l));
+                }
+
                 _map.Add(l);
             }
         }
@@ -350,7 +379,10 @@ internal class LocationSet
 
     // L1.Powered(p) * L, with the number of items bounded: Powered of a location of several items recurses once per
     // power, and the product once per item of its right operand
-    internal static Placement PoweredTimes(in Placement l1, int p, in Placement l)
+    // Kerf: in a read through Kerf.Exchange, the read's budget charged first with the items the product makes (decision 5100),
+    // each item made weighed by its power's bits, and an item to a power past what an item holds refused (decision 5106);
+    // index is the placement's number in the table, factor L1's
+    internal static Placement PoweredTimes(in Placement l1, int p, in Placement l, BrepReadBudget? budget = null, int index = 0, int factor = 0)
     {
         // Kerf: untrusted input
         long nbItems = NbItems(l1);
@@ -366,7 +398,21 @@ internal class LocationSet
             throw new StreamFormatErrorException("TopTools_LocationSet::Read: a location with too many items");
         }
 
-        return l1.Powered(p) * l;
+        if (budget is null)
+        {
+            return l1.Powered(p) * l;
+        }
+
+        budget.ChargePlacementItems(BrepReadBudget.ProductCost(l1, p, l, index, factor));
+        try
+        {
+            return l1.Powered(p) * l;
+        }
+        catch (Exception x) when (PowerOverflowException.In(x) is { } e)
+        {
+            // a datum meeting itself where a chain of several items is powered or joined: the engine adds the powers
+            throw BrepReadBudget.PowerRefused(index, e.Power, FormattableString.Invariant($"makes an item to the power {e.Power} where a datum meets itself, raising placement {factor} to the power {p}"));
+        }
     }
 
     // the number of items of a location, counted up to MaxLocationItems + 1
