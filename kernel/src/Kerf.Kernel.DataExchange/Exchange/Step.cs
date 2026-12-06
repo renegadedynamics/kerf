@@ -61,9 +61,13 @@ public static class Step
     /// components placed, names and colours. Data that refers to other STEP files is refused: there is no folder to read
     /// them from.
     /// </summary>
-    /// <returns>The model, or a failure: <c>exchange.malformed</c>, <c>exchange.limit-exceeded</c>,
-    /// <c>exchange.external-references</c>, the reader's status (<c>exchange.invalid-data</c>…), or
-    /// <c>exchange.nothing-done</c> for data holding no shape. The model's lengths are millimetres, converted from the
+    /// <returns>The model, or a failure: <c>exchange.malformed</c>; <c>exchange.limit-exceeded</c> for data past
+    /// <see cref="ReadLimits"/> (with the <c>count</c> and the <c>limit</c> where the limit is
+    /// <see cref="ReadLimits.MaxNodes"/> or <see cref="ReadLimits.MaxExpandedShapes"/>, counted before the work they bound);
+    /// <c>exchange.external-references</c>; the reader's status (<c>exchange.invalid-data</c>…);
+    /// <c>exchange.nothing-done</c> for data holding no shape; or <c>engine.fault</c> where the reader met a fault of its
+    /// own, which is a bug in Kerf (decision 7005). A model that places a shared assembly or part in several places holds
+    /// one node for it, in each (decision 7004). The model's lengths are millimetres, converted from the
     /// units the data declares, which its root's <see cref="ModelNode.FileUnits"/> names. A model may come with warnings:
     /// <see cref="EntitySkipped"/> for entities left out, <see cref="InvalidFace"/> for faces the read's check found
     /// invalid, <see cref="UnitMissing"/> for data declaring no length unit, <see cref="UnitUnnamed"/> for one without a
@@ -352,19 +356,63 @@ public static class Step
                 }
             }
         }
-        if (ids.Count == 0)
+        // The attribute records the reader passed over (decision 7005): an external file's by its own number and its name,
+        // after the file's own, as the file read numbers none of them (review 1, S4)
+        var external = new SortedSet<(string File, int Number)>(Comparer<(string File, int Number)>.Create(
+            (x, y) => string.CompareOrdinal(x.File, y.File) is var byFile and not 0 ? byFile : x.Number.CompareTo(y.Number)));
+        foreach ((int number, string? file, string unread) in reader.UnreadAttributes)
+        {
+            if (file is null ? ids.Add(number) : external.Add((file, number)))
+            {
+                reason ??= unread;
+            }
+        }
+        int count = ids.Count + external.Count;
+        if (count == 0)
         {
             return null;
         }
 
-        string listed = string.Join(", ", ids.Take(8).Select(id => FormattableString.Invariant($"#{id}")));
-        string more = ids.Count > 8 ? FormattableString.Invariant($" and {ids.Count - 8} more") : "";
+        IEnumerable<string> named = ids.Select(id => FormattableString.Invariant($"#{id}"))
+            .Concat(external.Select(x => FormattableString.Invariant($"#{x.Number} of {x.File}")));
+        string listed = string.Join(", ", named.Take(8));
+        string more = count > 8 ? FormattableString.Invariant($" and {count - 8} more") : "";
         string why = string.IsNullOrWhiteSpace(reason) ? "" : $" The first says: {reason.Trim()}.";
-        string empty = new Kerf.Engine.Topology.Explorer(read.ToShape(), Kerf.Topology.ShapeType.Vertex).More()
-            ? ""
-            : " Nothing else was read: the model is empty.";
+        string empty = HasVertex(read) ? "" : " Nothing else was read: the model is empty.";
         return Diagnostic.Warning(ExchangeTree.EntitySkipped,
-            FormattableString.Invariant($"{ids.Count} entities of the STEP data couldn't be read, and what refers to them is missing from the model: {listed}{more}.") + why + empty);
+            FormattableString.Invariant($"{count} entities of the STEP data couldn't be read, and what refers to them is missing from the model: {listed}{more}.") + why + empty);
+    }
+
+    /// <summary>
+    /// Whether a part of the model has a vertex: each node once, however often it is placed (a model read shares them,
+    /// decision 7004), where its compound of placed parts (<see cref="ModelNode.ToShape"/>) was explored before.
+    /// </summary>
+    private static bool HasVertex(ModelNode model)
+    {
+        var seen = new HashSet<ModelNode>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<ModelNode>();
+        stack.Push(model);
+        while (stack.Count > 0)
+        {
+            ModelNode node = stack.Pop();
+            if (!seen.Add(node))
+            {
+                continue;
+            }
+
+            Cancellation.ThrowIfRequested();
+            if (node.Shape is { } shape && new Kerf.Engine.Topology.Explorer(shape, Kerf.Topology.ShapeType.Vertex).More())
+            {
+                return true;
+            }
+
+            foreach (ModelNode child in node.Children)
+            {
+                stack.Push(child);
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -501,6 +549,10 @@ public static class Step
         }
 
         var indicator = new ProgressIndicator(cancellationToken, progress);
+        // What the read may expand one place at a time where the data shares a shape (decision 7003)
+        using OperationContext.Scope budget = ReadBudget.Enter(limits.MaxExpandedShapes);
+        // The engine's own guards on a shape refuse the read, not an entity (decision 7008)
+        using OperationContext.Scope inRead = ReadLimitExceededException.EnterRead();
         try
         {
             var status = reader.ReadStream(name, stream, indicator.Start(), stepLimits);
@@ -537,7 +589,22 @@ public static class Step
             using InexactFits.Scope fits = InexactFits.Watch();
             reader.Transfer(document, new ProgressIndicator(cancellationToken).Start());
             cancellationToken.ThrowIfCancellationRequested();
-            if (ExchangeTree.FromTree(document.ToTree(), options.ProductNames, meshes: false) is not { } model)
+            Tree tree = document.ToTree();
+            // The model's nodes counted before any is built, each shared one at every place it is placed: the same walk over
+            // the same tree as the build's, memoised (Swarf's request 70, decision 7004)
+            (long nodes, int nesting) = ExchangeTree.Measure(tree);
+            if (nesting > ModelNode.MaxNesting)
+            {
+                throw new InvalidDataException($"Its assemblies are nested more than {ModelNode.MaxNesting} deep.");
+            }
+            if (nodes > limits.MaxNodes)
+            {
+                return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, FormattableString.Invariant(
+                        $"The STEP data's model has {nodes} nodes once each shared assembly or part is counted at every place it is placed, more than the limit of {limits.MaxNodes} (ReadLimits.MaxNodes). Data that places so many may be made to fill memory; a real assembly this large can be read with a higher limit."))
+                    .WithValue("count", nodes).WithValue(DiagnosticValue.Limit, limits.MaxNodes));
+            }
+
+            if (ExchangeTree.FromTree(tree, options.ProductNames, meshes: false, share: true) is not { } model)
             {
                 return Result<ModelNode>.Failure(ExchangeDiagnostics.ToDiagnostic(ReturnStatus.RetVoid)!);
             }
@@ -551,10 +618,23 @@ public static class Step
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             return warnings.Length == 0 ? model : Result<ModelNode>.Success(model, warnings);
         }
+        catch (ReadLimitExceededException e)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<ModelNode>.Failure(Diagnostic.Error(ExchangeTree.LimitExceeded, e.Message)
+                .WithValue("count", e.Count).WithValue(DiagnosticValue.Limit, e.Limit));
+        }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Result<ModelNode>.Failure(ExchangeTree.BadData(e, "STEP"));
+        }
+        catch (Exception e) when (Diagnostic.IsKernelBug(e))
+        {
+            // A fault of the reader's own, met on data that is likely damaged: said with the fault's code, never thrown
+            // (Swarf's request 70, decision 7005)
+            cancellationToken.ThrowIfCancellationRequested();
+            return Result<ModelNode>.Failure(ExchangeTree.ReaderFault(e, "STEP"));
         }
     }
 }

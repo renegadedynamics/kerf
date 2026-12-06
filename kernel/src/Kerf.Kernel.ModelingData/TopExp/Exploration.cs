@@ -19,15 +19,33 @@ namespace Kerf.Engine.Topology;
 internal static class Exploration
 {
     /// <summary>Adds the sub-shapes of <paramref name="s"/> of type <paramref name="t"/> to <paramref name="m"/>.</summary>
-    public static void MapShapes(in Shape s, ShapeType t, IndexedSet<Shape> m)
+    /// <param name="s">The shape.</param>
+    /// <param name="t">The type of the sub-shapes.</param>
+    /// <param name="m">The map to fill.</param>
+    /// <param name="hearCancel">Kerf: hear the cancellation in force every <see cref="CancelStride"/> sub-shapes met,
+    /// for a walk of a shape that may be large (decision 7006).</param>
+    /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
+    public static void MapShapes(in Shape s, ShapeType t, IndexedSet<Shape> m, bool hearCancel = false)
     {
-        var ex = new Explorer(s, t);
+        var ex = new Explorer(s, t, ShapeType.Shape, hearCancel);
+        int visits = 0;
         while (ex.More())
         {
+            if (hearCancel && (++visits & (CancelStride - 1)) == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+
             m.Add(ex.Current());
             ex.Next();
         }
     }
+
+    /// <summary>
+    /// Kerf: how many sub-shapes a walk that hears the cancellation meets between two checks (decision 7006): an
+    /// async-local read each 4,096, a few tens of microseconds of walking.
+    /// </summary>
+    internal const int CancelStride = 4096;
 
     /// <summary>Adds <paramref name="s"/> and all its sub-shapes to <paramref name="m"/>.</summary>
     /// <param name="s">The shape.</param>
@@ -68,13 +86,22 @@ internal static class Exploration
     /// Maps each sub-shape of <paramref name="s"/> of type <paramref name="ts"/> to the list of its ancestors of type
     /// <paramref name="ta"/>. For example, all the faces of each edge. Sub-shapes outside any ancestor get an empty list.
     /// </summary>
+    /// <param name="s">The shape.</param>
+    /// <param name="ts">The type of the sub-shapes mapped.</param>
+    /// <param name="ta">The type of their ancestors.</param>
+    /// <param name="m">The map to fill.</param>
+    /// <param name="hearCancel">Kerf: hear the cancellation in force every <see cref="CancelStride"/> sub-shapes met,
+    /// for a walk of a shape that may be large (decision 7006).</param>
+    /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
     public static void MapShapesAndAncestors(in Shape s,
                                              ShapeType ts,
                                              ShapeType ta,
-                                             IndexedMap<Shape, NCollection_List<Shape>> m)
+                                             IndexedMap<Shape, NCollection_List<Shape>> m,
+                                             bool hearCancel = false)
     {
+        int visits = 0;
         // visit ancestors
-        var exa = new Explorer(s, ta);
+        var exa = new Explorer(s, ta, ShapeType.Shape, hearCancel);
         while (exa.More())
         {
             // visit shapes
@@ -82,6 +109,11 @@ internal static class Exploration
             var exs = new Explorer(anc, ts);
             while (exs.More())
             {
+                if (hearCancel && (++visits & (CancelStride - 1)) == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
                 int index = m.IndexOf(exs.Current()) + 1;
                 if (index == 0)
                 {
@@ -96,10 +128,16 @@ internal static class Exploration
             exa.Next();
         }
 
-        // visit shapes not under ancestors
-        var ex = new Explorer(s, ts, ta);
+        // visit shapes not under ancestors: a walk of every place above the ancestors that may find nothing, so the
+        // explorer itself hears the cancellation (Kerf, decision 7006)
+        var ex = new Explorer(s, ts, ta, hearCancel);
         while (ex.More())
         {
+            if (hearCancel && (++visits & (CancelStride - 1)) == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+
             int index = m.IndexOf(ex.Current()) + 1;
             if (index == 0)
             {

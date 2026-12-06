@@ -229,7 +229,9 @@ internal class ExternRefs : ConstructTool
                             {
                                 continue;
                             }
-                            if (pdr.UsedRepresentation().IsKind(typeof(StepShapeRepresentation)))
+                            // Kerf (Swarf's request 70, decision 7005): a representation that couldn't be read (damaged
+                            // data) is null, and isn't a format
+                            if (pdr.UsedRepresentation() is { } used && used.IsKind(typeof(StepShapeRepresentation)))
                             {
                                 format = pdr;
                             }
