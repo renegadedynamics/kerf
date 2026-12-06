@@ -3277,16 +3277,9 @@ internal static class OffsetTool
         }
         else
         {
-            try
-            {
-                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref surf, length, inU, after, straight.Tolerance);
-            }
-            catch (global::Kerf.Engine.Geometry.Library.StraightNotExactException) when (!straight.Strict)
-            {
-                BoundedSurface bounded = surf as BoundedSurface ?? TrimmedToItsBounds(surf);
-                global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref bounded, length, 1, inU, after);
-                surf = bounded;
-            }
+            // (where it can't be carried on straight exactly, StraightNotExactException: the offset is refused, never carried on
+            // round its own curve, by the engine called directly too: review 2's MUST 1)
+            global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfStraight(ref surf, length, inU, after, straight.Tolerance);
         }
     }
 
@@ -3367,8 +3360,12 @@ internal static class OffsetTool
         isV1degen |= vFirstDegen;
         isV2degen |= vLastDegen;
         Surface original = s;
+        // OCCT's length (a share of the face across), or, for a face narrow beside the offset, enough to reach a neighbour's
+        // offset met at a sharp angle (ten offsets, within the face's size): not the face's whole size, whose continuation, ten
+        // times longer on a loft cup's wall, made its offset surface's every evaluation and integration slower (review 2's MUST 2)
+        double reach = Min(size, 10 * Math.Abs(straight.Offset));
         double Length(double given, bool inU, bool after, double at) =>
-            Min(given == -1 ? Max(coeff * (inU ? acrossU : acrossV), size) : given, ShortOfTheAxis(original, inU, after, at, uf1, uf2, vf1, vf2));
+            Min(given == -1 ? Max(coeff * (inU ? acrossU : acrossV), reach) : given, ShortOfTheAxis(original, inU, after, at, uf1, uf2, vf1, vf2));
         Surface surf = new TrimmedSurface(original, uf1, uf2, vf1, vf2);
         // The bounds carried on straight first, so a surface curved round its axis is made a B-spline (or a whole turn a
         // surface of revolution) once; then the others, as OCCT carries them on
@@ -3622,7 +3619,7 @@ internal static class OffsetTool
                 case ToroidalSurface to:
                     axis = to.Axis;
                     break;
-                case RevolutionSurface rv:
+                case RevolutionSurface rv when !SplineMeridian(rv):
                     axis = rv.Axis;
                     break;
                 default:
@@ -3645,6 +3642,11 @@ internal static class OffsetTool
             }
             return false;
         }
+
+        // A surface of revolution whose meridian is a spline is carried on towards its axis as a surface of revolution of its
+        // meridian carried on, exactly (decision 5306)
+        static bool SplineMeridian(RevolutionSurface r) =>
+            (r.BasisCurve is TrimmedCurve3D t ? t.BasisCurve : r.BasisCurve) is global::Kerf.Geometry.BSplineCurve3D or global::Kerf.Geometry.BezierCurve3D;
 
         bool Straight(Vector3D d1, Vector3D d2) =>
             !(d1.Magnitude > 0) || d1.Crossed(d2).Magnitude <= 1e-9 * d1.Magnitude * d1.Magnitude * d1.Magnitude;
@@ -3678,12 +3680,8 @@ internal static class OffsetTool
         /// </summary>
         public double Tolerance { get; init; }
 
-        /// <summary>
-        /// Whether a face that can't be carried on straight exactly stops the offset (decision 5306: Kerf's public offsets,
-        /// which report it as <c>offset.mitre-not-straight</c>), or is carried on as OCCT carries it (the engine called
-        /// directly, as OCCT's own tests and Draw's scripts call it).
-        /// </summary>
-        public bool Strict { get; init; }
+        /// <summary>The offset's distance (decision 5306): how far a face carried on straight may need to reach, beyond OCCT's length.</summary>
+        public double Offset { get; init; }
 
         /// <summary>Whether the bound after (or before) the face's parameters in U (or V) is carried on straight.</summary>
         public bool At(bool inU, bool after) => inU ? (after ? ULast : UFirst) : (after ? VLast : VFirst);
@@ -3741,7 +3739,7 @@ internal static class OffsetTool
             vFirst |= pts.All(q => On(q.Y, vf1, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0));
             vLast |= pts.All(q => On(q.Y, vf2, s.IsVPeriodic, s.IsVPeriodic ? s.VPeriod : 0));
         }
-        return new StraightBounds(uFirst, uLast, vFirst, vLast) { Tolerance = tolerance };
+        return new StraightBounds(uFirst, uLast, vFirst, vLast) { Tolerance = tolerance, Offset = offset };
     }
 
     /// <summary>

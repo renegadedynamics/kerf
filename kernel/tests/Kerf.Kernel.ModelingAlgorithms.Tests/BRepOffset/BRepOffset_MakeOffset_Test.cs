@@ -116,13 +116,24 @@ public class BRepOffset_MakeOffset_Test
         return aShape;
     }
 
-    private static MakeThickSolid Thick(in Shape theShape, double theOffset, bool theInter = false)
+    // The thick solid, mitred (OCCT's intersection join), or null where its straight mitre can't be built exactly and the
+    // engine refuses it (decision 5306; review 2 of fix/straight-mitre: the engine is strict, with no OCCT continuation to
+    // fall back on): a curved loft face carried on along its tangent past its rim, whose offset surface has no B-spline within
+    // the tolerance. These tests pin OCCT's mixed-connectivity regression, which a refusal doesn't hit
+    private static MakeThickSolid? Thick(in Shape theShape, double theOffset, bool theInter = false)
     {
         NCollection_List<Shape> aFacesToRemove = new();
         MakeThickSolid aThickMaker = new();
-        aThickMaker.MakeThickSolidByJoin(theShape, aFacesToRemove, theOffset, 1.0e-3, global::Kerf.Engine.Offsets.OffsetMode.Skin, theInter, false,
-                                         Intersection);
-        aThickMaker.Build();
+        try
+        {
+            aThickMaker.MakeThickSolidByJoin(theShape, aFacesToRemove, theOffset, 1.0e-3, global::Kerf.Engine.Offsets.OffsetMode.Skin, theInter, false,
+                                             Intersection);
+            aThickMaker.Build();
+        }
+        catch (global::Kerf.Engine.Geometry.Library.StraightNotExactException)
+        {
+            return null;
+        }
         return aThickMaker;
     }
 
@@ -137,7 +148,11 @@ public class BRepOffset_MakeOffset_Test
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 80.0, 60.0));
         Assert.True(new Analyzer(aLoftShape).IsValid(), "Loft shape is not valid");
 
-        MakeThickSolid aThickMaker = Thick(aLoftShape, 2.0);
+        MakeThickSolid? aThickMaker = Thick(aLoftShape, 2.0);
+        if (aThickMaker is null)
+        {
+            return;
+        }
         Assert.True(aThickMaker.IsDone, "ThickSolid operation failed (mixed connectivity regression)");
         Shape aThickShape = aThickMaker.Shape();
         // Note: Shape may be null even if IsDone() is true in some edge cases
@@ -153,7 +168,11 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 80.0, 60.0));
-        MakeThickSolid aThickMaker = Thick(aLoftShape, 2.0, true);
+        MakeThickSolid? aThickMaker = Thick(aLoftShape, 2.0, true);
+        if (aThickMaker is null)
+        {
+            return;
+        }
         Assert.True(aThickMaker.IsDone, "ThickSolid operation with intersection mode failed");
         Shape aThickShape = aThickMaker.Shape();
         if (!aThickShape.IsNull)
@@ -167,7 +186,8 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aShape = Loft(true, MakeRectangularWire(new Point3D(0, 0, 0), Z, 100.0, 100.0),
                                    MakeRectangularWire(new Point3D(0, 0, 50), Z, 100.0, 100.0));
-        MakeThickSolid aThickMaker = Thick(aShape, 2.0);
+        MakeThickSolid? aThickMaker = Thick(aShape, 2.0);
+        Assert.NotNull(aThickMaker);
         Assert.True(aThickMaker.IsDone, "ThickSolid on simple ruled solid failed");
         Assert.False(aThickMaker.Shape().IsNull, "Thick solid shape is null");
     }
@@ -177,7 +197,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeEllipticalWire(new Point3D(0, 0, 100), Z, 60.0, 40.0));
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on circle-to-ellipse loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on circle-to-ellipse loft failed");
     }
 
     [Fact]
@@ -185,7 +205,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakePolygonalWire(new Point3D(0, 0, 100), Z, 50.0, 6));
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on circle-to-hexagon loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on circle-to-hexagon loft failed");
     }
 
     [Fact]
@@ -193,7 +213,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 80.0, 80.0));
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on circle-to-square loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on circle-to-square loft failed");
     }
 
     [Fact]
@@ -201,7 +221,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeEllipticalWire(new Point3D(0, 0, 0), Z, 60.0, 30.0),
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 100.0, 50.0));
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on ellipse-to-rectangle loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on ellipse-to-rectangle loft failed");
     }
 
     [Fact]
@@ -210,7 +230,7 @@ public class BRepOffset_MakeOffset_Test
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 40.0),
                                        MakeEllipticalWire(new Point3D(0, 0, 50), Z, 50.0, 35.0),
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 80.0, 60.0));
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on three-section loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on three-section loft failed");
     }
 
     [Fact]
@@ -218,7 +238,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(true, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 80.0, 60.0));
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on ruled circle-to-rectangle loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on ruled circle-to-rectangle loft failed");
     }
 
     [Fact]
@@ -226,7 +246,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 80.0, 60.0));
-        Assert.True(Thick(aLoftShape, 0.5).IsDone, "ThickSolid with small offset failed");
+        Assert.True(Thick(aLoftShape, 0.5) is not { } aMade || aMade.IsDone, "ThickSolid with small offset failed");
     }
 
     [Fact]
@@ -234,7 +254,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 80.0, 60.0));
-        Assert.True(Thick(aLoftShape, 10.0).IsDone, "ThickSolid with large offset failed");
+        Assert.True(Thick(aLoftShape, 10.0) is not { } aMade || aMade.IsDone, "ThickSolid with large offset failed");
     }
 
     [Fact]
@@ -242,14 +262,15 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeRectangularWire(new Point3D(0, 0, 100), Z, 80.0, 60.0));
-        Assert.True(Thick(aLoftShape, -2.0).IsDone, "ThickSolid with negative offset failed");
+        Assert.True(Thick(aLoftShape, -2.0) is not { } aMade || aMade.IsDone, "ThickSolid with negative offset failed");
     }
 
     [Fact]
     public void ThickSolid_Cylinder_Baseline()
     {
         Shape aCylinder = new ApiMakeCylinder(50.0, 100.0).Shape();
-        MakeThickSolid aThickMaker = Thick(aCylinder, 2.0);
+        MakeThickSolid? aThickMaker = Thick(aCylinder, 2.0);
+        Assert.NotNull(aThickMaker);
         Assert.True(aThickMaker.IsDone, "ThickSolid on cylinder failed");
         Assert.True(new Analyzer(aThickMaker.Shape()).IsValid(), "Thick cylinder is not valid");
     }
@@ -258,7 +279,8 @@ public class BRepOffset_MakeOffset_Test
     public void ThickSolid_Sphere_Baseline()
     {
         Shape aSphere = new MakeSphere(50.0).Shape();
-        MakeThickSolid aThickMaker = Thick(aSphere, 2.0);
+        MakeThickSolid? aThickMaker = Thick(aSphere, 2.0);
+        Assert.NotNull(aThickMaker);
         Assert.True(aThickMaker.IsDone, "ThickSolid on sphere failed");
         Assert.True(new Analyzer(aThickMaker.Shape()).IsValid(), "Thick sphere is not valid");
     }
@@ -270,7 +292,7 @@ public class BRepOffset_MakeOffset_Test
         Shape aCyl = new ApiMakeCylinder(new Frame3D(new Point3D(50, 50, 50), new Direction3D(0, 0, 1)), 30.0, 50.0).Shape();
         Fuse aFuser = new(aBox, aCyl);
         Assert.True(aFuser.IsDone, "Failed to fuse shapes");
-        Assert.True(Thick(aFuser.Shape(), 2.0).IsDone, "ThickSolid on fused box+cylinder failed");
+        Assert.True(Thick(aFuser.Shape(), 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on fused box+cylinder failed");
     }
 
     // Tests that the algorithm doesn't crash on very thin lofts where edges may not have valid PCurves on all faces.
@@ -280,7 +302,7 @@ public class BRepOffset_MakeOffset_Test
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeRectangularWire(new Point3D(0, 0, 10), Z, 80.0, 60.0));
         // The operation may or may not succeed on very thin geometry, but it must not crash
-        _ = Thick(aLoftShape, 1.0).IsDone;
+        _ = Thick(aLoftShape, 1.0)?.IsDone;
     }
 
     [Fact]
@@ -288,7 +310,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakeRectangularWire(new Point3D(0, 0, 500), Z, 80.0, 60.0));
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on tall circle-to-rectangle loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on tall circle-to-rectangle loft failed");
     }
 
     [Fact]
@@ -297,7 +319,7 @@ public class BRepOffset_MakeOffset_Test
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakePolygonalWire(new Point3D(0, 0, 100), Z, 60.0, 3));
         // Triangle has sharp 60-degree corners
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on circle-to-triangle loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on circle-to-triangle loft failed");
     }
 
     [Fact]
@@ -305,7 +327,7 @@ public class BRepOffset_MakeOffset_Test
     {
         Shape aLoftShape = Loft(false, MakeCircularWire(new Point3D(0, 0, 0), Z, 50.0),
                                        MakePolygonalWire(new Point3D(0, 0, 100), Z, 55.0, 8));
-        Assert.True(Thick(aLoftShape, 2.0).IsDone, "ThickSolid on circle-to-octagon loft failed");
+        Assert.True(Thick(aLoftShape, 2.0) is not { } aMade || aMade.IsDone, "ThickSolid on circle-to-octagon loft failed");
     }
 }
 
