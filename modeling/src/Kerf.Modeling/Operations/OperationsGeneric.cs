@@ -23,8 +23,9 @@ public static partial class Operations
     /// <returns>
     /// The boxes. Where an object's box fell back and was measured from a fine mesh instead (kernel decision 5501), its box is
     /// built from the measured box, a size to within its tolerance, and the kernel's note <c>measurement.box-measured</c>,
-    /// saying the tolerance, is on the result. Where it couldn't be measured (the mesh failed, or couldn't keep to its
-    /// deflection), a failure naming the object: <see cref="ModelingDiagnostics.BoxNotKnown"/> where its box is only an
+    /// saying the tolerance, is on the result. Where it couldn't be measured (the mesh failed, missed its deflection, or
+    /// couldn't be kept to a hundredth of the face's size, as a box looser than that is no usable size), a failure naming the
+    /// object: <see cref="ModelingDiagnostics.BoxNotKnown"/> where its box is only an
     /// enclosure, larger than it by an amount not known; <see cref="ModelingDiagnostics.BoxNotFinite"/> where it fell back to
     /// the whole space. A valid shape can have either, so they are failures a caller should expect, not misuse (kernel
     /// decision 12701).
@@ -69,11 +70,11 @@ public static partial class Operations
                     break;
                 case ShapeBoxKind.Enclosure:
                     return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotKnown,
-                        $"This {obj.ShapeType}'s box isn't known: a face's box fell back to a coarser enclosure, larger than it by an amount nobody knows, and it couldn't be measured from a mesh either, so no box can be built of it. {box.Reason!.Message}").WithShapes(obj));
+                        $"This {obj.ShapeType}'s box isn't known: a face's box fell back to a coarser enclosure, larger than it by an amount nobody knows, and it couldn't be measured from a mesh either (the mesh failed, missed its deflection, or couldn't be kept to a hundredth of the face's size), so no box can be built of it. {box.Reason!.Message}").WithShapes(obj));
                 default:
                     if (box.Reason!.TryGetValue("faces", out var faces) && faces > 0)
                         return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotFinite,
-                            $"This {obj.ShapeType}'s box isn't finite: a face's box fell back to the whole space, where no finite bound could be proved, and it couldn't be measured from a mesh either, so no box can be built of it. {box.Reason.Message}").WithShapes(obj));
+                            $"This {obj.ShapeType}'s box isn't finite: a face's box fell back to the whole space, where no finite bound could be proved, and it couldn't be measured from a mesh either (the mesh failed, missed its deflection, or couldn't be kept to a hundredth of the face's size), so no box can be built of it. {box.Reason.Message}").WithShapes(obj));
                     throw new ArgumentException($"A box needs a finite extent, and this {obj.ShapeType}'s geometry is unbounded.");
             }
             boxes[i] = box.Box;

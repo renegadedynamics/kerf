@@ -7,7 +7,9 @@
   `measurement.box-measured` (`MeasureOperations.BoxMeasured`), saying the tolerance, the faces measured and whether
   the mesh's distance from the surface is proven, with the fallback's reason. Where the mesh fails, leaves a face without
   triangles, is or may be further from the surface than its deflection, or can't be kept to a hundredth of the face's
-  size, the box stays an enclosure or unknown, as before. An offset of a cone, a whole turn from its apex (a thickened
+  size (the owner's ruling: a box looser than that is no usable size), the box stays an enclosure or unknown, as before.
+  A face whose mesh's distance from its surface is bounded by sampling rather than proven (an offset) is measured, as the
+  owner ruled, its note saying "not proven" (value `proven` 0). An offset of a cone, a whole turn from its apex (a thickened
   cone's tip), was an enclosure 2.58 by 2.58 by 2.29; it is now measured 1.415 by 1.415 by 0.292 to within 0.00043.
   **Known boxes don't change**, to the bit, and cost nothing more. **The cost where a box falls back:** measuring meshes
   each fallen face once or twice, once for the shape's geometry (kept, as the box is): about 0.13 to 0.26 s and 30 to 40 MB

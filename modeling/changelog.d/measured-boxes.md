@@ -8,7 +8,9 @@
   `measurement.box-fallback` after `Bounds()` looks for `measurement.box-measured` too, or asks `CheckedBounds()`.
 - **Breaking (behaviour): `Operations.BoundingBox` builds a box only of a size** (the kernel's decision 5503): a known box,
   or a measured one, with `measurement.box-measured` on the result. It refuses a box that is only an enclosure with the
-  new failure `modeling.box-not-known` (`ModelingDiagnostics.BoxNotKnown`), where it built the enclosure, larger than the
+  new failure `modeling.box-not-known` (`ModelingDiagnostics.BoxNotKnown`) where it couldn't be measured: the mesh failed,
+  missed its deflection, or couldn't be kept to a hundredth of the face's size (the owner's ruling: a box looser than that
+  is no usable size to set a part on the bed or space a pattern by, so "size unknown" is said instead), where it built the enclosure, larger than the
   part by an amount nobody knows (the boxes review's offset across an apex: 2.7 by 2.4 by 2.7); a box not finite is
   refused as before (`modeling.box-not-finite`). **What a caller does:** handle the failure as `modeling.box-not-finite`
   is handled, or give the part a box of its own.

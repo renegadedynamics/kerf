@@ -145,7 +145,9 @@ known; or `Unknown`, where no finite box is known to hold it (and for a face on 
 mesh of that face (decision 5501): `Measured`, a size to within `Tolerance` on each side (the deflection the mesh is kept
 to, about a ten-thousandth of the face's size), holding the shape, its `Reason` the note `measurement.box-measured` saying
 the tolerance and whether the mesh's distance from the surface is proven. It stays `Enclosure` or `Unknown` where the
-mesh fails or can't keep to its deflection. `Box` gives a known or measured box and throws `measurement.box-unknown`
+mesh fails, misses its deflection, or can't be kept to a hundredth of the face's size (its edges' tolerances raise the
+deflection the mesher keeps it to): a box looser than that is no usable size, so "unknown" is said instead. A face whose
+mesh's distance is bounded by sampling rather than proven (an offset) is measured, its note saying "not proven". `Box` gives a known or measured box and throws `measurement.box-unknown`
 otherwise, and `Enclosure` throws where no finite box is: an unknown box is never a figure. `Tolerance` is 0 for a known
 box and infinite for an enclosure or unknown box. It is worked out once for a shape at a placement and kept with it, and
 reading it reports nothing to a scope open round it.
