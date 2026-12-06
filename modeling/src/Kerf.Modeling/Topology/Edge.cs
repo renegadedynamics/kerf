@@ -96,7 +96,8 @@ public static partial class EdgeExtensions
                 var own = self.Length;
                 value = (forward ? position : own - position) / own;
             }
-            return (curve, curve.ParameterAtLength(length * value, curve.Range.Min), forward);
+            // A point by length the kernel can't give (measurement.length-past-end, decision 5411) is a failure that says so
+            return (curve, Failures.Doing(() => "the position along the edge", () => curve.ParameterAtLength(length * value, curve.Range.Min)), forward);
         }
 
         /// <summary>
@@ -235,8 +236,8 @@ public static partial class EdgeExtensions
             self.TryGetCurve(out var curve, out _);
             // Walk along the curve the way the edge is oriented
             var paramStart = self.ParamAt(startU);
-            var paramEnd = curve!.ParameterAtLength(self.IsForward ? length : -length, paramStart);
-            var trimmedCurve = new TrimmedCurve3D(curve, Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
+            var paramEnd = Failures.Doing(() => "the edge trimmed to a length", () => curve!.ParameterAtLength(self.IsForward ? length : -length, paramStart));
+            var trimmedCurve = new TrimmedCurve3D(curve!, Math.Min(paramStart, paramEnd), Math.Max(paramStart, paramEnd));
             var edge = EdgeExtensions.FromCurve(trimmedCurve);
             return self.IsForward ? edge : edge.Reversed(reconstruct: true);
         }
