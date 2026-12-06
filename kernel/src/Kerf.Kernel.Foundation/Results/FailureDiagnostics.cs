@@ -57,6 +57,12 @@ internal static partial class FailureDiagnostics
             return unknown.Diagnostic;
         }
 
+        if (exception is LengthPastEndException pastEnd)
+        {
+            // A point by length that can't be given says so with its own code (decision 5411)
+            return pastEnd.Diagnostic;
+        }
+
         if (exception is UnconfirmedMeasureException unconfirmed)
         {
             // A measure not known to its precision says so with its own code (decision 2460)

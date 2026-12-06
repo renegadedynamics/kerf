@@ -35,9 +35,15 @@ public abstract partial class Curve3D
 
     /// <summary>
     /// The parameter <paramref name="length"/> along the curve from the parameter <paramref name="from"/> (backwards for a
-    /// negative length; OCCT's <c>GCPnts_AbscissaPoint</c>).
+    /// negative length; OCCT's <c>GCPnts_AbscissaPoint</c>), measured span by span over a spline's knots (decision 5409).
+    /// A length within the curve gives a parameter within its range; a length that runs past the end runs on along the
+    /// curve's extension past it, as OCCT's search does, except that a spline's search may be held at its end, and then the
+    /// end itself is returned: a length past the end isn't sure to land past it (decision 5411). A walk from outside the
+    /// range, or along a periodic curve, is OCCT's.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The point couldn't be found.</exception>
+    /// <exception cref="InvalidOperationException">The point couldn't be found; or, with <c>measurement.length-past-end</c>
+    /// (<see cref="Diagnostic.FromException"/>, decision 5411), a length within the curve came back past its end, or one past
+    /// its end came back within it, where the extension of a spline turns back.</exception>
     public double ParameterAtLength(double length, double from) => Topology.CurveMeasures.ParameterAtLength(new Engine.Geometry.Adaptors.CurveAdaptor(this), length, from);
 
     /// <summary>The point and the derivatives up to <paramref name="order"/> (0 to 3) at parameter <paramref name="u"/>.</summary>

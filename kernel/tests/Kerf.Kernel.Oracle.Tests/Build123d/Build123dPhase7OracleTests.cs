@@ -260,10 +260,8 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '23:G[58]M[13r]'; line 21: '26:G[39r]M[]' / '26:G[39r]M[17r]'; line 22: '27:G[61r]M[]' / '27:G[61r]M[27]'; line 24:
         // '30:G[43]M[]' / '30:G[43]M[30]'
         ["FB35BC486560BD6C"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // SolidTests.OffsetOrientationTests: cup [Offset3D]: the kept walls named modified (decision 32710): line 1:
-        // '3:G[17r]M[]' / '3:G[17r]M[3]'; line 2: '5:G[15r]M[]' / '5:G[15r]M[5r]'; line 3: '6:G[16]M[]' / '6:G[16]M[6r]'; line
-        // 4: '7:G[21]M[]' / '7:G[21]M[7]'
-        ["0FB70A7AB39C1D38"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
+        // (SolidTests.OffsetOrientationTests: cup [Offset3D], whose kept walls were listed here, is a known item since decision
+        // 5301's straight mitre: compared with its snapshot, its history among it)
         // TopologyReferenceTests: hollow [Hollow]: the kept walls named modified (decision 32710): line 1: '3:G[44]M[]' /
         // '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[]M[19]'; line 3: '6:G[40]M[]' / '6:G[40]M[18r]'; line 5: '8:G[41r]M[]' /
         // '8:G[41r]M[22]'; line 6: '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[]M[24r]'; line 10:
@@ -310,6 +308,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
         // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
         // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("call 7: SolidTests.OffsetOrientationTests: cup", new Tape.TapePoint(64161, 582296, 816868805, 62480, 0), KnownCauses.StraightMitre);
         Tape.KnownItem("call 87: Shape.ToSplines (reference primitives): cylinder", new Tape.TapePoint(392614, 4536698, 3173267608, 376207, 0), KnownCauses.ExactForms);
         Tape.KnownItem("call 88: Shape.ToSplines (reference primitives): cone", new Tape.TapePoint(392672, 4545687, 1636270042, 376228, 0), KnownCauses.ExactForms);
         Tape.KnownItem("call 90: Shape.ToSplines (reference primitives): torus", new Tape.TapePoint(392788, 4556385, 2093959165, 376270, 0), KnownCauses.ExactForms);

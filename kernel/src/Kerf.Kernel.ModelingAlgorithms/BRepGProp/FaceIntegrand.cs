@@ -72,6 +72,7 @@ internal sealed class FaceIntegrand
         _isFaceContextReady = other._isFaceContextReady;
         _sReverse = other._sReverse;
         _isUseSpan = other._isUseSpan;
+        _vCrossings = other._vCrossings;
     }
 
     /// <summary>Loads the face: its surface, forward, and whether it is reversed.</summary>
@@ -83,6 +84,7 @@ internal sealed class FaceIntegrand
         _isFaceContextReady = _faceSurface is not null;
         //  mySurface.Initialize(TopoDS::Face(F.Oriented(TopAbs_FORWARD)));
         _sReverse = (f.Orientation == Reversed);
+        _vCrossings = null;
     }
 
     /// <summary>The number of points for an accurate integration in the U direction.</summary>
@@ -567,23 +569,38 @@ internal sealed class FaceIntegrand
         }
     }
 
-    // ---- Kerf: where the adaptive integration breaks its intervals (unit 15E15, decision 2455) ----
+    // ---- Kerf: where the adaptive integration breaks its intervals (unit 15E15, decisions 2455 and 5401) ----
     //
-    // OCCT's SUIntSubs and UKnots give one interval to an offset, extrusion or revolution surface whatever its basis.
-    // Gauss points across a basis's knot, where the integrand
-    // has a kink, converge slowly and the two orders the estimate compares can agree far from the integral: an offset
-    // face's area came out 5.8e-4 off with an estimate of 8e-9, the public figure at 1e-6. The adaptive path breaks at
-    // the surface's spans of C2 instead (a B-spline's knots, as OCCT has them; an offset's, extrusion's or revolution's
-    // basis's). OCCT's methods above are kept as they are for the oracle's comparisons; only MeasurementGauss's adaptive
-    // form calls these. Breaking a boundary curve where it crosses a span's bound as well was tried and left out: it moved
-    // two corner patches of blend/buildevol/K8 away from a fine mesh (decision 2455).
+    // OCCT's SUIntSubs and UKnots give one interval to an offset, extrusion or revolution surface whatever its basis, and
+    // LKnots breaks a boundary only at its own knots. Gauss points have no point inside a span they straddle that is short
+    // beside its neighbours, nor near the ends of a rational span whose weights differ widely, and the two orders the
+    // estimate compares then agree far from the integral (a prism of a cubic with a span of 0.005, 2.3% out; a revolved
+    // polyline with a span of 1e-5, 79%). The adaptive path breaks at every knot of the surface or its basis, graded in
+    // rational spans (IntegrationSpans), and a boundary at its own spans and where it crosses the surface's V spans. OCCT's
+    // methods above are kept as they are for the oracle's comparisons; only MeasurementGauss's adaptive form calls these.
 
     /// <summary>Whether the face's surface is a plane, cylinder, cone, sphere or torus, where the adaptive estimate is
     /// taken as it stands (decision 2456).</summary>
     public bool IsElementary => _surface.GetType() is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
 
-    /// <summary>The U bounds of the surface's spans for the adaptive integration: <see cref="UKnots"/>, or the spans of C2
-    /// of a surface OCCT gives one interval.</summary>
+    /// <summary>
+    /// The number of Gauss points over the surface for the adaptive integration (decision 5402): <see cref="SIntOrder"/>, but
+    /// for a swept or offset surface by its basis's degrees, as OCCT has it for a B-spline surface, where OCCT takes every
+    /// such surface as of degree 2: on a quintic's extrusion its five points and four agreed 1e-6 from the area, ten times
+    /// finer too.
+    /// </summary>
+    public int IntegrationSIntOrder(double eps)
+    {
+        if (IsElementary || IntegrationSpans.Degrees(_surface.GeomSurfaceOriginal()) is not (int nu, int nv))
+        {
+            return SIntOrder(eps);
+        }
+
+        return Max(SIntOrder(eps), Min(RealToInt(Math.Ceiling(SCoeff(eps) * Max(nu + 1, nv + 1))), NumericTables.GaussPointsMax()));
+    }
+
+    /// <summary>The U bounds of the surface's spans for the adaptive integration: <see cref="UKnots"/>, with every knot of
+    /// the surface or its basis and the graded breaks of its rational spans (decision 5401).</summary>
     public double[] IntegrationUKnots() => IntegrationKnots(isU: true);
 
     /// <summary>The V bounds of the surface's spans for the adaptive integration (see <see cref="IntegrationUKnots"/>).</summary>
@@ -591,8 +608,8 @@ internal sealed class FaceIntegrand
 
     private double[] IntegrationKnots(bool isU)
     {
-        bool own = _surface.GetType() is Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus
-                   or SurfaceKind.BezierSurface or SurfaceKind.BSplineSurface;
+        bool elementary = IsElementary;
+        bool own = elementary || _surface.GetType() is SurfaceKind.BezierSurface or SurfaceKind.BSplineSurface;
         int n = own ? (isU ? SUIntSubs() : SVIntSubs()) : (isU ? _surface.NbUIntervals(Continuity.C2) : _surface.NbVIntervals(Continuity.C2));
         var knots = new NCollection_Array1<double>(1, n + 1);
         if (own)
@@ -615,7 +632,134 @@ internal sealed class FaceIntegrand
             _surface.VIntervals(knots, Continuity.C2);
         }
 
-        return knots.AsSpan().ToArray();
+        if (elementary)
+        {
+            return knots.AsSpan().ToArray();
+        }
+
+        // Every knot and the rational spans' grades (decision 5401): a polynomial B-spline face's knots are UKnots already
+        return IntegrationSpans.Merge(knots.AsSpan(), SpansOf(isU));
+    }
+
+    // The surface's own spans over the face's bounds in U or V, both bounds included
+    private double[] SpansOf(bool isU) => IntegrationSpans.OfSurface(_surface.GeomSurfaceOriginal(), isU,
+                                                                     isU ? _surface.FirstUParameter() : _surface.FirstVParameter(),
+                                                                     isU ? _surface.LastUParameter() : _surface.LastVParameter());
+
+    // The surface's V breaks inside its bounds, which a boundary is broken where it crosses (none on an elementary face):
+    // computed once a face, forgotten when another is loaded
+    private double[]? _vCrossings;
+
+    /// <summary>Whether OCCT's <see cref="LKnots"/> are the current arc's breaks as they stand: an elementary face's arc that
+    /// is a line or a conic, which has no spans of its own and no V spans to cross, so nothing need be made.</summary>
+    public bool LKnotsSuffice => IsElementary && _curve.GetType() is Line or Circle or Ellipse or Hyperbola or Parabola;
+
+    /// <summary>
+    /// The bounds of the current boundary arc's subintervals for the adaptive integration (decision 5401): <see cref="LKnots"/>,
+    /// the arc's own knots and graded rational spans, and the parameters where it crosses one of the surface's V spans, so
+    /// that the boundary integral, which runs over V along the arc, breaks where the surface's parametrisation does.
+    /// </summary>
+    public double[] IntegrationLKnots()
+    {
+        var occt = new NCollection_Array1<double>(1, LIntSubs() + 1);
+        LKnots(occt);
+        double first = _curve.FirstParameter(), last = _curve.LastParameter();
+        double[] own = IntegrationSpans.Merge(occt.AsSpan(), IntegrationSpans.OfCurve(_curve.Curve(), first, last));
+        double[] crossings = VCrossings();
+        if (crossings.Length == 0 || !(last > first))
+        {
+            return own;
+        }
+
+        var at = new List<double>();
+        if (_curve.GetType() == Line)
+        {
+            // v is linear along a line: exactly
+            _curve.D1(first, out Point2D p0, out Vector2D d);
+            if (Math.Abs(d.Y) > 0)
+            {
+                foreach (double vk in crossings)
+                {
+                    double t = first + (vk - p0.Y) / d.Y;
+                    if (t > first && t < last)
+                    {
+                        at.Add(t);
+                    }
+                }
+            }
+        }
+        else
+        {
+            // Bracketed between points on each of the arc's own spans, then bisected
+            const int Samples = 8;
+            for (int i = 0; i + 1 < own.Length; i++)
+            {
+                double a = Math.Max(own[i], first), b = Math.Min(own[i + 1], last);
+                if (!(b > a))
+                {
+                    continue;
+                }
+
+                double ta = a, va = _curve.Value(a).Y;
+                for (int k = 1; k <= Samples; k++)
+                {
+                    double tb = k == Samples ? b : a + (b - a) * k / Samples, vb = _curve.Value(tb).Y;
+                    foreach (double vk in crossings)
+                    {
+                        if ((va - vk) * (vb - vk) < 0)
+                        {
+                            at.Add(Bisect(ta, tb, va - vk, vk));
+                        }
+                    }
+
+                    (ta, va) = (tb, vb);
+                }
+            }
+        }
+
+        if (at.Count == 0)
+        {
+            return own;
+        }
+
+        at.Sort();
+        return IntegrationSpans.Merge(own, at.ToArray());
+    }
+
+    private double Bisect(double a, double b, double fa, double vk)
+    {
+        for (int i = 0; i < 60 && b - a > 1e-15 * Math.Max(1, Math.Abs(a)); i++)
+        {
+            double m = 0.5 * (a + b), fm = _curve.Value(m).Y - vk;
+            if ((fa < 0) == (fm < 0))
+            {
+                (a, fa) = (m, fm);
+            }
+            else
+            {
+                b = m;
+            }
+        }
+
+        return 0.5 * (a + b);
+    }
+
+    private double[] VCrossings()
+    {
+        if (_vCrossings is null)
+        {
+            if (IsElementary)
+            {
+                _vCrossings = [];
+            }
+            else
+            {
+                double[] spans = SpansOf(isU: false);
+                _vCrossings = spans.Length > 2 ? spans[1..^1] : [];
+            }
+        }
+
+        return _vCrossings;
     }
 
     /// <summary>The parameter of the start point of the current arc.</summary>

@@ -141,6 +141,9 @@ internal partial class PWalking
         arrive = false;
         while (!arrive) // 010
         {
+            // Kerf (decision 5308): a walk along a tangent zone can go on for ever (review 1's MUST 3: a face checked against
+            // itself for crossing, minutes and on): Cancel must reach it
+            Cancellation.ThrowIfRequested();
             prevStatus = status;
 
             levelOfIterWithoutAppend++;

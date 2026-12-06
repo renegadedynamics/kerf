@@ -291,6 +291,8 @@ internal static class MassPropertiesBuilder
                 if (eps < 1.0)
                 {
                     g.Perform(bf, bd, eps);
+                    g.Doubt = 0;
+                    g.Parts = 0;
                     error = g.GetEpsilon();
                     if (confirm && !bf.IsElementary)
                     {
@@ -367,15 +369,16 @@ internal static class MassPropertiesBuilder
     /// <param name="confirm">Confirm each face that isn't a plane, cylinder, cone, sphere or torus by integrating it again
     /// finer, taking the finer where they differ by more than <paramref name="eps"/> (Kerf, decision 2456); the error returned
     /// is infinite where nothing confirmed a face.</param>
+    /// <param name="useTriangulation">Measure faces that carry a mesh on the mesh, the others as the rest says.</param>
     /// <returns>The largest relative error reached by a face.</returns>
     public static double SurfaceProperties(in Shape s, Properties sProps, double eps, bool skipShared = false, bool massOnly = false,
-                                           bool closeGaps = false, bool confirm = false)
+                                           bool closeGaps = false, bool confirm = false, bool useTriangulation = false)
     {
         // find the origin
         Point3D p = new(0, 0, 0);
         p = p.Transformed(s.Placement.Transformation);
         sProps.Assign(new Properties(p));
-        double errorMax = SurfacePropertiesCore(s, sProps, eps, skipShared, false, massOnly, closeGaps: closeGaps, confirm: confirm);
+        double errorMax = SurfacePropertiesCore(s, sProps, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
         return errorMax;
     }
 
@@ -477,6 +480,8 @@ internal static class MassPropertiesBuilder
                     if (eps < 1.0)
                     {
                         g.Perform(bf, bd, eps);
+                        g.Doubt = 0;
+                        g.Parts = 0;
                         error = g.GetEpsilon();
                         if (confirm && !bf.IsElementary)
                         {
@@ -622,6 +627,8 @@ internal static class MassPropertiesBuilder
                 if (eps < 1.0)
                 {
                     g.Perform(bf, d, eps);
+                    g.Doubt = 0;
+                    g.Parts = 0;
                     double error = g.GetEpsilon();
                     if (confirm && !bf.IsElementary)
                     {
@@ -680,7 +687,7 @@ internal static class MassPropertiesBuilder
 
     /// <summary>The finest precision a face is confirmed to: a tolerance below it is confirmed to it (decision 2456). Swept faces'
     /// integrations ten and a hundred times finer than 1e-12 stop at their limit of subdivisions, so nothing would confirm them.</summary>
-    private const double ConfirmFloor = 1e-10;
+    internal const double ConfirmFloor = 1e-10;
 
     /// <summary>
     /// A face's figure at <paramref name="eps"/> (<paramref name="first"/>), confirmed by integrating the face again ten times
@@ -716,11 +723,18 @@ internal static class MassPropertiesBuilder
                 // The centres, against how far the face reaches from the reference point
                 double reach = coarse.CentreOfMass().DistanceTo(at) + Extent();
                 agree = coarse.CentreOfMass().DistanceTo(fine.CentreOfMass()) <= confirmed * reach;
+                // Kerf (decision 5402): the inertia too, against the face's own and its mass at that reach; the estimate and
+                // the mass's agreement say nothing of the second moments, which on a quintic's extrusion were 7e-6 out at 1e-9
+                agree = agree && InertiaAgrees(coarse, fine, reach, confirmed);
             }
 
             if (agree)
             {
                 error = coarseError;
+                // Kerf (decision 5403): the difference from the finer that confirmed it, which the measure's whole is held to,
+                // and, where it was confirmed against the most it could contribute, that as its part
+                coarse.Doubt = diff;
+                coarse.Parts = volume && diff > confirmed * Math.Abs(fine.Mass()) ? Math.Max(Math.Abs(coarse.Mass()), Scale()) : 0;
                 return coarse;
             }
 
@@ -801,6 +815,23 @@ internal static class MassPropertiesBuilder
             _ = Extent();
             return scale;
         }
+    }
+
+    // Whether two integrations' inertias agree to the precision: each element within it of the larger of the finer's own
+    // largest element and its mass at the face's reach squared (decision 5402)
+    private static bool InertiaAgrees(Properties coarse, Properties fine, double reach, double precision)
+    {
+        Span<double> a = stackalloc double[9], b = stackalloc double[9];
+        coarse.MatrixOfInertia().CopyTo(a);
+        fine.MatrixOfInertia().CopyTo(b);
+        double size = Math.Abs(fine.Mass()) * reach * reach, diff = 0;
+        for (int i = 0; i < 9; i++)
+        {
+            size = Math.Max(size, Math.Abs(b[i]));
+            diff = Math.Max(diff, Math.Abs(a[i] - b[i]));
+        }
+
+        return diff <= precision * size;
     }
 
     private sealed class SolidCacheEntry
@@ -1027,6 +1058,7 @@ internal static class MassPropertiesBuilder
     /// <param name="confirm">Confirm each face that isn't a plane, cylinder, cone, sphere or torus by integrating it again
     /// finer, taking the finer where they differ by more than <paramref name="eps"/> (Kerf, decision 2456); the error returned
     /// is infinite where nothing confirmed a face.</param>
+    /// <param name="useTriangulation">Measure faces that carry a mesh on the mesh, the others as the rest says.</param>
     /// <returns>The largest relative error reached by a face.</returns>
     public static double VolumeProperties(in Shape s,
                                           Properties vProps,
@@ -1035,7 +1067,8 @@ internal static class MassPropertiesBuilder
                                           bool skipShared = false,
                                           bool massOnly = false,
                                           bool closeGaps = false,
-                                          bool confirm = false)
+                                          bool confirm = false,
+                                          bool useTriangulation = false)
     {
         // find the origin
         Point3D p = new(0, 0, 0);
@@ -1057,7 +1090,7 @@ internal static class MassPropertiesBuilder
 
                 if (Tool.IsClosed(sh))
                 {
-                    error = VolumePropertiesCore(sh, vProps, eps, skipShared, false, massOnly, closeGaps, confirm);
+                    error = VolumePropertiesCore(sh, vProps, eps, skipShared, useTriangulation, massOnly, closeGaps, confirm);
                     if (errorMax < error)
                     {
                         errorMax = error;
@@ -1067,7 +1100,7 @@ internal static class MassPropertiesBuilder
         }
         else
         {
-            errorMax = VolumePropertiesCore(s, vProps, eps, skipShared, false, massOnly, closeGaps, confirm);
+            errorMax = VolumePropertiesCore(s, vProps, eps, skipShared, useTriangulation, massOnly, closeGaps, confirm);
         }
 
         return errorMax;

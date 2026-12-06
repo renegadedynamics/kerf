@@ -166,14 +166,16 @@ public class ControlledLoftTests
     [InlineData("duct, connectors, normal both ends", 5715.922004705751, 5, 0.0, false)]
     [InlineData("duct, connectors, by parameter", 5721.736509054348, 5, 0.0, false)]
     [InlineData("duct, quadrants to corners", 5159.183886262558, 4, 45.0, false)]
-    [InlineData("handle, tangent both ends", 4931.015011241718, 2, 0.0, true)]
+    // The handle and the ring at the figures every precision gives since the integration breaks where a boundary crosses the
+    // surface's knots: 4931.015011241718 and 15406.985779733835 before, the default's alone (decision 5401)
+    [InlineData("handle, tangent both ends", 4931.0084026063305, 2, 0.0, true)]
     [InlineData("handle, free", 6434.393090935633, 2, 0.0, true)]
     [InlineData("twisted rectangles, connectors", 4000.0, 4, 90.0, false)]
     [InlineData("twisted rectangles, automatic", 6500.0, 4, 0.0, true)]
     [InlineData("twisted rectangles, connectors, normal both ends", 4493.496437401836, 4, 90.0, false)]
     [InlineData("square to triangle, automatic", 3886.629621395389, 7, -0.2745934667503168, true)]
     [InlineData("square to triangle, connectors", 3750.0423396407314, 4, 15.0, false)]
-    [InlineData("ring, closed", 15406.985779733835, 5, 0.0, true)]
+    [InlineData("ring, closed", 15406.98645937549, 5, 0.0, true)]
     [InlineData("ring of three squares, closed", 13257.98290653596, 4, 0.0, true)]
     public void The_spikes_cases_build_as_asked_and_the_referee_agrees(string name, double volume, int columns, double twist, bool chosen)
     {
@@ -570,7 +572,8 @@ public class ControlledLoftTests
             Seams = [Near(ring[0].Edges()[0].PositionAt(0)), new SectionPoint.Vertex(0), Near(ring[2].Edges()[0].PositionAt(0)), new SectionPoint.Vertex(0)],
         }));
         Assert.Equal(new double[] { 45, -45, 45, -45 }, made.Report.Twists.Select(t => Math.Round(t, 6)));
-        Assert.Equal(14238.214818869064, made.Part.Solids().Single().Volume, 1e-6);
+        // 14238.214818869064 before decision 5401, the default's alone: every precision gives this now
+        Assert.Equal(14238.215445182888, made.Part.Solids().Single().Volume, 1e-6);
     }
 
     // ---- Failures a caller should expect, and misuse ----
