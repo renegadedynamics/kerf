@@ -27,9 +27,10 @@ internal static class Extras
 
     /// <summary>
     /// The shape of BRep text, refused (a failure, <c>exchange.malformed</c>) if it holds NULs or a word too long to be
-    /// BRep, or if <see cref="Brep.Read"/> finds it truncated or malformed.
+    /// BRep, or if <see cref="Brep.Read"/> finds it truncated or malformed, or past <paramref name="limits"/>
+    /// (<c>exchange.limit-exceeded</c>); the token heard throughout.
     /// </summary>
-    public static Result<Shape> ReadBRep(ReadOnlySpan<byte> data)
+    public static Result<Shape> ReadBRep(ReadOnlySpan<byte> data, ReadLimits? limits = null, CancellationToken cancellationToken = default)
     {
         // The native reader overran on long words and looped at the end of truncated data, so the native binding checked
         // first; the kernel's reader is safe, but the same input is refused the same way
@@ -44,7 +45,7 @@ internal static class Extras
                 return Refused("BRep data is text, without NULs");
         }
         using var stream = new MemoryStream(data.ToArray(), writable: false);
-        return Brep.Read(stream);
+        return Brep.Read(stream, limits, cancellationToken);
     }
 
     private static Result<Shape> Refused(string message) =>
