@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Meshing;
 using Kerf.Topology;
 
@@ -46,10 +47,11 @@ public static class Renderer
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>
-        /// The shape meshed (with <paramref name="meshOptions"/>, or a deflection of a thousandth of its size) and
-        /// rendered by the camera, in one colour (light grey by default).
+        /// The shape meshed (with <paramref name="meshOptions"/>, or <see cref="DefaultMeshOptions"/>: a deflection of a
+        /// thousandth of its size) and rendered by the camera, in one colour (light grey by default).
         /// </summary>
-        /// <returns>The picture, or the meshing's failure.</returns>
+        /// <returns>The picture, with the defaults' warning where its size isn't known; or the defaults' or the meshing's
+        /// failure.</returns>
         /// <exception cref="ArgumentException">The shape is null, or the camera isn't valid.</exception>
         /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
         public Result<RgbaImage> Render(Camera camera, RenderOptions? options = null, Color? color = null, MeshOptions? meshOptions = null,
@@ -62,23 +64,34 @@ public static class Renderer
                 throw new KernelArgumentException("The shape is null.", nameof(shape));
             }
 
-            meshOptions ??= DefaultMeshOptions(s);
-            return Mesher.Mesh(s, meshOptions, null, cancellationToken)
-                         .Bind(mesh => Renderer.Render(new Scene(new SceneItem(mesh, color)), camera, options, cancellationToken));
+            Result<MeshOptions> meshing = meshOptions ?? DefaultMeshOptions(s);
+            return meshing.Bind(o => Mesher.Mesh(s, o, null, cancellationToken))
+                          .Bind(mesh => Renderer.Render(new Scene(new SceneItem(mesh, color)), camera, options, cancellationToken));
         }
     }
 
-    /// <summary>The mesh options for rendering a shape: a linear deflection of a thousandth of its size, an angle of
-    /// 0.3 radians.</summary>
+    /// <summary>
+    /// The mesh options for rendering a shape: a linear deflection of a thousandth of its size, an angle of 0.3 radians.
+    /// Where its size isn't known (its loose box is only an enclosure, or no finite box is known to hold it: decision 5052),
+    /// a thousandth of the enclosure, or of its edges' extent, with the warning <see cref="Mesher.DeflectionEstimated"/>;
+    /// where neither has a size, a failure with <see cref="Mesher.DeflectionUnknown"/> (<see cref="Mesher.EstimatedDeflection"/>).
+    /// </summary>
     /// <exception cref="ArgumentException">The shape is null.</exception>
-    public static MeshOptions DefaultMeshOptions(Shape shape)
+    public static Result<MeshOptions> DefaultMeshOptions(Shape shape)
     {
         if (shape.IsNull)
         {
             throw new KernelArgumentException("The shape is null.", nameof(shape));
         }
 
-        return new MeshOptions { LinearDeflection = DrawingOperations.Size([shape]) / 1000, AngularDeflection = 0.3 };
+        ShapeBox box = shape.CheckedBoundingBox();
+        if (box.IsKnown)
+        {
+            // Today's figure, to the bit
+            return new MeshOptions { LinearDeflection = DrawingOperations.Size([shape]) / 1000, AngularDeflection = 0.3 };
+        }
+
+        return Mesher.EstimatedDeflection(shape, box, 1.0 / 1000).Map(d => new MeshOptions { LinearDeflection = d, AngularDeflection = 0.3 });
     }
 
     /// <summary>The scene rendered by the camera.</summary>

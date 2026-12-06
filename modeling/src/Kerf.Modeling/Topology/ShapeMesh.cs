@@ -16,16 +16,30 @@ public readonly record struct MeshTolerances(double Linear, double Angular, bool
 {
     /// <summary>
     /// Tolerances in proportion to a shape: a linear deflection of <paramref name="deviation"/> percent of the
-    /// bounding box's diagonal, so a shape of any size gets the same apparent quality.
+    /// bounding box's diagonal, so a shape of any size gets the same apparent quality. Where the shape's size isn't known
+    /// (<see cref="ShapeExtensions.CheckedBounds"/>: its box is only an enclosure, or no finite box is known to hold it),
+    /// the same percentage of the enclosure, or of its edges' extent, with the kernel's warning
+    /// <c>meshing.deflection-estimated</c> raised (<see cref="Warnings"/>) saying the figure and why; where neither has a
+    /// size, it throws (<c>meshing.deflection-unknown</c>): give tolerances (the kernel's decision 5052).
     /// </summary>
     /// <param name="shape">The shape to be triangulated.</param>
     /// <param name="deviation">The deflection, as a percentage of the diagonal.</param>
     /// <param name="angular">The angular deflection, in radians.</param>
+    /// <exception cref="InvalidOperationException">The shape's size isn't known and its edges give none
+    /// (<c>meshing.deflection-unknown</c>).</exception>
     public static MeshTolerances For(Shape shape, double deviation = 0.1, double angular = 0.2)
     {
-        var diagonal = shape.IsEmpty ? 0 : shape.Bounds().Diagonal;
-        // A point or an empty shape has no size: any small value does
-        return new MeshTolerances(diagonal > Constants.Tolerance ? diagonal * deviation / 100 : 1e-3, angular);
+        var box = shape.CheckedBounds();
+        if (box.TryGetBox(out var known))
+        {
+            var diagonal = known.Diagonal;
+            // A point or an empty shape has no size: any small value does
+            return new MeshTolerances(diagonal > Constants.Tolerance ? diagonal * deviation / 100 : 1e-3, angular);
+        }
+
+        // Never a figure of the whole space, nor one of a box larger than the shape unsaid
+        var estimated = Failures.GetWarnedWithCodes(global::Kerf.Meshing.Mesher.EstimatedDeflection(shape, box, deviation / 100), () => "mesh tolerances");
+        return new MeshTolerances(estimated, angular);
     }
 }
 

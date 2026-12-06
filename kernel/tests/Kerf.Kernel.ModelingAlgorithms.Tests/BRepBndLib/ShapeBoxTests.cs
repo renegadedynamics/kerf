@@ -1,0 +1,248 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Construction;
+using Kerf.Drawing;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Meshing;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests;
+
+/// <summary>
+/// Decision 5051: a shape's box as far as it is known (<see cref="ShapeBox"/>, the shapes' <c>CheckedBoundingBox</c>):
+/// known, only an enclosure, or unknown, with the reason; its size throws where it isn't known; worked out once and kept
+/// with a frozen shape's geometry; and reading it reports nothing to any scope open. Decision 5052: Kerf's default mesh
+/// options cope with a box that isn't known. Every kind of fallback the kernel has is tried: a face that can't be evaluated
+/// where its tight box reads it (an offset across an apex, a cusp's grid), a face with no finite box at all (a surface that
+/// can't be evaluated over a hole in its range), and a face on a whole plane, which is unbounded by what it is.
+/// </summary>
+public class ShapeBoxTests
+{
+    private static Face Sphere() =>
+        ValidFaceBoxSweepTests.Make(new SphericalSurface(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5),
+                                    (0.3, 1.5, -0.5, 0.5), 2, 0.3);
+
+    private static Face Holed() => ValidFaceBoxSweepTests.Make(new BoxFallbackTests.HoledSurface(), (0.1, 0.9, 0.1, 0.9), -1, 0);
+
+    private static Face WholePlane() =>
+        ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(new Point3D(0, 0, 0), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)))).Value;
+
+    private static void AssertUnknownThrown(Func<BoundingBox> read)
+    {
+        var e = Assert.ThrowsAny<InvalidOperationException>(() => read());
+        Diagnostic d = Diagnostic.FromException(e);
+        Assert.Equal(MeasureOperations.BoxUnknown, d.Code);
+        Assert.True(d.IsError);
+        Assert.Contains("isn't known", d.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_known_box_is_the_plain_box_to_the_bit()
+    {
+        foreach (Shape shape in new Shape[] { Sphere(), BoxFallbackTests.AcrossTheApex() })
+        {
+            foreach (bool optimal in new[] { false, true })
+            {
+                ShapeBox box = shape.CheckedBoundingBox(optimal);
+                if (!box.IsKnown)
+                {
+                    continue;
+                }
+
+                Assert.Equal(ShapeBoxKind.Known, box.Kind);
+                Assert.Null(box.Reason);
+                Assert.Equal(shape.BoundingBox(optimal), box.Box);
+                Assert.Equal(box.Box, box.Enclosure);
+                Assert.True(box.TryGetBox(out BoundingBox got) && got == box.Box);
+            }
+        }
+
+        // The sphere's both ways, the apex's loose box: each was read
+        Assert.True(Sphere().CheckedBoundingBox(optimal: true).IsKnown);
+        Assert.True(BoxFallbackTests.AcrossTheApex().CheckedBoundingBox().IsKnown);
+    }
+
+    [Fact]
+    public void An_empty_shape_has_a_known_empty_box()
+    {
+        ShapeBox box = Compound.Create([]).CheckedBoundingBox(optimal: true);
+        Assert.True(box.IsKnown);
+        Assert.True(box.Box.IsEmpty);
+        Assert.Equal(box, default);
+    }
+
+    [Theory]
+    [InlineData("apex")]
+    [InlineData("cusp")]
+    public void A_face_held_by_its_loose_box_is_an_enclosure_whose_size_isnt_known(string which)
+    {
+        Face face = which == "apex" ? BoxFallbackTests.AcrossTheApex() : BoxFallbackTests.OverTheCusp();
+        ShapeBox box = face.CheckedBoundingBox(optimal: true);
+        Assert.Equal(ShapeBoxKind.Enclosure, box.Kind);
+        Assert.False(box.IsKnown);
+        Assert.Equal(MeasureOperations.BoxFallback, box.Reason!.Code);
+        Assert.True(box.Reason.TryGetValue("faces", out double faces) && faces == 1);
+        Assert.Equal(face.BoundingBox(), box.Enclosure);
+        Assert.True(box.TryGetEnclosure(out BoundingBox enclosure) && enclosure == box.Enclosure);
+        Assert.False(box.TryGetBox(out _));
+        AssertUnknownThrown(() => box.Box);
+    }
+
+    [Fact]
+    public void A_face_with_no_finite_box_is_unknown_and_neither_size_nor_enclosure_is_given()
+    {
+        foreach (bool optimal in new[] { false, true })
+        {
+            ShapeBox box = Holed().CheckedBoundingBox(optimal);
+            Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
+            Assert.Equal(MeasureOperations.BoxFallback, box.Reason!.Code);
+            Assert.True(box.Reason.TryGetValue("faces", out double faces) && faces == 1);
+            Assert.False(box.TryGetEnclosure(out _));
+            AssertUnknownThrown(() => box.Box);
+            AssertUnknownThrown(() => box.Enclosure);
+        }
+    }
+
+    // Unbounded by what it is, so no face fell back: unknown all the same, as the whole space is no size, and said so
+    [Fact]
+    public void A_face_on_a_whole_plane_is_unknown_and_said_with_no_face_fallen_back()
+    {
+        ShapeBox box = WholePlane().CheckedBoundingBox(optimal: true);
+        Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
+        Assert.Equal(MeasureOperations.BoxFallback, box.Reason!.Code);
+        Assert.True(box.Reason.TryGetValue("faces", out double faces) && faces == 0);
+        Assert.Contains("reaches infinity", box.Reason.Message, StringComparison.Ordinal);
+    }
+
+    // The box is kept with the shape: the reason goes with the value, to every reader, and no report escapes to a scope open
+    // round a read, the first or a later one; the scope round it still hears its own reports after
+    [Fact]
+    public void Reading_the_box_reports_to_no_scope_open_and_every_reader_has_the_reason()
+    {
+        Face face = BoxFallbacks_fresh();
+        using BoxFallbacks.Scope outer = BoxFallbacks.Watch();
+        ShapeBox first = face.CheckedBoundingBox(optimal: true);
+        ShapeBox again = face.CheckedBoundingBox(optimal: true);
+        Assert.Equal(0, outer.Recorded.Count);
+        Assert.Equal(first, again);
+        Assert.Equal(MeasureOperations.BoxFallback, again.Reason!.Code);
+        BoxFallbacks.Report("the scope round the read is the flow's again");
+        Assert.Equal(1, outer.Recorded.Count);
+
+        // The plain box, an engine read, still reports to the scope round it
+        _ = face.BoundingBox(optimal: true);
+        Assert.Equal(2, outer.Recorded.Count);
+    }
+
+    private static Face BoxFallbacks_fresh() => BoxFallbackTests.AcrossTheApex();
+
+    [Fact]
+    public void A_moved_copy_has_its_own_box_and_each_is_kept()
+    {
+        Face face = Sphere();
+        var moved = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(100, 0, 0))));
+        ShapeBox here = face.CheckedBoundingBox(optimal: true), there = moved.CheckedBoundingBox(optimal: true);
+        Assert.Equal(face.BoundingBox(optimal: true), here.Box);
+        Assert.Equal(moved.BoundingBox(optimal: true), there.Box);
+        Assert.NotEqual(here.Box, there.Box);
+        // Asked again, each is its own still, past the four placements a shape keeps
+        for (int k = 0; k < 8; k++)
+        {
+            var at = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(10 * k, 0, 0))));
+            Assert.Equal(at.BoundingBox(optimal: true), at.CheckedBoundingBox(optimal: true).Box);
+        }
+
+        Assert.Equal(here, face.CheckedBoundingBox(optimal: true));
+        Assert.Equal(there, moved.CheckedBoundingBox(optimal: true));
+    }
+
+    // Many threads asking the box of a shape no one has asked yet all get the box worked out alone
+    [Fact]
+    public void Threads_asking_at_once_get_the_same_box()
+    {
+        foreach (Func<Face> make in new Func<Face>[] { Sphere, BoxFallbackTests.AcrossTheApex, Holed })
+        {
+            Face face = make();
+            ShapeBox alone = ShapeBoxes.Compute(make(), optimal: true, useTriangulation: false);
+            var got = new ShapeBox[32];
+            Parallel.For(0, got.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => got[i] = face.CheckedBoundingBox(optimal: true));
+            Assert.All(got, b => Assert.Equal(alone.Kind, b.Kind));
+            Assert.All(got, b => Assert.Equal(alone.Reason?.Message, b.Reason?.Message));
+            if (alone.TryGetEnclosure(out BoundingBox expected))
+            {
+                Assert.All(got, b => Assert.Equal(expected, b.Enclosure));
+            }
+        }
+    }
+
+    // Decision 5052: Kerf's defaults, where the box isn't known
+    [Fact]
+    public void The_default_mesh_options_are_todays_where_the_box_is_known()
+    {
+        Face face = Sphere();
+        Result<MeshOptions> options = Renderer.DefaultMeshOptions(face);
+        Assert.Empty(options.Diagnostics);
+        BoundingBox loose = face.BoundingBox();
+        double d = Math.Sqrt((loose.Max.X - loose.Min.X) * (loose.Max.X - loose.Min.X) + (loose.Max.Y - loose.Min.Y) * (loose.Max.Y - loose.Min.Y)
+                             + (loose.Max.Z - loose.Min.Z) * (loose.Max.Z - loose.Min.Z));
+        Assert.Equal(d / 1000, options.Value.LinearDeflection);
+        Assert.Equal(0.3, options.Value.AngularDeflection);
+    }
+
+    [Fact]
+    public void The_default_deflection_of_an_enclosure_is_said()
+    {
+        Face face = BoxFallbackTests.AcrossTheApex();
+        ShapeBox box = face.CheckedBoundingBox(optimal: true);
+        Result<double> deflection = Mesher.EstimatedDeflection(face, box, 1e-3);
+        Diagnostic warning = Assert.Single(deflection.Diagnostics);
+        Assert.Equal(Mesher.DeflectionEstimated, warning.Code);
+        Assert.Contains("a box larger than the shape", warning.Message, StringComparison.Ordinal);
+        Assert.Contains(box.Reason!.Message, warning.Message, StringComparison.Ordinal);
+        Assert.True(warning.TryGetValue("deflection", out double said) && said == deflection.Value);
+        Vector3D size = box.Enclosure.Size;
+        Assert.Equal(Math.Sqrt(size.X * size.X + size.Y * size.Y + size.Z * size.Z) * 1e-3, deflection.Value);
+    }
+
+    // No finite box: a share of its edges' extent, said; the mesh is made at it, not at a thousandth of 2e100
+    [Fact]
+    public void The_default_deflection_of_an_unknown_box_is_its_edges_extent_said()
+    {
+        Face face = Holed();
+        Result<MeshOptions> options = Renderer.DefaultMeshOptions(face);
+        Assert.True(options.IsSuccess);
+        Diagnostic warning = Assert.Single(options.Diagnostics);
+        Assert.Equal(Mesher.DeflectionEstimated, warning.Code);
+        Assert.Contains("extent of the shape's edges", warning.Message, StringComparison.Ordinal);
+        BoundingBox edges = BoundingBox.Empty;
+        foreach (Shape edge in face.Explore<Edge>())
+        {
+            edges = edges.Union(edge.BoundingBox());
+        }
+
+        Vector3D size = edges.Size;
+        Assert.Equal(Math.Sqrt(size.X * size.X + size.Y * size.Y + size.Z * size.Z) / 1000, options.Value.LinearDeflection, 12);
+        Assert.InRange(options.Value.LinearDeflection, 1e-6, 1);
+    }
+
+    [Fact]
+    public void No_default_deflection_is_had_for_a_whole_plane_and_a_picture_of_it_fails_saying_so()
+    {
+        Face plane = WholePlane();
+        Result<MeshOptions> options = Renderer.DefaultMeshOptions(plane);
+        Assert.True(options.IsFailure);
+        Assert.Equal(Mesher.DeflectionUnknown, options.Error!.Code);
+        Assert.Contains("give a deflection", options.Error.Message, StringComparison.Ordinal);
+        Result<RgbaImage> picture = plane.Render(Camera.Isometric);
+        Assert.Equal(Mesher.DeflectionUnknown, picture.Error!.Code);
+    }
+
+    [Fact]
+    public void A_picture_with_an_estimated_deflection_carries_the_warning()
+    {
+        Result<RgbaImage> picture = Holed().Render(Camera.Isometric);
+        Assert.True(picture.IsSuccess);
+        Assert.Contains(picture.Diagnostics, d => d.Code == Mesher.DeflectionEstimated);
+    }
+}
