@@ -202,7 +202,10 @@ internal class IncrementalMesh : DiscretRoot
     /// <param name="parameters">The meshing parameters.</param>
     /// <param name="history">The history from the input's sub-shapes to the result's.</param>
     /// <param name="exceeded">Those faces, as <paramref name="shape"/>'s, in the order of <see cref="MeshExtraction.Faces"/>.</param>
-    internal static Shape Meshed(in Shape shape, in ToolParameters parameters, out History history, out ImmutableArray<ExceededFace> exceeded)
+    /// <param name="status">The status flags (<see cref="StatusModel"/>) met while meshing: <see cref="StatusModel.Failure"/>
+    /// where a face couldn't be meshed.</param>
+    internal static Shape Meshed(in Shape shape, in ToolParameters parameters, out History history, out ImmutableArray<ExceededFace> exceeded,
+                                 out int status)
     {
         IncrementalMesh algo = new();
         algo._parameters = parameters;
@@ -211,6 +214,7 @@ internal class IncrementalMesh : DiscretRoot
         algo.Perform();
         history = algo.History();
         exceeded = algo.ExceededFaces(shape, algo._target);
+        status = algo._status;
         return algo.Shape();
     }
 
@@ -313,7 +317,7 @@ internal class IncrementalMesh : DiscretRoot
     /// </summary>
     public static Shape Meshed(in Shape shape, in ToolParameters parameters,
                                       out History history)
-        => Meshed(shape, parameters, out history, out _);
+        => Meshed(shape, parameters, out history, out _, out _);
 
     // accessing to parameters
 
