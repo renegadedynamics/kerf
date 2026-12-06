@@ -231,6 +231,13 @@ internal sealed class Modifier
     {
         if (!_map.ContainsKey(s))
         {
+            // Kerf: the map of every placed sub-shape is made before anything is checked, a third of a second for a STEP
+            // copy at the expansion bound: it hears the cancellation in force every 4,096 sub-shapes (decision 7006)
+            if ((++_put & 0xFFF) == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+
             _map[s] = new Shape();
             for (var theIterator = new Iterator(s, false); theIterator.More(); theIterator.Next())
             {
@@ -238,6 +245,9 @@ internal sealed class Modifier
             }
         }
     }
+
+    // The sub-shapes Put has mapped, for its checks of the cancellation
+    private int _put;
 
     private bool Rebuild(in Shape s, Modification m, out bool newGeom, ProgressRange progress)
     {
