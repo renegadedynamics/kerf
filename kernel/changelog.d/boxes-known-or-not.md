@@ -27,8 +27,9 @@
   mesh fits; STL, which judges by the mesh, wrote it. Such a part is now judged by its points meshed as the writer meshes
   it, and written, with the box's reason (`measurement.box-fallback`, naming the part); a part that can't be meshed (a
   face on a whole plane) fails with its meshing's error rather than being refused as out of range. And the glTF, 3MF and
-  OBJ writers now say a part's faces left without triangles, `meshing.faces-not-meshed`, as STL's did: they wrote such a
-  part with a face missing without a word, whatever its box. The triangles written are unchanged.
+  OBJ writers now say a part's faces the mesher reports it couldn't mesh, `meshing.faces-not-meshed`, as STL's did: they
+  wrote such a part with a face missing without a word, whatever its box. A face the mesher left without triangles
+  without reporting it (the revolved offset of a cusp) is said since decision 5201. The triangles written are unchanged.
 - **Every reader of an evaluated grid refuses an empty one** (decision 5053). A grid evaluator gives an empty grid where a
   point can't be evaluated (an offset whose normal isn't defined there); the extrema of a curve and a surface
   (`GenExtCS`), of two surfaces (`GenExtSS`) and of a point and a curve, the intersections' polyhedra and Gordon's

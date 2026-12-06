@@ -283,16 +283,20 @@ public static class Stl
             // The assemblies' placement made the shape's own, so the mesher applies the two as one, last
             Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
             Result<ShapeMesh> meshed = Mesher.Mesh(placed, mesh, null, cancellationToken);
-            warnings.AddRange(meshed.Diagnostics.Where(d => !d.IsError));
+            warnings.AddRange(meshed.Diagnostics.Where(d => !d.IsError).Select(d => Named(d, node.Name)));
             if (!meshed.TryGetValue(out ShapeMesh? value))
             {
-                return meshed.Error;
+                return Named(meshed.Error!, node.Name);
             }
 
-            // A shape none of whose faces could be meshed (a wire) adds nothing, as before
+            // A shape with no faces (a wire) adds nothing, and says so (decision 5202)
             if (value.ToTriangleMesh() is { } triangles)
             {
                 bodies.Add(triangles);
+            }
+            else if (ExchangeTree.NothingWritten(placed, node.Name) is { } nothing)
+            {
+                warnings.Add(nothing);
             }
 
             return null;
@@ -315,6 +319,11 @@ public static class Stl
 
         return null;
     }
+
+    // A face not meshed, or none, said of the part it is in, as the other mesh writers say it (decision 5201): STL has no
+    // parts, so the message is the only place a part's name reaches
+    private static Diagnostic Named(Diagnostic d, string? name) =>
+        name is not null && (d.Code == Mesher.FacesNotMeshed || d.Code == Mesher.MeshFailed) ? d with { Message = $"In {name}: {d.Message}" } : d;
 
     // The STL of the meshes, all in one list of facets
     private static Result WriteBodies(IReadOnlyList<TriangleMesh> bodies, Stream stream, StlWriteOptions options,
@@ -659,7 +668,7 @@ public static class Gltf
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
-            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, e.Message));
+            return Result.Failure(ExchangeTree.RefusalOf(e), [.. warnings]);
         }
 
         var progress = new ProgressIndicator(cancellationToken);
@@ -760,7 +769,7 @@ public static class ThreeMf
         }
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
-            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, e.Message));
+            return Result.Failure(ExchangeTree.RefusalOf(e), [.. warnings]);
         }
 
         bool done = writer.Write(tree, stream, new ProgressIndicator(cancellationToken).Start());
@@ -837,7 +846,7 @@ public static class Obj
         catch (Exception e) when (ExchangeTree.IsMeshRefused(e))
         {
             // Kerf: OBJ let a mesh past its limit out as the engine's exception (decision 1942)
-            return Result.Failure(Diagnostic.Error(ExchangeTree.WriteFailed, e.Message));
+            return Result.Failure(ExchangeTree.RefusalOf(e), [.. warnings]);
         }
 
         bool done = writer.Write(tree, obj, materials, materialsName, new ProgressIndicator(cancellationToken).Start());
