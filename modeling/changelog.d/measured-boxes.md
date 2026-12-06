@@ -12,5 +12,13 @@
   part by an amount nobody knows (the boxes review's offset across an apex: 2.7 by 2.4 by 2.7); a box not finite is
   refused as before (`modeling.box-not-finite`). **What a caller does:** handle the failure as `modeling.box-not-finite`
   is handled, or give the part a box of its own.
+- **`Bounds()` and `CheckedBounds()` can take time, and be cancelled, where a box falls back:** the first read of such a
+  shape meshes the faces that fell back (about 0.13 to 0.26 s for a thickened cone's tip; up to seconds for a face whose mesh
+  is then refused), kept with the shape so later reads cost nothing; under an ambient cancellation they now throw
+  `OperationCanceledException`, which a box read never did. A known box costs what it did.
+- **`Operations.BoundingBox` of an object whose box is empty** (it has nothing to bound, as the corpus's
+  `bug27063_emptyedge.brep`) throws `ArgumentException`, "… has nothing to bound: its box is empty", the documented misuse,
+  where reading the empty box's corner threw `InvalidOperationException`. Each `measurement.box-measured` note on its result
+  names its object (`Shapes`).
 - `MeshTolerances.For` (and so `Triangulate()` with no tolerances) takes 0.1% of a measured box's diagonal, raising
   `meshing.deflection-estimated` saying it was measured, as it does for an enclosure.
