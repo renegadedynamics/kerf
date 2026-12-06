@@ -121,9 +121,9 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         // (data not public). With 7N3's fillet commands (blend): 1,713 newly runnable, OK 425, FAILED 7 (six draft/angle
         // cases drafting a reconstructed fillet, attributed in DrawFilletCorpusTests.KnownFailures). With unit 8W's exec:
         // 1,714 (bugs/modalg_2/bug22864_1, SKIPPED: data not public). With the straight mitre (decision 5301), the engine strict:
-        // OK 426, sixteen of the cases its mitres move attributed in KnownFailures (OCCT's broken results or TODOs, refusals)
+        // OK 425, seventeen of the cases its mitres move attributed in KnownFailures (OCCT's broken results or TODOs, refusals)
         Assert.Equal(1714, aNew.Count);
-        Assert.Equal(426, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
+        Assert.Equal(425, aRuns.Count(r => r.Status.StartsWith("OK", StringComparison.Ordinal)));
         Assert.All(aRuns, Check);
     }
 
@@ -137,9 +137,9 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         // can't be carried on straight exactly is refused (StraightNotExactException, decision 5306), never carried on round
         // its own curve. These cases' figures are OCCT's broken results or TODOs, or refusals; Draw-lite runs the engine
         // unchecked, where the public API checks and refuses what isn't right. (L5 and L3 come out the straight mitre, 347.43
-        // and 330.762, exact by review 1's figures, and pass as decision 1784's intended difference; K2, F1, F5 and
-        // shape_type_i/D4 pass by OCCT's own figures, F1 and F5 its broken result, the input's own volume, which the public API
-        // refuses; F3, C6, C8 and E8 pass)
+        // and 330.762, exact by review 1's figures, and pass as decision 1784's intended difference; K2, F5 and shape_type_i/D4
+        // pass by OCCT's own figures, F5 its broken result, the input's own volume, which the public API refuses; F3, C6, C8 and
+        // E8 pass)
         ["offset/faces_type_i/F6"] = "a broken figure, not the straight mitre's (decision 5301): OCCT's 925.617 carries the tube on round its own curve; Draw-lite's checkprops measures this result 3.4e-4 low (911.423), where the same shape measures 911.7314999653 at 1e-11 (review 2) and the public API's result 911.7315004, the exact 911.7315487 (Pappus: the tube of radius 6 and its straight cylinder past the closed end) to 5.3e-8",
         ["offset/faces_type_i/D4"] = "OCCT's TODO (no result): Kerf's torus of MakeTorus(10, 10, 0, 45) has 2 faces, not the face s_2 of OCCT's, so the script opens another face; 2339.6 is not a thick solid of it; the public API refuses the mitred thick solid (offset.mitre-not-straight)",
         ["offset/faces_type_i/J7"] = "OCCT's TODO (no result): 1566.87 is the input cone sector's own volume, its faces faulty, two of negative area; the exact thick +1 with both sides open is 826.0442869 (review 1); the public API refuses it (result.invalid)",
@@ -150,6 +150,7 @@ public class DrawOffsetDraftCorpusTests(ITestOutputHelper output) : ICorpusTest
         ["offset/shape_type_i/B6"] = "straight mitre (decision 5301): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
         ["offset/shape_type_i/B8"] = "straight mitre (decision 5301): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
         ["offset/shape_type_i/C7"] = "straight mitre (decision 5301): OCCT's figure is its own broken result; the public API refuses it, as it refused it before (result.invalid or offset.mitre-not-straight)",
+        ["offset/faces_type_i/F1"] = "not built (the offset not done), where OCCT's figure 4385.14 is its broken result, the input's own volume; the public API refuses it (offset.mitre-not-straight)",
         ["offset/faces_type_i/C3"] = "OCCT's TODO (no result): a sphere's sector, two sides open, +1: 10466.5 is the input's own volume, a broken result; the public API refuses it (offset.mitre-not-straight)",
         ["offset/shape_type_i/F6"] = "OCCT's TODO (no result): a cone's sector offset +1: 2632.75 with a face of no area, a broken result; the public API fails it (offset.failed)",
         ["offset/bugs/bug26030"] = "refused (decision 5306): a loft's offset +1 mitred whose face has no exact straight continuation (StraightNotExactException), where OCCT's TODO couldn't build it either",
