@@ -218,6 +218,39 @@ internal static partial class HostileBrep
         return v1 ? V1(text) : text;
     }
 
+    /// <summary>
+    /// Review 1's <c>walkpow</c>: review 7's walk, a compound listing a box <paramref name="copies"/> times, every sub-shape
+    /// placed by one chain of <paramref name="chain"/> items, the chain a single product line of two turns alternating, so
+    /// no items merge, each to the power <paramref name="power"/>. Composing an item works out its turn to its power.
+    /// </summary>
+    public static string WalkPower(int copies, int power, int chain = 700)
+    {
+        double a = Math.PI / 3, b = Math.PI / 5;
+        var locations = new List<string>
+        {
+            M(Math.Cos(a), -Math.Sin(a), 0, 0, Math.Sin(a), Math.Cos(a), 0, 0, 0, 0, 1, 0),
+            M(1, 0, 0, 0, 0, Math.Cos(b), -Math.Sin(b), 0, 0, Math.Sin(b), Math.Cos(b), 0),
+            P(Enumerable.Range(0, chain).Select(i => (1 + (i % 2), power))),
+        };
+        string text = AllSubsAt(WithLocations(Box(), locations), 3);
+        string compound = "Co\n\n1100000\n" + string.Concat(Enumerable.Repeat("+2 0 ", copies)) + "*";
+        return Appended(text, [compound], "+1 0");
+    }
+
+    /// <summary>A turn about (1, 2, 3) by 0.7 radians and a move, each number written to <paramref name="digits"/> significant digits.</summary>
+    public static double[] TurnWritten(int digits)
+    {
+        double x = 1 / Math.Sqrt(14), y = 2 / Math.Sqrt(14), z = 3 / Math.Sqrt(14);
+        double c = Math.Cos(0.7), s = Math.Sin(0.7), k = 1 - c;
+        double[] m =
+        [
+            c + (x * x * k), (x * y * k) - (z * s), (x * z * k) + (y * s), 1,
+            (y * x * k) + (z * s), c + (y * y * k), (y * z * k) - (x * s), 2,
+            (z * x * k) - (y * s), (z * y * k) + (x * s), c + (z * z * k), 3,
+        ];
+        return [.. m.Select(v => double.Parse(v.ToString("E" + (digits - 1).ToString(Inv), Inv), Inv))];
+    }
+
     /// <summary>A chain of two moves to the power 500, <paramref name="lines"/> times.</summary>
     public static string Powered(int lines)
     {
