@@ -20,6 +20,5 @@
 - **Lengths along a curve and points by length are right on such splines, and never past the curve's end** (decision
   5409): `EdgeCurve.Length`, `EdgeCurve.LengthBetween`, `WireCurve`'s, `Curve3D.LengthBetween` and `ParameterAtLength`
   were up to a fifth short on a quintic with a short span, and `ParameterAtLength` could return a parameter past the end,
-  so Kerf.Modeling's positions by length and `TrimToLength` landed wrong. **Breaking:** `ParameterAtLength` with a
-  length that runs past a non-periodic curve's end throws `InvalidOperationException` where it returned a parameter
-  beyond the range; ask for at most the length to the end.
+  so Kerf.Modeling's positions by length and `TrimToLength` landed wrong. A length within the curve now always gives a
+  parameter within its range, or `InvalidOperationException`; a length past the end runs on along the curve as before.
