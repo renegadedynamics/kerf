@@ -1,0 +1,6 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	call 4: Generic.MirrorChangingObjectType #1
+	Generic.MirrorChangingObjectType #1 [Cut] result or error, and history: port 173 lines, SHA-256 030FBEFBFDC14657; native 161 lines, SHA-256 CC26C490EE5C8AAC
+	Generic.MirrorChangingObjectType #1 clean [clean] result or error, and history: port 178 lines, SHA-256 1DFF256F628E5F87
+	tape: replays as recorded, to step 3513

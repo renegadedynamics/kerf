@@ -14,12 +14,75 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// Each comparison records the largest difference and how many results were bit-identical, and writes both to
 /// the test output, so a drift in the port shows up even while it stays within tolerance.
 /// </remarks>
-internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
+internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028) : Tape.IDraws
 {
-    private readonly Random myRandom = new(seed);
+    private readonly CountedRandom myRandom = new(seed);
     private double myMaxDiff;
     private int myValues;
     private int myExact;
+
+    // Known differences (decision 5006): each comparison listed here differs from native on purpose, for the recorded
+    // reason, by exactly the text listed (native's value and the port's); a listed one met otherwise, one not met by
+    // Report, or one not listed, fails
+    private readonly Dictionary<string, string> myKnown = new(StringComparer.Ordinal);
+    private readonly HashSet<string> myKnownMet = new(StringComparer.Ordinal);
+    private readonly List<string> myCollected = [];
+
+    // KERF_ORACLE_COLLECT=1: every difference is written out (COLLECT, the known ones too) rather than failing at the
+    // first, to write the known ones down
+    private static readonly bool s_collect = Environment.GetEnvironmentVariable("KERF_ORACLE_COLLECT") == "1";
+
+    /// <inheritdoc/>
+    public long Draws => myRandom.Draws;
+
+    /// <inheritdoc/>
+    public void DrawTo(long theDraws) => myRandom.DrawTo(theDraws);
+
+    /// <summary>
+    /// Lists comparisons that differ from native on purpose, for <paramref name="theCause"/>, a decision's reason
+    /// (decision 5006), each by the whole text its failure would give, native's value and the port's to the last digit
+    /// ("scene 55 (natural surface) Add(True) Xmin: native -15.36..., port -15.40... (relative difference 2.83E-003)").
+    /// Each must be met, with exactly that text: a listed value that changes fails, as does one that no longer differs.
+    /// </summary>
+    public void Known(string theCause, params string[] theDifferences)
+    {
+        if (s_collect)
+        {
+            return; // every difference is written out, to be listed again
+        }
+        foreach (string aDifference in theDifferences)
+        {
+            int anAt = aDifference.LastIndexOf(": native ", StringComparison.Ordinal);
+            Assert.True(anAt > 0 && !string.IsNullOrWhiteSpace(theCause), $"a known difference needs a cause and its whole text: {aDifference}");
+            Assert.True(myKnown.TryAdd(aDifference[..anAt], aDifference), $"listed twice: {aDifference}");
+        }
+    }
+
+    // Whether a difference in theWhat is the one listed (and noted as met), or collected
+    private bool Accepted(string theWhat, string theMessage)
+    {
+        lock (myKnownMet)
+        {
+            bool isListed = myKnown.TryGetValue(theWhat, out string? aListed);
+            if (s_collect)
+            {
+                output.WriteLine("COLLECT " + theMessage);
+                if (aListed != theMessage)
+                {
+                    myCollected.Add(theMessage);
+                }
+                myKnownMet.Add(theWhat);
+                return true;
+            }
+            if (!isListed)
+            {
+                return false;
+            }
+            Assert.True(aListed == theMessage, $"a known difference has changed (decision 5006): listed \"{aListed}\", met \"{theMessage}\"");
+            myKnownMet.Add(theWhat);
+            return true;
+        }
+    }
 
     /// <summary>
     /// Held around every native call that reaches AppDef_Variational (GeomAPI_PointsToBSpline and
@@ -373,7 +436,8 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
                theM.Value(2, 1), theM.Value(2, 2), theM.Value(2, 3),
                theM.Value(3, 1), theM.Value(3, 2), theM.Value(3, 3));
 
-    // Comparisons
+    // Comparisons. In a replay's known item (Tape.Item, decision 5006) each is made with the item's snapshot of the port's
+    // own value instead (Tape.PortOnly), and goes on as if the port's value were native's
 
     public void Same(double theNative, double thePort, string theWhat, double theTolerance = Tolerance)
         => Compare(theNative, thePort, theWhat, theTolerance, Math.Max(1.0, Math.Abs(theNative)));
@@ -428,6 +492,14 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
         }
 
         myValues++;
+        if (Tape.PortOnly(theWhat, thePort, theNative))
+        {
+            return; // a known item's: compared with its snapshot of the port's value (decision 5006)
+        }
+        if (theNative != thePort && Accepted(theWhat, $"{theWhat}: native {theNative}, port {thePort}"))
+        {
+            return;
+        }
         Assert.True(theNative == thePort, $"{theWhat}: native {theNative}, port {thePort}");
         myExact++;
     }
@@ -440,13 +512,23 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
         }
 
         myValues++;
-        if (BitConverter.DoubleToInt64Bits(theNative) == BitConverter.DoubleToInt64Bits(thePort))
+        double aDiff = Math.Abs(theNative - thePort) / theScale;
+        bool isBits = BitConverter.DoubleToInt64Bits(theNative) == BitConverter.DoubleToInt64Bits(thePort);
+        if (Tape.PortOnly(theWhat, thePort, theNative, isBits || aDiff <= theTolerance))
+        {
+            return; // a known item's: compared with its snapshot of the port's value, to the bit (decision 5006)
+        }
+        if (isBits)
         {
             myExact++;
             return;
         }
 
-        double aDiff = Math.Abs(theNative - thePort) / theScale;
+        if (aDiff > theTolerance
+            && Accepted(theWhat, string.Create(CultureInfo.InvariantCulture, $"{theWhat}: native {theNative:R}, port {thePort:R} (relative difference {aDiff:E2})")))
+        {
+            return;
+        }
         myMaxDiff = Math.Max(myMaxDiff, aDiff);
         Assert.True(aDiff <= theTolerance,
                     string.Create(CultureInfo.InvariantCulture, $"{theWhat}: native {theNative:R}, port {thePort:R} (relative difference {aDiff:E2})"));
@@ -493,7 +575,7 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
 
     public void Same(N.gp_Trsf theNative, in Transform3D thePort, string theWhat, double theTolerance = Tolerance)
     {
-        Assert.Equal((int)theNative.Form(), (int)thePort.Form);
+        Same((int)theNative.Form(), (int)thePort.Form, theWhat + " Form");
         for (int i = 1; i <= 3; i++)
         {
             for (int j = 1; j <= 4; j++)
@@ -511,12 +593,35 @@ internal sealed class Oracle(ITestOutputHelper output, int seed = 20261028)
         }
 
         myValues++;
+        if (Tape.PortOnly(theWhat, thePort, theNative))
+        {
+            return; // a known item's: compared with its snapshot of the port's value (decision 5006)
+        }
+        if (theNative != thePort && Accepted(theWhat, $"{theWhat}: native {theNative}, port {thePort}"))
+        {
+            return;
+        }
         Assert.True(theNative == thePort, $"{theWhat}: native {theNative}, port {thePort}");
         myExact++;
     }
 
-    /// <summary>Writes how many values matched bit for bit, and the largest difference among the rest.</summary>
+    /// <summary>
+    /// Writes how many values matched bit for bit, and the largest difference among the rest; and checks that every known
+    /// difference (<see cref="Known"/>) was met.
+    /// </summary>
     public void Report(string theWhat)
-        => output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                                          $"{theWhat}: {myExact}/{myValues} values bit-identical, largest relative difference {myMaxDiff:E2}"));
+    {
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                                       $"{theWhat}: {myExact}/{myValues} values bit-identical, largest relative difference {myMaxDiff:E2}, "
+                                       + $"{myKnownMet.Count} known differences"));
+        CheckKnown();
+    }
+
+    /// <summary>Checks that every known difference (<see cref="Known"/>) was met; for a replay that stops at its known divergence.</summary>
+    public void CheckKnown()
+    {
+        string[] aMissed = [.. myKnown.Keys.Where(k => !myKnownMet.Contains(k)).Order(StringComparer.Ordinal)];
+        Assert.True(aMissed.Length == 0, "known differences no longer met (remove them): " + string.Join("; ", aMissed));
+        Assert.True(myCollected.Count == 0, $"{myCollected.Count} differences collected (KERF_ORACLE_COLLECT)");
+    }
 }

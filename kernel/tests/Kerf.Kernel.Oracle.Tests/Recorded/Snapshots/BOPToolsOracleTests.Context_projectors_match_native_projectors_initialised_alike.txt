@@ -1,0 +1,200 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	Ball.brep face 16
+	tape: diverges at step 8233, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 78E08432
+	Ball.brep face 16 point 0 IsDone: port 1
+	Ball.brep face 16 point 0 NbPoints: port 2
+	Ball.brep face 16 point 0 LowerDistance: port 9.930136612989092E-16
+	Ball.brep face 16 point 0 U: port 2.5261342647166343
+	Ball.brep face 16 point 0 V: port 1.2244413249758321
+	Ball.brep face 16 point 1 IsDone: port 1
+	Ball.brep face 16 point 1 NbPoints: port 2
+	Ball.brep face 16 point 1 LowerDistance: port 2.990705556510493E-05
+	Ball.brep face 16 point 1 U: port 0.3248722386935939
+	Ball.brep face 16 point 1 V: port 1.0578117289627782
+	Ball.brep face 16 point 2 IsDone: port 1
+	Ball.brep face 16 point 2 NbPoints: port 2
+	Ball.brep face 16 point 2 LowerDistance: port 0
+	Ball.brep face 16 point 2 U: port 0.7766183175403928
+	Ball.brep face 16 point 2 V: port -0.3411688320321327
+	Ball.brep face 16 point 3 IsDone: port 1
+	Ball.brep face 16 point 3 NbPoints: port 2
+	Ball.brep face 16 point 3 LowerDistance: port 0
+	Ball.brep face 16 point 3 U: port 5.837773129264277
+	Ball.brep face 16 point 3 V: port -1.3574475383701743
+	Ball.brep face 16 point 4 IsDone: port 1
+	Ball.brep face 16 point 4 NbPoints: port 2
+	Ball.brep face 16 point 4 LowerDistance: port 1.953194728060107E-05
+	Ball.brep face 16 point 4 U: port 1.2878526701576793
+	Ball.brep face 16 point 4 V: port 0.10730573505606739
+	Ball.brep face 16 point 5 IsDone: port 1
+	Ball.brep face 16 point 5 NbPoints: port 2
+	Ball.brep face 16 point 5 LowerDistance: port 0
+	Ball.brep face 16 point 5 U: port 4.761959546249385
+	Ball.brep face 16 point 5 V: port 0.2640802042426783
+	tape: its body ends after 48 calls past its divergence; the arguments' running check 36669D15
+item	CrankArm.brep face 14
+	CrankArm.brep face 14 point 0 IsDone: port 1
+	CrankArm.brep face 14 point 0 NbPoints: port 1
+	CrankArm.brep face 14 point 0 LowerDistance: port 0.002590725316011344
+	CrankArm.brep face 14 point 0 U: port 77.71169578492018
+	CrankArm.brep face 14 point 0 V: port -13606.742069502745
+	CrankArm.brep face 14 point 1 IsDone: port 1
+	CrankArm.brep face 14 point 1 NbPoints: port 1
+	CrankArm.brep face 14 point 1 LowerDistance: port 1.7206517924250875E-05
+	CrankArm.brep face 14 point 1 U: port 26.06751646317035
+	CrankArm.brep face 14 point 1 V: port -13609.280125950254
+	tape: diverges at step 20546, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 4B8CF355
+	CrankArm.brep face 14 point 2 IsDone: port 1
+	CrankArm.brep face 14 point 2 NbPoints: port 1
+	CrankArm.brep face 14 point 2 LowerDistance: port 0
+	CrankArm.brep face 14 point 2 U: port 11.604240193800251
+	CrankArm.brep face 14 point 2 V: port -13605.069613762758
+	CrankArm.brep face 14 point 3 IsDone: port 1
+	CrankArm.brep face 14 point 3 NbPoints: port 1
+	CrankArm.brep face 14 point 3 LowerDistance: port 4.124597059274038E-05
+	CrankArm.brep face 14 point 3 U: port 25.46165739541169
+	CrankArm.brep face 14 point 3 V: port -13610.640852255925
+	CrankArm.brep face 14 point 4 IsDone: port 1
+	CrankArm.brep face 14 point 4 NbPoints: port 1
+	CrankArm.brep face 14 point 4 LowerDistance: port 0.038821991993501115
+	CrankArm.brep face 14 point 4 U: port 24.202457909368405
+	CrankArm.brep face 14 point 4 V: port -13609.485204066545
+	CrankArm.brep face 14 point 5 IsDone: port 1
+	CrankArm.brep face 14 point 5 NbPoints: port 1
+	CrankArm.brep face 14 point 5 LowerDistance: port 4.904401419025817E-05
+	CrankArm.brep face 14 point 5 U: port 19.424313939276487
+	CrankArm.brep face 14 point 5 V: port -13607.774609009039
+	tape: its body ends after 32 calls past its divergence; the arguments' running check 91514BA9
+item	Motor-c.brep face 1
+	tape: diverges at step 89840, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 254094AA
+	Motor-c.brep face 1 point 0 IsDone: port 1
+	Motor-c.brep face 1 point 0 NbPoints: port 1
+	Motor-c.brep face 1 point 0 LowerDistance: port 0.0332750884272528
+	Motor-c.brep face 1 point 0 U: port 14.976831784361412
+	Motor-c.brep face 1 point 0 V: port -16.624226662356506
+	Motor-c.brep face 1 point 1 IsDone: port 1
+	Motor-c.brep face 1 point 1 NbPoints: port 1
+	Motor-c.brep face 1 point 1 LowerDistance: port 0
+	Motor-c.brep face 1 point 1 U: port -22.5502197511565
+	Motor-c.brep face 1 point 1 V: port -25.611063920338786
+	Motor-c.brep face 1 point 2 IsDone: port 1
+	Motor-c.brep face 1 point 2 NbPoints: port 1
+	Motor-c.brep face 1 point 2 LowerDistance: port 2.5346338972553895E-05
+	Motor-c.brep face 1 point 2 U: port 18.36583751002971
+	Motor-c.brep face 1 point 2 V: port -7.514417422261098
+	Motor-c.brep face 1 point 3 IsDone: port 1
+	Motor-c.brep face 1 point 3 NbPoints: port 1
+	Motor-c.brep face 1 point 3 LowerDistance: port 0
+	Motor-c.brep face 1 point 3 U: port 2.323941539505846
+	Motor-c.brep face 1 point 3 V: port -2.145488126808658
+	Motor-c.brep face 1 point 4 IsDone: port 1
+	Motor-c.brep face 1 point 4 NbPoints: port 1
+	Motor-c.brep face 1 point 4 LowerDistance: port 0.039841054468340076
+	Motor-c.brep face 1 point 4 U: port 1.6335809435875714
+	Motor-c.brep face 1 point 4 V: port -16.782832729357796
+	Motor-c.brep face 1 point 5 IsDone: port 1
+	Motor-c.brep face 1 point 5 NbPoints: port 1
+	Motor-c.brep face 1 point 5 LowerDistance: port 0.027478760842925
+	Motor-c.brep face 1 point 5 U: port -21.104831205410335
+	Motor-c.brep face 1 point 5 V: port -23.055922789080203
+	tape: its body ends after 48 calls past its divergence; the arguments' running check D43DF49C
+item	Motor-c.brep face 16
+	tape: diverges at step 90752, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 80E117F7
+	Motor-c.brep face 16 point 0 IsDone: port 1
+	Motor-c.brep face 16 point 0 NbPoints: port 1
+	Motor-c.brep face 16 point 0 LowerDistance: port 3.4317466237610006E-05
+	Motor-c.brep face 16 point 0 U: port 1.1630806934793654
+	Motor-c.brep face 16 point 0 V: port -19.18990976974512
+	Motor-c.brep face 16 point 1 IsDone: port 1
+	Motor-c.brep face 16 point 1 NbPoints: port 1
+	Motor-c.brep face 16 point 1 LowerDistance: port 0.018764167776687657
+	Motor-c.brep face 16 point 1 U: port -22.219987660832537
+	Motor-c.brep face 16 point 1 V: port -10.372512699321359
+	Motor-c.brep face 16 point 2 IsDone: port 1
+	Motor-c.brep face 16 point 2 NbPoints: port 1
+	Motor-c.brep face 16 point 2 LowerDistance: port 1.8895357783321742E-05
+	Motor-c.brep face 16 point 2 U: port -19.751784434921465
+	Motor-c.brep face 16 point 2 V: port -14.810454874106856
+	Motor-c.brep face 16 point 3 IsDone: port 1
+	Motor-c.brep face 16 point 3 NbPoints: port 1
+	Motor-c.brep face 16 point 3 LowerDistance: port 0.016362507485951028
+	Motor-c.brep face 16 point 3 U: port -26.624353197659794
+	Motor-c.brep face 16 point 3 V: port -25.042456516427972
+	Motor-c.brep face 16 point 4 IsDone: port 1
+	Motor-c.brep face 16 point 4 NbPoints: port 1
+	Motor-c.brep face 16 point 4 LowerDistance: port 0
+	Motor-c.brep face 16 point 4 U: port 4.134398648036168
+	Motor-c.brep face 16 point 4 V: port -17.996630401565955
+	Motor-c.brep face 16 point 5 IsDone: port 1
+	Motor-c.brep face 16 point 5 NbPoints: port 1
+	Motor-c.brep face 16 point 5 LowerDistance: port 0.03459230032031968
+	Motor-c.brep face 16 point 5 U: port -0.0054129427157825205
+	Motor-c.brep face 16 point 5 V: port -10.96101183097581
+	tape: its body ends after 48 calls past its divergence; the arguments' running check F9E5CA3D
+item	Motor-c.brep face 77
+	tape: diverges at step 94470, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 8336FA35
+	Motor-c.brep face 77 point 0 IsDone: port 1
+	Motor-c.brep face 77 point 0 NbPoints: port 1
+	Motor-c.brep face 77 point 0 LowerDistance: port 0
+	Motor-c.brep face 77 point 0 U: port 3.590972934192429
+	Motor-c.brep face 77 point 0 V: port -0.15569223254257558
+	Motor-c.brep face 77 point 1 IsDone: port 1
+	Motor-c.brep face 77 point 1 NbPoints: port 1
+	Motor-c.brep face 77 point 1 LowerDistance: port 1.0781884220989468E-05
+	Motor-c.brep face 77 point 1 U: port 2.9239089151120723
+	Motor-c.brep face 77 point 1 V: port -2.2852945818517028
+	Motor-c.brep face 77 point 2 IsDone: port 1
+	Motor-c.brep face 77 point 2 NbPoints: port 1
+	Motor-c.brep face 77 point 2 LowerDistance: port 3.357961717398439E-05
+	Motor-c.brep face 77 point 2 U: port 0.5389674721201985
+	Motor-c.brep face 77 point 2 V: port 0.3466837334363775
+	Motor-c.brep face 77 point 3 IsDone: port 1
+	Motor-c.brep face 77 point 3 NbPoints: port 1
+	Motor-c.brep face 77 point 3 LowerDistance: port 0
+	Motor-c.brep face 77 point 3 U: port 3.176525744224058
+	Motor-c.brep face 77 point 3 V: port 1.1952566185213565
+	Motor-c.brep face 77 point 4 IsDone: port 1
+	Motor-c.brep face 77 point 4 NbPoints: port 1
+	Motor-c.brep face 77 point 4 LowerDistance: port 0.03601829660405187
+	Motor-c.brep face 77 point 4 U: port 3.867944375387083
+	Motor-c.brep face 77 point 4 V: port 0.33155225274424827
+	Motor-c.brep face 77 point 5 IsDone: port 1
+	Motor-c.brep face 77 point 5 NbPoints: port 1
+	Motor-c.brep face 77 point 5 LowerDistance: port 0
+	Motor-c.brep face 77 point 5 U: port 1.5293339307030394
+	Motor-c.brep face 77 point 5 V: port -2.8618534386005257
+	tape: its body ends after 48 calls past its divergence; the arguments' running check FCE3A93E
+item	Motor-c.brep face 79
+	tape: diverges at step 94592, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 47D9A6C5
+	Motor-c.brep face 79 point 0 IsDone: port 1
+	Motor-c.brep face 79 point 0 NbPoints: port 1
+	Motor-c.brep face 79 point 0 LowerDistance: port 0.04369378518019573
+	Motor-c.brep face 79 point 0 U: port 0.442785866415484
+	Motor-c.brep face 79 point 0 V: port 5.122331980649537
+	Motor-c.brep face 79 point 1 IsDone: port 1
+	Motor-c.brep face 79 point 1 NbPoints: port 1
+	Motor-c.brep face 79 point 1 LowerDistance: port 0
+	Motor-c.brep face 79 point 1 U: port 0.5546326588628006
+	Motor-c.brep face 79 point 1 V: port 7.602624445502937
+	Motor-c.brep face 79 point 2 IsDone: port 1
+	Motor-c.brep face 79 point 2 NbPoints: port 1
+	Motor-c.brep face 79 point 2 LowerDistance: port 2.7127608181132246E-05
+	Motor-c.brep face 79 point 2 U: port 0.996176440466499
+	Motor-c.brep face 79 point 2 V: port 5.407518046340052
+	Motor-c.brep face 79 point 3 IsDone: port 1
+	Motor-c.brep face 79 point 3 NbPoints: port 1
+	Motor-c.brep face 79 point 3 LowerDistance: port 0.005100219629284197
+	Motor-c.brep face 79 point 3 U: port 0.5743901052625802
+	Motor-c.brep face 79 point 3 V: port 5.497693309955156
+	Motor-c.brep face 79 point 4 IsDone: port 1
+	Motor-c.brep face 79 point 4 NbPoints: port 1
+	Motor-c.brep face 79 point 4 LowerDistance: port 0.009623987814237012
+	Motor-c.brep face 79 point 4 U: port 0.4224137427622452
+	Motor-c.brep face 79 point 4 V: port 3.4137649504299112
+	Motor-c.brep face 79 point 5 IsDone: port 1
+	Motor-c.brep face 79 point 5 NbPoints: port 1
+	Motor-c.brep face 79 point 5 LowerDistance: port 0
+	Motor-c.brep face 79 point 5 U: port 0.23774878086415896
+	Motor-c.brep face 79 point 5 V: port 6.555138352119894
+	tape: its body ends after 48 calls past its divergence; the arguments' running check 4D94EB9F

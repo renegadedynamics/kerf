@@ -63,6 +63,12 @@ internal static partial class FailureDiagnostics
             return undecided.Diagnostic;
         }
 
+        if (exception is UnwatchedFitException unwatched)
+        {
+            // A fit kept past its tolerance where nothing could warn of it is refused with its own code (decision 5002)
+            return unwatched.Diagnostic;
+        }
+
         exception = Refusal.Unwrapped(exception);
         var own = PublicText(exception);
         var kind = Describe(exception);

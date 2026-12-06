@@ -56,6 +56,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         public readonly List<string> Differences = [];
         public readonly List<string> HistoryDifferences = [];
         public readonly List<string> Attributed = [];
+
+        // decision 32710's kept walls, each with every line of the histories that differs, checked exactly (decision 5006)
+        public readonly List<string> KeptWalls = [];
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -182,7 +185,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
                 Compare(aRun, aTally, aCase, aShape);
             }
         }
-        Report(aTally, "primitives and Boolean results");
+        Report(aTally, "primitives and Boolean results", s_keptWallsOfSolids);
     }
 
     [Fact]
@@ -206,7 +209,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
                 Compare(aRun, aTally, new Run($"{aName} offset shape inter {d:g4}", Kind.OffsetShape, d, 1.0e-5, Intersection), aShape);
             }
         }
-        Report(aTally, "faces and shells");
+        Report(aTally, "faces and shells", s_keptWallsOfSheets);
     }
 
     [Fact]
@@ -414,6 +417,10 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
             {
                 theTally.HistoriesSame++;
             }
+            else if (KeptWalls(aN.History, aP.History) is { } aNamed)
+            {
+                theTally.KeptWalls.Add($"{aWhat}: {aNamed}");
+            }
             else
             {
                 theTally.HistoryDifferences.Add($"{aWhat}: histories differ: {DeterminismHarness.FirstDifference(aN.History, aP.History)}");
@@ -426,10 +433,715 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         {
             theTally.HistoriesCanonical++;
         }
+        else if (KeptWalls(aNKeyed, aPKeyed) is { } aNamed)
+        {
+            theTally.KeptWalls.Add($"{aWhat}: canonically {aNamed}");
+        }
         else
         {
             theTally.HistoryDifferences.Add($"{aWhat}: histories differ canonically: {DeterminismHarness.FirstDifference(aNKeyed, aPKeyed)}");
         }
+    }
+
+    internal const string KeptWallsCause = "decision 32710 (816b95c18..8a924d7cc): the offset's history names the caller's faces it keeps as walls";
+
+    // Decision 32710's kept walls (KeptWalls), each listed by the hash of its whole text (KnownDifferences), the words beside
+    // it: every history line that differs, native's and the port's
+    private static readonly Dictionary<string, string> s_keptWallsOfSolids = new(StringComparer.Ordinal)
+    {
+        // box 10x20x30 hollow arc -1.497 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision
+        // 32710): line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' / '6:G[42r]M[18r]'; line 4: '7:G[40r]M[]' /
+        // '7:G[40r]M[16]'; line 5: '8:G[43r]M[]' / '8:G[43r]M[32]'; line 6: '9:G[38]M[]' / '9:G[38]M[25r]'; line 7:
+        // '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]'; line 9: '12:G[39r]M[]' /
+        // '12:G[39r]M[29r]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[]M[15]'; line 21:
+        // '26:G[]M[]' / '26:G[]M[17r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' / '29:G[]M[22r]';
+        // line 24: '30:G[]M[]' / '30:G[]M[24]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26: '33:G[51r]M[]' /
+        // '33:G[51r]M[30]'
+        ["F2F0F3394473EAEE"] = KeptWallsCause,
+        // box 10x20x30 hollow arc 1.497 [ThickSolid Arc inter=True thick=False]: canonically the kept walls named modified
+        // (decision 32710): line 2: '5:G[2E389B917218DC85464C6EBC71D455E9]M[]' /
+        // '5:G[2E389B917218DC85464C6EBC71D455E9]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3:
+        // '6:G[CAE44CD50269B923A59A785C43884838]M[]' /
+        // '6:G[CAE44CD50269B923A59A785C43884838]M[V00000000000000000000000000000000403E000000000000r]'; line 4:
+        // '7:G[48B792B42BCA66D329F88A2287158D75]M[]' /
+        // '7:G[48B792B42BCA66D329F88A2287158D75]M[V000000000000000000000000000000000000000000000000]'; line 5:
+        // '8:G[8ED17053D46ED662876603B342AFC00Br]M[]' /
+        // '8:G[8ED17053D46ED662876603B342AFC00Br]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
+        // '9:G[C3C6FB65DE8AA547A2DB4B6889ECBE3D]M[]' /
+        // '9:G[C3C6FB65DE8AA547A2DB4B6889ECBE3D]M[V00000000000000004034000000000000403E000000000000r]'; line 7:
+        // '10:G[EA1ADE6B43E4AE8DF8166254BD17A45C]M[]' /
+        // '10:G[EA1ADE6B43E4AE8DF8166254BD17A45C]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8:
+        // '11:G[E105DD47DC69EA0E57845925D008EBC3]M[]' /
+        // '11:G[E105DD47DC69EA0E57845925D008EBC3]M[V000000000000000040340000000000000000000000000000r]'; line 9:
+        // '12:G[940BE3596FD08B824D4626FD61892D92r]M[]' /
+        // '12:G[940BE3596FD08B824D4626FD61892D92r]M[302CE11D6805438A5233152E83B29143r]'; line 19:
+        // '23:G[5013999FCEC0CD5C224EBF149B5A1B3B]M[]' /
+        // '23:G[5013999FCEC0CD5C224EBF149B5A1B3B]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 20:
+        // '25:G[3C2813B6236907AA039497086DDA8D39r]M[]' /
+        // '25:G[3C2813B6236907AA039497086DDA8D39r]M[7890200753A4581940DA25A5B052DC4A]'; line 21:
+        // '26:G[7D443313D251E5BE6B38BEEB232135CC]M[]' /
+        // '26:G[7D443313D251E5BE6B38BEEB232135CC]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 22:
+        // '27:G[03AE304CDC9554A4CC86317EC375920Fr]M[]' /
+        // '27:G[03AE304CDC9554A4CC86317EC375920Fr]M[97384356F21F660261C6351C6E01F289]'; line 23:
+        // '29:G[7C7052743BF3854376EF7B836B3A2C14]M[]' /
+        // '29:G[7C7052743BF3854376EF7B836B3A2C14]M[98A54AF19F73F0F637701464AF937736r]'; line 24:
+        // '30:G[C433BBF49592FBCEEFB98E326A1F4B5Fr]M[]' /
+        // '30:G[C433BBF49592FBCEEFB98E326A1F4B5Fr]M[3A135F69344ED998A83DDD10C363F860]'; line 25:
+        // '31:G[224029B3C6E4EDDE6EFDB361253EF6E1]M[]' /
+        // '31:G[224029B3C6E4EDDE6EFDB361253EF6E1]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'; line 26:
+        // '33:G[3E6FF337E09CD6031F8D62807994B5A4r]M[]' /
+        // '33:G[3E6FF337E09CD6031F8D62807994B5A4r]M[934329F24B558E342C9FFDAC7D866E17]'
+        ["D9B274FFB9FCF166"] = KeptWallsCause,
+        // box 10x20x30 hollow inter -1.497 [ThickSolid Intersection inter=True thick=False]: the kept walls named modified
+        // (decision 32710): line 2: '5:G[41r]M[]' / '5:G[41r]M[19]'; line 3: '6:G[42]M[]' / '6:G[42]M[18r]'; line 4:
+        // '7:G[40r]M[]' / '7:G[40r]M[16]'; line 5: '8:G[43]M[]' / '8:G[43]M[32]'; line 6: '9:G[38r]M[]' / '9:G[38r]M[25r]';
+        // line 7: '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]'; line 9: '12:G[39r]M[]' /
+        // '12:G[39r]M[29r]'; line 19: '23:G[54]M[]' / '23:G[54]M[13r]'; line 20: '25:G[57r]M[]' / '25:G[57r]M[15]'; line 21:
+        // '26:G[56]M[]' / '26:G[56]M[17r]'; line 22: '27:G[58r]M[]' / '27:G[58r]M[20]'; line 23: '29:G[61r]M[]' /
+        // '29:G[61r]M[22r]'; line 24: '30:G[60]M[]' / '30:G[60]M[24]'; line 25: '31:G[62]M[]' / '31:G[62]M[27r]'; line 26:
+        // '33:G[64r]M[]' / '33:G[64r]M[30]'
+        ["2D9F88FED4F7FB88"] = KeptWallsCause,
+        // box 10x20x30 hollow inter 1.497 [ThickSolid Intersection inter=True thick=False]: the kept walls named modified
+        // (decision 32710): line 2: '5:G[36r]M[]' / '5:G[36r]M[19]'; line 3: '6:G[38]M[]' / '6:G[38]M[18r]'; line 4:
+        // '7:G[37r]M[]' / '7:G[37r]M[16]'; line 5: '8:G[43]M[]' / '8:G[43]M[32]'; line 6: '9:G[42r]M[]' / '9:G[42r]M[25r]';
+        // line 7: '10:G[41]M[]' / '10:G[41]M[26r]'; line 8: '11:G[40]M[]' / '11:G[40]M[23r]'; line 9: '12:G[39r]M[]' /
+        // '12:G[39r]M[29r]'; line 19: '23:G[54]M[]' / '23:G[54]M[13r]'; line 20: '25:G[57r]M[]' / '25:G[57r]M[15]'; line 21:
+        // '26:G[56]M[]' / '26:G[56]M[17r]'; line 22: '27:G[58r]M[]' / '27:G[58r]M[20]'; line 23: '29:G[61r]M[]' /
+        // '29:G[61r]M[22r]'; line 24: '30:G[60]M[]' / '30:G[60]M[24]'; line 25: '31:G[62]M[]' / '31:G[62]M[27r]'; line 26:
+        // '33:G[64r]M[]' / '33:G[64r]M[30]'
+        ["629708BAC31B6A25"] = KeptWallsCause,
+        // box 10x20x30 hollow2 arc -1.497 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision
+        // 32710): line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' / '6:G[47r]M[25r]'; line 4: '7:G[45r]M[]' /
+        // '7:G[45r]M[16]'; line 5: '8:G[56r]M[]' / '8:G[56r]M[29]'; line 6: '9:G[54]M[]' / '9:G[54]M[11r]'; line 7:
+        // '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]'; line 9: '12:G[55r]M[]' /
+        // '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40]M[]' / '16:G[40]M[23]'; line 13:
+        // '17:G[38]M[]' / '17:G[38]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15: '19:G[36r]M[]' /
+        // '19:G[36r]M[9]'; line 16: '20:G[34r]M[]' / '20:G[34r]M[8]'; line 17: '21:G[35r]M[]' / '21:G[35r]M[6]'; line 18:
+        // '22:G[37]M[]' / '22:G[37]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20: '25:G[]M[]' / '25:G[]M[19]';
+        // line 21: '26:G[]M[]' / '26:G[]M[24r]'; line 22: '27:G[60r]M[]' / '27:G[60r]M[3]'; line 23: '29:G[]M[]' /
+        // '29:G[]M[5r]'; line 24: '30:G[]M[]' / '30:G[]M[10]'; line 25: '31:G[63]M[]' / '31:G[63]M[13r]'; line 26:
+        // '33:G[57r]M[]' / '33:G[57r]M[27]'
+        ["746DB689A3E1B48D"] = KeptWallsCause,
+        // box 10x20x30 hollow2 arc 1.497 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision
+        // 32710): line 2: '5:G[39]M[]' / '5:G[39]M[26]'; line 3: '6:G[37]M[]' / '6:G[37]M[25r]'; line 4: '7:G[41]M[]' /
+        // '7:G[41]M[16]'; line 5: '8:G[34r]M[]' / '8:G[34r]M[29]'; line 6: '9:G[49]M[]' / '9:G[49]M[11r]'; line 7:
+        // '10:G[47]M[]' / '10:G[47]M[12r]'; line 8: '11:G[45]M[]' / '11:G[45]M[7r]'; line 9: '12:G[43r]M[]' /
+        // '12:G[43r]M[15r]'; line 11: '15:G[56r]M[]' / '15:G[56r]M[22r]'; line 12: '16:G[63r]M[]' / '16:G[63r]M[23]'; line 13:
+        // '17:G[64r]M[]' / '17:G[64r]M[18r]'; line 14: '18:G[60]M[]' / '18:G[60]M[30r]'; line 15: '19:G[72r]M[]' /
+        // '19:G[72r]M[9]'; line 16: '20:G[70r]M[]' / '20:G[70r]M[8]'; line 17: '21:G[68r]M[]' / '21:G[68r]M[6]'; line 18:
+        // '22:G[66]M[]' / '22:G[66]M[17]'; line 19: '23:G[50]M[]' / '23:G[50]M[20r]'; line 20: '25:G[73r]M[]' /
+        // '25:G[73r]M[19]'; line 21: '26:G[76]M[]' / '26:G[76]M[24r]'; line 22: '27:G[85r]M[]' / '27:G[85r]M[3]'; line 23:
+        // '29:G[88]M[]' / '29:G[88]M[5r]'; line 24: '30:G[82r]M[]' / '30:G[82r]M[10]'; line 25: '31:G[91]M[]' /
+        // '31:G[91]M[13r]'; line 26: '33:G[79r]M[]' / '33:G[79r]M[27]'
+        ["9762A404E234534C"] = KeptWallsCause,
+        // box 10x20x30 hollow2 inter -1.497 [ThickSolid Intersection inter=True thick=False]: the kept walls named modified
+        // (decision 32710): line 2: '5:G[48r]M[]' / '5:G[48r]M[26]'; line 3: '6:G[47]M[]' / '6:G[47]M[25r]'; line 4:
+        // '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[56]M[]' / '8:G[56]M[29]'; line 6: '9:G[54r]M[]' / '9:G[54r]M[11r]';
+        // line 7: '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]'; line 9: '12:G[55r]M[]' /
+        // '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40r]M[]' / '16:G[40r]M[23]'; line 13:
+        // '17:G[38r]M[]' / '17:G[38r]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15: '19:G[36r]M[]' /
+        // '19:G[36r]M[9]'; line 16: '20:G[34]M[]' / '20:G[34]M[8]'; line 17: '21:G[35]M[]' / '21:G[35]M[6]'; line 18:
+        // '22:G[37r]M[]' / '22:G[37r]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20: '25:G[44r]M[]' /
+        // '25:G[44r]M[19]'; line 21: '26:G[46]M[]' / '26:G[46]M[24r]'; line 22: '27:G[57r]M[]' / '27:G[57r]M[3]'; line 23:
+        // '29:G[59r]M[]' / '29:G[59r]M[5r]'; line 24: '30:G[60]M[]' / '30:G[60]M[10]'; line 25: '31:G[61]M[]' /
+        // '31:G[61]M[13r]'; line 26: '33:G[63r]M[]' / '33:G[63r]M[27]'
+        ["228B4EE89BC1F5D9"] = KeptWallsCause,
+        // box 10x20x30 hollow2 inter 1.497 [ThickSolid Intersection inter=True thick=False]: the kept walls named modified
+        // (decision 32710): line 2: '5:G[48r]M[]' / '5:G[48r]M[26]'; line 3: '6:G[47]M[]' / '6:G[47]M[25r]'; line 4:
+        // '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[56]M[]' / '8:G[56]M[29]'; line 6: '9:G[55r]M[]' / '9:G[55r]M[11r]';
+        // line 7: '10:G[54]M[]' / '10:G[54]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]'; line 9: '12:G[52r]M[]' /
+        // '12:G[52r]M[15r]'; line 11: '15:G[34r]M[]' / '15:G[34r]M[22r]'; line 12: '16:G[36r]M[]' / '16:G[36r]M[23]'; line 13:
+        // '17:G[35r]M[]' / '17:G[35r]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15: '19:G[40r]M[]' /
+        // '19:G[40r]M[9]'; line 16: '20:G[39]M[]' / '20:G[39]M[8]'; line 17: '21:G[38]M[]' / '21:G[38]M[6]'; line 18:
+        // '22:G[37r]M[]' / '22:G[37r]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20: '25:G[44r]M[]' /
+        // '25:G[44r]M[19]'; line 21: '26:G[46]M[]' / '26:G[46]M[24r]'; line 22: '27:G[57r]M[]' / '27:G[57r]M[3]'; line 23:
+        // '29:G[59r]M[]' / '29:G[59r]M[5r]'; line 24: '30:G[60]M[]' / '30:G[60]M[10]'; line 25: '31:G[61]M[]' /
+        // '31:G[61]M[13r]'; line 26: '33:G[63r]M[]' / '33:G[63r]M[27]'
+        ["0A1DEF50140C39A3"] = KeptWallsCause,
+        // box 10x20x30 thick arc no inter -1.497 [ThickSolid Arc inter=False thick=False]: the kept walls named modified
+        // (decision 32710): line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42]M[]' / '16:G[42]M[18]'; line 13:
+        // '17:G[40]M[]' / '17:G[40]M[16r]'; line 14: '18:G[43]M[]' / '18:G[43]M[32r]'; line 15: '19:G[38r]M[]' /
+        // '19:G[38r]M[25]'; line 16: '20:G[36r]M[]' / '20:G[36r]M[24]'; line 17: '21:G[37r]M[]' / '21:G[37r]M[23]'; line 18:
+        // '22:G[39]M[]' / '22:G[39]M[29]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[]M[15]';
+        // line 21: '26:G[]M[]' / '26:G[]M[19r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' /
+        // '29:G[]M[22r]'; line 24: '30:G[]M[]' / '30:G[]M[26]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26:
+        // '33:G[51r]M[]' / '33:G[51r]M[30]'
+        ["D8D5DE354A20B720"] = KeptWallsCause,
+        // box 10x20x30 thick arc no inter 1.497 [ThickSolid Arc inter=False thick=False]: canonically the kept walls named
+        // modified (decision 32710): line 11: '15:G[4A8D0E23864CB0C9A3B8C211A4D6197Dr]M[]' /
+        // '15:G[4A8D0E23864CB0C9A3B8C211A4D6197Dr]M[1726CFEB9B2C3114950CEB56B47BA2A5r]'; line 12:
+        // '16:G[3550154A9A86BBEA8FF4AF4231B92072r]M[]' /
+        // '16:G[3550154A9A86BBEA8FF4AF4231B92072r]M[V40240000000000000000000000000000403E000000000000]'; line 13:
+        // '17:G[A90F8C265887E822CCF1E0147A11CA87r]M[]' /
+        // '17:G[A90F8C265887E822CCF1E0147A11CA87r]M[V402400000000000000000000000000000000000000000000r]'; line 14:
+        // '18:G[986BFC1A388828C030274A6D36F9A1ED]M[]' /
+        // '18:G[986BFC1A388828C030274A6D36F9A1ED]M[4107A7E9EF9F606D927590F17CF4AC18r]'; line 15:
+        // '19:G[859F426B21FD1A0C607255CE47C3572Cr]M[]' /
+        // '19:G[859F426B21FD1A0C607255CE47C3572Cr]M[V40240000000000004034000000000000403E000000000000]'; line 16:
+        // '20:G[0E503B55E4237B523D2F006DC13FF7F2r]M[]' /
+        // '20:G[0E503B55E4237B523D2F006DC13FF7F2r]M[349AF957CC04806D4C014F6BE7CA56C1]'; line 17:
+        // '21:G[317A0EE70803CBC5D95074983CAFBB85r]M[]' /
+        // '21:G[317A0EE70803CBC5D95074983CAFBB85r]M[V402400000000000040340000000000000000000000000000]'; line 18:
+        // '22:G[ACF73BB87F9EE1558CA5C48EE8CCE5A6]M[]' /
+        // '22:G[ACF73BB87F9EE1558CA5C48EE8CCE5A6]M[6E37992896F96C1ACE99ACC5427AFD6C]'; line 19:
+        // '23:G[5013999FCEC0CD5C224EBF149B5A1B3B]M[]' /
+        // '23:G[5013999FCEC0CD5C224EBF149B5A1B3B]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 20:
+        // '25:G[3C2813B6236907AA039497086DDA8D39r]M[]' /
+        // '25:G[3C2813B6236907AA039497086DDA8D39r]M[7890200753A4581940DA25A5B052DC4A]'; line 21:
+        // '26:G[7D443313D251E5BE6B38BEEB232135CC]M[]' /
+        // '26:G[7D443313D251E5BE6B38BEEB232135CC]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 22:
+        // '27:G[03AE304CDC9554A4CC86317EC375920Fr]M[]' /
+        // '27:G[03AE304CDC9554A4CC86317EC375920Fr]M[97384356F21F660261C6351C6E01F289]'; line 23:
+        // '29:G[7C7052743BF3854376EF7B836B3A2C14]M[]' /
+        // '29:G[7C7052743BF3854376EF7B836B3A2C14]M[98A54AF19F73F0F637701464AF937736r]'; line 24:
+        // '30:G[C433BBF49592FBCEEFB98E326A1F4B5Fr]M[]' /
+        // '30:G[C433BBF49592FBCEEFB98E326A1F4B5Fr]M[3A135F69344ED998A83DDD10C363F860]'; line 25:
+        // '31:G[224029B3C6E4EDDE6EFDB361253EF6E1]M[]' /
+        // '31:G[224029B3C6E4EDDE6EFDB361253EF6E1]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'; line 26:
+        // '33:G[3E6FF337E09CD6031F8D62807994B5A4r]M[]' /
+        // '33:G[3E6FF337E09CD6031F8D62807994B5A4r]M[934329F24B558E342C9FFDAC7D866E17]'
+        ["99A1B142BF4BCD43"] = KeptWallsCause,
+        // box 10x20x30 thick inter no inter -1.497 [ThickSolid Intersection inter=False thick=False]: the kept walls named
+        // modified (decision 32710): line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42r]M[]' / '16:G[42r]M[18]';
+        // line 13: '17:G[40r]M[]' / '17:G[40r]M[16r]'; line 14: '18:G[43r]M[]' / '18:G[43r]M[32r]'; line 15: '19:G[38r]M[]' /
+        // '19:G[38r]M[25]'; line 16: '20:G[36r]M[]' / '20:G[36r]M[24]'; line 17: '21:G[37r]M[]' / '21:G[37r]M[23]'; line 18:
+        // '22:G[39r]M[]' / '22:G[39r]M[29]'; line 19: '23:G[54]M[]' / '23:G[54]M[13r]'; line 20: '25:G[56r]M[]' /
+        // '25:G[56r]M[15]'; line 21: '26:G[57]M[]' / '26:G[57]M[19r]'; line 22: '27:G[58r]M[]' / '27:G[58r]M[20]'; line 23:
+        // '29:G[60r]M[]' / '29:G[60r]M[22r]'; line 24: '30:G[61]M[]' / '30:G[61]M[26]'; line 25: '31:G[62]M[]' /
+        // '31:G[62]M[27r]'; line 26: '33:G[64r]M[]' / '33:G[64r]M[30]'
+        ["AC386A522A2472B7"] = KeptWallsCause,
+        // box 10x20x30 thick inter no inter 1.497 [ThickSolid Intersection inter=False thick=False]: the kept walls named
+        // modified (decision 32710): line 11: '15:G[36r]M[]' / '15:G[36r]M[17r]'; line 12: '16:G[38r]M[]' / '16:G[38r]M[18]';
+        // line 13: '17:G[37r]M[]' / '17:G[37r]M[16r]'; line 14: '18:G[43r]M[]' / '18:G[43r]M[32r]'; line 15: '19:G[42r]M[]' /
+        // '19:G[42r]M[25]'; line 16: '20:G[41r]M[]' / '20:G[41r]M[24]'; line 17: '21:G[40r]M[]' / '21:G[40r]M[23]'; line 18:
+        // '22:G[39r]M[]' / '22:G[39r]M[29]'; line 19: '23:G[54]M[]' / '23:G[54]M[13r]'; line 20: '25:G[56r]M[]' /
+        // '25:G[56r]M[15]'; line 21: '26:G[57]M[]' / '26:G[57]M[19r]'; line 22: '27:G[58r]M[]' / '27:G[58r]M[20]'; line 23:
+        // '29:G[60r]M[]' / '29:G[60r]M[22r]'; line 24: '30:G[61]M[]' / '30:G[61]M[26]'; line 25: '31:G[62]M[]' /
+        // '31:G[62]M[27r]'; line 26: '33:G[64r]M[]' / '33:G[64r]M[30]'
+        ["B0646A6B48CC7A63"] = KeptWallsCause,
+        // cube 10 hollow arc -0.6928 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision 32710):
+        // line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' / '6:G[42r]M[18r]'; line 4: '7:G[40r]M[]' /
+        // '7:G[40r]M[16]'; line 5: '8:G[43r]M[]' / '8:G[43r]M[32]'; line 6: '9:G[38]M[]' / '9:G[38]M[25r]'; line 7:
+        // '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]'; line 9: '12:G[39r]M[]' /
+        // '12:G[39r]M[29r]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[]M[15]'; line 21:
+        // '26:G[]M[]' / '26:G[]M[17r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' / '29:G[]M[22r]';
+        // line 24: '30:G[]M[]' / '30:G[]M[24]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26: '33:G[51r]M[]' /
+        // '33:G[51r]M[30]'
+        ["0F076101A96EBF91"] = KeptWallsCause,
+        // cube 10 hollow arc 0.6928 [ThickSolid Arc inter=True thick=False]: canonically the kept walls named modified
+        // (decision 32710): line 2: '5:G[7F80E5F29A896AD7D7FBA308B60E9F59]M[]' /
+        // '5:G[7F80E5F29A896AD7D7FBA308B60E9F59]M[2DDF096D08B978BD45DD714E336B7604]'; line 3:
+        // '6:G[3EB18432D4E2FB1B949F81BCB359B64A]M[]' /
+        // '6:G[3EB18432D4E2FB1B949F81BCB359B64A]M[V000000000000000000000000000000004024000000000000r]'; line 4:
+        // '7:G[35502B5696D303CD02272534C1A4F69B]M[]' /
+        // '7:G[35502B5696D303CD02272534C1A4F69B]M[V000000000000000000000000000000000000000000000000]'; line 5:
+        // '8:G[43A5142095AE2BD7E8AEA0047C81F3AFr]M[]' /
+        // '8:G[43A5142095AE2BD7E8AEA0047C81F3AFr]M[DFED15C7C1442E26688E1C3D78A67AD6]'; line 6:
+        // '9:G[9EF267C4AC85AED3CFC9A9886A495D49]M[]' /
+        // '9:G[9EF267C4AC85AED3CFC9A9886A495D49]M[V000000000000000040240000000000004024000000000000r]'; line 7:
+        // '10:G[CDE3CA11D2334FC47F4104E569636E90]M[]' /
+        // '10:G[CDE3CA11D2334FC47F4104E569636E90]M[9549826923BFF8B2650F8432205F8794r]'; line 8:
+        // '11:G[C7BCBBD1C575FC4054630C6F5B4734B9]M[]' /
+        // '11:G[C7BCBBD1C575FC4054630C6F5B4734B9]M[V000000000000000040240000000000000000000000000000r]'; line 9:
+        // '12:G[E330505377E9CF78B655F4121F3D3DD3r]M[]' /
+        // '12:G[E330505377E9CF78B655F4121F3D3DD3r]M[E63E666D014CF8D3254D1B262FAFD0F0r]'; line 19:
+        // '23:G[519E2EC0E931E6ABD175BA06A8AF8CB5]M[]' /
+        // '23:G[519E2EC0E931E6ABD175BA06A8AF8CB5]M[E7CF25F01EA52E440BE10514090ECD7Fr]'; line 20:
+        // '25:G[FAEAB5F38F63FBF9247E98FA05C48056r]M[]' /
+        // '25:G[FAEAB5F38F63FBF9247E98FA05C48056r]M[7890200753A4581940DA25A5B052DC4A]'; line 21:
+        // '26:G[A6F4C34A8FB2DE0FF4117E96C9363A28]M[]' /
+        // '26:G[A6F4C34A8FB2DE0FF4117E96C9363A28]M[B056AC00175239EEB6D2D3E916DEE852r]'; line 22:
+        // '27:G[30CCFC7AC6443E9790C14D0155250EBEr]M[]' /
+        // '27:G[30CCFC7AC6443E9790C14D0155250EBEr]M[BD9D89D14A374A907C6F71DC9F36CEFC]'; line 23:
+        // '29:G[D0D46FCBD15744DECD3131CB7F333B0D]M[]' /
+        // '29:G[D0D46FCBD15744DECD3131CB7F333B0D]M[D2D4A59AE7E5797F7255FE910E06F68Fr]'; line 24:
+        // '30:G[595351225B6095CF7377A98EC45FAA8Dr]M[]' /
+        // '30:G[595351225B6095CF7377A98EC45FAA8Dr]M[65A6D2EA3DFA9FA36AE9E3C97430DB40]'; line 25:
+        // '31:G[B4078C5ED23A8384542E19F12CA2AF2D]M[]' /
+        // '31:G[B4078C5ED23A8384542E19F12CA2AF2D]M[B38A1123BB252A9D455758FD83EC88F7r]'; line 26:
+        // '33:G[FB2587C3C15363CAC394E6BC4D8B3835r]M[]' /
+        // '33:G[FB2587C3C15363CAC394E6BC4D8B3835r]M[D3EE35547F64C4C33AD7AD2645D1152F]'
+        ["C46F143EDAD2B29F"] = KeptWallsCause,
+        // cube 10 hollow inter -0.6928 [ThickSolid Intersection inter=True thick=False]: the kept walls named modified
+        // (decision 32710): line 2: '5:G[41r]M[]' / '5:G[41r]M[19]'; line 3: '6:G[42]M[]' / '6:G[42]M[18r]'; line 4:
+        // '7:G[40r]M[]' / '7:G[40r]M[16]'; line 5: '8:G[43]M[]' / '8:G[43]M[32]'; line 6: '9:G[38r]M[]' / '9:G[38r]M[25r]';
+        // line 7: '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]'; line 9: '12:G[39r]M[]' /
+        // '12:G[39r]M[29r]'; line 19: '23:G[54]M[]' / '23:G[54]M[13r]'; line 20: '25:G[57r]M[]' / '25:G[57r]M[15]'; line 21:
+        // '26:G[56]M[]' / '26:G[56]M[17r]'; line 22: '27:G[58r]M[]' / '27:G[58r]M[20]'; line 23: '29:G[61r]M[]' /
+        // '29:G[61r]M[22r]'; line 24: '30:G[60]M[]' / '30:G[60]M[24]'; line 25: '31:G[62]M[]' / '31:G[62]M[27r]'; line 26:
+        // '33:G[64r]M[]' / '33:G[64r]M[30]'
+        ["6E9AA13A1EB2E163"] = KeptWallsCause,
+        // cube 10 hollow inter 0.6928 [ThickSolid Intersection inter=True thick=False]: the kept walls named modified
+        // (decision 32710): line 2: '5:G[36r]M[]' / '5:G[36r]M[19]'; line 3: '6:G[38]M[]' / '6:G[38]M[18r]'; line 4:
+        // '7:G[37r]M[]' / '7:G[37r]M[16]'; line 5: '8:G[43]M[]' / '8:G[43]M[32]'; line 6: '9:G[42r]M[]' / '9:G[42r]M[25r]';
+        // line 7: '10:G[41]M[]' / '10:G[41]M[26r]'; line 8: '11:G[40]M[]' / '11:G[40]M[23r]'; line 9: '12:G[39r]M[]' /
+        // '12:G[39r]M[29r]'; line 19: '23:G[54]M[]' / '23:G[54]M[13r]'; line 20: '25:G[57r]M[]' / '25:G[57r]M[15]'; line 21:
+        // '26:G[56]M[]' / '26:G[56]M[17r]'; line 22: '27:G[58r]M[]' / '27:G[58r]M[20]'; line 23: '29:G[61r]M[]' /
+        // '29:G[61r]M[22r]'; line 24: '30:G[60]M[]' / '30:G[60]M[24]'; line 25: '31:G[62]M[]' / '31:G[62]M[27r]'; line 26:
+        // '33:G[64r]M[]' / '33:G[64r]M[30]'
+        ["F4F6C3EBE48C46F1"] = KeptWallsCause,
+        // cube 10 hollow2 arc -0.6928 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision 32710):
+        // line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' / '6:G[47r]M[25r]'; line 4: '7:G[45r]M[]' /
+        // '7:G[45r]M[16]'; line 5: '8:G[56r]M[]' / '8:G[56r]M[29]'; line 6: '9:G[54]M[]' / '9:G[54]M[11r]'; line 7:
+        // '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]'; line 9: '12:G[55r]M[]' /
+        // '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40]M[]' / '16:G[40]M[23]'; line 13:
+        // '17:G[38]M[]' / '17:G[38]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15: '19:G[36r]M[]' /
+        // '19:G[36r]M[9]'; line 16: '20:G[34r]M[]' / '20:G[34r]M[8]'; line 17: '21:G[35r]M[]' / '21:G[35r]M[6]'; line 18:
+        // '22:G[37]M[]' / '22:G[37]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20: '25:G[]M[]' / '25:G[]M[19]';
+        // line 21: '26:G[]M[]' / '26:G[]M[24r]'; line 22: '27:G[60r]M[]' / '27:G[60r]M[3]'; line 23: '29:G[]M[]' /
+        // '29:G[]M[5r]'; line 24: '30:G[]M[]' / '30:G[]M[10]'; line 25: '31:G[63]M[]' / '31:G[63]M[13r]'; line 26:
+        // '33:G[57r]M[]' / '33:G[57r]M[27]'
+        ["5B85D5F04682918A"] = KeptWallsCause,
+        // cube 10 hollow2 arc 0.6928 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision 32710):
+        // line 2: '5:G[39]M[]' / '5:G[39]M[26]'; line 3: '6:G[37]M[]' / '6:G[37]M[25r]'; line 4: '7:G[41]M[]' /
+        // '7:G[41]M[16]'; line 5: '8:G[34r]M[]' / '8:G[34r]M[29]'; line 6: '9:G[49]M[]' / '9:G[49]M[11r]'; line 7:
+        // '10:G[47]M[]' / '10:G[47]M[12r]'; line 8: '11:G[45]M[]' / '11:G[45]M[7r]'; line 9: '12:G[43r]M[]' /
+        // '12:G[43r]M[15r]'; line 11: '15:G[56r]M[]' / '15:G[56r]M[22r]'; line 12: '16:G[63r]M[]' / '16:G[63r]M[23]'; line 13:
+        // '17:G[64r]M[]' / '17:G[64r]M[18r]'; line 14: '18:G[60]M[]' / '18:G[60]M[30r]'; line 15: '19:G[72r]M[]' /
+        // '19:G[72r]M[9]'; line 16: '20:G[70r]M[]' / '20:G[70r]M[8]'; line 17: '21:G[68r]M[]' / '21:G[68r]M[6]'; line 18:
+        // '22:G[66]M[]' / '22:G[66]M[17]'; line 19: '23:G[50]M[]' / '23:G[50]M[20r]'; line 20: '25:G[73r]M[]' /
+        // '25:G[73r]M[19]'; line 21: '26:G[76]M[]' / '26:G[76]M[24r]'; line 22: '27:G[85r]M[]' / '27:G[85r]M[3]'; line 23:
+        // '29:G[88]M[]' / '29:G[88]M[5r]'; line 24: '30:G[82r]M[]' / '30:G[82r]M[10]'; line 25: '31:G[91]M[]' /
+        // '31:G[91]M[13r]'; line 26: '33:G[79r]M[]' / '33:G[79r]M[27]'
+        ["FB2F4D90F817EC53"] = KeptWallsCause,
+        // cube 10 hollow2 inter -0.6928 [ThickSolid Intersection inter=True thick=False]: the kept walls named modified
+        // (decision 32710): line 2: '5:G[48r]M[]' / '5:G[48r]M[26]'; line 3: '6:G[47]M[]' / '6:G[47]M[25r]'; line 4:
+        // '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[56]M[]' / '8:G[56]M[29]'; line 6: '9:G[54r]M[]' / '9:G[54r]M[11r]';
+        // line 7: '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]'; line 9: '12:G[55r]M[]' /
+        // '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40r]M[]' / '16:G[40r]M[23]'; line 13:
+        // '17:G[38r]M[]' / '17:G[38r]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15: '19:G[36r]M[]' /
+        // '19:G[36r]M[9]'; line 16: '20:G[34]M[]' / '20:G[34]M[8]'; line 17: '21:G[35]M[]' / '21:G[35]M[6]'; line 18:
+        // '22:G[37r]M[]' / '22:G[37r]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20: '25:G[44r]M[]' /
+        // '25:G[44r]M[19]'; line 21: '26:G[46]M[]' / '26:G[46]M[24r]'; line 22: '27:G[57r]M[]' / '27:G[57r]M[3]'; line 23:
+        // '29:G[59r]M[]' / '29:G[59r]M[5r]'; line 24: '30:G[60]M[]' / '30:G[60]M[10]'; line 25: '31:G[61]M[]' /
+        // '31:G[61]M[13r]'; line 26: '33:G[63r]M[]' / '33:G[63r]M[27]'
+        ["CC34E1FEC7A0CB4C"] = KeptWallsCause,
+        // cube 10 hollow2 inter 0.6928 [ThickSolid Intersection inter=True thick=False]: the kept walls named modified
+        // (decision 32710): line 2: '5:G[48r]M[]' / '5:G[48r]M[26]'; line 3: '6:G[47]M[]' / '6:G[47]M[25r]'; line 4:
+        // '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[56]M[]' / '8:G[56]M[29]'; line 6: '9:G[55r]M[]' / '9:G[55r]M[11r]';
+        // line 7: '10:G[54]M[]' / '10:G[54]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]'; line 9: '12:G[52r]M[]' /
+        // '12:G[52r]M[15r]'; line 11: '15:G[34r]M[]' / '15:G[34r]M[22r]'; line 12: '16:G[36r]M[]' / '16:G[36r]M[23]'; line 13:
+        // '17:G[35r]M[]' / '17:G[35r]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15: '19:G[40r]M[]' /
+        // '19:G[40r]M[9]'; line 16: '20:G[39]M[]' / '20:G[39]M[8]'; line 17: '21:G[38]M[]' / '21:G[38]M[6]'; line 18:
+        // '22:G[37r]M[]' / '22:G[37r]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20: '25:G[44r]M[]' /
+        // '25:G[44r]M[19]'; line 21: '26:G[46]M[]' / '26:G[46]M[24r]'; line 22: '27:G[57r]M[]' / '27:G[57r]M[3]'; line 23:
+        // '29:G[59r]M[]' / '29:G[59r]M[5r]'; line 24: '30:G[60]M[]' / '30:G[60]M[10]'; line 25: '31:G[61]M[]' /
+        // '31:G[61]M[13r]'; line 26: '33:G[63r]M[]' / '33:G[63r]M[27]'
+        ["37BCDCB9C9226D36"] = KeptWallsCause,
+        // cube 10 thick arc no inter -0.6928 [ThickSolid Arc inter=False thick=False]: the kept walls named modified (decision
+        // 32710): line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42]M[]' / '16:G[42]M[18]'; line 13:
+        // '17:G[40]M[]' / '17:G[40]M[16r]'; line 14: '18:G[43]M[]' / '18:G[43]M[32r]'; line 15: '19:G[38r]M[]' /
+        // '19:G[38r]M[25]'; line 16: '20:G[36r]M[]' / '20:G[36r]M[24]'; line 17: '21:G[37r]M[]' / '21:G[37r]M[23]'; line 18:
+        // '22:G[39]M[]' / '22:G[39]M[29]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[]M[15]';
+        // line 21: '26:G[]M[]' / '26:G[]M[19r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' /
+        // '29:G[]M[22r]'; line 24: '30:G[]M[]' / '30:G[]M[26]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26:
+        // '33:G[51r]M[]' / '33:G[51r]M[30]'
+        ["941615E87AC99152"] = KeptWallsCause,
+        // cube 10 thick arc no inter 0.6928 [ThickSolid Arc inter=False thick=False]: canonically the kept walls named
+        // modified (decision 32710): line 11: '15:G[5818C52AE0E56C6C23BC2DB27216AA16r]M[]' /
+        // '15:G[5818C52AE0E56C6C23BC2DB27216AA16r]M[15CFC2809BE4895DD41C264A34192312r]'; line 12:
+        // '16:G[F60F74B349837CE53F8989BB66C9CFB3r]M[]' /
+        // '16:G[F60F74B349837CE53F8989BB66C9CFB3r]M[V402400000000000000000000000000004024000000000000]'; line 13:
+        // '17:G[A8203BDABADB7585AFE6CCC6F875DCC8r]M[]' /
+        // '17:G[A8203BDABADB7585AFE6CCC6F875DCC8r]M[V402400000000000000000000000000000000000000000000r]'; line 14:
+        // '18:G[FF6E8A4C551EF98D58BF08B6F743DAB0]M[]' /
+        // '18:G[FF6E8A4C551EF98D58BF08B6F743DAB0]M[A3A778D00DD9E505A6D572360F50A072r]'; line 15:
+        // '19:G[A6B1441FA16B9F2338605A8C52AA8740r]M[]' /
+        // '19:G[A6B1441FA16B9F2338605A8C52AA8740r]M[V402400000000000040240000000000004024000000000000]'; line 16:
+        // '20:G[94ECD39E3959E69A5E0F60C6C8D7214Br]M[]' /
+        // '20:G[94ECD39E3959E69A5E0F60C6C8D7214Br]M[0A0EFDAD7C58E74DBD745B5D0B2CFF08]'; line 17:
+        // '21:G[76310294004B99B257B0213E0BEBED23r]M[]' /
+        // '21:G[76310294004B99B257B0213E0BEBED23r]M[V402400000000000040240000000000000000000000000000]'; line 18:
+        // '22:G[CB7739AE710D19129CDFD9D4E7F1E53E]M[]' /
+        // '22:G[CB7739AE710D19129CDFD9D4E7F1E53E]M[20FA10E68C50C54F0AB3BE830E8E17A9]'; line 19:
+        // '23:G[519E2EC0E931E6ABD175BA06A8AF8CB5]M[]' /
+        // '23:G[519E2EC0E931E6ABD175BA06A8AF8CB5]M[E7CF25F01EA52E440BE10514090ECD7Fr]'; line 20:
+        // '25:G[FAEAB5F38F63FBF9247E98FA05C48056r]M[]' /
+        // '25:G[FAEAB5F38F63FBF9247E98FA05C48056r]M[7890200753A4581940DA25A5B052DC4A]'; line 21:
+        // '26:G[A6F4C34A8FB2DE0FF4117E96C9363A28]M[]' /
+        // '26:G[A6F4C34A8FB2DE0FF4117E96C9363A28]M[B056AC00175239EEB6D2D3E916DEE852r]'; line 22:
+        // '27:G[30CCFC7AC6443E9790C14D0155250EBEr]M[]' /
+        // '27:G[30CCFC7AC6443E9790C14D0155250EBEr]M[BD9D89D14A374A907C6F71DC9F36CEFC]'; line 23:
+        // '29:G[D0D46FCBD15744DECD3131CB7F333B0D]M[]' /
+        // '29:G[D0D46FCBD15744DECD3131CB7F333B0D]M[D2D4A59AE7E5797F7255FE910E06F68Fr]'; line 24:
+        // '30:G[595351225B6095CF7377A98EC45FAA8Dr]M[]' /
+        // '30:G[595351225B6095CF7377A98EC45FAA8Dr]M[65A6D2EA3DFA9FA36AE9E3C97430DB40]'; line 25:
+        // '31:G[B4078C5ED23A8384542E19F12CA2AF2D]M[]' /
+        // '31:G[B4078C5ED23A8384542E19F12CA2AF2D]M[B38A1123BB252A9D455758FD83EC88F7r]'; line 26:
+        // '33:G[FB2587C3C15363CAC394E6BC4D8B3835r]M[]' /
+        // '33:G[FB2587C3C15363CAC394E6BC4D8B3835r]M[D3EE35547F64C4C33AD7AD2645D1152F]'
+        ["805130C1EE88E086"] = KeptWallsCause,
+        // cube 10 thick inter no inter -0.6928 [ThickSolid Intersection inter=False thick=False]: the kept walls named
+        // modified (decision 32710): line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42r]M[]' / '16:G[42r]M[18]';
+        // line 13: '17:G[40r]M[]' / '17:G[40r]M[16r]'; line 14: '18:G[43r]M[]' / '18:G[43r]M[32r]'; line 15: '19:G[38r]M[]' /
+        // '19:G[38r]M[25]'; line 16: '20:G[36r]M[]' / '20:G[36r]M[24]'; line 17: '21:G[37r]M[]' / '21:G[37r]M[23]'; line 18:
+        // '22:G[39r]M[]' / '22:G[39r]M[29]'; line 19: '23:G[54]M[]' / '23:G[54]M[13r]'; line 20: '25:G[56r]M[]' /
+        // '25:G[56r]M[15]'; line 21: '26:G[57]M[]' / '26:G[57]M[19r]'; line 22: '27:G[58r]M[]' / '27:G[58r]M[20]'; line 23:
+        // '29:G[60r]M[]' / '29:G[60r]M[22r]'; line 24: '30:G[61]M[]' / '30:G[61]M[26]'; line 25: '31:G[62]M[]' /
+        // '31:G[62]M[27r]'; line 26: '33:G[64r]M[]' / '33:G[64r]M[30]'
+        ["C4870E90EA12E6FC"] = KeptWallsCause,
+        // cube 10 thick inter no inter 0.6928 [ThickSolid Intersection inter=False thick=False]: the kept walls named modified
+        // (decision 32710): line 11: '15:G[36r]M[]' / '15:G[36r]M[17r]'; line 12: '16:G[38r]M[]' / '16:G[38r]M[18]'; line 13:
+        // '17:G[37r]M[]' / '17:G[37r]M[16r]'; line 14: '18:G[43r]M[]' / '18:G[43r]M[32r]'; line 15: '19:G[42r]M[]' /
+        // '19:G[42r]M[25]'; line 16: '20:G[41r]M[]' / '20:G[41r]M[24]'; line 17: '21:G[40r]M[]' / '21:G[40r]M[23]'; line 18:
+        // '22:G[39r]M[]' / '22:G[39r]M[29]'; line 19: '23:G[54]M[]' / '23:G[54]M[13r]'; line 20: '25:G[56r]M[]' /
+        // '25:G[56r]M[15]'; line 21: '26:G[57]M[]' / '26:G[57]M[19r]'; line 22: '27:G[58r]M[]' / '27:G[58r]M[20]'; line 23:
+        // '29:G[60r]M[]' / '29:G[60r]M[22r]'; line 24: '30:G[61]M[]' / '30:G[61]M[26]'; line 25: '31:G[62]M[]' /
+        // '31:G[62]M[27r]'; line 26: '33:G[64r]M[]' / '33:G[64r]M[30]'
+        ["E4562D1334309C77"] = KeptWallsCause,
+    };
+
+    private static readonly Dictionary<string, string> s_keptWallsOfSheets = new(StringComparer.Ordinal)
+    {
+        // B-spline face thicken -1.213 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // '4:G[16]M[]' / '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6:
+        // '7:G[23]M[]' / '7:G[23]M[9r]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line
+        // 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["E9D0013CE8769AF8"] = KeptWallsCause,
+        // B-spline face thicken 1.213 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' /
+        // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
+        // '7:G[23]M[9r]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["623874C1507526D3"] = KeptWallsCause,
+        // B-spline face thicken arc -1.213 [MakeOffset Arc inter=False thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' /
+        // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
+        // '7:G[23]M[9r]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["BE42377D779523B9"] = KeptWallsCause,
+        // B-spline face thicken arc 1.213 [MakeOffset Arc inter=False thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' /
+        // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
+        // '7:G[23]M[9r]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["47A9A89DCFDFD211"] = KeptWallsCause,
+        // cylindrical face thicken -0.7419 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[15]M[]' / '1:G[15]M[3]'; line 2: '3:G[13r]M[]' / '3:G[13r]M[5r]'; line 3:
+        // '4:G[14]M[]' / '4:G[14]M[6r]'; line 4: '5:G[17]M[]' / '5:G[17]M[7]'; line 5: '6:G[18]M[]' / '6:G[18]M[8]'; line 6:
+        // '7:G[19]M[]' / '7:G[19]M[9]'
+        ["87F3C05C5C700723"] = KeptWallsCause,
+        // cylindrical face thicken 0.7419 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[3]M[]' / '1:G[3]M[15]'; line 2: '3:G[5r]M[]' / '3:G[5r]M[13r]'; line 3: '4:G[6]M[]' /
+        // '4:G[6]M[14r]'; line 4: '5:G[7]M[]' / '5:G[7]M[17]'; line 5: '6:G[8]M[]' / '6:G[8]M[18]'; line 6: '7:G[9]M[]' /
+        // '7:G[9]M[19]'
+        ["AF44AB28C16A10FA"] = KeptWallsCause,
+        // cylindrical face thicken arc -0.7419 [MakeOffset Arc inter=False thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[15]M[]' / '1:G[15]M[3]'; line 2: '3:G[13r]M[]' / '3:G[13r]M[5r]'; line 3:
+        // '4:G[14]M[]' / '4:G[14]M[6r]'; line 4: '5:G[17]M[]' / '5:G[17]M[7]'; line 5: '6:G[18]M[]' / '6:G[18]M[8]'; line 6:
+        // '7:G[19]M[]' / '7:G[19]M[9]'
+        ["F1912CF036C60B16"] = KeptWallsCause,
+        // cylindrical face thicken arc 0.7419 [MakeOffset Arc inter=False thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[3]M[]' / '1:G[3]M[15]'; line 2: '3:G[5r]M[]' / '3:G[5r]M[13r]'; line 3: '4:G[6]M[]' /
+        // '4:G[6]M[14r]'; line 4: '5:G[7]M[]' / '5:G[7]M[17]'; line 5: '6:G[8]M[]' / '6:G[8]M[18]'; line 6: '7:G[9]M[]' /
+        // '7:G[9]M[19]'
+        ["7C5BCBBC8A3E26B2"] = KeptWallsCause,
+        // open shell of 3 thicken -1.497 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '2:G[32r]M[]' / '2:G[32r]M[3r]'; line 2: '4:G[34r]M[]' / '4:G[34r]M[5]'; line 3:
+        // '5:G[30]M[]' / '5:G[30]M[6r]'; line 4: '6:G[35]M[]' / '6:G[35]M[7]'; line 5: '7:G[29]M[]' / '7:G[29]M[8]'; line 6:
+        // '8:G[28]M[]' / '8:G[28]M[9r]'; line 7: '9:G[36r]M[]' / '9:G[36r]M[10r]'; line 8: '10:G[37r]M[]' / '10:G[37r]M[11r]';
+        // line 9: '11:G[38r]M[]' / '11:G[38r]M[12r]'; line 10: '12:G[39r]M[]' / '12:G[39r]M[13r]'; line 11: '14:G[41r]M[]' /
+        // '14:G[41r]M[15]'; line 12: '15:G[42]M[]' / '15:G[42]M[16r]'; line 13: '16:G[43]M[]' / '16:G[43]M[17]'; line 14:
+        // '17:G[44]M[]' / '17:G[44]M[18r]'; line 15: '18:G[45r]M[]' / '18:G[45r]M[19r]'; line 16: '19:G[46r]M[]' /
+        // '19:G[46r]M[20r]'; line 17: '21:G[48]M[]' / '21:G[48]M[22]'; line 18: '22:G[49]M[]' / '22:G[49]M[23r]'; line 19:
+        // '23:G[50r]M[]' / '23:G[50r]M[24r]'
+        ["541F28384980B6BD"] = KeptWallsCause,
+        // open shell of 3 thicken 1.497 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '2:G[32r]M[]' / '2:G[32r]M[3r]'; line 2: '4:G[34r]M[]' / '4:G[34r]M[5]'; line 3:
+        // '5:G[30]M[]' / '5:G[30]M[6r]'; line 4: '6:G[35]M[]' / '6:G[35]M[7]'; line 5: '7:G[29]M[]' / '7:G[29]M[8]'; line 6:
+        // '8:G[28]M[]' / '8:G[28]M[9r]'; line 7: '9:G[36r]M[]' / '9:G[36r]M[10r]'; line 8: '10:G[37r]M[]' / '10:G[37r]M[11r]';
+        // line 9: '11:G[38r]M[]' / '11:G[38r]M[12r]'; line 10: '12:G[39r]M[]' / '12:G[39r]M[13r]'; line 11: '14:G[41r]M[]' /
+        // '14:G[41r]M[15]'; line 12: '15:G[42]M[]' / '15:G[42]M[16r]'; line 13: '16:G[43]M[]' / '16:G[43]M[17]'; line 14:
+        // '17:G[44]M[]' / '17:G[44]M[18r]'; line 15: '18:G[45r]M[]' / '18:G[45r]M[19r]'; line 16: '19:G[46r]M[]' /
+        // '19:G[46r]M[20r]'; line 17: '21:G[48]M[]' / '21:G[48]M[22]'; line 18: '22:G[49]M[]' / '22:G[49]M[23r]'; line 19:
+        // '23:G[50r]M[]' / '23:G[50r]M[24r]'
+        ["6895A653F265A699"] = KeptWallsCause,
+        // open shell of 3 thicken arc -1.497 [MakeOffset Arc inter=False thick=True]: canonically the kept walls named
+        // modified (decision 32710): line 1: '2:G[F51CFC7198FB107D7926EEC2608EFC44r]M[]' /
+        // '2:G[F51CFC7198FB107D7926EEC2608EFC44r]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2: '4:G[]M[]' /
+        // '4:G[]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3: '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[]' /
+        // '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[V00000000000000000000000000000000403E000000000000r]'; line
+        // 4: '6:G[]M[]' / '6:G[]M[V000000000000000000000000000000000000000000000000]'; line 5:
+        // '7:G[755AC9A789E95C371CA7C6EB9ED9C178r]M[]' /
+        // '7:G[755AC9A789E95C371CA7C6EB9ED9C178r]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
+        // '8:G[V3FF7F254DE2B5E5A4034000000000000403E000000000000r]M[]' /
+        // '8:G[V3FF7F254DE2B5E5A4034000000000000403E000000000000r]M[V00000000000000004034000000000000403E000000000000r]'; line
+        // 7: '9:G[04D0713074A546745084B715C7F68B8B]M[]' /
+        // '9:G[04D0713074A546745084B715C7F68B8B]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8:
+        // '10:G[V3FF7F254DE2B5E5A40340000000000003FF7F254DE2B5E5Ar]M[]' /
+        // '10:G[V3FF7F254DE2B5E5A40340000000000003FF7F254DE2B5E5Ar]M[V000000000000000040340000000000000000000000000000r]';
+        // line 9: '11:G[]M[]' / '11:G[]M[302CE11D6805438A5233152E83B29143r]'; line 10:
+        // '12:G[E74D8BC118221E9ECC580A5E55CF8534r]M[]' /
+        // '12:G[E74D8BC118221E9ECC580A5E55CF8534r]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 11: '14:G[]M[]' /
+        // '14:G[]M[7890200753A4581940DA25A5B052DC4A]'; line 12: '15:G[V40240000000000003FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]' /
+        // '15:G[V40240000000000003FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[V402400000000000000000000000000000000000000000000r]'; line
+        // 13: '16:G[2D22BB625E47137D871DDA8B120616EFr]M[]' /
+        // '16:G[2D22BB625E47137D871DDA8B120616EFr]M[1726CFEB9B2C3114950CEB56B47BA2A5]'; line 14:
+        // '17:G[V40240000000000003FF7F254DE2B5E5A403E000000000000r]M[]' /
+        // '17:G[V40240000000000003FF7F254DE2B5E5A403E000000000000r]M[V40240000000000000000000000000000403E000000000000r]';
+        // line 15: '18:G[2B98C08B7DC3E0DC5753D71D45AFDAE2]M[]' /
+        // '18:G[2B98C08B7DC3E0DC5753D71D45AFDAE2]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 16:
+        // '19:G[9332D44A79933B11AD8918EA5E83BC71r]M[]' /
+        // '19:G[9332D44A79933B11AD8918EA5E83BC71r]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'; line 17:
+        // '21:G[902B72929BE63E62BC6AE30816701EEBr]M[]' /
+        // '21:G[902B72929BE63E62BC6AE30816701EEBr]M[98A54AF19F73F0F637701464AF937736]'; line 18:
+        // '22:G[V402400000000000040340000000000003FF7F254DE2B5E5Ar]M[]' /
+        // '22:G[V402400000000000040340000000000003FF7F254DE2B5E5Ar]M[V402400000000000040340000000000000000000000000000r]';
+        // line 19: '23:G[1C326E3FD2B213C750EE9B15A5710D5F]M[]' /
+        // '23:G[1C326E3FD2B213C750EE9B15A5710D5F]M[6E37992896F96C1ACE99ACC5427AFD6Cr]'
+        ["ABB346E931F9E84B"] = KeptWallsCause,
+        // open shell of 3 thicken arc 1.497 [MakeOffset Arc inter=False thick=True]: canonically the kept walls named modified
+        // (decision 32710): line 1: '2:G[4D5B58789066DF6F24CF2295685C56C2r]M[]' /
+        // '2:G[4D5B58789066DF6F24CF2295685C56C2r]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2:
+        // '4:G[A87AB2CC762EA98254F45D20D1445056]M[]' /
+        // '4:G[A87AB2CC762EA98254F45D20D1445056]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3:
+        // '5:G[29DFA33D0E6EA1EF879C7B16B6615728r]M[]' /
+        // '5:G[29DFA33D0E6EA1EF879C7B16B6615728r]M[V00000000000000000000000000000000403E000000000000r]'; line 4:
+        // '6:G[5BA03936E9B3C9981D5D632FEF8E6BB1]M[]' /
+        // '6:G[5BA03936E9B3C9981D5D632FEF8E6BB1]M[V000000000000000000000000000000000000000000000000]'; line 5:
+        // '7:G[27E24329BA6A45D7B7CB4AB0531F80E9]M[]' /
+        // '7:G[27E24329BA6A45D7B7CB4AB0531F80E9]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
+        // '8:G[VBFF7F254DE2B5E5A4034000000000000403E000000000000]M[]' /
+        // '8:G[VBFF7F254DE2B5E5A4034000000000000403E000000000000]M[V00000000000000004034000000000000403E000000000000r]'; line
+        // 7: '9:G[209DEB08A4DB20922DC12262190C9452r]M[]' /
+        // '9:G[209DEB08A4DB20922DC12262190C9452r]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8:
+        // '10:G[2B54E2BE6ED1EDBF8EB990D8B06F3EB4]M[]' /
+        // '10:G[2B54E2BE6ED1EDBF8EB990D8B06F3EB4]M[V000000000000000040340000000000000000000000000000r]'; line 9:
+        // '11:G[BEC9FD5D6FCCDFA3D6B3B55FCB332972r]M[]' /
+        // '11:G[BEC9FD5D6FCCDFA3D6B3B55FCB332972r]M[302CE11D6805438A5233152E83B29143r]'; line 10:
+        // '12:G[5013999FCEC0CD5C224EBF149B5A1B3Br]M[]' /
+        // '12:G[5013999FCEC0CD5C224EBF149B5A1B3Br]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 11:
+        // '14:G[DB89251D4AD44FD488E6FE274E46B92D]M[]' /
+        // '14:G[DB89251D4AD44FD488E6FE274E46B92D]M[7890200753A4581940DA25A5B052DC4A]'; line 12:
+        // '15:G[A90F8C265887E822CCF1E0147A11CA87r]M[]' /
+        // '15:G[A90F8C265887E822CCF1E0147A11CA87r]M[V402400000000000000000000000000000000000000000000r]'; line 13:
+        // '16:G[4A8D0E23864CB0C9A3B8C211A4D6197D]M[]' /
+        // '16:G[4A8D0E23864CB0C9A3B8C211A4D6197D]M[1726CFEB9B2C3114950CEB56B47BA2A5]'; line 14:
+        // '17:G[V4024000000000000BFF7F254DE2B5E5A403E000000000000]M[]' /
+        // '17:G[V4024000000000000BFF7F254DE2B5E5A403E000000000000]M[V40240000000000000000000000000000403E000000000000r]'; line
+        // 15: '18:G[F29B4B8FBBBFD9306E380890ACA6D1AAr]M[]' /
+        // '18:G[F29B4B8FBBBFD9306E380890ACA6D1AAr]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 16:
+        // '19:G[224029B3C6E4EDDE6EFDB361253EF6E1r]M[]' /
+        // '19:G[224029B3C6E4EDDE6EFDB361253EF6E1r]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'; line 17:
+        // '21:G[2129E442E4E25FB939985B510117BFFE]M[]' /
+        // '21:G[2129E442E4E25FB939985B510117BFFE]M[98A54AF19F73F0F637701464AF937736]'; line 18:
+        // '22:G[V40240000000000004034000000000000BFF7F254DE2B5E5A]M[]' /
+        // '22:G[V40240000000000004034000000000000BFF7F254DE2B5E5A]M[V402400000000000040340000000000000000000000000000r]'; line
+        // 19: '23:G[ACF73BB87F9EE1558CA5C48EE8CCE5A6r]M[]' /
+        // '23:G[ACF73BB87F9EE1558CA5C48EE8CCE5A6r]M[6E37992896F96C1ACE99ACC5427AFD6Cr]'
+        ["61FC68D328D4471F"] = KeptWallsCause,
+        // open shell of 5 thicken -1.497 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '2:G[56r]M[]' / '2:G[56r]M[20r]'; line 2: '4:G[55r]M[]' / '4:G[55r]M[19]'; line 3:
+        // '5:G[38]M[]' / '5:G[38]M[18r]'; line 4: '6:G[53]M[]' / '6:G[53]M[16]'; line 5: '7:G[37]M[]' / '7:G[37]M[22]'; line
+        // 6: '8:G[36r]M[]' / '8:G[36r]M[23r]'; line 7: '9:G[58]M[]' / '9:G[58]M[24r]'; line 8: '10:G[59r]M[]' /
+        // '10:G[59r]M[25r]'; line 9: '11:G[60r]M[]' / '11:G[60r]M[26r]'; line 10: '12:G[40]M[]' / '12:G[40]M[3]'; line 11:
+        // '14:G[42r]M[]' / '14:G[42r]M[5r]'; line 12: '15:G[44r]M[]' / '15:G[44r]M[6]'; line 13: '16:G[43]M[]' /
+        // '16:G[43]M[7r]'; line 14: '17:G[45r]M[]' / '17:G[45r]M[8r]'; line 15: '18:G[46r]M[]' / '18:G[46r]M[9]'; line 16:
+        // '19:G[47]M[]' / '19:G[47]M[10]'; line 17: '20:G[48r]M[]' / '20:G[48r]M[11]'; line 18: '21:G[49r]M[]' /
+        // '21:G[49r]M[12]'; line 19: '22:G[50r]M[]' / '22:G[50r]M[13r]'; line 20: '24:G[52r]M[]' / '24:G[52r]M[15]'; line 21:
+        // '25:G[54r]M[]' / '25:G[54r]M[17r]'; line 22: '26:G[61]M[]' / '26:G[61]M[27]'; line 23: '28:G[63r]M[]' /
+        // '28:G[63r]M[29r]'; line 24: '29:G[64]M[]' / '29:G[64]M[30]'; line 25: '30:G[65r]M[]' / '30:G[65r]M[31r]'
+        ["36505EE130EAAF94"] = KeptWallsCause,
+        // open shell of 5 thicken 1.497 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '2:G[56r]M[]' / '2:G[56r]M[20r]'; line 2: '4:G[55r]M[]' / '4:G[55r]M[19]'; line 3:
+        // '5:G[38]M[]' / '5:G[38]M[18r]'; line 4: '6:G[53]M[]' / '6:G[53]M[16]'; line 5: '7:G[37]M[]' / '7:G[37]M[22]'; line
+        // 6: '8:G[36r]M[]' / '8:G[36r]M[23r]'; line 7: '9:G[58]M[]' / '9:G[58]M[24r]'; line 8: '10:G[59r]M[]' /
+        // '10:G[59r]M[25r]'; line 9: '11:G[60r]M[]' / '11:G[60r]M[26r]'; line 10: '12:G[40]M[]' / '12:G[40]M[3]'; line 11:
+        // '14:G[42r]M[]' / '14:G[42r]M[5r]'; line 12: '15:G[44r]M[]' / '15:G[44r]M[6]'; line 13: '16:G[43]M[]' /
+        // '16:G[43]M[7r]'; line 14: '17:G[45r]M[]' / '17:G[45r]M[8r]'; line 15: '18:G[46r]M[]' / '18:G[46r]M[9]'; line 16:
+        // '19:G[47]M[]' / '19:G[47]M[10]'; line 17: '20:G[48r]M[]' / '20:G[48r]M[11]'; line 18: '21:G[49r]M[]' /
+        // '21:G[49r]M[12]'; line 19: '22:G[50r]M[]' / '22:G[50r]M[13r]'; line 20: '24:G[52r]M[]' / '24:G[52r]M[15]'; line 21:
+        // '25:G[54r]M[]' / '25:G[54r]M[17r]'; line 22: '26:G[61]M[]' / '26:G[61]M[27]'; line 23: '28:G[63r]M[]' /
+        // '28:G[63r]M[29r]'; line 24: '29:G[64]M[]' / '29:G[64]M[30]'; line 25: '30:G[65r]M[]' / '30:G[65r]M[31r]'
+        ["134433F0B8EE97E0"] = KeptWallsCause,
+        // open shell of 5 thicken arc -1.497 [MakeOffset Arc inter=False thick=True]: canonically the kept walls named
+        // modified (decision 32710): line 1: '2:G[21426DAB9AB9314FECA8AB3C53E2B0ADr]M[]' /
+        // '2:G[21426DAB9AB9314FECA8AB3C53E2B0ADr]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2: '4:G[]M[]' /
+        // '4:G[]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3: '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[]' /
+        // '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[V00000000000000000000000000000000403E000000000000r]'; line
+        // 4: '6:G[]M[]' / '6:G[]M[V000000000000000000000000000000000000000000000000]'; line 5:
+        // '7:G[9D78B839F7F4747C15CB3F28821E0E88r]M[]' /
+        // '7:G[9D78B839F7F4747C15CB3F28821E0E88r]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
+        // '8:G[V3FF7F254DE2B5E5A403280DAB21D4A20403E000000000000]M[]' /
+        // '8:G[V3FF7F254DE2B5E5A403280DAB21D4A20403E000000000000]M[V00000000000000004034000000000000403E000000000000r]'; line
+        // 7: '9:G[]M[]' / '9:G[]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8: '10:G[]M[]' /
+        // '10:G[]M[V000000000000000040340000000000000000000000000000r]'; line 9: '11:G[]M[]' /
+        // '11:G[]M[302CE11D6805438A5233152E83B29143r]'; line 10: '12:G[F075D0B6F7941BB94E8247A7490FE1F8]M[]' /
+        // '12:G[F075D0B6F7941BB94E8247A7490FE1F8]M[94B22432CE2981DD493F92B10B58391D]'; line 11: '14:G[]M[]' /
+        // '14:G[]M[1726CFEB9B2C3114950CEB56B47BA2A5r]'; line 12: '15:G[V402101B5643A94353FF7F254DE2B5E5A403E000000000000r]M[]'
+        // / '15:G[V402101B5643A94353FF7F254DE2B5E5A403E000000000000r]M[V40240000000000000000000000000000403E000000000000]';
+        // line 13: '16:G[]M[]' / '16:G[]M[V402400000000000000000000000000000000000000000000r]'; line 14:
+        // '17:G[51DCB38839FF50817CF330BDB51CA645r]M[]' /
+        // '17:G[51DCB38839FF50817CF330BDB51CA645r]M[4107A7E9EF9F606D927590F17CF4AC18r]'; line 15:
+        // '18:G[V402101B5643A9435403280DAB21D4A20403E000000000000r]M[]' /
+        // '18:G[V402101B5643A9435403280DAB21D4A20403E000000000000r]M[V40240000000000004034000000000000403E000000000000]'; line
+        // 16: '19:G[]M[]' / '19:G[]M[349AF957CC04806D4C014F6BE7CA56C1]'; line 17: '20:G[]M[]' /
+        // '20:G[]M[V402400000000000040340000000000000000000000000000]'; line 18: '21:G[]M[]' /
+        // '21:G[]M[6E37992896F96C1ACE99ACC5427AFD6C]'; line 19: '22:G[A4D023B1E3D29380D144FAC2846FBB7Br]M[]' /
+        // '22:G[A4D023B1E3D29380D144FAC2846FBB7Br]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 20: '24:G[]M[]' /
+        // '24:G[]M[7890200753A4581940DA25A5B052DC4A]'; line 21: '25:G[99963EC00F6926620D77AB06E996278C]M[]' /
+        // '25:G[99963EC00F6926620D77AB06E996278C]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 22:
+        // '26:G[3ED89ED0AAD107DDA4B9496B06B6C04F]M[]' /
+        // '26:G[3ED89ED0AAD107DDA4B9496B06B6C04F]M[97384356F21F660261C6351C6E01F289]'; line 23: '28:G[]M[]' /
+        // '28:G[]M[98A54AF19F73F0F637701464AF937736r]'; line 24: '29:G[C247F3CBF3FFCEC984750DE1D9FB8F5D]M[]' /
+        // '29:G[C247F3CBF3FFCEC984750DE1D9FB8F5D]M[3A135F69344ED998A83DDD10C363F860]'; line 25:
+        // '30:G[BDA60444DC95E7BCB3824E5DA12253FDr]M[]' /
+        // '30:G[BDA60444DC95E7BCB3824E5DA12253FDr]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'
+        ["3D80A4D729FBD636"] = KeptWallsCause,
+        // open shell of 5 thicken arc 1.497 [MakeOffset Arc inter=False thick=True]: canonically the kept walls named modified
+        // (decision 32710): line 1: '2:G[4D5B58789066DF6F24CF2295685C56C2r]M[]' /
+        // '2:G[4D5B58789066DF6F24CF2295685C56C2r]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2:
+        // '4:G[A87AB2CC762EA98254F45D20D1445056]M[]' /
+        // '4:G[A87AB2CC762EA98254F45D20D1445056]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3:
+        // '5:G[29DFA33D0E6EA1EF879C7B16B6615728r]M[]' /
+        // '5:G[29DFA33D0E6EA1EF879C7B16B6615728r]M[V00000000000000000000000000000000403E000000000000r]'; line 4:
+        // '6:G[5BA03936E9B3C9981D5D632FEF8E6BB1]M[]' /
+        // '6:G[5BA03936E9B3C9981D5D632FEF8E6BB1]M[V000000000000000000000000000000000000000000000000]'; line 5:
+        // '7:G[27E24329BA6A45D7B7CB4AB0531F80E9]M[]' /
+        // '7:G[27E24329BA6A45D7B7CB4AB0531F80E9]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
+        // '8:G[F97441E032B59D797D5C94B4414C91BB]M[]' /
+        // '8:G[F97441E032B59D797D5C94B4414C91BB]M[V00000000000000004034000000000000403E000000000000r]'; line 7:
+        // '9:G[7A338D5DCB0FB1DA95DCFD892944FE25r]M[]' /
+        // '9:G[7A338D5DCB0FB1DA95DCFD892944FE25r]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8:
+        // '10:G[3C4EEF0490CF6A12075042B9C1A919F2]M[]' /
+        // '10:G[3C4EEF0490CF6A12075042B9C1A919F2]M[V000000000000000040340000000000000000000000000000r]'; line 9:
+        // '11:G[BEC9FD5D6FCCDFA3D6B3B55FCB332972r]M[]' /
+        // '11:G[BEC9FD5D6FCCDFA3D6B3B55FCB332972r]M[302CE11D6805438A5233152E83B29143r]'; line 10:
+        // '12:G[DF1D90685B9928CFDF53785505BBB633]M[]' /
+        // '12:G[DF1D90685B9928CFDF53785505BBB633]M[94B22432CE2981DD493F92B10B58391D]'; line 11:
+        // '14:G[F27F36051C977B6F1961B88F1AADC42Dr]M[]' /
+        // '14:G[F27F36051C977B6F1961B88F1AADC42Dr]M[1726CFEB9B2C3114950CEB56B47BA2A5r]'; line 12:
+        // '15:G[849EE4FEE18A8FEE7F5BB47C84C52598]M[]' /
+        // '15:G[849EE4FEE18A8FEE7F5BB47C84C52598]M[V40240000000000000000000000000000403E000000000000]'; line 13:
+        // '16:G[B01DA0C9B30940BFBEA89AB6EC460C2B]M[]' /
+        // '16:G[B01DA0C9B30940BFBEA89AB6EC460C2B]M[V402400000000000000000000000000000000000000000000r]'; line 14:
+        // '17:G[0AA9DA88AAC8D0347D3C90885901F608r]M[]' /
+        // '17:G[0AA9DA88AAC8D0347D3C90885901F608r]M[4107A7E9EF9F606D927590F17CF4AC18r]'; line 15:
+        // '18:G[F7AD14665BC67C98610F3996A01B860Fr]M[]' /
+        // '18:G[F7AD14665BC67C98610F3996A01B860Fr]M[V40240000000000004034000000000000403E000000000000]'; line 16:
+        // '19:G[DD491989C0F85B8988512CE6B3516575]M[]' /
+        // '19:G[DD491989C0F85B8988512CE6B3516575]M[349AF957CC04806D4C014F6BE7CA56C1]'; line 17:
+        // '20:G[EDFC4E74695DCE92895D326EB03BE718]M[]' /
+        // '20:G[EDFC4E74695DCE92895D326EB03BE718]M[V402400000000000040340000000000000000000000000000]'; line 18:
+        // '21:G[A98C0D045C55C304064D4C8E4B58C7D2]M[]' /
+        // '21:G[A98C0D045C55C304064D4C8E4B58C7D2]M[6E37992896F96C1ACE99ACC5427AFD6C]'; line 19:
+        // '22:G[5013999FCEC0CD5C224EBF149B5A1B3Br]M[]' /
+        // '22:G[5013999FCEC0CD5C224EBF149B5A1B3Br]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 20:
+        // '24:G[DB89251D4AD44FD488E6FE274E46B92D]M[]' /
+        // '24:G[DB89251D4AD44FD488E6FE274E46B92D]M[7890200753A4581940DA25A5B052DC4A]'; line 21:
+        // '25:G[F29B4B8FBBBFD9306E380890ACA6D1AAr]M[]' /
+        // '25:G[F29B4B8FBBBFD9306E380890ACA6D1AAr]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 22:
+        // '26:G[03AE304CDC9554A4CC86317EC375920F]M[]' /
+        // '26:G[03AE304CDC9554A4CC86317EC375920F]M[97384356F21F660261C6351C6E01F289]'; line 23:
+        // '28:G[CF6B9787E555F535EF3D1DF15E2818A6r]M[]' /
+        // '28:G[CF6B9787E555F535EF3D1DF15E2818A6r]M[98A54AF19F73F0F637701464AF937736r]'; line 24:
+        // '29:G[A03919FC94F59502D8A644D8AB4DCBBB]M[]' /
+        // '29:G[A03919FC94F59502D8A644D8AB4DCBBB]M[3A135F69344ED998A83DDD10C363F860]'; line 25:
+        // '30:G[224029B3C6E4EDDE6EFDB361253EF6E1r]M[]' /
+        // '30:G[224029B3C6E4EDDE6EFDB361253EF6E1r]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'
+        ["A0C227BA76C8683D"] = KeptWallsCause,
+        // planar face reversed thicken -1.442 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // '4:G[18r]M[]' / '4:G[18r]M[6]'; line 4: '5:G[16]M[]' / '5:G[16]M[7r]'; line 5: '6:G[22r]M[]' / '6:G[22r]M[8r]'; line
+        // 6: '7:G[23r]M[]' / '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]';
+        // line 9: '10:G[26]M[]' / '10:G[26]M[12]'
+        ["3307D8625048362D"] = KeptWallsCause,
+        // planar face reversed thicken 1.442 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // '4:G[18r]M[]' / '4:G[18r]M[6]'; line 4: '5:G[16]M[]' / '5:G[16]M[7r]'; line 5: '6:G[22r]M[]' / '6:G[22r]M[8r]'; line
+        // 6: '7:G[23r]M[]' / '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]';
+        // line 9: '10:G[26]M[]' / '10:G[26]M[12]'
+        ["7361C0E4EF7F4292"] = KeptWallsCause,
+        // planar face reversed thicken arc -1.442 [MakeOffset Arc inter=False thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // '4:G[18r]M[]' / '4:G[18r]M[6]'; line 4: '5:G[16]M[]' / '5:G[16]M[7r]'; line 5: '6:G[22r]M[]' / '6:G[22r]M[8r]'; line
+        // 6: '7:G[23r]M[]' / '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]';
+        // line 9: '10:G[26]M[]' / '10:G[26]M[12]'
+        ["FE34CD05D82EF6F4"] = KeptWallsCause,
+        // planar face reversed thicken arc 1.442 [MakeOffset Arc inter=False thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // '4:G[18r]M[]' / '4:G[18r]M[6]'; line 4: '5:G[16]M[]' / '5:G[16]M[7r]'; line 5: '6:G[22r]M[]' / '6:G[22r]M[8r]'; line
+        // 6: '7:G[23r]M[]' / '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]';
+        // line 9: '10:G[26]M[]' / '10:G[26]M[12]'
+        ["DA500EDC8B16D5BB"] = KeptWallsCause,
+        // planar face thicken -1.442 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17]M[]' / '3:G[17]M[5]'; line 3: '4:G[16]M[]' /
+        // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
+        // '7:G[23]M[9r]'; line 7: '8:G[24r]M[]' / '8:G[24r]M[10r]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["7545B0162C1A5163"] = KeptWallsCause,
+        // planar face thicken 1.442 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17]M[]' / '3:G[17]M[5]'; line 3: '4:G[16]M[]' /
+        // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
+        // '7:G[23]M[9r]'; line 7: '8:G[24r]M[]' / '8:G[24r]M[10r]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["7B276ABDC8694579"] = KeptWallsCause,
+        // planar face thicken arc -1.442 [MakeOffset Arc inter=False thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17]M[]' / '3:G[17]M[5]'; line 3: '4:G[16]M[]' /
+        // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
+        // '7:G[23]M[9r]'; line 7: '8:G[24r]M[]' / '8:G[24r]M[10r]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["A36160240E660F6D"] = KeptWallsCause,
+        // planar face thicken arc 1.442 [MakeOffset Arc inter=False thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20r]M[]' / '1:G[20r]M[3r]'; line 2: '3:G[17]M[]' / '3:G[17]M[5]'; line 3: '4:G[16]M[]' /
+        // '4:G[16]M[6r]'; line 4: '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' /
+        // '7:G[23]M[9r]'; line 7: '8:G[24r]M[]' / '8:G[24r]M[10r]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["BB0C330AFB0E0FE0"] = KeptWallsCause,
+        // spherical patch thicken -0.4258 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // '4:G[18r]M[]' / '4:G[18r]M[6]'; line 4: '5:G[16]M[]' / '5:G[16]M[7r]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6:
+        // '7:G[23r]M[]' / '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]'; line
+        // 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["2B4E9754ACDF2B2D"] = KeptWallsCause,
+        // spherical patch thicken 0.4258 [MakeOffset Intersection inter=True thick=True]: the kept walls named modified
+        // (decision 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3:
+        // '4:G[18r]M[]' / '4:G[18r]M[6]'; line 4: '5:G[16]M[]' / '5:G[16]M[7r]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6:
+        // '7:G[23r]M[]' / '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]'; line
+        // 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["D27A5499BB66A6A8"] = KeptWallsCause,
+        // spherical patch thicken arc -0.4258 [MakeOffset Arc inter=False thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[18r]M[]' /
+        // '4:G[18r]M[6]'; line 4: '5:G[16]M[]' / '5:G[16]M[7r]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23r]M[]' /
+        // '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["408A9B34D6030923"] = KeptWallsCause,
+        // spherical patch thicken arc 0.4258 [MakeOffset Arc inter=False thick=True]: the kept walls named modified (decision
+        // 32710): line 1: '1:G[20]M[]' / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[18r]M[]' /
+        // '4:G[18r]M[6]'; line 4: '5:G[16]M[]' / '5:G[16]M[7r]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23r]M[]' /
+        // '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]'; line 9:
+        // '10:G[26r]M[]' / '10:G[26r]M[12r]'
+        ["642A5B47012FEC97"] = KeptWallsCause,
+    };
+
+    // Decision 32710 (feature/history-records, 24 November 2026; recorded as known on Windows, decision 5006): the offset
+    // writes into the caller's faces it keeps as walls, which OCCT, keeping them in place, never names; the port's Modified
+    // names each, where native's is empty. The histories are otherwise line for line the same. Returns every line that
+    // differs, native's and the port's, for the test to check exactly against those listed (decision 5006); null if the
+    // histories differ otherwise
+    internal static string? KeptWalls(string theNative, string thePort)
+    {
+        string[] aN = theNative.Split('\n'), aP = thePort.Split('\n');
+        if (aN.Length != aP.Length)
+        {
+            return null;
+        }
+        var aLines = new List<string>();
+        for (int i = 0; i < aN.Length; i++)
+        {
+            if (aN[i] == aP[i])
+            {
+                continue;
+            }
+            if (!aN[i].EndsWith("M[]", StringComparison.Ordinal) || !aP[i].StartsWith(aN[i][..^1], StringComparison.Ordinal)
+                || !aP[i].EndsWith(']'))
+            {
+                return null;
+            }
+            aLines.Add($"line {i + 1}: '{aN[i]}' / '{aP[i]}'");
+        }
+        return aLines.Count == 0 ? null : "the kept walls named modified (decision 32710): " + string.Join("; ", aLines);
     }
 
     // Null if the two results agree geometrically: the same number of each type of sub-shape, the same volume, area and
@@ -710,7 +1422,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         }
     }
 
-    internal void Report(Tally theTally, string theWhat)
+    internal void Report(Tally theTally, string theWhat, IReadOnlyDictionary<string, string>? theKeptWalls = null)
     {
         output.WriteLine($"{theWhat}: {theTally.Runs} runs: {theTally.Done} with a result ({theTally.NullResults} null after a reported "
                          + $"success), {theTally.NotDone} not done, {theTally.SameError} the same exception on both sides");
@@ -733,5 +1445,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         }
         Assert.Empty(theTally.Differences);
         Assert.Empty(theTally.HistoryDifferences);
+        KnownDifferences.Check(output, theTally.KeptWalls, theKeptWalls ?? new Dictionary<string, string>());
     }
 }

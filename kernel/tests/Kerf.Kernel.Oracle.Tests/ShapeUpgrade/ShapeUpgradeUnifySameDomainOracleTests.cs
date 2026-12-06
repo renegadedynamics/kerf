@@ -46,7 +46,7 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
     {
         public int Cases, Compared, Identical, FreeMasked, CheckedMasked, Canonical, Exceptions, Unchanged, NotFrozen,
                    Histories, HistoriesSame, HistoriesSameButInPlace, KeptFaces, ResultFaces, KeptEdges, ResultEdges,
-                   NativeUnified, Itself;
+                   NativeUnified, Itself, PortOnly;
         public readonly List<string> Differences = [];
     }
 
@@ -113,6 +113,16 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
             output.WriteLine("  " + aDifference);
         }
         Assert.Empty(theTally.Differences);
+    }
+
+    // The port's result must be frozen, a check of the port against itself
+    private static void CheckFrozen(Tally theTally, string theWhat, in Shape theResult)
+    {
+        if (!theResult.TShape()!.IsFrozen)
+        {
+            theTally.NotFrozen++;
+            theTally.Differences.Add($"{theWhat}: the port's result isn't frozen");
+        }
     }
 
     internal void Compare(ShapeFixOracleRun theRun, Tally theTally, string theName, N.TopoDS_Shape theNative,
@@ -217,7 +227,19 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
             }
             if (aNError is not null || aPError is not null)
             {
-                if (aNError == aPError)
+                // in a known item, the port's result or error and its history are compared with its snapshot (decision 5006)
+                string aPRecord = aPError is not null ? "error " + aPError
+                                  : Tape.TextOf(theRun.PortText(aPRes!.Value) + DeterminismHarness.HistoryText([aPIn], aPRes.Value, aPHistory));
+                if (Tape.PortOnly(aWhat + " result or error, and history", aPRecord, aNError is null ? "done" : "error " + aNError, aNError == aPError))
+                {
+                    theTally.PortOnly++;
+                    // the port's own check of its result runs on the port's answer, whatever native's (decision 5006)
+                    if (aPError is null)
+                    {
+                        CheckFrozen(theTally, aWhat, aPRes!.Value);
+                    }
+                }
+                else if (aNError == aPError)
                 {
                     theTally.Identical++;
                     theTally.Exceptions++;
@@ -230,11 +252,7 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
             }
 
             Shape aPR = aPRes!.Value;
-            if (!aPR.TShape()!.IsFrozen)
-            {
-                theTally.NotFrozen++;
-                theTally.Differences.Add($"{aWhat}: the port's result isn't frozen");
-            }
+            CheckFrozen(theTally, aWhat, aPR);
             if (ReferenceEquals(aPR.TShape(), aPIn.TShape()))
             {
                 theTally.Itself++;
@@ -248,11 +266,19 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
             CountKept(theTally, aPIn, aPR);
 
             BRepTextDiff aDiff = BRepTextComparison.Compare(aNT, aPT);
+            // in a known item, the port's result and its history are compared with its snapshot, and the comparisons below
+            // go on as if they were native's (decision 5006)
+            bool isPortOnly = Tape.PortOnly(aWhat + " result or error, and history", Tape.TextOf(aPT + DeterminismHarness.HistoryText([aPIn], aPR, aPHistory)),
+                                            Tape.TextOf(aNT), aDiff.IsIdenticalMaskingFree);
             // both results as read from their texts (reading a plane orthogonalises its axes, so a shape read back
             // may differ in the last bits from the one written)
             Shape aNResP = ReadPort(theRun, aNT);
             Shape aPResP = ReadPort(theRun, aPT);
-            if (aDiff.IsIdentical)
+            if (isPortOnly)
+            {
+                theTally.PortOnly++;
+            }
+            else if (aDiff.IsIdentical)
             {
                 theTally.Identical++;
             }
@@ -284,6 +310,10 @@ public class ShapeUpgradeUnifySameDomainOracleTests(ITestOutputHelper output)
             // TopExp::MapShapes (native's input and the port's are read from the same file)
             theTally.Histories++;
             History aNH = NativeHistory(aNHistory!, aNIn, aNRes!, aPIn, aNResP, out Dictionary<int, Shape> aKeptByNative);
+            if (isPortOnly)
+            {
+                continue; // native's history read as recorded; the port's is in the snapshot
+            }
             History aPHR = PortHistory(aPHistory!, aPIn, aPR, aPResP);
             List<string> aHDiff = HistoryComparison.Compare([aPIn], aNResP, aNH, [aPIn], aPResP, aPHR);
             if (aHDiff.Count == 0)

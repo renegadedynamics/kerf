@@ -33,6 +33,9 @@ internal static class DrawCxx
             string aText;
             try
             {
+                // Kerf: a command runs the engine as OCCT's Draw does, which keeps an approximation past its tolerance
+                // without a word; it watches for one (decision 5002), so a fit native keeps isn't refused here
+                using InexactFits.Scope fits = InexactFits.Watch();
                 aStatus = theCommand(i, aResult, a);
                 aText = aResult.ToString();
             }

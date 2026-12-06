@@ -49,7 +49,7 @@ public sealed class MeshExtractionOracleTests(ITestOutputHelper output) : IDispo
 
     private static string Metadata(string theKey)
         => typeof(MeshExtractionOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                  .Single(a => a.Key == theKey).Value!;
+                                                  .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string DataOcc => Path.Combine(Metadata("OcctSourceDir"), "data", "occ");
 

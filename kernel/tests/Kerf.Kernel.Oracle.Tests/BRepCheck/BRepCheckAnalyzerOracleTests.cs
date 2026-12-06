@@ -716,7 +716,7 @@ public class BRepCheckAnalyzerOracleTests(ITestOutputHelper output) : IDisposabl
     // The corpus
 
     private static string Metadata(string theKey)
-        => typeof(BRepCheckAnalyzerOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(BRepCheckAnalyzerOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     /// <summary>Native OCCT reads the file and writes F1 (the current format); both analyse F1. Null if unreadable.</summary>
     private string? NativeF1(string theFile)

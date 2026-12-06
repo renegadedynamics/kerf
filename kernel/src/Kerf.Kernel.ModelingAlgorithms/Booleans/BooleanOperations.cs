@@ -370,7 +370,8 @@ public static class BooleanOperations
             return refused;
         }
 
-        return WithWarnings(RunSolids(operation, arguments, tools, options, progress, cancellationToken), warnings);
+        // The volumes' check and the closing of gaps run after the Boolean's own scope: watched too (decision 5002)
+        return WithWarnings(InexactFits.Watched(() => RunSolids(operation, arguments, tools, options, progress, cancellationToken)), warnings);
     }
 
     private static Result<Built<Shape>> RunSolids(BooleanOperation operation, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
@@ -561,10 +562,10 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(tools);
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        return Again(rule, arguments, tools, options, cancellationToken) is { } again
+        return InexactFits.Watched(() => Again(rule, arguments, tools, options, cancellationToken) is { } again
             ? ClosedAtTheSource(rule, arguments, tools, options, again, cancellationToken)
             : Result<Built<Shape>>.Failure(Diagnostic.Error(OperationDiagnostics.BooleanFailed,
-                                                            "This Boolean was wrong, and wrong again made the other way round and with fuzzy values."));
+                                                            "This Boolean was wrong, and wrong again made the other way round and with fuzzy values.")));
     }
 
     // The ways of making again a Boolean proved wrong, in turn: the first that passes, or null

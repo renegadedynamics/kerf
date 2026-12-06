@@ -86,7 +86,11 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
                 N.TopExp.MapShapes(theN, TwinShapes.ToNative(aTypes[i]), NM[i]);
                 PM[i] = new IndexedSet<Shape>(ShapeHasher.Instance);
                 Exploration.MapShapes(theP, aTypes[i], PM[i]);
-                Assert.Equal(NM[i].Extent(), PM[i].Count);
+                int aNCount = NM[i].Extent();
+                if (!Tape.PortOnly($"an input's {aTypes[i]} map", PM[i].Count, aNCount))
+                {
+                    Assert.Equal(aNCount, PM[i].Count);
+                }
             }
         }
     }
@@ -114,7 +118,11 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
             // built by the algorithm (the trimmed copy of an infinite edge or face): compare it as a file
             myNbBuiltSupports++;
             Assert.True(theP.TShape()!.IsFrozen, theWhat + ": a support built by the algorithm is frozen");
-            Assert.True(NativeText(theN) == PortText(theP), theWhat + ": the built support differs from native OCCT's");
+            string aNText = NativeText(theN), aPText = PortText(theP);
+            if (!Tape.PortOnly(theWhat + " built", Tape.TextOf(aPText), Tape.TextOf(aNText), aNText == aPText))
+            {
+                Assert.True(aNText == aPText, theWhat + ": the built support differs from native OCCT's");
+            }
         }
     }
 
@@ -345,49 +353,144 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
     public void DistShapeShape_on_twin_scenes_matches_native_OCCT()
     {
         var anOracle = new Oracle(output, 31011);
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("pair 17", new Tape.TapePoint(6092, 27457, 3095896306, 3278, 1759), KnownCauses.DistancePairs);
+        Tape.KnownItem("pair 52", new Tape.TapePoint(20941, 83792, 224227053, 11322, 6807), KnownCauses.DistancePairs);
+        Tape.KnownItem("pair 117", new Tape.TapePoint(48544, 195324, 1772020502, 26063, 16273), KnownCauses.PointJustInside);
+        Tape.KnownItem("pair 159", new Tape.TapePoint(67500, 264936, 1272787347, 36314, 22610), KnownCauses.DistancePairs);
+        Tape.KnownItem("pair 291", new Tape.TapePoint(120929, 470559, 3817942847, 65159, 39180), KnownCauses.SearchCredit);
+        Tape.KnownItem("pair 332", new Tape.TapePoint(140660, 542150, 2797696787, 75792, 45114), KnownCauses.DistancePairs);
+        Tape.KnownItem("pair 431", new Tape.TapePoint(185155, 710072, 135515537, 99764, 57906), KnownCauses.DistancePairs);
+        Tape.KnownItem("pair 444", new Tape.TapePoint(190678, 730113, 646061523, 102748, 59238), KnownCauses.DistancePairs);
+        Tape.KnownItem("pair 455", new Tape.TapePoint(196234, 750507, 1291964327, 105802, 60581), KnownCauses.DistancePairs);
+        // Known differences from native's recording, each listed by its whole text, native's value and the port's (decision
+        // 5006), grouped by the decision that made them, bisected on Windows x64
+        anOracle.Known("decision 10601 (1f2cd1ea2): a point's distance to a face searched over the whole face, which finds a nearer point than native's sampled search",
+            "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) Value: native 310.2104636148911, port 307.8691431429375 (relative difference 7.55E-003)",
+            "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) solution 1 ParOnFaceS2 U: native 0.3391060013010353, port -1.4855721617719726 (relative difference 1.82E+000)",
+            "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) solution 1 ParOnFaceS2 V: native 2.5914011915608968, port 3.6229602795259375 (relative difference 3.98E-001)",
+            "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) solution 1 PointOnShape2.X: native -75.8935860684331, port -76.30171962637695 (relative difference 4.52E-003)",
+            "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) solution 1 PointOnShape2.Y: native 71.53583209968029, port 70.03925738450626 (relative difference 1.66E-002)",
+            "pair 299: cylinder / B-spline face and edge (edge, face) (deflection 1E-05, single-threaded) solution 1 PointOnShape2.Z: native -90.35957457337219, port -87.83605989179159 (relative difference 2.79E-002)",
+            "pair 324: B-spline face and edge / holed face (faces) (deflection 0.001, single-threaded) Value: native 144.33223247392226, port 143.36373906399393 (relative difference 6.71E-003)",
+            "pair 324: B-spline face and edge / holed face (faces) (deflection 0.001, single-threaded) solution 1 ParOnFaceS1 U: native 3.8985928299404393, port 4.311781202448429 (relative difference 1.06E-001)",
+            "pair 324: B-spline face and edge / holed face (faces) (deflection 0.001, single-threaded) solution 1 ParOnFaceS1 V: native 1.4805567167334333, port 0.5992493767375124 (relative difference 5.95E-001)",
+            "pair 324: B-spline face and edge / holed face (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape1.X: native 36.27391071717306, port 37.752630551410086 (relative difference 2.65E-002)",
+            "pair 324: B-spline face and edge / holed face (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape1.Y: native -53.918070000860624, port -53.38702597616095 (relative difference 9.53E-003)",
+            "pair 324: B-spline face and edge / holed face (faces) (deflection 0.001, single-threaded) solution 1 PointOnShape1.Z: native 55.70249938392199, port 55.49343543417843 (relative difference 3.75E-003)");
+        anOracle.Known(KnownCauses.DistancePairs,
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) Value: native 11.680683026016691, port 7.877574629186704 (relative difference 3.26E-001)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 ParOnFaceS1 U: native 4.489843619922836, port 6.227918320208751 (relative difference 3.87E-001)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 ParOnFaceS1 V: native 1.5669997034603174, port 3.3215564374446664 (relative difference 1.12E+000)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 ParOnFaceS2 U: native 1.484600308111217, port 0.8421907410222063 (relative difference 4.33E-001)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 ParOnFaceS2 V: native -0.220089312512469, port 0.5472990956261286 (relative difference 7.67E-001)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 PointOnShape1.X: native 0.36988212050273717, port 2.373687099325412 (relative difference 1.87E-001)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 PointOnShape1.Y: native 1.21439707447127, port 2.6091562844971756 (relative difference 1.30E-001)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 PointOnShape1.Z: native 10.72970573809003, port 10.357166680490476 (relative difference 3.47E-002)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 PointOnShape2.X: native 3.1297750467069645, port 3.949189038752773 (relative difference 2.62E-001)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 PointOnShape2.Y: native 0.1316939129196928, port 3.4512374101935546 (relative difference 1.06E+000)",
+            "pair 128: holed face / natural surface (shapes) (deflection 0.04033463479525356, single-threaded) solution 1 PointOnShape2.Z: native -0.5684844202551793, port 2.6848218593153623 (relative difference 1.04E+000)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) Value: native 6.665894526467618, port 6.095710570263098 (relative difference 8.55E-002)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 ParOnEdgeS1: native -0.43932834724083686, port -0.4429398171898221 (relative difference 3.61E-003)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS2 U: native 2.5138660541334494, port 2.67564196527558 (relative difference 6.44E-002)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS2 V: native -1.1376174805395387, port -0.4789630749921609 (relative difference 5.79E-001)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.X: native 1.6440758663957884, port 1.6659127779255263 (relative difference 1.12E-002)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.Y: native 1.9429764610199527, port 1.9163139192878127 (relative difference 1.37E-002)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.Z: native 0.530775949898453, port 0.5449200582920195 (relative difference 7.28E-003)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.X: native -1.1295222796127546, port 0.022448420888890652 (relative difference 1.78E-001)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.Y: native 3.1498377367350057, port 2.7563336740432605 (relative difference 6.08E-002)",
+            "pair 290: B-spline face and edge / natural surface (edges) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.Z: native 6.470876035219268, port 6.354487948865983 (relative difference 1.80E-002)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) Value: native 33.35178006586385, port 32.59851047675429 (relative difference 2.26E-002)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 ParOnEdgeS2: native -0.35983609470165023, port -0.3495889563926445 (relative difference 1.02E-002)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS1 U: native 2.909283952875413, port 3.66032655314383 (relative difference 2.58E-001)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 ParOnFaceS1 V: native 0.4458763117541636, port 1.446125531430531 (relative difference 1.00E+000)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.X: native 6.882055664072678, port 7.995574530309161 (relative difference 1.62E-001)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.Y: native 3.181572568386438, port 5.159441182501609 (relative difference 2.87E-001)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 PointOnShape1.Z: native 0.2273643049092621, port 0.03768709151067516 (relative difference 2.76E-002)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.X: native 33.128742640167104, port 33.03478712908739 (relative difference 2.84E-003)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.Y: native 4.30994865759321, port 4.28068675062757 (relative difference 8.83E-004)",
+            "pair 344: B-spline face and edge / B-spline face and edge (shapes) (deflection 1E-07, single-threaded) solution 1 PointOnShape2.Z: native 20.774369530537033, port 20.892626755405825 (relative difference 3.57E-003)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) Value: native 16.472647663569038, port 6.597474396076459 (relative difference 5.99E-001)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 ParOnFaceS1 U: native 0.8853202408576945, port -1.192049331633397 (relative difference 2.08E+000)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 ParOnFaceS1 V: native 1.0107473653644674, port -0.1395923013925051 (relative difference 1.14E+000)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 ParOnFaceS2 U: native 0.10549245124007006, port 1.3744467859455345 (relative difference 1.27E+000)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 ParOnFaceS2 V: native 5.361614013572963, port 1.9634954084936207 (relative difference 6.34E-001)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 PointOnShape1.X: native 7.841367382801576, port 1.1153643397142587 (relative difference 8.58E-001)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 PointOnShape1.Y: native 2.735597340195308, port 1.2631977360394495 (relative difference 1.88E-001)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 PointOnShape1.Z: native -0.32463630360225293, port 0.19520715222270626 (relative difference 6.63E-002)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 PointOnShape2.X: native -7.675553918647099, port -2.8448258699198687 (relative difference 6.29E-001)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 PointOnShape2.Y: native -1.3853240895579224, port -3.9979679817073586 (relative difference 3.40E-001)",
+            "pair 364: B-spline face and edge / natural surface (faces) (deflection 0.03248922690326135, single-threaded) solution 1 PointOnShape2.Z: native -4.011271753783814, port -0.20938795502421836 (relative difference 4.95E-001)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) Value: native 143.5829105129022, port 141.06236395021287 (relative difference 1.76E-002)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS1 U: native 1.6926107392051573, port 1.3929086771760644 (relative difference 1.77E-001)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS1 V: native -0.6841107601673504, port -0.786119151178803 (relative difference 1.02E-001)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 U: native 1.9563071632354092, port 1.4899435844225546 (relative difference 2.38E-001)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 ParOnFaceS2 V: native 0.9563497406227282, port -0.06966898252473619 (relative difference 1.03E+000)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.X: native -17.77674306666429, port -17.155663413171514 (relative difference 4.28E-003)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Y: native 145.1906917036319, port 145.05895553532733 (relative difference 9.07E-004)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 PointOnShape1.Z: native 52.93536422883192, port 53.69559373947923 (relative difference 5.24E-003)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.X: native 11.579832214353985, port 10.906724681491799 (relative difference 2.35E-002)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Y: native 6.7466656968297585, port 8.93251640931604 (relative difference 7.62E-002)",
+            "pair 392: natural surface / natural surface (shapes) (deflection 0.001, multi-threaded) solution 1 PointOnShape2.Z: native 28.697061025969763, port 29.598177518665146 (relative difference 3.14E-002)");
+        anOracle.Known(KnownCauses.LooseBoxes,
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) Value: native 11.34852906921358, port 11.348105472820183 (relative difference 3.73E-005)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 ParOnEdgeS2: native 3.0940918116909364, port 3.233159255411354 (relative difference 4.49E-002)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 ParOnFaceS1 U: native 4.237652289564033, port 4.236660712284334 (relative difference 2.34E-004)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 ParOnFaceS1 V: native 0.97865017003688, port 0.9744306547816548 (relative difference 4.22E-003)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 PointOnShape1.X: native -0.8585167860943641, port -0.8519565625980938 (relative difference 6.56E-003)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 PointOnShape1.Y: native 0.6828545915471578, port 0.6819382365312823 (relative difference 9.16E-004)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 PointOnShape1.Z: native 0.801462360089233, port 0.7983877845301832 (relative difference 3.07E-003)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 PointOnShape2.X: native -0.9503076196225573, port -0.8959649332229151 (relative difference 5.31E-003)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 PointOnShape2.Y: native -10.232229472851579, port -10.232137175213897 (relative difference 9.02E-006)",
+            "pair 400: natural surface / box (shapes) (deflection 0.001, single-threaded) solution 1 PointOnShape2.Z: native 3.9065591934866375, port 3.906525328511406 (relative difference 3.31E-006)");
         const int Pairs = 800;
         foreach (int k in Tape.Budget(Pairs))
         {
-            int aScene1 = anOracle.Int(0, 3 * ClassificationScenes.Kinds - 1);
-            int aScene2 = anOracle.Int(0, 3 * ClassificationScenes.Kinds - 1);
-            if (!ClassificationScenes.HasSurfaces(aScene1) || !ClassificationScenes.HasSurfaces(aScene2))
+            Tape.Item($"pair {k}", () =>
             {
-                continue;
-            }
+                int aScene1 = anOracle.Int(0, 3 * ClassificationScenes.Kinds - 1);
+                int aScene2 = anOracle.Int(0, 3 * ClassificationScenes.Kinds - 1);
+                if (!ClassificationScenes.HasSurfaces(aScene1) || !ClassificationScenes.HasSurfaces(aScene2))
+                {
+                    return;
+                }
 
-            Twin<N.TopoDS_Shape, Shape> aShape1 = ClassificationScenes.Scene(anOracle, aScene1);
-            Twin<N.TopoDS_Shape, Shape> aShape2 = ClassificationScenes.Scene(anOracle, aScene2);
-            string aWhat = $"pair {k}: {ClassificationScenes.Name(aScene1)} / {ClassificationScenes.Name(aScene2)}";
-            List<Point3D> aPoints = ClassificationScenes.SamplePoints(anOracle, aShape1.P, 3, 1);
-            int aCase = k % 8;
-            switch (aCase)
-            {
-                case 0:
-                    Compare(anOracle, aShape1, aShape2, aWhat + " (shapes)");
-                    break;
-                case 1:
-                    Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Vertex), aShape2, aWhat + " (vertex, shape)");
-                    break;
-                case 2:
-                    Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Edge), Pick(anOracle, aShape2, ShapeType.Edge), aWhat + " (edges)");
-                    break;
-                case 3:
-                    Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Edge), Pick(anOracle, aShape2, ShapeType.Face), aWhat + " (edge, face)");
-                    break;
-                case 4:
-                    Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Face), Pick(anOracle, aShape2, ShapeType.Face), aWhat + " (faces)");
-                    break;
-                case 5:
-                    // points in and around the first shape: inner solutions for the solids
-                    Compare(anOracle, aShape1, PointVertex(aPoints[anOracle.Int(0, aPoints.Count - 1)]), aWhat + " (shape, point)");
-                    break;
-                case 6:
-                    Compare(anOracle, InfiniteLine(anOracle, aPoints[0]), Pick(anOracle, aShape2, ShapeType.Edge), aWhat + " (infinite line, edge)");
-                    break;
-                default:
-                    Compare(anOracle, Pick(anOracle, aShape2, ShapeType.Edge), InfinitePlane(aPoints[0]), aWhat + " (edge, infinite plane)");
-                    break;
-            }
+                Twin<N.TopoDS_Shape, Shape> aShape1 = ClassificationScenes.Scene(anOracle, aScene1);
+                Twin<N.TopoDS_Shape, Shape> aShape2 = ClassificationScenes.Scene(anOracle, aScene2);
+                string aWhat = $"pair {k}: {ClassificationScenes.Name(aScene1)} / {ClassificationScenes.Name(aScene2)}";
+                List<Point3D> aPoints = ClassificationScenes.SamplePoints(anOracle, aShape1.P, 3, 1);
+                int aCase = k % 8;
+                switch (aCase)
+                {
+                    case 0:
+                        Compare(anOracle, aShape1, aShape2, aWhat + " (shapes)");
+                        break;
+                    case 1:
+                        Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Vertex), aShape2, aWhat + " (vertex, shape)");
+                        break;
+                    case 2:
+                        Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Edge), Pick(anOracle, aShape2, ShapeType.Edge), aWhat + " (edges)");
+                        break;
+                    case 3:
+                        Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Edge), Pick(anOracle, aShape2, ShapeType.Face), aWhat + " (edge, face)");
+                        break;
+                    case 4:
+                        Compare(anOracle, Pick(anOracle, aShape1, ShapeType.Face), Pick(anOracle, aShape2, ShapeType.Face), aWhat + " (faces)");
+                        break;
+                    case 5:
+                        // points in and around the first shape: inner solutions for the solids
+                        Compare(anOracle, aShape1, PointVertex(aPoints[anOracle.Int(0, aPoints.Count - 1)]), aWhat + " (shape, point)");
+                        break;
+                    case 6:
+                        Compare(anOracle, InfiniteLine(anOracle, aPoints[0]), Pick(anOracle, aShape2, ShapeType.Edge), aWhat + " (infinite line, edge)");
+                        break;
+                    default:
+                        Compare(anOracle, Pick(anOracle, aShape2, ShapeType.Edge), InfinitePlane(aPoints[0]), aWhat + " (edge, infinite plane)");
+                        break;
+                }
+            }, anOracle);
         }
 
         Summary(anOracle, "BRepExtrema_DistShapeShape on twin scenes");
@@ -452,7 +555,7 @@ public sealed class BRepExtremaOracleTests(ITestOutputHelper output) : IDisposab
     {
         // native's coordinates read once each, in the recorded order
         double x = theNative.X(), y = theNative.Y(), z = theNative.Z();
-        if (x == 0.0 && y == 0.0 && z == 0.0 && thePort.DistanceTo(new Point3D(0, 0, 0)) > 0.0)
+        if (x == 0.0 && y == 0.0 && z == 0.0 && thePort.DistanceTo(new Point3D(0, 0, 0)) > 0.0 && !Tape.IsPortOnly)
         {
             myNbOriginPoints++;
             return;

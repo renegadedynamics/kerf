@@ -28,6 +28,16 @@ namespace Kerf.Kernel.Oracle.Tests;
 /// </remarks>
 public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposable
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        // scene 9 (common): ExtendFace of face 1: the port's result differs from native OCCT's
+        ["AA66F46048590E15"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): scene 9 (common): ExtendFace of face 1: the port's result differs from native OCCT's",
+        // scene 9 (common): ExtendFace of face 2: the port's result differs from native OCCT's
+        ["EF569ED0ADD4529E"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): scene 9 (common): ExtendFace of face 2: the port's result differs from native OCCT's",
+    };
+
     private const int Scenes = 96;
 
     private readonly string myDirectory = Directory.CreateTempSubdirectory("occtnet-breplib-").FullName;
@@ -109,13 +119,20 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
     {
         public int Files;
         public long Bytes;
+        public readonly List<string> Known = [];
     }
 
     private void CompareTexts(N.TopoDS_Shape theN, in Shape theP, string theWhat, Tally theTally)
     {
         string aNText = NativeText(theN);
         string aPText = PortText(theP);
-        Assert.True(aNText == aPText, $"{theWhat}: the port's result differs from native OCCT's");
+        string aDifference = $"{theWhat}: the port's result differs from native OCCT's";
+        if (aNText != aPText && (Known.ContainsKey(KnownDifferences.Hash(aDifference)) || Environment.GetEnvironmentVariable("KERF_ORACLE_COLLECT") == "1"))
+        {
+            theTally.Known.Add(aDifference);
+            return;
+        }
+        Assert.True(aNText == aPText, aDifference);
         theTally.Files++;
         theTally.Bytes += aNText.Length;
     }
@@ -364,7 +381,8 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
             }
         }
         output.WriteLine($"ExtendFace and BuildPCurveForEdgeOnPlane ({aPCurves} pcurves stored): {aTally.Files} results, " +
-                         $"{aTally.Bytes} bytes, all byte-identical; ExtendFace changed the native input in {aNativeInputsChanged} scenes");
+                         $"{aTally.Bytes} bytes, all byte-identical but the known; ExtendFace changed the native input in {aNativeInputsChanged} scenes");
+        KnownDifferences.Check(output, aTally.Known, Known);
     }
 
     [Fact]

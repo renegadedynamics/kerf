@@ -28,6 +28,60 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </remarks>
 public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        // case 262 bopfuse_simple/ZA4 mode 0 line 279: native ee 4 38 51 7 4014f1a69bbef6d8 4014f1a6f1d13730 r2:
+        // 3fd76cf2d45bcc9c 3fd76cf8d75c84d3 vp 4014f1a6c638d053 3fd76cf5d0b09a6a port ee 4 38 51 7 4014f1a69bbef6d8
+        // 4014f1a6f1d13730 r2: 3fd76cf2d45bcc9d 3fd76cf8d75c84d3 vp 4014f1a6c638d053 3fd76cf5d0b09a6a
+        ["02C1C66390FFE276"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 262 bopfuse_simple/ZA4 mode 0 line 279:",
+        // case 262 bopfuse_simple/ZA4 mode 1 line 285: native ee 4 38 53 7 4014f1a69bbef6d8 4014f1a6f1d13730 r2:
+        // 3fd76cf2d45bcc9c 3fd76cf8d75c84d3 vp 4014f1a6c638d053 3fd76cf5d0b09a6a port ee 4 38 53 7 4014f1a69bbef6d8
+        // 4014f1a6f1d13730 r2: 3fd76cf2d45bcc9d 3fd76cf8d75c84d3 vp 4014f1a6c638d053 3fd76cf5d0b09a6a
+        ["3387C529DA03680D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 262 bopfuse_simple/ZA4 mode 1 line 285:",
+        // case 274 bopfuse_simple/ZB6 mode 0 line 256: native ee 8 37 52 7 4014f1a69bbef6d8 4014f1a6f1d13730 r2:
+        // 3fd76cf2d45bcc9c 3fd76cf8d75c84d3 vp 4014f1a6c638d053 3fd76cf5d0b09a6a port ee 8 37 52 7 4014f1a69bbef6d8
+        // 4014f1a6f1d13730 r2: 3fd76cf2d45bcc9d 3fd76cf8d75c84d3 vp 4014f1a6c638d053 3fd76cf5d0b09a6a
+        ["1B7054B5C5BA7ECD"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 274 bopfuse_simple/ZB6 mode 0 line 256:",
+        // case 274 bopfuse_simple/ZB6 mode 1 line 258: native ee 8 37 53 7 4014f1a69bbef6d8 4014f1a6f1d13730 r2:
+        // 3fd76cf2d45bcc9c 3fd76cf8d75c84d3 vp 4014f1a6c638d053 3fd76cf5d0b09a6a port ee 8 37 53 7 4014f1a69bbef6d8
+        // 4014f1a6f1d13730 r2: 3fd76cf2d45bcc9d 3fd76cf8d75c84d3 vp 4014f1a6c638d053 3fd76cf5d0b09a6a
+        ["8D202D8FEA1F9496"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 274 bopfuse_simple/ZB6 mode 1 line 258:",
+        // case 350 bopfuse_simple/ZJ3 mode 0 line 52: native ee 6 19 22 7 400c39107c887e5a 400c39111517a2c9 r2:
+        // 401c0d3909cda4bb 401c0d3912ce8e34 vp 400c3910c8d0162c 401c0d390e4e1a23 port ee 6 19 22 7 400c39107c887e28
+        // 400c39111517a2fd r2: 401c0d3909cda4bb 401c0d3912ce8e34 vp 400c3910c8d0162c 401c0d390e4e1a23
+        ["DDE1A4C5591740F2"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 350 bopfuse_simple/ZJ3 mode 0 line 52:",
+        // case 350 bopfuse_simple/ZJ3 mode 1 line 52: native ee 6 19 22 7 400c39107c887e5a 400c39111517a2c9 r2:
+        // 401c0d3909cda4bb 401c0d3912ce8e34 vp 400c3910c8d0162c 401c0d390e4e1a23 port ee 6 19 22 7 400c39107c887e28
+        // 400c39111517a2fd r2: 401c0d3909cda4bb 401c0d3912ce8e34 vp 400c3910c8d0162c 401c0d390e4e1a23
+        ["9C8AC37CBFC2351A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 350 bopfuse_simple/ZJ3 mode 1 line 52:",
+        // case 440 occ/CrankArm.brep-shift mode 0 line 1864: native c 3e8243b5a37ca1a7 3e88f9b24a2bcd79 tv b 3fa4dbe78fd571c4
+        // 3ff1862c4d08fbfd 4065e62110dbab9e 3fda967ebbfb7f80 c058bf9a5248527c 4065356e885fb12d 402222f42749ef7b
+        // c058bf9a5248527c pbs [-1 1046 695 3fdc66c66efcf0d3 693 3fe14c287c11820f] port c 3e8243b5a37ca1a7 3e88f9b24a2bcd79 tv
+        // b 3fa4dbe78fd571c4 3ff1862c4d090366 4065e62110dbab9e 3fda967ebbfb7f80 c058bf9a5248527c 4065356e885fb0a6
+        // 402222f42749f3cf c058bf9a5248527c pbs [-1 1046 695 3fdc66c66efcf0d3 693 3fe14c287c11820f]
+        ["9F902A3C908F40F5"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 440 occ/CrankArm.brep-shift mode 0 line 1864:",
+        // case 440 occ/CrankArm.brep-shift mode 1 line 1749: native c 3e8243b5a37ca1a7 3e88f9b24a2bcd79 tv b 3fa4dbe78fd571c4
+        // 3ff1862c4d08fbfd 4065e62110dbab9e 3fda967ebbfb7f80 c058bf9a5248527c 4065356e885fb12d 402222f42749ef7b
+        // c058bf9a5248527c pbs [-1 1046 695 3fdc66c66efcf0d3 693 3fe14c287c11820f] port c 3e8243b5a37ca1a7 3e88f9b24a2bcd79 tv
+        // b 3fa4dbe78fd571c4 3ff1862c4d090366 4065e62110dbab9e 3fda967ebbfb7f80 c058bf9a5248527c 4065356e885fb0a6
+        // 402222f42749f3cf c058bf9a5248527c pbs [-1 1046 695 3fdc66c66efcf0d3 693 3fe14c287c11820f]
+        ["BB6AAF033A42D2AE"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 440 occ/CrankArm.brep-shift mode 1 line 1749:",
+        // case 441 occ/CrankArm.brep-box mode 0 line 584: native c 3e88f9b24a2bcd79 3e900a2c97435337 tv b 40ba85166b950945
+        // 40ba8c4c5ba9a023 405c2f085fa6086c 400c52306e0e9000 c05bee41c99cfe5a 405c2f085fa6086c c00d5d5036a86000
+        // c05bee41c99cfe5a pbs [-1 433 382 40ba871db648334b 383 40ba8a2f22eefe79] port c 3e88f9b24a2bcd79 3e900a2c97435337 tv
+        // b 40ba85166b950943 40ba8c4c5ba9a023 405c2f085fa6086c 400c52306e0ea000 c05bee41c99cfe5a 405c2f085fa6086c
+        // c00d5d5036a86000 c05bee41c99cfe5a pbs [-1 433 382 40ba871db648334b 383 40ba8a2f22eefe79]
+        ["B55842EC4C5B2A3A"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 441 occ/CrankArm.brep-box mode 0 line 584:",
+        // case 441 occ/CrankArm.brep-box mode 1 line 568: native c 3e88f9b24a2bcd79 3e900a2c97435337 tv b 40ba85166b950945
+        // 40ba8c4c5ba9a023 405c2f085fa6086c 400c52306e0e9000 c05bee41c99cfe5a 405c2f085fa6086c c00d5d5036a86000
+        // c05bee41c99cfe5a pbs [-1 433 382 40ba871db648334b 383 40ba8a2f22eefe79] port c 3e88f9b24a2bcd79 3e900a2c97435337 tv
+        // b 40ba85166b950943 40ba8c4c5ba9a023 405c2f085fa6086c 400c52306e0ea000 c05bee41c99cfe5a 405c2f085fa6086c
+        // c00d5d5036a86000 c05bee41c99cfe5a pbs [-1 433 382 40ba871db648334b 383 40ba8a2f22eefe79]
+        ["79BAD940C9BD039B"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case 441 occ/CrankArm.brep-box mode 1 line 568:",
+    };
+
     internal sealed record Case(int Id, string Name, string ShapesText, double Fuzzy, string[] Native);
 
     internal static readonly Lazy<List<Case>> Cases = new(ReadCases);
@@ -224,7 +278,7 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
         {
             output.WriteLine(aD);
         }
-        Assert.Empty(aDiffs);
+        KnownDifferences.Check(output, aDiffs, Known);
     }
 
     private static string Text(NCollection_List<Shape> theArgs)
@@ -246,12 +300,17 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
     [Fact]
     public void SerialEqualsParallel()
     {
+        List<string> aDiffs = [];
         foreach (Case aCase in Cases.Value)
         {
             string aReference = DeterminismHarness.AssertSerialEqualsParallel(
                 () => Run(Arguments(aCase, false), false, true, aCase.Fuzzy), 1, 2, Environment.ProcessorCount);
-            Assert.True(IsNative(aCase, 0, aReference), $"case {aCase.Id} {aCase.Name}: {FirstDifference(aCase.Native[0], aReference)}");
+            if (!IsNative(aCase, 0, aReference))
+            {
+                aDiffs.Add($"case {aCase.Id} {aCase.Name} mode 0 {FirstDifference(aCase.Native[0], aReference)}");
+            }
         }
+        KnownDifferences.Check(output, aDiffs, Known, k => k.Contains(" mode 0 ", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -261,14 +320,19 @@ public class BOPAlgo_PaveFillerNativeTests(ITestOutputHelper output)
     [Fact]
     public void NonDestructive_ArgumentsUnchanged()
     {
+        List<string> aDiffs = [];
         foreach (Case aCase in Cases.Value)
         {
             NCollection_List<Shape> anArgs = Arguments(aCase, false);
             string aBefore = Text(anArgs);
             string aPort = Run(anArgs, true, false, aCase.Fuzzy);
-            Assert.True(IsNative(aCase, 1, aPort), $"case {aCase.Id} {aCase.Name}: {FirstDifference(aCase.Native[1], aPort)}");
+            if (!IsNative(aCase, 1, aPort))
+            {
+                aDiffs.Add($"case {aCase.Id} {aCase.Name} mode 1 {FirstDifference(aCase.Native[1], aPort)}");
+            }
             Assert.Equal(aBefore, Text(anArgs));
         }
+        KnownDifferences.Check(output, aDiffs, Known, k => k.Contains(" mode 1 ", StringComparison.Ordinal));
     }
 
     /// <summary>The destructive mode does write into unfrozen arguments where native does (tolerances, p-curves).</summary>

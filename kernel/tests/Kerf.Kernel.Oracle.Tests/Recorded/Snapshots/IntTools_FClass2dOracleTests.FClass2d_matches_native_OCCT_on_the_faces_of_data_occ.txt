@@ -1,0 +1,1177 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	Ball.brep face 16
+	Ball.brep face 16 IsHole: port 0
+	Ball.brep face 16 PerformInfinitePoint: port 1
+	tape: diverges at step 12209, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check 68221348
+	Ball.brep face 16 at (0.2810333668974869, -1.4654460955505169) Perform: port 0
+	Ball.brep face 16 at (0.2810333668974869, -1.4654460955505169) Perform without recadre: port 0
+	Ball.brep face 16 at (0.2810333668974869, -1.4654460955505169) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (0.2810333668974869, -1.4654460955505169) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (6.954951498091791, 0.9011440797486547) Perform: port 1
+	Ball.brep face 16 at (6.954951498091791, 0.9011440797486547) Perform without recadre: port 1
+	Ball.brep face 16 at (6.954951498091791, 0.9011440797486547) TestOnRestriction 1e-3: port 1
+	Ball.brep face 16 at (6.954951498091791, 0.9011440797486547) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (0.14319845835210798, -0.45736715362567737) Perform: port 0
+	Ball.brep face 16 at (0.14319845835210798, -0.45736715362567737) Perform without recadre: port 0
+	Ball.brep face 16 at (0.14319845835210798, -0.45736715362567737) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (0.14319845835210798, -0.45736715362567737) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (1.781292301514597, 0.06695925666178093) Perform: port 0
+	Ball.brep face 16 at (1.781292301514597, 0.06695925666178093) Perform without recadre: port 0
+	Ball.brep face 16 at (1.781292301514597, 0.06695925666178093) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (1.781292301514597, 0.06695925666178093) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (4.859514519291014, 0.19805483212636021) Perform: port 0
+	Ball.brep face 16 at (4.859514519291014, 0.19805483212636021) Perform without recadre: port 0
+	Ball.brep face 16 at (4.859514519291014, 0.19805483212636021) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (4.859514519291014, 0.19805483212636021) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (6.374061368103753, -2.0618345035542536) Perform: port 1
+	Ball.brep face 16 at (6.374061368103753, -2.0618345035542536) Perform without recadre: port 1
+	Ball.brep face 16 at (6.374061368103753, -2.0618345035542536) TestOnRestriction 1e-3: port 1
+	Ball.brep face 16 at (6.374061368103753, -2.0618345035542536) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (1.4052640143800006, -0.6205055652549412) Perform: port 0
+	Ball.brep face 16 at (1.4052640143800006, -0.6205055652549412) Perform without recadre: port 0
+	Ball.brep face 16 at (1.4052640143800006, -0.6205055652549412) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (1.4052640143800006, -0.6205055652549412) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (-1.2015203371614585, 1.8131420075300833) Perform: port 1
+	Ball.brep face 16 at (-1.2015203371614585, 1.8131420075300833) Perform without recadre: port 1
+	Ball.brep face 16 at (-1.2015203371614585, 1.8131420075300833) TestOnRestriction 1e-3: port 1
+	Ball.brep face 16 at (-1.2015203371614585, 1.8131420075300833) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (4.705483958332161, 0.3370513030573723) Perform: port 0
+	Ball.brep face 16 at (4.705483958332161, 0.3370513030573723) Perform without recadre: port 0
+	Ball.brep face 16 at (4.705483958332161, 0.3370513030573723) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (4.705483958332161, 0.3370513030573723) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (3.9413288321040847, -0.18974919186812444) Perform: port 0
+	Ball.brep face 16 at (3.9413288321040847, -0.18974919186812444) Perform without recadre: port 0
+	Ball.brep face 16 at (3.9413288321040847, -0.18974919186812444) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (3.9413288321040847, -0.18974919186812444) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (1.7561597346306033, -0.1575837705901204) Perform: port 0
+	Ball.brep face 16 at (1.7561597346306033, -0.1575837705901204) Perform without recadre: port 0
+	Ball.brep face 16 at (1.7561597346306033, -0.1575837705901204) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (1.7561597346306033, -0.1575837705901204) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (2.0078614360299767, 1.9409482426883224) Perform: port 1
+	Ball.brep face 16 at (2.0078614360299767, 1.9409482426883224) Perform without recadre: port 1
+	Ball.brep face 16 at (2.0078614360299767, 1.9409482426883224) TestOnRestriction 1e-3: port 1
+	Ball.brep face 16 at (2.0078614360299767, 1.9409482426883224) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (5.443862282290313, 1.4879334777744453) Perform: port 2
+	Ball.brep face 16 at (5.443862282290313, 1.4879334777744453) Perform without recadre: port 2
+	Ball.brep face 16 at (5.443862282290313, 1.4879334777744453) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (5.443862282290313, 1.4879334777744453) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (2.2348927650777033, 1.2765124942307262) Perform: port 2
+	Ball.brep face 16 at (2.2348927650777033, 1.2765124942307262) Perform without recadre: port 2
+	Ball.brep face 16 at (2.2348927650777033, 1.2765124942307262) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (2.2348927650777033, 1.2765124942307262) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (4.017905676912703, -1.5707963267948966) Perform: port 2
+	Ball.brep face 16 at (4.017905676912703, -1.5707963267948966) Perform without recadre: port 2
+	Ball.brep face 16 at (4.017905676912703, -1.5707963267948966) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (4.017905676912703, -1.5707963267948966) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (5.607069757390856, -1.570796328231668) Perform: port 2
+	Ball.brep face 16 at (5.607069757390856, -1.570796328231668) Perform without recadre: port 2
+	Ball.brep face 16 at (5.607069757390856, -1.570796328231668) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (5.607069757390856, -1.570796328231668) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (6.283185307055204, -1.1696847671894781) Perform: port 2
+	Ball.brep face 16 at (6.283185307055204, -1.1696847671894781) Perform without recadre: port 2
+	Ball.brep face 16 at (6.283185307055204, -1.1696847671894781) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (6.283185307055204, -1.1696847671894781) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (2.352974037449896, 1.4418123391490005) Perform: port 0
+	Ball.brep face 16 at (2.352974037449896, 1.4418123391490005) Perform without recadre: port 0
+	Ball.brep face 16 at (2.352974037449896, 1.4418123391490005) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (2.352974037449896, 1.4418123391490005) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (6.2862657505157475, -0.22288684964430952) Perform: port 0
+	Ball.brep face 16 at (6.2862657505157475, -0.22288684964430952) Perform without recadre: port 1
+	Ball.brep face 16 at (6.2862657505157475, -0.22288684964430952) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (6.2862657505157475, -0.22288684964430952) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (1.7936208220137795, -1.570796473073913) Perform: port 1
+	Ball.brep face 16 at (1.7936208220137795, -1.570796473073913) Perform without recadre: port 1
+	Ball.brep face 16 at (1.7936208220137795, -1.570796473073913) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (1.7936208220137795, -1.570796473073913) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (-5.092289055621754E-10, -0.5189625322625436) Perform: port 2
+	Ball.brep face 16 at (-5.092289055621754E-10, -0.5189625322625436) Perform without recadre: port 2
+	Ball.brep face 16 at (-5.092289055621754E-10, -0.5189625322625436) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (-5.092289055621754E-10, -0.5189625322625436) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (5.656074206025459, 1.2141626635020533) Perform: port 1
+	Ball.brep face 16 at (5.656074206025459, 1.2141626635020533) Perform without recadre: port 1
+	Ball.brep face 16 at (5.656074206025459, 1.2141626635020533) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (5.656074206025459, 1.2141626635020533) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (6.23175743736317, -1.5695882903388496) Perform: port 0
+	Ball.brep face 16 at (6.23175743736317, -1.5695882903388496) Perform without recadre: port 0
+	Ball.brep face 16 at (6.23175743736317, -1.5695882903388496) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (6.23175743736317, -1.5695882903388496) TestOnRestriction 1e-7 without recadre: port 2
+	Ball.brep face 16 at (6.283187068359457, -0.7571206048017532) Perform: port 0
+	Ball.brep face 16 at (6.283187068359457, -0.7571206048017532) Perform without recadre: port 1
+	Ball.brep face 16 at (6.283187068359457, -0.7571206048017532) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (6.283187068359457, -0.7571206048017532) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (6.564218674077074, -1.4654460955505169) Perform: port 0
+	Ball.brep face 16 at (6.564218674077074, -1.4654460955505169) Perform without recadre: port 1
+	Ball.brep face 16 at (6.564218674077074, -1.4654460955505169) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (6.564218674077074, -1.4654460955505169) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (14.34766291587377, 0.06695925666178093) Perform: port 0
+	Ball.brep face 16 at (14.34766291587377, 0.06695925666178093) Perform without recadre: port 1
+	Ball.brep face 16 at (14.34766291587377, 0.06695925666178093) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (14.34766291587377, 0.06695925666178093) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (1.4052640143800006, -0.6205055652549412) Perform: port 0
+	Ball.brep face 16 at (1.4052640143800006, -0.6205055652549412) Perform without recadre: port 0
+	Ball.brep face 16 at (1.4052640143800006, -0.6205055652549412) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (1.4052640143800006, -0.6205055652549412) TestOnRestriction 1e-7 without recadre: port 0
+	Ball.brep face 16 at (16.507699446463256, -0.18974919186812444) Perform: port 0
+	Ball.brep face 16 at (16.507699446463256, -0.18974919186812444) Perform without recadre: port 1
+	Ball.brep face 16 at (16.507699446463256, -0.18974919186812444) TestOnRestriction 1e-3: port 0
+	Ball.brep face 16 at (16.507699446463256, -0.18974919186812444) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (11.7270475894699, 1.4879334777744453) Perform: port 2
+	Ball.brep face 16 at (11.7270475894699, 1.4879334777744453) Perform without recadre: port 1
+	Ball.brep face 16 at (11.7270475894699, 1.4879334777744453) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (11.7270475894699, 1.4879334777744453) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (18.17344037175003, -1.570796328231668) Perform: port 2
+	Ball.brep face 16 at (18.17344037175003, -1.570796328231668) Perform without recadre: port 1
+	Ball.brep face 16 at (18.17344037175003, -1.570796328231668) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (18.17344037175003, -1.570796328231668) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (18.85263636487492, -0.22288684964430952) Perform: port 0
+	Ball.brep face 16 at (18.85263636487492, -0.22288684964430952) Perform without recadre: port 1
+	Ball.brep face 16 at (18.85263636487492, -0.22288684964430952) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (18.85263636487492, -0.22288684964430952) TestOnRestriction 1e-7 without recadre: port 1
+	Ball.brep face 16 at (-6.910296408333713, 1.2141626635020533) Perform: port 1
+	Ball.brep face 16 at (-6.910296408333713, 1.2141626635020533) Perform without recadre: port 1
+	Ball.brep face 16 at (-6.910296408333713, 1.2141626635020533) TestOnRestriction 1e-3: port 2
+	Ball.brep face 16 at (-6.910296408333713, 1.2141626635020533) TestOnRestriction 1e-7 without recadre: port 1
+	tape: its body ends after 160 calls past its divergence; the arguments' running check 02826406
+item	CrankArm.brep face 14
+	CrankArm.brep face 14 IsHole: port 0
+	CrankArm.brep face 14 PerformInfinitePoint: port 1
+	CrankArm.brep face 14 at (62.979702051514934, -13607.80042610333) Perform: port 0
+	CrankArm.brep face 14 at (62.979702051514934, -13607.80042610333) Perform without recadre: port 0
+	CrankArm.brep face 14 at (62.979702051514934, -13607.80042610333) TestOnRestriction 1e-3: port 0
+	CrankArm.brep face 14 at (62.979702051514934, -13607.80042610333) TestOnRestriction 1e-7 without recadre: port 0
+	tape: diverges at step 61390, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check BD3A1B12
+	CrankArm.brep face 14 at (69.29123466150395, -13605.09996976301) Perform: port 1
+	CrankArm.brep face 14 at (69.29123466150395, -13605.09996976301) Perform without recadre: port 1
+	CrankArm.brep face 14 at (69.29123466150395, -13605.09996976301) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (69.29123466150395, -13605.09996976301) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (50.375098249927504, -13605.057653915934) Perform: port 1
+	CrankArm.brep face 14 at (50.375098249927504, -13605.057653915934) Perform without recadre: port 1
+	CrankArm.brep face 14 at (50.375098249927504, -13605.057653915934) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (50.375098249927504, -13605.057653915934) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (36.53627866561665, -13604.299289566043) Perform: port 1
+	CrankArm.brep face 14 at (36.53627866561665, -13604.299289566043) Perform without recadre: port 1
+	CrankArm.brep face 14 at (36.53627866561665, -13604.299289566043) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (36.53627866561665, -13604.299289566043) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (2.023445428399139, -13608.963888215636) Perform: port 1
+	CrankArm.brep face 14 at (2.023445428399139, -13608.963888215636) Perform without recadre: port 1
+	CrankArm.brep face 14 at (2.023445428399139, -13608.963888215636) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (2.023445428399139, -13608.963888215636) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (22.98432879717865, -13607.088392449805) Perform: port 1
+	CrankArm.brep face 14 at (22.98432879717865, -13607.088392449805) Perform without recadre: port 1
+	CrankArm.brep face 14 at (22.98432879717865, -13607.088392449805) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (22.98432879717865, -13607.088392449805) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (29.459364742708704, -13610.602741232478) Perform: port 1
+	CrankArm.brep face 14 at (29.459364742708704, -13610.602741232478) Perform without recadre: port 1
+	CrankArm.brep face 14 at (29.459364742708704, -13610.602741232478) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (29.459364742708704, -13610.602741232478) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (79.11706778814052, -13604.495320846036) Perform: port 1
+	CrankArm.brep face 14 at (79.11706778814052, -13604.495320846036) Perform without recadre: port 1
+	CrankArm.brep face 14 at (79.11706778814052, -13604.495320846036) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (79.11706778814052, -13604.495320846036) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (9.169212452995886, -13610.832919647793) Perform: port 1
+	CrankArm.brep face 14 at (9.169212452995886, -13610.832919647793) Perform without recadre: port 1
+	CrankArm.brep face 14 at (9.169212452995886, -13610.832919647793) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (9.169212452995886, -13610.832919647793) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (-0.010426446627484154, -13604.826295350573) Perform: port 1
+	CrankArm.brep face 14 at (-0.010426446627484154, -13604.826295350573) Perform without recadre: port 1
+	CrankArm.brep face 14 at (-0.010426446627484154, -13604.826295350573) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (-0.010426446627484154, -13604.826295350573) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (66.55538513848936, -13604.579202606124) Perform: port 1
+	CrankArm.brep face 14 at (66.55538513848936, -13604.579202606124) Perform without recadre: port 1
+	CrankArm.brep face 14 at (66.55538513848936, -13604.579202606124) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (66.55538513848936, -13604.579202606124) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (87.61198955473232, -13606.698110440277) Perform: port 1
+	CrankArm.brep face 14 at (87.61198955473232, -13606.698110440277) Perform without recadre: port 1
+	CrankArm.brep face 14 at (87.61198955473232, -13606.698110440277) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (87.61198955473232, -13606.698110440277) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (72.93122540881382, -13605.130501880229) Perform: port 0
+	CrankArm.brep face 14 at (72.93122540881382, -13605.130501880229) Perform without recadre: port 0
+	CrankArm.brep face 14 at (72.93122540881382, -13605.130501880229) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (72.93122540881382, -13605.130501880229) TestOnRestriction 1e-7 without recadre: port 0
+	CrankArm.brep face 14 at (83.22639984797073, -13604.688142273535) Perform: port 0
+	CrankArm.brep face 14 at (83.22639984797073, -13604.688142273535) Perform without recadre: port 0
+	CrankArm.brep face 14 at (83.22639984797073, -13604.688142273535) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (83.22639984797073, -13604.688142273535) TestOnRestriction 1e-7 without recadre: port 2
+	CrankArm.brep face 14 at (55.78125185045358, -13610.434215584602) Perform: port 1
+	CrankArm.brep face 14 at (55.78125185045358, -13610.434215584602) Perform without recadre: port 1
+	CrankArm.brep face 14 at (55.78125185045358, -13610.434215584602) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (55.78125185045358, -13610.434215584602) TestOnRestriction 1e-7 without recadre: port 2
+	CrankArm.brep face 14 at (27.123112634175293, -13609.166044847505) Perform: port 1
+	CrankArm.brep face 14 at (27.123112634175293, -13609.166044847505) Perform without recadre: port 1
+	CrankArm.brep face 14 at (27.123112634175293, -13609.166044847505) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (27.123112634175293, -13609.166044847505) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (8.066996501230985, -13607.966881286462) Perform: port 1
+	CrankArm.brep face 14 at (8.066996501230985, -13607.966881286462) Perform without recadre: port 1
+	CrankArm.brep face 14 at (8.066996501230985, -13607.966881286462) TestOnRestriction 1e-3: port 1
+	CrankArm.brep face 14 at (8.066996501230985, -13607.966881286462) TestOnRestriction 1e-7 without recadre: port 1
+	CrankArm.brep face 14 at (86.05371944009697, -13604.594519932562) Perform: port 0
+	CrankArm.brep face 14 at (86.05371944009697, -13604.594519932562) Perform without recadre: port 0
+	CrankArm.brep face 14 at (86.05371944009697, -13604.594519932562) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (86.05371944009697, -13604.594519932562) TestOnRestriction 1e-7 without recadre: port 0
+	CrankArm.brep face 14 at (24.50293218871599, -13609.048913644776) Perform: port 1
+	CrankArm.brep face 14 at (24.50293218871599, -13609.048913644776) Perform without recadre: port 1
+	CrankArm.brep face 14 at (24.50293218871599, -13609.048913644776) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (24.50293218871599, -13609.048913644776) TestOnRestriction 1e-7 without recadre: port 2
+	CrankArm.brep face 14 at (86.02679206653448, -13611.450083173417) Perform: port 2
+	CrankArm.brep face 14 at (86.02679206653448, -13611.450083173417) Perform without recadre: port 2
+	CrankArm.brep face 14 at (86.02679206653448, -13611.450083173417) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (86.02679206653448, -13611.450083173417) TestOnRestriction 1e-7 without recadre: port 0
+	CrankArm.brep face 14 at (85.76417563217441, -13607.37124522275) Perform: port 2
+	CrankArm.brep face 14 at (85.76417563217441, -13607.37124522275) Perform without recadre: port 2
+	CrankArm.brep face 14 at (85.76417563217441, -13607.37124522275) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (85.76417563217441, -13607.37124522275) TestOnRestriction 1e-7 without recadre: port 0
+	CrankArm.brep face 14 at (85.88065920337093, -13610.403160380487) Perform: port 2
+	CrankArm.brep face 14 at (85.88065920337093, -13610.403160380487) Perform without recadre: port 2
+	CrankArm.brep face 14 at (85.88065920337093, -13610.403160380487) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (85.88065920337093, -13610.403160380487) TestOnRestriction 1e-7 without recadre: port 0
+	CrankArm.brep face 14 at (14.212553668040636, -13607.62820977639) Perform: port 0
+	CrankArm.brep face 14 at (14.212553668040636, -13607.62820977639) Perform without recadre: port 0
+	CrankArm.brep face 14 at (14.212553668040636, -13607.62820977639) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (14.212553668040636, -13607.62820977639) TestOnRestriction 1e-7 without recadre: port 0
+	CrankArm.brep face 14 at (58.51068834747931, -13610.550549876445) Perform: port 0
+	CrankArm.brep face 14 at (58.51068834747931, -13610.550549876445) Perform without recadre: port 0
+	CrankArm.brep face 14 at (58.51068834747931, -13610.550549876445) TestOnRestriction 1e-3: port 2
+	CrankArm.brep face 14 at (58.51068834747931, -13610.550549876445) TestOnRestriction 1e-7 without recadre: port 0
+	tape: its body ends after 115 calls past its divergence; the arguments' running check 63549B7C
+item	Motor-c.brep face 1
+	Motor-c.brep face 1 IsHole: port 0
+	Motor-c.brep face 1 PerformInfinitePoint: port 1
+	tape: diverges at step 160608, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check 7C42A37F
+	Motor-c.brep face 1 at (32.142881115729125, -16.660889431993933) Perform: port 1
+	Motor-c.brep face 1 at (32.142881115729125, -16.660889431993933) Perform without recadre: port 1
+	Motor-c.brep face 1 at (32.142881115729125, -16.660889431993933) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (32.142881115729125, -16.660889431993933) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (0.3459461671117765, -24.84145635414833) Perform: port 0
+	Motor-c.brep face 1 at (0.3459461671117765, -24.84145635414833) Perform without recadre: port 0
+	Motor-c.brep face 1 at (0.3459461671117765, -24.84145635414833) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 1 at (0.3459461671117765, -24.84145635414833) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 1 at (10.916836999836782, -28.042198407401383) Perform: port 1
+	Motor-c.brep face 1 at (10.916836999836782, -28.042198407401383) Perform without recadre: port 1
+	Motor-c.brep face 1 at (10.916836999836782, -28.042198407401383) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (10.916836999836782, -28.042198407401383) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (-30.506392252387556, -21.595743436881946) Perform: port 1
+	Motor-c.brep face 1 at (-30.506392252387556, -21.595743436881946) Perform without recadre: port 1
+	Motor-c.brep face 1 at (-30.506392252387556, -21.595743436881946) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (-30.506392252387556, -21.595743436881946) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (-34.23299703116972, 4.654954949642409) Perform: port 1
+	Motor-c.brep face 1 at (-34.23299703116972, 4.654954949642409) Perform without recadre: port 1
+	Motor-c.brep face 1 at (-34.23299703116972, 4.654954949642409) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (-34.23299703116972, 4.654954949642409) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (18.402900907953352, -16.95064583033011) Perform: port 0
+	Motor-c.brep face 1 at (18.402900907953352, -16.95064583033011) Perform without recadre: port 0
+	Motor-c.brep face 1 at (18.402900907953352, -16.95064583033011) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 1 at (18.402900907953352, -16.95064583033011) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 1 at (-25.839694816204556, -2.9148607326813973) Perform: port 1
+	Motor-c.brep face 1 at (-25.839694816204556, -2.9148607326813973) Perform without recadre: port 1
+	Motor-c.brep face 1 at (-25.839694816204556, -2.9148607326813973) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (-25.839694816204556, -2.9148607326813973) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (-24.85457984917924, -22.403829903955074) Perform: port 1
+	Motor-c.brep face 1 at (-24.85457984917924, -22.403829903955074) Perform without recadre: port 1
+	Motor-c.brep face 1 at (-24.85457984917924, -22.403829903955074) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (-24.85457984917924, -22.403829903955074) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (-0.9124331430939066, -4.476104050946805) Perform: port 1
+	Motor-c.brep face 1 at (-0.9124331430939066, -4.476104050946805) Perform without recadre: port 1
+	Motor-c.brep face 1 at (-0.9124331430939066, -4.476104050946805) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (-0.9124331430939066, -4.476104050946805) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (-31.2317354057454, -24.39203533103175) Perform: port 1
+	Motor-c.brep face 1 at (-31.2317354057454, -24.39203533103175) Perform without recadre: port 1
+	Motor-c.brep face 1 at (-31.2317354057454, -24.39203533103175) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (-31.2317354057454, -24.39203533103175) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (-14.712299643996932, -25.4015068127496) Perform: port 1
+	Motor-c.brep face 1 at (-14.712299643996932, -25.4015068127496) Perform without recadre: port 1
+	Motor-c.brep face 1 at (-14.712299643996932, -25.4015068127496) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (-14.712299643996932, -25.4015068127496) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (6.099815548141635, -29.73060152453266) Perform: port 1
+	Motor-c.brep face 1 at (6.099815548141635, -29.73060152453266) Perform without recadre: port 1
+	Motor-c.brep face 1 at (6.099815548141635, -29.73060152453266) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 1 at (6.099815548141635, -29.73060152453266) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 1 at (24.236429400429067, -0.09999999716757114) Perform: port 2
+	Motor-c.brep face 1 at (24.236429400429067, -0.09999999716757114) Perform without recadre: port 2
+	Motor-c.brep face 1 at (24.236429400429067, -0.09999999716757114) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (24.236429400429067, -0.09999999716757114) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (18.268098311481143, -15.565236407366832) Perform: port 2
+	Motor-c.brep face 1 at (18.268098311481143, -15.565236407366832) Perform without recadre: port 2
+	Motor-c.brep face 1 at (18.268098311481143, -15.565236407366832) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (18.268098311481143, -15.565236407366832) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (8.68616951387116, -22.372992986876977) Perform: port 0
+	Motor-c.brep face 1 at (8.68616951387116, -22.372992986876977) Perform without recadre: port 0
+	Motor-c.brep face 1 at (8.68616951387116, -22.372992986876977) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (8.68616951387116, -22.372992986876977) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (25.380623223319155, -0.10988404915582063) Perform: port 0
+	Motor-c.brep face 1 at (25.380623223319155, -0.10988404915582063) Perform without recadre: port 0
+	Motor-c.brep face 1 at (25.380623223319155, -0.10988404915582063) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (25.380623223319155, -0.10988404915582063) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (-11.531299736773471, -23.301694209976336) Perform: port 0
+	Motor-c.brep face 1 at (-11.531299736773471, -23.301694209976336) Perform without recadre: port 0
+	Motor-c.brep face 1 at (-11.531299736773471, -23.301694209976336) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (-11.531299736773471, -23.301694209976336) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (0.8493241145380404, -25.98446605157679) Perform: port 0
+	Motor-c.brep face 1 at (0.8493241145380404, -25.98446605157679) Perform without recadre: port 0
+	Motor-c.brep face 1 at (0.8493241145380404, -25.98446605157679) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (0.8493241145380404, -25.98446605157679) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (20.107976441120368, -16.47668030680637) Perform: port 0
+	Motor-c.brep face 1 at (20.107976441120368, -16.47668030680637) Perform without recadre: port 0
+	Motor-c.brep face 1 at (20.107976441120368, -16.47668030680637) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (20.107976441120368, -16.47668030680637) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (20.245554494329614, -12.888677100598231) Perform: port 0
+	Motor-c.brep face 1 at (20.245554494329614, -12.888677100598231) Perform without recadre: port 0
+	Motor-c.brep face 1 at (20.245554494329614, -12.888677100598231) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (20.245554494329614, -12.888677100598231) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (-2.1006825933776963, -25.915010779413443) Perform: port 1
+	Motor-c.brep face 1 at (-2.1006825933776963, -25.915010779413443) Perform without recadre: port 1
+	Motor-c.brep face 1 at (-2.1006825933776963, -25.915010779413443) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (-2.1006825933776963, -25.915010779413443) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (24.57579211021474, -0.10000277935686416) Perform: port 0
+	Motor-c.brep face 1 at (24.57579211021474, -0.10000277935686416) Perform without recadre: port 0
+	Motor-c.brep face 1 at (24.57579211021474, -0.10000277935686416) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (24.57579211021474, -0.10000277935686416) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (-3.1699830527405224, -23.78972903261695) Perform: port 2
+	Motor-c.brep face 1 at (-3.1699830527405224, -23.78972903261695) Perform without recadre: port 2
+	Motor-c.brep face 1 at (-3.1699830527405224, -23.78972903261695) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (-3.1699830527405224, -23.78972903261695) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 1 at (-25.725158119544478, -3.7704429663499885) Perform: port 2
+	Motor-c.brep face 1 at (-25.725158119544478, -3.7704429663499885) Perform without recadre: port 2
+	Motor-c.brep face 1 at (-25.725158119544478, -3.7704429663499885) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 1 at (-25.725158119544478, -3.7704429663499885) TestOnRestriction 1e-7 without recadre: port 1
+	tape: its body ends after 120 calls past its divergence; the arguments' running check 5F5558D2
+item	Motor-c.brep face 16
+	Motor-c.brep face 16 IsHole: port 0
+	Motor-c.brep face 16 PerformInfinitePoint: port 1
+	tape: diverges at step 162753, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check 47765725
+	Motor-c.brep face 16 at (19.36916954770031, -32.666117977759555) Perform: port 1
+	Motor-c.brep face 16 at (19.36916954770031, -32.666117977759555) Perform without recadre: port 1
+	Motor-c.brep face 16 at (19.36916954770031, -32.666117977759555) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (19.36916954770031, -32.666117977759555) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (-15.628684489678331, -9.932920832500745) Perform: port 1
+	Motor-c.brep face 16 at (-15.628684489678331, -9.932920832500745) Perform without recadre: port 1
+	Motor-c.brep face 16 at (-15.628684489678331, -9.932920832500745) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (-15.628684489678331, -9.932920832500745) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (32.53962784690871, -20.519075557651384) Perform: port 1
+	Motor-c.brep face 16 at (32.53962784690871, -20.519075557651384) Perform without recadre: port 1
+	Motor-c.brep face 16 at (32.53962784690871, -20.519075557651384) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (32.53962784690871, -20.519075557651384) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (29.507190237485013, -19.085379546664043) Perform: port 1
+	Motor-c.brep face 16 at (29.507190237485013, -19.085379546664043) Perform without recadre: port 1
+	Motor-c.brep face 16 at (29.507190237485013, -19.085379546664043) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (29.507190237485013, -19.085379546664043) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (6.54833884093447, -8.726906703507595) Perform: port 1
+	Motor-c.brep face 16 at (6.54833884093447, -8.726906703507595) Perform without recadre: port 1
+	Motor-c.brep face 16 at (6.54833884093447, -8.726906703507595) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (6.54833884093447, -8.726906703507595) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (-31.207748247662845, 3.5992258330621496) Perform: port 1
+	Motor-c.brep face 16 at (-31.207748247662845, 3.5992258330621496) Perform without recadre: port 1
+	Motor-c.brep face 16 at (-31.207748247662845, 3.5992258330621496) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (-31.207748247662845, 3.5992258330621496) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (-6.429550472548463, -21.00538965805464) Perform: port 1
+	Motor-c.brep face 16 at (-6.429550472548463, -21.00538965805464) Perform without recadre: port 1
+	Motor-c.brep face 16 at (-6.429550472548463, -21.00538965805464) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (-6.429550472548463, -21.00538965805464) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (7.3375159067089655, -16.366039959456273) Perform: port 1
+	Motor-c.brep face 16 at (7.3375159067089655, -16.366039959456273) Perform without recadre: port 1
+	Motor-c.brep face 16 at (7.3375159067089655, -16.366039959456273) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (7.3375159067089655, -16.366039959456273) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (25.938531888322167, -12.820827992284087) Perform: port 0
+	Motor-c.brep face 16 at (25.938531888322167, -12.820827992284087) Perform without recadre: port 0
+	Motor-c.brep face 16 at (25.938531888322167, -12.820827992284087) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (25.938531888322167, -12.820827992284087) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 16 at (-31.620336440124852, -19.669810732622132) Perform: port 1
+	Motor-c.brep face 16 at (-31.620336440124852, -19.669810732622132) Perform without recadre: port 1
+	Motor-c.brep face 16 at (-31.620336440124852, -19.669810732622132) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (-31.620336440124852, -19.669810732622132) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (-34.86818468067446, -24.50348596854581) Perform: port 1
+	Motor-c.brep face 16 at (-34.86818468067446, -24.50348596854581) Perform without recadre: port 1
+	Motor-c.brep face 16 at (-34.86818468067446, -24.50348596854581) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (-34.86818468067446, -24.50348596854581) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (-5.9679561927716165, -2.4541419797725794) Perform: port 1
+	Motor-c.brep face 16 at (-5.9679561927716165, -2.4541419797725794) Perform without recadre: port 1
+	Motor-c.brep face 16 at (-5.9679561927716165, -2.4541419797725794) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 16 at (-5.9679561927716165, -2.4541419797725794) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (-28.010613732375663, -0.10515061839684685) Perform: port 0
+	Motor-c.brep face 16 at (-28.010613732375663, -0.10515061839684685) Perform without recadre: port 0
+	Motor-c.brep face 16 at (-28.010613732375663, -0.10515061839684685) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (-28.010613732375663, -0.10515061839684685) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (2.390756262842818, -25.886275745237885) Perform: port 1
+	Motor-c.brep face 16 at (2.390756262842818, -25.886275745237885) Perform without recadre: port 1
+	Motor-c.brep face 16 at (2.390756262842818, -25.886275745237885) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (2.390756262842818, -25.886275745237885) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (-26.833285204879562, -0.11320391423757878) Perform: port 0
+	Motor-c.brep face 16 at (-26.833285204879562, -0.11320391423757878) Perform without recadre: port 0
+	Motor-c.brep face 16 at (-26.833285204879562, -0.11320391423757878) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (-26.833285204879562, -0.11320391423757878) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (-2.7727339695702153, -25.83943780745012) Perform: port 1
+	Motor-c.brep face 16 at (-2.7727339695702153, -25.83943780745012) Perform without recadre: port 1
+	Motor-c.brep face 16 at (-2.7727339695702153, -25.83943780745012) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (-2.7727339695702153, -25.83943780745012) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (-28.118564438984222, -0.09998870120758127) Perform: port 1
+	Motor-c.brep face 16 at (-28.118564438984222, -0.09998870120758127) Perform without recadre: port 1
+	Motor-c.brep face 16 at (-28.118564438984222, -0.09998870120758127) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (-28.118564438984222, -0.09998870120758127) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (27.560423491891886, -0.09999790392784637) Perform: port 1
+	Motor-c.brep face 16 at (27.560423491891886, -0.09999790392784637) Perform without recadre: port 1
+	Motor-c.brep face 16 at (27.560423491891886, -0.09999790392784637) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (27.560423491891886, -0.09999790392784637) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 16 at (27.546180306485553, -0.10000796030185649) Perform: port 0
+	Motor-c.brep face 16 at (27.546180306485553, -0.10000796030185649) Perform without recadre: port 0
+	Motor-c.brep face 16 at (27.546180306485553, -0.10000796030185649) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (27.546180306485553, -0.10000796030185649) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (-12.862265859918747, -25.991577813127954) Perform: port 2
+	Motor-c.brep face 16 at (-12.862265859918747, -25.991577813127954) Perform without recadre: port 2
+	Motor-c.brep face 16 at (-12.862265859918747, -25.991577813127954) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (-12.862265859918747, -25.991577813127954) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (-21.053009095851543, -19.944192337870998) Perform: port 2
+	Motor-c.brep face 16 at (-21.053009095851543, -19.944192337870998) Perform without recadre: port 2
+	Motor-c.brep face 16 at (-21.053009095851543, -19.944192337870998) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (-21.053009095851543, -19.944192337870998) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (-27.992926810770644, -0.10632889334233407) Perform: port 0
+	Motor-c.brep face 16 at (-27.992926810770644, -0.10632889334233407) Perform without recadre: port 0
+	Motor-c.brep face 16 at (-27.992926810770644, -0.10632889334233407) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (-27.992926810770644, -0.10632889334233407) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (-25.031749266181656, -7.029333444574531) Perform: port 2
+	Motor-c.brep face 16 at (-25.031749266181656, -7.029333444574531) Perform without recadre: port 2
+	Motor-c.brep face 16 at (-25.031749266181656, -7.029333444574531) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (-25.031749266181656, -7.029333444574531) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 16 at (28.92555634693814, -0.1) Perform: port 2
+	Motor-c.brep face 16 at (28.92555634693814, -0.1) Perform without recadre: port 2
+	Motor-c.brep face 16 at (28.92555634693814, -0.1) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 16 at (28.92555634693814, -0.1) TestOnRestriction 1e-7 without recadre: port 2
+	tape: its body ends after 120 calls past its divergence; the arguments' running check 4672D13E
+item	Motor-c.brep face 77
+	Motor-c.brep face 77 IsHole: port 0
+	Motor-c.brep face 77 PerformInfinitePoint: port 1
+	tape: diverges at step 171580, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check 99F0B19A
+	Motor-c.brep face 77 at (-0.035006525440247016, -0.7961277764734858) Perform: port 1
+	Motor-c.brep face 77 at (-0.035006525440247016, -0.7961277764734858) Perform without recadre: port 1
+	Motor-c.brep face 77 at (-0.035006525440247016, -0.7961277764734858) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 77 at (-0.035006525440247016, -0.7961277764734858) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (0.8293152249942723, 3.1301713125075077) Perform: port 0
+	Motor-c.brep face 77 at (0.8293152249942723, 3.1301713125075077) Perform without recadre: port 0
+	Motor-c.brep face 77 at (0.8293152249942723, 3.1301713125075077) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 77 at (0.8293152249942723, 3.1301713125075077) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 77 at (0.9341973988423469, -5.395670468771356) Perform: port 1
+	Motor-c.brep face 77 at (0.9341973988423469, -5.395670468771356) Perform without recadre: port 1
+	Motor-c.brep face 77 at (0.9341973988423469, -5.395670468771356) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 77 at (0.9341973988423469, -5.395670468771356) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (4.385263917868626, -1.3785041783830216) Perform: port 1
+	Motor-c.brep face 77 at (4.385263917868626, -1.3785041783830216) Perform without recadre: port 1
+	Motor-c.brep face 77 at (4.385263917868626, -1.3785041783830216) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 77 at (4.385263917868626, -1.3785041783830216) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (1.5268409214512604, 5.039462092955763) Perform: port 1
+	Motor-c.brep face 77 at (1.5268409214512604, 5.039462092955763) Perform without recadre: port 1
+	Motor-c.brep face 77 at (1.5268409214512604, 5.039462092955763) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 77 at (1.5268409214512604, 5.039462092955763) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (1.1579896463747337, 0.08943362411511036) Perform: port 0
+	Motor-c.brep face 77 at (1.1579896463747337, 0.08943362411511036) Perform without recadre: port 0
+	Motor-c.brep face 77 at (1.1579896463747337, 0.08943362411511036) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 77 at (1.1579896463747337, 0.08943362411511036) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 77 at (4.617660916140726, -1.1076608487805748) Perform: port 1
+	Motor-c.brep face 77 at (4.617660916140726, -1.1076608487805748) Perform without recadre: port 1
+	Motor-c.brep face 77 at (4.617660916140726, -1.1076608487805748) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 77 at (4.617660916140726, -1.1076608487805748) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (2.456277153709977, -2.8654063083988897) Perform: port 0
+	Motor-c.brep face 77 at (2.456277153709977, -2.8654063083988897) Perform without recadre: port 0
+	Motor-c.brep face 77 at (2.456277153709977, -2.8654063083988897) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 77 at (2.456277153709977, -2.8654063083988897) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 77 at (4.609463750390646, 4.870861881914869) Perform: port 1
+	Motor-c.brep face 77 at (4.609463750390646, 4.870861881914869) Perform without recadre: port 1
+	Motor-c.brep face 77 at (4.609463750390646, 4.870861881914869) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 77 at (4.609463750390646, 4.870861881914869) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (1.4320228560913901, 2.373763393624481) Perform: port 0
+	Motor-c.brep face 77 at (1.4320228560913901, 2.373763393624481) Perform without recadre: port 0
+	Motor-c.brep face 77 at (1.4320228560913901, 2.373763393624481) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 77 at (1.4320228560913901, 2.373763393624481) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 77 at (4.6732008893400145, -4.233649221746299) Perform: port 1
+	Motor-c.brep face 77 at (4.6732008893400145, -4.233649221746299) Perform without recadre: port 1
+	Motor-c.brep face 77 at (4.6732008893400145, -4.233649221746299) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 77 at (4.6732008893400145, -4.233649221746299) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (3.7493615652658243, 5.073613108973274) Perform: port 1
+	Motor-c.brep face 77 at (3.7493615652658243, 5.073613108973274) Perform without recadre: port 1
+	Motor-c.brep face 77 at (3.7493615652658243, 5.073613108973274) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 77 at (3.7493615652658243, 5.073613108973274) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (2.8936494366609327, -2.761664885121268) Perform: port 2
+	Motor-c.brep face 77 at (2.8936494366609327, -2.761664885121268) Perform without recadre: port 2
+	Motor-c.brep face 77 at (2.8936494366609327, -2.761664885121268) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (2.8936494366609327, -2.761664885121268) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 77 at (1.802792898701499, -3.570022097746372) Perform: port 0
+	Motor-c.brep face 77 at (1.802792898701499, -3.570022097746372) Perform without recadre: port 0
+	Motor-c.brep face 77 at (1.802792898701499, -3.570022097746372) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (1.802792898701499, -3.570022097746372) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 77 at (3.381933338461567, 2.138327034882094) Perform: port 1
+	Motor-c.brep face 77 at (3.381933338461567, 2.138327034882094) Perform without recadre: port 1
+	Motor-c.brep face 77 at (3.381933338461567, 2.138327034882094) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (3.381933338461567, 2.138327034882094) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (0.5000000016480652, 1.3345644268107932) Perform: port 2
+	Motor-c.brep face 77 at (0.5000000016480652, 1.3345644268107932) Perform without recadre: port 2
+	Motor-c.brep face 77 at (0.5000000016480652, 1.3345644268107932) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (0.5000000016480652, 1.3345644268107932) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 77 at (0.5016927552721238, -1.6670439092141052) Perform: port 0
+	Motor-c.brep face 77 at (0.5016927552721238, -1.6670439092141052) Perform without recadre: port 0
+	Motor-c.brep face 77 at (0.5016927552721238, -1.6670439092141052) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (0.5016927552721238, -1.6670439092141052) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 77 at (0.4999986956651549, 2.5358386022970536) Perform: port 1
+	Motor-c.brep face 77 at (0.4999986956651549, 2.5358386022970536) Perform without recadre: port 1
+	Motor-c.brep face 77 at (0.4999986956651549, 2.5358386022970536) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (0.4999986956651549, 2.5358386022970536) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (0.9844875475523274, 3.8769584670314297) Perform: port 1
+	Motor-c.brep face 77 at (0.9844875475523274, 3.8769584670314297) Perform without recadre: port 1
+	Motor-c.brep face 77 at (0.9844875475523274, 3.8769584670314297) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (0.9844875475523274, 3.8769584670314297) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 77 at (3.7931274383486056, -1.2697181720551007) Perform: port 2
+	Motor-c.brep face 77 at (3.7931274383486056, -1.2697181720551007) Perform without recadre: port 2
+	Motor-c.brep face 77 at (3.7931274383486056, -1.2697181720551007) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (3.7931274383486056, -1.2697181720551007) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 77 at (2.200303076902311, -3.343373804415414) Perform: port 1
+	Motor-c.brep face 77 at (2.200303076902311, -3.343373804415414) Perform without recadre: port 1
+	Motor-c.brep face 77 at (2.200303076902311, -3.343373804415414) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (2.200303076902311, -3.343373804415414) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 77 at (3.3372124961109995, 2.205223970275134) Perform: port 2
+	Motor-c.brep face 77 at (3.3372124961109995, 2.205223970275134) Perform without recadre: port 2
+	Motor-c.brep face 77 at (3.3372124961109995, 2.205223970275134) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (3.3372124961109995, 2.205223970275134) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 77 at (2.9843760076588493, 2.6633625072284524) Perform: port 2
+	Motor-c.brep face 77 at (2.9843760076588493, 2.6633625072284524) Perform without recadre: port 2
+	Motor-c.brep face 77 at (2.9843760076588493, 2.6633625072284524) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (2.9843760076588493, 2.6633625072284524) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 77 at (0.5000000017014948, 0.4304690249811887) Perform: port 2
+	Motor-c.brep face 77 at (0.5000000017014948, 0.4304690249811887) Perform without recadre: port 2
+	Motor-c.brep face 77 at (0.5000000017014948, 0.4304690249811887) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 77 at (0.5000000017014948, 0.4304690249811887) TestOnRestriction 1e-7 without recadre: port 2
+	tape: its body ends after 120 calls past its divergence; the arguments' running check 69AA375A
+item	Motor-c.brep face 79
+	Motor-c.brep face 79 IsHole: port 0
+	Motor-c.brep face 79 PerformInfinitePoint: port 1
+	tape: diverges at step 171834, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check DB298097
+	Motor-c.brep face 79 at (-0.05784516923963168, 1.610353875444435) Perform: port 1
+	Motor-c.brep face 79 at (-0.05784516923963168, 1.610353875444435) Perform without recadre: port 1
+	Motor-c.brep face 79 at (-0.05784516923963168, 1.610353875444435) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 79 at (-0.05784516923963168, 1.610353875444435) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 79 at (0.018734220889715464, 8.641966360640696) Perform: port 0
+	Motor-c.brep face 79 at (0.018734220889715464, 8.641966360640696) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.018734220889715464, 8.641966360640696) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 79 at (0.018734220889715464, 8.641966360640696) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (-0.1343853825398013, 5.711390586156114) Perform: port 1
+	Motor-c.brep face 79 at (-0.1343853825398013, 5.711390586156114) Perform without recadre: port 1
+	Motor-c.brep face 79 at (-0.1343853825398013, 5.711390586156114) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 79 at (-0.1343853825398013, 5.711390586156114) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 79 at (0.34364829088730003, 1.0811292030295026) Perform: port 0
+	Motor-c.brep face 79 at (0.34364829088730003, 1.0811292030295026) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.34364829088730003, 1.0811292030295026) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 79 at (0.34364829088730003, 1.0811292030295026) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (0.42977221441909447, 1.8935325291443297) Perform: port 0
+	Motor-c.brep face 79 at (0.42977221441909447, 1.8935325291443297) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.42977221441909447, 1.8935325291443297) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 79 at (0.42977221441909447, 1.8935325291443297) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (-0.08593938103224995, 7.2418277709939645) Perform: port 1
+	Motor-c.brep face 79 at (-0.08593938103224995, 7.2418277709939645) Perform without recadre: port 1
+	Motor-c.brep face 79 at (-0.08593938103224995, 7.2418277709939645) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 79 at (-0.08593938103224995, 7.2418277709939645) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 79 at (-0.1559308809954651, -0.38765388270265144) Perform: port 1
+	Motor-c.brep face 79 at (-0.1559308809954651, -0.38765388270265144) Perform without recadre: port 1
+	Motor-c.brep face 79 at (-0.1559308809954651, -0.38765388270265144) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 79 at (-0.1559308809954651, -0.38765388270265144) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 79 at (0.7393495995268959, 6.565474287776963) Perform: port 0
+	Motor-c.brep face 79 at (0.7393495995268959, 6.565474287776963) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.7393495995268959, 6.565474287776963) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 79 at (0.7393495995268959, 6.565474287776963) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (-0.07123533406820748, 3.8202880410571987) Perform: port 1
+	Motor-c.brep face 79 at (-0.07123533406820748, 3.8202880410571987) Perform without recadre: port 1
+	Motor-c.brep face 79 at (-0.07123533406820748, 3.8202880410571987) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 79 at (-0.07123533406820748, 3.8202880410571987) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 79 at (0.00835880609616066, 7.534080720755309) Perform: port 0
+	Motor-c.brep face 79 at (0.00835880609616066, 7.534080720755309) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.00835880609616066, 7.534080720755309) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 79 at (0.00835880609616066, 7.534080720755309) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (1.1223215131658877, 7.131601126367039) Perform: port 1
+	Motor-c.brep face 79 at (1.1223215131658877, 7.131601126367039) Perform without recadre: port 1
+	Motor-c.brep face 79 at (1.1223215131658877, 7.131601126367039) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 79 at (1.1223215131658877, 7.131601126367039) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 79 at (0.37754578775610986, 1.4493933478600312) Perform: port 0
+	Motor-c.brep face 79 at (0.37754578775610986, 1.4493933478600312) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.37754578775610986, 1.4493933478600312) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 79 at (0.37754578775610986, 1.4493933478600312) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (2.3801680036729018E-07, 2.1631580327600815) Perform: port 0
+	Motor-c.brep face 79 at (2.3801680036729018E-07, 2.1631580327600815) Perform without recadre: port 0
+	Motor-c.brep face 79 at (2.3801680036729018E-07, 2.1631580327600815) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (2.3801680036729018E-07, 2.1631580327600815) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (0.7747510132105939, 1.009447169142684) Perform: port 2
+	Motor-c.brep face 79 at (0.7747510132105939, 1.009447169142684) Perform without recadre: port 2
+	Motor-c.brep face 79 at (0.7747510132105939, 1.009447169142684) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (0.7747510132105939, 1.009447169142684) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 79 at (0.4974108285109609, 1.0000008379762129) Perform: port 2
+	Motor-c.brep face 79 at (0.4974108285109609, 1.0000008379762129) Perform without recadre: port 2
+	Motor-c.brep face 79 at (0.4974108285109609, 1.0000008379762129) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (0.4974108285109609, 1.0000008379762129) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 79 at (1, 7.9743873364389835) Perform: port 2
+	Motor-c.brep face 79 at (1, 7.9743873364389835) Perform without recadre: port 2
+	Motor-c.brep face 79 at (1, 7.9743873364389835) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (1, 7.9743873364389835) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 79 at (4.965468146822354E-10, 5.71213588075933) Perform: port 2
+	Motor-c.brep face 79 at (4.965468146822354E-10, 5.71213588075933) Perform without recadre: port 2
+	Motor-c.brep face 79 at (4.965468146822354E-10, 5.71213588075933) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (4.965468146822354E-10, 5.71213588075933) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 79 at (0, 8.75718660644192) Perform: port 2
+	Motor-c.brep face 79 at (0, 8.75718660644192) Perform without recadre: port 2
+	Motor-c.brep face 79 at (0, 8.75718660644192) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (0, 8.75718660644192) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 79 at (0.41146539487024103, 9.001436814032296) Perform: port 1
+	Motor-c.brep face 79 at (0.41146539487024103, 9.001436814032296) Perform without recadre: port 1
+	Motor-c.brep face 79 at (0.41146539487024103, 9.001436814032296) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 79 at (0.41146539487024103, 9.001436814032296) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 79 at (0.9999997706203742, 8.475224058225258) Perform: port 0
+	Motor-c.brep face 79 at (0.9999997706203742, 8.475224058225258) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.9999997706203742, 8.475224058225258) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (0.9999997706203742, 8.475224058225258) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (1, 6.41418926382032) Perform: port 2
+	Motor-c.brep face 79 at (1, 6.41418926382032) Perform without recadre: port 2
+	Motor-c.brep face 79 at (1, 6.41418926382032) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (1, 6.41418926382032) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 79 at (1.5151956148982596E-07, 5.041856081693058) Perform: port 0
+	Motor-c.brep face 79 at (1.5151956148982596E-07, 5.041856081693058) Perform without recadre: port 0
+	Motor-c.brep face 79 at (1.5151956148982596E-07, 5.041856081693058) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (1.5151956148982596E-07, 5.041856081693058) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (0.9999995406112359, 7.112531228685889) Perform: port 0
+	Motor-c.brep face 79 at (0.9999995406112359, 7.112531228685889) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.9999995406112359, 7.112531228685889) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (0.9999995406112359, 7.112531228685889) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 79 at (0.16535725980025381, 1.0140243285243722) Perform: port 0
+	Motor-c.brep face 79 at (0.16535725980025381, 1.0140243285243722) Perform without recadre: port 0
+	Motor-c.brep face 79 at (0.16535725980025381, 1.0140243285243722) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 79 at (0.16535725980025381, 1.0140243285243722) TestOnRestriction 1e-7 without recadre: port 2
+	tape: its body ends after 120 calls past its divergence; the arguments' running check 2D1FBE39
+item	Motor-c.brep face 135
+	Motor-c.brep face 135 IsHole: port 0
+	Motor-c.brep face 135 PerformInfinitePoint: port 1
+	tape: diverges at step 179826, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check F57D4B90
+	Motor-c.brep face 135 at (9.285885218659677, -2.0229461406703706) Perform: port 1
+	Motor-c.brep face 135 at (9.285885218659677, -2.0229461406703706) Perform without recadre: port 1
+	Motor-c.brep face 135 at (9.285885218659677, -2.0229461406703706) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (9.285885218659677, -2.0229461406703706) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (-6.9673566057528715, -2.7143979428655545) Perform: port 0
+	Motor-c.brep face 135 at (-6.9673566057528715, -2.7143979428655545) Perform without recadre: port 0
+	Motor-c.brep face 135 at (-6.9673566057528715, -2.7143979428655545) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 135 at (-6.9673566057528715, -2.7143979428655545) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 135 at (-9.3525240360926, -6.181535363481369) Perform: port 1
+	Motor-c.brep face 135 at (-9.3525240360926, -6.181535363481369) Perform without recadre: port 1
+	Motor-c.brep face 135 at (-9.3525240360926, -6.181535363481369) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (-9.3525240360926, -6.181535363481369) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (-0.1867520686732096, -8.752771718386448) Perform: port 0
+	Motor-c.brep face 135 at (-0.1867520686732096, -8.752771718386448) Perform without recadre: port 0
+	Motor-c.brep face 135 at (-0.1867520686732096, -8.752771718386448) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 135 at (-0.1867520686732096, -8.752771718386448) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 135 at (6.435912379650331, -3.413991643931288) Perform: port 0
+	Motor-c.brep face 135 at (6.435912379650331, -3.413991643931288) Perform without recadre: port 0
+	Motor-c.brep face 135 at (6.435912379650331, -3.413991643931288) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 135 at (6.435912379650331, -3.413991643931288) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 135 at (1.8716682297223297, -5.864668687038035) Perform: port 1
+	Motor-c.brep face 135 at (1.8716682297223297, -5.864668687038035) Perform without recadre: port 1
+	Motor-c.brep face 135 at (1.8716682297223297, -5.864668687038035) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (1.8716682297223297, -5.864668687038035) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (-1.6071093256173459, -3.507980724482543) Perform: port 1
+	Motor-c.brep face 135 at (-1.6071093256173459, -3.507980724482543) Perform without recadre: port 1
+	Motor-c.brep face 135 at (-1.6071093256173459, -3.507980724482543) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (-1.6071093256173459, -3.507980724482543) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (12.589571748284817, -10.715622406016411) Perform: port 1
+	Motor-c.brep face 135 at (12.589571748284817, -10.715622406016411) Perform without recadre: port 1
+	Motor-c.brep face 135 at (12.589571748284817, -10.715622406016411) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (12.589571748284817, -10.715622406016411) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (10.221132093823075, -1.1872757230863122) Perform: port 1
+	Motor-c.brep face 135 at (10.221132093823075, -1.1872757230863122) Perform without recadre: port 1
+	Motor-c.brep face 135 at (10.221132093823075, -1.1872757230863122) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (10.221132093823075, -1.1872757230863122) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (-8.199889564181955, -9.080064845569614) Perform: port 1
+	Motor-c.brep face 135 at (-8.199889564181955, -9.080064845569614) Perform without recadre: port 1
+	Motor-c.brep face 135 at (-8.199889564181955, -9.080064845569614) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (-8.199889564181955, -9.080064845569614) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (6.9762591930130196, -1.7117487928931876) Perform: port 0
+	Motor-c.brep face 135 at (6.9762591930130196, -1.7117487928931876) Perform without recadre: port 0
+	Motor-c.brep face 135 at (6.9762591930130196, -1.7117487928931876) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 135 at (6.9762591930130196, -1.7117487928931876) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 135 at (-8.411282971520432, -4.613061863079233) Perform: port 1
+	Motor-c.brep face 135 at (-8.411282971520432, -4.613061863079233) Perform without recadre: port 1
+	Motor-c.brep face 135 at (-8.411282971520432, -4.613061863079233) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (-8.411282971520432, -4.613061863079233) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (-7.275381726059707, -0.09999999874186591) Perform: port 2
+	Motor-c.brep face 135 at (-7.275381726059707, -0.09999999874186591) Perform without recadre: port 2
+	Motor-c.brep face 135 at (-7.275381726059707, -0.09999999874186591) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (-7.275381726059707, -0.09999999874186591) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 135 at (1.849133968071269, -6.751348275495858) Perform: port 2
+	Motor-c.brep face 135 at (1.849133968071269, -6.751348275495858) Perform without recadre: port 2
+	Motor-c.brep face 135 at (1.849133968071269, -6.751348275495858) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (1.849133968071269, -6.751348275495858) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 135 at (-8.668430267818199, -0.09780650818466559) Perform: port 1
+	Motor-c.brep face 135 at (-8.668430267818199, -0.09780650818466559) Perform without recadre: port 1
+	Motor-c.brep face 135 at (-8.668430267818199, -0.09780650818466559) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 135 at (-8.668430267818199, -0.09780650818466559) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (7.470747612610246, -0.1) Perform: port 2
+	Motor-c.brep face 135 at (7.470747612610246, -0.1) Perform without recadre: port 2
+	Motor-c.brep face 135 at (7.470747612610246, -0.1) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (7.470747612610246, -0.1) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 135 at (5.258625675966907, -4.626157037905484) Perform: port 0
+	Motor-c.brep face 135 at (5.258625675966907, -4.626157037905484) Perform without recadre: port 0
+	Motor-c.brep face 135 at (5.258625675966907, -4.626157037905484) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (5.258625675966907, -4.626157037905484) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 135 at (7.363591196411595, -0.09999988256208475) Perform: port 1
+	Motor-c.brep face 135 at (7.363591196411595, -0.09999988256208475) Perform without recadre: port 1
+	Motor-c.brep face 135 at (7.363591196411595, -0.09999988256208475) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (7.363591196411595, -0.09999988256208475) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 135 at (-7.280746374382363, -0.1000009884708422) Perform: port 0
+	Motor-c.brep face 135 at (-7.280746374382363, -0.1000009884708422) Perform without recadre: port 0
+	Motor-c.brep face 135 at (-7.280746374382363, -0.1000009884708422) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (-7.280746374382363, -0.1000009884708422) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 135 at (6.945661129203419, -0.8705121930637614) Perform: port 2
+	Motor-c.brep face 135 at (6.945661129203419, -0.8705121930637614) Perform without recadre: port 2
+	Motor-c.brep face 135 at (6.945661129203419, -0.8705121930637614) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (6.945661129203419, -0.8705121930637614) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 135 at (-7.731210791347694, -4.605303719591288) Perform: port 0
+	Motor-c.brep face 135 at (-7.731210791347694, -4.605303719591288) Perform without recadre: port 0
+	Motor-c.brep face 135 at (-7.731210791347694, -4.605303719591288) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (-7.731210791347694, -4.605303719591288) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 135 at (-8.322522020355219, -3.4257301733648657) Perform: port 2
+	Motor-c.brep face 135 at (-8.322522020355219, -3.4257301733648657) Perform without recadre: port 2
+	Motor-c.brep face 135 at (-8.322522020355219, -3.4257301733648657) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (-8.322522020355219, -3.4257301733648657) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 135 at (-8.41863107071201, -0.1) Perform: port 2
+	Motor-c.brep face 135 at (-8.41863107071201, -0.1) Perform without recadre: port 2
+	Motor-c.brep face 135 at (-8.41863107071201, -0.1) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (-8.41863107071201, -0.1) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 135 at (-7.460023868047169, -0.09999571567179628) Perform: port 1
+	Motor-c.brep face 135 at (-7.460023868047169, -0.09999571567179628) Perform without recadre: port 1
+	Motor-c.brep face 135 at (-7.460023868047169, -0.09999571567179628) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 135 at (-7.460023868047169, -0.09999571567179628) TestOnRestriction 1e-7 without recadre: port 1
+	tape: its body ends after 120 calls past its divergence; the arguments' running check 3BB612E3
+item	Motor-c.brep face 138
+	Motor-c.brep face 138 IsHole: port 0
+	Motor-c.brep face 138 PerformInfinitePoint: port 1
+	tape: diverges at step 180287, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check B01FC6DF
+	Motor-c.brep face 138 at (27.20605363303379, -3.95202671215562) Perform: port 0
+	Motor-c.brep face 138 at (27.20605363303379, -3.95202671215562) Perform without recadre: port 0
+	Motor-c.brep face 138 at (27.20605363303379, -3.95202671215562) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 138 at (27.20605363303379, -3.95202671215562) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 138 at (19.912466710668966, -8.216000000088007) Perform: port 1
+	Motor-c.brep face 138 at (19.912466710668966, -8.216000000088007) Perform without recadre: port 1
+	Motor-c.brep face 138 at (19.912466710668966, -8.216000000088007) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (19.912466710668966, -8.216000000088007) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (11.683612687651872, -8.267940184776286) Perform: port 1
+	Motor-c.brep face 138 at (11.683612687651872, -8.267940184776286) Perform without recadre: port 1
+	Motor-c.brep face 138 at (11.683612687651872, -8.267940184776286) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (11.683612687651872, -8.267940184776286) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (32.0793555268151, -0.5379748382808796) Perform: port 1
+	Motor-c.brep face 138 at (32.0793555268151, -0.5379748382808796) Perform without recadre: port 1
+	Motor-c.brep face 138 at (32.0793555268151, -0.5379748382808796) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (32.0793555268151, -0.5379748382808796) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (17.92906858423288, -3.878741409554973) Perform: port 1
+	Motor-c.brep face 138 at (17.92906858423288, -3.878741409554973) Perform without recadre: port 1
+	Motor-c.brep face 138 at (17.92906858423288, -3.878741409554973) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (17.92906858423288, -3.878741409554973) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (21.493980757594983, 0.6386403323516223) Perform: port 1
+	Motor-c.brep face 138 at (21.493980757594983, 0.6386403323516223) Perform without recadre: port 1
+	Motor-c.brep face 138 at (21.493980757594983, 0.6386403323516223) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (21.493980757594983, 0.6386403323516223) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (21.65121881675835, 0.06074265538614121) Perform: port 1
+	Motor-c.brep face 138 at (21.65121881675835, 0.06074265538614121) Perform without recadre: port 1
+	Motor-c.brep face 138 at (21.65121881675835, 0.06074265538614121) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (21.65121881675835, 0.06074265538614121) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (32.05420976143448, -7.769353200089322) Perform: port 1
+	Motor-c.brep face 138 at (32.05420976143448, -7.769353200089322) Perform without recadre: port 1
+	Motor-c.brep face 138 at (32.05420976143448, -7.769353200089322) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (32.05420976143448, -7.769353200089322) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (30.20487315410493, -0.994686721787998) Perform: port 1
+	Motor-c.brep face 138 at (30.20487315410493, -0.994686721787998) Perform without recadre: port 1
+	Motor-c.brep face 138 at (30.20487315410493, -0.994686721787998) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (30.20487315410493, -0.994686721787998) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (21.594573028805605, -5.467441598109802) Perform: port 1
+	Motor-c.brep face 138 at (21.594573028805605, -5.467441598109802) Perform without recadre: port 1
+	Motor-c.brep face 138 at (21.594573028805605, -5.467441598109802) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (21.594573028805605, -5.467441598109802) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (24.79997334375225, -4.8428371623010875) Perform: port 1
+	Motor-c.brep face 138 at (24.79997334375225, -4.8428371623010875) Perform without recadre: port 1
+	Motor-c.brep face 138 at (24.79997334375225, -4.8428371623010875) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (24.79997334375225, -4.8428371623010875) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (23.795444861615515, -5.38084167942814) Perform: port 1
+	Motor-c.brep face 138 at (23.795444861615515, -5.38084167942814) Perform without recadre: port 1
+	Motor-c.brep face 138 at (23.795444861615515, -5.38084167942814) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 138 at (23.795444861615515, -5.38084167942814) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (28.962513021140136, -0.7735543860478066) Perform: port 2
+	Motor-c.brep face 138 at (28.962513021140136, -0.7735543860478066) Perform without recadre: port 2
+	Motor-c.brep face 138 at (28.962513021140136, -0.7735543860478066) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (28.962513021140136, -0.7735543860478066) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (27.98064336772049, -0.5202687022013619) Perform: port 0
+	Motor-c.brep face 138 at (27.98064336772049, -0.5202687022013619) Perform without recadre: port 0
+	Motor-c.brep face 138 at (27.98064336772049, -0.5202687022013619) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (27.98064336772049, -0.5202687022013619) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 138 at (25.48240308971882, -5.376621850288907) Perform: port 2
+	Motor-c.brep face 138 at (25.48240308971882, -5.376621850288907) Perform without recadre: port 2
+	Motor-c.brep face 138 at (25.48240308971882, -5.376621850288907) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (25.48240308971882, -5.376621850288907) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 138 at (16.36916848801391, -6.520234973228134) Perform: port 0
+	Motor-c.brep face 138 at (16.36916848801391, -6.520234973228134) Perform without recadre: port 0
+	Motor-c.brep face 138 at (16.36916848801391, -6.520234973228134) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (16.36916848801391, -6.520234973228134) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 138 at (18.149462520016975, -7.474920473215069) Perform: port 2
+	Motor-c.brep face 138 at (18.149462520016975, -7.474920473215069) Perform without recadre: port 2
+	Motor-c.brep face 138 at (18.149462520016975, -7.474920473215069) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (18.149462520016975, -7.474920473215069) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 138 at (28.91332875191285, -0.1) Perform: port 2
+	Motor-c.brep face 138 at (28.91332875191285, -0.1) Perform without recadre: port 2
+	Motor-c.brep face 138 at (28.91332875191285, -0.1) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (28.91332875191285, -0.1) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 138 at (17.360469150679776, -7.128687020480599) Perform: port 1
+	Motor-c.brep face 138 at (17.360469150679776, -7.128687020480599) Perform without recadre: port 1
+	Motor-c.brep face 138 at (17.360469150679776, -7.128687020480599) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (17.360469150679776, -7.128687020480599) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (27.76319231872998, -1.805333677763718) Perform: port 2
+	Motor-c.brep face 138 at (27.76319231872998, -1.805333677763718) Perform without recadre: port 2
+	Motor-c.brep face 138 at (27.76319231872998, -1.805333677763718) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (27.76319231872998, -1.805333677763718) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 138 at (28.21055695599118, -0.1) Perform: port 2
+	Motor-c.brep face 138 at (28.21055695599118, -0.1) Perform without recadre: port 2
+	Motor-c.brep face 138 at (28.21055695599118, -0.1) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (28.21055695599118, -0.1) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 138 at (13.135957108625991, -0.09999899878090958) Perform: port 1
+	Motor-c.brep face 138 at (13.135957108625991, -0.09999899878090958) Perform without recadre: port 1
+	Motor-c.brep face 138 at (13.135957108625991, -0.09999899878090958) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (13.135957108625991, -0.09999899878090958) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 138 at (27.20727553384441, -3.2396606528598597) Perform: port 0
+	Motor-c.brep face 138 at (27.20727553384441, -3.2396606528598597) Perform without recadre: port 0
+	Motor-c.brep face 138 at (27.20727553384441, -3.2396606528598597) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (27.20727553384441, -3.2396606528598597) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 138 at (13.310167517642093, -0.1) Perform: port 2
+	Motor-c.brep face 138 at (13.310167517642093, -0.1) Perform without recadre: port 2
+	Motor-c.brep face 138 at (13.310167517642093, -0.1) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 138 at (13.310167517642093, -0.1) TestOnRestriction 1e-7 without recadre: port 2
+	tape: its body ends after 120 calls past its divergence; the arguments' running check 2C4B50F3
+item	Motor-c.brep face 151
+	Motor-c.brep face 151 IsHole: port 0
+	Motor-c.brep face 151 PerformInfinitePoint: port 1
+	tape: diverges at step 182178, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check 0E3E5906
+	Motor-c.brep face 151 at (50.02054875242549, 10.144238453244995) Perform: port 1
+	Motor-c.brep face 151 at (50.02054875242549, 10.144238453244995) Perform without recadre: port 1
+	Motor-c.brep face 151 at (50.02054875242549, 10.144238453244995) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (50.02054875242549, 10.144238453244995) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (81.67648279549388, 3.24476440835174) Perform: port 0
+	Motor-c.brep face 151 at (81.67648279549388, 3.24476440835174) Perform without recadre: port 0
+	Motor-c.brep face 151 at (81.67648279549388, 3.24476440835174) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 151 at (81.67648279549388, 3.24476440835174) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 151 at (54.759405687898116, 3.635666607115038) Perform: port 0
+	Motor-c.brep face 151 at (54.759405687898116, 3.635666607115038) Perform without recadre: port 0
+	Motor-c.brep face 151 at (54.759405687898116, 3.635666607115038) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 151 at (54.759405687898116, 3.635666607115038) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 151 at (77.49163859248702, -2.3405635738675574) Perform: port 1
+	Motor-c.brep face 151 at (77.49163859248702, -2.3405635738675574) Perform without recadre: port 1
+	Motor-c.brep face 151 at (77.49163859248702, -2.3405635738675574) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (77.49163859248702, -2.3405635738675574) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (47.56480042942092, 18.986256224750658) Perform: port 1
+	Motor-c.brep face 151 at (47.56480042942092, 18.986256224750658) Perform without recadre: port 1
+	Motor-c.brep face 151 at (47.56480042942092, 18.986256224750658) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (47.56480042942092, 18.986256224750658) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (49.84329177478481, 38.100702434391806) Perform: port 1
+	Motor-c.brep face 151 at (49.84329177478481, 38.100702434391806) Perform without recadre: port 1
+	Motor-c.brep face 151 at (49.84329177478481, 38.100702434391806) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (49.84329177478481, 38.100702434391806) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (44.494850480693785, 13.464244567351823) Perform: port 1
+	Motor-c.brep face 151 at (44.494850480693785, 13.464244567351823) Perform without recadre: port 1
+	Motor-c.brep face 151 at (44.494850480693785, 13.464244567351823) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (44.494850480693785, 13.464244567351823) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (49.541907915725325, 14.628318978690775) Perform: port 1
+	Motor-c.brep face 151 at (49.541907915725325, 14.628318978690775) Perform without recadre: port 1
+	Motor-c.brep face 151 at (49.541907915725325, 14.628318978690775) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (49.541907915725325, 14.628318978690775) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (-9.192874872960559, 28.171774610852836) Perform: port 1
+	Motor-c.brep face 151 at (-9.192874872960559, 28.171774610852836) Perform without recadre: port 1
+	Motor-c.brep face 151 at (-9.192874872960559, 28.171774610852836) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (-9.192874872960559, 28.171774610852836) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (104.31897487459656, 46.21191188134822) Perform: port 1
+	Motor-c.brep face 151 at (104.31897487459656, 46.21191188134822) Perform without recadre: port 1
+	Motor-c.brep face 151 at (104.31897487459656, 46.21191188134822) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (104.31897487459656, 46.21191188134822) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (48.80133121376918, 1.0613469970978002) Perform: port 0
+	Motor-c.brep face 151 at (48.80133121376918, 1.0613469970978002) Perform without recadre: port 0
+	Motor-c.brep face 151 at (48.80133121376918, 1.0613469970978002) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 151 at (48.80133121376918, 1.0613469970978002) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 151 at (59.161371766292184, 16.032319095736543) Perform: port 1
+	Motor-c.brep face 151 at (59.161371766292184, 16.032319095736543) Perform without recadre: port 1
+	Motor-c.brep face 151 at (59.161371766292184, 16.032319095736543) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 151 at (59.161371766292184, 16.032319095736543) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (51.77756754829241, 4.318424237816308) Perform: port 2
+	Motor-c.brep face 151 at (51.77756754829241, 4.318424237816308) Perform without recadre: port 2
+	Motor-c.brep face 151 at (51.77756754829241, 4.318424237816308) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (51.77756754829241, 4.318424237816308) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (56.93754147816547, 5.398745741409802) Perform: port 0
+	Motor-c.brep face 151 at (56.93754147816547, 5.398745741409802) Perform without recadre: port 0
+	Motor-c.brep face 151 at (56.93754147816547, 5.398745741409802) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (56.93754147816547, 5.398745741409802) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (63.07521546209955, 7.788409521723395) Perform: port 1
+	Motor-c.brep face 151 at (63.07521546209955, 7.788409521723395) Perform without recadre: port 1
+	Motor-c.brep face 151 at (63.07521546209955, 7.788409521723395) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (63.07521546209955, 7.788409521723395) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (21.40161024739747, 14.68754307642661) Perform: port 1
+	Motor-c.brep face 151 at (21.40161024739747, 14.68754307642661) Perform without recadre: port 1
+	Motor-c.brep face 151 at (21.40161024739747, 14.68754307642661) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (21.40161024739747, 14.68754307642661) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (80.89655810667107, 27.9713131490434) Perform: port 1
+	Motor-c.brep face 151 at (80.89655810667107, 27.9713131490434) Perform without recadre: port 1
+	Motor-c.brep face 151 at (80.89655810667107, 27.9713131490434) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (80.89655810667107, 27.9713131490434) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (89, 11.597158521319347) Perform: port 2
+	Motor-c.brep face 151 at (89, 11.597158521319347) Perform without recadre: port 2
+	Motor-c.brep face 151 at (89, 11.597158521319347) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (89, 11.597158521319347) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (0.9999893358630246, 16.434266914766322) Perform: port 1
+	Motor-c.brep face 151 at (0.9999893358630246, 16.434266914766322) Perform without recadre: port 1
+	Motor-c.brep face 151 at (0.9999893358630246, 16.434266914766322) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (0.9999893358630246, 16.434266914766322) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 151 at (1, 28.39351654108312) Perform: port 2
+	Motor-c.brep face 151 at (1, 28.39351654108312) Perform without recadre: port 2
+	Motor-c.brep face 151 at (1, 28.39351654108312) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (1, 28.39351654108312) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (84.18863995664677, 39.9) Perform: port 2
+	Motor-c.brep face 151 at (84.18863995664677, 39.9) Perform without recadre: port 2
+	Motor-c.brep face 151 at (84.18863995664677, 39.9) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (84.18863995664677, 39.9) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (84.80629186644838, 39.89999999882307) Perform: port 2
+	Motor-c.brep face 151 at (84.80629186644838, 39.89999999882307) Perform without recadre: port 2
+	Motor-c.brep face 151 at (84.80629186644838, 39.89999999882307) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (84.80629186644838, 39.89999999882307) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (89.00000002259455, 33.012626883515246) Perform: port 2
+	Motor-c.brep face 151 at (89.00000002259455, 33.012626883515246) Perform without recadre: port 2
+	Motor-c.brep face 151 at (89.00000002259455, 33.012626883515246) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (89.00000002259455, 33.012626883515246) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 151 at (71.4963808357056, 13.619565512632947) Perform: port 2
+	Motor-c.brep face 151 at (71.4963808357056, 13.619565512632947) Perform without recadre: port 2
+	Motor-c.brep face 151 at (71.4963808357056, 13.619565512632947) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 151 at (71.4963808357056, 13.619565512632947) TestOnRestriction 1e-7 without recadre: port 2
+	tape: its body ends after 120 calls past its divergence; the arguments' running check 3AAA7B4A
+item	Motor-c.brep face 153
+	Motor-c.brep face 153 IsHole: port 0
+	Motor-c.brep face 153 PerformInfinitePoint: port 1
+	tape: diverges at step 182472, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check 3403ED2D
+	Motor-c.brep face 153 at (68.83772539013891, 19.896685719377068) Perform: port 1
+	Motor-c.brep face 153 at (68.83772539013891, 19.896685719377068) Perform without recadre: port 1
+	Motor-c.brep face 153 at (68.83772539013891, 19.896685719377068) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (68.83772539013891, 19.896685719377068) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (18.385374954149768, 54.623529747165875) Perform: port 1
+	Motor-c.brep face 153 at (18.385374954149768, 54.623529747165875) Perform without recadre: port 1
+	Motor-c.brep face 153 at (18.385374954149768, 54.623529747165875) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (18.385374954149768, 54.623529747165875) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (80.96350909628137, 36.51600331437493) Perform: port 1
+	Motor-c.brep face 153 at (80.96350909628137, 36.51600331437493) Perform without recadre: port 1
+	Motor-c.brep face 153 at (80.96350909628137, 36.51600331437493) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (80.96350909628137, 36.51600331437493) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (-10.020981096672351, 4.539461240714498) Perform: port 1
+	Motor-c.brep face 153 at (-10.020981096672351, 4.539461240714498) Perform without recadre: port 1
+	Motor-c.brep face 153 at (-10.020981096672351, 4.539461240714498) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (-10.020981096672351, 4.539461240714498) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (7.904516175344828, 48.10092705664734) Perform: port 0
+	Motor-c.brep face 153 at (7.904516175344828, 48.10092705664734) Perform without recadre: port 0
+	Motor-c.brep face 153 at (7.904516175344828, 48.10092705664734) TestOnRestriction 1e-3: port 0
+	Motor-c.brep face 153 at (7.904516175344828, 48.10092705664734) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 153 at (-18.78859192449068, 11.204827270906636) Perform: port 1
+	Motor-c.brep face 153 at (-18.78859192449068, 11.204827270906636) Perform without recadre: port 1
+	Motor-c.brep face 153 at (-18.78859192449068, 11.204827270906636) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (-18.78859192449068, 11.204827270906636) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (122.16715291336513, 41.48161634224687) Perform: port 1
+	Motor-c.brep face 153 at (122.16715291336513, 41.48161634224687) Perform without recadre: port 1
+	Motor-c.brep face 153 at (122.16715291336513, 41.48161634224687) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (122.16715291336513, 41.48161634224687) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (2.5588839056710206, -9.282613718012474) Perform: port 1
+	Motor-c.brep face 153 at (2.5588839056710206, -9.282613718012474) Perform without recadre: port 1
+	Motor-c.brep face 153 at (2.5588839056710206, -9.282613718012474) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (2.5588839056710206, -9.282613718012474) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (47.01309670089422, -3.477835394424133) Perform: port 1
+	Motor-c.brep face 153 at (47.01309670089422, -3.477835394424133) Perform without recadre: port 1
+	Motor-c.brep face 153 at (47.01309670089422, -3.477835394424133) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (47.01309670089422, -3.477835394424133) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (17.717600770163166, -7.43709550393039) Perform: port 1
+	Motor-c.brep face 153 at (17.717600770163166, -7.43709550393039) Perform without recadre: port 1
+	Motor-c.brep face 153 at (17.717600770163166, -7.43709550393039) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (17.717600770163166, -7.43709550393039) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (-17.676979046164536, 49.8702488520658) Perform: port 1
+	Motor-c.brep face 153 at (-17.676979046164536, 49.8702488520658) Perform without recadre: port 1
+	Motor-c.brep face 153 at (-17.676979046164536, 49.8702488520658) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (-17.676979046164536, 49.8702488520658) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (48.66557467759846, 34.27165794329125) Perform: port 1
+	Motor-c.brep face 153 at (48.66557467759846, 34.27165794329125) Perform without recadre: port 1
+	Motor-c.brep face 153 at (48.66557467759846, 34.27165794329125) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (48.66557467759846, 34.27165794329125) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (102.95358089442915, 49.57150741626227) Perform: port 0
+	Motor-c.brep face 153 at (102.95358089442915, 49.57150741626227) Perform without recadre: port 0
+	Motor-c.brep face 153 at (102.95358089442915, 49.57150741626227) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (102.95358089442915, 49.57150741626227) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 153 at (105.2985075306572, 49.90001673844006) Perform: port 1
+	Motor-c.brep face 153 at (105.2985075306572, 49.90001673844006) Perform without recadre: port 1
+	Motor-c.brep face 153 at (105.2985075306572, 49.90001673844006) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (105.2985075306572, 49.90001673844006) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (17.7701099678543, 48.42291796980192) Perform: port 1
+	Motor-c.brep face 153 at (17.7701099678543, 48.42291796980192) Perform without recadre: port 1
+	Motor-c.brep face 153 at (17.7701099678543, 48.42291796980192) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (17.7701099678543, 48.42291796980192) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 153 at (21.784875690606714, 49.90000000351206) Perform: port 2
+	Motor-c.brep face 153 at (21.784875690606714, 49.90000000351206) Perform without recadre: port 2
+	Motor-c.brep face 153 at (21.784875690606714, 49.90000000351206) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (21.784875690606714, 49.90000000351206) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 153 at (21.437974660619457, 49.900016654408304) Perform: port 1
+	Motor-c.brep face 153 at (21.437974660619457, 49.900016654408304) Perform without recadre: port 1
+	Motor-c.brep face 153 at (21.437974660619457, 49.900016654408304) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (21.437974660619457, 49.900016654408304) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (20.602127542581744, 48.80284197479991) Perform: port 2
+	Motor-c.brep face 153 at (20.602127542581744, 48.80284197479991) Perform without recadre: port 2
+	Motor-c.brep face 153 at (20.602127542581744, 48.80284197479991) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (20.602127542581744, 48.80284197479991) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 153 at (0.014169021420725163, 36.56207728195824) Perform: port 0
+	Motor-c.brep face 153 at (0.014169021420725163, 36.56207728195824) Perform without recadre: port 0
+	Motor-c.brep face 153 at (0.014169021420725163, 36.56207728195824) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (0.014169021420725163, 36.56207728195824) TestOnRestriction 1e-7 without recadre: port 0
+	Motor-c.brep face 153 at (23.58642294053238, 49.90000000197784) Perform: port 2
+	Motor-c.brep face 153 at (23.58642294053238, 49.90000000197784) Perform without recadre: port 2
+	Motor-c.brep face 153 at (23.58642294053238, 49.90000000197784) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (23.58642294053238, 49.90000000197784) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 153 at (-4.39218270633937E-08, 25.753672959990293) Perform: port 2
+	Motor-c.brep face 153 at (-4.39218270633937E-08, 25.753672959990293) Perform without recadre: port 2
+	Motor-c.brep face 153 at (-4.39218270633937E-08, 25.753672959990293) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (-4.39218270633937E-08, 25.753672959990293) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 153 at (19.931527544124556, 48.23020783350408) Perform: port 1
+	Motor-c.brep face 153 at (19.931527544124556, 48.23020783350408) Perform without recadre: port 1
+	Motor-c.brep face 153 at (19.931527544124556, 48.23020783350408) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (19.931527544124556, 48.23020783350408) TestOnRestriction 1e-7 without recadre: port 2
+	Motor-c.brep face 153 at (65.72573182870494, -2.1359293854437538E-05) Perform: port 1
+	Motor-c.brep face 153 at (65.72573182870494, -2.1359293854437538E-05) Perform without recadre: port 1
+	Motor-c.brep face 153 at (65.72573182870494, -2.1359293854437538E-05) TestOnRestriction 1e-3: port 2
+	Motor-c.brep face 153 at (65.72573182870494, -2.1359293854437538E-05) TestOnRestriction 1e-7 without recadre: port 1
+	Motor-c.brep face 153 at (58.28367652347663, 9.973189292025252) Perform: port 1
+	Motor-c.brep face 153 at (58.28367652347663, 9.973189292025252) Perform without recadre: port 1
+	Motor-c.brep face 153 at (58.28367652347663, 9.973189292025252) TestOnRestriction 1e-3: port 1
+	Motor-c.brep face 153 at (58.28367652347663, 9.973189292025252) TestOnRestriction 1e-7 without recadre: port 1
+	tape: its body ends after 120 calls past its divergence; the arguments' running check D5092645
+item	Top.brep face 254
+	Top.brep face 254 IsHole: port 0
+	Top.brep face 254 PerformInfinitePoint: port 1
+	tape: diverges at step 236906, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check 115D0939
+	Top.brep face 254 at (0.37869601575869827, 1.8819502147594256) Perform: port 0
+	Top.brep face 254 at (0.37869601575869827, 1.8819502147594256) Perform without recadre: port 0
+	Top.brep face 254 at (0.37869601575869827, 1.8819502147594256) TestOnRestriction 1e-3: port 0
+	Top.brep face 254 at (0.37869601575869827, 1.8819502147594256) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (0.33015664207309114, 2.2243148409606066) Perform: port 0
+	Top.brep face 254 at (0.33015664207309114, 2.2243148409606066) Perform without recadre: port 0
+	Top.brep face 254 at (0.33015664207309114, 2.2243148409606066) TestOnRestriction 1e-3: port 0
+	Top.brep face 254 at (0.33015664207309114, 2.2243148409606066) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (-0.1120355910013372, 2.2412472608850083) Perform: port 1
+	Top.brep face 254 at (-0.1120355910013372, 2.2412472608850083) Perform without recadre: port 1
+	Top.brep face 254 at (-0.1120355910013372, 2.2412472608850083) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (-0.1120355910013372, 2.2412472608850083) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (-0.11026987013283049, 1.498716845950612) Perform: port 1
+	Top.brep face 254 at (-0.11026987013283049, 1.498716845950612) Perform without recadre: port 1
+	Top.brep face 254 at (-0.11026987013283049, 1.498716845950612) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (-0.11026987013283049, 1.498716845950612) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (0.9510117167944229, 1.9156299964505765) Perform: port 1
+	Top.brep face 254 at (0.9510117167944229, 1.9156299964505765) Perform without recadre: port 1
+	Top.brep face 254 at (0.9510117167944229, 1.9156299964505765) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (0.9510117167944229, 1.9156299964505765) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (-0.0036271084885600158, 1.9545268962540232) Perform: port 1
+	Top.brep face 254 at (-0.0036271084885600158, 1.9545268962540232) Perform without recadre: port 1
+	Top.brep face 254 at (-0.0036271084885600158, 1.9545268962540232) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (-0.0036271084885600158, 1.9545268962540232) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (0.4985383092827965, 1.7625515628645667) Perform: port 0
+	Top.brep face 254 at (0.4985383092827965, 1.7625515628645667) Perform without recadre: port 0
+	Top.brep face 254 at (0.4985383092827965, 1.7625515628645667) TestOnRestriction 1e-3: port 0
+	Top.brep face 254 at (0.4985383092827965, 1.7625515628645667) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (0.056593710499320854, 1.5620223412829777) Perform: port 1
+	Top.brep face 254 at (0.056593710499320854, 1.5620223412829777) Perform without recadre: port 1
+	Top.brep face 254 at (0.056593710499320854, 1.5620223412829777) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (0.056593710499320854, 1.5620223412829777) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (-0.0917500096269019, 1.58957200296692) Perform: port 1
+	Top.brep face 254 at (-0.0917500096269019, 1.58957200296692) Perform without recadre: port 1
+	Top.brep face 254 at (-0.0917500096269019, 1.58957200296692) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (-0.0917500096269019, 1.58957200296692) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (0.3136817067677864, 1.4524564140674854) Perform: port 1
+	Top.brep face 254 at (0.3136817067677864, 1.4524564140674854) Perform without recadre: port 1
+	Top.brep face 254 at (0.3136817067677864, 1.4524564140674854) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (0.3136817067677864, 1.4524564140674854) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (-0.14929119324157825, 1.8518061099410708) Perform: port 1
+	Top.brep face 254 at (-0.14929119324157825, 1.8518061099410708) Perform without recadre: port 1
+	Top.brep face 254 at (-0.14929119324157825, 1.8518061099410708) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (-0.14929119324157825, 1.8518061099410708) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (0.4436584019225326, 1.9546707032061754) Perform: port 0
+	Top.brep face 254 at (0.4436584019225326, 1.9546707032061754) Perform without recadre: port 0
+	Top.brep face 254 at (0.4436584019225326, 1.9546707032061754) TestOnRestriction 1e-3: port 0
+	Top.brep face 254 at (0.4436584019225326, 1.9546707032061754) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (0.5350517889976935, 1.5707959178261892) Perform: port 1
+	Top.brep face 254 at (0.5350517889976935, 1.5707959178261892) Perform without recadre: port 1
+	Top.brep face 254 at (0.5350517889976935, 1.5707959178261892) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.5350517889976935, 1.5707959178261892) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (0.8825281807339362, 1.6218786029602856) Perform: port 0
+	Top.brep face 254 at (0.8825281807339362, 1.6218786029602856) Perform without recadre: port 0
+	Top.brep face 254 at (0.8825281807339362, 1.6218786029602856) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.8825281807339362, 1.6218786029602856) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (0.7023334892375378, 1.5707967473334281) Perform: port 0
+	Top.brep face 254 at (0.7023334892375378, 1.5707967473334281) Perform without recadre: port 0
+	Top.brep face 254 at (0.7023334892375378, 1.5707967473334281) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.7023334892375378, 1.5707967473334281) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (0.18947268724748015, 2.4467681768187712) Perform: port 0
+	Top.brep face 254 at (0.18947268724748015, 2.4467681768187712) Perform without recadre: port 0
+	Top.brep face 254 at (0.18947268724748015, 2.4467681768187712) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.18947268724748015, 2.4467681768187712) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (0.05848495704235973, 2.4468543773930906) Perform: port 2
+	Top.brep face 254 at (0.05848495704235973, 2.4468543773930906) Perform without recadre: port 2
+	Top.brep face 254 at (0.05848495704235973, 2.4468543773930906) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.05848495704235973, 2.4468543773930906) TestOnRestriction 1e-7 without recadre: port 2
+	Top.brep face 254 at (0.5254923358786693, 2.446854377193948) Perform: port 2
+	Top.brep face 254 at (0.5254923358786693, 2.446854377193948) Perform without recadre: port 2
+	Top.brep face 254 at (0.5254923358786693, 2.446854377193948) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.5254923358786693, 2.446854377193948) TestOnRestriction 1e-7 without recadre: port 2
+	Top.brep face 254 at (0.06825055679402725, 2.446879946466703) Perform: port 1
+	Top.brep face 254 at (0.06825055679402725, 2.446879946466703) Perform without recadre: port 1
+	Top.brep face 254 at (0.06825055679402725, 2.446879946466703) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.06825055679402725, 2.446879946466703) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (0.88232016046814, 1.5900526846793022) Perform: port 0
+	Top.brep face 254 at (0.88232016046814, 1.5900526846793022) Perform without recadre: port 0
+	Top.brep face 254 at (0.88232016046814, 1.5900526846793022) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.88232016046814, 1.5900526846793022) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (0.8804461114401334, 1.9732723050049183) Perform: port 2
+	Top.brep face 254 at (0.8804461114401334, 1.9732723050049183) Perform without recadre: port 2
+	Top.brep face 254 at (0.8804461114401334, 1.9732723050049183) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.8804461114401334, 1.9732723050049183) TestOnRestriction 1e-7 without recadre: port 2
+	Top.brep face 254 at (0.8795853944251661, 2.1248641936001254) Perform: port 0
+	Top.brep face 254 at (0.8795853944251661, 2.1248641936001254) Perform without recadre: port 0
+	Top.brep face 254 at (0.8795853944251661, 2.1248641936001254) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.8795853944251661, 2.1248641936001254) TestOnRestriction 1e-7 without recadre: port 0
+	Top.brep face 254 at (0.021901411997806312, 2.446854377519511) Perform: port 2
+	Top.brep face 254 at (0.021901411997806312, 2.446854377519511) Perform without recadre: port 2
+	Top.brep face 254 at (0.021901411997806312, 2.446854377519511) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.021901411997806312, 2.446854377519511) TestOnRestriction 1e-7 without recadre: port 2
+	Top.brep face 254 at (0.3608991864903244, 1.5707963267948952) Perform: port 2
+	Top.brep face 254 at (0.3608991864903244, 1.5707963267948952) Perform without recadre: port 2
+	Top.brep face 254 at (0.3608991864903244, 1.5707963267948952) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (0.3608991864903244, 1.5707963267948952) TestOnRestriction 1e-7 without recadre: port 2
+	Top.brep face 254 at (6.661881322938284, 8.165135521939012) Perform: port 0
+	Top.brep face 254 at (6.661881322938284, 8.165135521939012) Perform without recadre: port 1
+	Top.brep face 254 at (6.661881322938284, 8.165135521939012) TestOnRestriction 1e-3: port 0
+	Top.brep face 254 at (6.661881322938284, 8.165135521939012) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (-6.393455177312417, -11.06765376840856) Perform: port 1
+	Top.brep face 254 at (-6.393455177312417, -11.06765376840856) Perform without recadre: port 1
+	Top.brep face 254 at (-6.393455177312417, -11.06765376840856) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (-6.393455177312417, -11.06765376840856) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (-5.78464699789679, -10.803819051494607) Perform: port 0
+	Top.brep face 254 at (-5.78464699789679, -10.803819051494607) Perform without recadre: port 1
+	Top.brep face 254 at (-5.78464699789679, -10.803819051494607) TestOnRestriction 1e-3: port 0
+	Top.brep face 254 at (-5.78464699789679, -10.803819051494607) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (12.880052321126959, 1.4524564140674854) Perform: port 1
+	Top.brep face 254 at (12.880052321126959, 1.4524564140674854) Perform without recadre: port 1
+	Top.brep face 254 at (12.880052321126959, 1.4524564140674854) TestOnRestriction 1e-3: port 1
+	Top.brep face 254 at (12.880052321126959, 1.4524564140674854) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (-12.03131882536148, 1.5707959178261892) Perform: port 1
+	Top.brep face 254 at (-12.03131882536148, 1.5707959178261892) Perform without recadre: port 1
+	Top.brep face 254 at (-12.03131882536148, 1.5707959178261892) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (-12.03131882536148, 1.5707959178261892) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (12.755843301606653, 2.4467681768187712) Perform: port 0
+	Top.brep face 254 at (12.755843301606653, 2.4467681768187712) Perform without recadre: port 1
+	Top.brep face 254 at (12.755843301606653, 2.4467681768187712) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (12.755843301606653, 2.4467681768187712) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (12.6346211711532, 2.446879946466703) Perform: port 1
+	Top.brep face 254 at (12.6346211711532, 2.446879946466703) Perform without recadre: port 1
+	Top.brep face 254 at (12.6346211711532, 2.446879946466703) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (12.6346211711532, 2.446879946466703) TestOnRestriction 1e-7 without recadre: port 1
+	Top.brep face 254 at (-11.686785219934006, -4.158321113579461) Perform: port 0
+	Top.brep face 254 at (-11.686785219934006, -4.158321113579461) Perform without recadre: port 1
+	Top.brep face 254 at (-11.686785219934006, -4.158321113579461) TestOnRestriction 1e-3: port 2
+	Top.brep face 254 at (-11.686785219934006, -4.158321113579461) TestOnRestriction 1e-7 without recadre: port 1
+	tape: its body ends after 160 calls past its divergence; the arguments' running check BA54C147

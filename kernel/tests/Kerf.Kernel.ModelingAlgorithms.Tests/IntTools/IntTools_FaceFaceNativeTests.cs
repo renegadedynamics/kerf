@@ -36,7 +36,7 @@ public class IntTools_FaceFaceNativeTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey)
         => typeof(IntTools_FaceFaceNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                               .Single(a => a.Key == theKey).Value!;
+                                               .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     // ---------------------------------------------------------------------------------------------------------
     // The recording

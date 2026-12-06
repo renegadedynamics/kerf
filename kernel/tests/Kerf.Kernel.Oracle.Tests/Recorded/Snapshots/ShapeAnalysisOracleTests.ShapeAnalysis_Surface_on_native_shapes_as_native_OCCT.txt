@@ -1,0 +1,2004 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	shape 9 face 1
+	shape 9 (common, meshed) face 1, NbSingularities(0): port 0
+	shape 9 (common, meshed) face 1, NbSingularities(1E-07): port 0
+	shape 9 (common, meshed) face 1, NbSingularities(0.001): port 0
+	shape 9 (common, meshed) face 1, NbSingularities(10000000000): port 0
+	shape 9 (common, meshed) face 1, Singularity(1): port False
+	shape 9 (common, meshed) face 1, Singularity(2): port False
+	shape 9 (common, meshed) face 1, Singularity(3): port False
+	shape 9 (common, meshed) face 1, Singularity(4): port False
+	shape 9 (common, meshed) face 1, Singularity(5): port False
+	shape 9 (common, meshed) face 1, IsUClosed: port False
+	shape 9 (common, meshed) face 1, IsUClosed gap: port 1.3407807929942596E+154
+	shape 9 (common, meshed) face 1, IsVClosed: port False
+	shape 9 (common, meshed) face 1, IsVClosed gap: port 1.3407807929942596E+154
+	shape 9 (common, meshed) face 1, UCloseVal: port 1.3407807929942596E+154
+	shape 9 (common, meshed) face 1, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 8371, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 64918C8C
+	shape 9 (common, meshed) face 1, point 0, ValueOfUV.X: port 0.5892443267205845
+	shape 9 (common, meshed) face 1, point 0, ValueOfUV.Y: port -0.8757154781245287
+	shape 9 (common, meshed) face 1, point 0, ValueOfUV gap: port 0
+	shape 9 (common, meshed) face 1, point 0, NextValueOfUV.X: port 0.5892443267205845
+	shape 9 (common, meshed) face 1, point 0, NextValueOfUV.Y: port -0.8757154781245287
+	shape 9 (common, meshed) face 1, point 0, NextValueOfUV gap: port 0
+	shape 9 (common, meshed) face 1, point 0, UVFromIso: port 0
+	shape 9 (common, meshed) face 1, point 0, UVFromIso U: port 0.5892443267205845
+	shape 9 (common, meshed) face 1, point 0, UVFromIso V: port -0.8757154781245287
+	shape 9 (common, meshed) face 1, point 0, IsDegenerated: port False
+	shape 9 (common, meshed) face 1, point 0, IsDegenerated gap: port 0
+	shape 9 (common, meshed) face 1, point 0, DegeneratedValues: port False
+	shape 9 (common, meshed) face 1, point 0, DegeneratedValues gap: port 0
+	shape 9 (common, meshed) face 1, point 0, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 1, point 0, ProjectDegenerated result.X: port 0.5892443267205845
+	shape 9 (common, meshed) face 1, point 0, ProjectDegenerated result.Y: port -0.8757154781245287
+	shape 9 (common, meshed) face 1, point 0, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 1, point 1, ValueOfUV.X: port 0.6840680194436972
+	shape 9 (common, meshed) face 1, point 1, ValueOfUV.Y: port -0.1619343910029715
+	shape 9 (common, meshed) face 1, point 1, ValueOfUV gap: port 8.354554999421202E-06
+	shape 9 (common, meshed) face 1, point 1, NextValueOfUV.X: port 0.6840680194436972
+	shape 9 (common, meshed) face 1, point 1, NextValueOfUV.Y: port -0.1619343910029715
+	shape 9 (common, meshed) face 1, point 1, NextValueOfUV gap: port 8.354554999421202E-06
+	shape 9 (common, meshed) face 1, point 1, UVFromIso: port 8.354554999421202E-06
+	shape 9 (common, meshed) face 1, point 1, UVFromIso U: port 0.6840680194436972
+	shape 9 (common, meshed) face 1, point 1, UVFromIso V: port -0.1619343910029715
+	shape 9 (common, meshed) face 1, point 1, IsDegenerated: port False
+	shape 9 (common, meshed) face 1, point 1, IsDegenerated gap: port 8.354554999421202E-06
+	shape 9 (common, meshed) face 1, point 1, DegeneratedValues: port False
+	shape 9 (common, meshed) face 1, point 1, DegeneratedValues gap: port 8.354554999421202E-06
+	shape 9 (common, meshed) face 1, point 1, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 1, point 1, ProjectDegenerated result.X: port 0.6840644190735721
+	shape 9 (common, meshed) face 1, point 1, ProjectDegenerated result.Y: port -0.16193166013802274
+	shape 9 (common, meshed) face 1, point 1, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 1, point 2, ValueOfUV.X: port 0.9017474591977387
+	shape 9 (common, meshed) face 1, point 2, ValueOfUV.Y: port 0.6961685128870815
+	shape 9 (common, meshed) face 1, point 2, ValueOfUV gap: port 0.8236329187764677
+	shape 9 (common, meshed) face 1, point 2, NextValueOfUV.X: port 0.9017474591977387
+	shape 9 (common, meshed) face 1, point 2, NextValueOfUV.Y: port 0.6961685128870815
+	shape 9 (common, meshed) face 1, point 2, NextValueOfUV gap: port 0.8236329187764677
+	shape 9 (common, meshed) face 1, point 2, UVFromIso: port 0.8236329187764677
+	shape 9 (common, meshed) face 1, point 2, UVFromIso U: port 0.9017474591977387
+	shape 9 (common, meshed) face 1, point 2, UVFromIso V: port 0.6961685128870815
+	shape 9 (common, meshed) face 1, point 2, IsDegenerated: port False
+	shape 9 (common, meshed) face 1, point 2, IsDegenerated gap: port 0.8236329187764677
+	shape 9 (common, meshed) face 1, point 2, DegeneratedValues: port False
+	shape 9 (common, meshed) face 1, point 2, DegeneratedValues gap: port 0.8236329187764677
+	shape 9 (common, meshed) face 1, point 2, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 1, point 2, ProjectDegenerated result.X: port 0.17273736689527927
+	shape 9 (common, meshed) face 1, point 2, ProjectDegenerated result.Y: port -0.22209592743709772
+	shape 9 (common, meshed) face 1, point 2, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 1, point 3, ValueOfUV.X: port -0.003646384315611706
+	shape 9 (common, meshed) face 1, point 3, ValueOfUV.Y: port -0.64462577599978
+	shape 9 (common, meshed) face 1, point 3, ValueOfUV gap: port 1.2352845173842624
+	shape 9 (common, meshed) face 1, point 3, NextValueOfUV.X: port -0.003646384315611706
+	shape 9 (common, meshed) face 1, point 3, NextValueOfUV.Y: port -0.64462577599978
+	shape 9 (common, meshed) face 1, point 3, NextValueOfUV gap: port 1.2352845173842624
+	shape 9 (common, meshed) face 1, point 3, UVFromIso: port 1.2352845173842624
+	shape 9 (common, meshed) face 1, point 3, UVFromIso U: port -0.003646384315611706
+	shape 9 (common, meshed) face 1, point 3, UVFromIso V: port -0.64462577599978
+	shape 9 (common, meshed) face 1, point 3, IsDegenerated: port False
+	shape 9 (common, meshed) face 1, point 3, IsDegenerated gap: port 1.2352845173842624
+	shape 9 (common, meshed) face 1, point 3, DegeneratedValues: port False
+	shape 9 (common, meshed) face 1, point 3, DegeneratedValues gap: port 1.2352845173842624
+	shape 9 (common, meshed) face 1, point 3, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 1, point 3, ProjectDegenerated result.X: port 0.8275422310997038
+	shape 9 (common, meshed) face 1, point 3, ProjectDegenerated result.Y: port -0.40570706291379754
+	shape 9 (common, meshed) face 1, point 3, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 1, point 4, ValueOfUV.X: port 0.09554233892102483
+	shape 9 (common, meshed) face 1, point 4, ValueOfUV.Y: port -1.1216520751102277
+	shape 9 (common, meshed) face 1, point 4, ValueOfUV gap: port 0
+	shape 9 (common, meshed) face 1, point 4, NextValueOfUV.X: port 0.09554233892102483
+	shape 9 (common, meshed) face 1, point 4, NextValueOfUV.Y: port -1.1216520751102277
+	shape 9 (common, meshed) face 1, point 4, NextValueOfUV gap: port 0
+	shape 9 (common, meshed) face 1, point 4, UVFromIso: port 0
+	shape 9 (common, meshed) face 1, point 4, UVFromIso U: port 0.09554233892102483
+	shape 9 (common, meshed) face 1, point 4, UVFromIso V: port -1.1216520751102277
+	shape 9 (common, meshed) face 1, point 4, IsDegenerated: port False
+	shape 9 (common, meshed) face 1, point 4, IsDegenerated gap: port 0
+	shape 9 (common, meshed) face 1, point 4, DegeneratedValues: port False
+	shape 9 (common, meshed) face 1, point 4, DegeneratedValues gap: port 0
+	shape 9 (common, meshed) face 1, point 4, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 1, point 4, ProjectDegenerated result.X: port 0.09554233892102483
+	shape 9 (common, meshed) face 1, point 4, ProjectDegenerated result.Y: port -1.1216520751102277
+	shape 9 (common, meshed) face 1, point 4, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 1, point 5, ValueOfUV.X: port 0.35317492036429354
+	shape 9 (common, meshed) face 1, point 5, ValueOfUV.Y: port -0.7810487397537226
+	shape 9 (common, meshed) face 1, point 5, ValueOfUV gap: port 1.0476792751092656E-06
+	shape 9 (common, meshed) face 1, point 5, NextValueOfUV.X: port 0.35317492036429354
+	shape 9 (common, meshed) face 1, point 5, NextValueOfUV.Y: port -0.7810487397537226
+	shape 9 (common, meshed) face 1, point 5, NextValueOfUV gap: port 1.0476792751092656E-06
+	shape 9 (common, meshed) face 1, point 5, UVFromIso: port 1.0476792751092656E-06
+	shape 9 (common, meshed) face 1, point 5, UVFromIso U: port 0.35317492036429354
+	shape 9 (common, meshed) face 1, point 5, UVFromIso V: port -0.7810487397537226
+	shape 9 (common, meshed) face 1, point 5, IsDegenerated: port False
+	shape 9 (common, meshed) face 1, point 5, IsDegenerated gap: port 1.0476792751092656E-06
+	shape 9 (common, meshed) face 1, point 5, DegeneratedValues: port False
+	shape 9 (common, meshed) face 1, point 5, DegeneratedValues gap: port 1.0476792751092656E-06
+	shape 9 (common, meshed) face 1, point 5, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 1, point 5, ProjectDegenerated result.X: port 0.3531762440357845
+	shape 9 (common, meshed) face 1, point 5, ProjectDegenerated result.Y: port -0.7810482899731894
+	shape 9 (common, meshed) face 1, point 5, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 1, point 6, ValueOfUV.X: port 1.584908559132887
+	shape 9 (common, meshed) face 1, point 6, ValueOfUV.Y: port -1.819915652583659
+	shape 9 (common, meshed) face 1, point 6, ValueOfUV gap: port 0.7031903632349122
+	shape 9 (common, meshed) face 1, point 6, NextValueOfUV.X: port 1.584908559132887
+	shape 9 (common, meshed) face 1, point 6, NextValueOfUV.Y: port -1.819915652583659
+	shape 9 (common, meshed) face 1, point 6, NextValueOfUV gap: port 0.7031903632349122
+	shape 9 (common, meshed) face 1, point 6, UVFromIso: port 0.7031903632349122
+	shape 9 (common, meshed) face 1, point 6, UVFromIso U: port 1.584908559132887
+	shape 9 (common, meshed) face 1, point 6, UVFromIso V: port -1.819915652583659
+	shape 9 (common, meshed) face 1, point 6, IsDegenerated: port False
+	shape 9 (common, meshed) face 1, point 6, IsDegenerated gap: port 0.7031903632349122
+	shape 9 (common, meshed) face 1, point 6, DegeneratedValues: port False
+	shape 9 (common, meshed) face 1, point 6, DegeneratedValues gap: port 0.7031903632349122
+	shape 9 (common, meshed) face 1, point 6, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 1, point 6, ProjectDegenerated result.X: port 1.3254929166178628
+	shape 9 (common, meshed) face 1, point 6, ProjectDegenerated result.Y: port -1.2775794481604177
+	shape 9 (common, meshed) face 1, point 6, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 1, point 7, ValueOfUV.X: port -0.4975910654451532
+	shape 9 (common, meshed) face 1, point 7, ValueOfUV.Y: port -1.203279876273922
+	shape 9 (common, meshed) face 1, point 7, ValueOfUV gap: port 0.0059857344956127465
+	shape 9 (common, meshed) face 1, point 7, NextValueOfUV.X: port -0.4975910654451532
+	shape 9 (common, meshed) face 1, point 7, NextValueOfUV.Y: port -1.203279876273922
+	shape 9 (common, meshed) face 1, point 7, NextValueOfUV gap: port 0.0059857344956127465
+	shape 9 (common, meshed) face 1, point 7, UVFromIso: port 0.0059857344956127465
+	shape 9 (common, meshed) face 1, point 7, UVFromIso U: port -0.4975910654451532
+	shape 9 (common, meshed) face 1, point 7, UVFromIso V: port -1.203279876273922
+	shape 9 (common, meshed) face 1, point 7, IsDegenerated: port False
+	shape 9 (common, meshed) face 1, point 7, IsDegenerated gap: port 0.0059857344956127465
+	shape 9 (common, meshed) face 1, point 7, DegeneratedValues: port False
+	shape 9 (common, meshed) face 1, point 7, DegeneratedValues gap: port 0.0059857344956127465
+	shape 9 (common, meshed) face 1, point 7, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 1, point 7, ProjectDegenerated result.X: port -0.03709703575600276
+	shape 9 (common, meshed) face 1, point 7, ProjectDegenerated result.Y: port -0.6242836204723012
+	shape 9 (common, meshed) face 1, point 7, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 1, box UF void: port False
+	shape 9 (common, meshed) face 1, box UF xmin: port -1E-07
+	shape 9 (common, meshed) face 1, box UF ymin: port -1E+100
+	shape 9 (common, meshed) face 1, box UF zmin: port -2E+100
+	shape 9 (common, meshed) face 1, box UF xmax: port 1E-07
+	shape 9 (common, meshed) face 1, box UF ymax: port 1E+100
+	shape 9 (common, meshed) face 1, box UF zmax: port -2E+100
+	shape 9 (common, meshed) face 1, box UL void: port False
+	shape 9 (common, meshed) face 1, box UL xmin: port -1E-07
+	shape 9 (common, meshed) face 1, box UL ymin: port -1E+100
+	shape 9 (common, meshed) face 1, box UL zmin: port 2E+100
+	shape 9 (common, meshed) face 1, box UL xmax: port 1E-07
+	shape 9 (common, meshed) face 1, box UL ymax: port 1E+100
+	shape 9 (common, meshed) face 1, box UL zmax: port 2E+100
+	shape 9 (common, meshed) face 1, box VF void: port False
+	shape 9 (common, meshed) face 1, box VF xmin: port -1E-07
+	shape 9 (common, meshed) face 1, box VF ymin: port 2E+100
+	shape 9 (common, meshed) face 1, box VF zmin: port -1E+100
+	shape 9 (common, meshed) face 1, box VF xmax: port 1E-07
+	shape 9 (common, meshed) face 1, box VF ymax: port 2E+100
+	shape 9 (common, meshed) face 1, box VF zmax: port 1E+100
+	shape 9 (common, meshed) face 1, box VL void: port False
+	shape 9 (common, meshed) face 1, box VL xmin: port -1E-07
+	shape 9 (common, meshed) face 1, box VL ymin: port -2E+100
+	shape 9 (common, meshed) face 1, box VL zmin: port -1E+100
+	shape 9 (common, meshed) face 1, box VL xmax: port 1E-07
+	shape 9 (common, meshed) face 1, box VL ymax: port -2E+100
+	shape 9 (common, meshed) face 1, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check A0057531
+item	shape 9 face 2
+	shape 9 (common, meshed) face 2, NbSingularities(0): port 0
+	shape 9 (common, meshed) face 2, NbSingularities(1E-07): port 0
+	shape 9 (common, meshed) face 2, NbSingularities(0.001): port 0
+	shape 9 (common, meshed) face 2, NbSingularities(10000000000): port 0
+	shape 9 (common, meshed) face 2, Singularity(1): port False
+	shape 9 (common, meshed) face 2, Singularity(2): port False
+	shape 9 (common, meshed) face 2, Singularity(3): port False
+	shape 9 (common, meshed) face 2, Singularity(4): port False
+	shape 9 (common, meshed) face 2, Singularity(5): port False
+	shape 9 (common, meshed) face 2, IsUClosed: port False
+	shape 9 (common, meshed) face 2, IsUClosed gap: port 1.3407807929942596E+154
+	shape 9 (common, meshed) face 2, IsVClosed: port False
+	shape 9 (common, meshed) face 2, IsVClosed gap: port 1.3407807929942596E+154
+	shape 9 (common, meshed) face 2, UCloseVal: port 1.3407807929942596E+154
+	shape 9 (common, meshed) face 2, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 8621, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 63A0CC51
+	shape 9 (common, meshed) face 2, point 0, ValueOfUV.X: port 0.8150264042974434
+	shape 9 (common, meshed) face 2, point 0, ValueOfUV.Y: port 0.05844885031066986
+	shape 9 (common, meshed) face 2, point 0, ValueOfUV gap: port 0
+	shape 9 (common, meshed) face 2, point 0, NextValueOfUV.X: port 0.8150264042974434
+	shape 9 (common, meshed) face 2, point 0, NextValueOfUV.Y: port 0.05844885031066986
+	shape 9 (common, meshed) face 2, point 0, NextValueOfUV gap: port 0
+	shape 9 (common, meshed) face 2, point 0, UVFromIso: port 0
+	shape 9 (common, meshed) face 2, point 0, UVFromIso U: port 0.8150264042974434
+	shape 9 (common, meshed) face 2, point 0, UVFromIso V: port 0.05844885031066986
+	shape 9 (common, meshed) face 2, point 0, IsDegenerated: port False
+	shape 9 (common, meshed) face 2, point 0, IsDegenerated gap: port 0
+	shape 9 (common, meshed) face 2, point 0, DegeneratedValues: port False
+	shape 9 (common, meshed) face 2, point 0, DegeneratedValues gap: port 0
+	shape 9 (common, meshed) face 2, point 0, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 2, point 0, ProjectDegenerated result.X: port 0.8150264042974434
+	shape 9 (common, meshed) face 2, point 0, ProjectDegenerated result.Y: port 0.05844885031066986
+	shape 9 (common, meshed) face 2, point 0, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 2, point 1, ValueOfUV.X: port 0.02170659282403613
+	shape 9 (common, meshed) face 2, point 1, ValueOfUV.Y: port 0.052538398770634105
+	shape 9 (common, meshed) face 2, point 1, ValueOfUV gap: port 2.9630370924652643E-07
+	shape 9 (common, meshed) face 2, point 1, NextValueOfUV.X: port 0.02170659282403613
+	shape 9 (common, meshed) face 2, point 1, NextValueOfUV.Y: port 0.052538398770634105
+	shape 9 (common, meshed) face 2, point 1, NextValueOfUV gap: port 2.9630370924652643E-07
+	shape 9 (common, meshed) face 2, point 1, UVFromIso: port 2.9630370924652643E-07
+	shape 9 (common, meshed) face 2, point 1, UVFromIso U: port 0.02170659282403613
+	shape 9 (common, meshed) face 2, point 1, UVFromIso V: port 0.052538398770634105
+	shape 9 (common, meshed) face 2, point 1, IsDegenerated: port False
+	shape 9 (common, meshed) face 2, point 1, IsDegenerated gap: port 2.9630370924652643E-07
+	shape 9 (common, meshed) face 2, point 1, DegeneratedValues: port False
+	shape 9 (common, meshed) face 2, point 1, DegeneratedValues gap: port 2.9630370924652643E-07
+	shape 9 (common, meshed) face 2, point 1, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 2, point 1, ProjectDegenerated result.X: port 0.02170719017503381
+	shape 9 (common, meshed) face 2, point 1, ProjectDegenerated result.Y: port 0.052538933795877055
+	shape 9 (common, meshed) face 2, point 1, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 2, point 2, ValueOfUV.X: port 0.22062141933232157
+	shape 9 (common, meshed) face 2, point 2, ValueOfUV.Y: port 0.5883267960407284
+	shape 9 (common, meshed) face 2, point 2, ValueOfUV gap: port 0.1373284782513162
+	shape 9 (common, meshed) face 2, point 2, NextValueOfUV.X: port 0.22062141933232157
+	shape 9 (common, meshed) face 2, point 2, NextValueOfUV.Y: port 0.5883267960407284
+	shape 9 (common, meshed) face 2, point 2, NextValueOfUV gap: port 0.1373284782513162
+	shape 9 (common, meshed) face 2, point 2, UVFromIso: port 0.1373284782513162
+	shape 9 (common, meshed) face 2, point 2, UVFromIso U: port 0.22062141933232157
+	shape 9 (common, meshed) face 2, point 2, UVFromIso V: port 0.5883267960407284
+	shape 9 (common, meshed) face 2, point 2, IsDegenerated: port False
+	shape 9 (common, meshed) face 2, point 2, IsDegenerated gap: port 0.1373284782513162
+	shape 9 (common, meshed) face 2, point 2, DegeneratedValues: port False
+	shape 9 (common, meshed) face 2, point 2, DegeneratedValues gap: port 0.1373284782513162
+	shape 9 (common, meshed) face 2, point 2, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 2, point 2, ProjectDegenerated result.X: port 0.4263636369231385
+	shape 9 (common, meshed) face 2, point 2, ProjectDegenerated result.Y: port 0.6122502665495021
+	shape 9 (common, meshed) face 2, point 2, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 2, point 3, ValueOfUV.X: port -0.14070465413427874
+	shape 9 (common, meshed) face 2, point 3, ValueOfUV.Y: port -0.023579974934274467
+	shape 9 (common, meshed) face 2, point 3, ValueOfUV gap: port 0.3960138556542059
+	shape 9 (common, meshed) face 2, point 3, NextValueOfUV.X: port -0.14070465413427874
+	shape 9 (common, meshed) face 2, point 3, NextValueOfUV.Y: port -0.023579974934274467
+	shape 9 (common, meshed) face 2, point 3, NextValueOfUV gap: port 0.3960138556542059
+	shape 9 (common, meshed) face 2, point 3, UVFromIso: port 0.3960138556542059
+	shape 9 (common, meshed) face 2, point 3, UVFromIso U: port -0.14070465413427874
+	shape 9 (common, meshed) face 2, point 3, UVFromIso V: port -0.023579974934274467
+	shape 9 (common, meshed) face 2, point 3, IsDegenerated: port False
+	shape 9 (common, meshed) face 2, point 3, IsDegenerated gap: port 0.3960138556542059
+	shape 9 (common, meshed) face 2, point 3, DegeneratedValues: port False
+	shape 9 (common, meshed) face 2, point 3, DegeneratedValues gap: port 0.3960138556542059
+	shape 9 (common, meshed) face 2, point 3, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 2, point 3, ProjectDegenerated result.X: port -0.060094241568387635
+	shape 9 (common, meshed) face 2, point 3, ProjectDegenerated result.Y: port 0.21336378309156673
+	shape 9 (common, meshed) face 2, point 3, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 2, point 4, ValueOfUV.X: port 0.337607639878853
+	shape 9 (common, meshed) face 2, point 4, ValueOfUV.Y: port 0.018954230379643236
+	shape 9 (common, meshed) face 2, point 4, ValueOfUV gap: port 0
+	shape 9 (common, meshed) face 2, point 4, NextValueOfUV.X: port 0.337607639878853
+	shape 9 (common, meshed) face 2, point 4, NextValueOfUV.Y: port 0.018954230379643236
+	shape 9 (common, meshed) face 2, point 4, NextValueOfUV gap: port 0
+	shape 9 (common, meshed) face 2, point 4, UVFromIso: port 0
+	shape 9 (common, meshed) face 2, point 4, UVFromIso U: port 0.337607639878853
+	shape 9 (common, meshed) face 2, point 4, UVFromIso V: port 0.018954230379643236
+	shape 9 (common, meshed) face 2, point 4, IsDegenerated: port False
+	shape 9 (common, meshed) face 2, point 4, IsDegenerated gap: port 0
+	shape 9 (common, meshed) face 2, point 4, DegeneratedValues: port False
+	shape 9 (common, meshed) face 2, point 4, DegeneratedValues gap: port 0
+	shape 9 (common, meshed) face 2, point 4, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 2, point 4, ProjectDegenerated result.X: port 0.337607639878853
+	shape 9 (common, meshed) face 2, point 4, ProjectDegenerated result.Y: port 0.018954230379643236
+	shape 9 (common, meshed) face 2, point 4, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 2, point 5, ValueOfUV.X: port 1.1372042846768773
+	shape 9 (common, meshed) face 2, point 5, ValueOfUV.Y: port 0.48539149986171454
+	shape 9 (common, meshed) face 2, point 5, ValueOfUV gap: port 1.919847930181945E-06
+	shape 9 (common, meshed) face 2, point 5, NextValueOfUV.X: port 1.1372042846768773
+	shape 9 (common, meshed) face 2, point 5, NextValueOfUV.Y: port 0.48539149986171454
+	shape 9 (common, meshed) face 2, point 5, NextValueOfUV gap: port 1.919847930181945E-06
+	shape 9 (common, meshed) face 2, point 5, UVFromIso: port 0.0007281175363564142
+	shape 9 (common, meshed) face 2, point 5, UVFromIso U: port 1.1372042846768773
+	shape 9 (common, meshed) face 2, point 5, UVFromIso V: port 0.4861196148670081
+	shape 9 (common, meshed) face 2, point 5, IsDegenerated: port False
+	shape 9 (common, meshed) face 2, point 5, IsDegenerated gap: port 1.919847930181945E-06
+	shape 9 (common, meshed) face 2, point 5, DegeneratedValues: port False
+	shape 9 (common, meshed) face 2, point 5, DegeneratedValues gap: port 1.919847930181945E-06
+	shape 9 (common, meshed) face 2, point 5, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 2, point 5, ProjectDegenerated result.X: port 1.1372072511317488
+	shape 9 (common, meshed) face 2, point 5, ProjectDegenerated result.Y: port 0.48539245408240717
+	shape 9 (common, meshed) face 2, point 5, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 2, point 6, ValueOfUV.X: port 0.4321046480233725
+	shape 9 (common, meshed) face 2, point 6, ValueOfUV.Y: port 1.214564980336292
+	shape 9 (common, meshed) face 2, point 6, ValueOfUV gap: port 0.1148113522587579
+	shape 9 (common, meshed) face 2, point 6, NextValueOfUV.X: port 0.4321046480233725
+	shape 9 (common, meshed) face 2, point 6, NextValueOfUV.Y: port 1.214564980336292
+	shape 9 (common, meshed) face 2, point 6, NextValueOfUV gap: port 0.1148113522587579
+	shape 9 (common, meshed) face 2, point 6, UVFromIso: port 0.1148113522587579
+	shape 9 (common, meshed) face 2, point 6, UVFromIso U: port 0.4321046480233725
+	shape 9 (common, meshed) face 2, point 6, UVFromIso V: port 1.214564980336292
+	shape 9 (common, meshed) face 2, point 6, IsDegenerated: port False
+	shape 9 (common, meshed) face 2, point 6, IsDegenerated gap: port 0.1148113522587579
+	shape 9 (common, meshed) face 2, point 6, DegeneratedValues: port False
+	shape 9 (common, meshed) face 2, point 6, DegeneratedValues gap: port 0.1148113522587579
+	shape 9 (common, meshed) face 2, point 6, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 2, point 6, ProjectDegenerated result.X: port 0.07539017470871534
+	shape 9 (common, meshed) face 2, point 6, ProjectDegenerated result.Y: port 1.0894504585754188
+	shape 9 (common, meshed) face 2, point 6, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 2, point 7, ValueOfUV.X: port 0.47928579072305805
+	shape 9 (common, meshed) face 2, point 7, ValueOfUV.Y: port 0.41918350654329617
+	shape 9 (common, meshed) face 2, point 7, ValueOfUV gap: port 0.2992918584820443
+	shape 9 (common, meshed) face 2, point 7, NextValueOfUV.X: port 0.47928579072305805
+	shape 9 (common, meshed) face 2, point 7, NextValueOfUV.Y: port 0.41918350654329617
+	shape 9 (common, meshed) face 2, point 7, NextValueOfUV gap: port 0.2992918584820443
+	shape 9 (common, meshed) face 2, point 7, UVFromIso: port 0.2992918584820443
+	shape 9 (common, meshed) face 2, point 7, UVFromIso U: port 0.47928579072305805
+	shape 9 (common, meshed) face 2, point 7, UVFromIso V: port 0.41918350654329617
+	shape 9 (common, meshed) face 2, point 7, IsDegenerated: port False
+	shape 9 (common, meshed) face 2, point 7, IsDegenerated gap: port 0.2992918584820443
+	shape 9 (common, meshed) face 2, point 7, DegeneratedValues: port False
+	shape 9 (common, meshed) face 2, point 7, DegeneratedValues gap: port 0.2992918584820443
+	shape 9 (common, meshed) face 2, point 7, ProjectDegenerated: port False
+	shape 9 (common, meshed) face 2, point 7, ProjectDegenerated result.X: port 0.20874971158888234
+	shape 9 (common, meshed) face 2, point 7, ProjectDegenerated result.Y: port 0.23552169854310015
+	shape 9 (common, meshed) face 2, point 7, IsDegenerated(p2d): port False
+	shape 9 (common, meshed) face 2, box UF void: port False
+	shape 9 (common, meshed) face 2, box UF xmin: port -1E+100
+	shape 9 (common, meshed) face 2, box UF ymin: port -1E-07
+	shape 9 (common, meshed) face 2, box UF zmin: port -2E+100
+	shape 9 (common, meshed) face 2, box UF xmax: port 1E+100
+	shape 9 (common, meshed) face 2, box UF ymax: port 1E-07
+	shape 9 (common, meshed) face 2, box UF zmax: port -2E+100
+	shape 9 (common, meshed) face 2, box UL void: port False
+	shape 9 (common, meshed) face 2, box UL xmin: port -1E+100
+	shape 9 (common, meshed) face 2, box UL ymin: port -1E-07
+	shape 9 (common, meshed) face 2, box UL zmin: port 2E+100
+	shape 9 (common, meshed) face 2, box UL xmax: port 1E+100
+	shape 9 (common, meshed) face 2, box UL ymax: port 1E-07
+	shape 9 (common, meshed) face 2, box UL zmax: port 2E+100
+	shape 9 (common, meshed) face 2, box VF void: port False
+	shape 9 (common, meshed) face 2, box VF xmin: port -2E+100
+	shape 9 (common, meshed) face 2, box VF ymin: port -1E-07
+	shape 9 (common, meshed) face 2, box VF zmin: port -1E+100
+	shape 9 (common, meshed) face 2, box VF xmax: port -2E+100
+	shape 9 (common, meshed) face 2, box VF ymax: port 1E-07
+	shape 9 (common, meshed) face 2, box VF zmax: port 1E+100
+	shape 9 (common, meshed) face 2, box VL void: port False
+	shape 9 (common, meshed) face 2, box VL xmin: port 2E+100
+	shape 9 (common, meshed) face 2, box VL ymin: port -1E-07
+	shape 9 (common, meshed) face 2, box VL zmin: port -1E+100
+	shape 9 (common, meshed) face 2, box VL xmax: port 2E+100
+	shape 9 (common, meshed) face 2, box VL ymax: port 1E-07
+	shape 9 (common, meshed) face 2, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check 3D679074
+item	shape 14 face 4
+	shape 14 (sphere, placed, meshed) face 4, NbSingularities(0): port 0
+	shape 14 (sphere, placed, meshed) face 4, NbSingularities(1E-07): port 0
+	shape 14 (sphere, placed, meshed) face 4, NbSingularities(0.001): port 0
+	shape 14 (sphere, placed, meshed) face 4, NbSingularities(10000000000): port 0
+	shape 14 (sphere, placed, meshed) face 4, Singularity(1): port False
+	shape 14 (sphere, placed, meshed) face 4, Singularity(2): port False
+	shape 14 (sphere, placed, meshed) face 4, Singularity(3): port False
+	shape 14 (sphere, placed, meshed) face 4, Singularity(4): port False
+	shape 14 (sphere, placed, meshed) face 4, Singularity(5): port False
+	shape 14 (sphere, placed, meshed) face 4, IsUClosed: port False
+	shape 14 (sphere, placed, meshed) face 4, IsUClosed gap: port 1.3407807929942596E+154
+	shape 14 (sphere, placed, meshed) face 4, IsVClosed: port False
+	shape 14 (sphere, placed, meshed) face 4, IsVClosed gap: port 1.3407807929942596E+154
+	shape 14 (sphere, placed, meshed) face 4, UCloseVal: port 1.3407807929942596E+154
+	shape 14 (sphere, placed, meshed) face 4, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 18303, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 986AA775
+	shape 14 (sphere, placed, meshed) face 4, point 0, ValueOfUV.X: port 4.173355132362303
+	shape 14 (sphere, placed, meshed) face 4, point 0, ValueOfUV.Y: port 0.9765767375434962
+	shape 14 (sphere, placed, meshed) face 4, point 0, ValueOfUV gap: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 0, NextValueOfUV.X: port 4.173355132362303
+	shape 14 (sphere, placed, meshed) face 4, point 0, NextValueOfUV.Y: port 0.9765767375434962
+	shape 14 (sphere, placed, meshed) face 4, point 0, NextValueOfUV gap: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 0, UVFromIso: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 0, UVFromIso U: port 4.173355132362306
+	shape 14 (sphere, placed, meshed) face 4, point 0, UVFromIso V: port 0.9765767375435012
+	shape 14 (sphere, placed, meshed) face 4, point 0, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 0, IsDegenerated gap: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 0, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 4, point 0, DegeneratedValues gap: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 0, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 0, ProjectDegenerated result.X: port 4.173355132362304
+	shape 14 (sphere, placed, meshed) face 4, point 0, ProjectDegenerated result.Y: port 0.9765767375435015
+	shape 14 (sphere, placed, meshed) face 4, point 0, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 4, point 1, ValueOfUV.X: port 1.1670573456511306
+	shape 14 (sphere, placed, meshed) face 4, point 1, ValueOfUV.Y: port 1.107190412084492
+	shape 14 (sphere, placed, meshed) face 4, point 1, ValueOfUV gap: port 9.157435564607416E-08
+	shape 14 (sphere, placed, meshed) face 4, point 1, NextValueOfUV.X: port 1.1670573456511306
+	shape 14 (sphere, placed, meshed) face 4, point 1, NextValueOfUV.Y: port 1.107190412084492
+	shape 14 (sphere, placed, meshed) face 4, point 1, NextValueOfUV gap: port 9.157435564607416E-08
+	shape 14 (sphere, placed, meshed) face 4, point 1, UVFromIso: port 9.15743541096865E-08
+	shape 14 (sphere, placed, meshed) face 4, point 1, UVFromIso U: port 1.1670573456511244
+	shape 14 (sphere, placed, meshed) face 4, point 1, UVFromIso V: port 1.1071904120845235
+	shape 14 (sphere, placed, meshed) face 4, point 1, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 1, IsDegenerated gap: port 9.157435564607416E-08
+	shape 14 (sphere, placed, meshed) face 4, point 1, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 4, point 1, DegeneratedValues gap: port 9.157435564607416E-08
+	shape 14 (sphere, placed, meshed) face 4, point 1, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 1, ProjectDegenerated result.X: port 1.1670572521311942
+	shape 14 (sphere, placed, meshed) face 4, point 1, ProjectDegenerated result.Y: port 1.1071904059401692
+	shape 14 (sphere, placed, meshed) face 4, point 1, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 4, point 2, ValueOfUV.X: port -1.0896244053203645
+	shape 14 (sphere, placed, meshed) face 4, point 2, ValueOfUV.Y: port 0.6794321326589454
+	shape 14 (sphere, placed, meshed) face 4, point 2, ValueOfUV gap: port 0.19941622710681436
+	shape 14 (sphere, placed, meshed) face 4, point 2, NextValueOfUV.X: port -1.0896244053203645
+	shape 14 (sphere, placed, meshed) face 4, point 2, NextValueOfUV.Y: port 0.6794321326589454
+	shape 14 (sphere, placed, meshed) face 4, point 2, NextValueOfUV gap: port 0.19941622710681436
+	shape 14 (sphere, placed, meshed) face 4, point 2, UVFromIso: port 0.19941622710681592
+	shape 14 (sphere, placed, meshed) face 4, point 2, UVFromIso U: port -1.0896244053203559
+	shape 14 (sphere, placed, meshed) face 4, point 2, UVFromIso V: port 0.6794321326589822
+	shape 14 (sphere, placed, meshed) face 4, point 2, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 2, IsDegenerated gap: port 0.19941622710681436
+	shape 14 (sphere, placed, meshed) face 4, point 2, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 4, point 2, DegeneratedValues gap: port 0.19941622710681436
+	shape 14 (sphere, placed, meshed) face 4, point 2, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 2, ProjectDegenerated result.X: port 0.17341429271246342
+	shape 14 (sphere, placed, meshed) face 4, point 2, ProjectDegenerated result.Y: port 1.4859339951459423
+	shape 14 (sphere, placed, meshed) face 4, point 2, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 4, point 3, ValueOfUV.X: port 3.189447833870247
+	shape 14 (sphere, placed, meshed) face 4, point 3, ValueOfUV.Y: port 3.439311290790613
+	shape 14 (sphere, placed, meshed) face 4, point 3, ValueOfUV gap: port 0.7682999735298142
+	shape 14 (sphere, placed, meshed) face 4, point 3, NextValueOfUV.X: port 3.189447833870247
+	shape 14 (sphere, placed, meshed) face 4, point 3, NextValueOfUV.Y: port 3.439311290790613
+	shape 14 (sphere, placed, meshed) face 4, point 3, NextValueOfUV gap: port 0.7682999735298142
+	shape 14 (sphere, placed, meshed) face 4, point 3, UVFromIso: port 0.7682999735298173
+	shape 14 (sphere, placed, meshed) face 4, point 3, UVFromIso U: port 3.1894478338702377
+	shape 14 (sphere, placed, meshed) face 4, point 3, UVFromIso V: port 3.4393112907906143
+	shape 14 (sphere, placed, meshed) face 4, point 3, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 3, IsDegenerated gap: port 0.7682999735298142
+	shape 14 (sphere, placed, meshed) face 4, point 3, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 4, point 3, DegeneratedValues gap: port 0.7682999735298142
+	shape 14 (sphere, placed, meshed) face 4, point 3, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 3, ProjectDegenerated result.X: port 3.659559926496838
+	shape 14 (sphere, placed, meshed) face 4, point 3, ProjectDegenerated result.Y: port 2.400936210428336
+	shape 14 (sphere, placed, meshed) face 4, point 3, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 4, point 4, ValueOfUV.X: port 0.9500970674991436
+	shape 14 (sphere, placed, meshed) face 4, point 4, ValueOfUV.Y: port 2.053503427962994
+	shape 14 (sphere, placed, meshed) face 4, point 4, ValueOfUV gap: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 4, NextValueOfUV.X: port 0.9500970674991436
+	shape 14 (sphere, placed, meshed) face 4, point 4, NextValueOfUV.Y: port 2.053503427962994
+	shape 14 (sphere, placed, meshed) face 4, point 4, NextValueOfUV gap: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 4, UVFromIso: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 4, UVFromIso U: port 0.9500970674991365
+	shape 14 (sphere, placed, meshed) face 4, point 4, UVFromIso V: port 2.0535034279629834
+	shape 14 (sphere, placed, meshed) face 4, point 4, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 4, IsDegenerated gap: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 4, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 4, point 4, DegeneratedValues gap: port 0
+	shape 14 (sphere, placed, meshed) face 4, point 4, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 4, ProjectDegenerated result.X: port 0.9500970674991432
+	shape 14 (sphere, placed, meshed) face 4, point 4, ProjectDegenerated result.Y: port 2.053503427962977
+	shape 14 (sphere, placed, meshed) face 4, point 4, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 4, point 5, ValueOfUV.X: port 0.8011059908805294
+	shape 14 (sphere, placed, meshed) face 4, point 5, ValueOfUV.Y: port -0.48134860423485293
+	shape 14 (sphere, placed, meshed) face 4, point 5, ValueOfUV gap: port 5.72689514338794E-07
+	shape 14 (sphere, placed, meshed) face 4, point 5, NextValueOfUV.X: port 0.8011059908805294
+	shape 14 (sphere, placed, meshed) face 4, point 5, NextValueOfUV.Y: port -0.48134860423485293
+	shape 14 (sphere, placed, meshed) face 4, point 5, NextValueOfUV gap: port 5.72689514338794E-07
+	shape 14 (sphere, placed, meshed) face 4, point 5, UVFromIso: port 5.726895100255213E-07
+	shape 14 (sphere, placed, meshed) face 4, point 5, UVFromIso U: port 0.8011059908805345
+	shape 14 (sphere, placed, meshed) face 4, point 5, UVFromIso V: port -0.48134860423485043
+	shape 14 (sphere, placed, meshed) face 4, point 5, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 5, IsDegenerated gap: port 5.72689514338794E-07
+	shape 14 (sphere, placed, meshed) face 4, point 5, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 4, point 5, DegeneratedValues gap: port 5.72689514338794E-07
+	shape 14 (sphere, placed, meshed) face 4, point 5, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 5, ProjectDegenerated result.X: port 0.8011061564697598
+	shape 14 (sphere, placed, meshed) face 4, point 5, ProjectDegenerated result.Y: port -0.481348536169367
+	shape 14 (sphere, placed, meshed) face 4, point 5, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 4, point 6, ValueOfUV.X: port 3.7605261220668353
+	shape 14 (sphere, placed, meshed) face 4, point 6, ValueOfUV.Y: port -1.4486528513077133
+	shape 14 (sphere, placed, meshed) face 4, point 6, ValueOfUV gap: port 0.08273138489970401
+	shape 14 (sphere, placed, meshed) face 4, point 6, NextValueOfUV.X: port 3.7605261220668353
+	shape 14 (sphere, placed, meshed) face 4, point 6, NextValueOfUV.Y: port -1.4486528513077133
+	shape 14 (sphere, placed, meshed) face 4, point 6, NextValueOfUV gap: port 0.08273138489970401
+	shape 14 (sphere, placed, meshed) face 4, point 6, UVFromIso: port 0.08273138489970124
+	shape 14 (sphere, placed, meshed) face 4, point 6, UVFromIso U: port 3.760526122066852
+	shape 14 (sphere, placed, meshed) face 4, point 6, UVFromIso V: port -1.4486528513076964
+	shape 14 (sphere, placed, meshed) face 4, point 6, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 6, IsDegenerated gap: port 0.08273138489970401
+	shape 14 (sphere, placed, meshed) face 4, point 6, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 4, point 6, DegeneratedValues gap: port 0.08273138489970401
+	shape 14 (sphere, placed, meshed) face 4, point 6, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 6, ProjectDegenerated result.X: port 3.144227119096377
+	shape 14 (sphere, placed, meshed) face 4, point 6, ProjectDegenerated result.Y: port -2.154221374584666
+	shape 14 (sphere, placed, meshed) face 4, point 6, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 4, point 7, ValueOfUV.X: port 2.69865637977162
+	shape 14 (sphere, placed, meshed) face 4, point 7, ValueOfUV.Y: port 0.13119863756872974
+	shape 14 (sphere, placed, meshed) face 4, point 7, ValueOfUV gap: port 1.8547754210415168
+	shape 14 (sphere, placed, meshed) face 4, point 7, NextValueOfUV.X: port 2.69865637977162
+	shape 14 (sphere, placed, meshed) face 4, point 7, NextValueOfUV.Y: port 0.13119863756872974
+	shape 14 (sphere, placed, meshed) face 4, point 7, NextValueOfUV gap: port 1.8547754210415168
+	shape 14 (sphere, placed, meshed) face 4, point 7, UVFromIso: port 1.8547754210415168
+	shape 14 (sphere, placed, meshed) face 4, point 7, UVFromIso U: port 2.6986563797716077
+	shape 14 (sphere, placed, meshed) face 4, point 7, UVFromIso V: port 0.13119863756872946
+	shape 14 (sphere, placed, meshed) face 4, point 7, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 7, IsDegenerated gap: port 1.8547754210415168
+	shape 14 (sphere, placed, meshed) face 4, point 7, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 4, point 7, DegeneratedValues gap: port 1.8547754210415168
+	shape 14 (sphere, placed, meshed) face 4, point 7, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 4, point 7, ProjectDegenerated result.X: port 2.276393444966556
+	shape 14 (sphere, placed, meshed) face 4, point 7, ProjectDegenerated result.Y: port -1.137913207616593
+	shape 14 (sphere, placed, meshed) face 4, point 7, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 4, box UF void: port False
+	shape 14 (sphere, placed, meshed) face 4, box UF xmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UF ymin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UF zmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UF xmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UF ymax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UF zmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UL void: port False
+	shape 14 (sphere, placed, meshed) face 4, box UL xmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UL ymin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UL zmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UL xmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UL ymax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box UL zmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VF void: port False
+	shape 14 (sphere, placed, meshed) face 4, box VF xmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VF ymin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VF zmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VF xmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VF ymax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VF zmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VL void: port False
+	shape 14 (sphere, placed, meshed) face 4, box VL xmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VL ymin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VL zmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VL xmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VL ymax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 4, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check E79B985A
+item	shape 14 face 5
+	shape 14 (sphere, placed, meshed) face 5, NbSingularities(0): port 0
+	shape 14 (sphere, placed, meshed) face 5, NbSingularities(1E-07): port 0
+	shape 14 (sphere, placed, meshed) face 5, NbSingularities(0.001): port 0
+	shape 14 (sphere, placed, meshed) face 5, NbSingularities(10000000000): port 0
+	shape 14 (sphere, placed, meshed) face 5, Singularity(1): port False
+	shape 14 (sphere, placed, meshed) face 5, Singularity(2): port False
+	shape 14 (sphere, placed, meshed) face 5, Singularity(3): port False
+	shape 14 (sphere, placed, meshed) face 5, Singularity(4): port False
+	shape 14 (sphere, placed, meshed) face 5, Singularity(5): port False
+	shape 14 (sphere, placed, meshed) face 5, IsUClosed: port False
+	shape 14 (sphere, placed, meshed) face 5, IsUClosed gap: port 1.3407807929942596E+154
+	shape 14 (sphere, placed, meshed) face 5, IsVClosed: port False
+	shape 14 (sphere, placed, meshed) face 5, IsVClosed gap: port 1.3407807929942596E+154
+	shape 14 (sphere, placed, meshed) face 5, UCloseVal: port 1.3407807929942596E+154
+	shape 14 (sphere, placed, meshed) face 5, VCloseVal: port 1.3407807929942596E+154
+	shape 14 (sphere, placed, meshed) face 5, point 0, ValueOfUV.X: port -0.10577940719684875
+	shape 14 (sphere, placed, meshed) face 5, point 0, ValueOfUV.Y: port -1.8695408026499223
+	shape 14 (sphere, placed, meshed) face 5, point 0, ValueOfUV gap: port 7.105427357601002E-15
+	tape: diverges at step 18558, native call gp_Pnt2d..ctor(double,double) with other arguments; the arguments' running check 31AECFA7
+	shape 14 (sphere, placed, meshed) face 5, point 0, NextValueOfUV.X: port -0.10577940719684875
+	shape 14 (sphere, placed, meshed) face 5, point 0, NextValueOfUV.Y: port -1.8695408026499223
+	shape 14 (sphere, placed, meshed) face 5, point 0, NextValueOfUV gap: port 7.105427357601002E-15
+	shape 14 (sphere, placed, meshed) face 5, point 0, UVFromIso: port 0
+	shape 14 (sphere, placed, meshed) face 5, point 0, UVFromIso U: port -0.1057794071968429
+	shape 14 (sphere, placed, meshed) face 5, point 0, UVFromIso V: port -1.8695408026499094
+	shape 14 (sphere, placed, meshed) face 5, point 0, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 0, IsDegenerated gap: port 7.105427357601002E-15
+	shape 14 (sphere, placed, meshed) face 5, point 0, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 5, point 0, DegeneratedValues gap: port 7.105427357601002E-15
+	shape 14 (sphere, placed, meshed) face 5, point 0, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 0, ProjectDegenerated result.X: port -0.10577940719683927
+	shape 14 (sphere, placed, meshed) face 5, point 0, ProjectDegenerated result.Y: port -1.869540802649919
+	shape 14 (sphere, placed, meshed) face 5, point 0, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 5, point 1, ValueOfUV.X: port 0.11823477014182515
+	shape 14 (sphere, placed, meshed) face 5, point 1, ValueOfUV.Y: port -0.9734553697645651
+	shape 14 (sphere, placed, meshed) face 5, point 1, ValueOfUV gap: port 1.639023090383868E-06
+	shape 14 (sphere, placed, meshed) face 5, point 1, NextValueOfUV.X: port 0.11823477014182515
+	shape 14 (sphere, placed, meshed) face 5, point 1, NextValueOfUV.Y: port -0.9734553697645651
+	shape 14 (sphere, placed, meshed) face 5, point 1, NextValueOfUV gap: port 1.639023090383868E-06
+	shape 14 (sphere, placed, meshed) face 5, point 1, UVFromIso: port 1.639023090383868E-06
+	shape 14 (sphere, placed, meshed) face 5, point 1, UVFromIso U: port 0.11823477014183176
+	shape 14 (sphere, placed, meshed) face 5, point 1, UVFromIso V: port -0.9734553697645703
+	shape 14 (sphere, placed, meshed) face 5, point 1, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 1, IsDegenerated gap: port 1.639023090383868E-06
+	shape 14 (sphere, placed, meshed) face 5, point 1, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 5, point 1, DegeneratedValues gap: port 1.639023090383868E-06
+	shape 14 (sphere, placed, meshed) face 5, point 1, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 1, ProjectDegenerated result.X: port 0.11823194435306454
+	shape 14 (sphere, placed, meshed) face 5, point 1, ProjectDegenerated result.Y: port -0.9734578488311547
+	shape 14 (sphere, placed, meshed) face 5, point 1, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 5, point 2, ValueOfUV.X: port 3.028166906267174
+	shape 14 (sphere, placed, meshed) face 5, point 2, ValueOfUV.Y: port 1.91223461591116
+	shape 14 (sphere, placed, meshed) face 5, point 2, ValueOfUV gap: port 0.5522392228005617
+	shape 14 (sphere, placed, meshed) face 5, point 2, NextValueOfUV.X: port 3.028166906267174
+	shape 14 (sphere, placed, meshed) face 5, point 2, NextValueOfUV.Y: port 1.91223461591116
+	shape 14 (sphere, placed, meshed) face 5, point 2, NextValueOfUV gap: port 0.5522392228005617
+	shape 14 (sphere, placed, meshed) face 5, point 2, UVFromIso: port 0.5522392228005736
+	shape 14 (sphere, placed, meshed) face 5, point 2, UVFromIso U: port 3.028166906267177
+	shape 14 (sphere, placed, meshed) face 5, point 2, UVFromIso V: port 1.9122346159111874
+	shape 14 (sphere, placed, meshed) face 5, point 2, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 2, IsDegenerated gap: port 0.5522392228005617
+	shape 14 (sphere, placed, meshed) face 5, point 2, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 5, point 2, DegeneratedValues gap: port 0.5522392228005617
+	shape 14 (sphere, placed, meshed) face 5, point 2, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 2, ProjectDegenerated result.X: port 2.5854830242839104
+	shape 14 (sphere, placed, meshed) face 5, point 2, ProjectDegenerated result.Y: port 1.9856241132914345
+	shape 14 (sphere, placed, meshed) face 5, point 2, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 5, point 3, ValueOfUV.X: port 1.9750515712522088
+	shape 14 (sphere, placed, meshed) face 5, point 3, ValueOfUV.Y: port 1.1306770780885813
+	shape 14 (sphere, placed, meshed) face 5, point 3, ValueOfUV gap: port 0.5321363132241342
+	shape 14 (sphere, placed, meshed) face 5, point 3, NextValueOfUV.X: port 1.9750515712522088
+	shape 14 (sphere, placed, meshed) face 5, point 3, NextValueOfUV.Y: port 1.1306770780885813
+	shape 14 (sphere, placed, meshed) face 5, point 3, NextValueOfUV gap: port 0.5321363132241342
+	shape 14 (sphere, placed, meshed) face 5, point 3, UVFromIso: port 0.532136313224135
+	shape 14 (sphere, placed, meshed) face 5, point 3, UVFromIso U: port 1.975051571252228
+	shape 14 (sphere, placed, meshed) face 5, point 3, UVFromIso V: port 1.1306770780886002
+	shape 14 (sphere, placed, meshed) face 5, point 3, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 3, IsDegenerated gap: port 0.5321363132241342
+	shape 14 (sphere, placed, meshed) face 5, point 3, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 5, point 3, DegeneratedValues gap: port 0.5321363132241342
+	shape 14 (sphere, placed, meshed) face 5, point 3, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 3, ProjectDegenerated result.X: port 3.175450638883689
+	shape 14 (sphere, placed, meshed) face 5, point 3, ProjectDegenerated result.Y: port 2.5654757759306355
+	shape 14 (sphere, placed, meshed) face 5, point 3, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 5, point 4, ValueOfUV.X: port 0.9916419803692946
+	shape 14 (sphere, placed, meshed) face 5, point 4, ValueOfUV.Y: port 0.3041403621107577
+	shape 14 (sphere, placed, meshed) face 5, point 4, ValueOfUV gap: port 2.929642751054232E-14
+	shape 14 (sphere, placed, meshed) face 5, point 4, NextValueOfUV.X: port 0.9916419803692946
+	shape 14 (sphere, placed, meshed) face 5, point 4, NextValueOfUV.Y: port 0.3041403621107577
+	shape 14 (sphere, placed, meshed) face 5, point 4, NextValueOfUV gap: port 2.929642751054232E-14
+	shape 14 (sphere, placed, meshed) face 5, point 4, UVFromIso: port 1.5888218580782548E-14
+	shape 14 (sphere, placed, meshed) face 5, point 4, UVFromIso U: port 0.9916419803692953
+	shape 14 (sphere, placed, meshed) face 5, point 4, UVFromIso V: port 0.30414036211078377
+	shape 14 (sphere, placed, meshed) face 5, point 4, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 4, IsDegenerated gap: port 2.929642751054232E-14
+	shape 14 (sphere, placed, meshed) face 5, point 4, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 5, point 4, DegeneratedValues gap: port 2.929642751054232E-14
+	shape 14 (sphere, placed, meshed) face 5, point 4, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 4, ProjectDegenerated result.X: port 0.9916419803693005
+	shape 14 (sphere, placed, meshed) face 5, point 4, ProjectDegenerated result.Y: port 0.30414036211078743
+	shape 14 (sphere, placed, meshed) face 5, point 4, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 5, point 5, ValueOfUV.X: port 1.5739474035282512
+	shape 14 (sphere, placed, meshed) face 5, point 5, ValueOfUV.Y: port -2.100868815002471
+	shape 14 (sphere, placed, meshed) face 5, point 5, ValueOfUV gap: port 2.6669779201396224E-06
+	shape 14 (sphere, placed, meshed) face 5, point 5, NextValueOfUV.X: port 1.5739474035282512
+	shape 14 (sphere, placed, meshed) face 5, point 5, NextValueOfUV.Y: port -2.100868815002471
+	shape 14 (sphere, placed, meshed) face 5, point 5, NextValueOfUV gap: port 2.6669779201396224E-06
+	shape 14 (sphere, placed, meshed) face 5, point 5, UVFromIso: port 2.6669779068439317E-06
+	shape 14 (sphere, placed, meshed) face 5, point 5, UVFromIso U: port 1.5739474035282535
+	shape 14 (sphere, placed, meshed) face 5, point 5, UVFromIso V: port -2.100868815002482
+	shape 14 (sphere, placed, meshed) face 5, point 5, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 5, IsDegenerated gap: port 2.6669779201396224E-06
+	shape 14 (sphere, placed, meshed) face 5, point 5, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 5, point 5, DegeneratedValues gap: port 2.6669779201396224E-06
+	shape 14 (sphere, placed, meshed) face 5, point 5, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 5, ProjectDegenerated result.X: port 1.5739447441444652
+	shape 14 (sphere, placed, meshed) face 5, point 5, ProjectDegenerated result.Y: port -2.1008718355040967
+	shape 14 (sphere, placed, meshed) face 5, point 5, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 5, point 6, ValueOfUV.X: port -0.5761485914804041
+	shape 14 (sphere, placed, meshed) face 5, point 6, ValueOfUV.Y: port -1.347992144769023
+	shape 14 (sphere, placed, meshed) face 5, point 6, ValueOfUV gap: port 0.23376864366508912
+	shape 14 (sphere, placed, meshed) face 5, point 6, NextValueOfUV.X: port -0.5761485914804041
+	shape 14 (sphere, placed, meshed) face 5, point 6, NextValueOfUV.Y: port -1.347992144769023
+	shape 14 (sphere, placed, meshed) face 5, point 6, NextValueOfUV gap: port 0.23376864366508912
+	shape 14 (sphere, placed, meshed) face 5, point 6, UVFromIso: port 0.23376864366509592
+	shape 14 (sphere, placed, meshed) face 5, point 6, UVFromIso U: port -0.5761485914804092
+	shape 14 (sphere, placed, meshed) face 5, point 6, UVFromIso V: port -1.3479921447690135
+	shape 14 (sphere, placed, meshed) face 5, point 6, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 6, IsDegenerated gap: port 0.23376864366508912
+	shape 14 (sphere, placed, meshed) face 5, point 6, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 5, point 6, DegeneratedValues gap: port 0.23376864366508912
+	shape 14 (sphere, placed, meshed) face 5, point 6, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 6, ProjectDegenerated result.X: port 0.26827098550867745
+	shape 14 (sphere, placed, meshed) face 5, point 6, ProjectDegenerated result.Y: port -1.8472590132257465
+	shape 14 (sphere, placed, meshed) face 5, point 6, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 5, point 7, ValueOfUV.X: port 3.491786242456044
+	shape 14 (sphere, placed, meshed) face 5, point 7, ValueOfUV.Y: port -1.4102956529696655
+	shape 14 (sphere, placed, meshed) face 5, point 7, ValueOfUV gap: port 0.9827790689020596
+	shape 14 (sphere, placed, meshed) face 5, point 7, NextValueOfUV.X: port 3.491786242456044
+	shape 14 (sphere, placed, meshed) face 5, point 7, NextValueOfUV.Y: port -1.4102956529696655
+	shape 14 (sphere, placed, meshed) face 5, point 7, NextValueOfUV gap: port 0.9827790689020596
+	shape 14 (sphere, placed, meshed) face 5, point 7, UVFromIso: port 0.9827790689020581
+	shape 14 (sphere, placed, meshed) face 5, point 7, UVFromIso U: port 3.4917862424560493
+	shape 14 (sphere, placed, meshed) face 5, point 7, UVFromIso V: port -1.4102956529696729
+	shape 14 (sphere, placed, meshed) face 5, point 7, IsDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 7, IsDegenerated gap: port 0.9827790689020596
+	shape 14 (sphere, placed, meshed) face 5, point 7, DegeneratedValues: port False
+	shape 14 (sphere, placed, meshed) face 5, point 7, DegeneratedValues gap: port 0.9827790689020596
+	shape 14 (sphere, placed, meshed) face 5, point 7, ProjectDegenerated: port False
+	shape 14 (sphere, placed, meshed) face 5, point 7, ProjectDegenerated result.X: port 2.2932608338375515
+	shape 14 (sphere, placed, meshed) face 5, point 7, ProjectDegenerated result.Y: port 0.12463010449341105
+	shape 14 (sphere, placed, meshed) face 5, point 7, IsDegenerated(p2d): port False
+	shape 14 (sphere, placed, meshed) face 5, box UF void: port False
+	shape 14 (sphere, placed, meshed) face 5, box UF xmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UF ymin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UF zmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UF xmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UF ymax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UF zmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UL void: port False
+	shape 14 (sphere, placed, meshed) face 5, box UL xmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UL ymin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UL zmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UL xmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UL ymax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box UL zmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VF void: port False
+	shape 14 (sphere, placed, meshed) face 5, box VF xmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VF ymin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VF zmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VF xmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VF ymax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VF zmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VL void: port False
+	shape 14 (sphere, placed, meshed) face 5, box VL xmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VL ymin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VL zmin: port -1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VL xmax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VL ymax: port 1E+100
+	shape 14 (sphere, placed, meshed) face 5, box VL zmax: port 1E+100
+	tape: its body ends after 211 calls past its divergence; the arguments' running check 22C246C4
+item	shape 20 face 1
+	shape 20 (common, placed) face 1, NbSingularities(0): port 0
+	shape 20 (common, placed) face 1, NbSingularities(1E-07): port 0
+	shape 20 (common, placed) face 1, NbSingularities(0.001): port 0
+	shape 20 (common, placed) face 1, NbSingularities(10000000000): port 0
+	shape 20 (common, placed) face 1, Singularity(1): port False
+	shape 20 (common, placed) face 1, Singularity(2): port False
+	shape 20 (common, placed) face 1, Singularity(3): port False
+	shape 20 (common, placed) face 1, Singularity(4): port False
+	shape 20 (common, placed) face 1, Singularity(5): port False
+	shape 20 (common, placed) face 1, IsUClosed: port False
+	shape 20 (common, placed) face 1, IsUClosed gap: port 1.3407807929942596E+154
+	shape 20 (common, placed) face 1, IsVClosed: port False
+	shape 20 (common, placed) face 1, IsVClosed gap: port 1.3407807929942596E+154
+	shape 20 (common, placed) face 1, UCloseVal: port 1.3407807929942596E+154
+	shape 20 (common, placed) face 1, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 24877, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 17250FC3
+	shape 20 (common, placed) face 1, point 0, ValueOfUV.X: port 0.5608185642316528
+	shape 20 (common, placed) face 1, point 0, ValueOfUV.Y: port -1.327618738636744
+	shape 20 (common, placed) face 1, point 0, ValueOfUV gap: port 1.4888583356622763E-14
+	shape 20 (common, placed) face 1, point 0, NextValueOfUV.X: port 0.5608185642316528
+	shape 20 (common, placed) face 1, point 0, NextValueOfUV.Y: port -1.327618738636744
+	shape 20 (common, placed) face 1, point 0, NextValueOfUV gap: port 1.4888583356622763E-14
+	shape 20 (common, placed) face 1, point 0, UVFromIso: port 1.7763568394002505E-15
+	shape 20 (common, placed) face 1, point 0, UVFromIso U: port 0.5608185642316641
+	shape 20 (common, placed) face 1, point 0, UVFromIso V: port -1.3276187386367542
+	shape 20 (common, placed) face 1, point 0, IsDegenerated: port False
+	shape 20 (common, placed) face 1, point 0, IsDegenerated gap: port 1.4888583356622763E-14
+	shape 20 (common, placed) face 1, point 0, DegeneratedValues: port False
+	shape 20 (common, placed) face 1, point 0, DegeneratedValues gap: port 1.4888583356622763E-14
+	shape 20 (common, placed) face 1, point 0, ProjectDegenerated: port False
+	shape 20 (common, placed) face 1, point 0, ProjectDegenerated result.X: port 0.5608185642316678
+	shape 20 (common, placed) face 1, point 0, ProjectDegenerated result.Y: port -1.327618738636753
+	shape 20 (common, placed) face 1, point 0, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 1, point 1, ValueOfUV.X: port 0.6278370601131797
+	shape 20 (common, placed) face 1, point 1, ValueOfUV.Y: port -1.6729741382466017
+	shape 20 (common, placed) face 1, point 1, ValueOfUV gap: port 3.4303934897153437E-06
+	shape 20 (common, placed) face 1, point 1, NextValueOfUV.X: port 0.6278370601131797
+	shape 20 (common, placed) face 1, point 1, NextValueOfUV.Y: port -1.6729741382466017
+	shape 20 (common, placed) face 1, point 1, NextValueOfUV gap: port 3.4303934897153437E-06
+	shape 20 (common, placed) face 1, point 1, UVFromIso: port 3.4303935009871567E-06
+	shape 20 (common, placed) face 1, point 1, UVFromIso U: port 0.6278370601132041
+	shape 20 (common, placed) face 1, point 1, UVFromIso V: port -1.672974138246601
+	shape 20 (common, placed) face 1, point 1, IsDegenerated: port False
+	shape 20 (common, placed) face 1, point 1, IsDegenerated gap: port 3.4303934897153437E-06
+	shape 20 (common, placed) face 1, point 1, DegeneratedValues: port False
+	shape 20 (common, placed) face 1, point 1, DegeneratedValues gap: port 3.4303934897153437E-06
+	shape 20 (common, placed) face 1, point 1, ProjectDegenerated: port False
+	shape 20 (common, placed) face 1, point 1, ProjectDegenerated result.X: port 0.627843963589091
+	shape 20 (common, placed) face 1, point 1, ProjectDegenerated result.Y: port -1.672974358774499
+	shape 20 (common, placed) face 1, point 1, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 1, point 2, ValueOfUV.X: port 1.7147526923885437
+	shape 20 (common, placed) face 1, point 2, ValueOfUV.Y: port -1.6144536872298545
+	shape 20 (common, placed) face 1, point 2, ValueOfUV gap: port 0.832389351270501
+	shape 20 (common, placed) face 1, point 2, NextValueOfUV.X: port 1.7147526923885437
+	shape 20 (common, placed) face 1, point 2, NextValueOfUV.Y: port -1.6144536872298545
+	shape 20 (common, placed) face 1, point 2, NextValueOfUV gap: port 0.832389351270501
+	shape 20 (common, placed) face 1, point 2, UVFromIso: port 0.8323893512705032
+	shape 20 (common, placed) face 1, point 2, UVFromIso U: port 1.714752692388552
+	shape 20 (common, placed) face 1, point 2, UVFromIso V: port -1.6144536872298516
+	shape 20 (common, placed) face 1, point 2, IsDegenerated: port False
+	shape 20 (common, placed) face 1, point 2, IsDegenerated gap: port 0.832389351270501
+	shape 20 (common, placed) face 1, point 2, DegeneratedValues: port False
+	shape 20 (common, placed) face 1, point 2, DegeneratedValues gap: port 0.832389351270501
+	shape 20 (common, placed) face 1, point 2, ProjectDegenerated: port False
+	shape 20 (common, placed) face 1, point 2, ProjectDegenerated result.X: port 2.1213727092107564
+	shape 20 (common, placed) face 1, point 2, ProjectDegenerated result.Y: port -0.32089657069101696
+	shape 20 (common, placed) face 1, point 2, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 1, point 3, ValueOfUV.X: port 2.571968514633568
+	shape 20 (common, placed) face 1, point 3, ValueOfUV.Y: port -2.665774917956668
+	shape 20 (common, placed) face 1, point 3, ValueOfUV gap: port 0.5844332576528147
+	shape 20 (common, placed) face 1, point 3, NextValueOfUV.X: port 2.571968514633568
+	shape 20 (common, placed) face 1, point 3, NextValueOfUV.Y: port -2.665774917956668
+	shape 20 (common, placed) face 1, point 3, NextValueOfUV gap: port 0.5844332576528147
+	shape 20 (common, placed) face 1, point 3, UVFromIso: port 0.584433257652838
+	shape 20 (common, placed) face 1, point 3, UVFromIso U: port 2.5719685146335616
+	shape 20 (common, placed) face 1, point 3, UVFromIso V: port -2.665774917956659
+	shape 20 (common, placed) face 1, point 3, IsDegenerated: port False
+	shape 20 (common, placed) face 1, point 3, IsDegenerated gap: port 0.5844332576528147
+	shape 20 (common, placed) face 1, point 3, DegeneratedValues: port False
+	shape 20 (common, placed) face 1, point 3, DegeneratedValues gap: port 0.5844332576528147
+	shape 20 (common, placed) face 1, point 3, ProjectDegenerated: port False
+	shape 20 (common, placed) face 1, point 3, ProjectDegenerated result.X: port 0.28808320065561405
+	shape 20 (common, placed) face 1, point 3, ProjectDegenerated result.Y: port -2.3931019760129493
+	shape 20 (common, placed) face 1, point 3, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 1, point 4, ValueOfUV.X: port 1.6880981692436023
+	shape 20 (common, placed) face 1, point 4, ValueOfUV.Y: port -2.2243876500847932
+	shape 20 (common, placed) face 1, point 4, ValueOfUV gap: port 4.13647108466187E-14
+	shape 20 (common, placed) face 1, point 4, NextValueOfUV.X: port 1.6880981692436023
+	shape 20 (common, placed) face 1, point 4, NextValueOfUV.Y: port -2.2243876500847932
+	shape 20 (common, placed) face 1, point 4, NextValueOfUV gap: port 4.13647108466187E-14
+	shape 20 (common, placed) face 1, point 4, UVFromIso: port 0
+	shape 20 (common, placed) face 1, point 4, UVFromIso U: port 1.6880981692436439
+	shape 20 (common, placed) face 1, point 4, UVFromIso V: port -2.2243876500847932
+	shape 20 (common, placed) face 1, point 4, IsDegenerated: port False
+	shape 20 (common, placed) face 1, point 4, IsDegenerated gap: port 4.13647108466187E-14
+	shape 20 (common, placed) face 1, point 4, DegeneratedValues: port False
+	shape 20 (common, placed) face 1, point 4, DegeneratedValues gap: port 4.13647108466187E-14
+	shape 20 (common, placed) face 1, point 4, ProjectDegenerated: port False
+	shape 20 (common, placed) face 1, point 4, ProjectDegenerated result.X: port 1.6880981692436425
+	shape 20 (common, placed) face 1, point 4, ProjectDegenerated result.Y: port -2.224387650084792
+	shape 20 (common, placed) face 1, point 4, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 1, point 5, ValueOfUV.X: port 0.2001994072359139
+	shape 20 (common, placed) face 1, point 5, ValueOfUV.Y: port -0.5136843909158273
+	shape 20 (common, placed) face 1, point 5, ValueOfUV gap: port 3.084013135714866E-06
+	shape 20 (common, placed) face 1, point 5, NextValueOfUV.X: port 0.2001994072359139
+	shape 20 (common, placed) face 1, point 5, NextValueOfUV.Y: port -0.5136843909158273
+	shape 20 (common, placed) face 1, point 5, NextValueOfUV gap: port 3.084013135714866E-06
+	shape 20 (common, placed) face 1, point 5, UVFromIso: port 0.006856738547333826
+	shape 20 (common, placed) face 1, point 5, UVFromIso U: port 0.20019940723591462
+	shape 20 (common, placed) face 1, point 5, UVFromIso V: port -0.5205411287695919
+	shape 20 (common, placed) face 1, point 5, IsDegenerated: port False
+	shape 20 (common, placed) face 1, point 5, IsDegenerated gap: port 3.084013135714866E-06
+	shape 20 (common, placed) face 1, point 5, DegeneratedValues: port False
+	shape 20 (common, placed) face 1, point 5, DegeneratedValues gap: port 3.084013135714866E-06
+	shape 20 (common, placed) face 1, point 5, ProjectDegenerated: port False
+	shape 20 (common, placed) face 1, point 5, ProjectDegenerated result.X: port 0.20019396533723852
+	shape 20 (common, placed) face 1, point 5, ProjectDegenerated result.Y: port -0.5136876860855706
+	shape 20 (common, placed) face 1, point 5, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 1, point 6, ValueOfUV.X: port 0.08247059085809383
+	shape 20 (common, placed) face 1, point 6, ValueOfUV.Y: port -2.1998668674257686
+	shape 20 (common, placed) face 1, point 6, ValueOfUV gap: port 1.3678308303353681
+	shape 20 (common, placed) face 1, point 6, NextValueOfUV.X: port 0.08247059085809383
+	shape 20 (common, placed) face 1, point 6, NextValueOfUV.Y: port -2.1998668674257686
+	shape 20 (common, placed) face 1, point 6, NextValueOfUV gap: port 1.3678308303353681
+	shape 20 (common, placed) face 1, point 6, UVFromIso: port 1.3678308303353661
+	shape 20 (common, placed) face 1, point 6, UVFromIso U: port 0.08247059085808939
+	shape 20 (common, placed) face 1, point 6, UVFromIso V: port -2.1998668674257633
+	shape 20 (common, placed) face 1, point 6, IsDegenerated: port False
+	shape 20 (common, placed) face 1, point 6, IsDegenerated gap: port 1.3678308303353681
+	shape 20 (common, placed) face 1, point 6, DegeneratedValues: port False
+	shape 20 (common, placed) face 1, point 6, DegeneratedValues gap: port 1.3678308303353681
+	shape 20 (common, placed) face 1, point 6, ProjectDegenerated: port False
+	shape 20 (common, placed) face 1, point 6, ProjectDegenerated result.X: port 0.4459071918339543
+	shape 20 (common, placed) face 1, point 6, ProjectDegenerated result.Y: port -2.3777045520717
+	shape 20 (common, placed) face 1, point 6, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 1, point 7, ValueOfUV.X: port 2.2449141437555795
+	shape 20 (common, placed) face 1, point 7, ValueOfUV.Y: port -0.5918223481324532
+	shape 20 (common, placed) face 1, point 7, ValueOfUV gap: port 0.2907693722495317
+	shape 20 (common, placed) face 1, point 7, NextValueOfUV.X: port 2.2449141437555795
+	shape 20 (common, placed) face 1, point 7, NextValueOfUV.Y: port -0.5918223481324532
+	shape 20 (common, placed) face 1, point 7, NextValueOfUV gap: port 0.2907693722495317
+	shape 20 (common, placed) face 1, point 7, UVFromIso: port 0.29076937224953947
+	shape 20 (common, placed) face 1, point 7, UVFromIso U: port 2.2449141437555946
+	shape 20 (common, placed) face 1, point 7, UVFromIso V: port -0.591822348132453
+	shape 20 (common, placed) face 1, point 7, IsDegenerated: port False
+	shape 20 (common, placed) face 1, point 7, IsDegenerated gap: port 0.2907693722495317
+	shape 20 (common, placed) face 1, point 7, DegeneratedValues: port False
+	shape 20 (common, placed) face 1, point 7, DegeneratedValues gap: port 0.2907693722495317
+	shape 20 (common, placed) face 1, point 7, ProjectDegenerated: port False
+	shape 20 (common, placed) face 1, point 7, ProjectDegenerated result.X: port 2.349717493633216
+	shape 20 (common, placed) face 1, point 7, ProjectDegenerated result.Y: port -1.2813644363853558
+	shape 20 (common, placed) face 1, point 7, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 1, box UF void: port False
+	shape 20 (common, placed) face 1, box UF xmin: port -1E+100
+	shape 20 (common, placed) face 1, box UF ymin: port -1E+100
+	shape 20 (common, placed) face 1, box UF zmin: port -1E+100
+	shape 20 (common, placed) face 1, box UF xmax: port 1E+100
+	shape 20 (common, placed) face 1, box UF ymax: port 1E+100
+	shape 20 (common, placed) face 1, box UF zmax: port 1E+100
+	shape 20 (common, placed) face 1, box UL void: port False
+	shape 20 (common, placed) face 1, box UL xmin: port -1E+100
+	shape 20 (common, placed) face 1, box UL ymin: port -1E+100
+	shape 20 (common, placed) face 1, box UL zmin: port -1E+100
+	shape 20 (common, placed) face 1, box UL xmax: port 1E+100
+	shape 20 (common, placed) face 1, box UL ymax: port 1E+100
+	shape 20 (common, placed) face 1, box UL zmax: port 1E+100
+	shape 20 (common, placed) face 1, box VF void: port False
+	shape 20 (common, placed) face 1, box VF xmin: port -1E+100
+	shape 20 (common, placed) face 1, box VF ymin: port -1E+100
+	shape 20 (common, placed) face 1, box VF zmin: port -1E+100
+	shape 20 (common, placed) face 1, box VF xmax: port 1E+100
+	shape 20 (common, placed) face 1, box VF ymax: port 1E+100
+	shape 20 (common, placed) face 1, box VF zmax: port 1E+100
+	shape 20 (common, placed) face 1, box VL void: port False
+	shape 20 (common, placed) face 1, box VL xmin: port -1E+100
+	shape 20 (common, placed) face 1, box VL ymin: port -1E+100
+	shape 20 (common, placed) face 1, box VL zmin: port -1E+100
+	shape 20 (common, placed) face 1, box VL xmax: port 1E+100
+	shape 20 (common, placed) face 1, box VL ymax: port 1E+100
+	shape 20 (common, placed) face 1, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check B6299E46
+item	shape 20 face 2
+	shape 20 (common, placed) face 2, NbSingularities(0): port 0
+	shape 20 (common, placed) face 2, NbSingularities(1E-07): port 0
+	shape 20 (common, placed) face 2, NbSingularities(0.001): port 0
+	shape 20 (common, placed) face 2, NbSingularities(10000000000): port 0
+	shape 20 (common, placed) face 2, Singularity(1): port False
+	shape 20 (common, placed) face 2, Singularity(2): port False
+	shape 20 (common, placed) face 2, Singularity(3): port False
+	shape 20 (common, placed) face 2, Singularity(4): port False
+	shape 20 (common, placed) face 2, Singularity(5): port False
+	shape 20 (common, placed) face 2, IsUClosed: port False
+	shape 20 (common, placed) face 2, IsUClosed gap: port 1.3407807929942596E+154
+	shape 20 (common, placed) face 2, IsVClosed: port False
+	shape 20 (common, placed) face 2, IsVClosed gap: port 1.3407807929942596E+154
+	shape 20 (common, placed) face 2, UCloseVal: port 1.3407807929942596E+154
+	shape 20 (common, placed) face 2, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 25127, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 97383823
+	shape 20 (common, placed) face 2, point 0, ValueOfUV.X: port 1.4093080275337257
+	shape 20 (common, placed) face 2, point 0, ValueOfUV.Y: port 1.525290759394636
+	shape 20 (common, placed) face 2, point 0, ValueOfUV gap: port 5.329070518200751E-15
+	shape 20 (common, placed) face 2, point 0, NextValueOfUV.X: port 1.4093080275337257
+	shape 20 (common, placed) face 2, point 0, NextValueOfUV.Y: port 1.525290759394636
+	shape 20 (common, placed) face 2, point 0, NextValueOfUV gap: port 5.329070518200751E-15
+	shape 20 (common, placed) face 2, point 0, UVFromIso: port 1.464821375527116E-14
+	shape 20 (common, placed) face 2, point 0, UVFromIso U: port 1.4093080275337164
+	shape 20 (common, placed) face 2, point 0, UVFromIso V: port 1.5252907593946456
+	shape 20 (common, placed) face 2, point 0, IsDegenerated: port False
+	shape 20 (common, placed) face 2, point 0, IsDegenerated gap: port 5.329070518200751E-15
+	shape 20 (common, placed) face 2, point 0, DegeneratedValues: port False
+	shape 20 (common, placed) face 2, point 0, DegeneratedValues gap: port 5.329070518200751E-15
+	shape 20 (common, placed) face 2, point 0, ProjectDegenerated: port False
+	shape 20 (common, placed) face 2, point 0, ProjectDegenerated result.X: port 1.4093080275337355
+	shape 20 (common, placed) face 2, point 0, ProjectDegenerated result.Y: port 1.525290759394643
+	shape 20 (common, placed) face 2, point 0, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 2, point 1, ValueOfUV.X: port 1.1673449495506105
+	shape 20 (common, placed) face 2, point 1, ValueOfUV.Y: port 0.9266286681407223
+	shape 20 (common, placed) face 2, point 1, ValueOfUV gap: port 2.8278681269528377E-08
+	shape 20 (common, placed) face 2, point 1, NextValueOfUV.X: port 1.1673449495506105
+	shape 20 (common, placed) face 2, point 1, NextValueOfUV.Y: port 0.9266286681407223
+	shape 20 (common, placed) face 2, point 1, NextValueOfUV gap: port 2.8278681269528377E-08
+	shape 20 (common, placed) face 2, point 1, UVFromIso: port 2.8278684746721992E-08
+	shape 20 (common, placed) face 2, point 1, UVFromIso U: port 1.1673449495506172
+	shape 20 (common, placed) face 2, point 1, UVFromIso V: port 0.9266286681407292
+	shape 20 (common, placed) face 2, point 1, IsDegenerated: port False
+	shape 20 (common, placed) face 2, point 1, IsDegenerated gap: port 2.8278681269528377E-08
+	shape 20 (common, placed) face 2, point 1, DegeneratedValues: port False
+	shape 20 (common, placed) face 2, point 1, DegeneratedValues gap: port 2.8278681269528377E-08
+	shape 20 (common, placed) face 2, point 1, ProjectDegenerated: port False
+	shape 20 (common, placed) face 2, point 1, ProjectDegenerated result.X: port 1.1673449662650803
+	shape 20 (common, placed) face 2, point 1, ProjectDegenerated result.Y: port 0.9266286337469216
+	shape 20 (common, placed) face 2, point 1, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 2, point 2, ValueOfUV.X: port 2.8171683344257588
+	shape 20 (common, placed) face 2, point 2, ValueOfUV.Y: port 1.8334534703227519
+	shape 20 (common, placed) face 2, point 2, ValueOfUV gap: port 0.40625025827171546
+	shape 20 (common, placed) face 2, point 2, NextValueOfUV.X: port 2.8171683344257588
+	shape 20 (common, placed) face 2, point 2, NextValueOfUV.Y: port 1.8334534703227519
+	shape 20 (common, placed) face 2, point 2, NextValueOfUV gap: port 0.40625025827171546
+	shape 20 (common, placed) face 2, point 2, UVFromIso: port 0.4062502582717175
+	shape 20 (common, placed) face 2, point 2, UVFromIso U: port 2.817168334425762
+	shape 20 (common, placed) face 2, point 2, UVFromIso V: port 1.8334534703227272
+	shape 20 (common, placed) face 2, point 2, IsDegenerated: port False
+	shape 20 (common, placed) face 2, point 2, IsDegenerated gap: port 0.40625025827171546
+	shape 20 (common, placed) face 2, point 2, DegeneratedValues: port False
+	shape 20 (common, placed) face 2, point 2, DegeneratedValues gap: port 0.40625025827171546
+	shape 20 (common, placed) face 2, point 2, ProjectDegenerated: port False
+	shape 20 (common, placed) face 2, point 2, ProjectDegenerated result.X: port 2.3431123365499356
+	shape 20 (common, placed) face 2, point 2, ProjectDegenerated result.Y: port 1.7335138154531757
+	shape 20 (common, placed) face 2, point 2, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 2, point 3, ValueOfUV.X: port -0.28597363768921014
+	shape 20 (common, placed) face 2, point 3, ValueOfUV.Y: port 2.81974486956949
+	shape 20 (common, placed) face 2, point 3, ValueOfUV gap: port 1.7726129887567081
+	shape 20 (common, placed) face 2, point 3, NextValueOfUV.X: port -0.28597363768921014
+	shape 20 (common, placed) face 2, point 3, NextValueOfUV.Y: port 2.81974486956949
+	shape 20 (common, placed) face 2, point 3, NextValueOfUV gap: port 1.7726129887567081
+	shape 20 (common, placed) face 2, point 3, UVFromIso: port 1.7726129887567124
+	shape 20 (common, placed) face 2, point 3, UVFromIso U: port -0.28597363768918477
+	shape 20 (common, placed) face 2, point 3, UVFromIso V: port 2.819744869569486
+	shape 20 (common, placed) face 2, point 3, IsDegenerated: port False
+	shape 20 (common, placed) face 2, point 3, IsDegenerated gap: port 1.7726129887567081
+	shape 20 (common, placed) face 2, point 3, DegeneratedValues: port False
+	shape 20 (common, placed) face 2, point 3, DegeneratedValues gap: port 1.7726129887567081
+	shape 20 (common, placed) face 2, point 3, ProjectDegenerated: port False
+	shape 20 (common, placed) face 2, point 3, ProjectDegenerated result.X: port 0.5271085192520292
+	shape 20 (common, placed) face 2, point 3, ProjectDegenerated result.Y: port 2.0069131842080035
+	shape 20 (common, placed) face 2, point 3, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 2, point 4, ValueOfUV.X: port 1.282094632379767
+	shape 20 (common, placed) face 2, point 4, ValueOfUV.Y: port 1.2154018427125948
+	shape 20 (common, placed) face 2, point 4, ValueOfUV gap: port 1.4888583356622763E-14
+	shape 20 (common, placed) face 2, point 4, NextValueOfUV.X: port 1.282094632379767
+	shape 20 (common, placed) face 2, point 4, NextValueOfUV.Y: port 1.2154018427125948
+	shape 20 (common, placed) face 2, point 4, NextValueOfUV gap: port 1.4888583356622763E-14
+	shape 20 (common, placed) face 2, point 4, UVFromIso: port 1.4238583238573986E-14
+	shape 20 (common, placed) face 2, point 4, UVFromIso U: port 1.2820946323797702
+	shape 20 (common, placed) face 2, point 4, UVFromIso V: port 1.2154018427125877
+	shape 20 (common, placed) face 2, point 4, IsDegenerated: port False
+	shape 20 (common, placed) face 2, point 4, IsDegenerated gap: port 1.4888583356622763E-14
+	shape 20 (common, placed) face 2, point 4, DegeneratedValues: port False
+	shape 20 (common, placed) face 2, point 4, DegeneratedValues gap: port 1.4888583356622763E-14
+	shape 20 (common, placed) face 2, point 4, ProjectDegenerated: port False
+	shape 20 (common, placed) face 2, point 4, ProjectDegenerated result.X: port 1.2820946323797684
+	shape 20 (common, placed) face 2, point 4, ProjectDegenerated result.Y: port 1.2154018427125863
+	shape 20 (common, placed) face 2, point 4, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 2, point 5, ValueOfUV.X: port 0.08222477370614456
+	shape 20 (common, placed) face 2, point 5, ValueOfUV.Y: port 0.015754127423377895
+	shape 20 (common, placed) face 2, point 5, ValueOfUV gap: port 5.562276820792845E-06
+	shape 20 (common, placed) face 2, point 5, NextValueOfUV.X: port 0.08222477370614456
+	shape 20 (common, placed) face 2, point 5, NextValueOfUV.Y: port 0.015754127423377895
+	shape 20 (common, placed) face 2, point 5, NextValueOfUV gap: port 5.562276820792845E-06
+	shape 20 (common, placed) face 2, point 5, UVFromIso: port 0.007075561776654519
+	shape 20 (common, placed) face 2, point 5, UVFromIso U: port 0.08222477370615532
+	shape 20 (common, placed) face 2, point 5, UVFromIso V: port 0.008678567833044062
+	shape 20 (common, placed) face 2, point 5, IsDegenerated: port False
+	shape 20 (common, placed) face 2, point 5, IsDegenerated gap: port 5.562276820792845E-06
+	shape 20 (common, placed) face 2, point 5, DegeneratedValues: port False
+	shape 20 (common, placed) face 2, point 5, DegeneratedValues gap: port 5.562276820792845E-06
+	shape 20 (common, placed) face 2, point 5, ProjectDegenerated: port False
+	shape 20 (common, placed) face 2, point 5, ProjectDegenerated result.X: port 0.08222791799221833
+	shape 20 (common, placed) face 2, point 5, ProjectDegenerated result.Y: port 0.015753679436989524
+	shape 20 (common, placed) face 2, point 5, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 2, point 6, ValueOfUV.X: port 0.3594018182802472
+	shape 20 (common, placed) face 2, point 6, ValueOfUV.Y: port 1.7927035740414112
+	shape 20 (common, placed) face 2, point 6, ValueOfUV gap: port 0.19470485005995142
+	shape 20 (common, placed) face 2, point 6, NextValueOfUV.X: port 0.3594018182802472
+	shape 20 (common, placed) face 2, point 6, NextValueOfUV.Y: port 1.7927035740414112
+	shape 20 (common, placed) face 2, point 6, NextValueOfUV gap: port 0.19470485005995142
+	shape 20 (common, placed) face 2, point 6, UVFromIso: port 0.19470485005994978
+	shape 20 (common, placed) face 2, point 6, UVFromIso U: port 0.35940181828028794
+	shape 20 (common, placed) face 2, point 6, UVFromIso V: port 1.7927035740414126
+	shape 20 (common, placed) face 2, point 6, IsDegenerated: port False
+	shape 20 (common, placed) face 2, point 6, IsDegenerated gap: port 0.19470485005995142
+	shape 20 (common, placed) face 2, point 6, DegeneratedValues: port False
+	shape 20 (common, placed) face 2, point 6, DegeneratedValues gap: port 0.19470485005995142
+	shape 20 (common, placed) face 2, point 6, ProjectDegenerated: port False
+	shape 20 (common, placed) face 2, point 6, ProjectDegenerated result.X: port 0.1832078026012355
+	shape 20 (common, placed) face 2, point 6, ProjectDegenerated result.Y: port 1.536868104430917
+	shape 20 (common, placed) face 2, point 6, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 2, point 7, ValueOfUV.X: port 3.192204683348308
+	shape 20 (common, placed) face 2, point 7, ValueOfUV.Y: port 0.6887627667374829
+	shape 20 (common, placed) face 2, point 7, ValueOfUV gap: port 1.1058230473998603
+	shape 20 (common, placed) face 2, point 7, NextValueOfUV.X: port 3.192204683348308
+	shape 20 (common, placed) face 2, point 7, NextValueOfUV.Y: port 0.6887627667374829
+	shape 20 (common, placed) face 2, point 7, NextValueOfUV gap: port 1.1058230473998603
+	shape 20 (common, placed) face 2, point 7, UVFromIso: port 1.105823047399863
+	shape 20 (common, placed) face 2, point 7, UVFromIso U: port 3.1922046833483213
+	shape 20 (common, placed) face 2, point 7, UVFromIso V: port 0.6887627667375005
+	shape 20 (common, placed) face 2, point 7, IsDegenerated: port False
+	shape 20 (common, placed) face 2, point 7, IsDegenerated gap: port 1.1058230473998603
+	shape 20 (common, placed) face 2, point 7, DegeneratedValues: port False
+	shape 20 (common, placed) face 2, point 7, DegeneratedValues gap: port 1.1058230473998603
+	shape 20 (common, placed) face 2, point 7, ProjectDegenerated: port False
+	shape 20 (common, placed) face 2, point 7, ProjectDegenerated result.X: port 2.3325481599116085
+	shape 20 (common, placed) face 2, point 7, ProjectDegenerated result.Y: port 1.2857981789972577
+	shape 20 (common, placed) face 2, point 7, IsDegenerated(p2d): port False
+	shape 20 (common, placed) face 2, box UF void: port False
+	shape 20 (common, placed) face 2, box UF xmin: port -1E+100
+	shape 20 (common, placed) face 2, box UF ymin: port -1E+100
+	shape 20 (common, placed) face 2, box UF zmin: port -1E+100
+	shape 20 (common, placed) face 2, box UF xmax: port 1E+100
+	shape 20 (common, placed) face 2, box UF ymax: port 1E+100
+	shape 20 (common, placed) face 2, box UF zmax: port 1E+100
+	shape 20 (common, placed) face 2, box UL void: port False
+	shape 20 (common, placed) face 2, box UL xmin: port -1E+100
+	shape 20 (common, placed) face 2, box UL ymin: port -1E+100
+	shape 20 (common, placed) face 2, box UL zmin: port -1E+100
+	shape 20 (common, placed) face 2, box UL xmax: port 1E+100
+	shape 20 (common, placed) face 2, box UL ymax: port 1E+100
+	shape 20 (common, placed) face 2, box UL zmax: port 1E+100
+	shape 20 (common, placed) face 2, box VF void: port False
+	shape 20 (common, placed) face 2, box VF xmin: port -1E+100
+	shape 20 (common, placed) face 2, box VF ymin: port -1E+100
+	shape 20 (common, placed) face 2, box VF zmin: port -1E+100
+	shape 20 (common, placed) face 2, box VF xmax: port 1E+100
+	shape 20 (common, placed) face 2, box VF ymax: port 1E+100
+	shape 20 (common, placed) face 2, box VF zmax: port 1E+100
+	shape 20 (common, placed) face 2, box VL void: port False
+	shape 20 (common, placed) face 2, box VL xmin: port -1E+100
+	shape 20 (common, placed) face 2, box VL ymin: port -1E+100
+	shape 20 (common, placed) face 2, box VL zmin: port -1E+100
+	shape 20 (common, placed) face 2, box VL xmax: port 1E+100
+	shape 20 (common, placed) face 2, box VL ymax: port 1E+100
+	shape 20 (common, placed) face 2, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check 782314F4
+item	shape 38 face 4
+	shape 38 (sphere) face 4, NbSingularities(0): port 0
+	shape 38 (sphere) face 4, NbSingularities(1E-07): port 0
+	shape 38 (sphere) face 4, NbSingularities(0.001): port 0
+	shape 38 (sphere) face 4, NbSingularities(10000000000): port 0
+	shape 38 (sphere) face 4, Singularity(1): port False
+	shape 38 (sphere) face 4, Singularity(2): port False
+	shape 38 (sphere) face 4, Singularity(3): port False
+	shape 38 (sphere) face 4, Singularity(4): port False
+	shape 38 (sphere) face 4, Singularity(5): port False
+	shape 38 (sphere) face 4, IsUClosed: port False
+	shape 38 (sphere) face 4, IsUClosed gap: port 1.3407807929942596E+154
+	shape 38 (sphere) face 4, IsVClosed: port False
+	shape 38 (sphere) face 4, IsVClosed gap: port 1.3407807929942596E+154
+	shape 38 (sphere) face 4, UCloseVal: port 1.3407807929942596E+154
+	shape 38 (sphere) face 4, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 53059, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 1B3A0CD5
+	shape 38 (sphere) face 4, point 0, ValueOfUV.X: port 0.9435804834941494
+	shape 38 (sphere) face 4, point 0, ValueOfUV.Y: port -0.29269618533941677
+	shape 38 (sphere) face 4, point 0, ValueOfUV gap: port 0
+	shape 38 (sphere) face 4, point 0, NextValueOfUV.X: port 0.9435804834941494
+	shape 38 (sphere) face 4, point 0, NextValueOfUV.Y: port -0.29269618533941677
+	shape 38 (sphere) face 4, point 0, NextValueOfUV gap: port 0
+	shape 38 (sphere) face 4, point 0, UVFromIso: port 0
+	shape 38 (sphere) face 4, point 0, UVFromIso U: port 0.9435804834941494
+	shape 38 (sphere) face 4, point 0, UVFromIso V: port -0.29269618533941677
+	shape 38 (sphere) face 4, point 0, IsDegenerated: port False
+	shape 38 (sphere) face 4, point 0, IsDegenerated gap: port 0
+	shape 38 (sphere) face 4, point 0, DegeneratedValues: port False
+	shape 38 (sphere) face 4, point 0, DegeneratedValues gap: port 0
+	shape 38 (sphere) face 4, point 0, ProjectDegenerated: port False
+	shape 38 (sphere) face 4, point 0, ProjectDegenerated result.X: port 0.9435804834941494
+	shape 38 (sphere) face 4, point 0, ProjectDegenerated result.Y: port -0.29269618533941677
+	shape 38 (sphere) face 4, point 0, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 4, point 1, ValueOfUV.X: port 1.7213112175227936
+	shape 38 (sphere) face 4, point 1, ValueOfUV.Y: port -0.6953164872117759
+	shape 38 (sphere) face 4, point 1, ValueOfUV gap: port 4.2903567346717415E-07
+	shape 38 (sphere) face 4, point 1, NextValueOfUV.X: port 1.7213112175227936
+	shape 38 (sphere) face 4, point 1, NextValueOfUV.Y: port -0.6953164872117759
+	shape 38 (sphere) face 4, point 1, NextValueOfUV gap: port 4.2903567346717415E-07
+	shape 38 (sphere) face 4, point 1, UVFromIso: port 4.2903567346717415E-07
+	shape 38 (sphere) face 4, point 1, UVFromIso U: port 1.7213112175227936
+	shape 38 (sphere) face 4, point 1, UVFromIso V: port -0.6953164872117759
+	shape 38 (sphere) face 4, point 1, IsDegenerated: port False
+	shape 38 (sphere) face 4, point 1, IsDegenerated gap: port 4.2903567346717415E-07
+	shape 38 (sphere) face 4, point 1, DegeneratedValues: port False
+	shape 38 (sphere) face 4, point 1, DegeneratedValues gap: port 4.2903567346717415E-07
+	shape 38 (sphere) face 4, point 1, ProjectDegenerated: port False
+	shape 38 (sphere) face 4, point 1, ProjectDegenerated result.X: port 1.7213125895677537
+	shape 38 (sphere) face 4, point 1, ProjectDegenerated result.Y: port -0.6953177324134265
+	shape 38 (sphere) face 4, point 1, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 4, point 2, ValueOfUV.X: port 0.4088223887209518
+	shape 38 (sphere) face 4, point 2, ValueOfUV.Y: port -1.252251539643461
+	shape 38 (sphere) face 4, point 2, ValueOfUV gap: port 0.38111822757483704
+	shape 38 (sphere) face 4, point 2, NextValueOfUV.X: port 0.4088223887209518
+	shape 38 (sphere) face 4, point 2, NextValueOfUV.Y: port -1.252251539643461
+	shape 38 (sphere) face 4, point 2, NextValueOfUV gap: port 0.38111822757483704
+	shape 38 (sphere) face 4, point 2, UVFromIso: port 0.38111822757483704
+	shape 38 (sphere) face 4, point 2, UVFromIso U: port 0.4088223887209518
+	shape 38 (sphere) face 4, point 2, UVFromIso V: port -1.252251539643461
+	shape 38 (sphere) face 4, point 2, IsDegenerated: port False
+	shape 38 (sphere) face 4, point 2, IsDegenerated gap: port 0.38111822757483704
+	shape 38 (sphere) face 4, point 2, DegeneratedValues: port False
+	shape 38 (sphere) face 4, point 2, DegeneratedValues gap: port 0.38111822757483704
+	shape 38 (sphere) face 4, point 2, ProjectDegenerated: port False
+	shape 38 (sphere) face 4, point 2, ProjectDegenerated result.X: port 0.4009082639229562
+	shape 38 (sphere) face 4, point 2, ProjectDegenerated result.Y: port -0.9721795519432022
+	shape 38 (sphere) face 4, point 2, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 4, point 3, ValueOfUV.X: port 2.0226006835188084
+	shape 38 (sphere) face 4, point 3, ValueOfUV.Y: port 0.582589579496813
+	shape 38 (sphere) face 4, point 3, ValueOfUV gap: port 0.392353378977156
+	shape 38 (sphere) face 4, point 3, NextValueOfUV.X: port 2.0226006835188084
+	shape 38 (sphere) face 4, point 3, NextValueOfUV.Y: port 0.582589579496813
+	shape 38 (sphere) face 4, point 3, NextValueOfUV gap: port 0.392353378977156
+	shape 38 (sphere) face 4, point 3, UVFromIso: port 0.392353378977156
+	shape 38 (sphere) face 4, point 3, UVFromIso U: port 2.0226006835188084
+	shape 38 (sphere) face 4, point 3, UVFromIso V: port 0.582589579496813
+	shape 38 (sphere) face 4, point 3, IsDegenerated: port False
+	shape 38 (sphere) face 4, point 3, IsDegenerated gap: port 0.392353378977156
+	shape 38 (sphere) face 4, point 3, DegeneratedValues: port False
+	shape 38 (sphere) face 4, point 3, DegeneratedValues gap: port 0.392353378977156
+	shape 38 (sphere) face 4, point 3, ProjectDegenerated: port False
+	shape 38 (sphere) face 4, point 3, ProjectDegenerated result.X: port 1.2277942604942649
+	shape 38 (sphere) face 4, point 3, ProjectDegenerated result.Y: port -0.025128443655957566
+	shape 38 (sphere) face 4, point 3, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 4, point 4, ValueOfUV.X: port 1.7995121248948418
+	shape 38 (sphere) face 4, point 4, ValueOfUV.Y: port -0.41795954514248934
+	shape 38 (sphere) face 4, point 4, ValueOfUV gap: port 0
+	shape 38 (sphere) face 4, point 4, NextValueOfUV.X: port 1.7995121248948418
+	shape 38 (sphere) face 4, point 4, NextValueOfUV.Y: port -0.41795954514248934
+	shape 38 (sphere) face 4, point 4, NextValueOfUV gap: port 0
+	shape 38 (sphere) face 4, point 4, UVFromIso: port 0
+	shape 38 (sphere) face 4, point 4, UVFromIso U: port 1.7995121248948418
+	shape 38 (sphere) face 4, point 4, UVFromIso V: port -0.41795954514248934
+	shape 38 (sphere) face 4, point 4, IsDegenerated: port False
+	shape 38 (sphere) face 4, point 4, IsDegenerated gap: port 0
+	shape 38 (sphere) face 4, point 4, DegeneratedValues: port False
+	shape 38 (sphere) face 4, point 4, DegeneratedValues gap: port 0
+	shape 38 (sphere) face 4, point 4, ProjectDegenerated: port False
+	shape 38 (sphere) face 4, point 4, ProjectDegenerated result.X: port 1.7995121248948418
+	shape 38 (sphere) face 4, point 4, ProjectDegenerated result.Y: port -0.41795954514248934
+	shape 38 (sphere) face 4, point 4, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 4, point 5, ValueOfUV.X: port 0.8926012325643898
+	shape 38 (sphere) face 4, point 5, ValueOfUV.Y: port -0.6394616798305228
+	shape 38 (sphere) face 4, point 5, ValueOfUV gap: port 3.559876366129919E-07
+	shape 38 (sphere) face 4, point 5, NextValueOfUV.X: port 0.8926012325643898
+	shape 38 (sphere) face 4, point 5, NextValueOfUV.Y: port -0.6394616798305228
+	shape 38 (sphere) face 4, point 5, NextValueOfUV gap: port 3.559876366129919E-07
+	shape 38 (sphere) face 4, point 5, UVFromIso: port 3.559876366129919E-07
+	shape 38 (sphere) face 4, point 5, UVFromIso U: port 0.8926012325643898
+	shape 38 (sphere) face 4, point 5, UVFromIso V: port -0.6394616798305228
+	shape 38 (sphere) face 4, point 5, IsDegenerated: port False
+	shape 38 (sphere) face 4, point 5, IsDegenerated gap: port 3.559876366129919E-07
+	shape 38 (sphere) face 4, point 5, DegeneratedValues: port False
+	shape 38 (sphere) face 4, point 5, DegeneratedValues gap: port 3.559876366129919E-07
+	shape 38 (sphere) face 4, point 5, ProjectDegenerated: port False
+	shape 38 (sphere) face 4, point 5, ProjectDegenerated result.X: port 0.8926007712009766
+	shape 38 (sphere) face 4, point 5, ProjectDegenerated result.Y: port -0.6394619375925831
+	shape 38 (sphere) face 4, point 5, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 4, point 6, ValueOfUV.X: port 2.582580617998833
+	shape 38 (sphere) face 4, point 6, ValueOfUV.Y: port -0.4759256332387129
+	shape 38 (sphere) face 4, point 6, ValueOfUV gap: port 0.16575605212923014
+	shape 38 (sphere) face 4, point 6, NextValueOfUV.X: port 2.582580617998833
+	shape 38 (sphere) face 4, point 6, NextValueOfUV.Y: port -0.4759256332387129
+	shape 38 (sphere) face 4, point 6, NextValueOfUV gap: port 0.16575605212923014
+	shape 38 (sphere) face 4, point 6, UVFromIso: port 0.16575605212923014
+	shape 38 (sphere) face 4, point 6, UVFromIso U: port 2.582580617998833
+	shape 38 (sphere) face 4, point 6, UVFromIso V: port -0.4759256332387129
+	shape 38 (sphere) face 4, point 6, IsDegenerated: port False
+	shape 38 (sphere) face 4, point 6, IsDegenerated gap: port 0.16575605212923014
+	shape 38 (sphere) face 4, point 6, DegeneratedValues: port False
+	shape 38 (sphere) face 4, point 6, DegeneratedValues gap: port 0.16575605212923014
+	shape 38 (sphere) face 4, point 6, ProjectDegenerated: port False
+	shape 38 (sphere) face 4, point 6, ProjectDegenerated result.X: port 2.4391543026429225
+	shape 38 (sphere) face 4, point 6, ProjectDegenerated result.Y: port -0.6711781414014886
+	shape 38 (sphere) face 4, point 6, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 4, point 7, ValueOfUV.X: port 0.6394962994723766
+	shape 38 (sphere) face 4, point 7, ValueOfUV.Y: port -1.0740967617019106
+	shape 38 (sphere) face 4, point 7, ValueOfUV gap: port 0.061346794217270885
+	shape 38 (sphere) face 4, point 7, NextValueOfUV.X: port 0.6394962994723766
+	shape 38 (sphere) face 4, point 7, NextValueOfUV.Y: port -1.0740967617019106
+	shape 38 (sphere) face 4, point 7, NextValueOfUV gap: port 0.061346794217270885
+	shape 38 (sphere) face 4, point 7, UVFromIso: port 0.061346794217270885
+	shape 38 (sphere) face 4, point 7, UVFromIso U: port 0.6394962994723766
+	shape 38 (sphere) face 4, point 7, UVFromIso V: port -1.0740967617019106
+	shape 38 (sphere) face 4, point 7, IsDegenerated: port False
+	shape 38 (sphere) face 4, point 7, IsDegenerated gap: port 0.061346794217270885
+	shape 38 (sphere) face 4, point 7, DegeneratedValues: port False
+	shape 38 (sphere) face 4, point 7, DegeneratedValues gap: port 0.061346794217270885
+	shape 38 (sphere) face 4, point 7, ProjectDegenerated: port False
+	shape 38 (sphere) face 4, point 7, ProjectDegenerated result.X: port 0.7072047870029723
+	shape 38 (sphere) face 4, point 7, ProjectDegenerated result.Y: port -1.0030083053110206
+	shape 38 (sphere) face 4, point 7, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 4, box UF void: port False
+	shape 38 (sphere) face 4, box UF xmin: port -2E+100
+	shape 38 (sphere) face 4, box UF ymin: port -1E-07
+	shape 38 (sphere) face 4, box UF zmin: port -1E+100
+	shape 38 (sphere) face 4, box UF xmax: port -2E+100
+	shape 38 (sphere) face 4, box UF ymax: port 1E-07
+	shape 38 (sphere) face 4, box UF zmax: port 1E+100
+	shape 38 (sphere) face 4, box UL void: port False
+	shape 38 (sphere) face 4, box UL xmin: port 2E+100
+	shape 38 (sphere) face 4, box UL ymin: port -1E-07
+	shape 38 (sphere) face 4, box UL zmin: port -1E+100
+	shape 38 (sphere) face 4, box UL xmax: port 2E+100
+	shape 38 (sphere) face 4, box UL ymax: port 1E-07
+	shape 38 (sphere) face 4, box UL zmax: port 1E+100
+	shape 38 (sphere) face 4, box VF void: port False
+	shape 38 (sphere) face 4, box VF xmin: port -1E+100
+	shape 38 (sphere) face 4, box VF ymin: port -1E-07
+	shape 38 (sphere) face 4, box VF zmin: port -2E+100
+	shape 38 (sphere) face 4, box VF xmax: port 1E+100
+	shape 38 (sphere) face 4, box VF ymax: port 1E-07
+	shape 38 (sphere) face 4, box VF zmax: port -2E+100
+	shape 38 (sphere) face 4, box VL void: port False
+	shape 38 (sphere) face 4, box VL xmin: port -1E+100
+	shape 38 (sphere) face 4, box VL ymin: port -1E-07
+	shape 38 (sphere) face 4, box VL zmin: port 2E+100
+	shape 38 (sphere) face 4, box VL xmax: port 1E+100
+	shape 38 (sphere) face 4, box VL ymax: port 1E-07
+	shape 38 (sphere) face 4, box VL zmax: port 2E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check CC528E98
+item	shape 38 face 5
+	shape 38 (sphere) face 5, NbSingularities(0): port 0
+	shape 38 (sphere) face 5, NbSingularities(1E-07): port 0
+	shape 38 (sphere) face 5, NbSingularities(0.001): port 0
+	shape 38 (sphere) face 5, NbSingularities(10000000000): port 0
+	shape 38 (sphere) face 5, Singularity(1): port False
+	shape 38 (sphere) face 5, Singularity(2): port False
+	shape 38 (sphere) face 5, Singularity(3): port False
+	shape 38 (sphere) face 5, Singularity(4): port False
+	shape 38 (sphere) face 5, Singularity(5): port False
+	shape 38 (sphere) face 5, IsUClosed: port False
+	shape 38 (sphere) face 5, IsUClosed gap: port 1.3407807929942596E+154
+	shape 38 (sphere) face 5, IsVClosed: port False
+	shape 38 (sphere) face 5, IsVClosed gap: port 1.3407807929942596E+154
+	shape 38 (sphere) face 5, UCloseVal: port 1.3407807929942596E+154
+	shape 38 (sphere) face 5, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 53309, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 84BE2F5C
+	shape 38 (sphere) face 5, point 0, ValueOfUV.X: port 0.5807999726107129
+	shape 38 (sphere) face 5, point 0, ValueOfUV.Y: port 0.44844593135490163
+	shape 38 (sphere) face 5, point 0, ValueOfUV gap: port 0
+	shape 38 (sphere) face 5, point 0, NextValueOfUV.X: port 0.5807999726107129
+	shape 38 (sphere) face 5, point 0, NextValueOfUV.Y: port 0.44844593135490163
+	shape 38 (sphere) face 5, point 0, NextValueOfUV gap: port 0
+	shape 38 (sphere) face 5, point 0, UVFromIso: port 0
+	shape 38 (sphere) face 5, point 0, UVFromIso U: port 0.5807999726107129
+	shape 38 (sphere) face 5, point 0, UVFromIso V: port 0.44844593135490163
+	shape 38 (sphere) face 5, point 0, IsDegenerated: port False
+	shape 38 (sphere) face 5, point 0, IsDegenerated gap: port 0
+	shape 38 (sphere) face 5, point 0, DegeneratedValues: port False
+	shape 38 (sphere) face 5, point 0, DegeneratedValues gap: port 0
+	shape 38 (sphere) face 5, point 0, ProjectDegenerated: port False
+	shape 38 (sphere) face 5, point 0, ProjectDegenerated result.X: port 0.5807999726107129
+	shape 38 (sphere) face 5, point 0, ProjectDegenerated result.Y: port 0.44844593135490163
+	shape 38 (sphere) face 5, point 0, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 5, point 1, ValueOfUV.X: port 2.6155796620036833
+	shape 38 (sphere) face 5, point 1, ValueOfUV.Y: port -0.7613686844993637
+	shape 38 (sphere) face 5, point 1, ValueOfUV gap: port 3.7447676891737467E-07
+	shape 38 (sphere) face 5, point 1, NextValueOfUV.X: port 2.6155796620036833
+	shape 38 (sphere) face 5, point 1, NextValueOfUV.Y: port -0.7613686844993637
+	shape 38 (sphere) face 5, point 1, NextValueOfUV gap: port 3.7447676891737467E-07
+	shape 38 (sphere) face 5, point 1, UVFromIso: port 3.7447676891737467E-07
+	shape 38 (sphere) face 5, point 1, UVFromIso U: port 2.6155796620036833
+	shape 38 (sphere) face 5, point 1, UVFromIso V: port -0.7613686844993637
+	shape 38 (sphere) face 5, point 1, IsDegenerated: port False
+	shape 38 (sphere) face 5, point 1, IsDegenerated gap: port 3.7447676891737467E-07
+	shape 38 (sphere) face 5, point 1, DegeneratedValues: port False
+	shape 38 (sphere) face 5, point 1, DegeneratedValues gap: port 3.7447676891737467E-07
+	shape 38 (sphere) face 5, point 1, ProjectDegenerated: port False
+	shape 38 (sphere) face 5, point 1, ProjectDegenerated result.X: port 2.6155818774931046
+	shape 38 (sphere) face 5, point 1, ProjectDegenerated result.Y: port -0.761369972710412
+	shape 38 (sphere) face 5, point 1, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 5, point 2, ValueOfUV.X: port -0.43387900753704767
+	shape 38 (sphere) face 5, point 2, ValueOfUV.Y: port -0.8314110560965206
+	shape 38 (sphere) face 5, point 2, ValueOfUV gap: port 0.06039573103447059
+	shape 38 (sphere) face 5, point 2, NextValueOfUV.X: port -0.43387900753704767
+	shape 38 (sphere) face 5, point 2, NextValueOfUV.Y: port -0.8314110560965206
+	shape 38 (sphere) face 5, point 2, NextValueOfUV gap: port 0.06039573103447059
+	shape 38 (sphere) face 5, point 2, UVFromIso: port 0.06039573103447059
+	shape 38 (sphere) face 5, point 2, UVFromIso U: port -0.43387900753704767
+	shape 38 (sphere) face 5, point 2, UVFromIso V: port -0.8314110560965206
+	shape 38 (sphere) face 5, point 2, IsDegenerated: port False
+	shape 38 (sphere) face 5, point 2, IsDegenerated gap: port 0.06039573103447059
+	shape 38 (sphere) face 5, point 2, DegeneratedValues: port False
+	shape 38 (sphere) face 5, point 2, DegeneratedValues gap: port 0.06039573103447059
+	shape 38 (sphere) face 5, point 2, ProjectDegenerated: port False
+	shape 38 (sphere) face 5, point 2, ProjectDegenerated result.X: port 0.09618666721329928
+	shape 38 (sphere) face 5, point 2, ProjectDegenerated result.Y: port -0.5053798974551169
+	shape 38 (sphere) face 5, point 2, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 5, point 3, ValueOfUV.X: port 3.7021383045421654
+	shape 38 (sphere) face 5, point 3, ValueOfUV.Y: port -0.2849960000623435
+	shape 38 (sphere) face 5, point 3, ValueOfUV gap: port 0.3033598918195766
+	shape 38 (sphere) face 5, point 3, NextValueOfUV.X: port 3.7021383045421654
+	shape 38 (sphere) face 5, point 3, NextValueOfUV.Y: port -0.2849960000623435
+	shape 38 (sphere) face 5, point 3, NextValueOfUV gap: port 0.3033598918195766
+	shape 38 (sphere) face 5, point 3, UVFromIso: port 0.3033598918195766
+	shape 38 (sphere) face 5, point 3, UVFromIso U: port 3.7021383045421654
+	shape 38 (sphere) face 5, point 3, UVFromIso V: port -0.2849960000623435
+	shape 38 (sphere) face 5, point 3, IsDegenerated: port False
+	shape 38 (sphere) face 5, point 3, IsDegenerated gap: port 0.3033598918195766
+	shape 38 (sphere) face 5, point 3, DegeneratedValues: port False
+	shape 38 (sphere) face 5, point 3, DegeneratedValues gap: port 0.3033598918195766
+	shape 38 (sphere) face 5, point 3, ProjectDegenerated: port False
+	shape 38 (sphere) face 5, point 3, ProjectDegenerated result.X: port 2.2754696797947656
+	shape 38 (sphere) face 5, point 3, ProjectDegenerated result.Y: port -0.1299396715068133
+	shape 38 (sphere) face 5, point 3, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 5, point 4, ValueOfUV.X: port 1.8429251613383242
+	shape 38 (sphere) face 5, point 4, ValueOfUV.Y: port -1.4210121366975732
+	shape 38 (sphere) face 5, point 4, ValueOfUV gap: port 0
+	shape 38 (sphere) face 5, point 4, NextValueOfUV.X: port 1.8429251613383242
+	shape 38 (sphere) face 5, point 4, NextValueOfUV.Y: port -1.4210121366975732
+	shape 38 (sphere) face 5, point 4, NextValueOfUV gap: port 0
+	shape 38 (sphere) face 5, point 4, UVFromIso: port 0
+	shape 38 (sphere) face 5, point 4, UVFromIso U: port 1.8429251613383242
+	shape 38 (sphere) face 5, point 4, UVFromIso V: port -1.4210121366975732
+	shape 38 (sphere) face 5, point 4, IsDegenerated: port False
+	shape 38 (sphere) face 5, point 4, IsDegenerated gap: port 0
+	shape 38 (sphere) face 5, point 4, DegeneratedValues: port False
+	shape 38 (sphere) face 5, point 4, DegeneratedValues gap: port 0
+	shape 38 (sphere) face 5, point 4, ProjectDegenerated: port False
+	shape 38 (sphere) face 5, point 4, ProjectDegenerated result.X: port 1.8429251613383242
+	shape 38 (sphere) face 5, point 4, ProjectDegenerated result.Y: port -1.4210121366975732
+	shape 38 (sphere) face 5, point 4, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 5, point 5, ValueOfUV.X: port 0.10679946798681647
+	shape 38 (sphere) face 5, point 5, ValueOfUV.Y: port -1.3595659596392833
+	shape 38 (sphere) face 5, point 5, ValueOfUV gap: port 1.6874158335028435E-06
+	shape 38 (sphere) face 5, point 5, NextValueOfUV.X: port 0.10679946798681647
+	shape 38 (sphere) face 5, point 5, NextValueOfUV.Y: port -1.3595659596392833
+	shape 38 (sphere) face 5, point 5, NextValueOfUV gap: port 1.6874158335028435E-06
+	shape 38 (sphere) face 5, point 5, UVFromIso: port 0.0014695776961326072
+	shape 38 (sphere) face 5, point 5, UVFromIso U: port 0.10679946798681647
+	shape 38 (sphere) face 5, point 5, UVFromIso V: port -1.3580963829119232
+	shape 38 (sphere) face 5, point 5, IsDegenerated: port False
+	shape 38 (sphere) face 5, point 5, IsDegenerated gap: port 1.6874158335028435E-06
+	shape 38 (sphere) face 5, point 5, DegeneratedValues: port False
+	shape 38 (sphere) face 5, point 5, DegeneratedValues gap: port 1.6874158335028435E-06
+	shape 38 (sphere) face 5, point 5, ProjectDegenerated: port False
+	shape 38 (sphere) face 5, point 5, ProjectDegenerated result.X: port 0.10679622336791549
+	shape 38 (sphere) face 5, point 5, ProjectDegenerated result.Y: port -1.3595678760716132
+	shape 38 (sphere) face 5, point 5, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 5, point 6, ValueOfUV.X: port 0.6566587875528987
+	shape 38 (sphere) face 5, point 6, ValueOfUV.Y: port -1.5000514573241537
+	shape 38 (sphere) face 5, point 6, ValueOfUV gap: port 1.1385822570969666
+	shape 38 (sphere) face 5, point 6, NextValueOfUV.X: port 0.6566587875528987
+	shape 38 (sphere) face 5, point 6, NextValueOfUV.Y: port -1.5000514573241537
+	shape 38 (sphere) face 5, point 6, NextValueOfUV gap: port 1.1385822570969666
+	shape 38 (sphere) face 5, point 6, UVFromIso: port 1.1385822570969666
+	shape 38 (sphere) face 5, point 6, UVFromIso U: port 0.6566587875528987
+	shape 38 (sphere) face 5, point 6, UVFromIso V: port -1.5000514573241537
+	shape 38 (sphere) face 5, point 6, IsDegenerated: port False
+	shape 38 (sphere) face 5, point 6, IsDegenerated gap: port 1.1385822570969666
+	shape 38 (sphere) face 5, point 6, DegeneratedValues: port False
+	shape 38 (sphere) face 5, point 6, DegeneratedValues gap: port 1.1385822570969666
+	shape 38 (sphere) face 5, point 6, ProjectDegenerated: port False
+	shape 38 (sphere) face 5, point 6, ProjectDegenerated result.X: port 0.7025749370917229
+	shape 38 (sphere) face 5, point 6, ProjectDegenerated result.Y: port -1.2711992655884623
+	shape 38 (sphere) face 5, point 6, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 5, point 7, ValueOfUV.X: port 3.512933176564169
+	shape 38 (sphere) face 5, point 7, ValueOfUV.Y: port -0.2798254591655635
+	shape 38 (sphere) face 5, point 7, ValueOfUV gap: port 0.0287245377004966
+	shape 38 (sphere) face 5, point 7, NextValueOfUV.X: port 3.512933176564169
+	shape 38 (sphere) face 5, point 7, NextValueOfUV.Y: port -0.2798254591655635
+	shape 38 (sphere) face 5, point 7, NextValueOfUV gap: port 0.0287245377004966
+	shape 38 (sphere) face 5, point 7, UVFromIso: port 0.0287245377004966
+	shape 38 (sphere) face 5, point 7, UVFromIso U: port 3.512933176564169
+	shape 38 (sphere) face 5, point 7, UVFromIso V: port -0.2798254591655635
+	shape 38 (sphere) face 5, point 7, IsDegenerated: port False
+	shape 38 (sphere) face 5, point 7, IsDegenerated gap: port 0.0287245377004966
+	shape 38 (sphere) face 5, point 7, DegeneratedValues: port False
+	shape 38 (sphere) face 5, point 7, DegeneratedValues gap: port 0.0287245377004966
+	shape 38 (sphere) face 5, point 7, ProjectDegenerated: port False
+	shape 38 (sphere) face 5, point 7, ProjectDegenerated result.X: port 2.7308301955930756
+	shape 38 (sphere) face 5, point 7, ProjectDegenerated result.Y: port -0.21657195376300664
+	shape 38 (sphere) face 5, point 7, IsDegenerated(p2d): port False
+	shape 38 (sphere) face 5, box UF void: port False
+	shape 38 (sphere) face 5, box UF xmin: port 1.6288077939441617E+100
+	shape 38 (sphere) face 5, box UF ymin: port -1.1605969026267273E+100
+	shape 38 (sphere) face 5, box UF zmin: port -1E+100
+	shape 38 (sphere) face 5, box UF xmax: port 1.6288077939441617E+100
+	shape 38 (sphere) face 5, box UF ymax: port -1.1605969026267273E+100
+	shape 38 (sphere) face 5, box UF zmax: port 1E+100
+	shape 38 (sphere) face 5, box UL void: port False
+	shape 38 (sphere) face 5, box UL xmin: port -1.6288077939441617E+100
+	shape 38 (sphere) face 5, box UL ymin: port 1.1605969026267273E+100
+	shape 38 (sphere) face 5, box UL zmin: port -1E+100
+	shape 38 (sphere) face 5, box UL xmax: port -1.6288077939441617E+100
+	shape 38 (sphere) face 5, box UL ymax: port 1.1605969026267273E+100
+	shape 38 (sphere) face 5, box UL zmax: port 1E+100
+	shape 38 (sphere) face 5, box VF void: port False
+	shape 38 (sphere) face 5, box VF xmin: port -1E+100
+	shape 38 (sphere) face 5, box VF ymin: port -1E+100
+	shape 38 (sphere) face 5, box VF zmin: port -1E+100
+	shape 38 (sphere) face 5, box VF xmax: port 1E+100
+	shape 38 (sphere) face 5, box VF ymax: port 1E+100
+	shape 38 (sphere) face 5, box VF zmax: port 1E+100
+	shape 38 (sphere) face 5, box VL void: port False
+	shape 38 (sphere) face 5, box VL xmin: port -1E+100
+	shape 38 (sphere) face 5, box VL ymin: port -1E+100
+	shape 38 (sphere) face 5, box VL zmin: port -1E+100
+	shape 38 (sphere) face 5, box VL xmax: port 1E+100
+	shape 38 (sphere) face 5, box VL ymax: port 1E+100
+	shape 38 (sphere) face 5, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check 7D8DF357
+item	shape 44 face 1
+	shape 44 (fuse) face 1, NbSingularities(0): port 0
+	shape 44 (fuse) face 1, NbSingularities(1E-07): port 0
+	shape 44 (fuse) face 1, NbSingularities(0.001): port 0
+	shape 44 (fuse) face 1, NbSingularities(10000000000): port 0
+	shape 44 (fuse) face 1, Singularity(1): port False
+	shape 44 (fuse) face 1, Singularity(2): port False
+	shape 44 (fuse) face 1, Singularity(3): port False
+	shape 44 (fuse) face 1, Singularity(4): port False
+	shape 44 (fuse) face 1, Singularity(5): port False
+	shape 44 (fuse) face 1, IsUClosed: port False
+	shape 44 (fuse) face 1, IsUClosed gap: port 1.3407807929942596E+154
+	shape 44 (fuse) face 1, IsVClosed: port False
+	shape 44 (fuse) face 1, IsVClosed gap: port 1.3407807929942596E+154
+	shape 44 (fuse) face 1, UCloseVal: port 1.3407807929942596E+154
+	shape 44 (fuse) face 1, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 59083, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check AF7C9120
+	shape 44 (fuse) face 1, point 0, ValueOfUV.X: port 0.5058723289982708
+	shape 44 (fuse) face 1, point 0, ValueOfUV.Y: port -2.673542090598846
+	shape 44 (fuse) face 1, point 0, ValueOfUV gap: port 0
+	shape 44 (fuse) face 1, point 0, NextValueOfUV.X: port 0.5058723289982708
+	shape 44 (fuse) face 1, point 0, NextValueOfUV.Y: port -2.673542090598846
+	shape 44 (fuse) face 1, point 0, NextValueOfUV gap: port 0
+	shape 44 (fuse) face 1, point 0, UVFromIso: port 0
+	shape 44 (fuse) face 1, point 0, UVFromIso U: port 0.5058723289982708
+	shape 44 (fuse) face 1, point 0, UVFromIso V: port -2.673542090598846
+	shape 44 (fuse) face 1, point 0, IsDegenerated: port False
+	shape 44 (fuse) face 1, point 0, IsDegenerated gap: port 0
+	shape 44 (fuse) face 1, point 0, DegeneratedValues: port False
+	shape 44 (fuse) face 1, point 0, DegeneratedValues gap: port 0
+	shape 44 (fuse) face 1, point 0, ProjectDegenerated: port False
+	shape 44 (fuse) face 1, point 0, ProjectDegenerated result.X: port 0.5058723289982708
+	shape 44 (fuse) face 1, point 0, ProjectDegenerated result.Y: port -2.673542090598846
+	shape 44 (fuse) face 1, point 0, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 1, point 1, ValueOfUV.X: port 1.9049609835781702
+	shape 44 (fuse) face 1, point 1, ValueOfUV.Y: port -0.9174204163947163
+	shape 44 (fuse) face 1, point 1, ValueOfUV gap: port 6.60928722426924E-07
+	shape 44 (fuse) face 1, point 1, NextValueOfUV.X: port 1.9049609835781702
+	shape 44 (fuse) face 1, point 1, NextValueOfUV.Y: port -0.9174204163947163
+	shape 44 (fuse) face 1, point 1, NextValueOfUV gap: port 6.60928722426924E-07
+	shape 44 (fuse) face 1, point 1, UVFromIso: port 6.60928722426924E-07
+	shape 44 (fuse) face 1, point 1, UVFromIso U: port 1.9049609835781702
+	shape 44 (fuse) face 1, point 1, UVFromIso V: port -0.9174204163947163
+	shape 44 (fuse) face 1, point 1, IsDegenerated: port False
+	shape 44 (fuse) face 1, point 1, IsDegenerated gap: port 6.60928722426924E-07
+	shape 44 (fuse) face 1, point 1, DegeneratedValues: port False
+	shape 44 (fuse) face 1, point 1, DegeneratedValues gap: port 6.60928722426924E-07
+	shape 44 (fuse) face 1, point 1, ProjectDegenerated: port False
+	shape 44 (fuse) face 1, point 1, ProjectDegenerated result.X: port 1.904960406284762
+	shape 44 (fuse) face 1, point 1, ProjectDegenerated result.Y: port -0.9174194431476854
+	shape 44 (fuse) face 1, point 1, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 1, point 2, ValueOfUV.X: port 3.4770834211903368
+	shape 44 (fuse) face 1, point 2, ValueOfUV.Y: port -2.6591828986198855
+	shape 44 (fuse) face 1, point 2, ValueOfUV gap: port 1.1285858168557887
+	shape 44 (fuse) face 1, point 2, NextValueOfUV.X: port 3.4770834211903368
+	shape 44 (fuse) face 1, point 2, NextValueOfUV.Y: port -2.6591828986198855
+	shape 44 (fuse) face 1, point 2, NextValueOfUV gap: port 1.1285858168557887
+	shape 44 (fuse) face 1, point 2, UVFromIso: port 1.1285858168557887
+	shape 44 (fuse) face 1, point 2, UVFromIso U: port 3.4770834211903368
+	shape 44 (fuse) face 1, point 2, UVFromIso V: port -2.6591828986198855
+	shape 44 (fuse) face 1, point 2, IsDegenerated: port False
+	shape 44 (fuse) face 1, point 2, IsDegenerated gap: port 1.1285858168557887
+	shape 44 (fuse) face 1, point 2, DegeneratedValues: port False
+	shape 44 (fuse) face 1, point 2, DegeneratedValues gap: port 1.1285858168557887
+	shape 44 (fuse) face 1, point 2, ProjectDegenerated: port False
+	shape 44 (fuse) face 1, point 2, ProjectDegenerated result.X: port 3.219297317641821
+	shape 44 (fuse) face 1, point 2, ProjectDegenerated result.Y: port -2.758994728046229
+	shape 44 (fuse) face 1, point 2, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 1, point 3, ValueOfUV.X: port 3.5658367184070676
+	shape 44 (fuse) face 1, point 3, ValueOfUV.Y: port -2.5578773488465565
+	shape 44 (fuse) face 1, point 3, ValueOfUV gap: port 1.2090992358190156
+	shape 44 (fuse) face 1, point 3, NextValueOfUV.X: port 3.5658367184070676
+	shape 44 (fuse) face 1, point 3, NextValueOfUV.Y: port -2.5578773488465565
+	shape 44 (fuse) face 1, point 3, NextValueOfUV gap: port 1.2090992358190156
+	shape 44 (fuse) face 1, point 3, UVFromIso: port 1.2090992358190156
+	shape 44 (fuse) face 1, point 3, UVFromIso U: port 3.5658367184070676
+	shape 44 (fuse) face 1, point 3, UVFromIso V: port -2.5578773488465565
+	shape 44 (fuse) face 1, point 3, IsDegenerated: port False
+	shape 44 (fuse) face 1, point 3, IsDegenerated gap: port 1.2090992358190156
+	shape 44 (fuse) face 1, point 3, DegeneratedValues: port False
+	shape 44 (fuse) face 1, point 3, DegeneratedValues gap: port 1.2090992358190156
+	shape 44 (fuse) face 1, point 3, ProjectDegenerated: port False
+	shape 44 (fuse) face 1, point 3, ProjectDegenerated result.X: port 2.408115601233862
+	shape 44 (fuse) face 1, point 3, ProjectDegenerated result.Y: port -1.3868549582335925
+	shape 44 (fuse) face 1, point 3, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 1, point 4, ValueOfUV.X: port 0.9936865891750755
+	shape 44 (fuse) face 1, point 4, ValueOfUV.Y: port -0.2938386136356428
+	shape 44 (fuse) face 1, point 4, ValueOfUV gap: port 0
+	shape 44 (fuse) face 1, point 4, NextValueOfUV.X: port 0.9936865891750755
+	shape 44 (fuse) face 1, point 4, NextValueOfUV.Y: port -0.2938386136356428
+	shape 44 (fuse) face 1, point 4, NextValueOfUV gap: port 0
+	shape 44 (fuse) face 1, point 4, UVFromIso: port 0
+	shape 44 (fuse) face 1, point 4, UVFromIso U: port 0.9936865891750755
+	shape 44 (fuse) face 1, point 4, UVFromIso V: port -0.2938386136356428
+	shape 44 (fuse) face 1, point 4, IsDegenerated: port False
+	shape 44 (fuse) face 1, point 4, IsDegenerated gap: port 0
+	shape 44 (fuse) face 1, point 4, DegeneratedValues: port False
+	shape 44 (fuse) face 1, point 4, DegeneratedValues gap: port 0
+	shape 44 (fuse) face 1, point 4, ProjectDegenerated: port False
+	shape 44 (fuse) face 1, point 4, ProjectDegenerated result.X: port 0.9936865891750755
+	shape 44 (fuse) face 1, point 4, ProjectDegenerated result.Y: port -0.2938386136356428
+	shape 44 (fuse) face 1, point 4, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 1, point 5, ValueOfUV.X: port -0.09194662215055824
+	shape 44 (fuse) face 1, point 5, ValueOfUV.Y: port -0.7926216250900799
+	shape 44 (fuse) face 1, point 5, ValueOfUV gap: port 6.304177477549587E-06
+	shape 44 (fuse) face 1, point 5, NextValueOfUV.X: port -0.09194662215055824
+	shape 44 (fuse) face 1, point 5, NextValueOfUV.Y: port -0.7926216250900799
+	shape 44 (fuse) face 1, point 5, NextValueOfUV gap: port 6.304177477549587E-06
+	shape 44 (fuse) face 1, point 5, UVFromIso: port 6.304177477549587E-06
+	shape 44 (fuse) face 1, point 5, UVFromIso U: port -0.09194662215055824
+	shape 44 (fuse) face 1, point 5, UVFromIso V: port -0.7926216250900799
+	shape 44 (fuse) face 1, point 5, IsDegenerated: port False
+	shape 44 (fuse) face 1, point 5, IsDegenerated gap: port 6.304177477549587E-06
+	shape 44 (fuse) face 1, point 5, DegeneratedValues: port False
+	shape 44 (fuse) face 1, point 5, DegeneratedValues gap: port 6.304177477549587E-06
+	shape 44 (fuse) face 1, point 5, ProjectDegenerated: port False
+	shape 44 (fuse) face 1, point 5, ProjectDegenerated result.X: port -0.09194971332147928
+	shape 44 (fuse) face 1, point 5, ProjectDegenerated result.Y: port -0.792631467780494
+	shape 44 (fuse) face 1, point 5, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 1, point 6, ValueOfUV.X: port 1.0744311465228633
+	shape 44 (fuse) face 1, point 6, ValueOfUV.Y: port 0.3854530303587502
+	shape 44 (fuse) face 1, point 6, ValueOfUV gap: port 0.06132417636659121
+	shape 44 (fuse) face 1, point 6, NextValueOfUV.X: port 1.0744311465228633
+	shape 44 (fuse) face 1, point 6, NextValueOfUV.Y: port 0.3854530303587502
+	shape 44 (fuse) face 1, point 6, NextValueOfUV gap: port 0.06132417636659121
+	shape 44 (fuse) face 1, point 6, UVFromIso: port 0.06132417636659121
+	shape 44 (fuse) face 1, point 6, UVFromIso U: port 1.0744311465228633
+	shape 44 (fuse) face 1, point 6, UVFromIso V: port 0.3854530303587502
+	shape 44 (fuse) face 1, point 6, IsDegenerated: port False
+	shape 44 (fuse) face 1, point 6, IsDegenerated gap: port 0.06132417636659121
+	shape 44 (fuse) face 1, point 6, DegeneratedValues: port False
+	shape 44 (fuse) face 1, point 6, DegeneratedValues gap: port 0.06132417636659121
+	shape 44 (fuse) face 1, point 6, ProjectDegenerated: port False
+	shape 44 (fuse) face 1, point 6, ProjectDegenerated result.X: port 0.8315582808077494
+	shape 44 (fuse) face 1, point 6, ProjectDegenerated result.Y: port 0.09488291923959125
+	shape 44 (fuse) face 1, point 6, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 1, point 7, ValueOfUV.X: port 1.6505418607679128
+	shape 44 (fuse) face 1, point 7, ValueOfUV.Y: port 0.0487116838589714
+	shape 44 (fuse) face 1, point 7, ValueOfUV gap: port 0.32861252600237045
+	shape 44 (fuse) face 1, point 7, NextValueOfUV.X: port 1.6505418607679128
+	shape 44 (fuse) face 1, point 7, NextValueOfUV.Y: port 0.0487116838589714
+	shape 44 (fuse) face 1, point 7, NextValueOfUV gap: port 0.32861252600237045
+	shape 44 (fuse) face 1, point 7, UVFromIso: port 0.32861252600237045
+	shape 44 (fuse) face 1, point 7, UVFromIso U: port 1.6505418607679128
+	shape 44 (fuse) face 1, point 7, UVFromIso V: port 0.0487116838589714
+	shape 44 (fuse) face 1, point 7, IsDegenerated: port False
+	shape 44 (fuse) face 1, point 7, IsDegenerated gap: port 0.32861252600237045
+	shape 44 (fuse) face 1, point 7, DegeneratedValues: port False
+	shape 44 (fuse) face 1, point 7, DegeneratedValues gap: port 0.32861252600237045
+	shape 44 (fuse) face 1, point 7, ProjectDegenerated: port False
+	shape 44 (fuse) face 1, point 7, ProjectDegenerated result.X: port 2.0308635857372113
+	shape 44 (fuse) face 1, point 7, ProjectDegenerated result.Y: port -0.2937159631278643
+	shape 44 (fuse) face 1, point 7, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 1, box UF void: port False
+	shape 44 (fuse) face 1, box UF xmin: port -1E-07
+	shape 44 (fuse) face 1, box UF ymin: port -1E+100
+	shape 44 (fuse) face 1, box UF zmin: port -2E+100
+	shape 44 (fuse) face 1, box UF xmax: port 1E-07
+	shape 44 (fuse) face 1, box UF ymax: port 1E+100
+	shape 44 (fuse) face 1, box UF zmax: port -2E+100
+	shape 44 (fuse) face 1, box UL void: port False
+	shape 44 (fuse) face 1, box UL xmin: port -1E-07
+	shape 44 (fuse) face 1, box UL ymin: port -1E+100
+	shape 44 (fuse) face 1, box UL zmin: port 2E+100
+	shape 44 (fuse) face 1, box UL xmax: port 1E-07
+	shape 44 (fuse) face 1, box UL ymax: port 1E+100
+	shape 44 (fuse) face 1, box UL zmax: port 2E+100
+	shape 44 (fuse) face 1, box VF void: port False
+	shape 44 (fuse) face 1, box VF xmin: port -1E-07
+	shape 44 (fuse) face 1, box VF ymin: port 2E+100
+	shape 44 (fuse) face 1, box VF zmin: port -1E+100
+	shape 44 (fuse) face 1, box VF xmax: port 1E-07
+	shape 44 (fuse) face 1, box VF ymax: port 2E+100
+	shape 44 (fuse) face 1, box VF zmax: port 1E+100
+	shape 44 (fuse) face 1, box VL void: port False
+	shape 44 (fuse) face 1, box VL xmin: port -1E-07
+	shape 44 (fuse) face 1, box VL ymin: port -2E+100
+	shape 44 (fuse) face 1, box VL zmin: port -1E+100
+	shape 44 (fuse) face 1, box VL xmax: port 1E-07
+	shape 44 (fuse) face 1, box VL ymax: port -2E+100
+	shape 44 (fuse) face 1, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check F552534D
+item	shape 44 face 2
+	shape 44 (fuse) face 2, NbSingularities(0): port 0
+	shape 44 (fuse) face 2, NbSingularities(1E-07): port 0
+	shape 44 (fuse) face 2, NbSingularities(0.001): port 0
+	shape 44 (fuse) face 2, NbSingularities(10000000000): port 0
+	shape 44 (fuse) face 2, Singularity(1): port False
+	shape 44 (fuse) face 2, Singularity(2): port False
+	shape 44 (fuse) face 2, Singularity(3): port False
+	shape 44 (fuse) face 2, Singularity(4): port False
+	shape 44 (fuse) face 2, Singularity(5): port False
+	shape 44 (fuse) face 2, IsUClosed: port False
+	shape 44 (fuse) face 2, IsUClosed gap: port 1.3407807929942596E+154
+	shape 44 (fuse) face 2, IsVClosed: port False
+	shape 44 (fuse) face 2, IsVClosed gap: port 1.3407807929942596E+154
+	shape 44 (fuse) face 2, UCloseVal: port 1.3407807929942596E+154
+	shape 44 (fuse) face 2, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 59333, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check 046490CF
+	shape 44 (fuse) face 2, point 0, ValueOfUV.X: port 0.7253790232073111
+	shape 44 (fuse) face 2, point 0, ValueOfUV.Y: port 0.4469338475209986
+	shape 44 (fuse) face 2, point 0, ValueOfUV gap: port 0
+	shape 44 (fuse) face 2, point 0, NextValueOfUV.X: port 0.7253790232073111
+	shape 44 (fuse) face 2, point 0, NextValueOfUV.Y: port 0.4469338475209986
+	shape 44 (fuse) face 2, point 0, NextValueOfUV gap: port 0
+	shape 44 (fuse) face 2, point 0, UVFromIso: port 0
+	shape 44 (fuse) face 2, point 0, UVFromIso U: port 0.7253790232073111
+	shape 44 (fuse) face 2, point 0, UVFromIso V: port 0.4469338475209986
+	shape 44 (fuse) face 2, point 0, IsDegenerated: port False
+	shape 44 (fuse) face 2, point 0, IsDegenerated gap: port 0
+	shape 44 (fuse) face 2, point 0, DegeneratedValues: port False
+	shape 44 (fuse) face 2, point 0, DegeneratedValues gap: port 0
+	shape 44 (fuse) face 2, point 0, ProjectDegenerated: port False
+	shape 44 (fuse) face 2, point 0, ProjectDegenerated result.X: port 0.7253790232073111
+	shape 44 (fuse) face 2, point 0, ProjectDegenerated result.Y: port 0.4469338475209986
+	shape 44 (fuse) face 2, point 0, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 2, point 1, ValueOfUV.X: port 2.210831860726491
+	shape 44 (fuse) face 2, point 1, ValueOfUV.Y: port 1.6782807831904811
+	shape 44 (fuse) face 2, point 1, ValueOfUV gap: port 7.513530759532987E-06
+	shape 44 (fuse) face 2, point 1, NextValueOfUV.X: port 2.210831860726491
+	shape 44 (fuse) face 2, point 1, NextValueOfUV.Y: port 1.6782807831904811
+	shape 44 (fuse) face 2, point 1, NextValueOfUV gap: port 7.513530759532987E-06
+	shape 44 (fuse) face 2, point 1, UVFromIso: port 7.513530759532987E-06
+	shape 44 (fuse) face 2, point 1, UVFromIso U: port 2.210831860726491
+	shape 44 (fuse) face 2, point 1, UVFromIso V: port 1.6782807831904811
+	shape 44 (fuse) face 2, point 1, IsDegenerated: port False
+	shape 44 (fuse) face 2, point 1, IsDegenerated gap: port 7.513530759532987E-06
+	shape 44 (fuse) face 2, point 1, DegeneratedValues: port False
+	shape 44 (fuse) face 2, point 1, DegeneratedValues gap: port 7.513530759532987E-06
+	shape 44 (fuse) face 2, point 1, ProjectDegenerated: port False
+	shape 44 (fuse) face 2, point 1, ProjectDegenerated result.X: port 2.210828264697731
+	shape 44 (fuse) face 2, point 1, ProjectDegenerated result.Y: port 1.6782739157876363
+	shape 44 (fuse) face 2, point 1, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 2, point 2, ValueOfUV.X: port 1.5045530561650156
+	shape 44 (fuse) face 2, point 2, ValueOfUV.Y: port 1.1324975384001514
+	shape 44 (fuse) face 2, point 2, ValueOfUV gap: port 0.14418393313068045
+	shape 44 (fuse) face 2, point 2, NextValueOfUV.X: port 1.5045530561650156
+	shape 44 (fuse) face 2, point 2, NextValueOfUV.Y: port 1.1324975384001514
+	shape 44 (fuse) face 2, point 2, NextValueOfUV gap: port 0.14418393313068045
+	shape 44 (fuse) face 2, point 2, UVFromIso: port 0.14418393313068045
+	shape 44 (fuse) face 2, point 2, UVFromIso U: port 1.5045530561650156
+	shape 44 (fuse) face 2, point 2, UVFromIso V: port 1.1324975384001514
+	shape 44 (fuse) face 2, point 2, IsDegenerated: port False
+	shape 44 (fuse) face 2, point 2, IsDegenerated gap: port 0.14418393313068045
+	shape 44 (fuse) face 2, point 2, DegeneratedValues: port False
+	shape 44 (fuse) face 2, point 2, DegeneratedValues gap: port 0.14418393313068045
+	shape 44 (fuse) face 2, point 2, ProjectDegenerated: port False
+	shape 44 (fuse) face 2, point 2, ProjectDegenerated result.X: port 1.5470014560613394
+	shape 44 (fuse) face 2, point 2, ProjectDegenerated result.Y: port 0.8476453560516306
+	shape 44 (fuse) face 2, point 2, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 2, point 3, ValueOfUV.X: port 3.2208883148466554
+	shape 44 (fuse) face 2, point 3, ValueOfUV.Y: port 0.5643173789022025
+	shape 44 (fuse) face 2, point 3, ValueOfUV gap: port 0.6359361932716372
+	shape 44 (fuse) face 2, point 3, NextValueOfUV.X: port 3.2208883148466554
+	shape 44 (fuse) face 2, point 3, NextValueOfUV.Y: port 0.5643173789022025
+	shape 44 (fuse) face 2, point 3, NextValueOfUV gap: port 0.6359361932716372
+	shape 44 (fuse) face 2, point 3, UVFromIso: port 0.6359361932716372
+	shape 44 (fuse) face 2, point 3, UVFromIso U: port 3.2208883148466554
+	shape 44 (fuse) face 2, point 3, UVFromIso V: port 0.5643173789022025
+	shape 44 (fuse) face 2, point 3, IsDegenerated: port False
+	shape 44 (fuse) face 2, point 3, IsDegenerated gap: port 0.6359361932716372
+	shape 44 (fuse) face 2, point 3, DegeneratedValues: port False
+	shape 44 (fuse) face 2, point 3, DegeneratedValues gap: port 0.6359361932716372
+	shape 44 (fuse) face 2, point 3, ProjectDegenerated: port False
+	shape 44 (fuse) face 2, point 3, ProjectDegenerated result.X: port 3.369394776808445
+	shape 44 (fuse) face 2, point 3, ProjectDegenerated result.Y: port 0.5355782953166993
+	shape 44 (fuse) face 2, point 3, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 2, point 4, ValueOfUV.X: port 3.1042914415956386
+	shape 44 (fuse) face 2, point 4, ValueOfUV.Y: port 0.4882548142073648
+	shape 44 (fuse) face 2, point 4, ValueOfUV gap: port 0
+	shape 44 (fuse) face 2, point 4, NextValueOfUV.X: port 3.1042914415956386
+	shape 44 (fuse) face 2, point 4, NextValueOfUV.Y: port 0.4882548142073648
+	shape 44 (fuse) face 2, point 4, NextValueOfUV gap: port 0
+	shape 44 (fuse) face 2, point 4, UVFromIso: port 0
+	shape 44 (fuse) face 2, point 4, UVFromIso U: port 3.1042914415956386
+	shape 44 (fuse) face 2, point 4, UVFromIso V: port 0.4882548142073648
+	shape 44 (fuse) face 2, point 4, IsDegenerated: port False
+	shape 44 (fuse) face 2, point 4, IsDegenerated gap: port 0
+	shape 44 (fuse) face 2, point 4, DegeneratedValues: port False
+	shape 44 (fuse) face 2, point 4, DegeneratedValues gap: port 0
+	shape 44 (fuse) face 2, point 4, ProjectDegenerated: port False
+	shape 44 (fuse) face 2, point 4, ProjectDegenerated result.X: port 3.1042914415956386
+	shape 44 (fuse) face 2, point 4, ProjectDegenerated result.Y: port 0.4882548142073648
+	shape 44 (fuse) face 2, point 4, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 2, point 5, ValueOfUV.X: port 0.18494765146900152
+	shape 44 (fuse) face 2, point 5, ValueOfUV.Y: port -0.10445759355125031
+	shape 44 (fuse) face 2, point 5, ValueOfUV gap: port 6.184686255104847E-07
+	shape 44 (fuse) face 2, point 5, NextValueOfUV.X: port 0.18494765146900152
+	shape 44 (fuse) face 2, point 5, NextValueOfUV.Y: port -0.10445759355125031
+	shape 44 (fuse) face 2, point 5, NextValueOfUV gap: port 6.184686255104847E-07
+	shape 44 (fuse) face 2, point 5, UVFromIso: port 6.184686255104847E-07
+	shape 44 (fuse) face 2, point 5, UVFromIso U: port 0.18494765146900152
+	shape 44 (fuse) face 2, point 5, UVFromIso V: port -0.10445759355125031
+	shape 44 (fuse) face 2, point 5, IsDegenerated: port False
+	shape 44 (fuse) face 2, point 5, IsDegenerated gap: port 6.184686255104847E-07
+	shape 44 (fuse) face 2, point 5, DegeneratedValues: port False
+	shape 44 (fuse) face 2, point 5, DegeneratedValues gap: port 6.184686255104847E-07
+	shape 44 (fuse) face 2, point 5, ProjectDegenerated: port False
+	shape 44 (fuse) face 2, point 5, ProjectDegenerated result.X: port 0.18494958931980307
+	shape 44 (fuse) face 2, point 5, ProjectDegenerated result.Y: port -0.10445906366386379
+	shape 44 (fuse) face 2, point 5, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 2, point 6, ValueOfUV.X: port 3.7262117578229295
+	shape 44 (fuse) face 2, point 6, ValueOfUV.Y: port 1.4182833879944015
+	shape 44 (fuse) face 2, point 6, ValueOfUV gap: port 0.7790494702945062
+	shape 44 (fuse) face 2, point 6, NextValueOfUV.X: port 3.7262117578229295
+	shape 44 (fuse) face 2, point 6, NextValueOfUV.Y: port 1.4182833879944015
+	shape 44 (fuse) face 2, point 6, NextValueOfUV gap: port 0.7790494702945062
+	shape 44 (fuse) face 2, point 6, UVFromIso: port 0.7790494702945062
+	shape 44 (fuse) face 2, point 6, UVFromIso U: port 3.7262117578229295
+	shape 44 (fuse) face 2, point 6, UVFromIso V: port 1.4182833879944015
+	shape 44 (fuse) face 2, point 6, IsDegenerated: port False
+	shape 44 (fuse) face 2, point 6, IsDegenerated gap: port 0.7790494702945062
+	shape 44 (fuse) face 2, point 6, DegeneratedValues: port False
+	shape 44 (fuse) face 2, point 6, DegeneratedValues gap: port 0.7790494702945062
+	shape 44 (fuse) face 2, point 6, ProjectDegenerated: port False
+	shape 44 (fuse) face 2, point 6, ProjectDegenerated result.X: port 2.6865180529387196
+	shape 44 (fuse) face 2, point 6, ProjectDegenerated result.Y: port 0.7356156802368565
+	shape 44 (fuse) face 2, point 6, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 2, point 7, ValueOfUV.X: port 2.9170914286821286
+	shape 44 (fuse) face 2, point 7, ValueOfUV.Y: port 3.523735439500143
+	shape 44 (fuse) face 2, point 7, ValueOfUV gap: port 0.17981945503095564
+	shape 44 (fuse) face 2, point 7, NextValueOfUV.X: port 2.9170914286821286
+	shape 44 (fuse) face 2, point 7, NextValueOfUV.Y: port 3.523735439500143
+	shape 44 (fuse) face 2, point 7, NextValueOfUV gap: port 0.17981945503095564
+	shape 44 (fuse) face 2, point 7, UVFromIso: port 0.17981945503095564
+	shape 44 (fuse) face 2, point 7, UVFromIso U: port 2.9170914286821286
+	shape 44 (fuse) face 2, point 7, UVFromIso V: port 3.523735439500143
+	shape 44 (fuse) face 2, point 7, IsDegenerated: port False
+	shape 44 (fuse) face 2, point 7, IsDegenerated gap: port 0.17981945503095564
+	shape 44 (fuse) face 2, point 7, DegeneratedValues: port False
+	shape 44 (fuse) face 2, point 7, DegeneratedValues gap: port 0.17981945503095564
+	shape 44 (fuse) face 2, point 7, ProjectDegenerated: port False
+	shape 44 (fuse) face 2, point 7, ProjectDegenerated result.X: port 1.4785630921712989
+	shape 44 (fuse) face 2, point 7, ProjectDegenerated result.Y: port 2.0247695900526566
+	shape 44 (fuse) face 2, point 7, IsDegenerated(p2d): port False
+	shape 44 (fuse) face 2, box UF void: port False
+	shape 44 (fuse) face 2, box UF xmin: port -1E+100
+	shape 44 (fuse) face 2, box UF ymin: port -1E-07
+	shape 44 (fuse) face 2, box UF zmin: port -2E+100
+	shape 44 (fuse) face 2, box UF xmax: port 1E+100
+	shape 44 (fuse) face 2, box UF ymax: port 1E-07
+	shape 44 (fuse) face 2, box UF zmax: port -2E+100
+	shape 44 (fuse) face 2, box UL void: port False
+	shape 44 (fuse) face 2, box UL xmin: port -1E+100
+	shape 44 (fuse) face 2, box UL ymin: port -1E-07
+	shape 44 (fuse) face 2, box UL zmin: port 2E+100
+	shape 44 (fuse) face 2, box UL xmax: port 1E+100
+	shape 44 (fuse) face 2, box UL ymax: port 1E-07
+	shape 44 (fuse) face 2, box UL zmax: port 2E+100
+	shape 44 (fuse) face 2, box VF void: port False
+	shape 44 (fuse) face 2, box VF xmin: port -2E+100
+	shape 44 (fuse) face 2, box VF ymin: port -1E-07
+	shape 44 (fuse) face 2, box VF zmin: port -1E+100
+	shape 44 (fuse) face 2, box VF xmax: port -2E+100
+	shape 44 (fuse) face 2, box VF ymax: port 1E-07
+	shape 44 (fuse) face 2, box VF zmax: port 1E+100
+	shape 44 (fuse) face 2, box VL void: port False
+	shape 44 (fuse) face 2, box VL xmin: port 2E+100
+	shape 44 (fuse) face 2, box VL ymin: port -1E-07
+	shape 44 (fuse) face 2, box VL zmin: port -1E+100
+	shape 44 (fuse) face 2, box VL xmax: port 2E+100
+	shape 44 (fuse) face 2, box VL ymax: port 1E-07
+	shape 44 (fuse) face 2, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check D9233E94
+item	shape 45 face 6
+	shape 45 (common, placed, meshed) face 6, NbSingularities(0): port 0
+	shape 45 (common, placed, meshed) face 6, NbSingularities(1E-07): port 0
+	shape 45 (common, placed, meshed) face 6, NbSingularities(0.001): port 0
+	shape 45 (common, placed, meshed) face 6, NbSingularities(10000000000): port 0
+	shape 45 (common, placed, meshed) face 6, Singularity(1): port False
+	shape 45 (common, placed, meshed) face 6, Singularity(2): port False
+	shape 45 (common, placed, meshed) face 6, Singularity(3): port False
+	shape 45 (common, placed, meshed) face 6, Singularity(4): port False
+	shape 45 (common, placed, meshed) face 6, Singularity(5): port False
+	shape 45 (common, placed, meshed) face 6, IsUClosed: port False
+	shape 45 (common, placed, meshed) face 6, IsUClosed gap: port 1.3407807929942596E+154
+	shape 45 (common, placed, meshed) face 6, IsVClosed: port False
+	shape 45 (common, placed, meshed) face 6, IsVClosed gap: port 1.3407807929942596E+154
+	shape 45 (common, placed, meshed) face 6, UCloseVal: port 1.3407807929942596E+154
+	shape 45 (common, placed, meshed) face 6, VCloseVal: port 1.3407807929942596E+154
+	tape: diverges at step 62141, native call gp_Pnt..ctor(double,double,double) with other arguments; the arguments' running check C2E57D62
+	shape 45 (common, placed, meshed) face 6, point 0, ValueOfUV.X: port 1.7309328760038376
+	shape 45 (common, placed, meshed) face 6, point 0, ValueOfUV.Y: port 0.9176635776563357
+	shape 45 (common, placed, meshed) face 6, point 0, ValueOfUV gap: port 0
+	shape 45 (common, placed, meshed) face 6, point 0, NextValueOfUV.X: port 1.7309328760038376
+	shape 45 (common, placed, meshed) face 6, point 0, NextValueOfUV.Y: port 0.9176635776563357
+	shape 45 (common, placed, meshed) face 6, point 0, NextValueOfUV gap: port 0
+	shape 45 (common, placed, meshed) face 6, point 0, UVFromIso: port 0
+	shape 45 (common, placed, meshed) face 6, point 0, UVFromIso U: port 1.7309328760038376
+	shape 45 (common, placed, meshed) face 6, point 0, UVFromIso V: port 0.9176635776563357
+	shape 45 (common, placed, meshed) face 6, point 0, IsDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 0, IsDegenerated gap: port 0
+	shape 45 (common, placed, meshed) face 6, point 0, DegeneratedValues: port False
+	shape 45 (common, placed, meshed) face 6, point 0, DegeneratedValues gap: port 0
+	shape 45 (common, placed, meshed) face 6, point 0, ProjectDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 0, ProjectDegenerated result.X: port 1.7309328760038376
+	shape 45 (common, placed, meshed) face 6, point 0, ProjectDegenerated result.Y: port 0.9176635776563357
+	shape 45 (common, placed, meshed) face 6, point 0, IsDegenerated(p2d): port False
+	shape 45 (common, placed, meshed) face 6, point 1, ValueOfUV.X: port 0.26568952548101177
+	shape 45 (common, placed, meshed) face 6, point 1, ValueOfUV.Y: port 0.8867963111519809
+	shape 45 (common, placed, meshed) face 6, point 1, ValueOfUV gap: port 3.4385805262137533E-06
+	shape 45 (common, placed, meshed) face 6, point 1, NextValueOfUV.X: port 0.26568952548101177
+	shape 45 (common, placed, meshed) face 6, point 1, NextValueOfUV.Y: port 0.8867963111519809
+	shape 45 (common, placed, meshed) face 6, point 1, NextValueOfUV gap: port 3.4385805262137533E-06
+	shape 45 (common, placed, meshed) face 6, point 1, UVFromIso: port 3.4385805262137533E-06
+	shape 45 (common, placed, meshed) face 6, point 1, UVFromIso U: port 0.26568952548101177
+	shape 45 (common, placed, meshed) face 6, point 1, UVFromIso V: port 0.8867963111519809
+	shape 45 (common, placed, meshed) face 6, point 1, IsDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 1, IsDegenerated gap: port 3.4385805262137533E-06
+	shape 45 (common, placed, meshed) face 6, point 1, DegeneratedValues: port False
+	shape 45 (common, placed, meshed) face 6, point 1, DegeneratedValues gap: port 3.4385805262137533E-06
+	shape 45 (common, placed, meshed) face 6, point 1, ProjectDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 1, ProjectDegenerated result.X: port 0.2656829332921379
+	shape 45 (common, placed, meshed) face 6, point 1, ProjectDegenerated result.Y: port 0.886802113619985
+	shape 45 (common, placed, meshed) face 6, point 1, IsDegenerated(p2d): port False
+	shape 45 (common, placed, meshed) face 6, point 2, ValueOfUV.X: port 1.3316235208735443
+	shape 45 (common, placed, meshed) face 6, point 2, ValueOfUV.Y: port 3.9908823738709227
+	shape 45 (common, placed, meshed) face 6, point 2, ValueOfUV gap: port 0.8111870197838223
+	shape 45 (common, placed, meshed) face 6, point 2, NextValueOfUV.X: port 1.3316235208735443
+	shape 45 (common, placed, meshed) face 6, point 2, NextValueOfUV.Y: port 3.9908823738709227
+	shape 45 (common, placed, meshed) face 6, point 2, NextValueOfUV gap: port 0.8111870197838223
+	shape 45 (common, placed, meshed) face 6, point 2, UVFromIso: port 0.8111870197838223
+	shape 45 (common, placed, meshed) face 6, point 2, UVFromIso U: port 1.3316235208735443
+	shape 45 (common, placed, meshed) face 6, point 2, UVFromIso V: port 3.9908823738709227
+	shape 45 (common, placed, meshed) face 6, point 2, IsDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 2, IsDegenerated gap: port 0.8111870197838223
+	shape 45 (common, placed, meshed) face 6, point 2, DegeneratedValues: port False
+	shape 45 (common, placed, meshed) face 6, point 2, DegeneratedValues gap: port 0.8111870197838223
+	shape 45 (common, placed, meshed) face 6, point 2, ProjectDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 2, ProjectDegenerated result.X: port 0.6687514317283696
+	shape 45 (common, placed, meshed) face 6, point 2, ProjectDegenerated result.Y: port 2.9944217030800586
+	shape 45 (common, placed, meshed) face 6, point 2, IsDegenerated(p2d): port False
+	shape 45 (common, placed, meshed) face 6, point 3, ValueOfUV.X: port 1.104941397456277
+	shape 45 (common, placed, meshed) face 6, point 3, ValueOfUV.Y: port 2.0732008836740055
+	shape 45 (common, placed, meshed) face 6, point 3, ValueOfUV gap: port 0.15126012290720006
+	shape 45 (common, placed, meshed) face 6, point 3, NextValueOfUV.X: port 1.104941397456277
+	shape 45 (common, placed, meshed) face 6, point 3, NextValueOfUV.Y: port 2.0732008836740055
+	shape 45 (common, placed, meshed) face 6, point 3, NextValueOfUV gap: port 0.15126012290720006
+	shape 45 (common, placed, meshed) face 6, point 3, UVFromIso: port 0.15126012290720006
+	shape 45 (common, placed, meshed) face 6, point 3, UVFromIso U: port 1.104941397456277
+	shape 45 (common, placed, meshed) face 6, point 3, UVFromIso V: port 2.0732008836740055
+	shape 45 (common, placed, meshed) face 6, point 3, IsDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 3, IsDegenerated gap: port 0.15126012290720006
+	shape 45 (common, placed, meshed) face 6, point 3, DegeneratedValues: port False
+	shape 45 (common, placed, meshed) face 6, point 3, DegeneratedValues gap: port 0.15126012290720006
+	shape 45 (common, placed, meshed) face 6, point 3, ProjectDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 3, ProjectDegenerated result.X: port 1.3511581883998427
+	shape 45 (common, placed, meshed) face 6, point 3, ProjectDegenerated result.Y: port 2.221359628749818
+	shape 45 (common, placed, meshed) face 6, point 3, IsDegenerated(p2d): port False
+	shape 45 (common, placed, meshed) face 6, point 4, ValueOfUV.X: port 0.846464414109703
+	shape 45 (common, placed, meshed) face 6, point 4, ValueOfUV.Y: port 2.788390095228791
+	shape 45 (common, placed, meshed) face 6, point 4, ValueOfUV gap: port 0
+	shape 45 (common, placed, meshed) face 6, point 4, NextValueOfUV.X: port 0.846464414109703
+	shape 45 (common, placed, meshed) face 6, point 4, NextValueOfUV.Y: port 2.788390095228791
+	shape 45 (common, placed, meshed) face 6, point 4, NextValueOfUV gap: port 0
+	shape 45 (common, placed, meshed) face 6, point 4, UVFromIso: port 0
+	shape 45 (common, placed, meshed) face 6, point 4, UVFromIso U: port 0.846464414109703
+	shape 45 (common, placed, meshed) face 6, point 4, UVFromIso V: port 2.788390095228791
+	shape 45 (common, placed, meshed) face 6, point 4, IsDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 4, IsDegenerated gap: port 0
+	shape 45 (common, placed, meshed) face 6, point 4, DegeneratedValues: port False
+	shape 45 (common, placed, meshed) face 6, point 4, DegeneratedValues gap: port 0
+	shape 45 (common, placed, meshed) face 6, point 4, ProjectDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 4, ProjectDegenerated result.X: port 0.846464414109703
+	shape 45 (common, placed, meshed) face 6, point 4, ProjectDegenerated result.Y: port 2.788390095228791
+	shape 45 (common, placed, meshed) face 6, point 4, IsDegenerated(p2d): port False
+	shape 45 (common, placed, meshed) face 6, point 5, ValueOfUV.X: port 1.3935990551293178
+	shape 45 (common, placed, meshed) face 6, point 5, ValueOfUV.Y: port -0.014520506660352553
+	shape 45 (common, placed, meshed) face 6, point 5, ValueOfUV gap: port 2.604898978929812E-06
+	shape 45 (common, placed, meshed) face 6, point 5, NextValueOfUV.X: port 1.3935990551293178
+	shape 45 (common, placed, meshed) face 6, point 5, NextValueOfUV.Y: port -0.014520506660352553
+	shape 45 (common, placed, meshed) face 6, point 5, NextValueOfUV gap: port 2.604898978929812E-06
+	shape 45 (common, placed, meshed) face 6, point 5, UVFromIso: port 2.604898978929812E-06
+	shape 45 (common, placed, meshed) face 6, point 5, UVFromIso U: port 1.3935990551293178
+	shape 45 (common, placed, meshed) face 6, point 5, UVFromIso V: port -0.014520506660352553
+	shape 45 (common, placed, meshed) face 6, point 5, IsDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 5, IsDegenerated gap: port 2.604898978929812E-06
+	shape 45 (common, placed, meshed) face 6, point 5, DegeneratedValues: port False
+	shape 45 (common, placed, meshed) face 6, point 5, DegeneratedValues gap: port 2.604898978929812E-06
+	shape 45 (common, placed, meshed) face 6, point 5, ProjectDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 5, ProjectDegenerated result.X: port 1.393591602084318
+	shape 45 (common, placed, meshed) face 6, point 5, ProjectDegenerated result.Y: port -0.014513129250262734
+	shape 45 (common, placed, meshed) face 6, point 5, IsDegenerated(p2d): port False
+	shape 45 (common, placed, meshed) face 6, point 6, ValueOfUV.X: port 1.4439784649538125
+	shape 45 (common, placed, meshed) face 6, point 6, ValueOfUV.Y: port 1.0606797131191998
+	shape 45 (common, placed, meshed) face 6, point 6, ValueOfUV gap: port 1.3239679035475607
+	shape 45 (common, placed, meshed) face 6, point 6, NextValueOfUV.X: port 1.4439784649538125
+	shape 45 (common, placed, meshed) face 6, point 6, NextValueOfUV.Y: port 1.0606797131191998
+	shape 45 (common, placed, meshed) face 6, point 6, NextValueOfUV gap: port 1.3239679035475607
+	shape 45 (common, placed, meshed) face 6, point 6, UVFromIso: port 1.3239679035475607
+	shape 45 (common, placed, meshed) face 6, point 6, UVFromIso U: port 1.4439784649538125
+	shape 45 (common, placed, meshed) face 6, point 6, UVFromIso V: port 1.0606797131191998
+	shape 45 (common, placed, meshed) face 6, point 6, IsDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 6, IsDegenerated gap: port 1.3239679035475607
+	shape 45 (common, placed, meshed) face 6, point 6, DegeneratedValues: port False
+	shape 45 (common, placed, meshed) face 6, point 6, DegeneratedValues gap: port 1.3239679035475607
+	shape 45 (common, placed, meshed) face 6, point 6, ProjectDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 6, ProjectDegenerated result.X: port 2.151131004320371
+	shape 45 (common, placed, meshed) face 6, point 6, ProjectDegenerated result.Y: port 1.0409270498048824
+	shape 45 (common, placed, meshed) face 6, point 6, IsDegenerated(p2d): port False
+	shape 45 (common, placed, meshed) face 6, point 7, ValueOfUV.X: port 1.186957820374166
+	shape 45 (common, placed, meshed) face 6, point 7, ValueOfUV.Y: port -0.6589612760272242
+	shape 45 (common, placed, meshed) face 6, point 7, ValueOfUV gap: port 1.384905220811496
+	shape 45 (common, placed, meshed) face 6, point 7, NextValueOfUV.X: port 1.186957820374166
+	shape 45 (common, placed, meshed) face 6, point 7, NextValueOfUV.Y: port -0.6589612760272242
+	shape 45 (common, placed, meshed) face 6, point 7, NextValueOfUV gap: port 1.384905220811496
+	shape 45 (common, placed, meshed) face 6, point 7, UVFromIso: port 1.384905220811496
+	shape 45 (common, placed, meshed) face 6, point 7, UVFromIso U: port 1.186957820374166
+	shape 45 (common, placed, meshed) face 6, point 7, UVFromIso V: port -0.6589612760272242
+	shape 45 (common, placed, meshed) face 6, point 7, IsDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 7, IsDegenerated gap: port 1.384905220811496
+	shape 45 (common, placed, meshed) face 6, point 7, DegeneratedValues: port False
+	shape 45 (common, placed, meshed) face 6, point 7, DegeneratedValues gap: port 1.384905220811496
+	shape 45 (common, placed, meshed) face 6, point 7, ProjectDegenerated: port False
+	shape 45 (common, placed, meshed) face 6, point 7, ProjectDegenerated result.X: port 2.1865530808179425
+	shape 45 (common, placed, meshed) face 6, point 7, ProjectDegenerated result.Y: port 0.6887633038067947
+	shape 45 (common, placed, meshed) face 6, point 7, IsDegenerated(p2d): port False
+	shape 45 (common, placed, meshed) face 6, box UF void: port False
+	shape 45 (common, placed, meshed) face 6, box UF xmin: port -1E+100
+	shape 45 (common, placed, meshed) face 6, box UF ymin: port -1E-07
+	shape 45 (common, placed, meshed) face 6, box UF zmin: port -2E+100
+	shape 45 (common, placed, meshed) face 6, box UF xmax: port 1E+100
+	shape 45 (common, placed, meshed) face 6, box UF ymax: port 1E-07
+	shape 45 (common, placed, meshed) face 6, box UF zmax: port -2E+100
+	shape 45 (common, placed, meshed) face 6, box UL void: port False
+	shape 45 (common, placed, meshed) face 6, box UL xmin: port -1E+100
+	shape 45 (common, placed, meshed) face 6, box UL ymin: port -1E-07
+	shape 45 (common, placed, meshed) face 6, box UL zmin: port 2E+100
+	shape 45 (common, placed, meshed) face 6, box UL xmax: port 1E+100
+	shape 45 (common, placed, meshed) face 6, box UL ymax: port 1E-07
+	shape 45 (common, placed, meshed) face 6, box UL zmax: port 2E+100
+	shape 45 (common, placed, meshed) face 6, box VF void: port False
+	shape 45 (common, placed, meshed) face 6, box VF xmin: port -2E+100
+	shape 45 (common, placed, meshed) face 6, box VF ymin: port -1E-07
+	shape 45 (common, placed, meshed) face 6, box VF zmin: port -1E+100
+	shape 45 (common, placed, meshed) face 6, box VF xmax: port -2E+100
+	shape 45 (common, placed, meshed) face 6, box VF ymax: port 1E-07
+	shape 45 (common, placed, meshed) face 6, box VF zmax: port 1E+100
+	shape 45 (common, placed, meshed) face 6, box VL void: port False
+	shape 45 (common, placed, meshed) face 6, box VL xmin: port 2E+100
+	shape 45 (common, placed, meshed) face 6, box VL ymin: port -1E-07
+	shape 45 (common, placed, meshed) face 6, box VL zmin: port -1E+100
+	shape 45 (common, placed, meshed) face 6, box VL xmax: port 2E+100
+	shape 45 (common, placed, meshed) face 6, box VL ymax: port 1E-07
+	shape 45 (common, placed, meshed) face 6, box VL zmax: port 1E+100
+	tape: its body ends after 216 calls past its divergence; the arguments' running check 66798CB7

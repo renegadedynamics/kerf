@@ -1,0 +1,5 @@
+# The port's own values in the known items of this test's replay (decision 5006), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	run 6: 6: spheres Section
+	6: spheres [Section] result or error, and history: port 46 lines, SHA-256 4C165F22F501DDF4; native 32 lines, SHA-256 5FE5C72EABCF728A
+	tape: replays as recorded, to step 2929

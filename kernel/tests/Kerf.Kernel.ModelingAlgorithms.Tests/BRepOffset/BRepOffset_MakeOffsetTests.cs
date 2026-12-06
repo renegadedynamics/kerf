@@ -292,7 +292,7 @@ public class BRepOffset_MakeOffsetTests
     public void ThickSolid_OfOCC5805_IsOneShellOfSevenFaces_AsNative()
     {
         string aRoot = System.Reflection.CustomAttributeExtensions.GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(BRepOffset_MakeOffsetTests).Assembly)
-                                                         .Single(a => a.Key == "OcctTestDataDir").Value!;
+                                                         .Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!;
         string? aFile = string.IsNullOrEmpty(aRoot) || !Directory.Exists(aRoot) ? null
             : Directory.EnumerateFiles(aRoot, "OCC5805.brep", SearchOption.AllDirectories).FirstOrDefault();
         if (aFile is null)
