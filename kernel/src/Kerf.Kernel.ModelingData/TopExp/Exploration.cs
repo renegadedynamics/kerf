@@ -27,7 +27,7 @@ internal static class Exploration
     /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
     public static void MapShapes(in Shape s, ShapeType t, IndexedSet<Shape> m, bool hearCancel = false)
     {
-        var ex = new Explorer(s, t);
+        var ex = new Explorer(s, t, ShapeType.Shape, hearCancel);
         int visits = 0;
         while (ex.More())
         {
@@ -101,7 +101,7 @@ internal static class Exploration
     {
         int visits = 0;
         // visit ancestors
-        var exa = new Explorer(s, ta);
+        var exa = new Explorer(s, ta, ShapeType.Shape, hearCancel);
         while (exa.More())
         {
             // visit shapes
@@ -128,8 +128,9 @@ internal static class Exploration
             exa.Next();
         }
 
-        // visit shapes not under ancestors
-        var ex = new Explorer(s, ts, ta);
+        // visit shapes not under ancestors: a walk of every place above the ancestors that may find nothing, so the
+        // explorer itself hears the cancellation (Kerf, decision 7006)
+        var ex = new Explorer(s, ts, ta, hearCancel);
         while (ex.More())
         {
             if (hearCancel && (++visits & (CancelStride - 1)) == 0)

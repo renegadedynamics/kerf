@@ -55,6 +55,9 @@ internal struct Explorer
     private ShapeType _toFind;
     private ShapeType _toAvoid;
     private bool _hasMore;
+    // Kerf: whether the walk hears the cancellation in force, and the levels entered since (decision 7006)
+    private bool _hearCancel;
+    private int _entered;
 
     /// <summary>An empty explorer, useful after <see cref="Init"/>.</summary>
     public Explorer()
@@ -75,6 +78,23 @@ internal struct Explorer
         _toFind = toFind;
         _toAvoid = toAvoid;
         _hasMore = false;
+        Init(s, toFind, toAvoid);
+    }
+
+    /// <summary>
+    /// Kerf: an explorer as <see cref="Explorer(in Shape, ShapeType, ShapeType)"/> that, with <paramref name="hearCancel"/>,
+    /// hears the cancellation in force every 4,096 shapes it enters (decision 7006): a walk that finds little, such as
+    /// one for the vertices outside every edge, otherwise passes every place of a large shape with nothing to check
+    /// between.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">With <paramref name="hearCancel"/>, the cancellation in force was asked.</exception>
+    public Explorer(in Shape s, ShapeType toFind, ShapeType toAvoid, bool hearCancel)
+    {
+        _shape = new Shape();
+        _toFind = toFind;
+        _toAvoid = toAvoid;
+        _hasMore = false;
+        _hearCancel = hearCancel;
         Init(s, toFind, toAvoid);
     }
 
@@ -161,6 +181,11 @@ internal struct Explorer
                 }
                 else if (IsMoreComplex(ty, _toFind) && !ShouldAvoid(ty, _toAvoid))
                 {
+                    if (_hearCancel && (++_entered & 0xFFF) == 0)
+                    {
+                        Cancellation.ThrowIfRequested();
+                    }
+
                     PushIterator(_current);
                 }
                 else
