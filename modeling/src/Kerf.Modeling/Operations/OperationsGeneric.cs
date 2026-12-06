@@ -21,9 +21,14 @@ public static partial class Operations
     /// along one of the world's axes, otherwise as boxes (a Part), vertices being skipped. No objects give an empty Sketch.
     /// </summary>
     /// <returns>
-    /// The boxes; or a failure with <see cref="ModelingDiagnostics.BoxNotFinite"/>, naming the object, where an object's box
-    /// fell back to the whole space (a face where no finite bound could be proved, which <c>Bounds()</c> warns of): a valid
-    /// shape can have one, so it is a failure a caller should expect, not misuse (kernel decision 12701).
+    /// The boxes. Where an object's box fell back and was measured from a fine mesh instead (kernel decision 5501), its box is
+    /// built from the measured box, a size to within its tolerance, and the kernel's note <c>measurement.box-measured</c>,
+    /// saying the tolerance, is on the result. Where it couldn't be measured (the mesh failed, missed its deflection, or
+    /// couldn't be kept to a hundredth of the face's size, as a box looser than that is no usable size), a failure naming the
+    /// object: <see cref="ModelingDiagnostics.BoxNotKnown"/> where its box is only an
+    /// enclosure, larger than it by an amount not known; <see cref="ModelingDiagnostics.BoxNotFinite"/> where it fell back to
+    /// the whole space. A valid shape can have either, so they are failures a caller should expect, not misuse (kernel
+    /// decision 12701).
     /// </returns>
     /// <exception cref="ArgumentException">An object that needs a box has no extent along an axis, as a straight edge has none;
     /// or its geometry is unbounded (a face on a whole plane), whose box is infinite by what it is.</exception>
@@ -37,41 +42,64 @@ public static partial class Operations
         if (objectList.Count > 0 && objectList.All(o => o.IsEmpty))
             return NothingOf(objectList[0].Dim);
 
-        // A box that isn't finite builds no box (kernel decision 12701): a solid 2e100 across would stand for "anywhere" as if
-        // it were a measured extent. Where a face's box fell back to the whole space (said by the kernel's warning) that is a
-        // failure of a valid shape; where the geometry itself is unbounded it is misuse
-        foreach (var obj in objectList)
+        // Only a size builds a box: a box known, or measured from a fine mesh to a stated tolerance (kernel decision 5501),
+        // said by its note. An enclosure larger than the shape by an amount nobody knows would be read as the shape's size
+        // (stock, packing, a pocket): the apex offset's was 33 times the volume of its measured box. A box that isn't finite
+        // would stand for "anywhere" (kernel decision 12701). Each is a failure of a valid shape where a face's box fell
+        // back; where the geometry itself is unbounded it is misuse
+        var boxes = new BoundingBox?[objectList.Count];
+        var notes = new List<Diagnostic>();
+        for (int i = 0; i < objectList.Count; i++)
         {
-            if (obj.IsEmpty || obj.TryAs<Vertex>(out _))
+            var obj = objectList[i];
+            if (obj.IsEmpty)
+            {
+                // As before: an empty object among others is the empty box, which builds nothing
+                boxes[i] = obj.Bounds();
                 continue;
-            using var said = Warnings.Capture();
-            if (IsFinite(obj.Bounds()))
-                continue;
-            if (said.Diagnostics.Any(d => d.Code == global::Kerf.Measurement.MeasureOperations.BoxFallback))
-                return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotFinite,
-                    $"This {obj.ShapeType}'s box isn't finite: a face's box fell back to the whole space, where no finite bound could be proved, so no box can be built of it.").WithShapes(obj));
-            throw new ArgumentException($"A box needs a finite extent, and this {obj.ShapeType}'s geometry is unbounded.");
-        }
-
-        if (objectList.All(o => o.Dim == 2 && IsFlat(o.Bounds())))
-            return new Sketch(objectList.Select(o => (Shape)Face.Make(Wire.MakePolygon(BoundsRectangle(o.Bounds())))).ToList());
-
-        var newObjects = new List<Shape>();
-        foreach (var obj in objectList)
-        {
+            }
             if (obj.TryAs<Vertex>(out _))
                 continue;
-            var bbox = obj.Bounds();
-            if (IsFlat(bbox))
-                throw new ArgumentException($"A box needs extent along every axis, and this {obj.ShapeType} has {bbox.Size.X} x {bbox.Size.Y} x {bbox.Size.Z}.");
-            newObjects.Add(Solid.MakeBox(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, new Plane(bbox.Min)));
+            var box = obj.CheckedBounds();
+            switch (box.Kind)
+            {
+                case ShapeBoxKind.Known:
+                    break;
+                case ShapeBoxKind.Measured:
+                    notes.Add(box.Reason!.WithShapes(obj));
+                    break;
+                case ShapeBoxKind.Enclosure:
+                    return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotKnown,
+                        $"This {obj.ShapeType}'s box isn't known: a face's box fell back to a coarser enclosure, larger than it by an amount nobody knows, and it couldn't be measured from a mesh either (the mesh failed, missed its deflection, or couldn't be kept to a hundredth of the face's size), so no box can be built of it. {box.Reason!.Message}").WithShapes(obj));
+                default:
+                    if (box.Reason!.TryGetValue("faces", out var faces) && faces > 0)
+                        return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotFinite,
+                            $"This {obj.ShapeType}'s box isn't finite: a face's box fell back to the whole space, where no finite bound could be proved, and it couldn't be measured from a mesh either (the mesh failed, missed its deflection, or couldn't be kept to a hundredth of the face's size), so no box can be built of it. {box.Reason.Message}").WithShapes(obj));
+                    throw new ArgumentException($"A box needs a finite extent, and this {obj.ShapeType}'s geometry is unbounded.");
+            }
+            boxes[i] = box.Box;
         }
-        return new Part(newObjects);
-    }
 
-    // Every side finite: an open side reads ±2e100 (Precision::Infinite)
-    private static bool IsFinite(BoundingBox box) =>
-        new[] { box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z }.All(c => double.IsFinite(c) && Math.Abs(c) < 1e99);
+        ModelShape built;
+        if (objectList.All(o => o.Dim == 2) && boxes.All(b => b is { } box && IsFlat(box)))
+            built = new Sketch(boxes.Select(b => (Shape)Face.Make(Wire.MakePolygon(BoundsRectangle(b!.Value)))).ToList());
+        else
+        {
+            var newObjects = new List<Shape>();
+            for (int i = 0; i < objectList.Count; i++)
+            {
+                if (boxes[i] is not { } bbox)
+                    continue;
+                if (bbox.IsEmpty)
+                    throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has nothing to bound: its box is empty.");
+                if (IsFlat(bbox))
+                    throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has {bbox.Size.X} x {bbox.Size.Y} x {bbox.Size.Z}.");
+                newObjects.Add(Solid.MakeBox(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, new Plane(bbox.Min)));
+            }
+            built = new Part(newObjects);
+        }
+        return Result<ModelShape>.Success(built, [.. notes]);
+    }
 
     private static bool IsFlat(BoundingBox box) =>
         box.Size.X <= Constants.Tolerance || box.Size.Y <= Constants.Tolerance || box.Size.Z <= Constants.Tolerance;

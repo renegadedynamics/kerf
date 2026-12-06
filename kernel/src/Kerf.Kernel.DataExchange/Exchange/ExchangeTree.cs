@@ -105,8 +105,10 @@ internal static class ExchangeTree
 
                 // Written, but not in silence: the box's reason says the part couldn't be bounded (a damaged face,
                 // which may also have no triangles: the writer's meshing says so). Its meshing's other warnings are the
-                // writer's own to give, as it meshes the part again with the same options
-                if (checkedBox.Reason is { } reason)
+                // writer's own to give, as it meshes the part again with the same options. A measured box (decision 5501) past the
+                // limit is judged by the mesh as an enclosure is, but it is a size to within its tolerance, so
+                // there is no unknown box to say
+                if (checkedBox.Reason is { } reason && checkedBox.Kind != Kerf.Geometry.ShapeBoxKind.Measured)
                 {
                     warnings.Add(reason with
                     {

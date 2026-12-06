@@ -26,6 +26,13 @@ namespace Kerf.Measurement;
 /// only the first (Swarf's request 66 found <c>Bounds()</c>'s warning landing on whichever reader asked first, once kept).
 /// </para>
 /// <para>
+/// <b>Measured boxes</b> (decision 5501) are kept in the same slots: where a face fell back, the box is measured from a fine
+/// mesh of the faces that did (<see cref="MeasuredBoxes"/>), each face's own box kept with that face, so a face shared by
+/// several shapes is meshed once. The mesher meshes in a working overlay of its own and leaves the shape as it was, and the
+/// same shape and options give the same mesh, so a box measured twice is the same box; a cancellation inside it keeps
+/// nothing.
+/// </para>
+/// <para>
 /// <b>Threads:</b> the table is safe between threads. A shape's entry is a list of placements whose nodes never change, read
 /// and published with <c>Volatile</c>, each with four slots (optimal or not, triangulation or not) published with
 /// <see cref="Interlocked.CompareExchange{T}(ref T, T, T)"/>. Two threads working out the same box at once work out the
@@ -73,8 +80,26 @@ internal static class ShapeBoxes
         shape.TShape() is { } tShape && Kept.TryGetValue(tShape, out Placed? placed) && placed.Find(shape.Placement) is { } node
         && Volatile.Read(ref node.Slots[(optimal ? 1 : 0) | (useTriangulation ? 2 : 0)]) is not null;
 
-    /// <summary>The box worked out: its kind from the box and from what fell back, said by the box's own reports.</summary>
+    /// <summary>
+    /// The box worked out: its kind from the box and from what fell back, said by the box's own reports; where a face fell
+    /// back, measured from a fine mesh of the faces that did, where that can be had (decision 5501).
+    /// </summary>
     internal static ShapeBox Compute(Shape shape, bool optimal, bool useTriangulation)
+    {
+        ShapeBox asked = Asked(shape, optimal, useTriangulation);
+        if (asked.IsKnown || !(asked.Reason!.TryGetValue("faces", out double faces) && faces > 0))
+        {
+            // Known, to the bit as before; or not finite though no face fell back (a whole plane, a line): no size to measure
+            return asked;
+        }
+
+        // Nothing the meshing reports reaches the scopes open round the read, as nothing the box's working out does
+        using BoxFallbacks.AloneScope quiet = BoxFallbacks.WatchAlone();
+        return MeasuredBoxes.Of(shape, asked, optimal, useTriangulation) ?? asked;
+    }
+
+    /// <summary>The box asked, as far as it is proven: known, an enclosure or unknown, with what fell back.</summary>
+    internal static ShapeBox Asked(Shape shape, bool optimal, bool useTriangulation)
     {
         (BoundingBox box, Diagnostic? fellBack) = Watched(shape, optimal, useTriangulation);
         if (ShapeBox.IsFinite(box))
