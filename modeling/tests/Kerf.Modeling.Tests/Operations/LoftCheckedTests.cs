@@ -231,4 +231,27 @@ public class LoftCheckedTests
         Assert.True(loft.IsValid);
         Assert.Equal(volume, loft.Volume, 0.01);
     }
+
+    // OCCT #1783 (kernel decision 5601): a loft whose last section is its first, the same object, through sections of
+    // different edge counts (a slot of four edges, a circle of one) overflowed the stack and killed the process. It builds:
+    // valid, closed on itself, its volume measured two ways
+    [Fact]
+    public void A_ring_loft_of_slots_and_a_circle_ending_on_its_first_section_builds()
+    {
+        Location At(double x, double y, double z) => new(new Point3D(x, y, z));
+        Sketch slot = new SlotCenterToCenter(10, 10);
+        Sketch circle = new Circle(3);
+        var sections = new List<IShape> { slot, At(50, 0, 15) * new Location(new Point3D(0, 0, 0), new Vector3D(0, 90, 0)) * circle, At(90, 0, 0) * slot, slot };
+
+        var made = Loft(sections);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Part part = made.Value;
+        Assert.True(part.IsValid);
+        Assert.True(part.Volume > 0);
+        Kerf.Topology.Shape shape = part.AsShape();
+        double meshed = Kerf.Meshing.Mesher.Mesh(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02, AngularDeflection = 0.1 }).Value
+                                           .ToTriangleMesh()!.Measure(Kerf.Measurement.Dimension.Volume).Value.Mass;
+        Assert.Equal(part.Volume, meshed, part.Volume * 3e-3);
+    }
 }
