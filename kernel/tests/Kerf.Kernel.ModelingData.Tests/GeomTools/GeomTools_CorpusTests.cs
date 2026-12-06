@@ -22,7 +22,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 public partial class GeomTools_CorpusTests(ITestOutputHelper output)
 {
     internal static string OcctSourceDirectory
-        => typeof(GeomTools_CorpusTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value!;
+        => typeof(GeomTools_CorpusTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctSourceDir").Value.InThisCheckout()!;
 
     internal static string DataDirectory => Path.Combine(OcctSourceDirectory, "data", "occ");
 

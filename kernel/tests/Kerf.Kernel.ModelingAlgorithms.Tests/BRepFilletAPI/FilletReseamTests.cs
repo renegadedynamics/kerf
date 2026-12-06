@@ -55,7 +55,7 @@ public class FilletReseamTests
     private static Shape? Corpus(string file)
     {
         string path = Path.Combine(typeof(FilletReseamTests).Assembly.GetCustomAttributes(typeof(AssemblyMetadataAttribute), false)
-                                       .Cast<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value!, "brep", file);
+                                       .Cast<AssemblyMetadataAttribute>().Single(a => a.Key == "OcctTestDataDir").Value.InThisCheckout()!, "brep", file);
         if (!File.Exists(path))
         {
             return null;

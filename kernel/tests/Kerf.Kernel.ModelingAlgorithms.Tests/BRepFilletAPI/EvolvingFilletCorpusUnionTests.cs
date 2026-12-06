@@ -44,7 +44,7 @@ public class EvolvingFilletCorpusUnionTests(ITestOutputHelper output)
 
     private static string Metadata(string key) =>
         typeof(EvolvingFilletCorpusUnionTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-            .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;
+            .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == key).Value.InThisCheckout()!;
 
     // The script's shape, its laws and the area it holds the result to: restore [locate_data_file X] s, updatevol s_N u r u r
     // ..., checkprops result -s A

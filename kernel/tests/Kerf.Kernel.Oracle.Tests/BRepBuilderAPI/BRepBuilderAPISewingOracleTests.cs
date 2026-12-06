@@ -49,7 +49,7 @@ public sealed class BRepBuilderAPISewingOracleTests(ITestOutputHelper output) : 
 
     private static string Metadata(string theKey)
         => typeof(BRepBuilderAPISewingOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                        .Single(a => a.Key == theKey).Value!;
+                                                        .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private string NewFile() => Path.Combine(myDirectory, $"s{myFileNumber++}.brep");
 

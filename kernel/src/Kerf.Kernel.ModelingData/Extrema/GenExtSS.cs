@@ -190,7 +190,8 @@ internal class GenExtSS
         // Use batch grid evaluation for optimized surface point computation
         SurfaceGrid evaluator = new(_s2);
 
-        NCollection_Array2<Point3D> grid = evaluator.EvaluateGrid(uParams, vParams);
+        // Kerf (decision 5053): an empty grid, where a point can't be evaluated, is an undefined value, not an index past it
+        NCollection_Array2<Point3D> grid = GridEvaluated.Checked(evaluator.EvaluateGrid(uParams, vParams));
 
         for (int noU = 1; noU <= _myusample; noU++)
         {
@@ -267,7 +268,8 @@ internal class GenExtSS
         // Use batch grid evaluation for optimized surface point computation
         SurfaceGrid evaluator = new(s1);
 
-        NCollection_Array2<Point3D> grid = evaluator.EvaluateGrid(u1Params, v1Params);
+        // Kerf (decision 5053): as above, for the first surface
+        NCollection_Array2<Point3D> grid = GridEvaluated.Checked(evaluator.EvaluateGrid(u1Params, v1Params));
 
         for (noU1 = 1; noU1 <= _myusample; noU1++)
         {

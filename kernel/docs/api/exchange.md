@@ -167,7 +167,11 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   the first ten). A triangle with three corners in a line is kept: it holds the mesh closed through those points. glTF's
   reader says the same of a triangle with two corners at one node.
 - **No writer writes what Kerf wouldn't read back** (decision 4805): a coordinate further than `Stl.MaxCoordinate` (1e9)
-  from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`.
+  from the origin, in the file's unit, fails the write with `exchange.out-of-range`, its `point` and `limit`. A part
+  whose box isn't known (a damaged face, whose box is the whole space) is judged by its mesh, as STL judges every part
+  (decision 5054), and written where it fits, with the box's reason (`measurement.box-fallback`, naming the part); a part
+  that can't be meshed fails with its meshing's error. Every mesh writer says a part's faces left without triangles
+  (`meshing.faces-not-meshed`), so a file missing a face is never written in silence.
 - **What the readers pass over is said** (decision 4805): bytes after a binary STL's counted triangles that aren't
   another binary file (`exchange.trailing-data`, its `bytes`; a count one short leaves 50), a glTF primitive of points
   or lines (`exchange.primitive-skipped`, its `mesh` and `primitive`), a glTF extension of the looks only

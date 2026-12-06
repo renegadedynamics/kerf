@@ -86,6 +86,22 @@ internal static class BoxFallbacks
     }
 
     /// <summary>
+    /// Opens a scope that records what's reported inside it, and passes none of it to the scopes open round it, until it is
+    /// disposed: for a box worked out once and kept with its shape (<see cref="Kerf.Geometry.ShapeBox"/>, decision 5051),
+    /// whose reason goes with the value to every reader, never as a report to whichever reader asked first. No face is
+    /// being bounded inside it; the flow's own scope and face come back when it is disposed.
+    /// </summary>
+    public static AloneScope WatchAlone()
+    {
+        var recorder = new Recorder();
+        var scope = new AmbientScope<Recorder>(recorder, null);
+        var outer = (Innermost.Value, Subject.Value);
+        Innermost.Value = scope;
+        Subject.Value = null;
+        return new AloneScope(scope, recorder, outer.Item1, outer.Item2);
+    }
+
+    /// <summary>
     /// Bounds <paramref name="face"/> until disposed: what is reported meanwhile is counted against it, once however often.
     /// </summary>
     public static SubjectScope About(object face)
@@ -128,6 +144,37 @@ internal static class BoxFallbacks
 
         /// <summary>Ends the scope, wherever it is disposed.</summary>
         public void Dispose() => _scope?.End(Innermost);
+    }
+
+    /// <summary>What <see cref="WatchAlone"/> returns: its recorder, and disposing it ends the scope and puts back the flow's own.</summary>
+    public readonly struct AloneScope : IDisposable
+    {
+        private readonly AmbientScope<Recorder> _scope;
+        private readonly AmbientScope<Recorder>? _outer;
+        private readonly object? _subject;
+
+        internal AloneScope(AmbientScope<Recorder> scope, Recorder recorder, AmbientScope<Recorder>? outer, object? subject)
+        {
+            _scope = scope;
+            _outer = outer;
+            _subject = subject;
+            Recorded = recorder;
+        }
+
+        /// <summary>What was reported in the scope.</summary>
+        public Recorder Recorded { get; }
+
+        /// <summary>Ends the scope everywhere, and puts back the flow's own scope and face where this flow is in it.</summary>
+        public void Dispose()
+        {
+            bool here = ReferenceEquals(Innermost.Value, _scope);
+            _scope.End(Innermost);
+            if (here)
+            {
+                Innermost.Value = _outer;
+                Subject.Value = _subject;
+            }
+        }
     }
 
     /// <summary>What <see cref="About"/> returns: disposing it goes back to the face bounded before.</summary>

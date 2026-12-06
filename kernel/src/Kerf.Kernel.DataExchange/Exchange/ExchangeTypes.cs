@@ -142,7 +142,8 @@ public sealed record ModelNode
         if (node.Shape is { } shape)
         {
             Shape placed = placement.IsIdentity ? shape : global::Kerf.Engine.Construction.Api.Transform.Placed(shape, placement);
-            Result<ShapeMesh> mesh = Mesher.Mesh(placed, meshOptions ?? Renderer.DefaultMeshOptions(placed), null, cancellationToken);
+            Result<MeshOptions> meshing = meshOptions ?? Renderer.DefaultMeshOptions(placed);
+            Result<ShapeMesh> mesh = meshing.Bind(o => Mesher.Mesh(placed, o, null, cancellationToken));
             warnings.AddRange(mesh.Diagnostics.Where(d => !d.IsError));
             if (!mesh.TryGetValue(out ShapeMesh? value))
             {

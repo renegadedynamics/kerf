@@ -1207,6 +1207,24 @@ public readonly struct Kerf.Geometry.Point3D : IEquatable<Point3D>, IGeometry
   public static bool op_Equality(in Point3D left, in Point3D right)
   public static bool op_Inequality(in Point3D left, in Point3D right)
   public void Deconstruct(out double x, out double y, out double z)
+public readonly struct Kerf.Geometry.ShapeBox : IEquatable<ShapeBox>
+  public BoundingBox Box { get; }
+  public BoundingBox Enclosure { get; }
+  public Diagnostic? Reason { get; }
+  public ShapeBoxKind Kind { get; }
+  public bool IsKnown { get; }
+  public bool Equals(ShapeBox other)
+  public bool TryGetBox(out BoundingBox box)
+  public bool TryGetEnclosure(out BoundingBox box)
+  public override bool Equals(object? obj)
+  public override int GetHashCode()
+  public override string ToString()
+  public static bool op_Equality(ShapeBox left, ShapeBox right)
+  public static bool op_Inequality(ShapeBox left, ShapeBox right)
+public enum Kerf.Geometry.ShapeBoxKind
+  Known = 0
+  Enclosure = 1
+  Unknown = 2
 public readonly struct Kerf.Geometry.Sphere3D : IEquatable<Sphere3D>
   public Sphere3D()
   public Sphere3D(in CoordinateSystem position, double radius)
@@ -1958,7 +1976,7 @@ public sealed record Kerf.Drawing.RenderOptions : IEquatable<RenderOptions>
   public static RenderOptions Default { get; }
 public static class Kerf.Drawing.Renderer
   public static DiagnosticCode RenderFailed { get; }
-  public static MeshOptions DefaultMeshOptions(Shape shape)
+  public static Result<MeshOptions> DefaultMeshOptions(Shape shape)
   public static Result<RgbaImage> Render(Scene scene, Camera camera, RenderOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<RgbaImage> Render(this ShapeMesh mesh, Camera camera, RenderOptions? options = default, Color? color = default, CancellationToken cancellationToken = default)
   public static Result<RgbaImage> Render<TShape>(this TShape shape, Camera camera, RenderOptions? options = default, Color? color = default, MeshOptions? meshOptions = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
@@ -2515,6 +2533,7 @@ public sealed record Kerf.Measurement.MassProperties : IEquatable<MassProperties
   public double RadiusOfGyration(in Axis3D axis)
 public static class Kerf.Measurement.MeasureOperations
   public static DiagnosticCode BoxFallback { get; }
+  public static DiagnosticCode BoxUnknown { get; }
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode DistanceFailed { get; }
   public static DiagnosticCode DistanceUnproven { get; }
@@ -2528,10 +2547,10 @@ public static class Kerf.Measurement.MeasureOperations
   public static MassProperties MassProperties<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static OrientedBox OrientedBox<TShape>(this TShape shape, bool optimal = false) where TShape : struct, IShape<TShape>
   public static Point3D CentreOfArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
-  public static Result<BoundingBox> CheckedBoundingBox<TShape>(this TShape shape, bool optimal = false, bool useTriangulation = false) where TShape : struct, IShape<TShape>
   public static Result<DistanceResult> Distance<TShape, TOther>(this TShape shape, TOther other, DistanceOptions? options = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
   public static Result<MassProperties> Measure<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<bool> IsOnFace<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
+  public static ShapeBox CheckedBoundingBox<TShape>(this TShape shape, bool optimal = false, bool useTriangulation = false) where TShape : struct, IShape<TShape>
   public static double IntegrateArea<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateLength<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static double IntegrateVolume<TShape>(this TShape shape, MassOptions? options = default) where TShape : struct, IShape<TShape>
@@ -2605,13 +2624,16 @@ public sealed record Kerf.Meshing.MeshSolidOptions : IEquatable<MeshSolidOptions
   public long MemoryLimit { get; init; }
   public static MeshSolidOptions Default { get; }
 public static class Kerf.Meshing.Mesher
+  public static DiagnosticCode DeflectionEstimated { get; }
   public static DiagnosticCode DeflectionExceeded { get; }
+  public static DiagnosticCode DeflectionUnknown { get; }
   public static DiagnosticCode FacesNotMeshed { get; }
   public static DiagnosticCode FacesRefused { get; }
   public static DiagnosticCode MeshFailed { get; }
   public static DiagnosticCode PointsUnshared { get; }
   public static DiagnosticCode TooLarge { get; }
   public static Result<ShapeMesh> Mesh<TShape>(this TShape shape, MeshOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
+  public static Result<double> EstimatedDeflection(Shape shape, ShapeBox box, double fraction)
 public sealed class Kerf.Meshing.ShapeMesh
   public IReadOnlyList<EdgePolyline> Edges { get; }
   public IReadOnlyList<FaceMesh> Faces { get; }

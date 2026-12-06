@@ -18,11 +18,30 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 /// </summary>
 public class HLRBRepDataNativeTests
 {
+    // Kerf's differences from native's recording, each written down by the hash of its text (KnownDifferences,
+    // decision 5006), with its cause
+    private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
+    {
+        // 173 lines of the case differ, 694 values in all, each by at most 960 units in the last place (its bits written
+        // in hex); the first, whole: case hlrdata bspline-clone2 axo, line 38: native spl 0 0 c01c000000000000
+        // 407d100000000000 4043000000000000 3e7ad8a287dbf60d 1 c01c000000000000 407d100000000000 403f8000000003e5
+        // 3e7ad7f29abcaf48 c044c00000000000 c0418000000001f2 c044c00000000000 c0418000000001f2 1 c044c00000000000
+        // c0418000000001f2 404c800000000000 4022000000000000 404a73d70a3d71de 4022000000000000 40494000000001f2
+        // 4022000000000000 c01c000000000000 407d100000000000 4043000000000000 c01c000000000000 407d100000000000
+        // 4040f3d70a3d71de c01c000000000000 407d100000000000 403f8000000003e4 port spl 0 0 c01c000000000000
+        // 407d100000000000 4043000000000000 3e7ad8a287dbf60d 1 c01c000000000000 407d100000000000 403f8000000003e6
+        // 3e7ad7f29abcaf48 c044c00000000000 c0418000000001f3 c044c00000000000 c0418000000001f3 1 c044c00000000000
+        // c0418000000001f3 404c800000000000 4022000000000000 404a73d70a3d71de 4022000000000000 40494000000001f3
+        // 4022000000000000 c01c000000000000 407d100000000000 4043000000000000 c01c000000000000 407d100000000000
+        // 4040f3d70a3d71de c01c000000000000 407d100000000000 403f8000000003e6
+        ["24E908F2275D2E5D"] = "decision 12601, analytic loose boxes enclose their arcs (41aa2c690): case hlrdata bspline-clone2 axo, line 38:",
+    };
+
     private static readonly Lazy<Dictionary<string, List<string>>> theRecording = new(Load);
 
     private static string Metadata(string theKey) =>
         typeof(HLRBRepDataNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(a => a.Key == theKey).Value!;
+            .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static Dictionary<string, List<string>> Load()
     {
@@ -42,20 +61,25 @@ public class HLRBRepDataNativeTests
         foreach ((string aKey, List<string> aPortLines) in aPort)
         {
             Assert.True(aNative.TryGetValue(aKey, out List<string>? aNativeLines), aKey);
+            // every line that differs, so that a known difference is written down whole (decision 5006)
             int n = Math.Max(aNativeLines!.Count, aPortLines.Count);
+            var aCase = new StringBuilder();
             for (int i = 0; i < n; i++)
             {
                 string aN = i < aNativeLines.Count ? aNativeLines[i] : "<none>";
                 string aP = i < aPortLines.Count ? aPortLines[i] : "<none>";
                 if (aN != aP)
                 {
-                    aDiffs.Add($"{aKey}, line {i + 1}:\n native {aN}\n port   {aP}");
-                    break;
+                    aCase.Append(aCase.Length == 0 ? $"{aKey}, line {i + 1}:" : $"\nline {i + 1}:").Append($"\n native {aN}\n port   {aP}");
                 }
+            }
+            if (aCase.Length > 0)
+            {
+                aDiffs.Add(aCase.ToString());
             }
         }
 
-        Assert.True(aDiffs.Count == 0, $"{aDiffs.Count} of {aPort.Count} cases differ:\n" + string.Join("\n", aDiffs.Take(10)));
+        KnownDifferences.Check(null, aDiffs, Known, k => aPort.Keys.Any(c => k.Contains($": {c},", StringComparison.Ordinal)));
     }
 
     [Fact]

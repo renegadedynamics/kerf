@@ -608,7 +608,9 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             bool aPOk = aSAS.Singularity(num, ref aPPreci, ref aPP, ref aPF2, ref aPL2, ref aPF, ref aPL, ref aPU);
             string aWhat = $"{theCase}, Singularity({num})";
             theOracle.Same(aNOk, aPOk, aWhat);
-            if (aNOk)
+            // in a known item the figures are compared (with its snapshot) where the port finds a singularity: past its
+            // divergence native's answer is a stand-in, which mustn't decide what is pinned (decision 5006)
+            if (Tape.IsPortOnly ? aPOk : aNOk)
             {
                 theOracle.Same(aNPreci, aPPreci, aWhat + " preci");
                 theOracle.Same(aNP, aPP, aWhat + " point");
@@ -689,7 +691,7 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             bool aNOk = aNSAS.DegeneratedValues(aNP, aDegPreci, aNF, aNL, ref aNFP, ref aNLP);
             bool aPOk = aSAS.DegeneratedValues(aP, aDegPreci, ref aPF, ref aPL, ref aPFP, ref aPLP);
             theOracle.Same(aNOk, aPOk, aStep + ", DegeneratedValues");
-            if (aNOk)
+            if (Tape.IsPortOnly ? aPOk : aNOk) // the port's answer in a known item, as for the singularities
             {
                 theCounts.Singular++;
                 theOracle.Same(aNF, aPF, aStep + ", DegeneratedValues first");
@@ -727,7 +729,8 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             using N.Bnd_Box aNBox = aNGet();
             Box aPBox = aPGet();
             theOracle.Same(aNBox.IsVoid(), aPBox.IsVoid, $"{theCase}, box {aWhat} void");
-            if (!aNBox.IsVoid())
+            bool isNativeVoid = aNBox.IsVoid(); // native still asked as recorded
+            if (!(Tape.IsPortOnly ? aPBox.IsVoid : isNativeVoid)) // the port's answer in a known item, as above
             {
                 double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
                 aNBox.Get(ref x0, ref y0, ref z0, ref x1, ref y1, ref z1);
@@ -764,6 +767,20 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
     public void ShapeAnalysis_Surface_on_native_shapes_as_native_OCCT()
     {
         var anOracle = new Oracle(output, 42014);
+        // Known items (decision 5006): each runs its whole body in port-only mode, every comparison it makes of the port's
+        // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+        // where the recording's item ends; the items after it are compared as before
+        Tape.KnownItem("shape 9 face 1", new Tape.TapePoint(8586, 229187, 809121842, 3551, 3371), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 9 face 2", new Tape.TapePoint(8836, 231725, 2678147684, 3654, 3467), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 14 face 4", new Tape.TapePoint(18518, 424417, 2046292667, 7577, 7148), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 14 face 5", new Tape.TapePoint(18768, 426955, 74326878, 7680, 7244), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 20 face 1", new Tape.TapePoint(25092, 528300, 648538378, 10270, 9699), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 20 face 2", new Tape.TapePoint(25342, 530838, 26365075, 10373, 9795), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 38 face 4", new Tape.TapePoint(53274, 1060180, 3290592427, 21704, 20432), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 38 face 5", new Tape.TapePoint(53524, 1062718, 1815421486, 21807, 20528), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 44 face 1", new Tape.TapePoint(59298, 1150708, 3875641039, 24172, 22766), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 44 face 2", new Tape.TapePoint(59548, 1153246, 1657827501, 24275, 22862), KnownCauses.LooseBoxes);
+        Tape.KnownItem("shape 45 face 6", new Tape.TapePoint(62356, 1195057, 3849836489, 25425, 23940), KnownCauses.LooseBoxes);
         var aCounts = new Counts();
         for (int i = 0; i < 48; i++)
         {
@@ -776,11 +793,15 @@ public class ShapeAnalysisOracleTests(ITestOutputHelper output) : IDisposable
             Assert.Equal(aNMap.Extent(), aPMap.Count);
             for (int f = 1; f <= aPMap.Count; f++)
             {
-                Face aPF = ShapeCasts.Face(aPMap[f - 1]);
-                BrepTools.UVBounds(aPF, out double u1, out double u2, out double v1, out double v2);
-                using N.Geom_Surface aNS = N.BRep_Tool.Surface(N.TopoDS.Face(aNMap.FindKey(f)))!;
-                Surface aPS = Tool.Surface(aPF)!;
-                CompareSurface(anOracle, aNS, aPS, u1, u2, v1, v2, $"shape {i} ({aWhat}) face {f}", aCounts);
+                int aFace = f;
+                Tape.Item($"shape {i} face {aFace}", () =>
+                {
+                    Face aPF = ShapeCasts.Face(aPMap[aFace - 1]);
+                    BrepTools.UVBounds(aPF, out double u1, out double u2, out double v1, out double v2);
+                    using N.Geom_Surface aNS = N.BRep_Tool.Surface(N.TopoDS.Face(aNMap.FindKey(aFace)))!;
+                    Surface aPS = Tool.Surface(aPF)!;
+                    CompareSurface(anOracle, aNS, aPS, u1, u2, v1, v2, $"shape {i} ({aWhat}) face {aFace}", aCounts);
+                }, anOracle);
             }
 
             aN.Dispose();

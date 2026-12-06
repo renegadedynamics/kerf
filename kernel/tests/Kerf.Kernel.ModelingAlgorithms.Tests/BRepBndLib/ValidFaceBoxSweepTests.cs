@@ -1062,8 +1062,8 @@ public partial class ValidFaceBoxSweepTests(ITestOutputHelper output)
                 // Only where no finite enclosure is proved, and listed so with why (KnownWhole); and never in silence: the
                 // box a caller asks for says so (measurement.box-fallback, decision 12701)
                 j.Whole.Add(key);
-                Result<BoundingBox> said = face.CheckedBoundingBox(optimal);
-                if (!said.Diagnostics.Any(d => d.Code == MeasureOperations.BoxFallback))
+                ShapeBox said = face.CheckedBoundingBox(optimal);
+                if (said.IsKnown || said.Reason?.Code != MeasureOperations.BoxFallback)
                 {
                     j.Unexpected.Add($"{key}: the whole space, and CheckedBoundingBox doesn't say so");
                 }

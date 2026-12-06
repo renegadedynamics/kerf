@@ -30,7 +30,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeUpgrade_UnifySameDomainTests
 {
     private static string Metadata(string theKey) =>
-        typeof(ShapeUpgrade_UnifySameDomainTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(ShapeUpgrade_UnifySameDomainTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     // A shell of two coplanar rectangles [0, 5] x [0, 4] and [5, 10] x [0, 4] sharing the edge x = 5, built as a
     // caller would get it: the faces are planar faces of their own (two Geom_Plane objects).
@@ -311,6 +311,9 @@ public class ShapeUpgrade_UnifySameDomainTests
     [Fact]
     public void PeriodicSurface_IsACopy_TheCallersSurfaceIsUnchanged()
     {
+        // The engine's routines called as native OCCT's are, from no public operation: the test is their boundary, and
+        // watches for a fit kept past its tolerance, which native keeps without a word (decisions 11306, 5002)
+        using InexactFits.Scope fits = InexactFits.Watch();
         string aRoot = Metadata("OcctTestDataDir");
         string aFile = Path.Combine(aRoot, "brep", "bowl_noremove.brep");
         if (string.IsNullOrEmpty(aRoot) || !File.Exists(aFile))

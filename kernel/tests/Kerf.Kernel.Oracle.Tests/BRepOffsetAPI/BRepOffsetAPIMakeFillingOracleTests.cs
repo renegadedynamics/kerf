@@ -69,7 +69,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
     }
 
     private static string Metadata(string theKey)
-        => typeof(BRepOffsetAPIMakeFillingOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        => typeof(BRepOffsetAPIMakeFillingOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private string NewFile() => Path.Combine(myDirectory, $"s{myFileNumber++}.brep");
 

@@ -1570,6 +1570,7 @@ public static class Kerf.Modeling.ShapeExtensions
   public static Shape ShapeOf(Location location)
   public static Shape ShapeOf(Plane plane)
   public static Shape ShapeOf(Point3D point)
+  public static ShapeBox CheckedBounds<TSelf>(this TSelf self, bool optimal = true) where TSelf : IShape
   public static ShapeList<Edge> Edges<TSelf>(this TSelf self) where TSelf : IShape
   public static ShapeList<Face> Faces<TSelf>(this TSelf self) where TSelf : IShape
   public static ShapeList<Face> FacesIntersectedByAxis<TSelf>(this TSelf self, Axis axis, double tolerance = 0.0001) where TSelf : IShape

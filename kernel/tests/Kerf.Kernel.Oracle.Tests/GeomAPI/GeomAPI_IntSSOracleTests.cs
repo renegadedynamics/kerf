@@ -50,7 +50,7 @@ public class GeomAPI_IntSSOracleTests(ITestOutputHelper output) : IDisposable
 
     private static string Metadata(string theKey)
         => typeof(GeomAPI_IntSSOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                 .Single(a => a.Key == theKey).Value!;
+                                                 .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static readonly string[] Kinds =
         ["plane", "cylinder", "cone", "sphere", "torus", "revolution", "extrusion", "Bezier", "B-spline", "offset", "trimmed"];

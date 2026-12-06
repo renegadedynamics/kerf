@@ -162,6 +162,12 @@ Result<Scene> scene = model.ToScene();                                   // a Mo
 byte[] png = Png.Encode(picture.Value);
 ```
 
+- **The default mesh** (`Renderer.DefaultMeshOptions`, a `Result<MeshOptions>`) has a deflection of a thousandth of the
+  shape's size. Where the size isn't known (its box is only an enclosure, or no finite box is known to hold it: a damaged
+  face; decision 5052) it is a thousandth of the enclosure, or of the extent of its edges (each by its tight box; an
+  edge with no finite box, as an infinite line, left out and counted), with the warning `meshing.deflection-estimated`,
+  which the picture carries; where neither has a size, the picture fails with `meshing.deflection-unknown`: give
+  `meshOptions`.
 - **The renderer** is a software rasteriser over `ShapeMesh`, in managed code: no native or GPU dependency. It projects
   every node with the camera, fits the scene in the picture inside `Margin` (or uses `Scale`, pixels a unit, centred
   on the target), and rasterises triangles with a depth buffer (nearer wins, whatever the order), into a buffer

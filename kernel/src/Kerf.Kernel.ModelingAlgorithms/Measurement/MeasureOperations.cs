@@ -45,11 +45,18 @@ public static class MeasureOperations
 
     /// <summary>
     /// The code of a box held by a coarser enclosure: <c>measurement.box-fallback</c> (decision 12701), a warning
-    /// (the shapes' <c>CheckedBoundingBox</c>) where a face's surface couldn't be evaluated where the box's
+    /// (the reason of the shapes' <c>CheckedBoundingBox</c>) where a face's surface couldn't be evaluated where the box's
     /// search reads it (an offset whose normal isn't defined there), so the face is held by its loose box or the whole
-    /// space; its value <c>faces</c> counts them.
+    /// space; its value <c>faces</c> counts them, 0 where the box isn't finite though no face fell back (decision 5051).
     /// </summary>
     public static DiagnosticCode BoxFallback { get; } = BoxFallbacks.Code;
+
+    /// <summary>
+    /// The code of a box's size or enclosure asked where it isn't known: <c>measurement.box-unknown</c> (decision 5051), the
+    /// error <see cref="ShapeBox.Box"/> and <see cref="ShapeBox.Enclosure"/> throw with (<see cref="Diagnostic.FromException"/>),
+    /// saying why.
+    /// </summary>
+    public static DiagnosticCode BoxUnknown { get; } = ShapeBox.UnknownCode;
 
     /// <summary>
     /// The code of an area, volume or centre that couldn't be confirmed to the precision asked for:
@@ -198,16 +205,20 @@ public static class MeasureOperations
         }
 
         /// <summary>
-        /// <see cref="BoundingBox"/> as a result, with the warning <see cref="BoxFallback"/> where a face's surface couldn't
-        /// be evaluated where the box's search reads it, so the box holds that face by a coarser enclosure (decision 12701).
+        /// <see cref="BoundingBox"/> as far as it is known (decision 5051): <see cref="ShapeBoxKind.Known"/>, only an
+        /// <see cref="ShapeBoxKind.Enclosure"/> where a face was held by a coarser enclosure than asked (decision 12701) or the
+        /// tight box isn't finite and the loose one is, or <see cref="ShapeBoxKind.Unknown"/> where no finite box is known to
+        /// hold it, with the reason (<see cref="BoxFallback"/>). Its size where it isn't known throws (<see cref="BoxUnknown"/>):
+        /// an unknown box is never a figure.
         /// </summary>
+        /// <remarks>
+        /// Worked out once for a frozen shape at a placement and kept with its geometry, safely between threads; reading it
+        /// reports nothing to any scope open (the reason is in the value, for every reader). Equal to <see cref="BoundingBox"/>,
+        /// to the bit, where it is known.
+        /// </remarks>
         /// <exception cref="ArgumentException">The shape is null.</exception>
-        public Result<BoundingBox> CheckedBoundingBox(bool optimal = false, bool useTriangulation = false)
-        {
-            using BoxFallbacks.Scope fallbacks = BoxFallbacks.Watch();
-            BoundingBox box = shape.BoundingBox(optimal, useTriangulation);
-            return fallbacks.Recorded.Warning() is { } warning ? Result<BoundingBox>.Success(box, [warning]) : box;
-        }
+        public ShapeBox CheckedBoundingBox(bool optimal = false, bool useTriangulation = false) =>
+            ShapeBoxes.Of(NotNull(shape.AsShape()), optimal, useTriangulation);
 
         /// <summary>
         /// A box in the orientation that fits the shape (OCCT's <c>BRepBndLib::AddOBB</c>): from the shape's points

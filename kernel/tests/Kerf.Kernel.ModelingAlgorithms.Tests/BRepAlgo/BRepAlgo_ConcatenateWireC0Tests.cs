@@ -19,7 +19,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class BRepAlgo_ConcatenateWireC0Tests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(BRepAlgo_ConcatenateWireC0Tests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(BRepAlgo_ConcatenateWireC0Tests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static double Length(in Shape theShape)
     {

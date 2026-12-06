@@ -62,7 +62,7 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
 
     private static string Metadata(string theKey)
         => typeof(BRepMeshIncrementalMeshOracleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                                                         .Single(a => a.Key == theKey).Value!;
+                                                         .Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string DataOcc => Path.Combine(Metadata("OcctSourceDir"), "data", "occ");
 

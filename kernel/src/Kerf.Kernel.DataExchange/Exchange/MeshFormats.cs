@@ -545,7 +545,9 @@ public static class Gltf
     /// (decision 4701); meshes are written as they are.
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection; or a failure (<c>exchange.write-failed</c>).</returns>
+    /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 5054); or a
+    /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
@@ -644,13 +646,13 @@ public static class Gltf
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new GltfTreeWriter(new GltfWriterOptions { InputLengthUnit = options.Unit.Millimetres() / 1000.0, Generator = options.Producer });
-        if (ExchangeTree.OutOfRange([model], options.Unit.Millimetres() / 1000.0, "glTF") is { } outOfRange)
+        var warnings = new List<Diagnostic>();
+        if (ExchangeTree.OutOfRange([model], options.Unit.Millimetres() / 1000.0, "glTF", WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings) is { } outOfRange)
         {
-            return Result.Failure(outOfRange);
+            return Result.Failure(outOfRange, [.. warnings]);
         }
 
         Engine.Exchange.Documents.Tree tree;
-        var warnings = new List<Diagnostic>();
         try
         {
             tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);
@@ -706,7 +708,9 @@ public static class ThreeMf
     /// named by their nodes' names; the <c>Application</c> metadata is <see cref="ThreeMfWriteOptions.Producer"/>.
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection; or a failure (<c>exchange.write-failed</c>).</returns>
+    /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 5054); or a
+    /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
@@ -743,13 +747,13 @@ public static class ThreeMf
             OutputLengthUnit = options.FileUnit is { } file ? file.Millimetres() / 1000.0 : null,
             Producer = options.Producer,
         });
-        if (ExchangeTree.OutOfRange(items, options.Unit.Millimetres() / (options.FileUnit ?? options.Unit).Millimetres(), "3MF") is { } outOfRange)
+        var warnings = new List<Diagnostic>();
+        if (ExchangeTree.OutOfRange(items, options.Unit.Millimetres() / (options.FileUnit ?? options.Unit).Millimetres(), "3MF", WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings) is { } outOfRange)
         {
-            return Result.Failure(outOfRange);
+            return Result.Failure(outOfRange, [.. warnings]);
         }
 
         Engine.Exchange.Documents.Tree tree;
-        var warnings = new List<Diagnostic>();
         try
         {
             tree = ExchangeTree.ToTree(items, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);
@@ -803,7 +807,9 @@ public static class Obj
     /// <see cref="ObjWriteOptions.Tolerance"/> and <see cref="ObjWriteOptions.Angle"/>, as drawn (decision 4701).
     /// </summary>
     /// <returns>Success, with a warning (<c>meshing.deflection-exceeded</c>) for each part meshed further from its surfaces than
-    /// the deflection; or a failure (<c>exchange.write-failed</c>).</returns>
+    /// the deflection, <c>meshing.faces-not-meshed</c> for each part with faces left without triangles, and
+    /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 5054); or a
+    /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> or <paramref name="obj"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream obj, Stream? materials = null, string materialsName = "model.mtl",
@@ -817,13 +823,13 @@ public static class Obj
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var writer = new ObjTreeWriter(new ObjWriterOptions { Scale = options.Scale, ZUpToYUp = options.YUp, WriteNormals = options.Normals, Producer = options.Producer });
-        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ") is { } outOfRange)
+        var warnings = new List<Diagnostic>();
+        if (ExchangeTree.OutOfRange([model], options.Scale, "OBJ", WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings) is { } outOfRange)
         {
-            return Result.Failure(outOfRange);
+            return Result.Failure(outOfRange, [.. warnings]);
         }
 
         Engine.Exchange.Documents.Tree tree;
-        var warnings = new List<Diagnostic>();
         try
         {
             tree = ExchangeTree.ToTree(model, WriteTolerances.Mesh(options.Tolerance, options.Angle), warnings);

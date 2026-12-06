@@ -25,7 +25,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 public class ShapeFix_FixSmallSolidTests(ITestOutputHelper output)
 {
     private static string Metadata(string theKey) =>
-        typeof(ShapeFix_FixSmallSolidTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(ShapeFix_FixSmallSolidTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     private static string? DataFile(string theName)
     {

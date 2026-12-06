@@ -34,7 +34,7 @@ namespace Kerf.Kernel.DataExchange.Tests;
 public class RWStlNativeTests(ITestOutputHelper output)
 {
     internal static string Metadata(string theKey) =>
-        typeof(RWStlNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value!;
+        typeof(RWStlNativeTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
     internal static string OcctSourceDir => Metadata("OcctSourceDir");
 
@@ -450,6 +450,32 @@ public class RWStlNativeTests(ITestOutputHelper output)
         }
     }
 
+    // Decisions 4802 and 4805 (STL read whole or refused, 24 November 2026; known differences recorded on Windows, 5 December,
+    // decision 5004), where native read in part: numbers.stl, whose vertex lines have letters after their numbers, is refused
+    // before anything is read (native read its first facet, and its shape failed StdFail_NotDone); OMF6391_box.stl cut at
+    // 1,500 bytes, inside its sixth facet, gives the five whole facets (native kept the sixth, cut short); and
+    // bug30109_a102.stl, its header counting 3 or 1,000 fewer triangles than it holds, is read as counted, a success, where
+    // native read the bytes after as a second domain and failed on its garbage header
+    private static bool ReadWholeOrRefused(string theHead, string thePort, string theNative)
+    {
+        string[] aPort = thePort.Split(' '), aNative = theNative.Split(' ');
+        return theHead switch
+        {
+            "R numbers.stl" => aPort[0] == "FILE" && aPort[^1] == "NULL" || thePort == "READER 0 0 0 0"
+                               || thePort == "SHAPE FAIL" && theNative == "THROW class StdFail_NotDone",
+            "D trunc OMF6391_box.stl 1500" => aPort[0] == aNative[0] && aPort[0] switch
+            {
+                "FILE" or "READER" => aPort.Length == 5 && aNative.Length == 5 && aPort[1] == aNative[1]
+                                      && int.Parse(aPort[3], CultureInfo.InvariantCulture) == int.Parse(aNative[3], CultureInfo.InvariantCulture) - 1,
+                "SHAPE" => true,
+                _ => false,
+            },
+            "D lie bug30109_a102.stl -3" or "D lie bug30109_a102.stl -1000" =>
+                aPort[0] == "READER" && aPort[1] == "1" && aNative[1] == "0" && aPort[2..].SequenceEqual(aNative[2..]),
+            _ => false,
+        };
+    }
+
     [Fact]
     public void The_port_writes_and_reads_STL_as_native_OCCT()
     {
@@ -457,7 +483,8 @@ public class RWStlNativeTests(ITestOutputHelper output)
         string aScratch = Directory.CreateTempSubdirectory("p8h1-stl").FullName;
         try
         {
-            int aDerived = 0, aCompared = 0, anAbsent = 0, anAttributed = 0, anIntendedStream = 0, anIntendedDomains = 0, anIntendedMeshes = 0;
+            int aDerived = 0, aCompared = 0, anAbsent = 0, anAttributed = 0, anIntendedStream = 0, anIntendedDomains = 0, anIntendedMeshes = 0,
+                anIntendedWhole = 0;
             var aDifferent = new List<string>();
             foreach ((string aHead, List<string> aNative) in aBlocks)
             {
@@ -502,6 +529,11 @@ public class RWStlNativeTests(ITestOutputHelper output)
                         anIntendedStream++;
                         continue;
                     }
+                    if (ReadWholeOrRefused(aHead, aPort[i], aNative[i]))
+                    {
+                        anIntendedWhole++;
+                        continue;
+                    }
                     // decision 1820: both refuse a file of NaN and infinite numbers, the port as soon as a direction has none
                     if (aNative[i] == "THROW class StdFail_NotDone" && aPort[i] == "THROW class Standard_ConstructionError")
                     {
@@ -513,7 +545,7 @@ public class RWStlNativeTests(ITestOutputHelper output)
             }
             output.WriteLine($"{aCompared} blocks compared, {anAbsent} absent (no dataset), {anAttributed} attributed lines; "
                              + $"intended differences: {anIntendedStream} lines read from streams, {anIntendedDomains} blocks with more domains, "
-                             + $"{anIntendedMeshes} meshes with spheres or tori");
+                             + $"{anIntendedMeshes} meshes with spheres or tori, {anIntendedWhole} lines of STL read whole or refused");
             foreach (string aLine in aDifferent)
             {
                 output.WriteLine(aLine);
@@ -523,11 +555,13 @@ public class RWStlNativeTests(ITestOutputHelper output)
             if (Directory.Exists(OcctTestDataDir))
             {
                 Assert.Equal(0, anAbsent);
-                // the second of decision 1170's two lines is in ws OMF6391_box.stl, a block with more domains now
-                Assert.Equal(2, anAttributed);
+                // the second of decision 1170's two lines is in ws OMF6391_box.stl, a block with more domains now; decision
+                // 1820's other line, numbers.stl's shape, is refused before its numbers are read now (decision 4802)
+                Assert.Equal(1, anAttributed);
                 Assert.Equal(8, anIntendedStream);
                 Assert.Equal(5, anIntendedDomains);
                 Assert.Equal(6, anIntendedMeshes);
+                Assert.Equal(12, anIntendedWhole);
             }
         }
         finally

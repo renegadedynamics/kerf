@@ -144,6 +144,9 @@ public class GeomConvertOracleTests(ITestOutputHelper output)
     [Fact]
     public void Curves_to_BSpline_curves()
     {
+        // The engine's routines called as native OCCT's are, from no public operation: the test is their boundary, and
+        // watches for a fit kept past its tolerance, which native keeps without a word (decisions 11306, 5002)
+        using InexactFits.Scope fits = InexactFits.Watch();
         var anOracle = new Oracle(output);
         int aNbThrows = 0;
         foreach (int i in Tape.Budget(1500))
