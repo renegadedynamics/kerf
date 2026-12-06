@@ -360,8 +360,11 @@ internal sealed class BrepReadBudget
                 return;
             }
 
+            // A departure past what a double holds (columns of wildly different lengths) is said without a figure
+            bool measured = double.IsFinite(departure);
+            string by = measured ? departure.ToString("G3", CultureInfo.InvariantCulture) : "more than can be measured";
             throw new BrepDataRefusedException(string.Create(CultureInfo.InvariantCulture,
-                $"The BREP data's placement {index} isn't rigid: divided by its scale, its matrix departs from a turn by {departure:G3} (a shear, or a scale that differs along its axes), more than the {RigidTolerance:G} Kerf allows. Kerf, as OCCT, could only square it up, which would turn or size the shapes it places as the data doesn't say, so the data is refused. A placement written to fewer than ten significant digits can depart this far too; OCCT writes fifteen."), index, departure);
+                $"The BREP data's placement {index} isn't rigid: divided by its scale, its matrix departs from a turn by {by} (a shear, or a scale that differs along its axes), more than the {RigidTolerance:G} Kerf allows. Kerf, as OCCT, could only square it up, which would turn or size the shapes it places as the data doesn't say, so the data is refused. A placement written to fewer than ten significant digits can depart this far too; OCCT writes fifteen."), index, measured ? departure : null);
         }
     }
 

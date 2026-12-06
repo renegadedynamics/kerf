@@ -130,7 +130,7 @@ public static class Brep
         {
             cancellationToken.ThrowIfCancellationRequested();
             Diagnostic refused = Diagnostic.Error(ExchangeTree.Malformed, e.Message).WithValue("placement", e.Placement);
-            return Result<Shape>.Failure(e.Departure is { } departure ? refused.WithValue("departure", departure) : refused);
+            return Result<Shape>.Failure(e.Departure is { } departure && double.IsFinite(departure) ? refused.WithValue("departure", departure) : refused);
         }
         catch (Exception e) when (e is not OperationCanceledException && ExchangeTree.IsBadData(e))
         {

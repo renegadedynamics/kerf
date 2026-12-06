@@ -230,6 +230,8 @@ public class BrepReadLimitsTests
         { "uneven 2, 1, 1", [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },
         { "shear 1e-6", [1, 0, 0, 0, 1e-6, 1, 0, 0, 0, 0, 1, 0] },
         { "a turn to 6 digits", [0.866025, -0.5, 0, 0, 0.5, 0.866025, 0, 0, 0, 0, 1, 0] },
+        // fuzzing found it: a departure past what a double holds threw out of the Result as the value was given
+        { "columns 1e300 and 1e-300 long", [1e300, 0, 0, 0, 0, 1e-300, 0, 0, 0, 0, 1, 0] },
     };
 
     [Theory]
