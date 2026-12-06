@@ -111,6 +111,56 @@ public class CheckedBoundsTests
         }
     }
 
+    // Review 1: the edges' extent is their tight boxes', as Swarf's rule took it. The patch's second edge is rational: its
+    // loose box, its control polygon's, is 306,158 across, its curve's 2,558, so the default was 306 and the patch had 8
+    // triangles where at 0.01 its mesh spans 6.6
+    [Fact]
+    public void The_edges_extent_is_their_tight_boxes()
+    {
+        Shape patch = PastAZeroWeight();
+        using var warnings = Warnings.Capture();
+        MeshTolerances tolerances = MeshTolerances.For(patch);
+        Assert.InRange(tolerances.Linear, 2.5, 2.6);
+        Assert.Equal(Estimated, Assert.Single(warnings.Diagnostics).Code.Value);
+        ShapeMesh mesh = patch.Triangulate();
+        Assert.Equal(tolerances.Linear, mesh.Tolerances.Linear);
+        Assert.True(mesh.TriangleCount > 8, $"{mesh.TriangleCount} triangles");
+    }
+
+    // Review 1: an edge with no finite box (an infinite line beside a part) is left out of the estimate, and said; only
+    // where no edge has one does the estimate fail
+    [Fact]
+    public void An_edge_with_no_finite_box_is_left_out_of_the_estimate_and_said()
+    {
+        Shape line = ShapeFactory.FromCurve(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0))).Value;
+        Shape cube = new Box(10, 20, 30);
+        Shape cubeAndLine = Compound.Make([cube, line]);
+        Assert.Equal(ShapeBoxKind.Unknown, cubeAndLine.CheckedBounds().Kind);
+        using (var warnings = Warnings.Capture())
+        {
+            MeshTolerances tolerances = MeshTolerances.For(cubeAndLine);
+            Assert.Equal(cube.Bounds().Diagonal * 0.1 / 100, tolerances.Linear, 6);
+            Diagnostic said = Assert.Single(warnings.Diagnostics);
+            Assert.Equal(Estimated, said.Code.Value);
+            Assert.True(said.TryGetValue("unbounded-edges", out double left) && left == 1);
+            Assert.Contains("1 of its 13 edges has no finite box", said.Message, StringComparison.Ordinal);
+            Assert.Equal(12, cubeAndLine.Triangulate().TriangleCount);
+        }
+
+        Shape bowlAndLine = Compound.Make([DamagedBowl(), line]);
+        using (var warnings = Warnings.Capture())
+        {
+            double bowlAlone = MeshTolerances.For(DamagedBowl()).Linear;
+            Assert.Equal(bowlAlone, MeshTolerances.For(bowlAndLine).Linear);
+            Assert.True(bowlAndLine.Triangulate().TriangleCount > 50);
+        }
+
+        // Nothing but the line: nothing to estimate from
+        var e = Assert.Throws<ModelingException>(() => MeshTolerances.For(Compound.Make([line])));
+        Assert.Equal("meshing.deflection-unknown", e.Error.Code.Value);
+        Assert.Contains("no edge of it has a finite box", e.Error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void No_default_tolerance_for_a_whole_plane_is_a_failure_saying_why()
     {
@@ -120,19 +170,26 @@ public class CheckedBoundsTests
     }
 
     // Decision 5054: 3MF and glTF judged a part by its box, and refused the bowl as reaching infinity; STL judged it by its
-    // mesh and wrote it. Now all three judge an unknown box's part by its mesh
+    // mesh and wrote it. Now all three judge an unknown box's part by its mesh, and all three say its damaged face has no
+    // triangles (review 1: 3MF and glTF wrote it without a word); the two that read its box say why it isn't known
     [Fact]
-    public void A_part_whose_box_isnt_known_is_written_when_its_mesh_fits()
+    public void A_part_whose_box_isnt_known_is_written_when_its_mesh_fits_and_says_its_missing_face()
     {
         Shape bowl = DamagedBowl();
         using var stl = new MemoryStream();
         using var threeMf = new MemoryStream();
         using var gltf = new MemoryStream();
-        Assert.True(Exporters3D.ExportStl(bowl, stl).IsSuccess);
-        Result written = Exporters3D.Export3mf(bowl, threeMf);
+        Result written = Exporters3D.ExportStl(bowl, stl);
         Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
-        written = Exporters3D.ExportGltf(bowl, gltf);
-        Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
+        Assert.Contains(written.Diagnostics, d => d.Code.Value == "meshing.faces-not-meshed");
+        foreach (Func<Stream, Result> export in new Func<Stream, Result>[] { s => Exporters3D.Export3mf(bowl, s), s => Exporters3D.ExportGltf(bowl, s) })
+        {
+            using var stream = new MemoryStream();
+            written = export(stream);
+            Assert.True(written.IsSuccess, string.Join("; ", written.Diagnostics));
+            Assert.Contains(written.Diagnostics, d => d.Code.Value == "meshing.faces-not-meshed" && !d.IsError);
+            Assert.Contains(written.Diagnostics, d => d.Code.Value == Fallback && !d.IsError);
+        }
     }
 
     [Fact]

@@ -157,6 +157,32 @@ public class ShapeBoxTests
         Assert.Equal(there, moved.CheckedBoundingBox(optimal: true));
     }
 
+    // Review 1: a caller that makes a new placement each time it moves a shared shape (a view rebuilding a node) mustn't fill
+    // the shape's four places for good. The least recently read gives way: the placement read all along stays kept, and
+    // each new one is kept while it is new
+    [Fact]
+    public void New_placements_push_out_the_least_recently_read_not_the_one_in_use()
+    {
+        Face face = Sphere();
+        Assert.True(face.TShape()!.IsFrozen);
+        var steady = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, 7))));
+        Assert.Equal(steady.BoundingBox(optimal: true), steady.CheckedBoundingBox(optimal: true).Box);
+        var moves = new List<Shape>();
+        for (int k = 0; k < 12; k++)
+        {
+            // A new Placement each time, as a caller rebuilding a node makes
+            var moved = face.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(10 * k, 0, 0))));
+            moves.Add(moved);
+            Assert.Equal(moved.BoundingBox(optimal: true), moved.CheckedBoundingBox(optimal: true).Box);
+            Assert.True(ShapeBoxes.IsKept(moved, optimal: true, useTriangulation: false), $"move {k}");
+            Assert.True(ShapeBoxes.IsKept(steady, optimal: true, useTriangulation: false), $"steady after move {k}");
+            Assert.Equal(steady.BoundingBox(optimal: true), steady.CheckedBoundingBox(optimal: true).Box);
+        }
+
+        Assert.False(ShapeBoxes.IsKept(moves[0], optimal: true, useTriangulation: false));
+        Assert.Equal(moves[0].BoundingBox(optimal: true), moves[0].CheckedBoundingBox(optimal: true).Box);
+    }
+
     // Many threads asking the box of a shape no one has asked yet all get the box worked out alone
     [Fact]
     public void Threads_asking_at_once_get_the_same_box()
@@ -201,6 +227,9 @@ public class ShapeBoxTests
         Assert.Contains("a box larger than the shape", warning.Message, StringComparison.Ordinal);
         Assert.Contains(box.Reason!.Message, warning.Message, StringComparison.Ordinal);
         Assert.True(warning.TryGetValue("deflection", out double said) && said == deflection.Value);
+        // The box's reason's count of faces fallen back, carried (review 1)
+        Assert.True(box.Reason.TryGetValue("faces", out double fellBack) && fellBack > 0);
+        Assert.True(warning.TryGetValue("faces", out double carried) && carried == fellBack);
         Vector3D size = box.Enclosure.Size;
         Assert.Equal(Math.Sqrt(size.X * size.X + size.Y * size.Y + size.Z * size.Z) * 1e-3, deflection.Value);
     }
@@ -215,10 +244,13 @@ public class ShapeBoxTests
         Diagnostic warning = Assert.Single(options.Diagnostics);
         Assert.Equal(Mesher.DeflectionEstimated, warning.Code);
         Assert.Contains("extent of the shape's edges", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("finer or coarser", warning.Message, StringComparison.Ordinal);
+        Assert.False(warning.TryGetValue("unbounded-edges", out _));
+        // Each edge by its tight box, as Swarf's rule took it (review 1)
         BoundingBox edges = BoundingBox.Empty;
         foreach (Shape edge in face.Explore<Edge>())
         {
-            edges = edges.Union(edge.BoundingBox());
+            edges = edges.Union(edge.BoundingBox(optimal: true));
         }
 
         Vector3D size = edges.Size;
