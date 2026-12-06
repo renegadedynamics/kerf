@@ -181,7 +181,8 @@ internal static class ExchangeTree
 
     /// <summary>
     /// The warning (<see cref="PartNotWritten"/>) for a part a mesh writer writes nothing of, as it has no faces, though it
-    /// has edges or vertices; null for a part with faces, or with nothing (decision 5202). A mesh file holds triangles only.
+    /// has edges or vertices; null for a part with faces, or with nothing (decision 5202). Kerf's mesh writers write faces'
+    /// triangles only, though glTF and OBJ can hold lines.
     /// </summary>
     internal static Diagnostic? NothingWritten(in Shape shape, string? name)
     {
@@ -192,7 +193,7 @@ internal static class ExchangeTree
         }
 
         return Diagnostic.Warning(PartNotWritten,
-            $"{name ?? "A part"} has no faces, so nothing of it is written: a mesh file holds only faces' triangles, not edges or points.");
+            $"{name ?? "A part"} has no faces, so nothing of it is written: Kerf's mesh writers write only faces' triangles, not edges or points.");
     }
 
     /// <summary>The exceptions a reader throws on bad data (rather than misuse).</summary>
@@ -290,12 +291,12 @@ internal static class ExchangeTree
             Placement own = shape.Placement;
             bool rigid = !own.IsIdentity && Math.Abs(own.Transformation.ScaleFactor) == 1.0;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
-                                                  out int status, out ImmutableArray<(int Index, Shape Face)> unmeshed);
+                                                  out int status, out ImmutableArray<UnmeshedFace> unmeshed);
             part = rigid ? meshed.Located(own) : meshed;
             if (rigid)
             {
                 exceeded = [.. exceeded.Select(f => f with { Face = f.Face.Moved(own) })];
-                unmeshed = [.. unmeshed.Select(f => (f.Index, f.Face.Moved(own)))];
+                unmeshed = [.. unmeshed.Select(f => f with { Face = f.Face.Moved(own) })];
             }
 
             if (parameters.Budget is { RefusedFaces: > 0 and int refused })
@@ -307,12 +308,12 @@ internal static class ExchangeTree
 
             if ((status & (int)Engine.Meshing.Model.StatusModel.Failure) != 0)
             {
-                // No face of the part meshed: it would be written as nothing, so the writer fails, as the mesher and STL do
-                // (decision 5201). A face left without a triangle of any area, a step of the mesher said so or not, leaves
-                // the part written with a hole: said, naming the faces, as the mesher says it, so a 3MF, glTF or OBJ of a
+                // No face of the part holds a triangle of any area: it would be written as nothing, so the writer fails, as
+                // the mesher and STL do (decision 5201). A face not meshed, a step of the mesher said so or not, leaves the
+                // part written with a hole: said, naming the faces, as the mesher says it, so a 3MF, glTF or OBJ of a
                 // damaged part isn't written in silence where its STL is warned of
                 int faces = MeshExtraction.Faces(shape).Count;
-                if (!unmeshed.IsEmpty && unmeshed.Length >= faces)
+                if (!unmeshed.IsEmpty && unmeshed.Count(f => f.Empty) >= faces)
                 {
                     throw new PartNotMeshedException(Diagnostic.Error(Mesher.MeshFailed,
                         $"No face of {node.Name ?? "a part"} could be meshed: it has no triangle of any area, so it isn't written.")

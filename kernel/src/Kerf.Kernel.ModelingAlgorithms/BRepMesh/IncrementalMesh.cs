@@ -66,9 +66,9 @@ internal class IncrementalMesh : DiscretRoot
     // face not measured), for a reader that may only trust a proven mesh
     private int _unproven;
     private Shape _target;
-    // Kerf (decision 5201): the faces left without a triangle of any area, by their places in MeshExtraction.Faces of the
-    // shape meshed, whether or not a step of the mesher marked them failed
-    private List<int>? _unmeshed;
+    // Kerf (decision 5201): the faces not meshed, a step of the mesher said so or not, by their places in
+    // MeshExtraction.Faces of the shape meshed, each with whether it holds no triangle of any area
+    private List<(int Index, bool Empty)>? _unmeshed;
 
     /// <summary>An algorithm without a shape.</summary>
     public IncrementalMesh()
@@ -187,7 +187,7 @@ internal class IncrementalMesh : DiscretRoot
     /// </summary>
     internal static T? ReadMeshed<T>(in Shape shape, in ToolParameters parameters, Func<Shape, T> read, ProgressRange range,
                                      out int status, out ImmutableArray<ExceededFace> exceeded, out int unproven,
-                                     out ImmutableArray<(int Index, Shape Face)> unmeshed)
+                                     out ImmutableArray<UnmeshedFace> unmeshed)
     {
         KernelArgumentNullException.ThrowIfNull(read);
         IncrementalMesh algo = new();
@@ -219,7 +219,7 @@ internal class IncrementalMesh : DiscretRoot
     /// <param name="unmeshed">Those faces, each by its place in <see cref="MeshExtraction.Faces"/> of
     /// <paramref name="shape"/>, and as <paramref name="shape"/>'s.</param>
     internal static Shape Meshed(in Shape shape, in ToolParameters parameters, out History history, out ImmutableArray<ExceededFace> exceeded,
-                                 out int status, out ImmutableArray<(int Index, Shape Face)> unmeshed)
+                                 out int status, out ImmutableArray<UnmeshedFace> unmeshed)
     {
         IncrementalMesh algo = new();
         algo._parameters = parameters;
@@ -238,9 +238,9 @@ internal class IncrementalMesh : DiscretRoot
     // GetStatusFlags stays OCCT's, as the port's comparisons with native OCCT read it
     private int ReaderStatus => _unmeshed is null ? _status : _status | (int)StatusModel.Failure;
 
-    // The faces left without a triangle of any area, from the shape meshed to the input's, by their places in
-    // MeshExtraction.Faces (the same in both, as the target is the input or a copy of it with the same structure)
-    private ImmutableArray<(int Index, Shape Face)> UnmeshedFaces(in Shape input, in Shape target)
+    // The faces not meshed, from the shape meshed to the input's, by their places in MeshExtraction.Faces (the same in
+    // both, as the target is the input or a copy of it with the same structure)
+    private ImmutableArray<UnmeshedFace> UnmeshedFaces(in Shape input, in Shape target)
     {
         if (_unmeshed is null)
         {
@@ -248,7 +248,7 @@ internal class IncrementalMesh : DiscretRoot
         }
 
         List<Shape> inputFaces = ReferenceEquals(input.TShape(), target.TShape()) ? MeshExtraction.Faces(target) : MeshExtraction.Faces(input);
-        return [.. _unmeshed.Where(i => i < inputFaces.Count).Select(i => (i, inputFaces[i]))];
+        return [.. _unmeshed.Where(f => f.Index < inputFaces.Count).Select(f => new UnmeshedFace(f.Index, inputFaces[f.Index], f.Empty))];
     }
 
     // Kerf (decision 5201): the faces of the shape meshed, as MeshExtraction.Faces lists them, that aren't meshed: a face a
@@ -256,7 +256,8 @@ internal class IncrementalMesh : DiscretRoot
     // or an error the mesher swallows, as OCCT's does), and one whose triangles all have no area though the face is wider
     // than its deflection (shading_170's tori, area 891, meshed to strips whose corners meet in pairs). A face of no area
     // (an extrusion of a line along itself, a sliver thinner than the deflection) meshed to no area is meshed as it is.
-    // A face without a surface isn't meshed: it holds the triangles it was given, and is one only if it holds none
+    // A face without a surface isn't meshed: it holds the triangles it was given, and is one only if it holds none. Each is
+    // kept with whether it holds no triangle of any area, as a face a step failed may keep triangles that have
     private void FindUnmeshed(ModelModel? model, in Shape target)
     {
         _unmeshed = null;
@@ -276,27 +277,38 @@ internal class IncrementalMesh : DiscretRoot
             Face face = ShapeCasts.Face(faces[i]);
             FaceModel? dFace = models?.GetValueOrDefault(face.TShape()!);
             Triangulation? triangulation = Tool.Triangulation(face, out _);
+            bool empty = !HasArea(triangulation);
             bool unmeshed = dFace?.IsSet(StatusModel.Failure) == true
                 || triangulation is null || triangulation.TriangleCount == 0
-                || (dFace is not null && !HasArea(triangulation) && WiderThanItsDeflection(face, triangulation, AskedOf(dFace)));
+                || (dFace is { } measured && empty && WiderThanItsDeflection(face, triangulation, () => AskedOf(measured)));
             if (unmeshed)
             {
-                (_unmeshed ??= []).Add(i);
+                (_unmeshed ??= []).Add((i, empty));
             }
         }
     }
 
-    // The deflection asked of a face: the parameters' where absolute; in relative mode, the face's own as its mesh was
-    // measured against it, as a guard that couldn't keep to it replaces the face's deflection with its measure (45 for one
-    // of shading_170's tori)
-    private double AskedOf(FaceModel dFace) =>
-        !_parameters.Relative ? _parameters.Deflection : dFace.Measured.Limit > 0 ? dFace.Measured.Limit : dFace.GetDeflection();
+    // The deflection asked of a face: the parameters' where absolute; in relative mode, the parameters' share of the face's
+    // size, as the mesher works it out before raising it to the face's edges' and wires' (Deflection.ComputeDeflection).
+    // The face's own deflection, raised, is no measure of what was asked: shading_170's edges' tolerances of 587 and
+    // 1,021 make its tori's about 2,000 on a part about 80 across, so no face of it could be wider
+    private double AskedOf(FaceModel dFace) => _parameters.Relative
+        ? Deflection.ComputeAbsoluteDeflection(dFace.GetFace(), _parameters.DeflectionInterior, -1.0)
+        : _parameters.DeflectionInterior;
 
-    // Whether a face whose triangles have no area is wider than its deflection, so its mesh misses it: its area is more
-    // than the deflection times its mesh's extent (a face no wider than the deflection along its length is within it of a
-    // mesh of no area). Read only for such a face, rare, so the area's integration costs nothing elsewhere; a face whose
-    // area can't be had counts as wider, as nothing says its mesh is near it
+    /// <summary>
+    /// Whether a face whose triangles have no area is wider than its deflection, so its mesh misses it: its area is more
+    /// than the deflection times its length, the smaller of its mesh's extent and its own box's diagonal, so a stray node
+    /// far from the face doesn't lengthen it (decision 5201). It compares the face's mean width with the deflection, not
+    /// its greatest: a face mostly thinner than the deflection with a wide part (an L of a long thin arm and a small
+    /// square) passes, as no greatest width is had without sampling the face. Read only for such a face, rare, so the
+    /// area's integration costs nothing elsewhere; a face whose area or box can't be had counts as wider, as nothing says
+    /// its mesh is near it.
+    /// </summary>
     internal static bool WiderThanItsDeflection(in Face face, Triangulation triangulation, double deflection)
+        => WiderThanItsDeflection(face, triangulation, () => deflection);
+
+    private static bool WiderThanItsDeflection(in Face face, Triangulation triangulation, Func<double> deflection)
     {
         BoundingBox nodes = BoundingBox.Empty;
         for (int i = 1; i <= triangulation.NodeCount; ++i)
@@ -304,12 +316,21 @@ internal class IncrementalMesh : DiscretRoot
             nodes = nodes.Union(BoundingBox.Of(triangulation.Node(i)));
         }
 
-        Vector3D size = nodes.IsEmpty ? new Vector3D(0, 0, 0) : nodes.Size;
-        double extent = size.Magnitude;
+        double extent = nodes.IsEmpty ? 0.0 : nodes.Size.Magnitude;
         try
         {
+            // The face's box without its mesh, enlarged by its tolerance only (an edge's, on a plane): the box the mesher
+            // sizes a face by
+            Engine.Geometry.Bounds.Box box = new();
+            Engine.Measurement.Bounds.Add(face, ref box, false);
+            if (!box.IsVoid)
+            {
+                box.Get(out double x1, out double y1, out double z1, out double x2, out double y2, out double z2);
+                extent = Math.Min(extent, new Vector3D(x2 - x1, y2 - y1, z2 - z1).Magnitude);
+            }
+
             double area = Math.Abs(Engine.Measurement.MassPropertiesBuilder.SurfaceProperties(face).Mass());
-            return !(area <= deflection * extent);
+            return !(area <= deflection() * extent);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
