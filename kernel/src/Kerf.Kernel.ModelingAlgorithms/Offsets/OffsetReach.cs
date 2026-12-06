@@ -186,6 +186,11 @@ internal static class OffsetReach
                 openingBoxes.Add(box.Enlarged(asked + tolerance));
             }
         }
+        // A thickening is the solid bounded by the faces, their offsets and strips joining their edges, not every point the faces'
+        // normals sweep (the owner's ruling, decision 6804): towards a cone's axis the normals from near its apex cross the axis
+        // short of the thickness, and past it a part of a turn (half a cone) rightly holds nothing, so there they are tried
+        // only up to the axis
+        var apexes = kind == Kind.Thickening ? OffsetLimits.Apexes(input).ToList() : [];
         int judged = 0;
         foreach (Face face in input.AllFaces())
         {
@@ -194,7 +199,8 @@ internal static class OffsetReach
             {
                 continue;
             }
-            switch (TryFace(face, judge, openingBoxes, out double depth, out Fault fault))
+            Axis3D? axis = apexes.FirstOrDefault(a => a.Face.IsSame(face)) is { Face.IsNull: false } apex ? apex.Cone.Axis : null;
+            switch (TryFace(face, judge, openingBoxes, axis, out double depth, out Fault fault))
             {
                 case Verdict.Wrong:
                     missed.Add(new Finding(face, depth, fault));
@@ -358,7 +364,8 @@ internal static class OffsetReach
 
     // Whether the result is right at the points of a face, or wrong, with the depth along a segment from it at which that was
     // found; unjudged where no point could be tried
-    private static Verdict TryFace(Face face, Judge judge, List<BoundingBox> openingBoxes, out double depth, out Fault fault)
+    // An axis given is that of the cone the face is, coming to its apex: a segment that meets it stops short of it
+    private static Verdict TryFace(Face face, Judge judge, List<BoundingBox> openingBoxes, Axis3D? axis, out double depth, out Fault fault)
     {
         depth = 0;
         fault = Fault.Crossed;
@@ -400,7 +407,16 @@ internal static class OffsetReach
                         continue;
                     }
                 }
-                switch (judge.Try(new Line3D(point, direction), judge.Start, judge.Length, face, out depth, out fault))
+                double length = judge.Length;
+                if (axis is { } towards && ToAxis(point, direction, towards, faceTolerance) is { } across && across - judge.Margin < length)
+                {
+                    length = across - judge.Margin;
+                    if (length <= 2 * judge.Start)
+                    {
+                        continue;
+                    }
+                }
+                switch (judge.Try(new Line3D(point, direction), judge.Start, length, face, out depth, out fault))
                 {
                     case Verdict.Wrong:
                         return Verdict.Wrong;
@@ -411,6 +427,20 @@ internal static class OffsetReach
             }
         }
         return verdict;
+    }
+
+    // How far along the line from the point the way given it meets the axis, or null where it doesn't, or meets it behind
+    private static double? ToAxis(Point3D point, Direction3D way, Axis3D axis, double tolerance)
+    {
+        Vector3D d = new(way), a = new(axis.Direction), w = new(point, axis.Location);
+        double cos = d.Dot(a), sin2 = 1 - cos * cos;
+        if (sin2 <= 1e-12)
+        {
+            return null;
+        }
+        double along = (w.Dot(d) - cos * w.Dot(a)) / sin2;
+        Point3D near = point.Translated(d * along);
+        return along > 0 && new Line3D(axis).DistanceTo(near) <= 10 * tolerance ? along : null;
     }
 
     private static bool NearAny(List<BoundingBox> boxes, in BoundingBox box)
@@ -460,6 +490,8 @@ internal static class OffsetReach
         public double Start => _start;
 
         public double Length => _length;
+
+        public double Margin => _margin;
 
         private Crossings InputFaces => _inputFaces ??= new Crossings(_input, _tolerance);
 
