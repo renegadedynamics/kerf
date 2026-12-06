@@ -22,5 +22,12 @@
 - **A BREP placement that isn't rigid is refused, not squared up** (decision 5105): a shear or a scale that differs along
   its axes, which OCCT and Kerf made orthogonal without a word (a shear turned a box 45°), is `exchange.malformed` with
   the placement's number in the table (`placement`) and how far it departs from a turn (`departure`), at the root or
-  anywhere below it, used or not. Rigid placements, mirrors and uniform scales, to the ten or more digits every writer
-  of BREP uses, read as before. **Breaking:** such data, which was read squared up, is refused.
+  anywhere below it, used or not. Rigid placements, mirrors and uniform scales read as before, and a turn written to ten
+  or more significant digits (OCCT writes fifteen) reads alike at the root and below it, squared up to the turn, where
+  below the root one written to fewer than about fourteen was refused as "a scale". **Breaking:** such data, which was
+  read squared up, is refused.
+- **A BREP placement item to a power past 1,000 either way is refused** (decision 5106): `exchange.malformed`, with the
+  placement's number (`placement`) and the power (`power`), as the table is read. No writer writes one (OCCT writes
+  each datum with its item's power, and none of its data holds a power past 1), and each item composed in the read's
+  walks works out its turn to its power, so 22 KB whose items held the power 2^30 + 1 walked for 35 to 48 s within
+  `MaxWalkSteps`. **Breaking:** such data, which was read, is refused.
