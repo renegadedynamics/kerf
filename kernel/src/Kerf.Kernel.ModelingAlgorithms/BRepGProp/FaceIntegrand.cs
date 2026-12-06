@@ -650,6 +650,10 @@ internal sealed class FaceIntegrand
     // computed once a face, forgotten when another is loaded
     private double[]? _vCrossings;
 
+    /// <summary>Whether OCCT's <see cref="LKnots"/> are the current arc's breaks as they stand: an elementary face's arc that
+    /// is a line or a conic, which has no spans of its own and no V spans to cross, so nothing need be made.</summary>
+    public bool LKnotsSuffice => IsElementary && _curve.GetType() is Line or Circle or Ellipse or Hyperbola or Parabola;
+
     /// <summary>
     /// The bounds of the current boundary arc's subintervals for the adaptive integration (decision 5401): <see cref="LKnots"/>,
     /// the arc's own knots and graded rational spans, and the parameters where it crosses one of the surface's V spans, so

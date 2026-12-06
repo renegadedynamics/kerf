@@ -754,6 +754,11 @@ internal sealed class MeasurementGauss
                 lKnots = new NCollection_Array1<double>(1, vSpans.Length);
                 vSpans.CopyTo(lKnots.AsSpan());
             }
+            else if (surface.LKnotsSuffice)
+            {
+                lKnots = new NCollection_Array1<double>(1, surface.LIntSubs() + 1);
+                surface.LKnots(lKnots);
+            }
             else
             {
                 // Kerf: the arc's own spans and where it crosses the surface's V spans (decision 5401)

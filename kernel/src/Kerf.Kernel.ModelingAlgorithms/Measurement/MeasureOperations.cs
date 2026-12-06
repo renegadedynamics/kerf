@@ -536,7 +536,7 @@ public static class MeasureOperations
             var props = new Properties();
             try
             {
-                Confirmed(integrate(props, tolerance), shape, dimension, options with { Tolerance = tolerance }, massOnly);
+                Confirmed(integrate(props, tolerance), shape, dimension, options with { Tolerance = tolerance }, massOnly, name: best is null);
             }
             catch (UnconfirmedMeasureException) when (best is not null)
             {
@@ -578,11 +578,17 @@ public static class MeasureOperations
     // agree to the tolerance (decision 2456). Where no finer integration confirmed a face, or a face's boundary couldn't be
     // read, the error is infinite: a measure that isn't known to the precision asked for, said by measuring the faces one by
     // one to name the first such face (decision 2460)
-    private static void Confirmed(double error, in Shape shape, Dimension dimension, MassOptions options, bool massOnly)
+    private static void Confirmed(double error, in Shape shape, Dimension dimension, MassOptions options, bool massOnly, bool name = true)
     {
         if (!s_confirmNothing && error < global::Kerf.Engine.Foundation.Precision.Infinite())
         {
             return;
+        }
+
+        if (!name)
+        {
+            // Settled's finer levels: the coarser figures are judged instead, so the face needn't be found (decision 5403)
+            throw new UnconfirmedMeasureException(Diagnostic.Error(Unconfirmed, "A face couldn't be confirmed finer than asked."));
         }
 
         string what = dimension == Dimension.Area ? "area" : "volume";
