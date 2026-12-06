@@ -17,9 +17,10 @@
   read (compounds nested past 64, a compound walk past 100,000,000 shapes) are `exchange.limit-exceeded`, where they
   were `exchange.malformed`.
 - **`Brep.Read` no longer throws on a root scaled past what the geometry holds** (decision 5104): a scale of 1e100,
-  which threw `DomainErrorException`, is `exchange.malformed`, saying the scale, as is a root scale that a scaling
-  placement raised to a large power takes past what a number holds or to zero (0.5 to the power 2,000 read as a shape
-  folded to a point); any other fault of the reader's own is `engine.fault`, never an exception.
+  which threw `DomainErrorException`, is `exchange.malformed`, saying the scale, as is a root scale that composing
+  scaling placements (a large power, or a product of tiny scales) takes past what a number holds or to zero (0.5 to the
+  power 2,000 read as a shape folded to a point); any other fault of the reader's own is `engine.fault`, never an
+  exception.
 - **A BREP placement that isn't rigid is refused, not squared up** (decision 5105): a shear or a scale that differs along
   its axes, which OCCT and Kerf made orthogonal without a word (a shear turned a box 45°), is `exchange.malformed` with
   the placement's number in the table (`placement`) and how far it departs from a turn (`departure`), at the root or
@@ -43,5 +44,6 @@
 - **`Placement` refuses an item's power past what it holds rather than wrapping it** (decision 5106): `Powered`, and a
   composition where a datum meets itself, worked out the power in 32 bits as OCCT does, so a power past 2,147,483,647
   either way silently became another, and `Powered(int.MinValue)` of a placement of several items recursed until the
-  stack ran out. Both now throw `ArgumentException` (`ArgumentOutOfRangeException` for `Powered(int.MinValue)`), holding
-  the engine's `Standard_Overflow`, as a public type's guards do.
+  stack ran out (of one item, it threw `OverflowException`). Both now throw `ArgumentException`
+  (`ArgumentOutOfRangeException` for `Powered(int.MinValue)`, of any placement, with the power as asked), holding the
+  engine's `Standard_Overflow`, as a public type's guards do.
